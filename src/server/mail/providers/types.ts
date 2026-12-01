@@ -127,6 +127,13 @@ export type SyncContext = {
   vanishMessages: (folderId: string | null, providerMessageIds: string[]) => Promise<void>;
   resetFolder: (folderId: string) => Promise<void>;
   localUids: (folderId: string, uidValidity: number) => Promise<number[]>;
+  /** UIDs of a folder's stored messages without a conversation yet. */
+  threadless: (folderId: string, uidValidity: number, limit: number) => Promise<number[]>;
+  setThreads: (
+    folderId: string,
+    uidValidity: number,
+    items: { uid: number; threadId: string }[],
+  ) => Promise<void>;
   progress: (fields: { phase: string; processed: number }) => Promise<void>;
   /** A refreshed OAuth token to store. */
   saveTokens: (secret: NonNullable<ConnectorAccount["secret"]>) => Promise<void>;
@@ -174,6 +181,14 @@ export interface MailConnector {
   deleteMessage(
     target: { providerMessageId: string; locations: { folderRemoteId: string; uid: number }[] },
     options: { permanent: boolean; trashRemoteId: string | null },
+  ): Promise<void>;
+  /**
+   * Move a message to another folder of its account (IMAP MOVE, Gmail labels, Graph move).
+   * destRemoteId is the folder's remote id; destRole its special use ("trash", "" for custom).
+   */
+  moveMessage(
+    target: { providerMessageId: string; locations: { folderRemoteId: string; uid: number }[] },
+    dest: { remoteId: string; role: string },
   ): Promise<void>;
   /** Keep a message being written in the account's Drafts (RFC 5322 source). */
   saveDraft(raw: Buffer): Promise<void>;

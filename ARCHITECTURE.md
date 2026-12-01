@@ -312,6 +312,7 @@ The `vault/` pieces:
 | `0051_mail_more.sql`          | Signatures, the web server and CalDAV address of an account, `mail_contact` (recipients by name, filled from existing mail), `mail_calendar` (the CalDAV calendars found and which show)                                                                                                                      |
 | `0052_mail_meetings.sql`      | Who sends an account's invitations (`calendar_scheduling`: its CalDAV server or Grafito by mail), arrival index for `wait_for_mail`, the whole history by default (accounts at the old 30 days look back again)                                                                                               |
 | `0053_mail_flags.sql`         | Spam and trash folders sync by default (existing accounts turned on and due now)                                                                                                                                                                                                                              |
+| `0054_mail_threads.sql`       | Conversations: index on mail_message (account_id, thread_id); IMAP threads from References                                                                                                                                                                                                                    |
 
 ## Access flow
 

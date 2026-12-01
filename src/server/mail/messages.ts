@@ -77,6 +77,8 @@ export type MessageFilter = {
   query?: string;
   cursor?: string | null;
   limit?: number;
+  /** One row per conversation: its latest message here, with the conversation's size. */
+  conversations?: boolean;
 };
 
 export type MessageRow = {
@@ -89,6 +91,8 @@ export type MessageRow = {
   seen: boolean;
   flagged: boolean;
   hasAttachments: boolean;
+  /** Messages in its conversation (1 when it stands alone). */
+  count: number;
 };
 
 const PAGE = 50;
@@ -123,6 +127,7 @@ export async function listMessages(
   const limit = Math.min(100, Math.max(1, filter.limit ?? PAGE));
   const cursor = decodeCursor(filter.cursor);
   const ts = filter.query ? tsQuery(filter.query) : "";
+  const grouped = filter.conversations ?? false;
   const rows = await sql<{
     id: string;
     account_id: string;
@@ -134,29 +139,50 @@ export async function listMessages(
     seen: unknown;
     flagged: unknown;
     has_attachments: unknown;
+    count: unknown;
   }>`
-    select m.id, m.account_id, m.subject, m.from_name, m.from_address, m.snippet, m.received_at,
-      coalesce(m.local_seen, m.remote_seen) as seen, coalesce(m.local_flagged, m.remote_flagged) as flagged,
-      m.has_attachments
-    from mail_message m
-    where m.user_id = ${userId} and not m.hidden
-      and (${filter.accountId ?? null}::text is null or m.account_id = ${filter.accountId ?? null})
-      and exists (
-        select 1 from mail_message_location l join mail_folder f on f.id = l.folder_id
-        where l.message_id = m.id and l.deleted_at is null and f.user_id = ${userId}
-          and (${filter.folderId ?? null}::text is null or f.id = ${filter.folderId ?? null})
-          and (${filter.role ?? null}::text is null or f.special_use = ${filter.role ?? null})
-      )
-      and (${filter.flagged ?? false} = false or coalesce(m.local_flagged, m.remote_flagged))
-      and (${filter.unread ?? false} = false or not coalesce(m.local_seen, m.remote_seen))
-      and (${filter.attachments ?? false} = false or m.has_attachments)
-      and (${filter.from ?? ""} = '' or m.from_address ilike ${likeTerm(filter.from ?? "")} or m.from_name ilike ${likeTerm(filter.from ?? "")})
-      and (${filter.after ?? null}::bigint is null or m.received_at >= ${filter.after ?? null})
-      and (${filter.before ?? null}::bigint is null or m.received_at < ${filter.before ?? null})
-      and (${ts} = '' or m.search @@ to_tsquery('simple', ${ts || "x"}))
+    with matched as (
+      select m.id, m.account_id, m.thread_id, m.subject, m.from_name, m.from_address, m.snippet,
+        m.received_at, coalesce(m.local_seen, m.remote_seen) as seen,
+        coalesce(m.local_flagged, m.remote_flagged) as flagged, m.has_attachments,
+        row_number() over conversation as position,
+        bool_and(coalesce(m.local_seen, m.remote_seen)) over whole as all_seen,
+        bool_or(coalesce(m.local_flagged, m.remote_flagged)) over whole as any_flagged,
+        bool_or(m.has_attachments) over whole as any_attachments
+      from mail_message m
+      where m.user_id = ${userId} and not m.hidden
+        and (${filter.accountId ?? null}::text is null or m.account_id = ${filter.accountId ?? null})
+        and exists (
+          select 1 from mail_message_location l join mail_folder f on f.id = l.folder_id
+          where l.message_id = m.id and l.deleted_at is null and f.user_id = ${userId}
+            and (${filter.folderId ?? null}::text is null or f.id = ${filter.folderId ?? null})
+            and (${filter.role ?? null}::text is null or f.special_use = ${filter.role ?? null})
+        )
+        and (${filter.flagged ?? false} = false or coalesce(m.local_flagged, m.remote_flagged))
+        and (${filter.unread ?? false} = false or not coalesce(m.local_seen, m.remote_seen))
+        and (${filter.attachments ?? false} = false or m.has_attachments)
+        and (${filter.from ?? ""} = '' or m.from_address ilike ${likeTerm(filter.from ?? "")} or m.from_name ilike ${likeTerm(filter.from ?? "")})
+        and (${filter.after ?? null}::bigint is null or m.received_at >= ${filter.after ?? null})
+        and (${filter.before ?? null}::bigint is null or m.received_at < ${filter.before ?? null})
+        and (${ts} = '' or m.search @@ to_tsquery('simple', ${ts || "x"}))
+      window
+        whole as (partition by m.account_id, case when ${grouped} and m.thread_id <> '' then m.thread_id else m.id end),
+        conversation as (whole order by m.received_at desc, coalesce(m.sent_at, 0) desc, m.id desc)
+    )
+    select p.id, p.account_id, p.subject, p.from_name, p.from_address, p.snippet, p.received_at,
+      case when ${grouped} then p.all_seen else p.seen end as seen,
+      case when ${grouped} then p.any_flagged else p.flagged end as flagged,
+      case when ${grouped} then p.any_attachments else p.has_attachments end as has_attachments,
+      case when ${grouped} and p.thread_id <> '' then (
+        select count(distinct coalesce(nullif(t.internet_message_id, ''), t.id)) from mail_message t
+        where t.account_id = p.account_id and t.thread_id = p.thread_id and not t.hidden
+          and exists (select 1 from mail_message_location tl where tl.message_id = t.id and tl.deleted_at is null)
+      ) else 1 end as count
+    from matched p
+    where p.position = 1
       and (${cursor?.at ?? null}::bigint is null
-        or (m.received_at, m.id) < (${cursor?.at ?? 0}::bigint, ${cursor?.id ?? ""}))
-    order by m.received_at desc, m.id desc
+        or (p.received_at, p.id) < (${cursor?.at ?? 0}::bigint, ${cursor?.id ?? ""}))
+    order by p.received_at desc, p.id desc
     limit ${limit + 1}
   `;
   const page = rows.slice(0, limit);
@@ -172,6 +198,7 @@ export async function listMessages(
       seen: flag(row.seen),
       flagged: flag(row.flagged),
       hasAttachments: flag(row.has_attachments),
+      count: Math.max(1, Number(row.count) || 1),
     })),
     next: rows.length > limit && last ? encodeCursor(Number(last.received_at), last.id) : null,
   };
@@ -189,7 +216,7 @@ export type AttachmentView = {
   error: string;
 };
 
-export type MessageDetail = MessageRow & {
+export type MessageDetail = Omit<MessageRow, "count"> & {
   to: MailAddress[];
   cc: MailAddress[];
   bcc: MailAddress[];
@@ -360,6 +387,134 @@ export async function deleteMessages(sql: Sql, userId: string, ids: string[]): P
     });
   }
   return done.size;
+}
+
+export type MoveTarget = { role: string } | { folderId: string };
+
+/**
+ * The messages of these conversations that sit where the picked ones do: moving or deleting a
+ * conversation from the inbox takes its inbox messages, and leaves the copies in Sent.
+ */
+export async function conversationMembers(
+  sql: Sql,
+  userId: string,
+  ids: string[],
+): Promise<string[]> {
+  const rows = await sql<{ id: string }>`
+    select distinct other.id from mail_message picked
+    join mail_message other on other.account_id = picked.account_id
+      and other.thread_id = picked.thread_id and picked.thread_id <> '' and not other.hidden
+    join mail_message_location here on here.message_id = picked.id and here.deleted_at is null
+    join mail_message_location there on there.message_id = other.id and there.deleted_at is null
+      and there.folder_id = here.folder_id
+    where picked.user_id = ${userId} and picked.id = any(string_to_array(${ids.join(",")}, ','))
+  `;
+  return [...new Set([...ids, ...rows.map((row) => row.id)])];
+}
+
+export type ThreadItem = {
+  id: string;
+  from: MailAddress;
+  to: MailAddress[];
+  subject: string;
+  snippet: string;
+  sentAt: number;
+  seen: boolean;
+  role: string;
+};
+
+/** A message's conversation, oldest first, each message once (a copy in Sent counts once). */
+export async function listThread(sql: Sql, userId: string, id: string): Promise<ThreadItem[]> {
+  const rows = await sql<{
+    id: string;
+    from_name: string;
+    from_address: string;
+    to_json: string;
+    subject: string;
+    snippet: string;
+    sent: unknown;
+    seen: unknown;
+    role: string | null;
+    internet_message_id: string;
+  }>`
+    select t.id, t.from_name, t.from_address, t.to_json, t.subject, t.snippet,
+      coalesce(t.sent_at, t.received_at) as sent, coalesce(t.local_seen, t.remote_seen) as seen,
+      t.internet_message_id,
+      (select f.special_use from mail_message_location l join mail_folder f on f.id = l.folder_id
+        where l.message_id = t.id and l.deleted_at is null order by f.special_use = 'sent' desc limit 1) as role
+    from mail_message m
+    join mail_message t on t.account_id = m.account_id and t.thread_id = m.thread_id and not t.hidden
+    where m.id = ${id} and m.user_id = ${userId} and m.thread_id <> ''
+      and exists (select 1 from mail_message_location tl where tl.message_id = t.id and tl.deleted_at is null)
+    order by coalesce(t.sent_at, t.received_at), t.id
+  `;
+  const seen = new Set<string>();
+  const out: ThreadItem[] = [];
+  for (const row of rows) {
+    const key = row.internet_message_id || row.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      id: row.id,
+      from: { name: row.from_name, address: row.from_address },
+      to: addresses(row.to_json),
+      subject: row.subject,
+      snippet: row.snippet,
+      sentAt: Number(row.sent),
+      seen: flag(row.seen),
+      role: row.role ?? "",
+    });
+  }
+  return out;
+}
+
+/**
+ * Move messages to a folder: one of their account's (folderId), or the account's folder with a
+ * role (inbox, archive, junk, trash), so messages of several accounts move together. They
+ * leave the list at once; a job moves each on its server. Returns how many moved.
+ */
+export async function moveMessages(
+  sql: Sql,
+  userId: string,
+  ids: string[],
+  target: MoveTarget,
+): Promise<number> {
+  const at = Date.now();
+  const messages = await sql<{ id: string; account_id: string }>`
+    select id, account_id from mail_message
+    where user_id = ${userId} and id = any(string_to_array(${ids.join(",")}, ','))
+  `;
+  const { enqueue } = await import("./queue");
+  let moved = 0;
+  for (const message of messages) {
+    const dest =
+      "folderId" in target
+        ? await sql<{ id: string }>`
+            select id from mail_folder where id = ${target.folderId} and account_id = ${message.account_id}
+              and user_id = ${userId} and not removed limit 1`
+        : await sql<{ id: string }>`
+            select id from mail_folder where account_id = ${message.account_id} and user_id = ${userId}
+              and special_use = ${target.role} and not removed order by path limit 1`;
+    const folderId = dest[0]?.id;
+    if (!folderId) continue;
+    // Its places elsewhere are gone at once; where it already is, it stays.
+    const left = await sql<{ id: string }>`
+      update mail_message_location set deleted_at = ${at}
+      where message_id = ${message.id} and deleted_at is null and folder_id <> ${folderId}
+      returning id
+    `;
+    if (!left.length) continue;
+    moved += 1;
+    await enqueue(sql, {
+      userId,
+      accountId: message.account_id,
+      kind: "move",
+      payload: { messageId: message.id, at, folderId },
+      dedupe: `move:${message.id}:${at}`,
+      priority: 15,
+    });
+  }
+  return moved;
 }
 
 export async function markMessage(

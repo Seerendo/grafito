@@ -123,6 +123,18 @@ export class MicrosoftConnector implements MailConnector {
       );
   }
 
+  async moveMessage(
+    target: { providerMessageId: string },
+    dest: { remoteId: string; role: string },
+  ): Promise<void> {
+    await providerSend(
+      `${API}/messages/${encodeURIComponent(target.providerMessageId)}/move`,
+      await this.token(),
+      JSON.stringify({ destinationId: dest.remoteId }),
+      "application/json",
+    );
+  }
+
   /** A MIME message posted to /messages becomes a draft. */
   async saveDraft(raw: Buffer): Promise<void> {
     await providerSend(`${API}/messages`, await this.token(), raw.toString("base64"), "text/plain");

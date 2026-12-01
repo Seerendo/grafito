@@ -150,11 +150,26 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
   sync every minute for accounts not synced in the last minute.
 - **Several at once:** Ctrl (⌘) and a click ticks a message, Shift and a click
   ticks the run from the last one, and each row has a box. A bar above the list
-  marks the ticked ones read, unread or starred, or deletes them. **Eliminar**
-  (also in the right-click menu and the Delete key) moves messages to the
-  account's trash on the server; in the trash it asks first and deletes them
-  for good. Gmail only moves to its trash, which empties itself after 30 days.
-  If the server refuses, the messages show again.
+  marks the ticked ones read, unread or starred, moves them or deletes them.
+- **Moving:** **Mover a…** (in that bar and in the right-click menu) lists
+  Bandeja de entrada, Archivados, Spam, Papelera and, when the messages are of
+  one account, its own folders; dragging messages onto a folder of the left
+  column moves them too. They move on the server (IMAP MOVE, Gmail labels,
+  Graph move) and arrive in the new folder with the next sync. **Eliminar**
+  (also the Delete key) and moving to the trash always ask first; in the trash
+  it deletes them for good. Gmail only moves to its trash, which empties itself
+  after 30 days. If the server refuses, the messages show again.
+- **Conversations:** a message and its replies are one row, with how many there
+  are; acting on the row (read, star, move, delete) acts on the conversation's
+  messages in that folder. Opening it shows the latest message and, under it,
+  the earlier ones (sent ones too), newest first: each unfolds in place.
+  Gmail and Microsoft give their own conversation; for IMAP it is the first
+  message of `References` (else `In-Reply-To`, else the message itself), and
+  replies written in Grafito carry it. Messages stored before get theirs as the
+  worker reads their headers again, a few hundred per sync. Drafts stay one by
+  one. **Reenviar** on a message with earlier ones asks whether the history
+  goes too: with it, the earlier messages follow the forwarded one, newest
+  first.
 - **Attachments** are downloaded when opened: the worker fetches them,
   ClamAV scans them, and PDFs, images, audio, video and text open in Grafito's
   viewers. Office files open once saved into the vault (Collabora edits vault

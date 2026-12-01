@@ -39,7 +39,10 @@ import {
   getMessage,
   listFolders,
   listMessages,
+  conversationMembers,
   deleteMessages,
+  listThread,
+  moveMessages,
   markMessage,
   requestAttachment,
 } from "@/server/mail/messages";
@@ -121,6 +124,7 @@ const filter = z.object({
   before: z.number().int().optional(),
   query: z.string().max(300).optional(),
   cursor: z.string().max(300).nullable().optional(),
+  conversations: z.boolean().optional(),
 });
 
 export const mailMessages = createServerFn({ method: "POST" })
@@ -144,6 +148,16 @@ export const mailMessage = createServerFn({ method: "GET" })
     return { ok: true as const, message: { ...message, seen: true as boolean } };
   });
 
+/** A message's conversation, oldest first. */
+export const mailThread = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id }).parse(input))
+  .handler(async ({ context, data }) => {
+    const { sql, ready } = await user(context.userId);
+    if (!ready) return { ok: false as const, messages: [] };
+    return { ok: true as const, messages: await listThread(sql, context.userId, data.id) };
+  });
+
 export const mailMark = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
@@ -153,22 +167,61 @@ export const mailMark = createServerFn({ method: "POST" })
         seen: z.boolean().optional(),
         flagged: z.boolean().optional(),
         hidden: z.boolean().optional(),
+        /** The whole conversation where the message sits. */
+        conversation: z.boolean().optional(),
       })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
     const { sql, ready } = await user(context.userId);
     if (!ready) return { ok: false as const };
-    return { ok: await markMessage(sql, context.userId, data.id, data) };
+    const { conversation, id: picked, ...changes } = data;
+    const ids = conversation ? await conversationMembers(sql, context.userId, [picked]) : [picked];
+    let ok = false;
+    for (const one of ids) ok = (await markMessage(sql, context.userId, one, changes)) || ok;
+    return { ok };
   });
 
 export const mailDelete = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ ids: z.array(id).min(1).max(500) }).parse(input))
+  .validator((input: unknown) =>
+    z
+      .object({ ids: z.array(id).min(1).max(500), conversations: z.boolean().optional() })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
     const { sql, ready } = await user(context.userId);
     if (!ready) return { ok: false as const, deleted: 0 };
-    return { ok: true as const, deleted: await deleteMessages(sql, context.userId, data.ids) };
+    const ids = data.conversations
+      ? await conversationMembers(sql, context.userId, data.ids)
+      : data.ids;
+    return { ok: true as const, deleted: await deleteMessages(sql, context.userId, ids) };
+  });
+
+export const mailMove = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        ids: z.array(id).min(1).max(500),
+        conversations: z.boolean().optional(),
+        target: z.union([
+          z.object({ role: z.enum(["inbox", "archive", "junk", "trash", "sent", "drafts"]) }),
+          z.object({ folderId: id }),
+        ]),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const { sql, ready } = await user(context.userId);
+    if (!ready) return { ok: false as const, moved: 0 };
+    const ids = data.conversations
+      ? await conversationMembers(sql, context.userId, data.ids)
+      : data.ids;
+    return {
+      ok: true as const,
+      moved: await moveMessages(sql, context.userId, ids, data.target),
+    };
   });
 
 const imap = z.object({
@@ -523,7 +576,11 @@ export const mailSend = createServerFn({ method: "POST" })
           .max(50),
         replyTo: id.nullable(),
         quote: z
-          .object({ messageId: id, kind: z.enum(["reply", "forward"]) })
+          .object({
+            messageId: id,
+            kind: z.enum(["reply", "forward"]),
+            history: z.boolean().optional(),
+          })
           .nullable()
           .optional(),
       })
@@ -709,7 +766,11 @@ export const mailSaveDraft = createServerFn({ method: "POST" })
           .max(50),
         replyTo: id.nullable(),
         quote: z
-          .object({ messageId: id, kind: z.enum(["reply", "forward"]) })
+          .object({
+            messageId: id,
+            kind: z.enum(["reply", "forward"]),
+            history: z.boolean().optional(),
+          })
           .nullable()
           .optional(),
       })

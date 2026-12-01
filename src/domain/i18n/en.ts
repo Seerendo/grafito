@@ -578,6 +578,25 @@ export const en: Record<string, string> = {
   Proveedor: "Provider",
   Índice: "Table of contents",
   "Imagen con leyenda": "Image with caption",
+  "No se pudo mover.": "Could not move.",
+  "Correo movido a «{0}».": "Email moved to “{0}”.",
+  "{0} correos movidos a «{1}».": "{0} emails moved to “{1}”.",
+  "{0} mensajes en la conversación": "{0} messages in the conversation",
+  "Eliminar definitivamente": "Delete for good",
+  "Mover a la papelera": "Move to the trash",
+  "¿Eliminar este correo definitivamente? No se puede deshacer.":
+    "Delete this email for good? It cannot be undone.",
+  "¿Eliminar {0} correos definitivamente? No se puede deshacer.":
+    "Delete {0} emails for good? It cannot be undone.",
+  "¿Mover este correo a la papelera?": "Move this email to the trash?",
+  "¿Mover {0} correos a la papelera?": "Move {0} emails to the trash?",
+  "Mover a…": "Move to…",
+  "Mover {0} correos a…": "Move {0} emails to…",
+  "Este correo es parte de una conversación de {0} mensajes. ¿Reenviar también el historial?":
+    "This email is part of a conversation of {0} messages. Forward the history too?",
+  "Solo este mensaje": "This message only",
+  "Con el historial": "With the history",
+  Conversación: "Conversation",
   "Plegar recientes": "Collapse recent",
   "Desplegar recientes": "Expand recent",
   "La imagen se usa una sola vez para estampar el PDF y no se guarda. No es un certificado.":

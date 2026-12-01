@@ -11,7 +11,7 @@ import { grantedDocOwner, sharedWith } from "@/server/share";
 import { getDoc, listDocs } from "@/server/vault";
 import { buildConnector, connectorAccount } from "./accounts";
 import { MailError } from "./providers/types";
-import { getMessage } from "./messages";
+import { getMessage, listThread } from "./messages";
 import { enqueue } from "./queue";
 import { rememberContacts } from "./store";
 
@@ -181,7 +181,8 @@ export type SendInput = {
   /** The message this answers (its id in Grafito), for In-Reply-To and References. */
   replyTo: string | null;
   /** The message answered or forwarded, added below the text as Outlook and Zimbra do. */
-  quote?: { messageId: string; kind: "reply" | "forward" } | null;
+  /** history: forward the earlier messages of its conversation too (newest first). */
+  quote?: { messageId: string; kind: "reply" | "forward"; history?: boolean } | null;
 };
 
 /** Compose and send one message as one of the person's accounts. */
@@ -232,11 +233,18 @@ export async function sendMessage(
 
   let thread: { inReplyTo?: string; references?: string } = {};
   if (input.replyTo) {
-    const rows = await sql<{ internet_message_id: string }>`
-      select internet_message_id from mail_message where id = ${input.replyTo} and user_id = ${userId} limit 1
+    const rows = await sql<{ internet_message_id: string; thread_id: string }>`
+      select internet_message_id, thread_id from mail_message where id = ${input.replyTo} and user_id = ${userId} limit 1
     `;
     const id = rows[0]?.internet_message_id?.trim();
-    if (id) thread = { inReplyTo: id, references: id };
+    // References starts with the conversation's first message (IMAP threads keep it), so
+    // every client groups the answer with the rest of it.
+    const root = rows[0]?.thread_id?.startsWith("<") ? rows[0].thread_id : "";
+    if (id)
+      thread = {
+        inReplyTo: id,
+        references: root && root !== id.toLowerCase() ? `${root} ${id}` : id,
+      };
   }
 
   const quoted = input.quote ? await quoteOf(sql, userId, input.quote) : null;
@@ -358,10 +366,36 @@ function textHtml(text: string): string {
 async function quoteOf(
   sql: Sql,
   userId: string,
-  quote: { messageId: string; kind: "reply" | "forward" },
+  quote: { messageId: string; kind: "reply" | "forward"; history?: boolean },
 ): Promise<{ text: string; html: string } | null> {
   const original = await getMessage(sql, userId, quote.messageId);
   if (!original) return null;
+  // Forwarding with the history: this message, then the earlier ones of its conversation.
+  const earlier =
+    quote.kind === "forward" && quote.history
+      ? (await listThread(sql, userId, quote.messageId))
+          .filter(
+            (item) =>
+              item.id !== original.id && item.sentAt <= (original.sentAt ?? original.receivedAt),
+          )
+          .reverse()
+      : [];
+  const blocks = [quoteBlock(original, quote.kind)];
+  for (const item of earlier) {
+    const message = await getMessage(sql, userId, item.id);
+    if (message) blocks.push(quoteBlock(message, "reply"));
+  }
+  return {
+    text: blocks.map((block) => block.text).join(""),
+    html: blocks.map((block) => block.html).join(""),
+  };
+}
+
+/** One quoted message: its header rows and its text and HTML. */
+function quoteBlock(
+  original: NonNullable<Awaited<ReturnType<typeof getMessage>>>,
+  kind: "reply" | "forward",
+): { text: string; html: string } {
   const person = (item: { name: string; address: string }) =>
     item.name ? `${item.name} <${item.address}>` : item.address;
   const when = new Date(original.sentAt ?? original.receivedAt).toLocaleString("es", {
@@ -379,7 +413,7 @@ async function quoteOf(
     ["Asunto", original.subject],
   ];
   const rule =
-    quote.kind === "forward"
+    kind === "forward"
       ? "---------- Mensaje reenviado ----------"
       : "________________________________";
   const text = [

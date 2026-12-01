@@ -124,6 +124,27 @@ export class GmailConnector implements MailConnector {
     );
   }
 
+  /** Labels are Gmail's folders: the new one is added and the ones it was under are taken off. */
+  async moveMessage(
+    target: { providerMessageId: string; locations: { folderRemoteId: string; uid: number }[] },
+    dest: { remoteId: string; role: string },
+  ): Promise<void> {
+    const id = encodeURIComponent(target.providerMessageId);
+    if (dest.role === "trash") {
+      await providerSend(`${API}/messages/${id}/trash`, await this.token(), "", "application/json");
+      return;
+    }
+    const remove = target.locations
+      .map((location) => location.folderRemoteId)
+      .filter((label) => label !== dest.remoteId);
+    await providerSend(
+      `${API}/messages/${id}/modify`,
+      await this.token(),
+      JSON.stringify({ addLabelIds: [dest.remoteId], removeLabelIds: remove }),
+      "application/json",
+    );
+  }
+
   async saveDraft(raw: Buffer): Promise<void> {
     await providerSend(
       `${API}/drafts`,

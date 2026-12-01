@@ -275,6 +275,38 @@ export function vanished(local: readonly number[], remote: readonly number[]): n
   return local.filter((uid) => !present.has(uid));
 }
 
+/** The Message-IDs in a header (References, In-Reply-To), lowercased, in order. */
+export function messageIds(header: string | null | undefined): string[] {
+  return [...(header ?? "").matchAll(/<[^<>\s]+>/g)].map((match) => match[0].toLowerCase());
+}
+
+/**
+ * The conversation a message belongs to, as mail clients thread: the first message of its
+ * References (the one that started it), else what it answers (In-Reply-To), else itself. Every
+ * message of a conversation gets the same key, whatever order they arrive in.
+ */
+export function threadKey(input: {
+  references?: string | null;
+  inReplyTo?: string | null;
+  messageId?: string | null;
+}): string {
+  return (
+    messageIds(input.references)[0] ??
+    messageIds(input.inReplyTo)[0] ??
+    messageIds(input.messageId)[0] ??
+    ""
+  );
+}
+
+/** A header's value from raw header lines (folded lines joined). */
+export function headerValue(raw: string, name: string): string {
+  const unfolded = raw.replace(/\r?\n[ \t]+/g, " ");
+  const line = unfolded
+    .split(/\r?\n/)
+    .find((item) => item.toLowerCase().startsWith(`${name.toLowerCase()}:`));
+  return line ? line.slice(name.length + 1).trim() : "";
+}
+
 /** Split a list into batches. */
 export function batches<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];

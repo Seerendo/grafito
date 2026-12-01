@@ -46,7 +46,7 @@ export type Draft = {
   text: string;
   replyTo: string | null;
   /** The message answered or forwarded: shown below the text and sent after it. */
-  quote?: { messageId: string; kind: "reply" | "forward" } | null;
+  quote?: { messageId: string; kind: "reply" | "forward"; history?: boolean } | null;
 };
 
 type Account = { id: string; email: string; name: string; hasSecret: boolean; signature: string };

@@ -312,6 +312,35 @@ try {
       ].join("\r\n"),
     );
     console.log("invited", uid);
+  } else if (mode === "thread") {
+    // A conversation of three: node mail-seed.mjs thread <user> <password> "<subject>"
+    const stamp = Date.now();
+    const ids = [0, 1, 2].map((index) => `<hilo-${stamp}-${index}@otro.test>`);
+    const steps = [
+      { from: "Ana Remitente <ana.r@otro.test>", text: "Primero: el plan inicial." },
+      { from: "Beto Remitente <beto@otro.test>", text: "Segundo: comentarios al plan." },
+      { from: "Ana Remitente <ana.r@otro.test>", text: "Tercero: plan aprobado." },
+    ];
+    for (const [index, step] of steps.entries()) {
+      const lines = plain({
+        subject: index ? `Re: ${extra}` : extra,
+        text: step.text,
+        from: step.from,
+        minutes: (2 - index) * 10,
+      })
+        .split("\r\n")
+        .map((line) => (line.startsWith("Message-ID:") ? `Message-ID: ${ids[index]}` : line));
+      const at = lines.indexOf("MIME-Version: 1.0");
+      if (index)
+        lines.splice(
+          at,
+          0,
+          `In-Reply-To: ${ids[index - 1]}`,
+          `References: ${ids.slice(0, index).join(" ")}`,
+        );
+      await c.append("INBOX", lines.join("\r\n"));
+    }
+    console.log("thread", ids.join(" "));
   } else if (mode === "into") {
     // One message into a given folder: node mail-seed.mjs into <user> <password> "<folder>|<subject>"
     const [folder, subject] = String(extra).split("|");

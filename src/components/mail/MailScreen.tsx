@@ -25,6 +25,7 @@ import {
   ReplyAll,
   Archive as ArchiveIcon,
   Trash2,
+  FolderInput,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
@@ -35,12 +36,14 @@ import { SearchField } from "@/components/ui/SearchField";
 import {
   mailDelete,
   mailMark,
+  mailMove,
   mailMessages,
   mailRefresh,
   mailState,
 } from "@/server/mailbox.functions";
 import { toast } from "@/app/toast";
 import { Toaster } from "@/components/ui/Toaster";
+import { Modal } from "@/components/ui/Modal";
 import { Agenda, ScheduleMeeting } from "./Agenda";
 import { MailPreferences } from "./MailPreferences";
 import { Compose, type Draft } from "./Compose";
@@ -84,6 +87,20 @@ const ROLES: {
   { role: "junk", label: "Spam", icon: ShieldAlert },
   { role: "trash", label: "Papelera del correo", icon: Trash2 },
 ];
+
+/** A dragged list of message ids. */
+const MAIL_DRAG = "application/x-grafito-mail";
+
+type MoveTarget = { role: string } | { folderId: string };
+
+const ROLE_LABEL: Record<string, string> = {
+  inbox: "Bandeja de entrada",
+  sent: "Enviados",
+  drafts: "Borradores",
+  archive: "Archivados",
+  junk: "Spam",
+  trash: "Papelera del correo",
+};
 
 const ROLES_IN_URL = ["inbox", "sent", "drafts", "archive", "junk", "trash"] as const;
 
@@ -142,7 +159,12 @@ export function MailScreen() {
   // Messages ticked for an action on several at once (Ctrl or Shift and a click, or the box).
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // Deleting always asks first: into the trash, or for good from the trash.
+  const [confirming, setConfirming] = useState<{ ids: string[]; purge: boolean } | null>(null);
+  // «Mover a…»: the messages and where its list opens.
+  const [moving, setMoving] = useState<{ ids: string[]; x: number; y: number } | null>(null);
+  // The folder a dragged message is over.
+  const [dropKey, setDropKey] = useState<string | null>(null);
   // On a phone one pane at a time: folders, the list, or the message.
   const [pane, setPane] = useState<"nav" | "list" | "message">("list");
   // Tabs of the reading pane, like Outlook: «read» shows the message chosen in the list; others
@@ -182,6 +204,8 @@ export function MailScreen() {
       before: filters.before
         ? new Date(`${filters.before}T00:00:00`).getTime() + 86_400_000
         : undefined,
+      // One row per conversation, as mail clients show it (drafts stay one by one).
+      conversations: !(view.kind === "role" && view.role === "drafts"),
     };
     if (view.kind === "folder")
       return { ...base, folderId: view.folderId, accountId: view.accountId };
@@ -215,7 +239,6 @@ export function MailScreen() {
     setRows([]);
     setNext(null);
     setChecked(new Set());
-    setConfirmDelete(false);
     listRef.current?.scrollTo({ top: 0 });
     const timer = setTimeout(() => void loadPage(null), query ? 250 : 0);
     return () => clearTimeout(timer);
@@ -303,10 +326,15 @@ export function MailScreen() {
         item.id === id && item.kind === "compose" ? { ...item, ...change } : item,
       ),
     );
+  const grouped = filter.conversations;
   const open = (id: string) => {
     setActive("read");
     setSelected(id);
     setPane("message");
+    // Opening a conversation reads all of it.
+    const row = rows.find((item) => item.id === id);
+    if (grouped && row && row.count > 1 && !row.seen)
+      void mailMark({ data: { id, seen: true, conversation: true } }).catch(() => undefined);
     setRows((current) => current.map((item) => (item.id === id ? { ...item, seen: true } : item)));
   };
   // Flags and read marks change at once in the list; the server confirms in the background.
@@ -321,7 +349,9 @@ export function MailScreen() {
     );
     if (change.hidden && selected === id) setSelected(null);
     if (change.hidden) toast("Correo ocultado en Grafito.");
-    const answer = await mailMark({ data: { id, ...change } }).catch(() => null);
+    const answer = await mailMark({ data: { id, ...change, conversation: grouped } }).catch(
+      () => null,
+    );
     if (!answer?.ok) void loadPage(null);
   };
   /** A click on a row: open it; with Ctrl or ⌘ tick it; with Shift tick the run from the last. */
@@ -345,7 +375,6 @@ export function MailScreen() {
   };
   const toggle = (id: string) => {
     anchor.current = id;
-    setConfirmDelete(false);
     setChecked((current) => {
       const next = new Set(current);
       // The message being read joins the first tick, as in Outlook.
@@ -366,12 +395,11 @@ export function MailScreen() {
     const gone = new Set(ids);
     setRows((current) => current.filter((item) => !gone.has(item.id)));
     setChecked(new Set());
-    setConfirmDelete(false);
     if (selected && gone.has(selected)) setSelected(null);
     setTabs((current) =>
       current.filter((item) => item.kind !== "message" || !gone.has(item.messageId)),
     );
-    const answer = await mailDelete({ data: { ids } }).catch(() => null);
+    const answer = await mailDelete({ data: { ids, conversations: grouped } }).catch(() => null);
     if (!answer?.ok) {
       toast("No se pudo eliminar.");
       void loadPage(null);
@@ -390,6 +418,92 @@ export function MailScreen() {
       ),
     );
   };
+  const askDelete = (ids: string[]) => {
+    if (ids.length) setConfirming({ ids, purge: inTrash });
+  };
+  const folderLabel = (target: MoveTarget) => {
+    if ("role" in target) return t(ROLE_LABEL[target.role] ?? target.role);
+    return folders.find((item) => item.id === target.folderId)?.path ?? "";
+  };
+  const isTrash = (target: MoveTarget) =>
+    "role" in target
+      ? target.role === "trash"
+      : folders.find((item) => item.id === target.folderId)?.specialUse === "trash";
+  /** Move messages to a folder on their servers; into the trash asks first. */
+  const relocate = async (ids: string[], target: MoveTarget) => {
+    setMoving(null);
+    if (!ids.length) return;
+    if (isTrash(target)) {
+      askDelete(ids);
+      return;
+    }
+    const gone = new Set(ids);
+    setRows((current) => current.filter((item) => !gone.has(item.id)));
+    setChecked(new Set());
+    if (selected && gone.has(selected)) setSelected(null);
+    const answer = await mailMove({ data: { ids, target, conversations: grouped } }).catch(
+      () => null,
+    );
+    if (!answer?.ok) {
+      toast(t("No se pudo mover."));
+      void loadPage(null);
+      return;
+    }
+    toast(
+      answer.moved === 1
+        ? t("Correo movido a «{0}».", { 0: folderLabel(target) })
+        : t("{0} correos movidos a «{1}».", { 0: answer.moved, 1: folderLabel(target) }),
+    );
+    void loadState();
+  };
+  /** Where messages can go: the roles, and with one account its own folders too. */
+  const destinations = (ids: string[]): { key: string; label: string; target: MoveTarget }[] => {
+    const owners = new Set(
+      ids.map((id) => rows.find((item) => item.id === id)?.accountId).filter(Boolean),
+    );
+    const roles = (["inbox", "archive", "junk", "trash"] as const).map((role) => ({
+      key: role,
+      label: t(ROLE_LABEL[role] ?? role),
+      target: { role } as MoveTarget,
+    }));
+    if (owners.size !== 1) return roles;
+    const [account] = [...owners];
+    const custom = folders
+      .filter((item) => item.accountId === account && !item.specialUse)
+      .map((item) => ({
+        key: item.id,
+        label: item.path,
+        target: { folderId: item.id } as MoveTarget,
+      }));
+    return [...roles, ...custom];
+  };
+  /** A message row dragged onto a folder of the left column. */
+  const dropProps = (key: string, target: MoveTarget | undefined) =>
+    target
+      ? {
+          onDragOver: (event: React.DragEvent) => {
+            if (!event.dataTransfer.types.includes(MAIL_DRAG)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            setDropKey(key);
+          },
+          onDragLeave: () => setDropKey((current) => (current === key ? null : current)),
+          onDrop: (event: React.DragEvent) => {
+            const raw = event.dataTransfer.getData(MAIL_DRAG);
+            setDropKey(null);
+            if (!raw) return;
+            event.preventDefault();
+            try {
+              const ids = (JSON.parse(raw) as unknown[]).filter(
+                (item): item is string => typeof item === "string",
+              );
+              void relocate(ids, target);
+            } catch {
+              /* Not a list of messages. */
+            }
+          },
+        }
+      : {};
   /** Mark every ticked message at once. */
   const markChecked = (change: { seen?: boolean; flagged?: boolean }) => {
     for (const id of checked) void mark(id, change);
@@ -441,17 +555,21 @@ export function MailScreen() {
     count?: number,
     /** The account's own folders keep the usual, tighter rows. */
     compact = false,
+    /** Messages dropped on it move there. */
+    drop?: MoveTarget,
   ) => (
     <button
       key={key}
       type="button"
+      data-drop={drop ? key : undefined}
       onClick={() => {
         onClick();
         setSelected(null);
         setPane("list");
       }}
+      {...dropProps(key, drop)}
       aria-current={active ? "page" : undefined}
-      className={`flex w-full items-center rounded-md text-left text-sm ${compact ? "h-9 gap-2 px-2" : "h-10 gap-2.5 px-2.5"} ${active ? "bg-elevated text-fg" : "text-muted hover:bg-elevated"}`}
+      className={`flex w-full items-center rounded-md text-left text-sm ${compact ? "h-9 gap-2 px-2" : "h-10 gap-2.5 px-2.5"} ${dropKey === key ? "bg-accent/15 text-fg ring-1 ring-accent" : active ? "bg-elevated text-fg" : "text-muted hover:bg-elevated"}`}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -568,6 +686,8 @@ export function MailScreen() {
             <Inbox className="size-4" />,
             multi ? t("Bandeja unificada") : t("Bandeja de entrada"),
             unreadOf("inbox"),
+            false,
+            { role: "inbox" },
           )}
           {navItem(
             "flagged",
@@ -583,6 +703,9 @@ export function MailScreen() {
               () => setView({ kind: "role", role: item.role }),
               <item.icon className="size-4" />,
               t(item.label),
+              undefined,
+              false,
+              item.role === "sent" || item.role === "drafts" ? undefined : { role: item.role },
             ),
           )}
           {accounts.map((account) => {
@@ -610,6 +733,12 @@ export function MailScreen() {
                       t("Bandeja de entrada"),
                       unreadOf("inbox", account.id),
                       true,
+                      (() => {
+                        const inbox = folders.find(
+                          (item) => item.accountId === account.id && item.specialUse === "inbox",
+                        );
+                        return inbox ? { folderId: inbox.id } : undefined;
+                      })(),
                     )
                   : null}
                 {custom.map((folder) =>
@@ -621,6 +750,7 @@ export function MailScreen() {
                     folder.path,
                     folder.unread,
                     true,
+                    { folderId: folder.id },
                   ),
                 )}
               </section>
@@ -751,27 +881,7 @@ export function MailScreen() {
               <span className="mr-auto text-muted">
                 {t("{0} seleccionados", { 0: checked.size })}
               </span>
-              {confirmDelete ? (
-                <>
-                  <span className="text-danger">
-                    {t("¿Eliminar definitivamente {0}?", { 0: checked.size })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void remove([...checked])}
-                    className="h-8 rounded-md bg-danger px-3 text-white"
-                  >
-                    {t("Eliminar")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="h-8 rounded-md border border-line px-3 hover:bg-inset"
-                  >
-                    {t("Cancelar")}
-                  </button>
-                </>
-              ) : (
+              {
                 <>
                   <BulkButton label="Marcar como leído" onClick={() => markChecked({ seen: true })}>
                     <MailOpen className="size-4" />
@@ -786,17 +896,22 @@ export function MailScreen() {
                     <Flag className="size-4" />
                   </BulkButton>
                   <BulkButton
-                    label="Eliminar"
-                    danger
-                    onClick={() => (inTrash ? setConfirmDelete(true) : void remove([...checked]))}
+                    label="Mover a…"
+                    onClick={(event) => {
+                      const box = event.currentTarget.getBoundingClientRect();
+                      setMoving({ ids: [...checked], x: box.left, y: box.bottom + 4 });
+                    }}
                   >
+                    <FolderInput className="size-4" />
+                  </BulkButton>
+                  <BulkButton label="Eliminar" danger onClick={() => askDelete([...checked])}>
                     <Trash2 className="size-4" />
                   </BulkButton>
                   <BulkButton label="Quitar la selección" onClick={() => setChecked(new Set())}>
                     <X className="size-4" />
                   </BulkButton>
                 </>
-              )}
+              }
             </div>
           ) : null}
           <div
@@ -824,6 +939,12 @@ export function MailScreen() {
                     data-flagged={row.flagged ? "" : undefined}
                     data-checked={checked.has(row.id) ? "" : undefined}
                     aria-current={selected === row.id ? "true" : undefined}
+                    draggable
+                    onDragStart={(event) => {
+                      const ids = checked.has(row.id) ? [...checked] : [row.id];
+                      event.dataTransfer.setData(MAIL_DRAG, JSON.stringify(ids));
+                      event.dataTransfer.effectAllowed = "move";
+                    }}
                     onMouseDown={(event) => {
                       // Shift and a click ticks a run; it must not select the rows' text.
                       if (event.shiftKey) event.preventDefault();
@@ -836,10 +957,7 @@ export function MailScreen() {
                         event.preventDefault();
                         toggle(row.id);
                       } else if (event.key === "Delete")
-                        void (inTrash
-                          ? (setChecked(new Set(checked.size ? checked : [row.id])),
-                            setConfirmDelete(true))
-                          : remove(checked.size ? [...checked] : [row.id]));
+                        askDelete(checked.has(row.id) ? [...checked] : [row.id]);
                     }}
                     onContextMenu={(event) => {
                       event.preventDefault();
@@ -879,6 +997,15 @@ export function MailScreen() {
                           className={`min-w-0 flex-1 truncate ${row.seen ? "text-muted" : "font-semibold"}`}
                         >
                           {row.from.name || row.from.address || t("(sin remitente)")}
+                          {row.count > 1 ? (
+                            <span
+                              data-ui="mail-thread-count"
+                              aria-label={t("{0} mensajes en la conversación", { 0: row.count })}
+                              className="ml-1.5 rounded-full bg-inset px-1.5 text-xs font-normal text-muted tabular-nums"
+                            >
+                              {row.count}
+                            </span>
+                          ) : null}
                         </span>
                         {/* Fixed slots on the right, so every row lines up whatever the sender. */}
                         <span
@@ -1062,14 +1189,66 @@ export function MailScreen() {
           }}
           onOpenTab={() => openInTab(menu.id)}
           onMark={(change) => void mark(menu.id, change)}
-          onDelete={() => {
-            const ids = checked.has(menu.id) ? [...checked] : [menu.id];
-            if (inTrash) {
-              setChecked(new Set(ids));
-              setConfirmDelete(true);
-            } else void remove(ids);
-          }}
+          onDelete={() => askDelete(checked.has(menu.id) ? [...checked] : [menu.id])}
+          onMove={() =>
+            setMoving({
+              ids: checked.has(menu.id) ? [...checked] : [menu.id],
+              x: menu.x,
+              y: menu.y,
+            })
+          }
         />
+      ) : null}
+      {moving ? (
+        <MovePicker
+          x={moving.x}
+          y={moving.y}
+          count={moving.ids.length}
+          items={destinations(moving.ids)}
+          onPick={(target) => void relocate(moving.ids, target)}
+          onClose={() => setMoving(null)}
+        />
+      ) : null}
+      {confirming ? (
+        <Modal
+          title={confirming.purge ? t("Eliminar definitivamente") : t("Mover a la papelera")}
+          onClose={() => setConfirming(null)}
+        >
+          <div data-ui="mail-confirm-delete" className="flex flex-col gap-4 text-sm">
+            <p>
+              {confirming.purge
+                ? confirming.ids.length === 1
+                  ? t("¿Eliminar este correo definitivamente? No se puede deshacer.")
+                  : t("¿Eliminar {0} correos definitivamente? No se puede deshacer.", {
+                      0: confirming.ids.length,
+                    })
+                : confirming.ids.length === 1
+                  ? t("¿Mover este correo a la papelera?")
+                  : t("¿Mover {0} correos a la papelera?", { 0: confirming.ids.length })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirming(null)}
+                className="h-10 rounded-md border border-line px-4 hover:bg-elevated"
+              >
+                {t("Cancelar")}
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  const ids = confirming.ids;
+                  setConfirming(null);
+                  void remove(ids);
+                }}
+                className="h-10 rounded-md bg-danger px-4 font-medium text-white"
+              >
+                {t("Eliminar")}
+              </button>
+            </div>
+          </div>
+        </Modal>
       ) : null}
       {meeting ? (
         <ScheduleMeeting
@@ -1108,6 +1287,7 @@ function RowMenu({
   onOpenTab,
   onMark,
   onDelete,
+  onMove,
 }: {
   x: number;
   y: number;
@@ -1117,6 +1297,7 @@ function RowMenu({
   onOpenTab: () => void;
   onMark: (change: { seen?: boolean; flagged?: boolean; hidden?: boolean }) => void;
   onDelete: () => void;
+  onMove: () => void;
 }) {
   useEffect(() => {
     const close = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -1199,7 +1380,75 @@ function RowMenu({
         {item("Ocultar aquí", <EyeOff className="size-4 text-faint" />, () =>
           onMark({ hidden: true }),
         )}
+        {item("Mover a…", <FolderInput className="size-4 text-faint" />, onMove)}
         {item("Eliminar", <Trash2 className="size-4 text-danger" />, onDelete)}
+      </div>
+    </>
+  );
+}
+
+/** «Mover a…»: the folders messages can go to, over the page and clear of its edges. */
+function MovePicker({
+  x,
+  y,
+  count,
+  items,
+  onPick,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  count: number;
+  items: { key: string; label: string; target: MoveTarget }[];
+  onPick: (target: MoveTarget) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [onClose]);
+  const width = 260;
+  const height = Math.min(420, 44 + items.length * 36);
+  return (
+    <>
+      <div className="fixed inset-0 z-40" onMouseDown={onClose} />
+      <div
+        role="menu"
+        data-ui="mail-move-menu"
+        style={{
+          left: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+          top: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
+          width,
+          maxHeight: height,
+        }}
+        className="fixed z-50 overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-2xl"
+      >
+        <p className="px-3 py-1.5 text-xs text-faint">
+          {count === 1 ? t("Mover a…") : t("Mover {0} correos a…", { 0: count })}
+        </p>
+        {items.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="menuitem"
+            onClick={() => onPick(item.target)}
+            className="flex h-9 w-full items-center gap-2 px-3 text-left text-sm hover:bg-elevated"
+          >
+            {"role" in item.target && item.target.role === "trash" ? (
+              <Trash2 className="size-4 text-faint" />
+            ) : "role" in item.target && item.target.role === "inbox" ? (
+              <Inbox className="size-4 text-faint" />
+            ) : "role" in item.target && item.target.role === "archive" ? (
+              <Archive className="size-4 text-faint" />
+            ) : "role" in item.target && item.target.role === "junk" ? (
+              <ShieldAlert className="size-4 text-faint" />
+            ) : (
+              <FolderClosed className="size-4 text-faint" />
+            )}
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          </button>
+        ))}
       </div>
     </>
   );
@@ -1213,7 +1462,7 @@ function BulkButton({
 }: {
   label: string;
   danger?: boolean;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   children: React.ReactNode;
 }) {
   return (

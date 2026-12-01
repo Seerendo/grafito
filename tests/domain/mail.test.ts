@@ -5,12 +5,14 @@ import {
   decodeCursor,
   encodeCursor,
   folderPlan,
+  headerValue,
   htmlToText,
   messageMarkdown,
   riskyAttachment,
   safeFileName,
   snippetOf,
   specialUseOf,
+  threadKey,
   vanished,
 } from "../../src/domain/mail/message.ts";
 import {
@@ -171,4 +173,17 @@ test("la firma va debajo de un mensaje nuevo y encima del texto citado", () => {
   assert.equal(swapSignature("Hola\n\n-- \nAna", "Ana", "Ana (MSP)"), "Hola\n\n-- \nAna (MSP)");
   assert.equal(swapSignature("Hola", "", "Ana"), "Hola\n\n-- \nAna");
   assert.equal(swapSignature("Hola\n\n-- \nAna", "Ana", ""), "Hola");
+});
+
+test("a conversation is named by its first message, whatever order its replies arrive in", () => {
+  const first = threadKey({ messageId: "<A@x>" });
+  const second = threadKey({ messageId: "<b@x>", inReplyTo: "<a@x>", references: "<a@x>" });
+  const third = threadKey({ messageId: "<c@x>", inReplyTo: "<b@x>", references: "<a@x> <b@x>" });
+  // A client that kept only In-Reply-To still lands in the conversation of what it answers.
+  const loose = threadKey({ messageId: "<d@x>", inReplyTo: "<A@X>" });
+  assert.deepEqual([first, second, third, loose], ["<a@x>", "<a@x>", "<a@x>", "<a@x>"]);
+  assert.equal(threadKey({}), "");
+  const raw = "References: <a@x>\r\n <b@x>\r\nIn-Reply-To: <b@x>\r\n";
+  assert.equal(headerValue(raw, "references"), "<a@x> <b@x>");
+  assert.equal(headerValue(raw, "in-reply-to"), "<b@x>");
 });

@@ -22,6 +22,8 @@ import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/app/toast";
 import type { Draft } from "./Compose";
 import { InvitationCard } from "./Invitation";
+import { ThreadHistory } from "./ThreadHistory";
+import { useThread } from "@/app/mail/thread";
 import { PdfView } from "@/components/vault/PdfView";
 import {
   mailArchive,
@@ -113,6 +115,9 @@ export function MessageView({
   const [states, setStates] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<{ attachment: Attachment; link: Link } | null>(null);
   const [archiving, setArchiving] = useState<{ attachments: string[] } | null>(null);
+  // The conversation this message belongs to (itself alone when it has none).
+  const thread = useThread(id);
+  const [askHistory, setAskHistory] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -261,16 +266,23 @@ export function MessageView({
       description: message.text.slice(0, 4000),
     });
   };
-  const forward = () =>
+  const forwardWith = (history: boolean) => {
+    setAskHistory(false);
     onCompose({
       accountId: message.account.id,
       to: "",
       cc: "",
       subject: prefixed("Rv"),
       text: "",
-      quote: { messageId: message.id, kind: "forward" },
+      quote: { messageId: message.id, kind: "forward", history },
       replyTo: null,
     });
+  };
+  // A message with earlier ones in its conversation asks whether they go too.
+  const forward = () => {
+    if (thread.length > 1) setAskHistory(true);
+    else forwardWith(false);
+  };
 
   perform.current = (wanted) => {
     if (wanted === "reply") reply(false);
@@ -547,6 +559,38 @@ export function MessageView({
           </pre>
         )}
       </div>
+      <ThreadHistory currentId={message.id} items={thread} />
+      {askHistory ? (
+        <Modal title={t("Reenviar")} onClose={() => setAskHistory(false)}>
+          <div data-ui="mail-forward-history" className="flex flex-col gap-4 text-sm">
+            <p>
+              {t(
+                "Este correo es parte de una conversación de {0} mensajes. ¿Reenviar también el historial?",
+                {
+                  0: thread.length,
+                },
+              )}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => forwardWith(false)}
+                className="h-10 rounded-md border border-line px-4 hover:bg-elevated"
+              >
+                {t("Solo este mensaje")}
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => forwardWith(true)}
+                className="h-10 rounded-md bg-accent px-4 font-medium text-accent-fg"
+              >
+                {t("Con el historial")}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
       {preview ? (
         <AttachmentPreview
           attachment={preview.attachment}

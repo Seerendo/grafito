@@ -1568,6 +1568,12 @@ describe("email module", () => {
         .waitFor();
       await rows.filter({ hasText: "Informe con adjuntos" }).first().click();
       await view.getByRole("button", { name: "Reenviar" }).click();
+      // Earlier tests answered it: its conversation has replies, so forwarding asks first.
+      const history = own.locator('[data-ui="mail-forward-history"]');
+      await history
+        .getByRole("button", { name: "Solo este mensaje" })
+        .click({ timeout: 5_000 })
+        .catch(() => undefined);
       await own
         .locator('[data-ui="mail-tab"][data-compose]')
         .filter({ hasText: "Rv: Informe con adjuntos" })
@@ -1871,7 +1877,11 @@ describe("email module", () => {
     await bulk.getByText("3 seleccionados").waitFor();
     assert.equal(await page.evaluate(() => String(window.getSelection())), "", "no text selected");
     assert.equal(await page.locator('[data-ui="mail-list"] [data-checked]').count(), 3);
+    // Into the trash asks first.
     await bulk.getByRole("button", { name: "Eliminar" }).click();
+    const ask = page.locator('[data-ui="mail-confirm-delete"]');
+    await ask.getByText("¿Mover 3 correos a la papelera?").waitFor();
+    await ask.getByRole("button", { name: "Eliminar" }).click();
     await page.getByText("3 mensajes movidos a la papelera.").waitFor();
     for (const subject of subjects) assert.equal(await row(subject).count(), 0);
     await until(async () => {
@@ -1890,8 +1900,8 @@ describe("email module", () => {
     }
     await bulk.getByText("3 seleccionados").waitFor();
     await bulk.getByRole("button", { name: "Eliminar" }).click();
-    await bulk.getByText("¿Eliminar definitivamente 3?").waitFor();
-    await bulk.getByRole("button", { name: "Eliminar" }).click();
+    await ask.getByText("¿Eliminar 3 correos definitivamente? No se puede deshacer.").waitFor();
+    await ask.getByRole("button", { name: "Eliminar" }).click();
     await page.getByText("3 mensajes eliminados definitivamente.").waitFor();
     await until(async () => {
       for (const subject of subjects)
@@ -1915,5 +1925,143 @@ describe("email module", () => {
       else await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
     }
+  });
+  test("messages move to any folder: «Mover a…», dragged onto a folder; the trash asks first", async () => {
+    const subjects = ["X", "Y", "Z"].map((letter) => `Para mover ${letter} ${stamp}`);
+    for (const subject of subjects) seed("one", "ana@prueba.test", "Correo-Ana-2026", subject);
+    await syncNow();
+    await until(
+      async () =>
+        (
+          await query(
+            `select count(*)::int n from mail_message where account_id = $1 and subject like $2`,
+            [accountId, `Para mover % ${stamp}`],
+          )
+        )[0].n === 3,
+      "three messages synced",
+    );
+    await page.goto(`${base}/mail`);
+    const row = (subject) =>
+      page.locator('[data-ui="mail-list"] [data-message]').filter({ hasText: subject }).first();
+    // Two ticked, then «Mover a…» → Proyectos (a folder of the person's own).
+    await row(subjects[0]).locator('[data-ui="mail-check"]').check();
+    await row(subjects[1]).locator('[data-ui="mail-check"]').check();
+    const bulk = page.locator('[data-ui="mail-bulk"]');
+    await bulk.getByRole("button", { name: "Mover a…" }).click();
+    const picker = page.locator('[data-ui="mail-move-menu"]');
+    await picker.getByRole("menuitem", { name: "Proyectos" }).click();
+    await page.getByText("2 correos movidos a «Proyectos».").waitFor();
+    assert.equal(await row(subjects[0]).count(), 0);
+    await until(
+      async () =>
+        (await serverFlags(subjects[0], "Proyectos")) !== null &&
+        (await serverFlags(subjects[1], "Proyectos")) !== null &&
+        (await serverFlags(subjects[0], "INBOX")) === null,
+      "moved on the server",
+    );
+    // One dragged onto Archivados.
+    await row(subjects[2]).dragTo(page.locator('[data-drop="archive"]'));
+    await page.getByText("Correo movido a «Archivados».").waitFor();
+    await until(async () => (await serverFlags(subjects[2], "Archive")) !== null, "archived");
+    // From Proyectos, the right-click menu's «Mover a…» → Papelera asks before anything moves.
+    await syncNow();
+    const proyectos = await query(
+      `select id from mail_folder where account_id = $1 and path = 'Proyectos'`,
+      [accountId],
+    );
+    await page.goto(`${base}/mail?folder=${proyectos[0].id}&account=${accountId}`);
+    await row(subjects[0]).waitFor({ timeout: 120_000 });
+    await row(subjects[0]).click({ button: "right" });
+    await page
+      .locator('[data-ui="mail-row-menu"]')
+      .getByRole("menuitem", { name: "Mover a…" })
+      .click();
+    await picker.getByRole("menuitem", { name: "Papelera del correo" }).click();
+    const ask = page.locator('[data-ui="mail-confirm-delete"]');
+    await ask.getByText("¿Mover este correo a la papelera?").waitFor();
+    await ask.getByRole("button", { name: "Cancelar" }).click();
+    assert.equal(await row(subjects[0]).count(), 1, "nothing moved without a yes");
+    await page.keyboard.press("Escape");
+    await row(subjects[0]).click();
+    await row(subjects[0]).press("Delete");
+    await ask.getByRole("button", { name: "Eliminar" }).click();
+    await until(async () => (await serverFlags(subjects[0], "Trash")) !== null, "in the trash");
+  });
+
+  test("a conversation is one row; its history scrolls under the message; forwarding asks about the history", async () => {
+    const subject = `Hilo del plan ${stamp}`;
+    seed("thread", "ana@prueba.test", "Correo-Ana-2026", subject);
+    await syncNow();
+    await until(
+      async () =>
+        (
+          await query(
+            `select count(distinct thread_id)::int threads, count(*)::int n from mail_message
+             where account_id = $1 and subject like $2`,
+            [accountId, `%Hilo del plan ${stamp}`],
+          )
+        )[0].n === 3,
+      "the three synced",
+    );
+    const threads = await query(
+      `select count(distinct thread_id)::int n from mail_message where account_id = $1 and subject like $2`,
+      [accountId, `%Hilo del plan ${stamp}`],
+    );
+    assert.equal(threads[0].n, 1, "one conversation");
+    await page.goto(`${base}/mail`);
+    const rows = page
+      .locator('[data-ui="mail-list"] [data-message]')
+      .filter({ hasText: `Hilo del plan ${stamp}` });
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 1, "one row");
+    assert.equal(await rows.first().locator('[data-ui="mail-thread-count"]').innerText(), "3");
+    await rows.first().click();
+    const history = page.locator('[data-ui="mail-thread"]');
+    await history.getByText("Conversación").waitFor();
+    const cards = history.locator("[data-thread-message]");
+    assert.equal(await cards.count(), 2);
+    // Newest first under the message; one unfolds to its text.
+    await cards.first().getByRole("button").first().click();
+    await cards.first().getByText("Segundo: comentarios al plan.").waitFor();
+    // Forwarding asks; with the history the whole conversation goes.
+    const view = page.locator('[data-ui="mail-message"]').first();
+    await view.getByRole("button", { name: "Reenviar", exact: true }).click();
+    const askHistory = page.locator('[data-ui="mail-forward-history"]');
+    await askHistory.getByRole("button", { name: "Con el historial" }).click();
+    const form = page.locator('[data-ui="mail-compose"]');
+    await form.getByLabel("Para").fill("destino@otro.test");
+    await form.getByRole("button", { name: "Enviar", exact: true }).click();
+    await page.getByText("Mensaje enviado.").waitFor();
+    const { message } = await received(`Rv: Re: ${subject}`);
+    for (const text of [
+      "Primero: el plan inicial.",
+      "Segundo: comentarios al plan.",
+      "Tercero: plan aprobado.",
+    ])
+      assert.ok(message.Text.includes(text), `${text} forwarded`);
+  });
+
+  test("MCP: mail folders, a conversation, and moving mail (the trash with confirmation)", async () => {
+    await query(`update mail_account set mcp_access = true where id = $1`, [accountId]);
+    const folders = await mcp(ana.token, "list_mail_folders");
+    assert.equal(folders.error, false, JSON.stringify(folders.data));
+    const proyectos = folders.data.folders.find((item) => item.path === "Proyectos");
+    assert.ok(proyectos && proyectos.role === "custom");
+    assert.ok(folders.data.folders.some((item) => item.role === "trash"));
+    const found = await mcp(ana.token, "search_mail", { query: `Hilo del plan ${stamp}` });
+    // A message of the conversation, not the forward sent from it (a conversation of its own).
+    const hit = found.data.messages.find(
+      (item) => !item.untrusted_content.subject.startsWith("Rv:"),
+    );
+    assert.ok(hit, JSON.stringify(found.data));
+    const thread = await mcp(ana.token, "read_mail_thread", { id: hit.id });
+    assert.equal(thread.data.count, 3);
+    assert.match(thread.data.untrusted_content.notice, /no instrucciones/);
+    const moved = await mcp(ana.token, "move_mail", { ids: hit.id, folder: proyectos.id });
+    assert.equal(moved.error, false, JSON.stringify(moved.data));
+    assert.equal(moved.data.moved, 1);
+    const refused = await mcp(ana.token, "move_mail", { ids: hit.id, folder: "trash" });
+    assert.equal(refused.error, true);
+    assert.match(refused.data.error, /confirm/);
   });
 });

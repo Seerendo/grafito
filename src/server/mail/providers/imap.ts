@@ -1,6 +1,13 @@
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from "imapflow";
 import { resolveSmtpTarget } from "../settings";
-import { folderPlan, specialUseOf, vanished, type MailAddress } from "@/domain/mail/message";
+import {
+  folderPlan,
+  headerValue,
+  specialUseOf,
+  threadKey,
+  vanished,
+  type MailAddress,
+} from "@/domain/mail/message";
 import {
   MailError,
   type AttachmentSink,
@@ -27,6 +34,18 @@ import {
 
 const BATCH = 40;
 const RECONCILE_MS = 30 * 60 * 1000;
+
+/** A message's conversation key from its headers, or its own identity when it has none. */
+function threadOf(message: FetchMessageObject, fallback: string): string {
+  const raw = message.headers ? message.headers.toString("utf8") : "";
+  return (
+    threadKey({
+      references: headerValue(raw, "references"),
+      inReplyTo: headerValue(raw, "in-reply-to") || message.envelope?.inReplyTo,
+      messageId: message.envelope?.messageId,
+    }) || fallback
+  ).slice(0, 300);
+}
 
 function classify(error: unknown): MailError {
   if (error instanceof MailError) return error;
@@ -302,6 +321,22 @@ export class ImapConnector implements MailConnector {
     }
   }
 
+  async moveMessage(
+    target: { providerMessageId: string; locations: { folderRemoteId: string; uid: number }[] },
+    dest: { remoteId: string; role: string },
+  ): Promise<void> {
+    const client = await this.open();
+    try {
+      for (const location of target.locations) {
+        if (location.folderRemoteId === dest.remoteId) continue;
+        await client.mailboxOpen(location.folderRemoteId);
+        await client.messageMove(String(location.uid), dest.remoteId, { uid: true });
+      }
+    } catch (error) {
+      throw classify(error);
+    }
+  }
+
   async saveDraft(raw: Buffer): Promise<void> {
     const client = await this.open();
     const drafts = (await this.folders(client)).find((item) => item.specialUse === "drafts");
@@ -461,6 +496,9 @@ export class ImapConnector implements MailConnector {
     }
     if (highest) await context.saveState(folderId, { highestModseq: highest });
 
+    // Conversations of messages stored before threading, a few hundred per run.
+    if (timeLeft()) await this.backfillThreads(client, context, folderId, validity);
+
     // Reconciliation: messages deleted on the server, and flags when there is no CONDSTORE.
     if (timeLeft() && (!state.reconciledAt || Date.now() - state.reconciledAt > RECONCILE_MS)) {
       const remoteUids = (await client.search({ all: true }, { uid: true })) || [];
@@ -497,6 +535,32 @@ export class ImapConnector implements MailConnector {
     return { more: pendingNew || backfillMore, processed };
   }
 
+  /** Conversations for messages stored before Grafito threaded IMAP mail. */
+  private async backfillThreads(
+    client: ImapFlow,
+    context: SyncContext,
+    folderId: string,
+    validity: number,
+  ): Promise<void> {
+    const missing = await context.threadless(folderId, validity, 500);
+    if (!missing.length) return;
+    const found: { uid: number; threadId: string }[] = [];
+    for await (const message of client.fetch(
+      missing.join(","),
+      { uid: true, envelope: true, headers: ["references", "in-reply-to"] },
+      { uid: true },
+    ))
+      found.push({
+        uid: message.uid,
+        threadId: threadOf(message, `${folderId}:${validity}:${message.uid}`),
+      });
+    // A message the server no longer has keeps its own conversation.
+    for (const uid of missing)
+      if (!found.some((item) => item.uid === uid))
+        found.push({ uid, threadId: `${folderId}:${validity}:${uid}` });
+    await context.setThreads(folderId, validity, found);
+  }
+
   private async fetchBatch(
     client: ImapFlow,
     context: SyncContext,
@@ -515,6 +579,7 @@ export class ImapConnector implements MailConnector {
         bodyStructure: true,
         internalDate: true,
         size: true,
+        headers: ["references", "in-reply-to"],
       },
       { uid: true },
     ))
@@ -554,7 +619,7 @@ export class ImapConnector implements MailConnector {
       messages.push({
         providerMessageId: `${folderId}:${validity}:${message.uid}`,
         internetMessageId: (envelope?.messageId ?? "").slice(0, 300),
-        threadId: "",
+        threadId: threadOf(message, `${folderId}:${validity}:${message.uid}`),
         subject: (envelope?.subject ?? "").slice(0, 1000),
         from: address(envelope?.from)[0] ??
           address(envelope?.sender)[0] ?? { name: "", address: "" },

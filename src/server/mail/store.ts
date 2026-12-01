@@ -335,3 +335,36 @@ export async function refreshCounts(sql: Sql, accountId: string): Promise<void> 
     where f.id = c.id
   `;
 }
+
+/** UIDs in a folder whose message has no conversation key yet. */
+export async function threadless(
+  sql: Sql,
+  folderId: string,
+  uidValidity: number,
+  limit: number,
+): Promise<number[]> {
+  const rows = await sql<{ remote_uid: unknown }>`
+    select l.remote_uid from mail_message_location l join mail_message m on m.id = l.message_id
+    where l.folder_id = ${folderId} and l.uid_validity = ${uidValidity} and l.deleted_at is null
+      and l.remote_uid is not null and m.thread_id = ''
+    order by l.remote_uid desc limit ${limit}
+  `;
+  return rows.map((row) => Number(row.remote_uid));
+}
+
+export async function setThreads(
+  sql: Sql,
+  folderId: string,
+  uidValidity: number,
+  items: { uid: number; threadId: string }[],
+): Promise<void> {
+  if (!items.length) return;
+  await sql`
+    update mail_message m set thread_id = item.thread_id
+    from jsonb_to_recordset(${JSON.stringify(items.map((item) => ({ uid: item.uid, thread_id: item.threadId })))}::jsonb)
+      as item(uid bigint, thread_id text),
+      mail_message_location l
+    where l.folder_id = ${folderId} and l.uid_validity = ${uidValidity} and l.remote_uid = item.uid
+      and m.id = l.message_id and m.thread_id = ''
+  `;
+}
