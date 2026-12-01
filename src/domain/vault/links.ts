@@ -19,10 +19,16 @@ export function extractWikiLinks(content: string): string[] {
 }
 
 export function extractTags(content: string): string[] {
-  const stripped = content.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+  // Not tags: code, link targets ([x](#section)), HTML (style="color:#e11d48") and URLs.
+  const stripped = content
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/`[^`\n]*`/g, "")
+    .replace(/\]\([^)\n]*\)/g, "]")
+    .replace(/<[^>\n]*>/g, " ");
   const tags: string[] = [];
   const seen = new Set<string>();
-  const re = /(^|[^\p{L}\p{N}_])#([\p{L}\p{N}_][\p{L}\p{N}_-]*)/gu;
+  // As the view draws them: a # at the start or after a space or an opening mark.
+  const re = /(^|[\s([{"'])#([\p{L}\p{N}_][\p{L}\p{N}_-]*)/gu;
   for (const match of stripped.matchAll(re)) {
     const tag = match[2];
     if (!tag) continue;

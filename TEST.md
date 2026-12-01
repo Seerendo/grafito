@@ -1792,6 +1792,18 @@ memory for a few seconds.
 | `docker-compose.dev.yml`: `vite dev` on the mounted source, polling, no restarts         | ✅                    |
 | `typecheck`, `lint`, `npm test`, `format:check`                                          | ✅ 283 tests pass     |
 
+## Round 64: Grafeno 0.7.0, finishing touches to Markdown
+
+| Check                                                                                                                                                 | Result                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Engine image built from the 0.7.0 release, checksums verified; `/v1/about` says 0.7.0                                                                 | ✅                                    |
+| An existing graph (0.2.1) migrated with `storage apply --indexing automatic`: 8 indexes, every record as before, 1.0 → 0.3 MiB, a copy kept           | ✅                                    |
+| MCP over the graph: neighbours, a two-step path and the overview, after the copy catches up                                                           | ✅                                    |
+| MCP in English for an English-speaking owner: instructions, descriptions, refusals; content untouched                                                 | ✅                                    |
+| The sample note in the browser: 2 diagrams drawn, contents with 5 links, captions above and below, callouts, abbreviations, a task ticked in the text | ✅                                    |
+| HTML colors and `#section` links are not tags; a done task strikes only its own text                                                                  | ✅                                    |
+| MCP suite; email suite; `typecheck`, `lint`, `npm test`, `format:check`                                                                               | ✅ 12 of 12; 40 of 40; 284 tests pass |
+
 ## Useful commands
 
 ```bash

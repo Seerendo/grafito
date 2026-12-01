@@ -1118,6 +1118,12 @@ html[data-tone="light"] {
   color: var(--color-muted);
   text-decoration: line-through;
 }
+/* A done task's own text is struck, not the items nested under it. */
+.md-doc li:has(> input.md-task:checked) > :is(ul, ol) {
+  display: inline-block;
+  width: 100%;
+  color: var(--color-fg);
+}
 .md-doc a {
   color: var(--color-accent);
   text-decoration: underline;
@@ -1194,6 +1200,7 @@ html[data-tone="light"] {
   background: var(--color-elevated);
   padding: 0.5rem 0.75rem;
   font-family: var(--font-sans, sans-serif);
+  color: var(--color-fg);
 }
 .md-doc .md-callout-title {
   display: flex;

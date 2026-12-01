@@ -38,8 +38,26 @@ Without Docker (`npm run dev`), run an engine on this machine and point
 
 The image (`docker/grafeno/Dockerfile`) installs the official static Linux
 build of a Grafeno release and checks it against the checksums written in the
-Dockerfile. To move to another release, change `GRAFENO_VERSION` and both
-checksums there (the `.sha256` files of that release).
+Dockerfile (Grafeno 0.7.0 now). To move to another release, change
+`GRAFENO_VERSION` and both checksums there (the `.sha256` files of that
+release) and the `image:` tag in `docker-compose.yml`.
+
+A newer engine opens the files of an older one. Since 0.6 it stores records
+compressed and indexes each namespace by itself, but only in namespaces it
+creates; namespaces made by an earlier release keep only explicit indexes
+(the engine says so in its log). Bring them over once, with the service
+stopped; the migration keeps a copy of the file first
+(`grafeno.redb.before-….redb`):
+
+```bash
+docker compose stop grafeno
+docker run --rm -v grafito_grafito_grafeno:/data --entrypoint grafeno grafito-grafeno:0.7.0 \
+  storage apply --indexing automatic --encoding compressed --verify --compact
+docker compose start grafeno
+```
+
+Since the graph is a copy of what Postgres holds, deleting the volume and
+letting Grafito copy the vaults again works too.
 
 ### The SDK
 

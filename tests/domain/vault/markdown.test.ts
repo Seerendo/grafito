@@ -225,3 +225,13 @@ test("headings of every level and nested lists", () => {
   assert.match(out, /<h6 id="md-cinco" class="md-h5">/);
   assert.match(out, /<li>a<ul>\s*<li>b<ol>\s*<li>c<\/li>/);
 });
+
+test("tags: not link targets, HTML colors or URL fragments", async () => {
+  const { extractTags } = await import("../../../src/domain/vault/links.ts");
+  assert.deepEqual(
+    extractTags(
+      '#uno y (#dos) [ver](#seccion) <span style="color:#e11d48">x</span> https://a.test/#frag `#no`',
+    ),
+    ["uno", "dos"],
+  );
+});

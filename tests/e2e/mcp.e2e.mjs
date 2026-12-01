@@ -268,6 +268,57 @@ describe("MCP server", () => {
     assert.match(links[0].links_json, new RegExp(other.data.id));
   });
 
+  test("the graph through Grafeno: neighbours, a path and the overview", async () => {
+    const who = await member("grafo");
+    for (const [title, content] of [
+      ["Grafo A", "Va a [[Grafo B]]."],
+      ["Grafo B", "Sigue en [[Grafo C]]."],
+      ["Grafo C", "Fin."],
+    ]) {
+      const made = await tool(who.token, "create_note", { title, content });
+      assert.equal(made.error, false, JSON.stringify(made.data));
+    }
+    // The copy into the engine runs in the background: ask until it holds the links.
+    const deadline = Date.now() + 60_000;
+    let around;
+    for (;;) {
+      around = await tool(who.token, "graph_neighbors", { id: "Grafo B" });
+      if (!around.error && around.data.found >= 2) break;
+      assert.ok(Date.now() < deadline, `graph copied: ${JSON.stringify(around.data)}`);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    const near = around.data.around.map((item) => item.title).sort();
+    assert.deepEqual(near, ["Grafo A", "Grafo C"]);
+    const path = await tool(who.token, "graph_path", { from: "Grafo A", to: "Grafo C" });
+    assert.equal(path.error, false, JSON.stringify(path.data));
+    assert.equal(path.data.connected, true);
+    assert.equal(path.data.hops, 2);
+    const overview = await tool(who.token, "graph_overview");
+    assert.equal(overview.error, false, JSON.stringify(overview.data));
+  });
+
+  test("the server speaks the owner's language: English descriptions and messages", async () => {
+    const who = await member("english");
+    await query(
+      `insert into app_profile (user_id, locale) values ($1, 'en')
+       on conflict (user_id) do update set locale = 'en'`,
+      [who.id],
+    );
+    const init = await rpc(who.token, "initialize", { protocolVersion: "2025-06-18" });
+    assert.match(init.result.instructions, /^Grafito: notes, files/);
+    const tools = (await rpc(who.token, "tools/list", {})).result.tools;
+    const outline = tools.find((item) => item.name === "note_outline");
+    assert.match(outline.description, /^Sections of a Markdown note/);
+    assert.equal(outline.inputSchema.properties.id.description, "Id of the note, or its title");
+    const missing = await tool(who.token, "read_note", { id: "No existe en ningún sitio" });
+    assert.equal(missing.error, true);
+    assert.equal(missing.data.error, "I did not find it among what you can open.");
+    // The person's own content is never translated.
+    await tool(who.token, "create_note", { title: "Nota", content: "Ya no está." });
+    const read = await tool(who.token, "read_note", { id: "Nota" });
+    assert.equal(read.data.content, "Ya no está.");
+  });
+
   test("long documents: the outline, one section replaced, the Markdown guide", async () => {
     const content = [
       "# Manual MCP",
