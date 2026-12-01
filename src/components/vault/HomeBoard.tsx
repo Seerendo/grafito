@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { isTableName } from "@/domain/vault/table";
 import { tallyFolder } from "@/domain/vault/tally";
+import { liveDocuments } from "@/domain/vault/portfolios";
 import { resolveLink, useSharedTrees } from "@/app/shared-links";
 import { linkKey } from "@/domain/vault/anchor";
 import type { Portfolio } from "@/domain/vault/types";
@@ -23,7 +24,7 @@ import { downloadPortfolio } from "@/app/export";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { createDrawing, createLatex, createTable } from "./ingest-files";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { create } from "zustand";
 import { useVault } from "@/app/vault/store";
 import { intl, t } from "@/app/i18n";
@@ -32,6 +33,8 @@ import { PendingSignatures } from "./SignatureDialog";
 import { useRowMenu } from "./RowMenu";
 
 const RECENT = 12;
+/** Whether the recent documents are unfolded on the Carpeta Personal page (browser preference). */
+const RECENT_KEY = "grafito-recent-open";
 
 /** Add the row to directory selection without opening it. */
 function selectInDirectory(target: { kind: "document" | "portfolio"; id: string }) {
@@ -60,10 +63,30 @@ export function HomeBoard({
     [portfolios],
   );
   const { openMenu, element: menu } = useRowMenu(onOpenNote, selectInDirectory);
+  // Only what still exists: a document of a deleted portfolio went with it.
   const recent = useMemo(
-    () => [...documents].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT),
-    [documents],
+    () =>
+      liveDocuments(documents, portfolios)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, RECENT),
+    [documents, portfolios],
   );
+  const [recentOpen, setRecentOpen] = useState(() => {
+    try {
+      return localStorage.getItem(RECENT_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleRecent = () =>
+    setRecentOpen((value) => {
+      try {
+        localStorage.setItem(RECENT_KEY, value ? "0" : "1");
+      } catch {
+        /* Optional preference. */
+      }
+      return !value;
+    });
   const place = (id: string | null) =>
     portfolios.find((portfolio) => portfolio.id === id)?.name ?? t("Carpeta Personal");
 
@@ -118,41 +141,56 @@ export function HomeBoard({
           </section>
         ) : null}
         {recent.length > 0 ? (
-          <section className="mt-6">
-            <h2 className="text-xs font-medium tracking-widest text-faint uppercase">
-              {t("Recientes")}
+          <section data-ui="recent" className="mt-6">
+            <h2>
+              <button
+                type="button"
+                data-ui="recent-fold"
+                aria-expanded={recentOpen}
+                aria-label={recentOpen ? t("Plegar recientes") : t("Desplegar recientes")}
+                onClick={toggleRecent}
+                className="-ml-1 flex h-8 items-center gap-1 rounded-md px-1 text-xs font-medium tracking-widest text-faint uppercase hover:bg-elevated hover:text-fg"
+              >
+                <ChevronRight
+                  className={`size-3.5 transition-transform ${recentOpen ? "rotate-90" : ""}`}
+                />
+                {t("Recientes")}
+                <span className="tracking-normal tabular-nums">{recent.length}</span>
+              </button>
             </h2>
-            <ul className="mt-2 overflow-hidden rounded-lg border border-line bg-surface">
-              {recent.map((document) => {
-                const Icon =
-                  document.kind === "file"
-                    ? isTableName(document.file?.name ?? "")
-                      ? Sheet
-                      : File
-                    : FileText;
-                return (
-                  <li key={document.id} className="border-b border-line last:border-b-0">
-                    <button
-                      type="button"
-                      onClick={() => setActive(document.id)}
-                      onContextMenu={(event) =>
-                        openMenu(event, { kind: "document", id: document.id })
-                      }
-                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left hover:bg-elevated"
-                    >
-                      <Icon className="size-4 shrink-0 text-faint" />
-                      <span className="min-w-0 flex-1 truncate text-sm">{document.title}</span>
-                      <span className="hidden shrink-0 text-xs text-faint sm:inline">
-                        {place(document.portfolioId)}
-                      </span>
-                      <span className="shrink-0 text-xs text-faint">
-                        {formatWhen(document.updatedAt)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {recentOpen ? (
+              <ul className="mt-2 overflow-hidden rounded-lg border border-line bg-surface">
+                {recent.map((document) => {
+                  const Icon =
+                    document.kind === "file"
+                      ? isTableName(document.file?.name ?? "")
+                        ? Sheet
+                        : File
+                      : FileText;
+                  return (
+                    <li key={document.id} className="border-b border-line last:border-b-0">
+                      <button
+                        type="button"
+                        onClick={() => setActive(document.id)}
+                        onContextMenu={(event) =>
+                          openMenu(event, { kind: "document", id: document.id })
+                        }
+                        className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left hover:bg-elevated"
+                      >
+                        <Icon className="size-4 shrink-0 text-faint" />
+                        <span className="min-w-0 flex-1 truncate text-sm">{document.title}</span>
+                        <span className="hidden shrink-0 text-xs text-faint sm:inline">
+                          {place(document.portfolioId)}
+                        </span>
+                        <span className="shrink-0 text-xs text-faint">
+                          {formatWhen(document.updatedAt)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </section>
         ) : null}
       </div>

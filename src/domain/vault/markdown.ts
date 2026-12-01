@@ -538,7 +538,9 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): Ren
         const slug = headingAnchor(text);
         const level = Math.min(depth + 1, 6);
         const hidden = slug === hiddenTitle;
-        return `<h${level} id="md-${escapeHtml(slug)}" class="md-h${depth}"${hidden ? " hidden" : ""}>${this.parser.parseInline(tokens)}</h${level}>\n`;
+        // The title already shows above the note: only its anchor stays.
+        if (hidden) return `<span id="md-${escapeHtml(slug)}" class="md-anchor"></span>\n`;
+        return `<h${level} id="md-${escapeHtml(slug)}" class="md-h${depth}">${this.parser.parseInline(tokens)}</h${level}>\n`;
       },
       code({ text, lang }) {
         const info = (lang ?? "").trim();

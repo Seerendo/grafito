@@ -556,7 +556,17 @@ export function Sidebar({
               onDragOver={(event) => acceptDrop(event, "root")}
               onDrop={(event) => takeDrop(event, null)}
             >
-              <div className="flex shrink-0 items-center">
+              {/* The whole row lights up, the fold arrow included, as «Compartidos conmigo». */}
+              <div
+                data-ui="personal-row"
+                className={`flex shrink-0 items-center rounded-md ${
+                  dropOver === "root"
+                    ? "bg-accent/15 text-fg ring-1 ring-accent"
+                    : rootLit
+                      ? "bg-inset text-fg"
+                      : "text-muted hover:bg-elevated hover:text-fg"
+                }`}
+              >
                 <button
                   type="button"
                   onClick={onHome}
@@ -565,13 +575,7 @@ export function Sidebar({
                   }
                   onDragOver={(event) => acceptDrop(event, "root")}
                   onDrop={(event) => takeDrop(event, null)}
-                  className={`flex h-10 shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm ${
-                    dropOver === "root"
-                      ? "bg-accent/15 text-fg ring-1 ring-accent"
-                      : rootLit
-                        ? "bg-inset text-fg"
-                        : "text-muted hover:bg-elevated hover:text-fg"
-                  }`}
+                  className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm"
                 >
                   <House className={`size-4 shrink-0 ${rootLit ? "text-accent" : "text-faint"}`} />
                   <span className="truncate font-medium">
@@ -595,7 +599,7 @@ export function Sidebar({
                       : t("Desplegar la Carpeta Personal")
                   }
                   onClick={togglePersonal}
-                  className="ml-auto grid size-8 shrink-0 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+                  className="grid size-10 shrink-0 place-items-center rounded-md text-faint hover:text-fg"
                 >
                   <ChevronRight
                     className={`size-3.5 transition-transform ${personalOpen ? "rotate-90" : ""}`}

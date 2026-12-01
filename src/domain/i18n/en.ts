@@ -578,6 +578,8 @@ export const en: Record<string, string> = {
   Proveedor: "Provider",
   Índice: "Table of contents",
   "Imagen con leyenda": "Image with caption",
+  "Plegar recientes": "Collapse recent",
+  "Desplegar recientes": "Expand recent",
   "La imagen se usa una sola vez para estampar el PDF y no se guarda. No es un certificado.":
     "The image is used once to stamp the PDF and is not kept. It is not a certificate.",
   "Tu rol no puede editar.": "Your role can't edit.",

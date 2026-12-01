@@ -5,7 +5,7 @@ import { findByTitle, replaceWikiTitle } from "@/domain/vault/links";
 import { isTextAnchor, linkKey, type TextAnchor } from "@/domain/vault/anchor";
 import { migrateLegacyVault, nestSamplePortfolios } from "@/domain/vault/migrate";
 import { PERMISSION, deletePermission } from "@/domain/permissions";
-import { descendantIds } from "@/domain/vault/portfolios";
+import { cascadeDeletes, descendantIds } from "@/domain/vault/portfolios";
 import { climb, expandTo, landingAfterDelete } from "@/domain/vault/nav";
 import {
   type DialogState,
@@ -468,19 +468,25 @@ export const useVault = create<VaultState>((set, get) => ({
   },
 
   applyRemote: (changes) => {
-    const gone = new Set(changes.deletedDocs);
+    // A portfolio deleted elsewhere takes what is below it along, here too.
+    const kept = cascadeDeletes(get().portfolios, get().documents, {
+      portfolios: changes.deletedPortfolios,
+      documents: changes.deletedDocs,
+    });
+    const keptDocs = new Set(kept.documents.map((document) => document.id));
+    const gone = new Set(
+      get()
+        .documents.filter((document) => !keptDocs.has(document.id))
+        .map((document) => document.id),
+    );
+    for (const id of changes.deletedDocs) gone.add(id);
     const incoming = new Map(changes.docs.map((document) => [document.id, normalize(document)]));
-    const documents = get()
-      .documents.filter((document) => !gone.has(document.id))
-      .map((document) => incoming.get(document.id) ?? document);
+    const documents = kept.documents.map((document) => incoming.get(document.id) ?? document);
     const known = new Set(documents.map((document) => document.id));
     for (const document of incoming.values())
       if (!known.has(document.id)) documents.unshift(document);
-    const goneFolders = new Set(changes.deletedPortfolios);
     const folders = new Map(changes.portfolios.map((portfolio) => [portfolio.id, portfolio]));
-    const portfolios = get()
-      .portfolios.filter((portfolio) => !goneFolders.has(portfolio.id))
-      .map((portfolio) => folders.get(portfolio.id) ?? portfolio);
+    const portfolios = kept.portfolios.map((portfolio) => folders.get(portfolio.id) ?? portfolio);
     const knownFolders = new Set(portfolios.map((portfolio) => portfolio.id));
     for (const portfolio of folders.values())
       if (!knownFolders.has(portfolio.id)) portfolios.push(portfolio);

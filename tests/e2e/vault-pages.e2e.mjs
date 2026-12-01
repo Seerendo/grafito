@@ -167,6 +167,54 @@ for (const engine of engines) {
       await context.close();
     });
 
+    test("recent documents fold; a portfolio deleted elsewhere takes its documents out of them; the Carpeta Personal row lights up whole", async () => {
+      const who = await member("e2evp-recent");
+      const here = await open(browser, who);
+      await until(async () => (await samples(who.id)).live === 13, "sample pushed");
+      await here.page.getByRole("button", { name: "Carpeta Personal" }).first().click();
+      const board = here.page.locator("[data-home]").first();
+      const recent = board.locator('[data-ui="recent"]');
+      const rows = recent.locator("li");
+      await rows.first().waitFor();
+      // Folds, and stays folded after a reload.
+      await recent.getByRole("button", { name: "Plegar recientes" }).click();
+      assert.equal(await rows.count(), 0);
+      await here.page.reload();
+      await here.page.getByRole("button", { name: "Carpeta Personal" }).first().click();
+      await recent.getByRole("button", { name: "Desplegar recientes" }).waitFor();
+      await recent.getByRole("button", { name: "Desplegar recientes" }).click();
+      await rows.first().waitFor();
+
+      // The whole Carpeta Personal row lights up when the pointer is on its arrow (with a
+      // document open, so the row is not the selected one).
+      await rows.first().locator("button").click();
+      await here.page.locator('[data-ui="editor"]').first().waitFor();
+      await here.page.mouse.move(700, 600);
+      const row = sidebar(here.page).locator('[data-ui="personal-row"]');
+      const before = await row.evaluate((element) => getComputedStyle(element).backgroundColor);
+      await row.locator('[data-ui="personal-fold"]').hover();
+      await until(
+        async () =>
+          (await row.evaluate((element) => getComputedStyle(element).backgroundColor)) !== before,
+        "row hover",
+        5_000,
+      );
+
+      await here.page.getByRole("button", { name: "Carpeta Personal" }).first().click();
+      await rows.first().waitFor();
+
+      // Another browser deletes the portfolio: its documents leave this one's recents too.
+      const there = await open(browser, who);
+      await sidebar(there.page)
+        .getByRole("button", { name: "Documentación", exact: true })
+        .waitFor();
+      await deleteSamples(there.page);
+      await until(async () => (await samples(who.id)).live === 0, "deleted on the server");
+      await here.page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await until(async () => (await rows.count()) === 0, "recents drop the deleted documents");
+      for (const session of [here, there]) await session.context.close();
+    });
+
     test("deleted sample documentation does not come back", async () => {
       const who = await member("e2evp-seed");
       const first = await open(browser, who);

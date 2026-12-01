@@ -1804,6 +1804,17 @@ memory for a few seconds.
 | HTML colors and `#section` links are not tags; a done task strikes only its own text                                                                  | ✅                                    |
 | MCP suite; email suite; `typecheck`, `lint`, `npm test`, `format:check`                                                                               | ✅ 12 of 12; 40 of 40; 284 tests pass |
 
+## Round 65: recent documents fold, deletions cascade, the Carpeta Personal row
+
+| Check                                                                                          | Result                            |
+| ---------------------------------------------------------------------------------------------- | --------------------------------- |
+| Recientes on the Carpeta Personal page folds and stays folded after a reload                   | ✅                                |
+| A portfolio deleted in another browser takes its documents out of this browser's recents       | ✅                                |
+| Remote deletions cascade to sub-portfolios and their documents; lists show only live documents | ✅ unit                           |
+| The whole Carpeta Personal row lights up with the pointer on its arrow                         | ✅                                |
+| The note's title heading leaves only an empty anchor (as before)                               | ✅                                |
+| Vault pages; trash; `typecheck`, `lint`, `npm test`, `format:check`                            | ✅ 3 of 3; 8 of 8; 286 tests pass |
+
 ## Useful commands
 
 ```bash

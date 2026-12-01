@@ -137,7 +137,7 @@ test("a table of contents from [TOC] and [[_TOC_]], with GitHub-like anchors", (
   assert.match(out.html, /data-goto="instalación-rápida-1"/);
   // The title is not repeated in the document nor in its contents.
   assert.doesNotMatch(out.html, /data-goto="manual"/);
-  assert.match(out.html, /<h2 id="md-manual" class="md-h1" hidden>/);
+  assert.match(out.html, /<span id="md-manual" class="md-anchor"><\/span>/);
   assert.match(out.html, /<h3 id="md-instalación-rápida" class="md-h2">/);
   assert.match(html("[[_TOC_]]\n\n## A"), /<nav class="md-toc"/);
   // Links to a section of this note.
