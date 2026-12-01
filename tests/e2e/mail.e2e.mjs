@@ -2020,9 +2020,23 @@ describe("email module", () => {
     await history.getByText("Conversación").waitFor();
     const cards = history.locator("[data-thread-message]");
     assert.equal(await cards.count(), 2);
-    // Newest first under the message; one unfolds to its text.
-    await cards.first().getByRole("button").first().click();
-    await cards.first().getByText("Segundo: comentarios al plan.").waitFor();
+    // Each earlier message says who wrote it and to whom; who joined or left is marked.
+    const second = cards.first();
+    assert.match(await second.locator('[data-ui="thread-from"]').innerText(), /Beto Remitente/);
+    assert.match(await second.locator('[data-ui="thread-to"]').innerText(), /ana@prueba\.test/);
+    assert.match(await second.locator('[data-ui="thread-cc"]').innerText(), /Carla Copia/);
+    assert.match(await second.locator('[data-ui="thread-added"]').innerText(), /Carla Copia/);
+    // The latest (open above) brought Dani in and left Carla out.
+    const latest = history.locator('[data-ui="mail-thread-latest"]');
+    assert.match(await latest.locator('[data-ui="thread-added"]').innerText(), /Dani Copia/);
+    assert.match(await latest.locator('[data-ui="thread-removed"]').innerText(), /Carla Copia/);
+    // Newest first under the message; one unfolds to its text and full addresses.
+    await second.getByRole("button").first().click();
+    await second.getByText("Segundo: comentarios al plan.").waitFor();
+    assert.match(
+      await second.locator('[data-ui="thread-cc"]').innerText(),
+      /Carla Copia <carla@otro\.test>/,
+    );
     // Forwarding asks; with the history the whole conversation goes.
     const view = page.locator('[data-ui="mail-message"]').first();
     await view.getByRole("button", { name: "Reenviar", exact: true }).click();

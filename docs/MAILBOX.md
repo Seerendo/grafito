@@ -162,7 +162,9 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
 - **Conversations:** a message and its replies are one row, with how many there
   are; acting on the row (read, star, move, delete) acts on the conversation's
   messages in that folder. Opening it shows the latest message and, under it,
-  the earlier ones (sent ones too), newest first: each unfolds in place.
+  the earlier ones (sent ones too), newest first, each with who wrote it, To and CC,
+  and who joined or was left out against the message before it: each unfolds in
+  place to its text and full addresses.
   Gmail and Microsoft give their own conversation; for IMAP it is the first
   message of `References` (else `In-Reply-To`, else the message itself), and
   replies written in Grafito carry it. Messages stored before get theirs as the

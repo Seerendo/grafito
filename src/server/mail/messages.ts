@@ -416,6 +416,7 @@ export type ThreadItem = {
   id: string;
   from: MailAddress;
   to: MailAddress[];
+  cc: MailAddress[];
   subject: string;
   snippet: string;
   sentAt: number;
@@ -430,6 +431,7 @@ export async function listThread(sql: Sql, userId: string, id: string): Promise<
     from_name: string;
     from_address: string;
     to_json: string;
+    cc_json: string;
     subject: string;
     snippet: string;
     sent: unknown;
@@ -437,7 +439,7 @@ export async function listThread(sql: Sql, userId: string, id: string): Promise<
     role: string | null;
     internet_message_id: string;
   }>`
-    select t.id, t.from_name, t.from_address, t.to_json, t.subject, t.snippet,
+    select t.id, t.from_name, t.from_address, t.to_json, t.cc_json, t.subject, t.snippet,
       coalesce(t.sent_at, t.received_at) as sent, coalesce(t.local_seen, t.remote_seen) as seen,
       t.internet_message_id,
       (select f.special_use from mail_message_location l join mail_folder f on f.id = l.folder_id
@@ -458,6 +460,7 @@ export async function listThread(sql: Sql, userId: string, id: string): Promise<
       id: row.id,
       from: { name: row.from_name, address: row.from_address },
       to: addresses(row.to_json),
+      cc: addresses(row.cc_json),
       subject: row.subject,
       snippet: row.snippet,
       sentAt: Number(row.sent),

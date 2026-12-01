@@ -578,6 +578,8 @@ export const en: Record<string, string> = {
   Proveedor: "Provider",
   Índice: "Table of contents",
   "Imagen con leyenda": "Image with caption",
+  "Se sumó": "Joined",
+  "Ya no está": "No longer on it",
   "No se pudo mover.": "Could not move.",
   "Correo movido a «{0}».": "Email moved to “{0}”.",
   "{0} correos movidos a «{1}».": "{0} emails moved to “{1}”.",

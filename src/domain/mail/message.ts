@@ -307,6 +307,28 @@ export function headerValue(raw: string, name: string): string {
   return line ? line.slice(name.length + 1).trim() : "";
 }
 
+/**
+ * Who a reply adds to the conversation and who it leaves out, against the message before it:
+ * added are its recipients who took no part in the previous one; removed are the previous
+ * one's recipients it neither writes from nor to.
+ */
+export function recipientChanges(
+  previous: { from: MailAddress; to: MailAddress[]; cc: MailAddress[] },
+  current: { from: MailAddress; to: MailAddress[]; cc: MailAddress[] },
+): { added: MailAddress[]; removed: MailAddress[] } {
+  const key = (item: MailAddress) => item.address.trim().toLowerCase();
+  const unique = (list: MailAddress[]) =>
+    list.filter(
+      (item, index) => key(item) && list.findIndex((other) => key(other) === key(item)) === index,
+    );
+  const before = new Set([previous.from, ...previous.to, ...previous.cc].map(key));
+  const now = new Set([current.from, ...current.to, ...current.cc].map(key));
+  return {
+    added: unique([...current.to, ...current.cc].filter((item) => !before.has(key(item)))),
+    removed: unique([...previous.to, ...previous.cc].filter((item) => !now.has(key(item)))),
+  };
+}
+
 /** Split a list into batches. */
 export function batches<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];

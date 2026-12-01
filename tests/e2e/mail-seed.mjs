@@ -317,9 +317,18 @@ try {
     const stamp = Date.now();
     const ids = [0, 1, 2].map((index) => `<hilo-${stamp}-${index}@otro.test>`);
     const steps = [
-      { from: "Ana Remitente <ana.r@otro.test>", text: "Primero: el plan inicial." },
-      { from: "Beto Remitente <beto@otro.test>", text: "Segundo: comentarios al plan." },
-      { from: "Ana Remitente <ana.r@otro.test>", text: "Tercero: plan aprobado." },
+      { from: "Ana Remitente <ana.r@otro.test>", text: "Primero: el plan inicial.", cc: "" },
+      // The second brings Carla in; the third leaves her out and copies Dani.
+      {
+        from: "Beto Remitente <beto@otro.test>",
+        text: "Segundo: comentarios al plan.",
+        cc: "Carla Copia <carla@otro.test>",
+      },
+      {
+        from: "Ana Remitente <ana.r@otro.test>",
+        text: "Tercero: plan aprobado.",
+        cc: "Dani Copia <dani@otro.test>",
+      },
     ];
     for (const [index, step] of steps.entries()) {
       const lines = plain({
@@ -331,6 +340,7 @@ try {
         .split("\r\n")
         .map((line) => (line.startsWith("Message-ID:") ? `Message-ID: ${ids[index]}` : line));
       const at = lines.indexOf("MIME-Version: 1.0");
+      if (step.cc) lines.splice(at, 0, `Cc: ${step.cc}`);
       if (index)
         lines.splice(
           at,

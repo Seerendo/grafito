@@ -6,6 +6,7 @@ import {
   encodeCursor,
   folderPlan,
   headerValue,
+  recipientChanges,
   htmlToText,
   messageMarkdown,
   riskyAttachment,
@@ -186,4 +187,32 @@ test("a conversation is named by its first message, whatever order its replies a
   const raw = "References: <a@x>\r\n <b@x>\r\nIn-Reply-To: <b@x>\r\n";
   assert.equal(headerValue(raw, "references"), "<a@x> <b@x>");
   assert.equal(headerValue(raw, "in-reply-to"), "<b@x>");
+});
+
+test("who a reply brings into a conversation and who it leaves out", () => {
+  const person = (address: string) => ({ name: address.split("@")[0]!, address });
+  const first = { from: person("ana@x"), to: [person("yo@x")], cc: [person("carla@x")] };
+  const reply = { from: person("yo@x"), to: [person("ANA@x")], cc: [person("dani@x")] };
+  const changes = recipientChanges(first, reply);
+  assert.deepEqual(
+    changes.added.map((item) => item.address),
+    ["dani@x"],
+  );
+  assert.deepEqual(
+    changes.removed.map((item) => item.address),
+    ["carla@x"],
+  );
+  // Writing back to the sender is not adding anyone.
+  assert.deepEqual(
+    recipientChanges(first, {
+      ...first,
+      from: person("yo@x"),
+      to: [person("ana@x")],
+      cc: [person("carla@x")],
+    }),
+    {
+      added: [],
+      removed: [],
+    },
+  );
 });

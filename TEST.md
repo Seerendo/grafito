@@ -1843,6 +1843,15 @@ memory for a few seconds.
 | Email suite; `npm test`                                                                                       | ✅ 43 of 44 (the new check's pattern missed ` |
 | `; fixed against the same message); 287 tests pass                                                            |
 
+## Round 69: who writes and who receives, along a conversation
+
+| Check                                                                                                    | Result                      |
+| -------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Each earlier message of a conversation shows its sender, To and CC (full addresses when unfolded)        | ✅                          |
+| A reply that copies someone new says who joined; one that leaves someone out says who is no longer on it | ✅                          |
+| The latest message's changes show at the top of the conversation                                         | ✅                          |
+| Email suite; `typecheck`, `lint`, `npm test`, `format:check`                                             | ✅ 44 of 44; 288 tests pass |
+
 ## Useful commands
 
 ```bash
