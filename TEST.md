@@ -1835,6 +1835,14 @@ memory for a few seconds.
 | MCP: `list_mail_folders`, `read_mail_thread` (3), `move_mail`; the trash without confirm is refused | ✅                          |
 | Email suite; `typecheck`, `lint`, `npm test`, `format:check`                                        | ✅ 43 of 43; 287 tests pass |
 
+## Round 68: the quoted original in the writer's language
+
+| Check                                                                                                         | Result                                        |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| A member who reads Grafito in English replies: the quote says From, Sent, To, CC, Subject and an English date | ✅                                            |
+| Email suite; `npm test`                                                                                       | ✅ 43 of 44 (the new check's pattern missed ` |
+| `; fixed against the same message); 287 tests pass                                                            |
+
 ## Useful commands
 
 ```bash

@@ -1,6 +1,7 @@
 import MailComposer from "nodemailer/lib/mail-composer";
 import type { Sql } from "@/lib/db";
 import { safeFileName } from "@/domain/mail/message";
+import { intlLocale, translate, type Locale } from "@/domain/i18n";
 import { exportPermission } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
 import { deleteBlob, readBlob } from "@/server/blobs";
@@ -247,7 +248,9 @@ export async function sendMessage(
       };
   }
 
-  const quoted = input.quote ? await quoteOf(sql, userId, input.quote) : null;
+  // The quoted header speaks the language of whoever writes (Cuenta → Preferencias).
+  const locale: Locale = profile.locale === "en" ? "en" : "es";
+  const quoted = input.quote ? await quoteOf(sql, userId, input.quote, locale) : null;
   const composer = new MailComposer({
     from: { name: profile.displayName || "", address: account.email },
     to,
@@ -367,6 +370,7 @@ async function quoteOf(
   sql: Sql,
   userId: string,
   quote: { messageId: string; kind: "reply" | "forward"; history?: boolean },
+  locale: Locale = "es",
 ): Promise<{ text: string; html: string } | null> {
   const original = await getMessage(sql, userId, quote.messageId);
   if (!original) return null;
@@ -380,10 +384,10 @@ async function quoteOf(
           )
           .reverse()
       : [];
-  const blocks = [quoteBlock(original, quote.kind)];
+  const blocks = [quoteBlock(original, quote.kind, locale)];
   for (const item of earlier) {
     const message = await getMessage(sql, userId, item.id);
-    if (message) blocks.push(quoteBlock(message, "reply"));
+    if (message) blocks.push(quoteBlock(message, "reply", locale));
   }
   return {
     text: blocks.map((block) => block.text).join(""),
@@ -395,26 +399,28 @@ async function quoteOf(
 function quoteBlock(
   original: NonNullable<Awaited<ReturnType<typeof getMessage>>>,
   kind: "reply" | "forward",
+  locale: Locale,
 ): { text: string; html: string } {
+  const say = (text: string) => translate(locale, text);
   const person = (item: { name: string; address: string }) =>
     item.name ? `${item.name} <${item.address}>` : item.address;
-  const when = new Date(original.sentAt ?? original.receivedAt).toLocaleString("es", {
+  const when = new Date(original.sentAt ?? original.receivedAt).toLocaleString(intlLocale(locale), {
     dateStyle: "full",
     timeStyle: "short",
     timeZone: process.env.TZ || "UTC",
   });
   const rows: [string, string][] = [
-    ["De", person(original.from)],
-    ["Enviado", when],
-    ["Para", original.to.map(person).join("; ")],
+    [say("De"), person(original.from)],
+    [say("Enviado"), when],
+    [say("Para"), original.to.map(person).join("; ")],
     ...(original.cc.length
       ? ([["CC", original.cc.map(person).join("; ")]] as [string, string][])
       : []),
-    ["Asunto", original.subject],
+    [say("Asunto"), original.subject],
   ];
   const rule =
     kind === "forward"
-      ? "---------- Mensaje reenviado ----------"
+      ? `---------- ${say("Mensaje reenviado")} ----------`
       : "________________________________";
   const text = [
     "",

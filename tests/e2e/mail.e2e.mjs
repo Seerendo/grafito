@@ -2064,4 +2064,39 @@ describe("email module", () => {
     assert.equal(refused.error, true);
     assert.match(refused.data.error, /confirm/);
   });
+  test("a reply quotes the original in the writer's language", async () => {
+    await query(
+      `insert into app_profile (user_id, locale) values ($1, 'en')
+       on conflict (user_id) do update set locale = 'en'`,
+      [ana.id],
+    );
+    const url = new URL(base);
+    await page
+      .context()
+      .addCookies([{ name: "grafito-locale", value: "en", domain: url.hostname, path: "/" }]);
+    try {
+      await page.goto(`${base}/mail`);
+      const row = page
+        .locator('[data-ui="mail-list"] [data-message]')
+        .filter({ hasText: "Informe con adjuntos" })
+        .first();
+      await row.click();
+      const view = page.locator('[data-ui="mail-message"]').first();
+      await view.getByRole("button", { name: "Reply", exact: true }).click();
+      const form = page.locator('[data-ui="mail-compose"]');
+      const subject = `Re: Language ${stamp}`;
+      await form.getByLabel("Subject").fill(subject);
+      await form.getByRole("button", { name: "Send", exact: true }).click();
+      await page.getByText("Message sent.").waitFor();
+      const { message } = await received(subject);
+      assert.match(message.Text, /\nFrom: .*\r?\nSent: .*\r?\nTo: /);
+      assert.match(message.Text, /\nSubject: Informe con adjuntos/);
+      assert.doesNotMatch(message.Text, /\nAsunto: /);
+    } finally {
+      await query(`update app_profile set locale = null where user_id = $1`, [ana.id]);
+      await page
+        .context()
+        .addCookies([{ name: "grafito-locale", value: "es", domain: url.hostname, path: "/" }]);
+    }
+  });
 });
