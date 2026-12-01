@@ -1823,6 +1823,18 @@ memory for a few seconds.
 | The development compose (vite dev on the mounted source) is gone; the stack runs the production build | ✅                        |
 | Vault pages; `typecheck`, `lint`, `npm test`, `format:check`                                          | ✅ 3 of 3; 286 tests pass |
 
+## Round 67: moving mail, conversations, forwarding the history, MCP folders
+
+| Check                                                                                               | Result                      |
+| --------------------------------------------------------------------------------------------------- | --------------------------- |
+| Two ticked messages → «Mover a…» → Proyectos: gone from INBOX, in Proyectos on the server           | ✅                          |
+| A message dragged onto Archivados lands in Archive on the server                                    | ✅                          |
+| Into the trash (menu, Delete key) asks first; Cancelar moves nothing                                | ✅                          |
+| A conversation of three is one row with 3; the earlier two show under the message and unfold        | ✅                          |
+| Forwarding it asks; with the history, all three texts reach the recipient                           | ✅                          |
+| MCP: `list_mail_folders`, `read_mail_thread` (3), `move_mail`; the trash without confirm is refused | ✅                          |
+| Email suite; `typecheck`, `lint`, `npm test`, `format:check`                                        | ✅ 43 of 43; 287 tests pass |
+
 ## Useful commands
 
 ```bash
