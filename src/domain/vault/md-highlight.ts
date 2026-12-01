@@ -28,10 +28,10 @@ export type MdToken =
 export type MdSpan = { text: string; token: MdToken };
 
 const INLINE: Array<[RegExp, MdToken]> = [
-  [/`[^`\n]+`/y, "inline-code"],
   [/\[\[[^\]\n]+\]\]/y, "wiki"],
   [/!?\[[^\]\n]*\]\([^)\n]*\)/y, "link"],
   [/https?:\/\/[^\s<>)\]]+/y, "url"],
+  [/\*\*\*[^*\n]+\*\*\*|___[^_\n]+___/y, "strong"],
   [/\*\*[^*\n]+\*\*|__[^_\n]+__/y, "strong"],
   [/~~[^~\n]+~~/y, "strike"],
   [/==[^=\n]+==/y, "highlight"],
@@ -47,6 +47,34 @@ function inline(text: string, out: MdSpan[]): void {
     plain = "";
   };
   while (at < text.length) {
+    // Inline code as CommonMark reads it: a run of backticks closed by a run of the same
+    // length (`` a`b `` holds a backtick); an unclosed run is plain text.
+    if (text[at] === "`") {
+      let length = 0;
+      while (text[at + length] === "`") length += 1;
+      const run = "`".repeat(length);
+      let close = -1;
+      for (let search = at + length; search < text.length;) {
+        const next = text.indexOf(run, search);
+        if (next < 0) break;
+        let end = next + length;
+        while (text[end] === "`") end += 1;
+        if (end - next === length) {
+          close = next;
+          break;
+        }
+        search = end;
+      }
+      if (close >= 0) {
+        flush();
+        out.push({ text: text.slice(at, close + length), token: "inline-code" });
+        at = close + length;
+      } else {
+        plain += run;
+        at += length;
+      }
+      continue;
+    }
     let matched = false;
     for (const [pattern, token] of INLINE) {
       pattern.lastIndex = at;

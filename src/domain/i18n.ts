@@ -1,4 +1,6 @@
 import { en } from "./i18n/en.ts";
+import { enMcp } from "./i18n/en-mcp.ts";
+import { MARKDOWN_GUIDE, MARKDOWN_GUIDE_EN } from "./vault/markdown-guide.ts";
 
 /**
  * Stateless interface translation uses Spanish source text as keys and falls back to it when
@@ -17,7 +19,10 @@ export function isLocale(value: unknown): value is Locale {
   return value === "es" || value === "en";
 }
 
-const catalogs: Record<Exclude<Locale, "es">, Record<string, string>> = { en };
+// The interface, what the MCP server tells agents, and the Markdown guide for agents.
+const catalogs: Record<Exclude<Locale, "es">, Record<string, string>> = {
+  en: { ...en, ...enMcp, [MARKDOWN_GUIDE]: MARKDOWN_GUIDE_EN },
+};
 
 type Pattern = { regex: RegExp; names: string[]; target: string };
 const patterns = new Map<Locale, Pattern[]>();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useVault } from "@/app/vault/store";
 import { MarkdownView } from "./MarkdownView";
+import { fileByName } from "@/domain/vault/links";
 import { t } from "@/app/i18n";
 import { bindNotePdf, type PdfJob } from "@/app/note-pdf";
 
@@ -204,6 +205,7 @@ export function NotePdfHost() {
               source={job.content}
               title={job.title}
               variant="print"
+              resolveFile={(name) => fileByName(documents, name)}
               noteExists={(name) =>
                 documents.some((item) => item.title.toLowerCase() === name.toLowerCase())
               }

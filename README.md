@@ -267,8 +267,10 @@ After that, the start screen is a normal sign-in.
 
 - **New notes** start blank. A new note that you leave without writing
   anything (and without renaming it) is discarded: it's never saved.
-- **Markdown:** notes support Markdown, Mermaid diagrams (including C4) and
-  task checkboxes (`- [ ]`).
+- **Markdown:** notes are CommonMark and GitHub Flavored Markdown (as in VS
+  Code), with a table of contents (`[TOC]`), image and table captions,
+  callouts, footnotes, abbreviations, raw HTML, Mermaid diagrams (including
+  C4) and task checkboxes (`- [ ]`). See [docs/MARKDOWN.md](docs/MARKDOWN.md).
   - In **Editar**, the text is colored as in a code editor: headings, `[[links]]`,
     code, `#tags`, lists and tasks, quotes and callouts, tables.
   - **Ctrl+Z** undoes (what you type in a row is one step; bold, links and
@@ -888,11 +890,15 @@ no tools that write. Each call also checks access to the document itself:
 Documents and portfolios are named by id or by title; with several of the same
 title, the tool answers with their ids.
 
+The server speaks the token owner's language (**Cuenta → Preferencias**):
+tool and parameter descriptions, its instructions, refusals and messages come in
+Spanish or English. Titles, notes and mail are never translated.
+
 | Area       | Tools                                                                                                                                                                                                                                                                                                               |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Account    | `whoami`                                                                                                                                                                                                                                                                                                            |
-| Finding    | `list_portfolios`, `list_notes`, `search_notes`, `read_note`                                                                                                                                                                                                                                                        |
-| Writing    | `create_note`, `update_note` (also renames), `create_portfolio`                                                                                                                                                                                                                                                     |
+| Finding    | `list_portfolios`, `list_notes`, `search_notes`, `read_note`, `note_outline` (a note's sections), `markdown_guide`                                                                                                                                                                                                  |
+| Writing    | `create_note`, `update_note` (also renames), `update_note_section` (one section only), `create_portfolio`                                                                                                                                                                                                           |
 | Organizing | `move_document`, `update_portfolio` (rename or move), `link_documents`, `link_pdf_phrase`                                                                                                                                                                                                                           |
 | Trash      | `delete_note`, `delete_file`, `delete_portfolio`, `list_trash`, `restore_from_trash`                                                                                                                                                                                                                                |
 | History    | `list_versions`, `read_version`                                                                                                                                                                                                                                                                                     |
@@ -1000,6 +1006,18 @@ npm run lint
 npm test
 ```
 
+To see every change to the code in the browser at once (hot reload), run the
+stack in development mode: the app runs `vite dev` on the mounted source, with
+the same database, files and secrets.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+`docker compose up -d --build` goes back to the production build. See the
+comments in `docker-compose.dev.yml` for dependency changes and the mail-sync
+worker.
+
 `npm run dev` is blocked by a guard, because the app expects its Docker
 services. To run it without them, on embedded PGLite, set
 `GRAFITO_INTERNAL_DEV=1`. For the full stack, use Docker Compose.
@@ -1022,6 +1040,8 @@ docker run --rm -v "$PWD:/app" -w /app node:26.13.1-bookworm-slim npm install --
   and what to do when something is down.
 - [docs/OFFICE.md](docs/OFFICE.md): the Office editor (Collabora), offline use
   and licensing.
+- [docs/MARKDOWN.md](docs/MARKDOWN.md): the Markdown notes use: table of
+  contents, captions, callouts, footnotes, abbreviations, HTML, diagrams.
 - [docs/MAILBOX.md](docs/MAILBOX.md): email accounts (IMAP, Gmail,
   Microsoft 365): the mail-sync worker, setup, security, troubleshooting.
 - [docs/MAIL.md](docs/MAIL.md): email (SMTP), new users' one-time access and

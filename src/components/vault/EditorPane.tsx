@@ -8,6 +8,9 @@ import {
   Download,
   Heading2,
   Highlighter,
+  Image as ImageIcon,
+  ListTree,
+  Workflow,
   History,
   Italic,
   Lightbulb,
@@ -45,6 +48,7 @@ import { EditingNow } from "./EditingNow";
 import { FullscreenButton } from "./FullscreenButton";
 import { VisibilityMark } from "./visibility";
 import { MarkdownView } from "./MarkdownView";
+import { fileByName } from "@/domain/vault/links";
 import { HighlightLayer } from "./HighlightLayer";
 import { emptyHistory, record, redo, undo, type UndoHistory } from "@/domain/vault/undo";
 import { requestNotePdf } from "@/app/note-pdf";
@@ -641,6 +645,29 @@ export function EditorPane({
                       onClick={applyFence}
                     />
                     <MenuButton
+                      icon={<ListTree className="size-4" />}
+                      label={t("Índice")}
+                      onClick={() => applyBlock("[TOC]\n", 6)}
+                    />
+                    <MenuButton
+                      icon={<ImageIcon className="size-4" />}
+                      label={t("Imagen con leyenda")}
+                      onClick={() => {
+                        const snippet = t("![Descripción](imagen.png)\n: Figura 1. Leyenda\n");
+                        applyBlock(snippet, 2);
+                      }}
+                    />
+                    <MenuButton
+                      icon={<Workflow className="size-4" />}
+                      label={t("Diagrama")}
+                      onClick={() => {
+                        const snippet = t(
+                          "```mermaid\nflowchart LR\n  A[Inicio] --> B[Fin]\n```\n",
+                        );
+                        applyBlock(snippet, 11);
+                      }}
+                    />
+                    <MenuButton
                       icon={<Heading2 className="size-4" />}
                       label={t("Encabezado")}
                       onClick={() => applyPrefix("## ")}
@@ -825,6 +852,7 @@ export function EditorPane({
             <MarkdownView
               source={document.content}
               title={document.title}
+              resolveFile={(name) => fileByName(documents, name)}
               noteExists={(name) =>
                 documents.some((item) => item.title.toLowerCase() === name.toLowerCase())
               }

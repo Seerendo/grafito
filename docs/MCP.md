@@ -23,6 +23,13 @@ how to add it to each client. What the tools do is in the README
   acceso por MCP** (Cuenta → Cuentas de correo). Mail text reaches the
   assistant marked as untrusted content; no tool sends mail (drafts are kept
   for you to send).
+- The server answers in the token owner's language (**Cuenta → Preferencias**,
+  Spanish or English; without a choice, the client's `Accept-Language`). Tool
+  descriptions change with it, so a client may need to reconnect after the
+  language changes.
+- For documentation, the assistant can read `markdown_guide` first, then use
+  `note_outline` and `update_note_section` to work on one section of a long
+  note (see [MARKDOWN.md](MARKDOWN.md)).
 - Clients that connect from the provider's cloud (Claude's custom connectors)
   need Grafito on a public HTTPS address on port 443. Clients that run on your
   computer (CLIs, IDEs) reach any address your computer reaches, including

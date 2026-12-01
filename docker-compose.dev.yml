@@ -1,0 +1,27 @@
+# Development mode on top of docker-compose.yml: the app runs `vite dev` with the source
+# mounted, so every change to the code shows in the browser at once (hot reload), without
+# rebuilding the image. Same database, files and secrets as the normal stack.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+# Back to the production build: docker compose up -d --build
+# After a change to package.json, rebuild and renew the dependencies volume:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build --renew-anon-volumes app
+# The mail-sync worker keeps its built image; after changing src/server/mail or
+# src/mail-worker: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build mail-sync
+
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    command: ["npm", "run", "dev"]
+    environment:
+      NODE_ENV: development
+      # Poll the mounted source every 300 ms (file events do not cross the mount on Windows).
+      GRAFITO_WATCH_POLL: "300"
+    volumes:
+      - .:/app
+      # The image's Linux dependencies, not the host's node_modules.
+      - /app/node_modules
+      - grafito_secrets:/app/.data/secrets

@@ -262,7 +262,7 @@ export const mailTools: Tool[] = [
     spec: {
       name: "mark_mail",
       description:
-        "Marca un correo como leído o no, o fichado (bandera) o no, solo en Grafito: no cambia el servidor de correo.",
+        "Marca un correo como leído o no, o fichado (bandera) o no. El servidor de correo también lo refleja.",
       parameters: {
         type: "object",
         properties: {

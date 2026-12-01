@@ -67,6 +67,17 @@ export default defineConfig(({ command, isPreview }) => ({
     host: "0.0.0.0",
     port: 8080,
     strictPort: true,
+    // Source mounted from Windows or macOS into Docker (docker-compose.dev.yml): file events do
+    // not cross the mount, so changes are polled.
+    watch: process.env.GRAFITO_WATCH_POLL
+      ? {
+          usePolling: true,
+          interval: Number(process.env.GRAFITO_WATCH_POLL) || 300,
+          // Never walked: dependencies, data, backups, builds and other checkouts.
+          ignored:
+            /[\\/](node_modules|\.git|\.data|\.claude|backups|backups-test|\.output[^\\/]*|public[\\/]excalidraw)([\\/]|$)/,
+        }
+      : undefined,
   },
   preview: {
     host: "127.0.0.1",

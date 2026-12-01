@@ -142,8 +142,11 @@ describe("MCP server", () => {
       "list_notes",
       "search_notes",
       "read_note",
+      "note_outline",
+      "markdown_guide",
       "create_note",
       "update_note",
+      "update_note_section",
       "create_portfolio",
       "update_portfolio",
       "move_document",
@@ -263,6 +266,65 @@ describe("MCP server", () => {
       note.data.id,
     ]);
     assert.match(links[0].links_json, new RegExp(other.data.id));
+  });
+
+  test("long documents: the outline, one section replaced, the Markdown guide", async () => {
+    const content = [
+      "# Manual MCP",
+      "",
+      "[TOC]",
+      "",
+      "## Instalación",
+      "Paso antiguo.",
+      "",
+      "### Docker",
+      "docker compose up",
+      "",
+      "## Uso",
+      "Se usa así.",
+    ].join("\n");
+    const created = await tool(owner.token, "create_note", { title: "Manual MCP", content });
+    assert.equal(created.error, false, JSON.stringify(created.data));
+    const outline = await tool(owner.token, "note_outline", { id: "Manual MCP" });
+    assert.equal(outline.error, false, JSON.stringify(outline.data));
+    assert.deepEqual(
+      outline.data.sections.map((section) => [section.level, section.title, section.anchor]),
+      [
+        [1, "Manual MCP", "manual-mcp"],
+        [2, "Instalación", "instalación"],
+        [3, "Docker", "docker"],
+        [2, "Uso", "uso"],
+      ],
+    );
+    // read_note from a section offset starts at its heading.
+    const install = outline.data.sections[1];
+    const read = await tool(owner.token, "read_note", {
+      id: created.data.id,
+      offset: String(install.offset),
+    });
+    assert.match(read.data.content, /^## Instalación\nPaso antiguo\./);
+    // One section changes; its heading and the rest of the note stay.
+    const changed = await tool(owner.token, "update_note_section", {
+      id: created.data.id,
+      section: "instalación",
+      content: "Paso nuevo.\n\n### Docker\ndocker compose up -d",
+    });
+    assert.equal(changed.error, false, JSON.stringify(changed.data));
+    const after = await tool(owner.token, "read_note", { id: created.data.id });
+    assert.equal(
+      after.data.content,
+      "# Manual MCP\n\n[TOC]\n\n## Instalación\n\nPaso nuevo.\n\n### Docker\ndocker compose up -d\n\n## Uso\nSe usa así.",
+    );
+    const missing = await tool(owner.token, "update_note_section", {
+      id: created.data.id,
+      section: "No existe",
+      content: "x",
+    });
+    assert.equal(missing.error, true);
+    assert.ok(missing.data.sections.some((section) => section.anchor === "uso"));
+    const guide = await tool(owner.token, "markdown_guide");
+    assert.match(guide.data.guide, /\[TOC\]/);
+    assert.match(guide.data.guide, /update_note_section/);
   });
 
   test("deleting needs the exact name in confirm; the trash restores it", async () => {

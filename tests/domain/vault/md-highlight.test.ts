@@ -42,3 +42,14 @@ test("en línea", () => {
   assert.deepEqual(kinds("nombre_con_guiones #tag"), ["text:nombre_con_guiones ", "tag:#tag"]);
   assert.deepEqual(kinds("[sitio](https://a.b)"), ["link:[sitio](https://a.b)"]);
 });
+
+test("inline code as CommonMark: backticks inside, unclosed runs", () => {
+  assert.deepEqual(kinds("usa `` a`b `` y `c`"), [
+    "text:usa ",
+    "inline-code:`` a`b ``",
+    "text: y ",
+    "inline-code:`c`",
+  ]);
+  assert.deepEqual(kinds("solo ` una y **b**"), ["text:solo ` una y ", "strong:**b**"]);
+  assert.deepEqual(kinds("***todo***"), ["strong:***todo***"]);
+});

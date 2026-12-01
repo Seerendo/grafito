@@ -777,6 +777,7 @@ export function SharedViewer({
               source={active.content}
               title={active.title}
               noteExists={(name) => Boolean(byTitle(name))}
+              externalImages={false}
               onWiki={(name) => {
                 const target = byTitle(name);
                 if (target) setActiveId(target.id);

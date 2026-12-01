@@ -1,5 +1,6 @@
 import { PERMISSION } from "@/domain/permissions";
 import type { ManualKind } from "@/domain/vault/types";
+import { MARKDOWN_GUIDE } from "@/domain/vault/markdown-guide";
 import { text } from "./args.ts";
 import type { Tool } from "./tool.ts";
 
@@ -131,6 +132,64 @@ export const noteTools: Tool[] = [
         title: text(args, "title"),
         content: text(args, "content"),
         portfolio: text(args, "portfolio_id") || text(args, "portfolio"),
+      }),
+  },
+  {
+    permission: PERMISSION.notesRead,
+    spec: {
+      name: "note_outline",
+      description:
+        "Secciones de una nota Markdown: cada encabezado con su nivel, su ancla (para enlazar con #ancla) y dónde empieza (offset) y cuánto ocupa (length). Úsala antes de leer un documento largo: read_note con ese offset lee solo esa sección, y update_note_section cambia solo una.",
+      parameters: {
+        type: "object",
+        properties: { id: { type: "string", description: "Id de la nota, o su título" } },
+        required: ["id"],
+      },
+    },
+    run: (vault, args) => vault.noteOutline(text(args, "id")),
+  },
+  {
+    permission: PERMISSION.notesRead,
+    spec: {
+      name: "markdown_guide",
+      description:
+        "Cómo se escribe Markdown en Grafito: índice [TOC], leyendas de imágenes, avisos > [!note], notas al pie, abreviaturas, diagramas Mermaid, enlaces entre notas y HTML permitido. Léela antes de redactar documentación.",
+      parameters: { type: "object", properties: {}, required: [] },
+    },
+    run: () =>
+      Promise.resolve({
+        result: { guide: MARKDOWN_GUIDE },
+        event: { label: "Leyó la guía de Markdown", ok: true },
+      }),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
+      name: "update_note_section",
+      description:
+        "Reemplaza el texto de una sección de una nota (lo que hay bajo su encabezado, hasta el siguiente del mismo nivel o superior); el encabezado y el resto de la nota quedan igual. Más seguro que reescribir la nota entera con update_note. Si la sección no existe, devuelve las que hay.",
+      parameters: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "Id de la nota, o su título" },
+          section: {
+            type: "string",
+            description: "Título del encabezado o su ancla (de note_outline)",
+          },
+          content: {
+            type: "string",
+            description: "Texto nuevo de la sección, sin su encabezado (vacío la deja vacía)",
+          },
+        },
+        required: ["id", "section", "content"],
+      },
+    },
+    run: (vault, args) =>
+      vault.updateNoteSection({
+        ref: text(args, "id"),
+        section: text(args, "section"),
+        content: text(args, "content"),
       }),
   },
   {

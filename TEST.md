@@ -1776,6 +1776,22 @@ memory for a few seconds.
 | Programar reunión closes with a click outside and with Escape                                     | ✅                          |
 | Email suite; `typecheck`, `lint`, `npm test`, `format:check`                                      | ✅ 40 of 40; 265 tests pass |
 
+## Round 63: Markdown for documentation, development mode, MCP in the user's language
+
+| Check                                                                                    | Result                |
+| ---------------------------------------------------------------------------------------- | --------------------- |
+| `_italic_`, `__bold__`, `***both***`, nested lists, headings 1 to 6 (CommonMark and GFM) | ✅ unit               |
+| Inline code with backticks inside and inside bold; the editor colors it the same way     | ✅ unit               |
+| Several fences in a row; Mermaid ones drawn one after another (serialized)               | ✅ unit               |
+| Image captions above and below, from the title, after a table; vault images by name      | ✅ unit               |
+| Raw HTML passes to DOMPurify; external images off in shared views                        | ✅ unit               |
+| `[TOC]` and `[[_TOC_]]`, GitHub-like anchors, outline panels use the same ids            | ✅ unit               |
+| Callouts (folding too), footnotes, abbreviations, front matter, task lines               | ✅ unit               |
+| MCP `note_outline`, `update_note_section`, `markdown_guide`                              | ✅ unit (e2e written) |
+| MCP descriptions, instructions and messages in the owner's language; content untouched   | ✅ unit               |
+| `docker-compose.dev.yml`: `vite dev` on the mounted source, polling, no restarts         | ✅                    |
+| `typecheck`, `lint`, `npm test`, `format:check`                                          | ✅ 283 tests pass     |
+
 ## Useful commands
 
 ```bash

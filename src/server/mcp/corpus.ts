@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { readSlice } from "@/domain/read-slice";
+import { findSection, sections } from "@/domain/vault/markdown";
 import { INDEX_CAP } from "@/domain/search-text";
 import { locatePhrase, MAX_EXACT, type PhraseLocation } from "@/domain/vault/anchor";
 import type { Document, ManualKind, ManualLink } from "@/domain/vault/types";
@@ -481,6 +482,34 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         event: { label: `Leyó «${document.title}»`, ok: true, docId: document.id },
       };
     },
+    /** The sections of a Markdown note: headings with where each starts and how long it is. */
+    async noteOutline(ref: string): Promise<ToolResult> {
+      const picked = await pickDoc(ref, "No encontró la nota");
+      if (!("doc" in picked)) return picked;
+      const opened = await openReadable(sql, userId, picked.doc);
+      if (!opened)
+        return fail("No encontró la nota", { error: "No lo encontré entre lo que puedes abrir." });
+      const { document } = opened;
+      if (document.kind !== "markdown")
+        return fail("No es una nota", {
+          error: "Solo las notas Markdown tienen secciones. Usa read_note para leer un archivo.",
+        });
+      const list = sections(document.content);
+      return {
+        result: {
+          ...showDoc(picked.doc),
+          length: document.content.length,
+          sections: list.map((section) => ({
+            level: section.level,
+            title: section.text,
+            anchor: section.slug,
+            offset: section.offset,
+            length: section.end - section.offset,
+          })),
+        },
+        event: { label: `Vio las secciones de «${document.title}»`, ok: true, docId: document.id },
+      };
+    },
     async createNote(input: {
       title: string;
       content: string;
@@ -548,6 +577,60 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
           access: picked.doc.access,
         },
         event: { label: `Editó «${saved.title}»`, ok: true, docId: saved.id, changed: true },
+      };
+    },
+    /** Replace the body of one section (under its heading, up to the next of its level). */
+    async updateNoteSection(input: {
+      ref: string;
+      section: string;
+      content: string;
+    }): Promise<ToolResult> {
+      if (!caps.editNotes) return fail("No puede editar", { error: "No puedes editar notas." });
+      const picked = await pickDoc(input.ref, "No encontró la nota");
+      if (!("doc" in picked)) return picked;
+      const refused = writeRefusal(picked.doc);
+      if (refused) return fail("No puede editarlo", { error: refused });
+      const ownerId = await writableOwner(sql, userId, picked.doc);
+      if (!ownerId) return fail("No puede editarlo", { error: "Ya no puedes editarlo." });
+      const currentDoc = await getDoc(sql, ownerId, picked.doc.id);
+      if (!currentDoc || currentDoc.kind !== "markdown")
+        return fail("No encontró la nota", { error: "No encontré esa nota Markdown." });
+      const current = currentDoc.content.replace(/\r\n?/g, "\n");
+      const found = findSection(current, input.section);
+      if (!found)
+        return fail("No encontró la sección", {
+          error: "No hay una sección con ese título o ancla. Estas son las que hay:",
+          sections: sections(current).map((section) => ({
+            title: section.text,
+            anchor: section.slug,
+          })),
+        });
+      const body = input.content.replace(/\r\n?/g, "\n").trim();
+      const head = current.slice(0, found.bodyOffset).replace(/\n*$/, "\n");
+      const tail = current.slice(found.end).replace(/^\n+/, "");
+      // The heading stays; its body is the new text, then the rest of the note.
+      const content = `${head}${body ? `\n${body}\n` : ""}${tail ? `\n${tail}` : ""}`;
+      const saved = await updateNote(sql, ownerId, picked.doc.id, {
+        content,
+        actor,
+        actorId: userId,
+      });
+      invalidate();
+      return {
+        result: {
+          id: saved.id,
+          title: saved.title,
+          section: found.text,
+          anchor: found.slug,
+          place: picked.doc.place,
+          access: picked.doc.access,
+        },
+        event: {
+          label: `Editó «${found.text}» en «${saved.title}»`,
+          ok: true,
+          docId: saved.id,
+          changed: true,
+        },
       };
     },
     async createPortfolio(input: { name: string; parent?: string }): Promise<ToolResult> {

@@ -13,6 +13,8 @@ export type McpServer = {
   version: string;
   tools: McpTool[];
   call: (call: ToolCall) => Promise<{ text: string; isError: boolean }>;
+  /** The instructions in the person's language (INSTRUCTIONS when absent). */
+  instructions?: string;
 };
 
 type JsonRpcId = string | number | null;
@@ -74,7 +76,7 @@ async function answer(server: McpServer, message: Message): Promise<object | nul
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "grafito", title: "Grafito", version: server.version },
-        instructions: INSTRUCTIONS,
+        instructions: server.instructions ?? INSTRUCTIONS,
       });
     }
     case "ping":

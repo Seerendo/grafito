@@ -12,6 +12,8 @@ import { graphTools } from "./tools/graph.ts";
 import { mailMoreTools, mailTools } from "./tools/mail.ts";
 import type { Tool } from "./tools/tool.ts";
 import type { ToolCall, ToolSpec } from "./types.ts";
+import { localizeResult, localizeSpec } from "./localize.ts";
+import { translate, type Locale } from "@/domain/i18n";
 
 /**
  * The tools the MCP endpoint offers. The caller's role filters which ones exist; corpus.ts
@@ -44,6 +46,7 @@ export function vaultTools(
   sql: Sql,
   userId: string,
   profile: UserProfile,
+  locale: Locale = "es",
 ): {
   tools: { spec: ToolSpec; writes: boolean; destructive: boolean }[];
   run: (call: ToolCall) => Promise<ToolOutcome>;
@@ -55,7 +58,7 @@ export function vaultTools(
   const context = { sql, userId, profile };
   return {
     tools: allowed.map((tool) => ({
-      spec: tool.spec,
+      spec: localizeSpec(tool.spec, locale),
       writes: Boolean(tool.writes),
       destructive: Boolean(tool.destructive),
     })),
@@ -63,18 +66,20 @@ export function vaultTools(
       const tool = allowed.find((item) => item.spec.name === call.name);
       if (!tool) {
         return {
-          text: JSON.stringify({ error: `Herramienta no disponible: ${call.name}` }),
+          text: JSON.stringify({
+            error: translate(locale, "Herramienta no disponible: {0}", { 0: call.name }),
+          }),
           isError: true,
         };
       }
       try {
         const { result, event } = await tool.run(corpus, call.arguments, context);
-        return { text: JSON.stringify(result), isError: !event.ok };
+        return { text: JSON.stringify(localizeResult(result, locale)), isError: !event.ok };
       } catch (error) {
         const message =
           error instanceof VaultError ? error.message : "Error al ejecutar la herramienta.";
         if (!(error instanceof VaultError)) console.error("[mcp]", call.name, error);
-        return { text: JSON.stringify({ error: message }), isError: true };
+        return { text: JSON.stringify({ error: translate(locale, message) }), isError: true };
       }
     },
   };

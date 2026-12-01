@@ -1,3 +1,4 @@
+import { outline } from "./markdown.ts";
 import type { Document } from "./types";
 
 const WIKI = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g;
@@ -33,22 +34,29 @@ export function extractTags(content: string): string[] {
   return tags;
 }
 
+/** Headings for the outline panels; ids are the anchors MarkdownView gives them (md-slug). */
 export function extractHeadings(content: string): { level: number; text: string; id: string }[] {
-  const headings: { level: number; text: string; id: string }[] = [];
-  let inCode = false;
-  let index = 0;
-  for (const line of content.replace(/\r\n/g, "\n").split("\n")) {
-    if (line.startsWith("```")) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
-    const match = /^(#{1,3})\s+(.+)$/.exec(line);
-    if (!match?.[1] || !match[2]) continue;
-    headings.push({ level: match[1].length, text: match[2].trim(), id: `h-${index}` });
-    index += 1;
-  }
-  return headings;
+  return outline(content).map((heading) => ({
+    level: heading.level,
+    text: heading.text,
+    id: `md-${heading.slug}`,
+  }));
+}
+
+/** A file of the vault by the name a note gives it: its title or its file name, any case. */
+export function fileByName(documents: readonly Document[], name: string): Document | null {
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  const bare = key.replace(/\.[a-z0-9]{1,5}$/, "");
+  return (
+    documents.find(
+      (document) =>
+        document.kind === "file" &&
+        (document.title.toLowerCase() === key ||
+          document.file?.name.toLowerCase() === key ||
+          document.title.toLowerCase() === bare),
+    ) ?? null
+  );
 }
 
 export function findByTitle(documents: Document[], title: string): Document | undefined {
