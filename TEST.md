@@ -1815,6 +1815,14 @@ memory for a few seconds.
 | The note's title heading leaves only an empty anchor (as before)                               | ✅                                |
 | Vault pages; trash; `typecheck`, `lint`, `npm test`, `format:check`                            | ✅ 3 of 3; 8 of 8; 286 tests pass |
 
+## Round 66: the Carpeta Personal row as «Compartidos conmigo», no hot reload
+
+| Check                                                                                                 | Result                    |
+| ----------------------------------------------------------------------------------------------------- | ------------------------- |
+| Carpeta Personal and Compartidos conmigo: same position, size, padding, radius and hover color        | ✅                        |
+| The development compose (vite dev on the mounted source) is gone; the stack runs the production build | ✅                        |
+| Vault pages; `typecheck`, `lint`, `npm test`, `format:check`                                          | ✅ 3 of 3; 286 tests pass |
+
 ## Useful commands
 
 ```bash

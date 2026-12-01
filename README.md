@@ -1006,18 +1006,6 @@ npm run lint
 npm test
 ```
 
-To see every change to the code in the browser at once (hot reload), run the
-stack in development mode: the app runs `vite dev` on the mounted source, with
-the same database, files and secrets.
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
-```
-
-`docker compose up -d --build` goes back to the production build. See the
-comments in `docker-compose.dev.yml` for dependency changes and the mail-sync
-worker.
-
 `npm run dev` is blocked by a guard, because the app expects its Docker
 services. To run it without them, on embedded PGLite, set
 `GRAFITO_INTERNAL_DEV=1`. For the full stack, use Docker Compose.

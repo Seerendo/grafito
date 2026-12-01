@@ -556,10 +556,18 @@ export function Sidebar({
               onDragOver={(event) => acceptDrop(event, "root")}
               onDrop={(event) => takeDrop(event, null)}
             >
-              {/* The whole row lights up, the fold arrow included, as «Compartidos conmigo». */}
+              {/* Drawn as «Compartidos conmigo»: one row, one hover; the arrow at its end folds. */}
               <div
                 data-ui="personal-row"
-                className={`flex shrink-0 items-center rounded-md ${
+                // The design's whole-row hover (design-modern.css), the same as «Compartidos conmigo».
+                data-row=""
+                onClick={onHome}
+                onContextMenu={(event) =>
+                  openMenu(event, { x: event.clientX, y: event.clientY, kind: "root" })
+                }
+                onDragOver={(event) => acceptDrop(event, "root")}
+                onDrop={(event) => takeDrop(event, null)}
+                className={`flex h-10 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm ${
                   dropOver === "root"
                     ? "bg-accent/15 text-fg ring-1 ring-accent"
                     : rootLit
@@ -569,13 +577,11 @@ export function Sidebar({
               >
                 <button
                   type="button"
-                  onClick={onHome}
-                  onContextMenu={(event) =>
-                    openMenu(event, { x: event.clientX, y: event.clientY, kind: "root" })
-                  }
-                  onDragOver={(event) => acceptDrop(event, "root")}
-                  onDrop={(event) => takeDrop(event, null)}
-                  className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onHome();
+                  }}
+                  className="flex min-w-0 items-center gap-2 text-left"
                 >
                   <House className={`size-4 shrink-0 ${rootLit ? "text-accent" : "text-faint"}`} />
                   <span className="truncate font-medium">
@@ -598,11 +604,14 @@ export function Sidebar({
                       ? t("Plegar la Carpeta Personal")
                       : t("Desplegar la Carpeta Personal")
                   }
-                  onClick={togglePersonal}
-                  className="grid size-10 shrink-0 place-items-center rounded-md text-faint hover:text-fg"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    togglePersonal();
+                  }}
+                  className="-mr-1 ml-auto grid size-6 shrink-0 place-items-center text-faint"
                 >
                   <ChevronRight
-                    className={`size-3.5 transition-transform ${personalOpen ? "rotate-90" : ""}`}
+                    className={`size-3.5 shrink-0 transition-transform ${personalOpen ? "rotate-90" : ""}`}
                   />
                 </button>
               </div>
