@@ -134,6 +134,16 @@ export class GmailConnector implements MailConnector {
       await providerSend(`${API}/messages/${id}/trash`, await this.token(), "", "application/json");
       return;
     }
+    // Gmail archives by taking a message out of the inbox; it stays in All Mail.
+    if (!dest.remoteId && dest.role === "archive") {
+      await providerSend(
+        `${API}/messages/${id}/modify`,
+        await this.token(),
+        JSON.stringify({ addLabelIds: [], removeLabelIds: ["INBOX"] }),
+        "application/json",
+      );
+      return;
+    }
     const remove = target.locations
       .map((location) => location.folderRemoteId)
       .filter((label) => label !== dest.remoteId);

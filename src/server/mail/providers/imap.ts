@@ -327,10 +327,18 @@ export class ImapConnector implements MailConnector {
   ): Promise<void> {
     const client = await this.open();
     try {
+      let into = dest.remoteId;
+      if (!into && dest.role === "archive") {
+        // Like Outlook and Thunderbird: the first archived message creates the folder.
+        into = "Archive";
+        await client.mailboxCreate(into).catch(() => undefined);
+        await client.mailboxSubscribe(into).catch(() => undefined);
+      }
+      if (!into) throw new MailError("permanent", "Esa carpeta no existe en el servidor.");
       for (const location of target.locations) {
-        if (location.folderRemoteId === dest.remoteId) continue;
+        if (location.folderRemoteId === into) continue;
         await client.mailboxOpen(location.folderRemoteId);
-        await client.messageMove(String(location.uid), dest.remoteId, { uid: true });
+        await client.messageMove(String(location.uid), into, { uid: true });
       }
     } catch (error) {
       throw classify(error);

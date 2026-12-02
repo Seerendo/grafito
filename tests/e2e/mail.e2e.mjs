@@ -2173,4 +2173,60 @@ describe("email module", () => {
       /Message-ID: <hilo-\d+-0@otro\.test>/,
     );
   });
+  test("an .eml keeps attachments and embedded images, and the vault shows them", async () => {
+    const save = async (subject, { whole } = {}) => {
+      await page.goto(`${base}/mail`);
+      await page
+        .locator('[data-ui="mail-list"] [data-message]')
+        .filter({ hasText: subject })
+        .first()
+        .click();
+      const view = page.locator('[data-ui="mail-message"]').first();
+      await view.getByRole("button", { name: "Archivar en Grafito" }).first().click();
+      const dialog = page.locator('[data-ui="mail-archive"]');
+      await dialog.getByLabel("Mensaje original (.eml)").check();
+      const conversation = dialog.getByLabel(/Toda la conversación/);
+      if ((await conversation.count()) && !whole) await conversation.uncheck();
+      await dialog.getByRole("button", { name: "Guardar" }).click();
+      return until(
+        async () =>
+          (
+            await query(
+              `select id, title from vault_doc where user_id = $1 and file_mime = 'message/rfc822'
+               and title like $2 and not deleted order by created_at desc limit 1`,
+              [ana.id, `%${subject}%`],
+            )
+          )[0],
+        `«${subject}» stored as .eml`,
+      );
+    };
+    // By its id: a Markdown note of the same message may carry the same title.
+    const open = async (doc) => {
+      await page.goto(`${base}/`);
+      await page.locator(`[data-ui="sidebar"] [data-pick="doc:${doc.id}"]`).first().click();
+      const eml = page.locator('[data-ui="eml-view"]');
+      await eml.waitFor();
+      return eml;
+    };
+    // Attachments: the PDF and the text file are inside the .eml and listed.
+    const report = await save("Informe con adjuntos");
+    let eml = await open(report);
+    const files = eml.locator('[data-ui="eml-attachments"]').first();
+    await files.getByText("informe-trimestral.pdf").waitFor();
+    await files.getByText("notas.txt").waitFor();
+    // An image embedded in the body (cid:) shows inside it, from the .eml itself.
+    const html = await save("HTML peligroso con imagen embebida");
+    eml = await open(html);
+    const frame = eml.locator("iframe").first();
+    await frame.waitFor();
+    const image = await until(
+      async () =>
+        (await frame.evaluate(
+          (element) =>
+            element.contentDocument?.querySelector('img[alt="logo"]')?.getAttribute("src") ?? "",
+        )) || false,
+      "embedded image resolved",
+    );
+    assert.match(image, /^data:image\/png;base64,/);
+  });
 });

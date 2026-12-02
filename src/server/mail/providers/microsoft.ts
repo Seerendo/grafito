@@ -130,7 +130,10 @@ export class MicrosoftConnector implements MailConnector {
     await providerSend(
       `${API}/messages/${encodeURIComponent(target.providerMessageId)}/move`,
       await this.token(),
-      JSON.stringify({ destinationId: dest.remoteId }),
+      // Outlook's own Archive folder by its well-known name when Grafito has not seen it.
+      JSON.stringify({
+        destinationId: dest.remoteId || (dest.role === "archive" ? "archive" : dest.remoteId),
+      }),
       "application/json",
     );
   }

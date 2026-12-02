@@ -159,6 +159,10 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
   (also the Delete key) and moving to the trash always ask first; in the trash
   it deletes them for good. Gmail only moves to its trash, which empties itself
   after 30 days. If the server refuses, the messages show again.
+  An account with no archive folder (Zimbra has none by default) still archives:
+  IMAP creates `Archive` on the first one, Gmail takes the message out of the
+  inbox, Outlook uses its own Archive; **Archivados** shows in the left column
+  once an account has it.
 - **Conversations:** a message and its replies are one row, with how many there
   are; acting on the row (read, star, move, delete) acts on the conversation's
   messages in that folder. Opening it shows the latest message and, under it,

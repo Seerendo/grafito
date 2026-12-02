@@ -24,6 +24,7 @@ type Parsed = {
   attachments: {
     filename: string | null;
     mimeType: string;
+    contentId?: string;
     content: ArrayBuffer | string;
     disposition?: string | null;
   }[];
@@ -88,7 +89,8 @@ export function EmlView({ url, title }: { url: string; title: string }) {
 
 function MessageBlock({ message, depth }: { message: Parsed; depth: number }) {
   const files = message.attachments.filter(
-    (item) => !isMessage(item) && item.disposition !== "inline",
+    // Every part: attachments and the images embedded in the body too (all are in the .eml).
+    (item) => !isMessage(item),
   );
   const nested = message.attachments.filter(isMessage);
   const when = message.date ? new Date(message.date) : null;
@@ -160,12 +162,30 @@ function Headers({ headers }: { headers: Parsed["headers"] }) {
   );
 }
 
+/** The message's embedded images by Content-ID, as data: URLs its frame may show. */
+function embedded(message: Parsed): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const item of message.attachments) {
+    if (!item.contentId || !item.mimeType.startsWith("image/")) continue;
+    const bytes =
+      typeof item.content === "string"
+        ? new TextEncoder().encode(item.content)
+        : new Uint8Array(item.content);
+    let binary = "";
+    for (let at = 0; at < bytes.length; at += 0x8000)
+      binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+    map.set(item.contentId.replace(/^<|>$/g, ""), `data:${item.mimeType};base64,${btoa(binary)}`);
+  }
+  return map;
+}
+
 function Body({ message }: { message: Parsed }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(240);
   const doc = useMemo(() => {
     if (!message.html) return null;
-    const clean = sanitizeMailHtml(message.html, { remote: false, cid: new Map() });
+    // Images embedded in the message (cid:) shown from its own parts, as data: URLs.
+    const clean = sanitizeMailHtml(message.html, { remote: false, cid: embedded(message) });
     return mailFrameDocument(clean.html, { remote: false, origin: window.location.origin });
   }, [message]);
   if (!doc)

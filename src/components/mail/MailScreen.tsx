@@ -444,11 +444,12 @@ export function MailScreen() {
     const answer = await mailMove({ data: { ids, target, conversations: grouped } }).catch(
       () => null,
     );
-    if (!answer?.ok) {
-      toast(t("No se pudo mover."));
+    if (!answer?.ok || answer.moved === 0) {
+      toast(t("No se pudo mover: esa carpeta no existe en el servidor de correo."), "danger");
       void loadPage(null);
       return;
     }
+    if (answer.moved < ids.length) void loadPage(null);
     toast(
       answer.moved === 1
         ? t("Correo movido a «{0}».", { 0: folderLabel(target) })
@@ -696,18 +697,26 @@ export function MailScreen() {
             <Flag className="size-4" />,
             t("Fichados"),
           )}
-          {ROLES.slice(1).map((item) =>
-            navItem(
-              item.role,
-              sameView(view, { kind: "role", role: item.role }),
-              () => setView({ kind: "role", role: item.role }),
-              <item.icon className="size-4" />,
-              t(item.label),
-              undefined,
-              false,
-              item.role === "sent" || item.role === "drafts" ? undefined : { role: item.role },
-            ),
-          )}
+          {ROLES.slice(1)
+            // Archivados shows once an account has that folder (archiving creates it).
+            .filter(
+              (item) =>
+                item.role !== "archive" ||
+                folders.some((folder) => folder.specialUse === "archive") ||
+                (view.kind === "role" && view.role === "archive"),
+            )
+            .map((item) =>
+              navItem(
+                item.role,
+                sameView(view, { kind: "role", role: item.role }),
+                () => setView({ kind: "role", role: item.role }),
+                <item.icon className="size-4" />,
+                t(item.label),
+                undefined,
+                false,
+                item.role === "sent" || item.role === "drafts" ? undefined : { role: item.role },
+              ),
+            )}
           {accounts.map((account) => {
             const status = statusLabel(account);
             const custom = folders.filter(

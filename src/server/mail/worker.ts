@@ -644,6 +644,7 @@ export class MailWorker {
     const messageId = String(job.payload.messageId ?? "");
     const at = Number(job.payload.at ?? -1);
     const folderId = String(job.payload.folderId ?? "");
+    const role = String(job.payload.role ?? "");
     const rows = await this.sql<{ provider_message_id: string }>`
       select provider_message_id from mail_message where id = ${messageId} and account_id = ${job.accountId} limit 1
     `;
@@ -656,7 +657,9 @@ export class MailWorker {
       join mail_folder f on f.id = l.folder_id
       where l.message_id = ${messageId} and l.deleted_at = ${at}
     `;
-    if (!rows[0] || !dest[0] || locations.length === 0) {
+    // No folder: only an archive, which the provider makes (IMAP creates it).
+    const into = dest[0] ?? (role === "archive" ? { remote_id: "", special_use: "archive" } : null);
+    if (!rows[0] || !into || locations.length === 0) {
       await finish(this.sql, job, this.id, { state: "done", durationMs: Date.now() - started });
       return;
     }
@@ -672,7 +675,7 @@ export class MailWorker {
             uid: Number(row.remote_uid ?? 0),
           })),
         },
-        { remoteId: dest[0].remote_id, role: dest[0].special_use },
+        { remoteId: into.remote_id, role: into.special_use },
       );
     } finally {
       await connector.close();

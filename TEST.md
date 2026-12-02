@@ -1863,6 +1863,16 @@ memory for a few seconds.
 | Retention periods in minutes, hours, days, calendar months and years                                                                                                                         | ✅ unit                             |
 | Email suite; admin tools; `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                    | ✅ 45 of 45; 4 of 4; 290 tests pass |
 
+## Round 71: everything an .eml holds, archiving where there is no Archive
+
+| Check                                                                                                                               | Result                       |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| An .eml in the vault lists every part (a PDF and a text file) and shows an image embedded in the body (`cid:`) from the .eml itself | ✅                           |
+| Found on the person's Zimbra: «Archivados» moved 0 (no Archive folder) and hid the messages until a reload                          | ✅ diagnosed                 |
+| Archiving in an account without Archive: IMAP creates it, Gmail takes the message out of the inbox, Outlook uses its own            | ✅ code; Dovecot has Archive |
+| Nothing moved: the messages come back at once with a notice; Archivados shows once an account has it                                | ✅                           |
+| Email suite; `typecheck`, `lint`, `npm test`, `format:check`                                                                        | ✅ 46 of 46; 290 tests pass  |
+
 ## Useful commands
 
 ```bash

@@ -185,6 +185,8 @@ export interface MailConnector {
   /**
    * Move a message to another folder of its account (IMAP MOVE, Gmail labels, Graph move).
    * destRemoteId is the folder's remote id; destRole its special use ("trash", "" for custom).
+   * An empty remoteId with role "archive": the account has no archive folder yet, so the
+   * provider's own way of archiving is used (IMAP creates "Archive").
    */
   moveMessage(
     target: { providerMessageId: string; locations: { folderRemoteId: string; uid: number }[] },

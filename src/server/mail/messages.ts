@@ -498,8 +498,10 @@ export async function moveMessages(
         : await sql<{ id: string }>`
             select id from mail_folder where account_id = ${message.account_id} and user_id = ${userId}
               and special_use = ${target.role} and not removed order by path limit 1`;
-    const folderId = dest[0]?.id;
-    if (!folderId) continue;
+    const folderId = dest[0]?.id ?? "";
+    // An account with no archive folder yet archives anyway: the server makes it.
+    const role = !folderId && "role" in target && target.role === "archive" ? "archive" : "";
+    if (!folderId && !role) continue;
     // Its places elsewhere are gone at once; where it already is, it stays.
     const left = await sql<{ id: string }>`
       update mail_message_location set deleted_at = ${at}
@@ -512,7 +514,7 @@ export async function moveMessages(
       userId,
       accountId: message.account_id,
       kind: "move",
-      payload: { messageId: message.id, at, folderId },
+      payload: { messageId: message.id, at, folderId: folderId || null, role },
       dedupe: `move:${message.id}:${at}`,
       priority: 15,
     });
