@@ -2113,4 +2113,64 @@ describe("email module", () => {
         .addCookies([{ name: "grafito-locale", value: "es", domain: url.hostname, path: "/" }]);
     }
   });
+  test("a whole conversation saved as one .eml; the vault shows it with every header and each message", async () => {
+    const subject = `Hilo guardado ${stamp}`;
+    seed("thread", "ana@prueba.test", "Correo-Ana-2026", subject);
+    await syncNow();
+    await until(
+      async () =>
+        (
+          await query(
+            `select count(*)::int n from mail_message where account_id = $1 and subject like $2`,
+            [accountId, `%${subject}`],
+          )
+        )[0].n === 3,
+      "the three synced",
+    );
+    await page.goto(`${base}/mail`);
+    await page
+      .locator('[data-ui="mail-list"] [data-message]')
+      .filter({ hasText: subject })
+      .first()
+      .click();
+    const view = page.locator('[data-ui="mail-message"]').first();
+    await view.locator('[data-ui="mail-thread"]').waitFor();
+    await view.getByRole("button", { name: "Archivar en Grafito" }).first().click();
+    const dialog = page.locator('[data-ui="mail-archive"]');
+    await dialog.getByLabel("Mensaje original (.eml)").check();
+    const whole = dialog.getByLabel(/Toda la conversación \(3 mensajes\)/);
+    assert.equal(await whole.isChecked(), true, "the whole conversation by default");
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    const doc = await until(
+      async () =>
+        (
+          await query(
+            `select id, title, file_key from vault_doc where user_id = $1 and file_mime = 'message/rfc822'
+             and title like $2 and not deleted`,
+            [ana.id, `%${subject}%`],
+          )
+        )[0],
+      "conversation .eml stored",
+    );
+    // In the vault: the cover, then each original inside, with its headers.
+    await page.goto(`${base}/`);
+    await page
+      .locator('[data-ui="sidebar"]')
+      .getByRole("button", { name: doc.title, exact: true })
+      .first()
+      .click();
+    const eml = page.locator('[data-ui="eml-view"]');
+    await eml.waitFor();
+    await eml.getByText(`Conversación: Re: ${subject}`).waitFor();
+    const attached = eml.locator('[data-ui="eml-attached"]');
+    assert.equal(await attached.count(), 3);
+    await attached.first().getByRole("button").first().click();
+    const first = attached.first().locator('[data-ui="eml-message"]');
+    await first.getByText("Primero: el plan inicial.").waitFor();
+    await first.locator('[data-ui="eml-headers"] summary').click();
+    assert.match(
+      await first.locator('[data-ui="eml-headers"] pre').innerText(),
+      /Message-ID: <hilo-\d+-0@otro\.test>/,
+    );
+  });
 });

@@ -149,6 +149,12 @@ without the fixes. It failed there, so it catches each flaw.
 - A signed file link reaches anyone who holds it while the share lasts; one
   person removed from a share with several people keeps a link they already
   have for up to an hour.
+- Uploaded files are not encrypted at rest by Grafito: MinIO stores them as
+  they are, and Postgres stores notes as text. They are reachable only inside
+  the Docker network, through MinIO's credentials or a signed link that expires;
+  secrets (mail passwords, Git and OAuth tokens, the SMTP password) are encrypted
+  with AES-256-GCM. Someone with the server's disk or its backups can read the
+  files: encrypt the disk (LUKS, BitLocker) and the backups' destination.
 - WebDAV locks live in one process. Several app instances do not share them,
   and a restart drops them.
 - Failed browser sign-ins are rate-limited by Better Auth and are not written

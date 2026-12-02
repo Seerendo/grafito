@@ -484,6 +484,8 @@ export const mailArchive = createServerFn({ method: "POST" })
         what: z.enum(["message", "attachments"]),
         format: z.enum(["markdown", "text", "eml"]).optional(),
         withAttachments: z.boolean().optional(),
+        /** The .eml holds the whole conversation, each message's original attached. */
+        conversation: z.boolean().optional(),
         attachmentIds: z.array(id).max(50).optional(),
         target,
       })
@@ -513,7 +515,9 @@ export const mailArchive = createServerFn({ method: "POST" })
       )
         return { ok: false as const, error: "Tu rol no permite crear ese documento." };
       if (format === "eml") {
-        await archiveEml(sql, context.userId, actor, data.messageId, data.target);
+        await archiveEml(sql, context.userId, actor, data.messageId, data.target, {
+          conversation: data.conversation ?? false,
+        });
         return { ok: true as const, saved: 0, queued: true };
       }
       const saved = await archiveMessage(sql, context.userId, actor, data.messageId, {

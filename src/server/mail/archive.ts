@@ -277,6 +277,7 @@ export async function archiveEml(
   actor: string,
   messageId: string,
   target: ArchiveTarget,
+  options: { conversation?: boolean } = {},
 ): Promise<{ queued: true; documentId: string }> {
   const message = await getMessage(sql, userId, messageId);
   if (!message) throw new VaultError("Ese mensaje no existe.", 404);
@@ -288,6 +289,7 @@ export async function archiveEml(
     kind: "eml",
     payload: {
       messageId,
+      conversation: options.conversation ?? false,
       ownerId: resolved.ownerId,
       portfolioId: resolved.portfolioId,
       documentId,

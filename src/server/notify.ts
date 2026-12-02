@@ -253,6 +253,9 @@ export function startNotifier(): void {
         const sql = await getSql();
         await flushNotices(sql);
         await purgeNotes(sql);
+        // File retention (Administración → Seguridad), throttled by its own period.
+        const { sweepRetention } = await import("./retention");
+        await sweepRetention(sql);
       } catch (error) {
         console.error("[notify]", error);
       }

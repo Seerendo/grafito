@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import MailComposer from "nodemailer/lib/mail-composer";
 import { writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import type { Sql } from "@/lib/db";
@@ -24,6 +25,7 @@ import { buildConnector, connectorAccount, storeTokens } from "./accounts";
 import { MailError, type SyncContext } from "./providers/types";
 import { claim, enqueue, extendLease, finish, requeue, sweepJobs, type ClaimedJob } from "./queue";
 import { readMailPolicy } from "./settings";
+import { listThread } from "./messages";
 import {
   localUids,
   readState,
@@ -735,6 +737,7 @@ export class MailWorker {
       documentId?: string;
       actor?: string;
       shareId?: string | null;
+      conversation?: boolean;
     };
     const rows = await this.sql<{
       id: string;
@@ -765,21 +768,73 @@ export class MailWorker {
     const account = await connectorAccount(this.sql, job.accountId);
     if (!account?.secret) throw new MailError("auth", "La cuenta está desconectada.");
     const connector = await buildConnector(this.sql, account);
-    const chunks: Uint8Array[] = [];
-    try {
+    // One message's source as the server holds it.
+    const source = async (row: {
+      provider_message_id: string;
+      remote_uid: unknown;
+      remote_id: string | null;
+    }): Promise<Buffer> => {
+      const chunks: Uint8Array[] = [];
       await connector.fetchRaw(
         {
-          providerMessageId: message.provider_message_id,
-          uid: message.remote_uid == null ? null : Number(message.remote_uid),
-          folderRemoteId: message.remote_id,
+          providerMessageId: row.provider_message_id,
+          uid: row.remote_uid == null ? null : Number(row.remote_uid),
+          folderRemoteId: row.remote_id,
         },
         { write: async (chunk) => void chunks.push(new Uint8Array(chunk)) },
         policy.maxAttachmentBytes,
       );
+      return Buffer.concat(chunks);
+    };
+    let bytes: Buffer;
+    try {
+      const members = payload.conversation
+        ? await listThread(this.sql, job.userId, message.id)
+        : [];
+      if (members.length > 1) {
+        // The whole conversation: each original attached as it was (message/rfc822), oldest
+        // first, under a cover that lists them.
+        const originals: { filename: string; content: Buffer; contentType: string }[] = [];
+        const lines: string[] = [];
+        for (const [index, member] of members.entries()) {
+          const place = await this.sql<{
+            provider_message_id: string;
+            remote_uid: unknown;
+            remote_id: string | null;
+          }>`
+            select m.provider_message_id, l.remote_uid, f.remote_id from mail_message m
+            left join mail_message_location l on l.message_id = m.id and l.deleted_at is null
+            left join mail_folder f on f.id = l.folder_id
+            where m.id = ${member.id} and m.account_id = ${job.accountId} limit 1
+          `;
+          if (!place[0]) continue;
+          const when = new Date(member.sentAt).toISOString().replace("T", " ").slice(0, 16);
+          const sender = member.from.name || member.from.address;
+          originals.push({
+            filename: `${String(index + 1).padStart(2, "0")} ${when.replace(":", "")} ${safeFileName(sender, "remitente").slice(0, 60)}.eml`,
+            content: await source(place[0]),
+            contentType: "message/rfc822",
+          });
+          lines.push(`${index + 1}. ${when} UTC · ${sender} · ${member.subject}`);
+        }
+        bytes = await new MailComposer({
+          from: account.email,
+          to: account.email,
+          subject: `Conversación: ${message.subject || "(sin asunto)"}`,
+          date: new Date(),
+          text: [
+            `${originals.length} mensajes, del más antiguo al más reciente:`,
+            "",
+            ...lines,
+          ].join("\n"),
+          attachments: originals,
+        })
+          .compile()
+          .build();
+      } else bytes = await source(message);
     } finally {
       await connector.close();
     }
-    const bytes = Buffer.concat(chunks);
     const full = await checkSpace(this.sql, {
       ...target,
       uploaderId: job.userId,

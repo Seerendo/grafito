@@ -335,5 +335,76 @@ for (const engine of engines) {
       }
       await context.close();
     });
+    test("file cleanup: a period in Seguridad deletes old files for good, after showing what goes", async () => {
+      const client = database();
+      await client.connect();
+      try {
+        const now = Date.now();
+        await client.query(
+          `insert into vault_doc (user_id, id, title, kind, content, file_name, file_mime, file_key,
+             file_size, created_at, updated_at, created_by, updated_by, rev)
+           values ($1, 'e2eadm-viejo', 'e2eadm viejo', 'file', '', 'e2eadm-viejo.pdf', 'application/pdf',
+             null, 2048, $2, $2, $1, $1, 1),
+                  ($1, 'e2eadm-nuevo', 'e2eadm nuevo', 'file', '', 'e2eadm-nuevo.pdf', 'application/pdf',
+             null, 1024, $3, $3, $1, $1, 1)
+           on conflict (user_id, id) do update set updated_at = excluded.updated_at, deleted = false,
+             title = excluded.title, deleted_at = null`,
+          [ids.admin, now - 2 * 3_600_000, now],
+        );
+      } finally {
+        await client.end();
+      }
+      const { context, page } = await signIn(browser, ADMIN);
+      try {
+        await openAdmin(page, "Seguridad");
+        const form = page.locator('[data-ui="retention"]');
+        await form.getByLabel("Unidad").selectOption({ label: "Minutos" });
+        await form.getByLabel("Cantidad").fill("30");
+        await form.getByLabel("Qué se limpia").selectOption({ label: "Archivos subidos" });
+        await form.getByRole("button", { name: "Guardar", exact: true }).click();
+        const confirm = form.locator('[data-ui="retention-confirm"]');
+        await confirm.getByText(/se eliminarían definitivamente \d+ documentos/).waitFor();
+        await confirm.getByRole("button", { name: "Guardar y eliminar" }).click();
+        await form.getByText(/Guardado/).waitFor();
+        const client2 = database();
+        await client2.connect();
+        try {
+          const rows = (
+            await client2.query(
+              `select id, title, deleted, deleted_at, file_name, file_size from vault_doc
+               where user_id = $1 and id in ('e2eadm-viejo', 'e2eadm-nuevo') order by id`,
+              [ids.admin],
+            )
+          ).rows;
+          const old = rows.find((row) => row.id === "e2eadm-viejo");
+          const fresh = rows.find((row) => row.id === "e2eadm-nuevo");
+          // Gone for good: not in the trash, no name, no bytes; only its id stays as a marker.
+          assert.equal(old.deleted, true);
+          assert.equal(old.deleted_at, null);
+          assert.equal(old.title, "");
+          assert.equal(old.file_name, null);
+          assert.equal(old.file_size, null);
+          assert.equal(fresh.deleted, false, "a recent file stays");
+          const audit = (
+            await client2.query(
+              `select count(*)::int n from audit_event where action = 'retention.purge'`,
+            )
+          ).rows[0];
+          assert.ok(audit.n >= 1, "the purge is in the audit log");
+        } finally {
+          await client2.end();
+        }
+        // Back to never: nothing else goes.
+        await form.getByLabel("Unidad").selectOption({ label: "Nunca" });
+        await form.getByRole("button", { name: "Guardar", exact: true }).click();
+        await form.getByText("Guardado.").waitFor();
+      } finally {
+        const client3 = database();
+        await client3.connect();
+        await client3.query(`delete from app_setting where key = 'file_retention'`);
+        await client3.end();
+        await context.close();
+      }
+    });
   });
 }

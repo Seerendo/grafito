@@ -606,6 +606,7 @@ export function MessageView({
         <ArchiveDialog
           message={message}
           attachments={archiving.attachments}
+          conversation={thread.length}
           onClose={() => setArchiving(null)}
           onDone={(text) => {
             setArchiving(null);
@@ -696,14 +697,18 @@ type Target = { key: string; label: string; shareId: string | null; portfolioId:
 function ArchiveDialog({
   message,
   attachments,
+  conversation,
   onClose,
   onDone,
 }: {
   message: Detail;
   attachments: string[];
+  /** Messages in its conversation (1 when it stands alone). */
+  conversation: number;
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
+  const [whole, setWhole] = useState(conversation > 1);
   const [portfolios, setPortfolios] = useState<
     { id: string; name: string; parentId: string | null }[]
   >([]);
@@ -761,6 +766,7 @@ function ArchiveDialog({
         what: attachments.length ? "attachments" : "message",
         format,
         withAttachments,
+        conversation: format === "eml" && whole,
         attachmentIds: attachments,
         target: {
           shareId: chosen.shareId,
@@ -847,6 +853,18 @@ function ArchiveDialog({
                 {t("Mensaje original (.eml)")}
               </label>
             </fieldset>
+            {format === "eml" && conversation > 1 ? (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={whole}
+                  onChange={(event) => setWhole(event.target.checked)}
+                />
+                {t("Toda la conversación ({0} mensajes), cada uno con su original", {
+                  0: conversation,
+                })}
+              </label>
+            ) : null}
             {format !== "eml" && ready > 0 ? (
               <label className="flex items-center gap-2 text-sm">
                 <input

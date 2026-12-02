@@ -3,6 +3,8 @@ import { t } from "@/app/i18n";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
 import { clamavAdminState, probeClamav, saveClamavSettings } from "@/server/clamav.functions";
+import { retentionPreview, retentionState, saveRetention } from "@/server/retention.functions";
+import { RETENTION_UNITS, type RetentionPolicy, type RetentionUnit } from "@/domain/retention";
 
 /** ClamAV host, port and scan timeout administration. */
 
@@ -31,7 +33,204 @@ export function SecurityBoard() {
 
   if (error) return <p className="text-sm text-danger">{error}</p>;
   if (!state) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
-  return <AntivirusForm state={state} onSaved={setState} />;
+  return (
+    <div className="space-y-6">
+      <AntivirusForm state={state} onSaved={setState} />
+      <RetentionForm />
+    </div>
+  );
+}
+
+const UNIT_LABEL: Record<RetentionUnit, string> = {
+  never: "Nunca",
+  minutes: "Minutos",
+  hours: "Horas",
+  days: "Días",
+  months: "Meses",
+  years: "Años",
+};
+
+function megabytes(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+/**
+ * File retention: documents untouched for longer than the period are deleted for good from the
+ * whole system (no trash). Saving shows what it would delete now and asks first.
+ */
+function RetentionForm() {
+  const [policy, setPolicy] = useState<RetentionPolicy | null>(null);
+  const [amount, setAmount] = useState("12");
+  const [unit, setUnit] = useState<RetentionUnit>("never");
+  const [scope, setScope] = useState<"files" | "all">("files");
+  const [confirming, setConfirming] = useState<{ documents: number; bytes: number } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void retentionState()
+      .then((answer) => {
+        if (!alive || !answer.ok) return;
+        setPolicy(answer.policy);
+        setUnit(answer.policy.unit);
+        setScope(answer.policy.scope);
+        if (answer.policy.amount) setAmount(String(answer.policy.amount));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const wanted = (): RetentionPolicy => ({
+    amount: unit === "never" ? 0 : Math.max(1, Math.round(Number(amount) || 0)),
+    unit,
+    scope,
+  });
+
+  const save = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await saveRetention({ data: wanted() });
+      setConfirming(null);
+      if (!result.ok) setMessage({ ok: false, text: result.error });
+      else {
+        setPolicy(result.policy);
+        setMessage({
+          ok: true,
+          text:
+            result.deleted > 0
+              ? t("Guardado. Se eliminaron {0} documentos.", { 0: result.deleted })
+              : t("Guardado."),
+        });
+      }
+    } catch {
+      setMessage({ ok: false, text: t("No se pudo guardar.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    // Turning it off needs no question; anything else shows what goes first.
+    if (unit === "never") return void save();
+    setBusy(true);
+    const preview = await retentionPreview({ data: wanted() }).catch(() => null);
+    setBusy(false);
+    setConfirming({ documents: preview?.documents ?? 0, bytes: preview?.bytes ?? 0 });
+  };
+
+  if (!policy) return null;
+  return (
+    <form
+      data-ui="retention"
+      onSubmit={(event) => void submit(event)}
+      className="space-y-5 rounded-lg border border-line bg-surface p-4"
+    >
+      <div>
+        <h2 className="text-base font-semibold">{t("Limpieza de archivos")}</h2>
+        <p className="mt-1 text-sm text-muted">
+          {t(
+            "Los documentos que lleven más tiempo que este sin cambios se eliminan definitivamente de todo el sistema: no pasan por la papelera y no se pueden recuperar.",
+          )}
+        </p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm">
+          {t("Eliminar tras")}
+          <input
+            type="number"
+            min={1}
+            aria-label={t("Cantidad")}
+            disabled={unit === "never"}
+            value={unit === "never" ? "" : amount}
+            onChange={(event) => setAmount(event.target.value)}
+            className="h-11 rounded-md border border-line bg-inset px-3 disabled:opacity-50"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          {t("Unidad")}
+          <select
+            value={unit}
+            onChange={(event) => setUnit(event.target.value as RetentionUnit)}
+            className="h-11 rounded-md border border-line bg-inset px-3"
+          >
+            {RETENTION_UNITS.map((item) => (
+              <option key={item} value={item}>
+                {t(UNIT_LABEL[item])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          {t("Qué se limpia")}
+          <select
+            value={scope}
+            onChange={(event) => setScope(event.target.value as "files" | "all")}
+            className="h-11 rounded-md border border-line bg-inset px-3"
+          >
+            <option value="files">{t("Archivos subidos")}</option>
+            <option value="all">{t("Archivos y notas")}</option>
+          </select>
+        </label>
+      </div>
+      <p className="text-xs text-faint">
+        {t(
+          "Las copias de seguridad (backups) guardan lo eliminado hasta que caducan; los archivos de backups/files no se borran solos.",
+        )}
+      </p>
+      {confirming ? (
+        <div
+          data-ui="retention-confirm"
+          className="space-y-3 rounded-md border border-danger/50 bg-danger/5 p-3 text-sm"
+        >
+          <p>
+            {confirming.documents
+              ? t(
+                  "Ahora mismo se eliminarían definitivamente {0} documentos ({1}). ¿Guardar la política?",
+                  { 0: confirming.documents, 1: megabytes(confirming.bytes) },
+                )
+              : t("Ahora mismo no se eliminaría ningún documento. ¿Guardar la política?")}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void save()}
+              className="h-10 rounded-md bg-danger px-4 font-medium text-white disabled:opacity-50"
+            >
+              {t("Guardar y eliminar")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(null)}
+              className="h-10 rounded-md border border-line px-4 hover:bg-elevated"
+            >
+              {t("Cancelar")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          <button
+            type="submit"
+            disabled={busy}
+            className="h-11 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50"
+          >
+            {busy ? t("Guardando…") : t("Guardar")}
+          </button>
+          {message ? (
+            <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`}>
+              {message.text}
+            </p>
+          ) : null}
+        </div>
+      )}
+    </form>
+  );
 }
 
 function AntivirusForm({ state, onSaved }: { state: State; onSaved: (next: State) => void }) {

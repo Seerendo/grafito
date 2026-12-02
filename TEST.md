@@ -1852,6 +1852,17 @@ memory for a few seconds.
 | The latest message's changes show at the top of the conversation                                         | ✅                          |
 | Email suite; `typecheck`, `lint`, `npm test`, `format:check`                                             | ✅ 44 of 44; 288 tests pass |
 
+## Round 70: reading .eml in the vault, a conversation's .eml, file cleanup
+
+| Check                                                                                                                                                                                        | Result                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| A conversation of three saved as one .eml (each original as `message/rfc822`, oldest first)                                                                                                  | ✅                                  |
+| The vault opens it as a message: cover, the three originals unfolding, every header as written                                                                                               | ✅                                  |
+| Seguridad → Limpieza de archivos: 30 minutes shows what would go and asks; an old file is emptied for good (no trash, no name, no bytes), a recent one stays; the audit log records the pass | ✅                                  |
+| Back to «Nunca» deletes nothing more                                                                                                                                                         | ✅                                  |
+| Retention periods in minutes, hours, days, calendar months and years                                                                                                                         | ✅ unit                             |
+| Email suite; admin tools; `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                    | ✅ 45 of 45; 4 of 4; 290 tests pass |
+
 ## Useful commands
 
 ```bash

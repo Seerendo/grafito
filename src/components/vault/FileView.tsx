@@ -11,6 +11,7 @@ import { PdfSignatures } from "./PdfSignatures";
 import { DrawingView } from "./DrawingView";
 import { isDrawingName } from "@/domain/vault/drawing";
 import { isLatexName } from "@/domain/vault/latex";
+import { EmlView } from "./EmlView";
 import { LatexView } from "./LatexView";
 import { isTableName } from "@/domain/vault/table";
 import { TableView } from "./TableView";
@@ -20,7 +21,7 @@ import type { TextAnchor } from "@/domain/vault/anchor";
 import type { ManualLink } from "@/domain/vault/types";
 import { getLocale, t } from "@/app/i18n";
 
-type Kind = "image" | "pdf" | "drawing" | "latex" | "video" | "audio" | "other";
+type Kind = "image" | "pdf" | "drawing" | "latex" | "video" | "audio" | "email" | "other";
 
 function kindOf(mime: string, name: string): Kind {
   if (isDrawingName(name)) return "drawing";
@@ -29,6 +30,7 @@ function kindOf(mime: string, name: string): Kind {
   if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
   if (mime.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(name)) return "video";
   if (mime.startsWith("audio/") || /\.(mp3|ogg|wav|m4a)$/i.test(name)) return "audio";
+  if (mime === "message/rfc822" || /\.eml$/i.test(name)) return "email";
   return "other";
 }
 
@@ -362,6 +364,8 @@ function FileBody({
               onError={broken}
               className="mx-auto max-h-[70vh] max-w-full rounded-md"
             />
+          ) : kind === "email" ? (
+            <EmlView key={links.url} url={links.url} title={title} />
           ) : kind === "audio" ? (
             <audio key={links.url} src={links.url} controls onError={broken} className="w-full" />
           ) : (

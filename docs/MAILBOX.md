@@ -271,6 +271,15 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
   them together. Archived documents follow the normal upload path (rights,
   quota, antivirus, indexing) and stay when the message is deleted on the
   server or the account is disconnected.
+- **The .eml of a conversation:** for a message with replies, **Toda la
+  conversación** (on by default) keeps every message's original source, oldest
+  first, as `message/rfc822` attachments of one `.eml` whose cover lists them:
+  mail clients open it, and nothing of any message's headers (Received, DKIM,
+  Message-ID) is lost.
+- **Reading an .eml in the vault:** it opens as a message: who, to whom, when,
+  the body (cleaned and sandboxed as in the mail screen), its attachments to
+  download, **Cabeceras completas** with every header of its journey, and the
+  messages attached to it, each unfolding the same way.
 
 ## Server setup
 

@@ -268,6 +268,32 @@ Pick from the common extensions or type others, separated by commas. Only the
 last extension counts (`backup.tar.gz` is `gz`). The lists are
 `upload_blocked_ext` and `index_blocked_ext` in `app_setting`.
 
+## File cleanup
+
+**Administración → Seguridad → Limpieza de archivos** (permission
+`security.manage`) deletes for good the documents that have gone longer than a
+period without changes: never (the default), minutes, hours, days, months or
+years, for uploaded files only or for notes too. It skips the trash and cannot be
+undone:
+
+- the file's bytes and every version leave the object storage (MinIO, or
+  Postgres without it);
+- its text, versions, comments, signatures, table rows and links leave the
+  database, its name is emptied, and only an empty marker with its id stays, so
+  a browser that still held it cannot send it back;
+- the search index and the graph drop it, and every browser holding the vault
+  forgets it at its next sync;
+- the audit log records each pass (`retention.purge`, how many and how many
+  bytes).
+
+Saving a period first shows how many documents and how much space it would
+delete right now, and asks. The app checks every minute for periods in minutes
+or hours and every ten minutes otherwise, a few hundred documents per pass.
+Backups are not touched: a database dump keeps what it held until it expires
+(`BACKUP_KEEP_DAYS`), and `backup-files` never deletes from `./backups/files`;
+prune those by hand when files must be gone from them too. The policy is
+`file_retention` in `app_setting`.
+
 ## Extensions
 
 Administración → Extensiones lists Grafo, LaTeX, Correo electrónico, Mermaid,
