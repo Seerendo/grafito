@@ -1,0 +1,65 @@
+name: Compose stack
+
+# Starts the whole docker-compose.yml with Docker and with Podman and checks
+# that Grafito and the Office editor answer through the gateway. Heavier than
+# CI (it pulls and builds every image), so it runs only when the stack changes.
+on:
+  pull_request:
+    paths:
+      - docker-compose*.yml
+      - Dockerfile
+      - docker/**
+      - .github/workflows/compose.yml
+  push:
+    branches: [main]
+    paths:
+      - docker-compose*.yml
+      - Dockerfile
+      - docker/**
+      - .github/workflows/compose.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  up:
+    name: Stack on ${{ matrix.engine }}
+    # 26.04: Docker Compose 5 and Podman 5.7 (5.3+ is needed for host-gateway).
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install podman-compose
+        if: matrix.engine == 'podman'
+        run: pipx install podman-compose==1.6.0
+      - name: Choose the compose command
+        run: |
+          if [ "${{ matrix.engine }}" = docker ]; then
+            echo "COMPOSE=docker compose" >> "$GITHUB_ENV"
+          else
+            echo "COMPOSE=podman-compose" >> "$GITHUB_ENV"
+          fi
+          ${{ matrix.engine }} --version
+      - name: Start the stack
+        run: $COMPOSE up -d --build
+      - name: Grafito answers through the gateway
+        run: curl -fsS --retry 60 --retry-delay 5 --retry-all-errors -o /dev/null http://127.0.0.1:8080/
+      - name: The Office editor answers through the gateway
+        run: curl -fsS --retry 60 --retry-delay 5 --retry-all-errors -o /dev/null http://127.0.0.1:8080/hosting/discovery
+      - name: State and logs
+        if: always()
+        run: |
+          ${{ matrix.engine }} ps -a
+          $COMPOSE logs --tail 80 app gateway grafeno || true
+      - name: Stop
+        if: always()
+        run: $COMPOSE down -v
