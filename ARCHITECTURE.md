@@ -1255,7 +1255,7 @@ On by default in `docker-compose.yml` (the `collabora` service). It is
 turned off by setting `COLLABORA_URL` to empty (`server/office.ts`,
 `docs/OFFICE.md`).
 
-- **Gateway** (`docker/gateway.conf`, the `gateway` service on port 8080):
+- **Gateway** (`docker/gateway.conf.template`, the `gateway` service on port 8080):
   nginx sends `/browser/`, `/hosting/` and `/cool/` to Collabora and the rest
   to the app. With `COLLABORA_URL=same-origin` the editor URL is the page's
   own origin plus Collabora's path, so the CSP needs nothing beyond `'self'`.
