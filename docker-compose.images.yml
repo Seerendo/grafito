@@ -1,0 +1,24 @@
+# Grafito from ready-made images instead of building them here: no Node build,
+# no TeX Live download. On top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
+#
+# (or podman compose with the same files). GRAFITO_VERSION in .env picks a
+# release (e.g. 0.0.4); empty means the latest one. Images are published for
+# x86_64 and arm64 by .github/workflows/images.yml at each release tag.
+#
+# GRAFITO_IMAGES points at another registry or owner (a fork, a mirror).
+
+services:
+  app:
+    image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito:${GRAFITO_VERSION:-latest}
+    pull_policy: always
+  mail-sync:
+    image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito:${GRAFITO_VERSION:-latest}
+    pull_policy: always
+  grafeno:
+    image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-grafeno:${GRAFITO_VERSION:-latest}
+    pull_policy: always
+  latex:
+    image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-latex:${GRAFITO_VERSION:-latest}
+    pull_policy: always
