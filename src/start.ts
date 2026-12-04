@@ -17,13 +17,29 @@ function officeOrigin(requestUrl: string): string | null {
   }
 }
 
+let defaultsChecked = false;
+
+/** Once per process: name the public compose passwords a server installation still uses. */
+async function warnPublicDefaults(): Promise<void> {
+  if (defaultsChecked) return;
+  defaultsChecked = true;
+  const { publicDefaultsInUse } = await import("@/domain/public-defaults");
+  const names = publicDefaultsInUse(process.env);
+  if (names.length === 0) return;
+  console.warn(
+    `[grafito] ${process.env.BETTER_AUTH_URL} usa valores públicos de docker-compose.yml: ` +
+      `${names.join(", ")}. Defínelos en .env (pasos en docs/OPERATIONS.md).`,
+  );
+}
+
 /**
- * Global request middleware initializes installation secrets before applying security headers
- * to every response.
+ * Global request middleware initializes installation secrets (and warns once about public
+ * default passwords) before applying security headers to every response.
  */
 const withSecurityHeaders = createMiddleware().server(async ({ next, request }) => {
   const { ensureInstallSecrets } = await import("@/server/install-secrets");
   ensureInstallSecrets();
+  await warnPublicDefaults();
   const result = await next();
   const headers = securityHeaders(process.env.NODE_ENV !== "production", officeOrigin(request.url));
   for (const [name, value] of Object.entries(headers)) {
