@@ -1,0 +1,21 @@
+# Proposes updates for what is pinned on purpose: Actions (by commit), base
+# images in the Dockerfiles and images in docker-compose.yml (MinIO by digest).
+# npm is left out: @grafenodb/client follows its latest release by design
+# (docs/GRAPH.md), and the rest moves with deliberate lockfile updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /docker/grafeno
+      - /docker/latex
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
