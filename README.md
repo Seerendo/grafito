@@ -34,12 +34,16 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 ### Requirements
 
 - **Software:** Docker with Docker Compose v2 (Docker Desktop on Windows and
-  macOS, or Docker Engine on Linux). Git, to download the code.
+  macOS, or Docker Engine on Linux), or Podman 5.3+ with a compose provider
+  (see [With Podman](#with-podman-linux-macos-windows)). Git, to download the code.
 - **Memory:** about 1.7 GB when idle; plan for 4 GB or more. Each document
   open in the Office editor adds some. The antivirus service starts with the
   rest and needs about 1 GB more. Its first start is slow while it loads signatures.
 - **Disk:** about 5 GB for the images, plus your data and backups.
-- **Ports:** `8080` (Grafito and the Office editor) and, on the machine itself, `9980` must be free.
+- **Ports:** `8080` (Grafito and the Office editor) and, on the machine itself
+  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001`, `9200` and `9980`. Any of
+  them can be moved in `.env` (`GRAFITO_PORT`, `POSTGRES_HOST_PORT`…, see
+  `.env.example`) when another program already uses it.
 - **Internet:** needed only for the first download. After that, everything
   runs locally (see [Offline installation](#offline-installation)).
 
@@ -173,13 +177,62 @@ docker compose up -d --scale backup=0 --scale backup-files=0
 Use this only if you back up the Docker volumes another way. See
 [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+#### With Podman (Linux, macOS, Windows)
+
+The same `docker-compose.yml` runs on Podman, rootless included: use
+`podman compose` wherever this guide says `docker compose`. Podman 5.3 or
+later is needed, plus a compose provider (`podman compose` calls
+`docker-compose` or `podman-compose`, whichever is installed).
+
+On **macOS and Windows**, Podman runs containers in a virtual machine. Its
+default memory (2 GB) is too little for Grafito, so create it with more:
+
+```bash
+podman machine init --cpus 4 --memory 6144
+podman machine start
+```
+
+With [Podman Desktop](https://podman-desktop.io), set the same in
+**Settings → Resources** and install Compose from its dashboard. An existing
+machine is resized with `podman machine stop`, then
+`podman machine set --cpus 4 --memory 6144` and `podman machine start`.
+
+On **Linux**, install `podman` and `podman-compose` (or `docker-compose`) from
+your distribution. Nothing else is needed.
+
+Then, on any of them:
+
+```bash
+git clone https://github.com/Seerendo/grafito.git
+cd grafito
+podman compose up -d --build
+```
+
+What differs from Docker:
+
+- **Starting with the computer.** `restart: unless-stopped` brings services back
+  after a crash, not after a reboot. Rootless on Linux, enable it once with
+  `systemctl --user enable --now podman-restart.service` and
+  `loginctl enable-linger $USER`. On macOS and Windows, start the machine
+  (`podman machine start`, or Podman Desktop's "start on login") and the
+  containers come back with it.
+- **The gateway's DNS.** `docker/gateway.conf.template` takes the container
+  network's DNS server from the container itself, so it works on Docker
+  (`127.0.0.11`) and on Podman (aardvark-dns) without changes.
+- **Health checks** are declared in `docker-compose.yml`, because Podman builds
+  OCI images, which drop a Dockerfile's `HEALTHCHECK`.
+- **SELinux** (Fedora, RHEL): the bind mounts carry `:z`, so the gateway can
+  read its configuration and the backups can be written.
+- **Images** are named in full (`docker.io/library/postgres:16-alpine`), so
+  Podman never has to ask which registry to use.
+
 #### Offline installation
 
 Grafito needs no internet connection while it runs. To install it on a machine
 without internet:
 
 1. On a machine with internet, run `docker compose pull` and
-   `docker compose build`.
+   `docker compose build` (or the same with `podman compose`).
 2. Save the images with `docker save` and copy them along with this folder.
 3. On the target machine, load them with `docker load` and run
    `docker compose up -d`.

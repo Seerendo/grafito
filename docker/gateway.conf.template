@@ -6,9 +6,13 @@
 # Traefik...). The browser then never mixes http and https, and Collabora
 # needs no list of allowed addresses. See docs/OFFICE.md, "Servers and HTTPS".
 
-# Docker's DNS, asked again every 10 s: the gateway starts without waiting for
-# the app or Collabora, and follows them when they are recreated.
-resolver 127.0.0.11 valid=10s ipv6=off;
+# The container runtime's DNS, asked again every 10 s: the gateway starts
+# without waiting for the app or Collabora, and follows them when they are
+# recreated. nginx's entrypoint fills NGINX_LOCAL_RESOLVERS from the container's
+# /etc/resolv.conf: 127.0.0.11 under Docker, the network's aardvark-dns address
+# under Podman. This file is a template (/etc/nginx/templates): only that one
+# variable is replaced (NGINX_ENVSUBST_FILTER in docker-compose.yml).
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
 
 map $http_upgrade $connection_upgrade {
   default upgrade;
