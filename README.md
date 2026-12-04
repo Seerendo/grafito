@@ -40,7 +40,10 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
   open in the Office editor adds some. The antivirus service starts with the
   rest and needs about 1 GB more. Its first start is slow while it loads signatures.
 - **Disk:** about 5 GB for the images, plus your data and backups.
-- **Ports:** `8080` (Grafito and the Office editor) and, on the machine itself, `9980` must be free.
+- **Ports:** `8080` (Grafito and the Office editor) and, on the machine itself
+  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001`, `9200` and `9980`. Any of
+  them can be moved in `.env` (`GRAFITO_PORT`, `POSTGRES_HOST_PORT`…, see
+  `.env.example`) when another program already uses it.
 - **Internet:** needed only for the first download. After that, everything
   runs locally (see [Offline installation](#offline-installation)).
 
