@@ -131,7 +131,7 @@ lawyer review it._
 ## Servers and HTTPS
 
 The browser loads the editor in an iframe and talks to it over a WebSocket.
-With Docker Compose, the `gateway` service (nginx, `docker/gateway.conf`)
+With Docker Compose, the `gateway` service (nginx, `docker/gateway.conf.template`)
 serves it on Grafito's own address and port (`COLLABORA_URL=same-origin`, the
 default):
 

@@ -3,7 +3,7 @@
 # checked against the checksums pinned here: changing GRAFENO_VERSION means
 # changing both sums as well (the .sha256 files of that release).
 
-FROM alpine:3.20
+FROM docker.io/library/alpine:3.20
 
 ARG GRAFENO_VERSION=0.7.0
 ARG GRAFENO_SHA256_AMD64=b8e67b9554c52815b1d7b5cc2e66f709b12043f8500540fb9105528a3942b758
