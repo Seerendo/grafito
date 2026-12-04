@@ -150,6 +150,17 @@ COLLABORA_ADMIN_PASSWORD=...
   from `.env`, and the proxy rule for the editor's own domain. Port `9980` now
   only listens on the server itself.
 
+#### Ready-made images
+
+Each release is also published as images for x86_64 and arm64 (Apple silicon
+included) on GitHub Container Registry, so nothing has to be built:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
+```
+
+`GRAFITO_VERSION` in `.env` picks a release; empty means the latest.
+
 #### Without the Office editor
 
 ```bash
