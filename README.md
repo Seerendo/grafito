@@ -150,6 +150,20 @@ COLLABORA_ADMIN_PASSWORD=...
   from `.env`, and the proxy rule for the editor's own domain. Port `9980` now
   only listens on the server itself.
 
+#### With less memory
+
+`docker-compose.lite.yml` leaves out Elasticsearch (search uses Postgres), the
+Office editor and the LaTeX compiler. The rest works as usual, in about 1.3 GB
+(1 GB of it is the antivirus). For a laptop, or a Podman machine on macOS or
+Windows:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d --build
+```
+
+Run `docker compose up -d` without it to bring everything back. The file
+explains how to drop the antivirus as well.
+
 #### Without the Office editor
 
 ```bash
