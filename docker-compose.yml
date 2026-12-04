@@ -56,7 +56,10 @@ services:
       retries: 20
 
   minio:
-    image: cgr.dev/chainguard/minio:latest
+    # Chainguard publishes only :latest for free, so the image is pinned by
+    # digest (here and in minio-init and backup-files); Dependabot proposes
+    # the next one (.github/dependabot.yml).
+    image: cgr.dev/chainguard/minio:latest@sha256:29e32381bc8801b9164db1433390c28d0fd023b4a6a26e828df300f8f2e04e35
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -78,7 +81,7 @@ services:
       start_period: 5s
 
   minio-init:
-    image: cgr.dev/chainguard/minio:latest
+    image: cgr.dev/chainguard/minio:latest@sha256:29e32381bc8801b9164db1433390c28d0fd023b4a6a26e828df300f8f2e04e35
     environment:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
     depends_on:
@@ -273,7 +276,7 @@ services:
   # schedule. The mirror only adds: files deleted in Grafito are kept here, so an
   # older database dump still finds its files.
   backup-files:
-    image: cgr.dev/chainguard/minio:latest
+    image: cgr.dev/chainguard/minio:latest@sha256:29e32381bc8801b9164db1433390c28d0fd023b4a6a26e828df300f8f2e04e35
     restart: unless-stopped
     environment:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
@@ -340,7 +343,7 @@ services:
   # graph is off and the rest of Grafito works as usual.
   grafeno:
     build: ./docker/grafeno
-    image: grafito-grafeno:0.7.0
+    image: grafito-grafeno:0.7.1
     restart: unless-stopped
     environment:
       GRAFENO_TOKEN: ${GRAFENO_TOKEN:-grafito-grafeno-cambia-esto}
