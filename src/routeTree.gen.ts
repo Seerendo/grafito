@@ -18,6 +18,7 @@ import { Route as CorreoRouteImport } from './routes/correo'
 import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MailRouteImport } from './routes/mail'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as CompartidosIndexRouteImport } from './routes/compartidos/index'
 import { Route as CompartidosShareIdRouteImport } from './routes/compartidos/$shareId'
@@ -100,6 +101,11 @@ const LoginRoute = LoginRouteImport.update({
 const MailRoute = MailRouteImport.update({
   id: '/mail',
   path: '/mail',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
@@ -304,6 +310,7 @@ export interface FileRoutesByFullPath {
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
@@ -352,6 +359,7 @@ export interface FileRoutesByTo {
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
@@ -402,6 +410,7 @@ export interface FileRoutesById {
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
@@ -453,6 +462,7 @@ export interface FileRouteTypes {
     | '/cuenta'
     | '/login'
     | '/mail'
+    | '/api/health'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
@@ -501,6 +511,7 @@ export interface FileRouteTypes {
     | '/correo'
     | '/cuenta'
     | '/login'
+    | '/api/health'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
@@ -550,6 +561,7 @@ export interface FileRouteTypes {
     | '/cuenta'
     | '/login'
     | '/mail'
+    | '/api/health'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
@@ -600,6 +612,7 @@ export interface RootRouteChildren {
   CuentaRoute: typeof CuentaRoute
   LoginRoute: typeof LoginRoute
   MailRoute: typeof MailRouteWithChildren
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   CompartidosShareIdRoute: typeof CompartidosShareIdRoute
   DavSplatRoute: typeof DavSplatRoute
@@ -691,6 +704,13 @@ declare module '@tanstack/react-router' {
       path: '/mail'
       fullPath: '/mail'
       preLoaderRoute: typeof MailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mcp': {
@@ -1085,6 +1105,7 @@ const rootRouteChildren: RootRouteChildren = {
   CuentaRoute: CuentaRoute,
   LoginRoute: LoginRoute,
   MailRoute: MailRouteWithChildren,
+  ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   CompartidosShareIdRoute: CompartidosShareIdRoute,
   DavSplatRoute: DavSplatRoute,
