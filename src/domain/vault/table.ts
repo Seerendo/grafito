@@ -242,7 +242,11 @@ export function cleanCell(type: FieldType, value: unknown): CellValue {
 export function cleanDate(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = value.trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(text);
+  // Optional time part: HH:MM, seconds and fraction, then Z or an offset; all in range.
+  const iso =
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T ]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.exec(
+      text,
+    );
   const dmy = iso ? null : /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
   if (!iso && !dmy) return null;
   const [year, month, day] = iso

@@ -35,6 +35,8 @@ test("una fecha se guarda como día ISO", () => {
   assert.equal(cleanDate("2026-10-29"), "2026-10-29");
   assert.equal(cleanDate(" 2026-10-29T10:30:00Z "), "2026-10-29");
   assert.equal(cleanDate("2026-10-29 10:30"), "2026-10-29");
+  assert.equal(cleanDate("2026-10-29T23:59:59.123+02:00"), "2026-10-29");
+  assert.equal(cleanDate("2026-10-29T00:00-0300"), "2026-10-29");
   assert.equal(cleanDate("1/2/2026"), "2026-02-01");
   assert.equal(cleanDate("29/02/2028"), "2028-02-29");
   assert.equal(cleanDate("0002-12-07"), "0002-12-07");
@@ -48,6 +50,11 @@ test("una fecha que no existe no se guarda", () => {
   assert.equal(cleanDate("2026-13-01"), null);
   assert.equal(cleanDate("2026-00-10"), null);
   assert.equal(cleanDate("2026-10-29abc"), null);
+  // A time part must be a real clock time.
+  assert.equal(cleanDate("2026-10-29T25:99:99Z"), null);
+  assert.equal(cleanDate("2026-10-29T10:60"), null);
+  assert.equal(cleanDate("2026-10-29Tjunk"), null);
+  assert.equal(cleanDate("2026-10-29T"), null);
   assert.equal(cleanDate(20261029), null);
   assert.equal(cleanCell("date", "31/04/2026"), null);
 });
