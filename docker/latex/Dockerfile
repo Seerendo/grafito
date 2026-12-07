@@ -1,7 +1,7 @@
 # LaTeX compiler for Grafito (docker/latex/server.py). TeX Live from Debian with Spanish
 # support, bibliographies (BibTeX and biber), XeLaTeX and the usual package collections; no
 # network access is needed at compile time.
-FROM debian:bookworm-slim
+FROM docker.io/library/debian:bookworm-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \

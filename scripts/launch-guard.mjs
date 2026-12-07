@@ -7,6 +7,6 @@
 const allowed = process.env.GRAFITO_FROM_DOCKER === "1" || process.env.GRAFITO_INTERNAL_DEV === "1";
 
 if (!allowed) {
-  console.error("Grafito se levanta con: docker compose up --build");
+  console.error("Grafito se levanta con: docker compose up --build (o podman compose up --build)");
   process.exit(1);
 }
