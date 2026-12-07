@@ -98,7 +98,7 @@ test("las extensiones bloqueadas se juzgan por el nombre completo", () => {
 
 test("un archivo que no se pudo leer falla solo, con su motivo, y el resto sigue", () => {
   const entries = planBatch([{ relativePath: "Obra/a.pdf", size: 3 }], [], NO_RULES, [
-    `Obra/${longFolder(1)}/${longFile}`,
+    { path: `Obra/${longFolder(1)}/${longFile}`, kind: "file" },
   ]);
   const batch = new BatchProgress(entries);
   assert.equal(batch.counts.files.pending, 1);

@@ -1,4 +1,5 @@
 import { blockedMessage, uploadBlocked, type ExtensionRules } from "../file-extensions.ts";
+import type { Unreadable } from "./dropped-entries.ts";
 import { folderPlan, ignoredUpload } from "./folders.ts";
 import {
   unreadableMessage,
@@ -63,29 +64,35 @@ export function planBatch(
   files: readonly { relativePath: string; size: number }[],
   emptyFolders: readonly string[],
   rules: ExtensionRules,
-  unreadable: readonly string[] = [],
+  unreadable: readonly Unreadable[] = [],
 ): BatchEntry[] {
   const byPath = new Map<string, number>();
-  const refused = new Map<string, string>();
+  // Keyed by kind and path: a file and a folder listing that failed at one path are both kept.
+  const refused = new Map<string, { path: string; reason: string }>();
+  const refuse = (kind: string, path: string, reason: string) => {
+    const key = `${kind}:${path}`;
+    if (!refused.has(key)) refused.set(key, { path, reason });
+  };
   files.forEach((file, index) => {
     if (ignoredUpload(file.relativePath)) return;
     // Checked before splitting it: such a path is refused whole, however many parts it has.
     const problem = uploadPathProblem(file.relativePath);
     if (problem) {
-      refused.set(file.relativePath.replaceAll("\\", "/"), problem);
+      refuse("file", file.relativePath.replaceAll("\\", "/"), problem);
       return;
     }
     const planned = folderPlan([file.relativePath]).files[0];
     if (planned && !byPath.has(planned.relativePath)) byPath.set(planned.relativePath, index);
   });
-  for (const raw of unreadable) {
-    const planned = folderPlan([raw]).files[0];
-    if (planned && !byPath.has(planned.relativePath) && !refused.has(planned.relativePath))
-      refused.set(planned.relativePath, unreadableMessage(planned.relativePath));
+  for (const item of unreadable) {
+    const planned = folderPlan([item.path]).files[0];
+    if (!planned) continue;
+    if (item.kind === "file" && byPath.has(planned.relativePath)) continue;
+    refuse(item.kind, planned.relativePath, unreadableMessage(planned.relativePath, item.kind));
   }
   for (const raw of emptyFolders) {
     const problem = uploadPathProblem(raw);
-    if (problem) refused.set(raw.replaceAll("\\", "/"), problem);
+    if (problem) refuse("folder", raw.replaceAll("\\", "/"), problem);
   }
   const plan = folderPlan(
     [...byPath.keys()],
@@ -119,7 +126,7 @@ export function planBatch(
       reason: blocked ? blockedMessage(original) : "",
     });
   }
-  for (const [path, reason] of refused) {
+  for (const { path, reason } of refused.values()) {
     const slash = path.lastIndexOf("/");
     entries.push({
       path,

@@ -93,10 +93,10 @@ export function uploadPathProblem(path: string): string | null {
 }
 
 /** Why a file of a drop could not be read from the computer, in Spanish. */
-export function unreadableMessage(path: string): string {
+export function unreadableMessage(path: string, kind: "file" | "listing" = "file"): string {
   const parts = path.split("/");
-  if (parts.length > 1 && parts[parts.length - 1] === "…") {
-    const folder = parts[parts.length - 2] ?? "";
+  if (kind === "listing") {
+    const folder = parts[parts.length - 1] ?? path;
     return `No se pudo leer todo el contenido de la carpeta «${fitName(folder, 80)}»; puede que su ruta sea demasiado larga para el sistema. Lo que se pudo leer se sube.`;
   }
   const name = parts.pop() ?? path;

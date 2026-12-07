@@ -9,6 +9,7 @@ import {
   type BatchCounts,
   type BatchEntry,
 } from "@/domain/vault/upload-batch";
+import type { Unreadable } from "@/domain/vault/dropped-entries";
 import { uuid } from "@/lib/uuid";
 import { extensionRules } from "@/server/file-rules.functions";
 
@@ -367,7 +368,7 @@ export async function enqueueUpload(
   input: {
     files: { file: File; relativePath: string }[];
     folders?: string[];
-    unreadable?: string[];
+    unreadable?: Unreadable[];
   },
   destination: UploadDestination,
 ): Promise<string> {

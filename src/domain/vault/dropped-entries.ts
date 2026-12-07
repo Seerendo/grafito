@@ -8,15 +8,18 @@
 export type IncomingFile = { file: File; relativePath: string };
 
 /**
- * What a drop holds: its files, and every folder path in it (empty folders included).
- * unreadable are paths the browser listed but could not read (a path too long for the system,
- * a file removed meanwhile); the upload reports each one instead of stopping. A path ending in
- * UNLISTED stands for the part of that folder that could not be listed.
+ * Something in a drop the browser could not read: a file (kind "file", a path too long for the
+ * system, a file removed meanwhile) or the rest of a folder's listing (kind "listing", path is
+ * the folder). The kind is kept apart from the path, so no file name can pass for the other.
  */
-export type Dropped = { files: IncomingFile[]; folders: string[]; unreadable?: string[] };
+export type Unreadable = { path: string; kind: "file" | "listing" };
 
-/** Last part of an unreadable path that stands for what a folder held but could not list. */
-export const UNLISTED = "…";
+/**
+ * What a drop holds: its files, and every folder path in it (empty folders included).
+ * unreadable are the parts the browser could not read; the upload reports each one instead of
+ * stopping.
+ */
+export type Dropped = { files: IncomingFile[]; folders: string[]; unreadable?: Unreadable[] };
 
 export function asIncoming(input: File | IncomingFile): IncomingFile {
   if (input instanceof File)
@@ -85,7 +88,7 @@ export async function walkEntry(entry: DroppedEntry, prefix: string, out: Droppe
     } catch {
       // Chromium on Windows cannot open some files whose full path is past the system limit:
       // that file is reported, the rest of the drop goes on.
-      (out.unreadable ??= []).push(path);
+      (out.unreadable ??= []).push({ path, kind: "file" });
     }
     return;
   }
@@ -94,7 +97,7 @@ export async function walkEntry(entry: DroppedEntry, prefix: string, out: Droppe
   const { entries, failed } = await readDirectory(entry);
   for (const child of entries) await walkEntry(child, path, out);
   // The folder is still created with what was listed; the rest is reported once.
-  if (failed) (out.unreadable ??= []).push(`${path}/${UNLISTED}`);
+  if (failed) (out.unreadable ??= []).push({ path, kind: "listing" });
 }
 
 /** Read every entry of a drop, in order. */
