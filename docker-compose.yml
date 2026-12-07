@@ -38,7 +38,9 @@ services:
     volumes:
       - grafito_es:/usr/share/elasticsearch/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9200 >/dev/null"]
+      # A string, the same as CMD-SHELL: docker-compose.lite.yml replaces it,
+      # and podman-compose can only replace a string with a string.
+      test: "curl -sf http://127.0.0.1:9200 >/dev/null"
       interval: 10s
       timeout: 5s
       retries: 20
