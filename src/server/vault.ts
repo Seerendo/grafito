@@ -12,6 +12,7 @@ import { noteChange } from "./notify";
 import { purgeComments } from "./comments";
 import { purgeSignatures } from "./signature";
 import { nudgeGraph } from "./graph/nudge";
+import { searchGrafenoText, textNodeId } from "./index/grafeno-text";
 
 /**
  * Authoritative per-user server vault for browser synchronization, REST API and AI. Each
@@ -383,8 +384,24 @@ export async function listDocs(
   filter: { portfolioId?: string | null; query?: string; limit?: number } = {},
 ): Promise<DocSummary[]> {
   const limit = Math.min(Math.max(filter.limit ?? 200, 1), 500);
-  const term = filter.query?.trim() ? likeTerm(filter.query.trim()) : null;
+  const query = filter.query?.trim() ?? "";
   const byPortfolio = filter.portfolioId !== undefined;
+  // Text goes to Grafeno, never to Postgres as a scan. Without Grafeno only an exact title
+  // (case aside) is found, so a reference by name still resolves.
+  let ids: string[] | null = null;
+  let exactTitle: string | null = null;
+  if (query) {
+    const found = await searchGrafenoText(sql, userId, query, limit);
+    if (found === null) exactTitle = query.toLowerCase();
+    else {
+      const nodes = new Set(found.map((hit) => hit.node));
+      const all = await sql<{ id: string }>`
+        select id from vault_doc where user_id = ${userId} and not deleted
+      `;
+      ids = all.map((row) => row.id).filter((id) => nodes.has(textNodeId(id)));
+      if (ids.length === 0) return [];
+    }
+  }
   const rows = await sql<{
     id: string;
     title: string;
@@ -398,11 +415,8 @@ export async function listDocs(
     from vault_doc
     where user_id = ${userId} and not deleted
       and (${!byPortfolio} or coalesce(portfolio_id, '') = coalesce(${filter.portfolioId ?? null}, ''))
-      and (${term === null} or title ilike ${term ?? ""} or content ilike ${term ?? ""}
-        or exists (
-          select 1 from data_meta m
-          where m.owner_id = vault_doc.user_id and m.doc_id = vault_doc.id and m.search_text ilike ${term ?? ""}
-        ))
+      and (${ids === null} or id = any(string_to_array(${(ids ?? []).join("\n")}, E'\\n')))
+      and (${exactTitle === null} or lower(title) = ${exactTitle ?? ""})
     order by updated_at desc
     limit ${limit}
   `;

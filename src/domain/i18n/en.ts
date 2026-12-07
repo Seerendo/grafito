@@ -319,7 +319,19 @@ export const en: Record<string, string> = {
   "Uso de {0}": "{0} usage",
   Ocupado: "Used",
   "Postgres embebido": "Embedded Postgres",
-  "Índice de Postgres": "Postgres index",
+  "En pausa": "Paused",
+  "no responde": "not responding",
+  "Grafeno no responde: el indexado espera y la búsqueda no está disponible.":
+    "Grafeno isn't responding: indexing waits and search is unavailable.",
+  "Grafeno no responde: el indexado espera.": "Grafeno isn't responding: indexing waits.",
+  "Sin Grafeno (GRAFENO_URL): no se indexa.": "No Grafeno (GRAFENO_URL): nothing is indexed.",
+  "La búsqueda no está disponible: Grafeno no responde.":
+    "Search is unavailable: Grafeno isn't responding.",
+  "Búsqueda no disponible": "Search unavailable",
+  "La búsqueda en el contenido de los archivos no está disponible: Grafeno no responde.":
+    "Searching inside files is unavailable: Grafeno isn't responding.",
+  "La búsqueda no está disponible: Grafeno no responde. Inténtalo más tarde.":
+    "Search is unavailable: Grafeno isn't responding. Try again later.",
   "No se pudo leer la configuración.": "Couldn't load the configuration.",
   Falta: "Missing",
   "(32 caracteres o más) en el servidor: nadie podrá guardar claves hasta que la definas.":

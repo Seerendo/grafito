@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  candidateQuery,
+  grafenoQuery,
+  passagesFromFragments,
   exactPhraseFilter,
   findPassages,
   hitsBeyondTitle,
@@ -96,12 +97,37 @@ test("los resultados por contenido no repiten un título que ya coincide", () =>
   );
 });
 
-test("candidatos para un motor de texto: todas las palabras, la última como prefijo", () => {
-  assert.equal(candidateQuery("reunión de coord"), "+reunión +de +coord*");
-  assert.equal(candidateQuery("  Acta  final "), "+acta +final*");
-  assert.equal(candidateQuery("foo_bar(1);"), "+foo +bar +1");
-  assert.equal(candidateQuery('"a" OR b*'), "+a +or +b");
-  assert.equal(candidateQuery("C++"), "+c");
-  assert.equal(candidateQuery("--"), null);
-  assert.equal(candidateQuery("2026-12-07"), "+2026 +12 +07*");
+test("frase para Grafeno: palabras en orden, la última como prefijo mientras se escribe", () => {
+  assert.equal(grafenoQuery("reunión de coord"), '"reunión de" +coord*');
+  assert.equal(grafenoQuery("Reunión de coordinación."), '"reunión de coordinación"');
+  assert.equal(grafenoQuery("acta"), "+acta*");
+  assert.equal(grafenoQuery("acta."), "+acta");
+  assert.equal(grafenoQuery("acta fin"), "+acta +fin*");
+  assert.equal(grafenoQuery('foo_bar(1); "x" OR -y*'), '"foo bar 1 x or y"');
+  assert.equal(grafenoQuery("C++"), "+c");
+  assert.equal(grafenoQuery("--"), null);
+});
+
+test("pasajes desde los fragmentos de Grafeno: palabras seguidas son una frase", () => {
+  const text = "El acta de la reunión de coordinación está lista. Otra reunión mañana.";
+  const at = (word: string, from = 0): [number, number] => {
+    const start = text.indexOf(word, from);
+    return [start, start + word.length];
+  };
+  const fragments = [
+    { field: "title", text: "Actas", matches: [[0, 5]] as [number, number][] },
+    {
+      field: "body",
+      text,
+      matches: [at("reunión"), at("de", 20), at("coordinación"), at("reunión", 50)],
+    },
+  ];
+  const { items, more } = passagesFromFragments(fragments, "body", 10);
+  assert.equal(more, 0);
+  assert.deepEqual(
+    items.map((item) => item.match),
+    ["reunión de coordinación", "reunión"],
+  );
+  assert.equal(items[0]!.before, "…cta de la ");
+  assert.equal(passagesFromFragments(fragments, "body", 10, 1).more, 1);
 });

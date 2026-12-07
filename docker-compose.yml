@@ -87,8 +87,6 @@ services:
     environment:
       GRAFITO_FROM_DOCKER: "1"
       DATABASE_URL: postgres://grafito:${POSTGRES_PASSWORD:-grafito}@postgres:5432/grafito
-      # Prototype: GRAFITO_SEARCH=grafeno finds search candidates in Grafeno (docs/GRAPH.md).
-      GRAFITO_SEARCH: ${GRAFITO_SEARCH:-}
       REDIS_URL: redis://redis:6379
       # Database connections per app instance (plus 5 for sign-ins). With
       # several instances (`docker compose up -d --scale app=4`), they must add

@@ -907,8 +907,6 @@ function engineLabel(
 ): string {
   if (id === "relational")
     return engines.relational === "postgres" ? t("Postgres") : t("Postgres embebido");
-  if (id === "documents") {
-    return engines.documents === "grafeno" ? "Grafeno" : t("Índice de Postgres");
-  }
+  if (id === "documents") return "Grafeno";
   return engines.files === "minio" ? t("MinIO") : t("Postgres");
 }

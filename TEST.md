@@ -1979,6 +1979,18 @@ memory for a few seconds.
 | MCP, vault pages, uploads and admin tools suites                                                                                                                                   | ✅ 14/14, 4/4, 4/4, 5/5 |
 | `typecheck`, `lint`, `npm test`, `format:check`, `build`                                                                                                                           | ✅ 296 tests pass       |
 
+## Round 82: Grafeno is the only search engine
+
+| Check                                                                                                                           | Result                  |
+| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Migration 0055 drops the trigram indexes on `vault_doc` title and content; no text index is left on the table                   | ✅                      |
+| A new note is indexed into its owner's `search~` namespace and `search_notes` finds it; Postgres reads the hits by id only      | ✅                      |
+| Grafeno stopped: `search_notes` answers "La búsqueda no está disponible", a note created meanwhile stays out of `content_index` | ✅                      |
+| Grafeno started again: indexing resumes by itself and the note created while it was down is found                               | ✅                      |
+| MCP tools resolve a note by its title right after creating it, before Grafeno has indexed it                                    | ✅                      |
+| MCP, vault pages, uploads and admin tools suites                                                                                | ✅ 12/12, 4/4, 4/4, 5/5 |
+| `typecheck`, `lint`, `npm test`, `build`                                                                                        | ✅ 297 tests pass       |
+
 ## Useful commands
 
 ```bash

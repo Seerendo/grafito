@@ -262,50 +262,41 @@ browser.
 - three.js and the worker load only when 3D is turned on. If a new version
   was deployed while the tab stayed open, the view says to reload the page.
 
-## Search (prototype)
+## Search
 
-With `GRAFITO_SEARCH=grafeno` in `.env`, search asks Grafeno which documents
-hold the words before reading any text. Without it search reads every
-document of the person in Postgres. It does not depend on **Extensiones →
-Grafo**, only on `GRAFENO_URL` and the engine answering.
+Grafeno is also Grafito's search engine. It does not depend on
+**Extensiones → Grafo**, only on `GRAFENO_URL` and the engine answering;
+Postgres keeps the documents and is read by id, never searched as text.
 
-```dotenv
-GRAFITO_SEARCH=grafeno
-```
-
-- The indexing pass (Monitorización y logs → Indexación) also writes each
+- The indexing pass (Monitorización y logs → Indexación) writes each
   document's title and text to Grafeno, in a namespace per vault named
   `search~grafito-<owner>`, apart from the graph's, with a full-text index
   (`text`, analyzer `simple`: every word, case and accents ignored).
-- A search sends Grafeno every word of the phrase, the last as a prefix
-  (`reunión de coord` → `+reunión +de +coord*`), and Postgres reads only
-  those documents and the ones not indexed yet at their current revision.
-  Postgres still checks the exact phrase and builds the passages, as before.
-- Grafito reads every document, as without the prototype, when Grafeno does
-  not answer, when it names 400 documents or more (a common word), or when
-  the query has no letters or digits.
-- A vault Grafeno does not hold (turned on for the first time, a new or
-  restored volume) is indexed again by itself after its first search.
+- A search sends the phrase's words in order, the last as a prefix while it
+  is being typed (`reunión de coord` → `"reunión de" +coord*`). Grafeno
+  returns the documents best first; Grafito reads their text by id and shows
+  each occurrence with the words around it.
+- While Grafeno is missing or does not answer, nothing is indexed (the board
+  says so and the documents wait) and search says it is unavailable. The
+  pass resumes by itself when Grafeno is back.
+- A vault Grafeno does not hold (first start, a new or restored volume) is
+  indexed again by itself after its first search.
 
-What changes: Grafeno matches words from their start. Postgres alone also
-finds a phrase in the middle of a word (`texts` inside `contexts`, `option`
-inside `adoption`); with the prototype those are not found.
+Grafeno matches words from their start: a piece from the middle of a word
+(`texts` inside `contexts`) is not found, and `reunion` finds `reunión`.
 
 Measured on the test stack with 3,000 notes (10 MB of text), the same 150
-searches each way:
+searches against the previous scan of every document in Postgres:
 
-| Searches                         | Same documents | Postgres alone (median) | With Grafeno (median) |
-| -------------------------------- | -------------- | ----------------------- | --------------------- |
-| Phrases of 2 to 4 words          | 47 of 50       | 759 ms                  | 69 ms                 |
-| Typing (last word cut short)     | 20 of 20       | 760 ms                  | 151 ms                |
-| Without accents                  | 15 of 15       | 699 ms                  | 106 ms                |
-| Symbols (`docker-compose.yml`)   | 14 of 15       | 673 ms                  | 195 ms                |
-| One word                         | 24 of 30       | 706 ms                  | 560 ms                |
-| A piece from the middle of words | 2 of 20        | 745 ms                  | 11 ms                 |
+| Searches                         | Same documents | Postgres scan (median) | Grafeno (median) |
+| -------------------------------- | -------------- | ---------------------- | ---------------- |
+| Phrases of 2 to 4 words          | 47 of 50       | 759 ms                 | 69 ms            |
+| Typing (last word cut short)     | 20 of 20       | 760 ms                 | 151 ms           |
+| Without accents                  | 15 of 15       | 699 ms                 | 106 ms           |
+| Symbols (`docker-compose.yml`)   | 14 of 15       | 673 ms                 | 195 ms           |
+| A piece from the middle of words | 2 of 20        | 745 ms                 | 11 ms            |
 
-Every difference is a match inside a longer word. A single common word
-names more than 400 documents and reads them all, so it takes as long as
-before.
+Every difference is a match inside a longer word.
 
 ## What reads it
 

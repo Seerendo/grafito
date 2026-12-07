@@ -60,7 +60,6 @@ import {
   describeOwnDoc,
   matchDocs,
   matchFolders,
-  takeVisible,
   writeRefusal,
   type CorpusDoc,
   type CorpusFolder,
@@ -76,6 +75,8 @@ import {
 
 const LIST_CAP = 100;
 const SEARCH_CAP = 30;
+/** Documents asked of Grafeno per vault owner in one search_notes call. */
+const MCP_SEARCH_LIMIT = 100;
 
 /** Reserve room for shared results when owned content fills the list limit. */
 function mixDocs(docs: CorpusDoc[], cap: number): CorpusDoc[] {
@@ -226,12 +227,14 @@ async function searchDocs(
   view: Assembled,
   caps: VaultCaps,
   query: string,
-): Promise<Found[]> {
+): Promise<Found[] | null> {
   const found = new Map<string, Found>();
   const owners = new Set<string>([userId]);
   for (const doc of view.docs) owners.add(doc.ownerId);
   for (const ownerId of owners) {
-    const hits = await queryContent(sql, ownerId, query);
+    // Grafeno finds titles and text alike; null: it does not answer, so there is no search.
+    const hits = await queryContent(sql, ownerId, query, MCP_SEARCH_LIMIT);
+    if (hits === null) return null;
     for (const hit of hits) {
       const known = view.docs.find((doc) => doc.ownerId === ownerId && doc.id === hit.id);
       if (known) remember(found, known, hit.snippet);
@@ -250,19 +253,9 @@ async function searchDocs(
       }
     }
   }
-  const own = await listDocs(sql, userId, { query, limit: 500 });
-  for (const hit of own) {
-    const known = view.docs.find((doc) => doc.ownerId === userId && doc.id === hit.id);
-    remember(found, known ?? describeOwnDoc(userId, caps, view.folders, ownInput(hit)));
-  }
   const lower = query.trim().toLowerCase();
   for (const doc of view.docs) {
     if (doc.shareId && doc.title.toLowerCase().includes(lower)) remember(found, doc);
-  }
-  for (const ownerId of owners) {
-    if (ownerId === userId) continue;
-    const hits = await listDocs(sql, ownerId, { query, limit: 500 });
-    for (const doc of takeVisible(hits, view.docs, ownerId)) remember(found, doc);
   }
   return [...found.values()];
 }
@@ -318,16 +311,17 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       );
     }
     if (byId.length > 0) return matchDocs(byId, key);
+    // Titles already loaded match in memory, so a note created a moment ago, which Grafeno has
+    // not indexed yet, is found too; Grafeno adds the owner's documents past the loaded ones.
+    const lower = key.toLowerCase();
+    const pool = seen.docs.filter((doc) => doc.title.toLowerCase().includes(lower));
     const ownHits = await listDocs(sql, userId, { query: key, limit: 500 });
-    const pool: CorpusDoc[] = [];
     for (const hit of ownHits) {
+      if (pool.some((doc) => doc.ownerId === userId && !doc.shareId && doc.id === hit.id)) continue;
       pool.push(
         seen.docs.find((doc) => doc.ownerId === userId && doc.id === hit.id) ??
           describeOwnDoc(userId, caps, seen.folders, ownInput(hit)),
       );
-    }
-    for (const doc of seen.docs) {
-      if (doc.shareId && doc.title.toLowerCase().includes(key.toLowerCase())) pool.push(doc);
     }
     return matchDocs(pool, key);
   };
@@ -401,9 +395,12 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         !scope || (doc.ownerId === scope.ownerId && doc.portfolioId === scope.portfolioId);
       const query = input.query?.trim() ?? "";
       // Text search also reaches owned notes beyond the 500-item preload and indexed file contents. Without a query, list the access-filtered snapshot.
-      const found = query
-        ? (await searchDocs(sql, userId, seen, caps, query)).filter((item) => inScope(item.doc))
-        : null;
+      const searched = query ? await searchDocs(sql, userId, seen, caps, query) : null;
+      if (query && searched === null)
+        return fail("Búsqueda no disponible", {
+          error: "La búsqueda no está disponible: Grafeno no responde. Inténtalo más tarde.",
+        });
+      const found = searched ? searched.filter((item) => inScope(item.doc)) : null;
       const docs = found ? found.map((item) => item.doc) : seen.docs.filter(inScope);
       const snippets = new Map(
         (found ?? []).map((item) => [`${item.doc.ownerId}:${item.doc.id}`, item.snippet]),
@@ -425,6 +422,10 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       if (!text) return fail("Faltó el texto", { error: "Escribe qué buscar." });
       const seen = await view();
       const found = await searchDocs(sql, userId, seen, caps, text);
+      if (found === null)
+        return fail("Búsqueda no disponible", {
+          error: "La búsqueda no está disponible: Grafeno no responde. Inténtalo más tarde.",
+        });
       const shown = found.slice(0, SEARCH_CAP);
       return {
         result: {

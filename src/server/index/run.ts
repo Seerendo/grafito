@@ -4,12 +4,19 @@ import type { Sql } from "@/lib/db";
 import { fileText } from "@/server/files";
 import { readExtensionRules } from "@/server/file-rules";
 import { claimJob } from "@/server/jobs";
-import { deleteGrafenoText, upsertGrafenoText } from "@/server/index/grafeno-text";
+import {
+  deleteGrafenoText,
+  GrafenoUnavailable,
+  grafenoSearchConfigured,
+  grafenoSearchUp,
+  upsertGrafenoText,
+} from "@/server/index/grafeno-text";
 import { getDoc } from "@/server/vault";
 
 /**
- * Background indexing into Postgres (and Grafeno with GRAFITO_SEARCH=grafeno). Extract text directly without
- * models. One replica runs at a time. Each pass works through a batch for a short time budget,
+ * Background indexing into Grafeno, the search engine (server/index/grafeno-text.ts). The text
+ * extracted from files is also kept in `doc_index`, read by id only. Extract text directly without
+ * models. While Grafeno is missing or does not answer, nothing is indexed: documents wait. One replica runs at a time. Each pass works through a batch for a short time budget,
  * yielding to requests between documents: one document per pass made a 1000-file upload take
  * the better part of an hour, and the app stalled while large PDFs were parsed whole.
  */
@@ -74,9 +81,9 @@ async function forgetRemoved(sql: Sql): Promise<boolean> {
   `;
   for (const row of rows) {
     await yieldToRequests();
+    await deleteGrafenoText(row.user_id, row.doc_id);
     await sql`delete from content_index where user_id = ${row.user_id} and doc_id = ${row.doc_id}`;
     await sql`delete from doc_index where user_id = ${row.user_id} and doc_id = ${row.doc_id}`;
-    await deleteGrafenoText(row.user_id, row.doc_id);
   }
   return rows.length > 0;
 }
@@ -134,7 +141,7 @@ async function indexOne(sql: Sql, row: Pending, rules: ExtensionRules): Promise<
         links_json = excluded.links_json,
         updated_at = now()
     `;
-    // A failure marks the document as not indexed; search still reads it from Postgres.
+    // Grafeno not taking it leaves the document pending (GrafenoUnavailable, below).
     await upsertGrafenoText(row.user_id, { id: row.id, title: row.title, body });
     await sql`
       insert into content_index (user_id, doc_id, rev, chars, ok, error, indexed_at)
@@ -143,6 +150,7 @@ async function indexOne(sql: Sql, row: Pending, rules: ExtensionRules): Promise<
         rev = excluded.rev, chars = excluded.chars, ok = true, error = '', indexed_at = excluded.indexed_at
     `;
   } catch (error) {
+    if (error instanceof GrafenoUnavailable) throw error;
     const message = (error instanceof Error ? error.message : "No se pudo indexar.").slice(0, 300);
     await sql`
       insert into content_index (user_id, doc_id, rev, chars, ok, error, indexed_at)
@@ -163,8 +171,23 @@ export async function indexStep(sql: Sql): Promise<void> {
     await touch(sql, "");
     return;
   }
+  if (!(await grafenoSearchUp())) {
+    await touch(sql, "", grafenoUnavailableMessage());
+    return;
+  }
+  // Grafeno is back: its outage is no longer the last error.
+  await sql`
+    update index_run set last_error = ''
+    where id = 'content' and (last_error like 'Grafeno%' or last_error like 'Sin Grafeno%')
+  `;
   const started = Date.now();
-  await forgetRemoved(sql);
+  try {
+    await forgetRemoved(sql);
+  } catch (error) {
+    if (!(error instanceof GrafenoUnavailable)) throw error;
+    await touch(sql, "", grafenoUnavailableMessage());
+    return;
+  }
   const rows = await sql<Pending>`
     select d.user_id, d.id, d.rev, d.title, d.kind, d.portfolio_id, d.content, d.links_json, d.file_name
     from vault_doc d
@@ -181,8 +204,21 @@ export async function indexStep(sql: Sql): Promise<void> {
   for (const row of rows) {
     if (Date.now() - started > PASS_MS) break;
     await yieldToRequests();
-    await indexOne(sql, row, rules);
+    try {
+      await indexOne(sql, row, rules);
+    } catch (error) {
+      if (!(error instanceof GrafenoUnavailable)) throw error;
+      // The rest waits for the next pass that finds Grafeno answering.
+      await touch(sql, "", grafenoUnavailableMessage());
+      return;
+    }
   }
+}
+
+function grafenoUnavailableMessage(): string {
+  return grafenoSearchConfigured()
+    ? "Grafeno no responde: el indexado espera."
+    : "Sin Grafeno (GRAFENO_URL): no se indexa.";
 }
 
 export type IndexStatus = {
@@ -193,11 +229,12 @@ export type IndexStatus = {
   current: string;
   lastError: string;
   updatedAt: number;
-  engine: "grafeno" | "postgres";
+  engine: "grafeno";
+  /** Grafeno answers: indexing runs and search works. */
+  engineUp: boolean;
 };
 
 export async function readIndexStatus(sql: Sql): Promise<IndexStatus> {
-  const { documentEngine } = await import("@/server/platform");
   const counts = await sql<{ total: number; done: number; failed: number }>`
     select
       (select count(*)::int from vault_doc where not deleted) as total,
@@ -222,7 +259,8 @@ export async function readIndexStatus(sql: Sql): Promise<IndexStatus> {
     current: run[0]?.current_title ?? "",
     lastError: run[0]?.last_error ?? "",
     updatedAt: Number(run[0]?.updated_at ?? 0),
-    engine: documentEngine(),
+    engine: "grafeno",
+    engineUp: await grafenoSearchUp(),
   };
 }
 

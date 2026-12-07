@@ -500,9 +500,12 @@ export const searchDocuments = createServerFn({ method: "POST" })
         more: number;
       }[],
       engine: documentEngine(),
+      unavailable: false,
     };
     if (!q) return empty;
     const hits = await queryContent(sql, context.userId, q);
+    // Grafeno is the search engine: without it there is no search, never a scan of the text.
+    if (hits === null) return { ...empty, unavailable: true };
     return {
       hits: hits.map((hit) => ({
         id: hit.id,
@@ -513,6 +516,7 @@ export const searchDocuments = createServerFn({ method: "POST" })
         more: hit.more,
       })),
       engine: documentEngine(),
+      unavailable: false,
     };
   });
 

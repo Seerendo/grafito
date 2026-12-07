@@ -939,9 +939,14 @@ export function IndexBoard() {
 
   if (!status && error) return <p className="text-sm text-danger">{error}</p>;
   if (!status) return <p className="text-sm text-muted">{t("Leyendo…")}</p>;
-  const phase =
-    status.pending > 0 ? t("Indexando…") : status.failed > 0 ? t("Con errores") : t("Al día");
-  const engine = status.engine === "grafeno" ? "Grafeno" : "Postgres";
+  const phase = !status.engineUp
+    ? t("En pausa")
+    : status.pending > 0
+      ? t("Indexando…")
+      : status.failed > 0
+        ? t("Con errores")
+        : t("Al día");
+  const engine = status.engineUp ? "Grafeno" : `Grafeno · ${t("no responde")}`;
   const cards = [
     [t("Indexados"), `${status.done} / ${status.total}`],
     [t("Pendientes"), String(status.pending)],
@@ -965,7 +970,13 @@ export function IndexBoard() {
         </button>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      {status.lastError ? <p className="text-sm text-danger">{status.lastError}</p> : null}
+      {!status.engineUp ? (
+        <p className="text-sm text-danger">
+          {t("Grafeno no responde: el indexado espera y la búsqueda no está disponible.")}
+        </p>
+      ) : status.lastError ? (
+        <p className="text-sm text-danger">{status.lastError}</p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {cards.map(([label, value]) => (
           <div key={label} className="border border-line bg-surface p-4">

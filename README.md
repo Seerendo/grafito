@@ -170,8 +170,8 @@ out; Compose does not stop them by itself:
 docker compose stop collabora latex
 ```
 
-Run `docker compose up -d` without it to bring everything back. Search reads
-Postgres in both, so nothing needs reindexing. The file explains how to drop
+Run `docker compose up -d` without it to bring everything back. Search runs on
+Grafeno in both, so nothing needs reindexing. The file explains how to drop
 the antivirus as well.
 
 #### Without the Office editor
@@ -645,11 +645,14 @@ work area.
 The header search and **Ctrl+K** match titles at once. After a short pause
 they also look for the exact phrase inside notes, tables and files (PDF,
 Word, Excel, PowerPoint and OpenDocument). Each time it appears, the search
-shows the surrounding words and marks the phrase in bold. A note is listed
-only when that phrase is in its text. Grafito indexes file text in the
-background, one document at a time, into Postgres, where search reads it. The old binary `.doc` format is not read.
+shows the surrounding words and marks the phrase in bold. Grafito indexes the
+text in the background, one document at a time, into Grafeno, its search
+engine (docs/GRAPH.md); case and accents do not matter, and words match from
+their start. The old binary `.doc` format is not read.
 **Administración → Monitorización y logs → Indexación** shows how far the
-pass has got, and **Reindexar** walks every document again.
+pass has got and whether Grafeno answers, and **Reindexar** walks every
+document again. While Grafeno is down nothing is indexed and searching inside
+files is unavailable; notes open in the browser are still found.
 
 ### Graph
 
@@ -1058,7 +1061,6 @@ outside the provided Docker Compose setup. With Docker Compose, set them in
 | Variable                                                      | Purpose                                                                                                       | If missing                                                                                        |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                                | Postgres for accounts, vaults and sharing                                                                     | Embedded PGLite: on disk in development, in memory (lost on restart) in a production build        |
-| `GRAFITO_SEARCH`                                              | `grafeno`: Grafeno finds search candidates (prototype, docs/GRAPH.md)                                         | Search reads every document in Postgres                                                           |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`  | MinIO or S3 for uploaded files                                                                                | Files stored in Postgres (20 MB limit by default)                                                 |
 | `GRAFITO_MAX_UPLOAD_MB`                                       | Per-file upload limit                                                                                         | 100 with S3, 20 without                                                                           |
 | `REDIS_URL`                                                   | Session deadlines, who is editing a note and the built trees of shared items (shared by all app instances)    | Stored in Postgres; editing indicator and trees per instance                                      |

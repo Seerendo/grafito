@@ -18,7 +18,7 @@ Contributor folder conventions and the architecture review are in
 | Client state        | zustand (`src/app/vault/store.ts`), cached in `localStorage`                                                   |
 | Authentication      | Better Auth: local username and password, plus LDAP, OAuth and OIDC                                            |
 | Relational database | Postgres (`DATABASE_URL`), or embedded PGLite (`.data/pglite` in development, in memory in a production build) |
-| Search              | The text index in Postgres; Grafeno finds the candidates with `GRAFITO_SEARCH=grafeno` (prototype)             |
+| Search              | Grafeno (`GRAFENO_URL`), a full-text index per vault; Postgres is read by id only                              |
 | Files               | MinIO / S3 (`S3_*`), or the `file_blob` table in Postgres                                                      |
 | Sessions            | Redis (`REDIS_URL`) holds session deadlines, or Postgres does                                                  |
 | Graph               | Grafeno (`GRAFENO_URL`) stores the links; cosmos.gl draws them on the GPU                                      |
@@ -1060,24 +1060,27 @@ portfolio at that moment, and the note's text as the merge base).
   attachments (up to 6 MB, stored like any file) do not require a session
   and never return existing rows. Identifier and time are allowed on the
   public and invited pages; vault links, relations and formulas are not.
-- **Search:** `indexTable` writes cell text to `data_meta.search_text`. A
+- **Search:** Grafeno is the search engine; Postgres never answers a text
+  query. `indexTable` writes cell text to `data_meta.search_text`. A
   background pass (`server/index/run.ts`, started with the first request)
-  walks notes, tables and files one document at a time and stores their text
-  in `doc_index.body`, and in Grafeno with `GRAFITO_SEARCH=grafeno` (prototype, `server/index/grafeno-text.ts`). The text is the note, the cells, or the file
-  itself: PDF, Word (`.docx`), Excel, PowerPoint and OpenDocument. The old
-  binary `.doc` format is left out. The client sync (`syncDocuments`)
-  refreshes title, kind, portfolio and links, and leaves that body alone.
-  The header search and the command palette ask `searchDocuments` for the
-  exact phrase. A note is listed only when that sequence is in the text you
-  open; a file, only when the extracted text has it. Each occurrence is shown
-  with the words around it. `search_notes` uses the same rule, limited to
-  what that person can open.
+  walks notes, tables and files one document at a time, keeps the text it
+  extracts in `doc_index.body` (read by id only) and writes title and text to
+  Grafeno (`server/index/grafeno-text.ts`): one namespace per vault,
+  `search~grafito-<owner>`, with a full-text index (`simple` analyzer). The
+  text is the note, the cells, or the file itself: PDF, Word (`.docx`),
+  Excel, PowerPoint and OpenDocument. The old binary `.doc` format is left
+  out. While Grafeno is missing or does not answer nothing is indexed: the
+  documents wait and the pass resumes by itself. `queryContent`
+  (`server/index/query.ts`) sends the phrase to Grafeno (its words in order,
+  the last as a prefix while it is being typed), which returns the documents
+  best first; Postgres is then read by id for their metadata and text, and
+  each occurrence is shown with the words around it. The header search and
+  the command palette ask `searchDocuments`; `search_notes`, `list_notes`,
+  `GET /api/v1/notes?q=` and the mail attachment picker use the same engine,
+  limited to what that person can open. Without Grafeno they say search is
+  unavailable (a reference by its exact title still resolves).
   **Reindexar** under Monitorización y logs → Indexación clears the marks
-  and walks everything again. `queryContent` (`server/index/query.ts`) reads
-  `doc_index` in Postgres. With the Grafeno prototype it reads only the
-  documents Grafeno names for those words, plus any not indexed at their
-  current revision; Postgres checks the phrase either way. Without an answer
-  from Grafeno it reads them all, as without the prototype (docs/GRAPH.md).
+  and walks everything again.
 - **MCP:** `query_table`, `add_table_row`, `set_table_cell` and
   `delete_table_row` live in `server/mcp/tools/tables.ts`, gated by
   `notes.read` / `notes.edit`.

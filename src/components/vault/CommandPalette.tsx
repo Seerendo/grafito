@@ -38,7 +38,7 @@ export function CommandPalette({
   const activeId = useVault((state) => state.activeId);
   const tableText = useTableIndex((state) => state.text);
   const [query, setQuery] = useState("");
-  const indexed = useContentSearch(open ? query : "");
+  const { hits: indexed, unavailable } = useContentSearch(open ? query : "");
 
   useEffect(() => {
     if (!open) setQuery("");
@@ -98,6 +98,13 @@ export function CommandPalette({
           />
         </div>
         <Command.List className="max-h-80 overflow-y-auto p-2">
+          {unavailable ? (
+            <p className="px-3 py-2 text-xs text-muted">
+              {t(
+                "La búsqueda en el contenido de los archivos no está disponible: Grafeno no responde.",
+              )}
+            </p>
+          ) : null}
           <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
             {t("Sin resultados")}
           </Command.Empty>

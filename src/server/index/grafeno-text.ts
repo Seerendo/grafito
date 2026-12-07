@@ -1,4 +1,4 @@
-import { candidateQuery } from "@/domain/search-text";
+import { grafenoQuery, type TextFragment } from "@/domain/search-text";
 import type { Sql } from "@/lib/db";
 import {
   grafeno,
@@ -9,11 +9,11 @@ import {
 import { namespaceFor, nodeId } from "@/server/graph/model";
 
 /**
- * Document text in Grafeno, as a full-text index that finds search candidates (prototype, on
- * with GRAFITO_SEARCH=grafeno). Postgres stays the source of truth: the index only narrows which
- * documents `queryContent` reads, and the exact phrase is still checked there. One namespace per
- * vault owner, apart from the graph's: its name starts with `search~`, so the graph sync, which
- * drops and copies its own namespaces, never touches it.
+ * Grafeno is the search engine: the indexing pass writes each document's title and text there,
+ * and searches ask it which documents hold a phrase. Postgres keeps the documents and answers
+ * only by id, never a text query. One namespace per vault owner, apart from the graph's: its
+ * name starts with `search~`, so the graph sync, which drops and copies its own namespaces,
+ * never touches it. Without Grafeno nothing is indexed and search finds nothing.
  */
 
 /**
@@ -22,16 +22,25 @@ import { namespaceFor, nodeId } from "@/server/graph/model";
  * them found nothing.
  */
 const INDEX = "text";
-/** Candidates asked for; more than the 40 results `queryContent` lists, since some will not hold the exact phrase. */
-const CANDIDATES = 400;
 
-export function grafenoTextEnabled(): boolean {
-  return process.env.GRAFITO_SEARCH?.trim().toLowerCase() === "grafeno" && grafeno() !== null;
+/** Grafeno is configured (GRAFENO_URL). */
+export function grafenoSearchConfigured(): boolean {
+  return grafeno() !== null;
+}
+
+/** Configured and answering: indexing runs and search works. */
+export async function grafenoSearchUp(): Promise<boolean> {
+  return grafenoSearchConfigured() && (await grafenoReachable());
 }
 
 export function textNamespace(ownerId: string): string {
   return namespaceFor(`search~${namespacePrefix()}`, ownerId);
 }
+
+export const textNodeId = (docId: string) => nodeId(`search:${docId}`);
+
+/** Grafeno did not take a write or a read: indexing waits, search reports it unavailable. */
+export class GrafenoUnavailable extends Error {}
 
 const ready = new Set<string>();
 
@@ -49,25 +58,31 @@ async function ensureNamespace(name: string): Promise<void> {
   ready.add(name);
 }
 
-/** Store or replace a document's text. Throws when Grafeno does not take it. */
+function unavailable(error: unknown): GrafenoUnavailable {
+  markGrafenoDown();
+  return new GrafenoUnavailable(
+    `Grafeno: ${error instanceof Error ? error.message : String(error)}`,
+  );
+}
+
+/** Store or replace a document's text. Throws GrafenoUnavailable when Grafeno does not take it. */
 export async function upsertGrafenoText(
   ownerId: string,
   doc: { id: string; title: string; body: string },
 ): Promise<void> {
-  if (!grafenoTextEnabled()) return;
+  if (!grafenoSearchConfigured()) throw new GrafenoUnavailable("Sin Grafeno (GRAFENO_URL).");
   const name = textNamespace(ownerId);
   try {
     await ensureNamespace(name);
     await grafeno()!
       .namespace(name)
-      .putNode(nodeId(`search:${doc.id}`), {
+      .putNode(textNodeId(doc.id), {
         labels: ["Doc"],
         props: { gid: doc.id, title: doc.title, body: doc.body },
       });
   } catch (error) {
     ready.delete(name);
-    markGrafenoDown();
-    throw new Error(`Grafeno: ${error instanceof Error ? error.message : String(error)}`);
+    throw unavailable(error);
   }
 }
 
@@ -79,44 +94,37 @@ function notFound(error: unknown): boolean {
 
 /** Remove a document's text; a document Grafeno never had is already gone. */
 export async function deleteGrafenoText(ownerId: string, docId: string): Promise<void> {
-  if (!grafenoTextEnabled()) return;
+  if (!grafenoSearchConfigured()) return;
   try {
-    await grafeno()!
-      .namespace(textNamespace(ownerId))
-      .deleteNode(nodeId(`search:${docId}`));
+    await grafeno()!.namespace(textNamespace(ownerId)).deleteNode(textNodeId(docId));
   } catch (error) {
-    if (!notFound(error)) markGrafenoDown();
+    if (!notFound(error)) throw unavailable(error);
   }
 }
 
+/** One document Grafeno found, best first, with the pieces of text around the matched words. */
+export type GrafenoHit = { node: string; fragments: TextFragment[] };
+
 /**
- * Ids of the owner's documents that may hold the phrase, or null when Grafeno cannot say (off,
- * not answering, a query of symbols only, a namespace it lost). With null the caller reads every
- * document, as without the index.
+ * Documents of the owner holding the phrase, best first; null when Grafeno is not configured or
+ * does not answer. A vault Grafeno does not hold yet (first start, a new or restored volume) is
+ * queued for indexing and finds nothing until then.
  */
-export async function grafenoCandidates(
+export async function searchGrafenoText(
   sql: Sql,
   ownerId: string,
   phrase: string,
-): Promise<string[] | null> {
-  if (!grafenoTextEnabled()) return null;
-  const query = candidateQuery(phrase);
-  if (!query || !(await grafenoReachable())) return null;
+  limit: number,
+): Promise<GrafenoHit[] | null> {
+  if (!(await grafenoSearchUp())) return null;
+  const query = grafenoQuery(phrase);
+  if (!query) return [];
   const name = textNamespace(ownerId);
   try {
     const hits = await grafeno()!
       .namespace(name)
-      .searchText(query, { index: INDEX, limit: CANDIDATES });
-    // As many as asked for: the index may know more than it returned, so read everything.
-    if (hits.length >= CANDIDATES) return null;
-    if (hits.length === 0) return [];
-    // Node ids come from the document ids (nodeId), so map them back without reading the nodes,
-    // which made each search ten times slower.
-    const wanted = new Set(hits.map((hit) => hit.node));
-    const docs = await sql<{ id: string }>`
-      select id from vault_doc where user_id = ${ownerId} and not deleted
-    `;
-    return docs.map((doc) => doc.id).filter((id) => wanted.has(nodeId(`search:${id}`)));
+      .searchText(query, { index: INDEX, limit, fragments: true });
+    return hits.map((hit) => ({ node: hit.node, fragments: hit.fragments ?? [] }));
   } catch {
     // Grafeno answers 400 alike for a namespace and for an index it does not have: ask.
     const held = await grafeno()!
@@ -124,14 +132,34 @@ export async function grafenoCandidates(
       .indexes()
       .then((list) => list.some((index) => index.name === INDEX))
       .catch(() => null);
-    if (held === false) {
-      // Never indexed here, or the engine lost this vault's text (a new or restored volume):
-      // index it again. Until then every search reads Postgres.
+    if (held === null) {
+      markGrafenoDown();
+      return null;
+    }
+    if (!held) {
       ready.delete(name);
       await sql`delete from content_index where user_id = ${ownerId}`.catch(() => undefined);
-    } else {
-      markGrafenoDown();
     }
-    return null;
+    return [];
+  }
+}
+
+/**
+ * Drop the search namespaces of owners that no longer exist; `owners` are the vaults that do.
+ * Called by the graph sync's periodic check.
+ */
+export async function dropOrphanTextNamespaces(
+  held: readonly string[],
+  owners: readonly string[],
+): Promise<void> {
+  if (!grafenoSearchConfigured()) return;
+  const prefix = `search~${namespacePrefix()}`;
+  const known = new Set(owners.map(textNamespace));
+  for (const name of held) {
+    if (name.startsWith(prefix) && !known.has(name)) {
+      await grafeno()!
+        .dropNamespace(name)
+        .catch(() => undefined);
+    }
   }
 }

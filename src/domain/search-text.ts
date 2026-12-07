@@ -120,17 +120,63 @@ export function hitsBeyondTitle<T extends { id: string }>(
 }
 
 /**
- * Query for a full-text engine that only has to find candidates for `findPassages`: every word
- * of the phrase required, the last one as a prefix while the person is still typing it. Null
- * when it has no letters or digits (a query of symbols such as "--"); the caller then reads
- * every document instead.
+ * The phrase in Grafeno's query language: its words in order (`"reunión de coordinación"`), and
+ * while the last word is still being typed, the finished ones in order plus that one as a prefix
+ * (`"reunión de" +coord*`). Only letters and digits reach the engine, never its syntax. Null when
+ * the query has none.
  */
-export function candidateQuery(query: string): string | null {
+export function grafenoQuery(query: string): string | null {
   const trimmed = query.trim();
-  const words = trimmed.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = trimmed
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
   if (words.length === 0) return null;
-  const open = /[\p{L}\p{N}]$/u.test(trimmed) && trimmed.endsWith(words[words.length - 1]!);
-  return words
-    .map((word, index) => `+${word.toLowerCase()}${open && index === words.length - 1 ? "*" : ""}`)
-    .join(" ");
+  const open = /[\p{L}\p{N}]$/u.test(trimmed);
+  const done = open ? words.slice(0, -1) : words;
+  const parts: string[] = [];
+  if (done.length === 1) parts.push(`+${done[0]}`);
+  else if (done.length > 1) parts.push(`"${done.join(" ")}"`);
+  if (open) parts.push(`+${words[words.length - 1]}*`);
+  return parts.join(" ");
+}
+
+/** A piece of a field around matched words, as Grafeno returns it. */
+export type TextFragment = { field: string; text: string; matches: [number, number][] };
+
+/**
+ * Passages from Grafeno's fragments of one field: words matched next to each other (only spaces
+ * or punctuation between them) are one phrase, shown with the words around it.
+ */
+export function passagesFromFragments(
+  fragments: readonly TextFragment[],
+  field: string,
+  radius = PASSAGE_RADIUS,
+  limit = PASSAGE_LIMIT,
+): { items: Passage[]; more: number } {
+  const items: Passage[] = [];
+  let count = 0;
+  for (const fragment of fragments) {
+    if (fragment.field !== field) continue;
+    const text = stripNuls(fragment.text);
+    const spans: [number, number][] = [];
+    for (const [start, end] of [...fragment.matches].sort((a, b) => a[0] - b[0])) {
+      const last = spans[spans.length - 1];
+      if (last && /^[^\p{L}\p{N}]*$/u.test(text.slice(last[1], start)))
+        last[1] = Math.max(last[1], end);
+      else spans.push([start, end]);
+    }
+    for (const [start, end] of spans) {
+      count += 1;
+      if (items.length >= limit) continue;
+      const from = Math.max(0, start - radius);
+      const to = Math.min(text.length, end + radius);
+      items.push({
+        before: `${from > 0 ? "…" : ""}${collapse(text.slice(from, start))}${/\s$/.test(text.slice(from, start)) ? " " : ""}`,
+        match: text.slice(start, end),
+        after: `${/^\s/.test(text.slice(end, to)) ? " " : ""}${collapse(text.slice(end, to))}${to < text.length ? "…" : ""}`,
+      });
+    }
+  }
+  return { items, more: Math.max(0, count - items.length) };
 }
