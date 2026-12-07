@@ -1892,6 +1892,16 @@ memory for a few seconds.
 | Test app rebuilt and restarted, no browser: the MCP graph test passes on its own (before: no copy in 60 s)                                                     | ✅ 1.5 s                    |
 | MCP suite on the fresh app; `typecheck`, `lint`, `npm test`, `format:check`                                                                                    | ✅ 12 of 12; 290 tests pass |
 
+## Round 74: pull requests #1 and #2 merged, MinIO pinned to its index
+
+| Check                                                                                                                                                                                          | Result                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| #1 (Podman) on Docker: every service healthy, the gateway's resolver `127.0.0.11` (the only line the template changes), Grafito and the Office editor through it, the app followed to a new IP | ✅                                  |
+| #1 on Podman 6.2 (Windows, WSL machine): images with full names built, resolver `10.89.0.1` (aardvark), the same answers and the new-IP check                                                  | ✅ without Elasticsearch and ClamAV |
+| #2 merged keeping Grafeno 0.9.0; its MinIO digest was the amd64 manifest of 3 December, so MinIO would not start on arm64                                                                      | ✅ found                            |
+| MinIO pinned to the multi-platform index of 7 December (amd64 and arm64), started on the test stack's October volume: 113 objects read, minio-init and backup-files run                        | ✅                                  |
+| Uploads suite (Chrome) against it, the antivirus included; `docker compose config`, `format:check`                                                                                             | ✅ 3 of 3                           |
+
 ## Useful commands
 
 ```bash
