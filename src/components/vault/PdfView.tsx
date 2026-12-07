@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, MessageSquare, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PageViewport, PDFDocumentProxy } from "pdfjs-dist";
+import { boxActions } from "@/domain/signature-rules";
 import { anchorAt, linkKey, locate, type TextAnchor } from "@/domain/vault/anchor";
 import { pagePlainText } from "@/domain/vault/pdf-text";
 import { placePopup } from "@/domain/vault/popup";
@@ -44,11 +45,14 @@ export type PdfSignBox = {
 export type PdfSignLayer = {
   placing: boolean;
   canPlace: boolean;
+  /** The viewer owns the file: removes any rectangle and rejects signatures. */
+  isOwner: boolean;
   boxes: PdfSignBox[];
   onDrawn: (box: { page: number; x: number; y: number; w: number; h: number }) => void;
   onSign: (id: string) => void;
   onDecline: (id: string) => void;
   onRemove: (id: string) => void;
+  onReject: (id: string) => void;
 };
 
 export type PdfViewProps = {
@@ -1221,7 +1225,7 @@ function PdfPage({
           key={box.id}
           data-ui="pdf-sign"
           data-status={box.status}
-          className={`absolute ${box.status === "signed" && !box.stale ? "pointer-events-none" : "bg-accent/5"}`}
+          className={`absolute ${box.status === "signed" && !box.stale && !signatures?.isOwner ? "pointer-events-none" : "bg-accent/5"}`}
           style={{
             left: `${box.x * 100}%`,
             top: `${box.y * 100}%`,
@@ -1238,42 +1242,44 @@ function PdfPage({
                 ? box.signerName
                 : `${box.signerName} · ${box.status === "declined" ? t("Rechazada") : t("Pendiente")}`}
           </span>
-          {box.status === "pending" ? (
-            <span className="absolute inset-x-0 bottom-0 flex justify-end gap-1 p-0.5">
-              {box.mine ? (
-                <>
-                  <button
-                    type="button"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => signatures?.onSign(box.id)}
-                    className="pointer-events-auto h-6 rounded bg-accent px-1.5 text-[10px] font-medium text-accent-fg"
-                  >
-                    {t("Firmar")}
-                  </button>
-                  <button
-                    type="button"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => signatures?.onDecline(box.id)}
-                    className="pointer-events-auto h-6 rounded bg-surface px-1.5 text-[10px] text-muted"
-                  >
-                    {t("Rechazar")}
-                  </button>
-                </>
-              ) : null}
-              {signatures?.canPlace ? (
-                <button
-                  type="button"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => signatures.onRemove(box.id)}
-                  className="pointer-events-auto h-6 rounded bg-surface px-1.5 text-[10px] text-muted"
-                >
-                  {t("Quitar")}
-                </button>
-              ) : null}
-            </span>
-          ) : null}
+          <SignBoxButtons box={box} signatures={signatures} />
         </div>
       ))}
     </div>
+  );
+}
+
+/** Buttons on one signature rectangle; which ones show comes from boxActions. */
+function SignBoxButtons({
+  box,
+  signatures,
+}: {
+  box: PdfSignBox;
+  signatures: PdfSignLayer | undefined;
+}) {
+  if (!signatures) return null;
+  const can = boxActions(box, { canPlace: signatures.canPlace, isOwner: signatures.isOwner });
+  if (!can.sign && !can.decline && !can.remove && !can.reject) return null;
+  const button = (label: string, onClick: () => void, primary = false) => (
+    <button
+      type="button"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        // The page handler would also follow a link or open a note under the button.
+        event.stopPropagation();
+        onClick();
+      }}
+      className={`pointer-events-auto h-6 rounded px-1.5 text-[10px] ${primary ? "bg-accent font-medium text-accent-fg" : "bg-surface text-muted"}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <span className="absolute inset-x-0 bottom-0 flex justify-end gap-1 p-0.5">
+      {can.sign ? button(t("Firmar"), () => signatures.onSign(box.id), true) : null}
+      {can.decline ? button(t("Rechazar"), () => signatures.onDecline(box.id)) : null}
+      {can.reject ? button(t("Rechazar firma"), () => signatures.onReject(box.id)) : null}
+      {can.remove ? button(t("Quitar"), () => signatures.onRemove(box.id)) : null}
+    </span>
   );
 }

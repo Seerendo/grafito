@@ -881,10 +881,15 @@ export async function replaceFile(
     actorId?: string;
     separateVersion?: boolean;
     autosave?: boolean;
+    /** Replace only while this is still the current file key (409 otherwise). */
+    expectedKey?: string;
   },
 ): Promise<Document> {
   const current = await getDoc(sql, userId, id);
   if (!current?.file?.key) throw new VaultError("Ese archivo no existe.", 404);
+  const changed = () =>
+    new VaultError("El archivo cambió mientras tanto. Vuelve a intentarlo.", 409);
+  if (input.expectedKey != null && current.file.key !== input.expectedKey) throw changed();
   await ensureFileBaseline(sql, userId, {
     id,
     title: current.title,
@@ -895,11 +900,15 @@ export async function replaceFile(
   });
   const now = Date.now();
   const rev = await nextRevision(sql, userId);
-  await sql`
+  // Compare-and-set on the key read above, so a file written meanwhile is never overwritten.
+  const updated = await sql<{ id: string }>`
     update vault_doc set file_key = ${input.key}, file_size = ${input.size}, updated_at = ${now}, updated_by = ${input.actor},
       rev = ${rev}
     where user_id = ${userId} and id = ${id}
+      and (${input.expectedKey ?? null}::text is null or file_key = ${input.expectedKey ?? null})
+    returning id
   `;
+  if (!updated[0]) throw changed();
   await recordFileVersion(sql, userId, {
     id,
     title: current.title,

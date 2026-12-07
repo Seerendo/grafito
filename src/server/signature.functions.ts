@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import { requireLease } from "@/server/lease";
+import { recordAudit } from "@/server/audit";
 import { allows, readUserProfile } from "@/server/profile";
 import {
   canRequestSignatures,
@@ -10,6 +11,7 @@ import {
   listSignatures,
   pendingSignatures,
   placeSignatureBox,
+  rejectSignatureBox,
   removeSignatureBox,
   requestSignatures,
   signPdfBox,
@@ -19,7 +21,7 @@ import {
 
 /**
  * Readers see signature tracking; editors request signatures; only requested recipients may
- * sign or decline.
+ * sign or decline. The file owner may remove any rectangle and reject a given signature.
  */
 
 const id = z.string().min(1).max(80);
@@ -42,11 +44,12 @@ export const signatureState = createServerFn({ method: "GET" })
   .validator((input: unknown) => target.parse(input))
   .handler(async ({ context: auth, data }) => {
     const { sql, ownerId, canRequest } = await context(auth.userId, data.docId, data.shareId);
-    if (!ownerId) return { ok: false as const, canRequest: false, rows: [] };
+    if (!ownerId) return { ok: false as const, canRequest: false, isOwner: false, rows: [] };
     const rows = await listSignatures(sql, ownerId, data.docId);
     return {
       ok: true as const,
       canRequest,
+      isOwner: ownerId === auth.userId,
       rows: rows.map((row) => ({ ...row, mine: row.signerId === auth.userId })),
     };
   });
@@ -135,15 +138,81 @@ export const placeSignature = createServerFn({ method: "POST" })
     });
   });
 
-/** Remove a pending rectangle; already stamped PDF images cannot be removed this way. */
+/**
+ * Remove a rectangle: editors remove pending ones, the file owner any (a signed one loses its
+ * stamp first when the PDF still is that stamp's result).
+ */
 export const removeSignature = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => target.extend({ signatureId: id }).parse(input))
   .handler(async ({ context: auth, data }) => {
-    const { sql, ownerId, canRequest } = await context(auth.userId, data.docId, data.shareId);
-    if (!ownerId || !canRequest)
+    const { sql, profile, ownerId, canRequest } = await context(
+      auth.userId,
+      data.docId,
+      data.shareId,
+    );
+    // Removing a signed rectangle can revert its stamp, an edit of the file: owners need notesEdit.
+    const isOwner = ownerId === auth.userId && allows(profile, PERMISSION.notesEdit);
+    if (!ownerId || (!canRequest && !isOwner))
       return { ok: false as const, error: "No puedes pedir firmas en este documento." };
-    return removeSignatureBox(sql, { ownerId, id: data.signatureId });
+    return removeSignatureBox(sql, {
+      ownerId,
+      docId: data.docId,
+      id: data.signatureId,
+      isOwner,
+      canRequest,
+      actor: profile.displayName || profile.loginName || "Alguien",
+      actorId: auth.userId,
+    });
+  });
+
+/**
+ * The file owner rejects a signature: the stamp comes out of the PDF when possible and the
+ * rectangle is pending again. Owner only, audited either way.
+ */
+export const rejectSignature = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => target.extend({ signatureId: id }).parse(input))
+  .handler(async ({ context: auth, data }) => {
+    const { sql, profile, ownerId } = await context(auth.userId, data.docId, data.shareId);
+    const actor = profile.displayName || profile.loginName || "Alguien";
+    // Best effort: a failed audit write must not report a committed rejection as failed.
+    const audit = (outcome: "ok" | "denied" | "error", detail: string) =>
+      recordAudit(sql, {
+        actorId: auth.userId,
+        actorName: actor,
+        action: "signature.reject",
+        outcome,
+        area: "signatures",
+        target: `${data.docId}:${data.signatureId}`,
+        detail,
+      }).catch((error: unknown) => console.error("[signature] audit write failed", error));
+    if (!ownerId || ownerId !== auth.userId || !allows(profile, PERMISSION.notesEdit)) {
+      await audit("denied", "not the file owner");
+      return { ok: false as const, error: "Solo el dueño del archivo puede rechazar firmas." };
+    }
+    let result: Awaited<ReturnType<typeof rejectSignatureBox>>;
+    try {
+      result = await rejectSignatureBox(sql, {
+        ownerId,
+        docId: data.docId,
+        id: data.signatureId,
+        actor,
+        actorId: auth.userId,
+      });
+    } catch (error) {
+      await audit("error", error instanceof Error ? error.message : "unexpected failure");
+      throw error;
+    }
+    if (!result.ok) {
+      await audit("error", result.error);
+      return result;
+    }
+    await audit(
+      "ok",
+      `${result.previous} signature of ${result.signerName} reopened${result.reverted ? ", stamp removed from the PDF" : ""}`,
+    );
+    return { ok: true as const, reverted: result.reverted };
   });
 
 /** Each recipient signs once using an image or .p12. Do not retain image, certificate or password. */

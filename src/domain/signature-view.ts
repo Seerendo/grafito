@@ -26,13 +26,20 @@ export type SignatureLoad = {
   status: "loading" | "ready" | "error" | "denied";
   rows: SignatureViewRow[];
   canRequest: boolean;
+  /** The caller owns the file: may remove any rectangle and reject signatures. */
+  isOwner: boolean;
 };
 
 export type SignatureAnswer =
-  | { ok: true; canRequest: boolean; rows: SignatureViewRow[] }
-  | { ok: false; canRequest: boolean; rows: unknown[] };
+  | { ok: true; canRequest: boolean; isOwner?: boolean; rows: SignatureViewRow[] }
+  | { ok: false; canRequest: boolean; isOwner?: boolean; rows: unknown[] };
 
-export const SIGNATURES_LOADING: SignatureLoad = { status: "loading", rows: [], canRequest: false };
+export const SIGNATURES_LOADING: SignatureLoad = {
+  status: "loading",
+  rows: [],
+  canRequest: false,
+  isOwner: false,
+};
 
 /** Cache key for one document as seen through one share (or the caller's own vault). */
 export function signatureKey(docId: string, shareId?: string | null): string {
@@ -41,8 +48,13 @@ export function signatureKey(docId: string, shareId?: string | null): string {
 
 /** A server answer: rows when allowed, nothing (and no editing) when access is refused. */
 export function settleSignatures(answer: SignatureAnswer): SignatureLoad {
-  if (!answer.ok) return { status: "denied", rows: [], canRequest: false };
-  return { status: "ready", rows: answer.rows, canRequest: answer.canRequest };
+  if (!answer.ok) return { status: "denied", rows: [], canRequest: false, isOwner: false };
+  return {
+    status: "ready",
+    rows: answer.rows,
+    canRequest: answer.canRequest,
+    isOwner: answer.isOwner === true,
+  };
 }
 
 /**
@@ -50,7 +62,12 @@ export function settleSignatures(answer: SignatureAnswer): SignatureLoad {
  * transient failure during a refresh does not hide where to sign.
  */
 export function failSignatures(previous: SignatureLoad | undefined): SignatureLoad {
-  return { status: "error", rows: previous?.rows ?? [], canRequest: previous?.canRequest ?? false };
+  return {
+    status: "error",
+    rows: previous?.rows ?? [],
+    canRequest: previous?.canRequest ?? false,
+    isOwner: previous?.isOwner ?? false,
+  };
 }
 
 export type SignatureBoxView = {

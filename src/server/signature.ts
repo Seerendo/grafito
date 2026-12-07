@@ -3,7 +3,14 @@ import type { Sql } from "@/lib/db";
 import { signatureMaterial } from "@/domain/signature";
 import { isPdfFile, validBox, type SignatureBox } from "@/domain/signature-box";
 import { keepSigners } from "@/domain/signature-people";
-import { readBlob, putBlob } from "@/server/blobs";
+import {
+  canRemoveBox,
+  placementBlocked,
+  rejectPlan,
+  signatureStale,
+  type Stamp,
+} from "@/domain/signature-rules";
+import { deleteBlob, readBlob, putBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { editableTarget, grantedDocOwner, portfolioMembers, sharedWith } from "@/server/share";
 import { orgMemberIds, workspaceByOwner } from "@/server/workspace";
@@ -19,7 +26,8 @@ import type { Document } from "@/domain/vault/types";
 /**
  * PDF signatures from migrations 0030/0033. Editors assign rectangles; recipients sign once
  * with an image or .p12. Discard supplied signing material and report later unrelated PDF
- * changes.
+ * changes. Each stamp records the PDF before and after it (migration 0057) so the file owner can
+ * reject a signature and take its stamp out again; see src/domain/signature-rules.ts.
  */
 
 export type SignatureStatus = "pending" | "signed" | "declined";
@@ -262,11 +270,7 @@ export async function listSignatures(
   docId: string,
 ): Promise<SignatureRow[]> {
   const doc = await getDoc(sql, ownerId, docId);
-  const currentKey = doc?.file?.key ?? "";
-  const heads = await sql<{ file_key: string }>`
-    select file_key from doc_signature_file where owner_id = ${ownerId} and doc_id = ${docId} limit 1
-  `;
-  const head = heads[0]?.file_key ?? "";
+  const state = await stampState(sql, ownerId, docId, doc?.file?.key ?? "");
   const rows = await sql<{
     id: string;
     signer_id: string;
@@ -281,9 +285,10 @@ export async function listSignatures(
     box_y: unknown;
     box_w: unknown;
     box_h: unknown;
+    file_after: string | null;
   }>`
     select id, signer_id, signer_name, status, requested_by_name, requested_at, decided_at, note,
-      page, box_x, box_y, box_w, box_h
+      page, box_x, box_y, box_w, box_h, file_after
     from doc_signature
     where owner_id = ${ownerId} and doc_id = ${docId} and page is not null
     order by requested_at desc
@@ -302,7 +307,7 @@ export async function listSignatures(
     y: boxOf(row.box_y),
     w: boxOf(row.box_w),
     h: boxOf(row.box_h),
-    stale: statusOf(row.status) === "signed" && head !== "" && head !== currentKey,
+    stale: staleIn(state, row),
   }));
 }
 
@@ -344,50 +349,282 @@ export async function placeSignatureBox(
       who: name,
     };
   }
-  const existing = await sql<{ id: string; status: string }>`
-    select id, status from doc_signature
-    where owner_id = ${input.ownerId} and doc_id = ${input.docId} and signer_id = ${input.signerId} and page is not null
-    order by requested_at desc
-  `;
-  if (existing.some((row) => row.status === "signed"))
-    return { ok: false, error: "Esa persona ya firmó este PDF." };
+  // A signature whose stamp is no longer in the current PDF (a restored version, say) does not
+  // block a new rectangle for the same person.
+  const signerRows = async () => {
+    const current = (await getDoc(sql, input.ownerId, input.docId))?.file?.key ?? "";
+    const state = await stampState(sql, input.ownerId, input.docId, current);
+    const rows = await sql<{ id: string; status: string; file_after: string | null }>`
+      select id, status, file_after from doc_signature
+      where owner_id = ${input.ownerId} and doc_id = ${input.docId} and signer_id = ${input.signerId} and page is not null
+      order by requested_at desc
+    `;
+    return rows.map((row) => ({ ...row, stale: staleIn(state, row) }));
+  };
+  const signed = { ok: false as const, error: "Esa persona ya firmó este PDF." };
+  const existing = await signerRows();
+  if (placementBlocked(existing)) return signed;
   const pending = existing.find((row) => row.status === "pending");
   const now = Date.now();
   if (pending) {
-    await sql`
+    // Only while still pending: a stamp being made right now keeps its rectangle.
+    const moved = await sql<{ id: string }>`
       update doc_signature set page = ${input.box.page}, box_x = ${input.box.x}, box_y = ${input.box.y},
         box_w = ${input.box.w}, box_h = ${input.box.h}, signer_name = ${name},
         requested_by = ${input.requesterId}, requested_by_name = ${input.requesterName}, requested_at = ${now}
-      where id = ${pending.id}
+      where id = ${pending.id} and status = 'pending'
+      returning id
     `;
-    return { ok: true };
+    return moved[0] ? { ok: true } : signed;
   }
+  const id = randomUUID();
   await sql`
     insert into doc_signature (
       id, owner_id, doc_id, signer_id, signer_name, status, requested_by, requested_by_name, requested_at,
       fingerprint, note, page, box_x, box_y, box_w, box_h
     ) values (
-      ${randomUUID()}, ${input.ownerId}, ${input.docId}, ${input.signerId}, ${name}, 'pending',
+      ${id}, ${input.ownerId}, ${input.docId}, ${input.signerId}, ${name}, 'pending',
       ${input.requesterId}, ${input.requesterName}, ${now}, '', '',
       ${input.box.page}, ${input.box.x}, ${input.box.y}, ${input.box.w}, ${input.box.h}
     )
   `;
+  // The checks above read an earlier state: if the person signed in the meantime, against the
+  // PDF that is current now, take the new rectangle back.
+  if (placementBlocked(await signerRows())) {
+    await sql`delete from doc_signature where id = ${id} and status = 'pending'`;
+    return signed;
+  }
   return { ok: true };
 }
 
-/** Remove an unsigned rectangle. */
-export async function removeSignatureBox(
+type StampState = {
+  currentKey: string;
+  /** Last stamped PDF (doc_signature_file), for requests signed before stamps were recorded. */
+  head: string;
+  stamps: Stamp[];
+  copies: Map<string, string>;
+};
+
+/** Stamp lineage of a document, to tell which signatures are part of currentKey. */
+async function stampState(
   sql: Sql,
-  input: { ownerId: string; id: string },
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const rows = await sql<{ status: string; page: unknown }>`
-    select status, page from doc_signature where id = ${input.id} and owner_id = ${input.ownerId} limit 1
+  ownerId: string,
+  docId: string,
+  currentKey: string,
+): Promise<StampState> {
+  const heads = await sql<{ file_key: string }>`
+    select file_key from doc_signature_file where owner_id = ${ownerId} and doc_id = ${docId} limit 1
+  `;
+  const stamps = await sql<{ file_before: string; file_after: string }>`
+    select file_before, file_after from doc_signature_stamp where owner_id = ${ownerId} and doc_id = ${docId}
+  `;
+  const copies = await sql<{ file_key: string; source_key: string }>`
+    select file_key, source_key from doc_signature_copy where owner_id = ${ownerId} and doc_id = ${docId}
+  `;
+  return {
+    currentKey,
+    head: heads[0]?.file_key ?? "",
+    stamps: stamps.map((row) => ({ before: row.file_before, after: row.file_after })),
+    copies: new Map(copies.map((row) => [row.file_key, row.source_key])),
+  };
+}
+
+function staleIn(state: StampState, row: { status: string; file_after: string | null }): boolean {
+  return signatureStale({
+    status: row.status,
+    stampKey: row.file_after,
+    currentKey: state.currentKey,
+    head: state.head,
+    stamps: state.stamps,
+    copies: state.copies,
+  });
+}
+
+/**
+ * Record that fileKey holds a copy of sourceKey (a restored version), so signatures stamped on
+ * the source are still recognised in the copy. Only documents with signature requests need it.
+ */
+export async function recordFileCopy(
+  sql: Sql,
+  input: { ownerId: string; docId: string; fileKey: string; sourceKey: string },
+): Promise<void> {
+  await sql`
+    insert into doc_signature_copy (owner_id, doc_id, file_key, source_key)
+    select ${input.ownerId}, ${input.docId}, ${input.fileKey}, ${input.sourceKey}
+    where exists (
+      select 1 from doc_signature where owner_id = ${input.ownerId} and doc_id = ${input.docId}
+    )
+    on conflict (owner_id, doc_id, file_key) do nothing
+  `;
+}
+
+type Unstamped = { ok: true; reverted: boolean } | { ok: false; error: string };
+
+/**
+ * Take a signed request's stamp out of the PDF when that is still possible (see rejectPlan):
+ * the file before the stamp goes back as a new version. The request row itself is left to the
+ * caller. Declined and pending requests have no stamp.
+ */
+async function unstamp(
+  sql: Sql,
+  input: {
+    ownerId: string;
+    docId: string;
+    id: string;
+    status: string;
+    stampKey: string | null;
+    beforeKey: string | null;
+    actor: string;
+    actorId: string;
+  },
+): Promise<Unstamped> {
+  if (input.status !== "signed") return { ok: true, reverted: false };
+  const doc = await getDoc(sql, input.ownerId, input.docId);
+  if (!doc?.file?.key) return { ok: false, error: "Ese archivo no existe." };
+  const state = await stampState(sql, input.ownerId, input.docId, doc.file.key);
+  const plan = rejectPlan({
+    status: input.status,
+    currentKey: doc.file.key,
+    stampKey: input.stampKey,
+    beforeKey: input.beforeKey,
+    stamps: state.stamps,
+    copies: state.copies,
+  });
+  if (plan === "later")
+    return { ok: false, error: "Primero rechaza las firmas que se estamparon después de esta." };
+  if (plan === "reopen" || !input.beforeKey) return { ok: true, reverted: false };
+  const bytes = await readBlob(sql, input.beforeKey);
+  // The version before the stamp was pruned from the history: keep the file, reopen the request.
+  if (!bytes) return { ok: true, reverted: false };
+  const key = newFileKey(input.ownerId);
+  await putBlob(sql, key, bytes, doc.file.mime || "application/pdf");
+  // Recorded before the file changes: if anything after this fails, a retry finds the copy in
+  // the lineage, sees the stamp gone and only reopens the request.
+  await sql`
+    insert into doc_signature_copy (owner_id, doc_id, file_key, source_key)
+    values (${input.ownerId}, ${input.docId}, ${key}, ${input.beforeKey})
+    on conflict (owner_id, doc_id, file_key) do nothing
+  `;
+  try {
+    // Only over the PDF the plan was made for: a stamp made meanwhile is never overwritten.
+    await replaceFile(sql, input.ownerId, input.docId, {
+      key,
+      size: bytes.byteLength,
+      actor: input.actor,
+      actorId: input.actorId,
+      separateVersion: true,
+      expectedKey: doc.file.key,
+    });
+  } catch (error) {
+    if (error instanceof VaultError) {
+      await deleteBlob(sql, key).catch(() => undefined);
+      return { ok: false, error: error.message };
+    }
+    throw error;
+  }
+  // Requests signed before stamps were recorded compare against the head.
+  await sql`
+    update doc_signature_file set file_key = ${key}
+    where owner_id = ${input.ownerId} and doc_id = ${input.docId} and file_key = ${doc.file.key}
+  `;
+  return { ok: true, reverted: true };
+}
+
+type SignatureRecord = {
+  doc_id: string;
+  status: string;
+  page: unknown;
+  file_before: string | null;
+  file_after: string | null;
+};
+
+async function rectangleOf(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  id: string,
+): Promise<SignatureRecord | null> {
+  const rows = await sql<SignatureRecord>`
+    select doc_id, status, page, file_before, file_after from doc_signature
+    where id = ${id} and owner_id = ${ownerId} and doc_id = ${docId} limit 1
   `;
   const row = rows[0];
-  if (!row || row.page == null || row.status !== "pending")
+  return row && row.page != null ? row : null;
+}
+
+/**
+ * Remove a rectangle. Editors remove pending ones; the file owner removes any (canRemoveBox).
+ * Removing a signed one first takes its stamp out of the PDF when it can.
+ */
+export async function removeSignatureBox(
+  sql: Sql,
+  input: {
+    ownerId: string;
+    docId: string;
+    id: string;
+    isOwner: boolean;
+    canRequest: boolean;
+    actor: string;
+    actorId: string;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const row = await rectangleOf(sql, input.ownerId, input.docId, input.id);
+  if (!row) return { ok: false, error: "Esa firma ya no está pendiente." };
+  if (!canRemoveBox({ status: row.status, canRequest: input.canRequest, isOwner: input.isOwner }))
     return { ok: false, error: "Esa firma ya no está pendiente." };
-  await sql`delete from doc_signature where id = ${input.id} and status = 'pending'`;
+  const cleared = await unstamp(sql, {
+    ownerId: input.ownerId,
+    docId: input.docId,
+    id: input.id,
+    status: row.status,
+    stampKey: row.file_after,
+    beforeKey: row.file_before,
+    actor: input.actor,
+    actorId: input.actorId,
+  });
+  if (!cleared.ok) return cleared;
+  await sql`delete from doc_signature where id = ${input.id} and status = ${row.status}`;
   return { ok: true };
+}
+
+/**
+ * The file owner rejects a signed or declined request: its stamp comes out of the PDF when
+ * possible (rejectPlan) and the rectangle is pending again, empty and ready to be signed or
+ * reassigned. Only the owner may call this; the caller checks that.
+ */
+export async function rejectSignatureBox(
+  sql: Sql,
+  input: { ownerId: string; docId: string; id: string; actor: string; actorId: string },
+): Promise<
+  | { ok: true; reverted: boolean; signerName: string; previous: string }
+  | { ok: false; error: string }
+> {
+  const row = await rectangleOf(sql, input.ownerId, input.docId, input.id);
+  if (!row || (row.status !== "signed" && row.status !== "declined"))
+    return { ok: false, error: "Esa firma no se puede rechazar." };
+  const cleared = await unstamp(sql, {
+    ownerId: input.ownerId,
+    docId: input.docId,
+    id: input.id,
+    status: row.status,
+    stampKey: row.file_after,
+    beforeKey: row.file_before,
+    actor: input.actor,
+    actorId: input.actorId,
+  });
+  if (!cleared.ok) return cleared;
+  const names = await sql<{ signer_name: string }>`
+    update doc_signature set status = 'pending', decided_at = null, fingerprint = '', note = '',
+      file_before = null, file_after = null
+    where id = ${input.id} and status = ${row.status}
+    returning signer_name
+  `;
+  return {
+    ok: true,
+    reverted: cleared.reverted,
+    signerName: names[0]?.signer_name ?? "",
+    previous: row.status,
+  };
 }
 
 /** Sign once with an image or .p12 without retaining image, certificate or password. */
@@ -472,17 +709,28 @@ export async function signPdfBox(
       actor: input.userName || "Alguien",
       actorId: input.userId,
       separateVersion: true,
+      // Stamped on these bytes: never over a PDF that changed meanwhile.
+      expectedKey: doc.file.key,
     });
   } catch (error) {
-    if (error instanceof VaultError) return { ok: false, error: error.message };
+    if (error instanceof VaultError) {
+      await deleteBlob(sql, key).catch(() => undefined);
+      return { ok: false, error: error.message };
+    }
     throw error;
   }
+  await sql`
+    insert into doc_signature_stamp (owner_id, doc_id, file_after, file_before, signature_id)
+    values (${row.owner_id}, ${row.doc_id}, ${key}, ${doc.file.key}, ${input.id})
+    on conflict (owner_id, doc_id, file_after) do nothing
+  `;
   const fingerprint = createHash("sha256")
     .update(signatureMaterial({ kind: "file", title: doc.title, content: "", fileKey: key }))
     .digest("hex");
   const now = Date.now();
   await sql`
-    update doc_signature set status = 'signed', decided_at = ${now}, fingerprint = ${fingerprint}, note = ''
+    update doc_signature set status = 'signed', decided_at = ${now}, fingerprint = ${fingerprint}, note = '',
+      file_before = ${doc.file.key}, file_after = ${key}
     where id = ${input.id} and status = 'pending'
   `;
   await sql`
@@ -625,4 +873,6 @@ export async function pendingSignatures(sql: Sql, userId: string): Promise<Pendi
 export async function purgeSignatures(sql: Sql, ownerId: string, docId: string): Promise<void> {
   await sql`delete from doc_signature where owner_id = ${ownerId} and doc_id = ${docId}`;
   await sql`delete from doc_signature_file where owner_id = ${ownerId} and doc_id = ${docId}`;
+  await sql`delete from doc_signature_stamp where owner_id = ${ownerId} and doc_id = ${docId}`;
+  await sql`delete from doc_signature_copy where owner_id = ${ownerId} and doc_id = ${docId}`;
 }
