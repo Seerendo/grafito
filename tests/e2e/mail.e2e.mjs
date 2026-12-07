@@ -1709,6 +1709,8 @@ describe("email module", () => {
       const uids = await client.search({ subject }, { uid: true });
       if (!uids?.length) return null;
       const message = await client.fetchOne(String(uids.at(-1)), { flags: true }, { uid: true });
+      // The message can be expunged between search and fetch: report it as gone, the caller retries.
+      if (!message?.flags) return null;
       return [...message.flags];
     } finally {
       await client.logout();

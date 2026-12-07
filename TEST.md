@@ -1993,15 +1993,47 @@ memory for a few seconds.
 
 ## Round 83: only vault content in Grafeno, at scale
 
-| Check                                                                                                                                            | Result                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| Mail, logs and audit stay on Postgres; only vault documents enabled in Fuentes go to Grafeno, and the "Subir sin indexar" extensions are skipped | ✅                          |
-| Files without readable text are skipped (shown as Omitidos), not counted as failures; file names alone are not indexed                           | ✅ 2500 skipped, 0 errors   |
-| 50,000 documents: indexed at 63 docs/s; search during indexing p50 247 ms, max 961 ms                                                            | ✅                          |
-| After indexing: common word p50 143 ms, rare word 33 ms, note by title 24 ms, rename with 100 links 295 ms (100/100 rewritten)                   | ✅                          |
-| Idle index pass under 1 ms (per-vault marks); reconcile every 30 min about 650 ms                                                                | ✅                          |
-| `typecheck`, `lint`, `npm test`, `format:check`, `build`                                                                                         | ✅ 297 tests pass           |
-| E2E suites on the test stack                                                                                                                     | ⏳ to rerun with Playwright |
+| Check                                                                                                                                            | Result                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| Mail, logs and audit stay on Postgres; only vault documents enabled in Fuentes go to Grafeno, and the "Subir sin indexar" extensions are skipped | ✅                             |
+| Files without readable text are skipped (shown as Omitidos), not counted as failures; file names alone are not indexed                           | ✅ 2500 skipped, 0 errors      |
+| 50,000 documents: indexed at 63 docs/s; search during indexing p50 247 ms, max 961 ms                                                            | ✅                             |
+| After indexing: common word p50 143 ms, rare word 33 ms, note by title 24 ms, rename with 100 links 295 ms (100/100 rewritten)                   | ✅                             |
+| Idle index pass under 1 ms (per-vault marks); reconcile every 30 min about 650 ms                                                                | ✅                             |
+| `typecheck`, `lint`, `npm test`, `format:check`, `build`                                                                                         | ✅ 297 tests pass              |
+| MCP, uploads, vault pages, admin tools and mail suites (Chrome); the mail helper now treats a message expunged between search and fetch as gone  | ✅ 12/12, 3/3, 3/3, 4/4, 46/46 |
+
+## Round 84: uploads with very long paths (PR #21)
+
+| Check                                                                                                                               | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Names and paths over the server limits are shortened with a digest that keeps them distinct                                         | ✅     |
+| Unreadable files and folders whose listing fails are reported one by one, each with its own kind, and the rest of the batch uploads | ✅     |
+| `upload-names` unit tests; CodeRabbit comments fixed or answered; CI                                                                | ✅     |
+
+## Round 85: restoring an Excalidraw version (PR #22)
+
+| Check                                                                                                               | Result |
+| ------------------------------------------------------------------------------------------------------------------- | ------ |
+| A restored version shows at once, and no autosave of the old scene lands after the restore                          | ✅     |
+| Undoing back to the saved scene while a save is in flight, and that save failing, does not save the old scene again | ✅     |
+| `save-queue` unit tests; checked in the browser; CI                                                                 | ✅     |
+
+## Round 86: date cells in tables (PR #23)
+
+| Check                                                                                                                                | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| A date cell stays open until a date is picked; a partly typed date no longer erases the value; impossible days and times are refused | ✅     |
+| After a row is sent from the form, a partly typed date is cleared                                                                    | ✅     |
+| `table` unit tests; checked in the browser; CI                                                                                       | ✅     |
+
+## Round 87: signature fields after a version restore (PR #24)
+
+| Check                                                                                                                                                                                          | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| After restoring an earlier version, the file owner removes fields, places new ones for the same signer and rejects signatures                                                                  | ✅     |
+| Rejecting a signature reopens its box; if the PDF is still that stamp's result, the file before it comes back as a new version; later stamps must be rejected first; each rejection is audited | ✅     |
+| Migration 0057 adds the stamp file keys; `signature-rules` and `signature-view` unit tests; CI                                                                                                 | ✅     |
 
 ## Useful commands
 
