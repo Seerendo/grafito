@@ -6,7 +6,7 @@ Keep executable tests and test-only fixtures here, outside production source.
 
 Run everything with `npm test`, or a focused suite with
 `node --experimental-strip-types --test tests/server/ai/engine.test.ts`.
-The project targets Node 22. Imports in executable TypeScript tests must use
+The project targets Node 26 (`.nvmrc`). Imports in executable TypeScript tests must use
 relative paths with `.ts` extensions, because Node does not resolve Vite aliases.
 `npm run typecheck` checks production code and tests separately.
 

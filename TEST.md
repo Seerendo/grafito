@@ -1934,6 +1934,18 @@ memory for a few seconds.
 | #8: `latest` only for a tag without a pre-release part; `docker-compose.images.yml` renders `ghcr.io/seerendo/…:latest` or the `GRAFITO_VERSION` given, pulled first | ✅                                  |
 | Not run: the images workflow publishes to GHCR, so it waits for the next release tag                                                                                 | —                                   |
 
+## Round 78: Dependabot's first eight pull requests merged
+
+| Check                                                                                                                                                                                             | Result                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Every pinned action commit is the tag its comment names (checkout 7.0.1, setup-node 7.2.0, setup-buildx 4.4.1, build-push 7.4.0); the majors move to Node 24 and drop inputs Grafito does not use | ✅                                  |
+| `ci.yml` conflicts between the four action bumps resolved keeping each; `compose.yml` and `images.yml` moved to the same pins                                                                     | ✅                                  |
+| Node 26.14.0 in the image, `.nvmrc`, CI and the docs; the app runs on it as uid 1000                                                                                                              | ✅                                  |
+| Grafeno on Alpine 3.25 healthy, the app reaches it                                                                                                                                                | ✅                                  |
+| nginx 1.31.0: the resolver rendered, `nginx -t` passes, Grafito and the Office editor through the gateway                                                                                         | ✅ 200, 200                         |
+| Collabora 26.04.6 healthy and converts a document to PDF (`/cool/convert-to/pdf`)                                                                                                                 | ✅                                  |
+| MCP and uploads suites; `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                           | ✅ 12 of 12, 3 of 3; 295 tests pass |
+
 ## Useful commands
 
 ```bash
