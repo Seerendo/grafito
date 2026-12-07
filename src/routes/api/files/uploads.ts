@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { blockedMessage, uploadBlocked } from "@/domain/file-extensions";
+import { MAX_FILE_NAME } from "@/domain/vault/upload-names";
 import { PERMISSION } from "@/domain/permissions";
 import { apiCaller, apiError, failure, json, readJson, requirePermission } from "@/server/api";
 import { maxUploadBytes, PART_SIZE, startUpload } from "@/server/blobs";
@@ -18,7 +19,7 @@ import { claimUpload, uploadTarget } from "@/server/upload-target";
  */
 
 const start = z.object({
-  name: z.string().min(1).max(200),
+  name: z.string().min(1).max(MAX_FILE_NAME),
   mime: z.string().max(120),
   size: z.number().int().min(0),
   portfolioId: z.string().min(1).max(80).nullable().optional(),
@@ -36,8 +37,17 @@ export const Route = createFileRoute("/api/files/uploads")({
         try {
           const { sql, userId, profile } = await apiCaller(request);
           requirePermission(profile, PERMISSION.filesUpload, "Tu rol no permite subir archivos.");
-          const body = start.safeParse(await readJson(request));
-          if (!body.success) return apiError(400, "Se espera { name, mime, size }.");
+          const raw: unknown = await readJson(request);
+          const body = start.safeParse(raw);
+          if (!body.success) {
+            const name = (raw as { name?: unknown } | null)?.name;
+            if (typeof name === "string" && name.length > MAX_FILE_NAME)
+              return apiError(
+                400,
+                `El nombre del archivo tiene ${name.length} caracteres; el máximo es ${MAX_FILE_NAME}.`,
+              );
+            return apiError(400, "Se espera { name, mime, size }.");
+          }
           if (uploadBlocked(body.data.name, await readExtensionRules(sql)))
             return apiError(415, blockedMessage(body.data.name));
           const max = maxUploadBytes();

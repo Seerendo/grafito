@@ -1,5 +1,12 @@
 import { blockedMessage, uploadBlocked, type ExtensionRules } from "../file-extensions.ts";
+import type { Unreadable } from "./dropped-entries.ts";
 import { folderPlan, ignoredUpload } from "./folders.ts";
+import {
+  unreadableMessage,
+  uploadFileName,
+  uploadFolderName,
+  uploadPathProblem,
+} from "./upload-names.ts";
 
 /**
  * A background upload batch: every folder and file of one drop or selection, in the order they
@@ -13,6 +20,11 @@ export type BatchEntry = {
   /** Path inside the drop, "/"-separated; for a folder, the folder itself. */
   path: string;
   kind: "folder" | "file";
+  /**
+   * Name the entry is created or stored under: the last part of path, shortened to what the
+   * server accepts (see upload-names.ts).
+   */
+  name: string;
   /** Folder path that holds the entry; "" is the destination. */
   folder: string;
   /** Index into the files the batch was planned from; -1 for folders. */
@@ -44,25 +56,54 @@ export type BatchCounts = {
 
 /**
  * Plan a batch from relative file paths (with sizes) and empty folder paths. System files are
- * dropped; blocked extensions are kept as skipped so the summary names them.
+ * dropped; blocked extensions are kept as skipped so the summary names them. unreadable are
+ * paths of files the browser could not read from the computer; they, and entries whose path is
+ * past MAX_UPLOAD_PATH, are kept as failed with the reason, so one of them never stops the rest.
  */
 export function planBatch(
   files: readonly { relativePath: string; size: number }[],
   emptyFolders: readonly string[],
   rules: ExtensionRules,
+  unreadable: readonly Unreadable[] = [],
 ): BatchEntry[] {
   const byPath = new Map<string, number>();
+  // Keyed by kind and path: a file and a folder listing that failed at one path are both kept.
+  const refused = new Map<string, { path: string; reason: string }>();
+  const refuse = (kind: string, path: string, reason: string) => {
+    const key = `${kind}:${path}`;
+    if (!refused.has(key)) refused.set(key, { path, reason });
+  };
   files.forEach((file, index) => {
     if (ignoredUpload(file.relativePath)) return;
+    // Checked before splitting it: such a path is refused whole, however many parts it has.
+    const problem = uploadPathProblem(file.relativePath);
+    if (problem) {
+      refuse("file", file.relativePath.replaceAll("\\", "/"), problem);
+      return;
+    }
     const planned = folderPlan([file.relativePath]).files[0];
     if (planned && !byPath.has(planned.relativePath)) byPath.set(planned.relativePath, index);
   });
-  const plan = folderPlan([...byPath.keys()], emptyFolders);
+  for (const item of unreadable) {
+    const planned = folderPlan([item.path]).files[0];
+    if (!planned) continue;
+    if (item.kind === "file" && byPath.has(planned.relativePath)) continue;
+    refuse(item.kind, planned.relativePath, unreadableMessage(planned.relativePath, item.kind));
+  }
+  for (const raw of emptyFolders) {
+    const problem = uploadPathProblem(raw);
+    if (problem) refuse("folder", raw.replaceAll("\\", "/"), problem);
+  }
+  const plan = folderPlan(
+    [...byPath.keys()],
+    emptyFolders.filter((path) => !uploadPathProblem(path)),
+  );
   const entries: BatchEntry[] = plan.folders.map((path) => {
     const slash = path.lastIndexOf("/");
     return {
       path,
       kind: "folder",
+      name: uploadFolderName(path.slice(slash + 1)),
       folder: slash === -1 ? "" : path.slice(0, slash),
       source: -1,
       size: 0,
@@ -72,16 +113,30 @@ export function planBatch(
   });
   for (const planned of plan.files) {
     const source = byPath.get(planned.relativePath) ?? -1;
-    const name = planned.relativePath.split("/").pop() ?? planned.relativePath;
-    const blocked = uploadBlocked(name, rules);
+    const original = planned.relativePath.split("/").pop() ?? planned.relativePath;
+    const blocked = uploadBlocked(original, rules);
     entries.push({
       path: planned.relativePath,
       kind: "file",
+      name: uploadFileName(original),
       folder: planned.folder,
       source,
       size: files[source]?.size ?? 0,
       state: blocked ? "skipped" : "pending",
-      reason: blocked ? blockedMessage(name) : "",
+      reason: blocked ? blockedMessage(original) : "",
+    });
+  }
+  for (const { path, reason } of refused.values()) {
+    const slash = path.lastIndexOf("/");
+    entries.push({
+      path,
+      kind: "file",
+      name: uploadFileName(path.slice(slash + 1)),
+      folder: slash === -1 ? "" : path.slice(0, slash),
+      source: -1,
+      size: 0,
+      state: "failed",
+      reason,
     });
   }
   return entries;
@@ -146,7 +201,8 @@ export class BatchProgress {
     this.counts = countBatch(entries);
     entries.forEach((entry, index) => {
       if (entry.kind === "folder") this.folderAt.set(entry.path, index);
-      else if (entry.state !== "done" && entry.state !== "pending")
+      if (entry.kind === "folder" && entry.state !== "failed") return;
+      if (entry.state !== "done" && entry.state !== "pending")
         this.problems.push({ path: entry.path, state: entry.state, reason: entry.reason });
     });
   }

@@ -9,6 +9,7 @@ import {
   type BatchCounts,
   type BatchEntry,
 } from "@/domain/vault/upload-batch";
+import type { Unreadable } from "@/domain/vault/dropped-entries";
 import { uuid } from "@/lib/uuid";
 import { extensionRules } from "@/server/file-rules.functions";
 
@@ -32,13 +33,14 @@ export type UploadDestination = {
   /** Existing folder with that name under parentId, if any. */
   findFolder: (parentId: string | null, name: string) => string | null;
   createFolder: (parentId: string | null, name: string, importId: string) => Promise<string>;
-  /** The same file (name and size) is already in that folder. */
+  /** The same file (name, as stored, and size) is already in that folder. */
   hasFile?: (folderId: string | null, name: string, size: number) => boolean;
   /** The document with this id is known here (stored by an earlier try of the same entry). */
   hasDoc?: (docId: string) => boolean;
   /**
    * Resolves once the server stored the file and the document that holds it, under docId when
-   * the destination takes the browser's ids.
+   * the destination takes the browser's ids. name is the name to store it under: the file's own,
+   * shortened when the server would not take it (see domain/vault/upload-names.ts).
    */
   putFile: (
     file: File,
@@ -46,6 +48,7 @@ export type UploadDestination = {
     signal: AbortSignal,
     importId: string,
     docId: string,
+    name: string,
   ) => Promise<void>;
   /** Let the views catch up with the server: called when a job stops. */
   checkpoint: () => Promise<void>;
@@ -149,10 +152,6 @@ function countError(job: Job, stage: string): void {
   job.errors[stage] = (job.errors[stage] ?? 0) + 1;
 }
 
-function nameOf(entry: BatchEntry): string {
-  return entry.path.split("/").pop() ?? entry.path;
-}
-
 /** The server id of the folder an entry goes into; undefined when it is not there. */
 function parentOf(job: Job, entry: BatchEntry): string | null | undefined {
   if (entry.folder === "") return job.destination.rootId;
@@ -176,7 +175,7 @@ async function folderStep(job: Job, index: number): Promise<void> {
   job.current = entry.path;
   publish();
   try {
-    const name = nameOf(entry);
+    const name = entry.name;
     const found = job.destination.findFolder(parentId, name);
     job.ids.set(entry.path, found ?? (await job.destination.createFolder(parentId, name, job.id)));
     job.batch.set(index, "done");
@@ -210,7 +209,7 @@ async function fileStep(job: Job, index: number): Promise<void> {
     job.batch.set(index, "done");
     return;
   }
-  if (job.destination.hasFile?.(folderId, file.name, file.size)) {
+  if (job.destination.hasFile?.(folderId, entry.name, file.size)) {
     job.batch.set(index, "existing");
     return;
   }
@@ -220,7 +219,14 @@ async function fileStep(job: Job, index: number): Promise<void> {
   job.current = entry.path;
   publish();
   try {
-    await job.destination.putFile(file, folderId, controller.signal, job.id, entry.docId);
+    await job.destination.putFile(
+      file,
+      folderId,
+      controller.signal,
+      job.id,
+      entry.docId,
+      entry.name,
+    );
     job.batch.set(index, "done");
   } catch (error) {
     // Paused or cancelled during the transfer: the file stays pending and is sent again on
@@ -354,11 +360,16 @@ async function pump(): Promise<void> {
 }
 
 /**
- * Queue files (with their paths inside the drop) and empty folders for a destination. Resolves
- * once the job finished or was cancelled, with its id.
+ * Queue files (with their paths inside the drop) and empty folders for a destination; unreadable
+ * are paths of files the browser could not read, reported as failed. Resolves once the job
+ * finished or was cancelled, with its id.
  */
 export async function enqueueUpload(
-  input: { files: { file: File; relativePath: string }[]; folders?: string[] },
+  input: {
+    files: { file: File; relativePath: string }[];
+    folders?: string[];
+    unreadable?: Unreadable[];
+  },
   destination: UploadDestination,
 ): Promise<string> {
   const rules: ExtensionRules = await extensionRules().catch(() => NO_RULES);
@@ -366,6 +377,7 @@ export async function enqueueUpload(
     input.files.map((item) => ({ relativePath: item.relativePath, size: item.file.size })),
     input.folders ?? [],
     rules,
+    input.unreadable ?? [],
   );
   if (entries.length === 0) return "";
   const job: Job = {

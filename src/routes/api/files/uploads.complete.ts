@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { PERMISSION } from "@/domain/permissions";
+import { MAX_FILE_NAME } from "@/domain/vault/upload-names";
 import { apiCaller, apiError, failure, json, readJson, requirePermission } from "@/server/api";
 import { recordAudit, requestIp } from "@/server/audit";
 import { abortUpload, deleteBlob, finishUpload, maxUploadBytes } from "@/server/blobs";
@@ -32,8 +33,8 @@ const finish = z.object({
   doc: z
     .object({
       id,
-      title: z.string().min(1).max(200),
-      name: z.string().min(1).max(200),
+      title: z.string().min(1).max(MAX_FILE_NAME),
+      name: z.string().min(1).max(MAX_FILE_NAME),
       mime: z.string().max(120),
       createdAt: z.number().int().min(0),
       actor: z.string().max(80),

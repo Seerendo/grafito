@@ -68,20 +68,22 @@ export type UploadDoc = {
  * Upload a file in parts, returning its key and size or throwing an explanatory Error. target
  * identifies the destination portfolio for quota accounting and an optional shareId. With
  * options.doc the server also stores the document that holds the file, and returns it.
+ * options.name replaces the file's own name (a long one shortened for the server).
  */
 export async function uploadVaultFile(
   file: File,
   target: { portfolioId?: string | null; shareId?: string } = {},
-  options: { signal?: AbortSignal; importId?: string; doc?: UploadDoc } = {},
+  options: { signal?: AbortSignal; importId?: string; doc?: UploadDoc; name?: string } = {},
 ): Promise<{ key: string; size: number; doc?: Document; revision?: number }> {
   const signal = options.signal;
+  const name = options.name ?? file.name;
   // Every request of one import carries its id, so the server's events can be followed.
   const headers: Record<string, string> = options.importId
     ? { "x-grafito-import": options.importId }
     : {};
   const id = uuid();
   const mime = file.type || "application/octet-stream";
-  track({ id, name: file.name, sent: 0, total: file.size }, id);
+  track({ id, name, sent: 0, total: file.size }, id);
   let started: { key: string; uploadId: string; partSize: number } | null = null;
   try {
     started = await call<{ key: string; uploadId: string; partSize: number }>(
@@ -89,7 +91,7 @@ export async function uploadVaultFile(
       {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify({ name: file.name, mime, size: file.size, ...target }),
+        body: JSON.stringify({ name, mime, size: file.size, ...target }),
         signal,
       },
     );
@@ -113,7 +115,7 @@ export async function uploadVaultFile(
       parts.push({ part, etag });
       offset += chunk.size;
       part += 1;
-      track({ id, name: file.name, sent: offset, total: file.size }, id);
+      track({ id, name, sent: offset, total: file.size }, id);
     } while (offset < file.size);
     return await call<{ key: string; size: number; doc?: Document; revision?: number }>(
       "/api/files/uploads/complete",

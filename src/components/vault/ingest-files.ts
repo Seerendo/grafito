@@ -12,6 +12,8 @@ import { t } from "@/app/i18n";
 import { DRAWING_MIME, emptyDrawing } from "@/domain/vault/drawing";
 import { LATEX_EXTENSION, LATEX_MIME, latexTemplate } from "@/domain/vault/latex";
 import { ignoredUpload } from "@/domain/vault/folders";
+import { uploadTitleBase } from "@/domain/vault/upload-names";
+import { asIncoming, type Dropped, type IncomingFile } from "@/domain/vault/dropped-entries";
 import { emptyTableFile, TABLE_EXTENSION, TABLE_MIME } from "@/domain/vault/table";
 
 measureSyncWith(() => ({ syncMs: syncTotals.ms, syncs: syncTotals.runs }));
@@ -31,92 +33,13 @@ function isMarkdownFile(file: File) {
   return /\.(md|markdown)$/i.test(file.name) || file.type === "text/markdown";
 }
 
-/** Local file with its relative folder path; empty means a loose file. */
-export type IncomingFile = { file: File; relativePath: string };
-
-/** What a drop holds: its files, and every folder path in it (empty folders included). */
-export type Dropped = { files: IncomingFile[]; folders: string[] };
-
-export function asIncoming(input: File | IncomingFile): IncomingFile {
-  if (input instanceof File)
-    return { file: input, relativePath: input.webkitRelativePath || input.name };
-  return {
-    file: input.file,
-    relativePath: input.relativePath || input.file.webkitRelativePath || input.file.name,
-  };
-}
-
-type DroppedEntry = {
-  isFile: boolean;
-  isDirectory: boolean;
-  name: string;
-  file?: (ok: (file: File) => void, err?: (error: DOMException) => void) => void;
-  createReader?: () => {
-    readEntries: (
-      ok: (entries: DroppedEntry[]) => void,
-      err?: (error: DOMException) => void,
-    ) => void;
-  };
-};
-
-function readDirectory(entry: DroppedEntry): Promise<DroppedEntry[]> {
-  const reader = entry.createReader?.();
-  if (!reader) return Promise.resolve([]);
-  const all: DroppedEntry[] = [];
-  return new Promise((resolve, reject) => {
-    const read = () => {
-      reader.readEntries((batch) => {
-        if (batch.length === 0) resolve(all);
-        else {
-          all.push(...batch);
-          read();
-        }
-      }, reject);
-    };
-    read();
-  });
-}
-
-async function walkEntry(entry: DroppedEntry, prefix: string, out: Dropped): Promise<void> {
-  if (entry.isFile) {
-    const file = await new Promise<File>((resolve, reject) => {
-      if (!entry.file) {
-        reject(new DOMException("Sin archivo"));
-        return;
-      }
-      entry.file(resolve, reject);
-    });
-    out.files.push({ file, relativePath: prefix ? `${prefix}/${file.name}` : file.name });
-    return;
-  }
-  if (!entry.isDirectory) return;
-  const next = prefix ? `${prefix}/${entry.name}` : entry.name;
-  out.folders.push(next);
-  for (const child of await readDirectory(entry)) await walkEntry(child, next, out);
-}
-
-/**
- * Dropped files and folders. Filesystem entries preserve paths and empty folders lost by
- * dataTransfer.files; fall back to files when entries are unavailable.
- */
-export async function readDroppedEntries(data: DataTransfer): Promise<Dropped> {
-  const entries = [...data.items]
-    .map((item) => {
-      const read = (item as DataTransferItem & { webkitGetAsEntry?: () => DroppedEntry | null })
-        .webkitGetAsEntry;
-      return item.kind === "file" && read ? read.call(item) : null;
-    })
-    .filter((entry): entry is DroppedEntry => Boolean(entry));
-  const plain = () => ({ files: [...data.files].map((file) => asIncoming(file)), folders: [] });
-  if (entries.length === 0) return plain();
-  const out: Dropped = { files: [], folders: [] };
-  for (const entry of entries) await walkEntry(entry, "", out);
-  return out.files.length > 0 || out.folders.length > 0 ? out : plain();
-}
-
-export function droppedNothing(dropped: Dropped): boolean {
-  return dropped.files.length === 0 && dropped.folders.length === 0;
-}
+export {
+  asIncoming,
+  droppedNothing,
+  readDroppedEntries,
+  type Dropped,
+  type IncomingFile,
+} from "@/domain/vault/dropped-entries";
 
 /** Show what the server stored and record it as synchronized, so no push sends it again. */
 function showImported(
@@ -180,13 +103,14 @@ export function personalDestination(portfolioId: string | null): UploadDestinati
             doc.file?.name === name &&
             doc.file.size === size,
         ),
-    putFile: async (file, folderId, signal, importId, docId) => {
+    putFile: async (file, folderId, signal, importId, docId, name) => {
       const vault = useVault.getState();
       const actor = actorName();
       if (isMarkdownFile(file)) {
         if (!can(PERMISSION.notesCreate)) throw new Error("Tu rol no permite crear notas.");
         const text = await file.text();
-        const base = file.name.replace(/\.(md|markdown)$/i, "").trim() || t("Sin título");
+        const base =
+          uploadTitleBase(file.name.replace(/\.(md|markdown)$/i, "").trim()) || t("Sin título");
         const now = Date.now();
         const result = await importNote({
           data: {
@@ -211,17 +135,18 @@ export function personalDestination(portfolioId: string | null): UploadDestinati
         return;
       }
       if (!can(PERMISSION.filesUpload)) throw new Error("Tu rol no permite subir archivos.");
-      const base = file.name.replace(/\.[^.]+$/, "") || file.name;
+      const base = uploadTitleBase(file.name.replace(/\.[^.]+$/, "") || file.name);
       const stored = await uploadVaultFile(
         file,
         { portfolioId: folderId },
         {
           signal,
           importId,
+          name,
           doc: {
             id: docId,
             title: vault.freeTitle(folderId, base, "file"),
-            name: file.name,
+            name,
             mime: file.type || "application/octet-stream",
             createdAt: Date.now(),
             actor,
@@ -259,12 +184,16 @@ export async function ingestExternalFiles(
   const list = dropped.files.filter(
     (item) => !ignoredUpload(item.relativePath) && !ignoredUpload(item.file.name),
   );
-  if (list.length === 0 && dropped.folders.length === 0) return;
-  if (options?.open) {
-    await uploadAndOpen(list[0]!.file, portfolioId);
+  const unreadable = dropped.unreadable ?? [];
+  if (list.length === 0 && dropped.folders.length === 0 && unreadable.length === 0) return;
+  if (options?.open && list[0]) {
+    await uploadAndOpen(list[0].file, portfolioId);
     return;
   }
-  await enqueueUpload({ files: list, folders: dropped.folders }, personalDestination(portfolioId));
+  await enqueueUpload(
+    { files: list, folders: dropped.folders, unreadable },
+    personalDestination(portfolioId),
+  );
 }
 
 /** A single new file (a drawing, a table, a LaTeX document), stored on the server and opened. */
