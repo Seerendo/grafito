@@ -165,8 +165,18 @@ Windows:
 docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d --build
 ```
 
-Run `docker compose up -d` without it to bring everything back. The file
-explains how to drop the antivirus as well.
+If the full stack was already running, stop the services the light one leaves
+out; Compose does not stop them by itself:
+
+```bash
+docker compose stop collabora latex
+```
+
+Run `docker compose up -d` without it to bring everything back, then
+**Reindexar** under Administración → Monitorización y logs → Indexación:
+documents written in the meantime were indexed in Postgres only, and
+Elasticsearch would not find them. The file explains how to drop the
+antivirus as well.
 
 #### Without the Office editor
 

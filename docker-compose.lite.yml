@@ -4,8 +4,12 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d --build
 #
-# (or podman compose with the same files). To go back to everything, run
-# `docker compose up -d` without it. The antivirus (clamav, about 1 GB) stays,
+# (or podman compose with the same files). Over a running full stack, also run
+# `docker compose stop collabora latex`: Compose leaves them running.
+#
+# To go back to everything, run `docker compose up -d` without it, then
+# Reindexar (Administración → Monitorización y logs → Indexación): documents
+# written meanwhile went to Postgres only. The antivirus (clamav, about 1 GB) stays,
 # because uploads are scanned by default and refused when the scanner is
 # missing: to drop it too, turn scanning off in Administración → Seguridad and
 # then stop it with `docker compose stop clamav`.
