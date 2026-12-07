@@ -1902,6 +1902,16 @@ memory for a few seconds.
 | MinIO pinned to the multi-platform index of 7 December (amd64 and arm64), started on the test stack's October volume: 113 objects read, minio-init and backup-files run                        | ✅                                  |
 | Uploads suite (Chrome) against it, the antivirus included; `docker compose config`, `format:check`                                                                                             | ✅ 3 of 3                           |
 
+## Round 75: pull requests #9 and #5 merged
+
+| Check                                                                                                                                                                         | Result            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| #9: the production build ships `pglite.data`, `pglite.wasm` and `initdb.wasm`; without `DATABASE_URL` it answers 200 and a token lookup reaches the database (401), in memory | ✅                |
+| "Known gaps", the stack table and the README say PGLite runs in memory in a production build (lost on restart)                                                                | ✅                |
+| #5 merged with the background loops in `start.ts`; the warning no longer holds or fails the request                                                                           | ✅                |
+| Production against the test database: `https://notas.ejemplo.com` names POSTGRES_PASSWORD, S3_SECRET_KEY and GRAFENO_TOKEN once; `127.0.0.1` says nothing; both answer 200    | ✅                |
+| `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                               | ✅ 294 tests pass |
+
 ## Useful commands
 
 ```bash

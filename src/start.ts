@@ -37,17 +37,23 @@ function startBackground(): void {
 
 let defaultsChecked = false;
 
-/** Once per process: name the public compose passwords a server installation still uses. */
-async function warnPublicDefaults(): Promise<void> {
+/**
+ * Once per process: name the public compose passwords a server installation still uses. Only
+ * advice, so it neither holds nor fails the request that triggers it.
+ */
+function warnPublicDefaults(): void {
   if (defaultsChecked) return;
   defaultsChecked = true;
-  const { publicDefaultsInUse } = await import("@/domain/public-defaults");
-  const names = publicDefaultsInUse(process.env);
-  if (names.length === 0) return;
-  console.warn(
-    `[grafito] ${process.env.BETTER_AUTH_URL} usa valores públicos de docker-compose.yml: ` +
-      `${names.join(", ")}. Defínelos en .env (pasos en docs/OPERATIONS.md).`,
-  );
+  void import("@/domain/public-defaults")
+    .then(({ publicDefaultsInUse }) => {
+      const names = publicDefaultsInUse(process.env);
+      if (names.length === 0) return;
+      console.warn(
+        `[grafito] ${process.env.BETTER_AUTH_URL} usa valores públicos de docker-compose.yml: ` +
+          `${names.join(", ")}. Defínelos en .env (pasos en docs/OPERATIONS.md).`,
+      );
+    })
+    .catch(() => undefined);
 }
 
 /**
@@ -58,7 +64,7 @@ const withSecurityHeaders = createMiddleware().server(async ({ next, request }) 
   const { ensureInstallSecrets } = await import("@/server/install-secrets");
   ensureInstallSecrets();
   startBackground();
-  await warnPublicDefaults();
+  warnPublicDefaults();
   const result = await next();
   const headers = securityHeaders(process.env.NODE_ENV !== "production", officeOrigin(request.url));
   for (const [name, value] of Object.entries(headers)) {
