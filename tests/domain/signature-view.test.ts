@@ -38,29 +38,38 @@ test("la clave separa el mismo documento visto desde la bóveda y desde un compa
 });
 
 test("una respuesta con acceso queda lista, también sin firmas", () => {
+  const rows = [row()];
   assert.deepEqual(settleSignatures({ ok: true, canRequest: true, rows: [] }), {
     status: "ready",
     rows: [],
     canRequest: true,
+    isOwner: false,
   });
-  const rows = [row()];
+  assert.equal(settleSignatures({ ok: true, canRequest: true, isOwner: true, rows }).isOwner, true);
   assert.equal(settleSignatures({ ok: true, canRequest: false, rows }).rows, rows);
 });
 
 test("acceso denegado no es lo mismo que no tener firmas", () => {
-  const load = settleSignatures({ ok: false, canRequest: true, rows: [] });
+  const load = settleSignatures({ ok: false, canRequest: true, isOwner: true, rows: [] });
   assert.equal(load.status, "denied");
   assert.equal(load.canRequest, false);
+  assert.equal(load.isOwner, false);
   assert.deepEqual(load.rows, []);
 });
 
 test("un fallo de red conserva los recuadros que ya se veían", () => {
-  const ready = settleSignatures({ ok: true, canRequest: true, rows: [row()] });
+  const ready = settleSignatures({ ok: true, canRequest: true, isOwner: true, rows: [row()] });
   const failed = failSignatures(ready);
   assert.equal(failed.status, "error");
   assert.equal(failed.rows.length, 1);
   assert.equal(failed.canRequest, true);
-  assert.deepEqual(failSignatures(undefined), { status: "error", rows: [], canRequest: false });
+  assert.equal(failed.isOwner, true);
+  assert.deepEqual(failSignatures(undefined), {
+    status: "error",
+    rows: [],
+    canRequest: false,
+    isOwner: false,
+  });
   assert.equal(failSignatures(SIGNATURES_LOADING).rows.length, 0);
 });
 

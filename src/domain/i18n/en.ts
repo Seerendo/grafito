@@ -1390,6 +1390,15 @@ export const en: Record<string, string> = {
   Rechazada: "Declined",
   "No puedes pedir firmas en este documento.": "You can't request signatures on this document.",
   "Esa firma ya no está pendiente.": "That signature is no longer pending.",
+  "Rechazar firma": "Reject signature",
+  "La firma de {0} se quita de su recuadro y el recuadro vuelve a quedar pendiente. Si el PDF no cambió después de firmar, se guarda como una versión nueva sin la firma.":
+    "{0}'s signature is taken out of its box and the box is pending again. If the PDF did not change after signing, it is saved as a new version without the signature.",
+  "No se pudo rechazar la firma.": "Couldn't reject the signature.",
+  "Primero rechaza las firmas que se estamparon después de esta.":
+    "First reject the signatures stamped after this one.",
+  "Esa firma no se puede rechazar.": "That signature can't be rejected.",
+  "Solo el dueño del archivo puede rechazar firmas.":
+    "Only the file's owner can reject signatures.",
   // Table identifiers, time, forms and notifications.
   Identificador: "Identifier",
   Hora: "Time",

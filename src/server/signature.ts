@@ -3,6 +3,7 @@ import type { Sql } from "@/lib/db";
 import { signatureMaterial } from "@/domain/signature";
 import { isPdfFile, validBox, type SignatureBox } from "@/domain/signature-box";
 import { keepSigners } from "@/domain/signature-people";
+import { canRemoveBox, placementBlocked, rejectPlan } from "@/domain/signature-rules";
 import { readBlob, putBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { editableTarget, grantedDocOwner, portfolioMembers, sharedWith } from "@/server/share";
@@ -19,7 +20,8 @@ import type { Document } from "@/domain/vault/types";
 /**
  * PDF signatures from migrations 0030/0033. Editors assign rectangles; recipients sign once
  * with an image or .p12. Discard supplied signing material and report later unrelated PDF
- * changes.
+ * changes. Each stamp records the PDF before and after it (migration 0057) so the file owner can
+ * reject a signature and take its stamp out again; see src/domain/signature-rules.ts.
  */
 
 export type SignatureStatus = "pending" | "signed" | "declined";
@@ -349,7 +351,10 @@ export async function placeSignatureBox(
     where owner_id = ${input.ownerId} and doc_id = ${input.docId} and signer_id = ${input.signerId} and page is not null
     order by requested_at desc
   `;
-  if (existing.some((row) => row.status === "signed"))
+  // A signature stamped on a PDF that changed afterwards (a restored version, say) no longer
+  // blocks a new rectangle for the same person.
+  const stale = (await stampHead(sql, input.ownerId, input.docId)) !== doc.file.key;
+  if (placementBlocked(existing.map((row) => ({ status: row.status, stale }))))
     return { ok: false, error: "Esa persona ya firmó este PDF." };
   const pending = existing.find((row) => row.status === "pending");
   const now = Date.now();
@@ -375,19 +380,187 @@ export async function placeSignatureBox(
   return { ok: true };
 }
 
-/** Remove an unsigned rectangle. */
-export async function removeSignatureBox(
+/** The last stamped PDF of a document, or "" when nothing was stamped. */
+async function stampHead(sql: Sql, ownerId: string, docId: string): Promise<string> {
+  const heads = await sql<{ file_key: string }>`
+    select file_key from doc_signature_file where owner_id = ${ownerId} and doc_id = ${docId} limit 1
+  `;
+  return heads[0]?.file_key ?? "";
+}
+
+type Unstamped = { ok: true; reverted: boolean } | { ok: false; error: string };
+
+/**
+ * Take a signed request's stamp out of the PDF when that is still possible (see rejectPlan):
+ * the file before the stamp goes back as a new version. The request row itself is left to the
+ * caller. Declined and pending requests have no stamp.
+ */
+async function unstamp(
   sql: Sql,
-  input: { ownerId: string; id: string },
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const rows = await sql<{ status: string; page: unknown }>`
-    select status, page from doc_signature where id = ${input.id} and owner_id = ${input.ownerId} limit 1
+  input: {
+    ownerId: string;
+    docId: string;
+    id: string;
+    status: string;
+    stampKey: string | null;
+    beforeKey: string | null;
+    actor: string;
+    actorId: string;
+  },
+): Promise<Unstamped> {
+  if (input.status !== "signed") return { ok: true, reverted: false };
+  const doc = await getDoc(sql, input.ownerId, input.docId);
+  if (!doc?.file?.key) return { ok: false, error: "Ese archivo no existe." };
+  const others = await sql<{ file_after: string | null }>`
+    select file_after from doc_signature
+    where owner_id = ${input.ownerId} and doc_id = ${input.docId} and id <> ${input.id}
+      and status = 'signed' and file_after is not null
+  `;
+  const plan = rejectPlan({
+    status: input.status,
+    currentKey: doc.file.key,
+    stampKey: input.stampKey,
+    beforeKey: input.beforeKey,
+    otherStampKeys: others.map((row) => row.file_after ?? ""),
+  });
+  if (plan === "later")
+    return { ok: false, error: "Primero rechaza las firmas que se estamparon después de esta." };
+  if (plan === "reopen" || !input.beforeKey) return { ok: true, reverted: false };
+  const bytes = await readBlob(sql, input.beforeKey);
+  // The version before the stamp was pruned from the history: keep the file, reopen the request.
+  if (!bytes) return { ok: true, reverted: false };
+  const key = newFileKey(input.ownerId);
+  await putBlob(sql, key, bytes, doc.file.mime || "application/pdf");
+  try {
+    await replaceFile(sql, input.ownerId, input.docId, {
+      key,
+      size: bytes.byteLength,
+      actor: input.actor,
+      actorId: input.actorId,
+      separateVersion: true,
+    });
+  } catch (error) {
+    if (error instanceof VaultError) return { ok: false, error: error.message };
+    throw error;
+  }
+  // Earlier stamps are part of the file that came back, so it is the new head; with no other
+  // signature left there is nothing to compare against.
+  if (others.length > 0) {
+    await sql`
+      update doc_signature_file set file_key = ${key}
+      where owner_id = ${input.ownerId} and doc_id = ${input.docId}
+    `;
+  }
+  return { ok: true, reverted: true };
+}
+
+/** Forget the stamped-PDF head once no signed request is left. */
+async function dropHeadIfUnsigned(sql: Sql, ownerId: string, docId: string): Promise<void> {
+  const signed = await sql<{ id: string }>`
+    select id from doc_signature
+    where owner_id = ${ownerId} and doc_id = ${docId} and status = 'signed' limit 1
+  `;
+  if (!signed[0])
+    await sql`delete from doc_signature_file where owner_id = ${ownerId} and doc_id = ${docId}`;
+}
+
+type SignatureRecord = {
+  doc_id: string;
+  status: string;
+  page: unknown;
+  file_before: string | null;
+  file_after: string | null;
+};
+
+async function rectangleOf(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  id: string,
+): Promise<SignatureRecord | null> {
+  const rows = await sql<SignatureRecord>`
+    select doc_id, status, page, file_before, file_after from doc_signature
+    where id = ${id} and owner_id = ${ownerId} and doc_id = ${docId} limit 1
   `;
   const row = rows[0];
-  if (!row || row.page == null || row.status !== "pending")
+  return row && row.page != null ? row : null;
+}
+
+/**
+ * Remove a rectangle. Editors remove pending ones; the file owner removes any (canRemoveBox).
+ * Removing a signed one first takes its stamp out of the PDF when it can.
+ */
+export async function removeSignatureBox(
+  sql: Sql,
+  input: {
+    ownerId: string;
+    docId: string;
+    id: string;
+    isOwner: boolean;
+    canRequest: boolean;
+    actor: string;
+    actorId: string;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const row = await rectangleOf(sql, input.ownerId, input.docId, input.id);
+  if (!row) return { ok: false, error: "Esa firma ya no está pendiente." };
+  if (!canRemoveBox({ status: row.status, canRequest: input.canRequest, isOwner: input.isOwner }))
     return { ok: false, error: "Esa firma ya no está pendiente." };
-  await sql`delete from doc_signature where id = ${input.id} and status = 'pending'`;
+  const cleared = await unstamp(sql, {
+    ownerId: input.ownerId,
+    docId: input.docId,
+    id: input.id,
+    status: row.status,
+    stampKey: row.file_after,
+    beforeKey: row.file_before,
+    actor: input.actor,
+    actorId: input.actorId,
+  });
+  if (!cleared.ok) return cleared;
+  await sql`delete from doc_signature where id = ${input.id} and status = ${row.status}`;
+  await dropHeadIfUnsigned(sql, input.ownerId, input.docId);
   return { ok: true };
+}
+
+/**
+ * The file owner rejects a signed or declined request: its stamp comes out of the PDF when
+ * possible (rejectPlan) and the rectangle is pending again, empty and ready to be signed or
+ * reassigned. Only the owner may call this; the caller checks that.
+ */
+export async function rejectSignatureBox(
+  sql: Sql,
+  input: { ownerId: string; docId: string; id: string; actor: string; actorId: string },
+): Promise<
+  | { ok: true; reverted: boolean; signerName: string; previous: string }
+  | { ok: false; error: string }
+> {
+  const row = await rectangleOf(sql, input.ownerId, input.docId, input.id);
+  if (!row || (row.status !== "signed" && row.status !== "declined"))
+    return { ok: false, error: "Esa firma no se puede rechazar." };
+  const cleared = await unstamp(sql, {
+    ownerId: input.ownerId,
+    docId: input.docId,
+    id: input.id,
+    status: row.status,
+    stampKey: row.file_after,
+    beforeKey: row.file_before,
+    actor: input.actor,
+    actorId: input.actorId,
+  });
+  if (!cleared.ok) return cleared;
+  const names = await sql<{ signer_name: string }>`
+    update doc_signature set status = 'pending', decided_at = null, fingerprint = '', note = '',
+      file_before = null, file_after = null
+    where id = ${input.id} and status = ${row.status}
+    returning signer_name
+  `;
+  await dropHeadIfUnsigned(sql, input.ownerId, input.docId);
+  return {
+    ok: true,
+    reverted: cleared.reverted,
+    signerName: names[0]?.signer_name ?? "",
+    previous: row.status,
+  };
 }
 
 /** Sign once with an image or .p12 without retaining image, certificate or password. */
@@ -482,7 +655,8 @@ export async function signPdfBox(
     .digest("hex");
   const now = Date.now();
   await sql`
-    update doc_signature set status = 'signed', decided_at = ${now}, fingerprint = ${fingerprint}, note = ''
+    update doc_signature set status = 'signed', decided_at = ${now}, fingerprint = ${fingerprint}, note = '',
+      file_before = ${doc.file.key}, file_after = ${key}
     where id = ${input.id} and status = 'pending'
   `;
   await sql`

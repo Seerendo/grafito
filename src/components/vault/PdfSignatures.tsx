@@ -11,6 +11,7 @@ import { SearchField } from "@/components/ui/SearchField";
 import {
   answerSignature,
   placeSignature,
+  rejectSignature,
   removeSignature,
   signPdf,
   signaturePeople,
@@ -46,6 +47,7 @@ export function PdfSignatures({
   const signedMark = useRef<{ docId: string; mark: string }>({ docId: "", mark: "" });
   const [certificate, setCertificate] = useState<{ id: string; data: string } | null>(null);
   const [password, setPassword] = useState("");
+  const [rejecting, setRejecting] = useState<string | null>(null);
   const load = useSignatures(docId, shareId, { poll: true, version });
   const boxes = useMemo(() => signatureBoxes(load.rows), [load.rows]);
   const canPlace = load.canRequest;
@@ -166,12 +168,38 @@ export function PdfSignatures({
 
   const remove = async (id: string) => {
     setError("");
+    const signed = load.rows.some((row) => row.id === id && row.status === "signed");
     const result = await removeSignature({ data: { docId, shareId, signatureId: id } }).catch(
       () => null,
     );
-    if (!result?.ok) setError(t(result?.error ?? "No se pudo registrar la firma."));
-    else setVersion((value) => value + 1);
+    if (!result?.ok) {
+      setError(t(result?.error ?? "No se pudo registrar la firma."));
+      return;
+    }
+    setVersion((value) => value + 1);
+    // Removing a signed rectangle may have taken its stamp out of the PDF.
+    if (signed) await refreshFile();
   };
+
+  const reject = async (id: string) => {
+    setError("");
+    setBusy(true);
+    try {
+      const result = await rejectSignature({ data: { docId, shareId, signatureId: id } });
+      if (!result.ok) {
+        setError(t(result.error));
+        return;
+      }
+      setRejecting(null);
+      setVersion((value) => value + 1);
+      if (result.reverted) await refreshFile();
+    } catch {
+      setError(t("No se pudo rechazar la firma."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const rejectingRow = rejecting ? load.rows.find((row) => row.id === rejecting) : undefined;
 
   const needle = query.trim().toLowerCase();
   const shown = (people ?? []).filter(
@@ -204,6 +232,7 @@ export function PdfSignatures({
           signatures={{
             placing,
             canPlace,
+            isOwner: load.isOwner,
             boxes,
             onDrawn: (box) => {
               setDraft(box);
@@ -221,6 +250,10 @@ export function PdfSignatures({
             },
             onDecline: (id) => void decline(id),
             onRemove: (id) => void remove(id),
+            onReject: (id) => {
+              setError("");
+              setRejecting(id);
+            },
           }}
         />
       </div>
@@ -299,6 +332,34 @@ export function PdfSignatures({
               className="h-11 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-60"
             >
               {busy ? t("Guardando…") : t("Asignar")}
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+      {rejecting ? (
+        <Modal title={t("Rechazar firma")} onClose={() => setRejecting(null)}>
+          <p className="text-sm text-muted">
+            {t(
+              "La firma de {0} se quita de su recuadro y el recuadro vuelve a quedar pendiente. Si el PDF no cambió después de firmar, se guarda como una versión nueva sin la firma.",
+              { 0: rejectingRow?.signerName ?? "" },
+            )}
+          </p>
+          {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRejecting(null)}
+              className="h-11 rounded-md px-3 text-sm text-muted hover:bg-elevated"
+            >
+              {t("Cancelar")}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void reject(rejecting)}
+              className="h-11 rounded-md bg-danger px-4 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {busy ? t("Guardando…") : t("Rechazar firma")}
             </button>
           </div>
         </Modal>
