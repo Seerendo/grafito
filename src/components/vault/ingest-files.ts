@@ -12,6 +12,7 @@ import { t } from "@/app/i18n";
 import { DRAWING_MIME, emptyDrawing } from "@/domain/vault/drawing";
 import { LATEX_EXTENSION, LATEX_MIME, latexTemplate } from "@/domain/vault/latex";
 import { ignoredUpload } from "@/domain/vault/folders";
+import { uploadTitleBase } from "@/domain/vault/upload-names";
 import { emptyTableFile, TABLE_EXTENSION, TABLE_MIME } from "@/domain/vault/table";
 
 measureSyncWith(() => ({ syncMs: syncTotals.ms, syncs: syncTotals.runs }));
@@ -34,8 +35,12 @@ function isMarkdownFile(file: File) {
 /** Local file with its relative folder path; empty means a loose file. */
 export type IncomingFile = { file: File; relativePath: string };
 
-/** What a drop holds: its files, and every folder path in it (empty folders included). */
-export type Dropped = { files: IncomingFile[]; folders: string[] };
+/**
+ * What a drop holds: its files, and every folder path in it (empty folders included).
+ * unreadable are paths the browser listed but could not read (a path too long for the system,
+ * a file removed meanwhile); the upload reports each one instead of stopping.
+ */
+export type Dropped = { files: IncomingFile[]; folders: string[]; unreadable?: string[] };
 
 export function asIncoming(input: File | IncomingFile): IncomingFile {
   if (input instanceof File)
@@ -78,21 +83,35 @@ function readDirectory(entry: DroppedEntry): Promise<DroppedEntry[]> {
 }
 
 async function walkEntry(entry: DroppedEntry, prefix: string, out: Dropped): Promise<void> {
+  const path = prefix ? `${prefix}/${entry.name}` : entry.name;
   if (entry.isFile) {
-    const file = await new Promise<File>((resolve, reject) => {
-      if (!entry.file) {
-        reject(new DOMException("Sin archivo"));
-        return;
-      }
-      entry.file(resolve, reject);
-    });
-    out.files.push({ file, relativePath: prefix ? `${prefix}/${file.name}` : file.name });
+    try {
+      const file = await new Promise<File>((resolve, reject) => {
+        if (!entry.file) {
+          reject(new DOMException("Sin archivo"));
+          return;
+        }
+        entry.file(resolve, reject);
+      });
+      out.files.push({ file, relativePath: prefix ? `${prefix}/${file.name}` : file.name });
+    } catch {
+      // Chromium on Windows cannot open some files whose full path is past the system limit:
+      // that file is reported, the rest of the drop goes on.
+      (out.unreadable ??= []).push(path);
+    }
     return;
   }
   if (!entry.isDirectory) return;
-  const next = prefix ? `${prefix}/${entry.name}` : entry.name;
-  out.folders.push(next);
-  for (const child of await readDirectory(entry)) await walkEntry(child, next, out);
+  out.folders.push(path);
+  let children: DroppedEntry[];
+  try {
+    children = await readDirectory(entry);
+  } catch {
+    // The folder is still created; what it held could not be listed.
+    (out.unreadable ??= []).push(`${path}/…`);
+    return;
+  }
+  for (const child of children) await walkEntry(child, path, out);
 }
 
 /**
@@ -111,7 +130,7 @@ export async function readDroppedEntries(data: DataTransfer): Promise<Dropped> {
   if (entries.length === 0) return plain();
   const out: Dropped = { files: [], folders: [] };
   for (const entry of entries) await walkEntry(entry, "", out);
-  return out.files.length > 0 || out.folders.length > 0 ? out : plain();
+  return out.files.length > 0 || out.folders.length > 0 || out.unreadable?.length ? out : plain();
 }
 
 export function droppedNothing(dropped: Dropped): boolean {
@@ -180,13 +199,14 @@ export function personalDestination(portfolioId: string | null): UploadDestinati
             doc.file?.name === name &&
             doc.file.size === size,
         ),
-    putFile: async (file, folderId, signal, importId, docId) => {
+    putFile: async (file, folderId, signal, importId, docId, name) => {
       const vault = useVault.getState();
       const actor = actorName();
       if (isMarkdownFile(file)) {
         if (!can(PERMISSION.notesCreate)) throw new Error("Tu rol no permite crear notas.");
         const text = await file.text();
-        const base = file.name.replace(/\.(md|markdown)$/i, "").trim() || t("Sin título");
+        const base =
+          uploadTitleBase(file.name.replace(/\.(md|markdown)$/i, "").trim()) || t("Sin título");
         const now = Date.now();
         const result = await importNote({
           data: {
@@ -211,17 +231,18 @@ export function personalDestination(portfolioId: string | null): UploadDestinati
         return;
       }
       if (!can(PERMISSION.filesUpload)) throw new Error("Tu rol no permite subir archivos.");
-      const base = file.name.replace(/\.[^.]+$/, "") || file.name;
+      const base = uploadTitleBase(file.name.replace(/\.[^.]+$/, "") || file.name);
       const stored = await uploadVaultFile(
         file,
         { portfolioId: folderId },
         {
           signal,
           importId,
+          name,
           doc: {
             id: docId,
             title: vault.freeTitle(folderId, base, "file"),
-            name: file.name,
+            name,
             mime: file.type || "application/octet-stream",
             createdAt: Date.now(),
             actor,
@@ -259,12 +280,16 @@ export async function ingestExternalFiles(
   const list = dropped.files.filter(
     (item) => !ignoredUpload(item.relativePath) && !ignoredUpload(item.file.name),
   );
-  if (list.length === 0 && dropped.folders.length === 0) return;
-  if (options?.open) {
-    await uploadAndOpen(list[0]!.file, portfolioId);
+  const unreadable = dropped.unreadable ?? [];
+  if (list.length === 0 && dropped.folders.length === 0 && unreadable.length === 0) return;
+  if (options?.open && list[0]) {
+    await uploadAndOpen(list[0].file, portfolioId);
     return;
   }
-  await enqueueUpload({ files: list, folders: dropped.folders }, personalDestination(portfolioId));
+  await enqueueUpload(
+    { files: list, folders: dropped.folders, unreadable },
+    personalDestination(portfolioId),
+  );
 }
 
 /** A single new file (a drawing, a table, a LaTeX document), stored on the server and opened. */

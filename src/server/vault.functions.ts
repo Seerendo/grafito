@@ -14,6 +14,7 @@ import {
   VaultError,
 } from "@/server/vault";
 import { MAX_EXACT } from "@/domain/vault/anchor";
+import { MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import { dropDeletedSamples, SAMPLE_DOC_IDS, SAMPLE_FOLDER_IDS } from "@/domain/vault/migrate";
 
 /** Browser/server vault synchronization; see app/vault/sync.ts. */
@@ -189,7 +190,12 @@ export const importFolder = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
     z
-      .object({ id, name: z.string().min(1).max(120), parentId: id.nullable(), importId })
+      .object({
+        id,
+        name: z.string().min(1).max(MAX_FOLDER_NAME),
+        parentId: id.nullable(),
+        importId,
+      })
       .parse(input),
   )
   .handler(async ({ context, data }) => {

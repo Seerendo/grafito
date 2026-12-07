@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
+import { MAX_FILE_NAME, MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import type { Sql } from "@/lib/db";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -542,7 +543,7 @@ export const addSharedFile = createServerFn({ method: "POST" })
         shareId: id,
         portfolioId: id.nullable(),
         key: z.string().min(1).max(200),
-        name: z.string().trim().min(1).max(200),
+        name: z.string().trim().min(1).max(MAX_FILE_NAME),
         mime: z.string().max(120),
       })
       .parse(input),
@@ -595,7 +596,11 @@ export const createSharedPortfolio = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
     z
-      .object({ shareId: id, parentId: id.nullable(), name: z.string().trim().min(1).max(120) })
+      .object({
+        shareId: id,
+        parentId: id.nullable(),
+        name: z.string().trim().min(1).max(MAX_FOLDER_NAME),
+      })
       .parse(input),
   )
   .handler(async ({ context, data }) => {

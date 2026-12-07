@@ -110,18 +110,18 @@ async function sharedDestination(
       if (!result?.ok) throw new Error(result?.error ?? "No se pudo crear el portafolio.");
       return result.id;
     },
-    putFile: async (file, folderId, signal, importId) => {
+    putFile: async (file, folderId, signal, importId, _docId, name) => {
       const stored = await uploadVaultFile(
         file,
         { shareId, portfolioId: folderId },
-        { signal, importId },
+        { signal, importId, name },
       );
       const result = await addSharedFile({
         data: {
           shareId,
           portfolioId: folderId,
           key: stored.key,
-          name: file.name,
+          name,
           mime: file.type,
         },
       });
@@ -153,9 +153,10 @@ export async function uploadFolderToShared(
   const files = dropped.files.filter(
     (item) => !ignoredUpload(item.relativePath) && !ignoredUpload(item.file.name),
   );
-  if (files.length === 0 && dropped.folders.length === 0) return null;
+  const unreadable = dropped.unreadable ?? [];
+  if (files.length === 0 && dropped.folders.length === 0 && unreadable.length === 0) return null;
   await enqueueUpload(
-    { files, folders: dropped.folders },
+    { files, folders: dropped.folders, unreadable },
     await sharedDestination(shareId, portfolioId),
   );
   return null;
