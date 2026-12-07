@@ -174,3 +174,42 @@ test("a newer snapshot wins over a failed one", async () => {
   assert.equal(await next, "saved");
   assert.deepEqual(saved, ["b"]);
 });
+
+for (const outcome of [true, false]) {
+  test(`undoing back to the saved scene during a save that ${outcome ? "succeeds" : "fails"} saves the saved scene`, async () => {
+    let ok = outcome;
+    let release = () => {};
+    const saved: string[] = [];
+    const queue = createSaveQueue(
+      (value: string) =>
+        new Promise<boolean>((resolve) => {
+          release = () => {
+            if (ok) saved.push(value);
+            resolve(ok);
+          };
+        }),
+    );
+    queue.markSaved("A");
+    queue.offer("B", () => "B");
+    const first = queue.flush();
+    // Back to A while B is being saved: it must still be queued.
+    assert.equal(
+      queue.offer("A", () => "A"),
+      true,
+    );
+    release();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (outcome) {
+      release(); // B landed, so A has to be written over it
+      assert.equal(await first, "saved");
+      assert.deepEqual(saved, ["B", "A"]);
+    } else {
+      // B failed and is not retried: A, already saved, is what stays pending.
+      assert.equal(await first, "failed");
+      assert.deepEqual(queue.pending(), { key: "A", value: "A" });
+      ok = true;
+      assert.equal(await queue.flush(), "clean");
+      assert.deepEqual(saved, []);
+    }
+  });
+}

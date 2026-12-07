@@ -11,7 +11,7 @@ export type FlushResult = "saved" | "clean" | "failed";
 export type SaveQueue<T> = {
   /**
    * Queue a snapshot, built by make only when needed. Returns false when it matches the saved
-   * one and nothing is pending.
+   * one and nothing is pending or in flight.
    */
   offer: (key: string, make: () => T) => boolean;
   /** The snapshot waiting to be saved, if any. */
@@ -55,7 +55,9 @@ export function createSaveQueue<T>(save: (value: T) => Promise<boolean>): SaveQu
 
   return {
     offer(key, make) {
-      if (key === saved && !waiting) return false;
+      // While a save is in flight the saved key is about to change: queue even the saved scene,
+      // or undoing back to it would be lost (the newer save lands, or fails and is retried).
+      if (key === saved && !waiting && !running) return false;
       waiting = { key, value: make() };
       return true;
     },
