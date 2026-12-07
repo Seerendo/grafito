@@ -1873,6 +1873,17 @@ memory for a few seconds.
 | Nothing moved: the messages come back at once with a notice; Archivados shows once an account has it                                | ✅                           |
 | Email suite; `typecheck`, `lint`, `npm test`, `format:check`                                                                        | ✅ 46 of 46; 290 tests pass  |
 
+## Round 72: Grafeno 0.9.0 and SDK 0.6.0
+
+| Check                                                                                                                 | Result                      |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Engine image built from the 0.9.0 release, checksums verified; `/health` says 0.9.0, layout 22 as in 0.7.0            | ✅                          |
+| The test stack's graph made by 0.7.0 opens in 0.9.0 as is (the usual notice about namespaces of an earlier release)   | ✅                          |
+| The app image carries SDK 0.6.0; Grafito uses no hybrid `search` or `where` filters, the answers 0.8 and 0.9 changed  | ✅                          |
+| Graph queries against a real 0.9.0 engine (`tests/server/graph/engine.test.ts`)                                       | ✅ 2 of 2                   |
+| Found: after a restart, the graph copy starts with the first browser session; MCP and REST calls alone never start it | ⚠️ open                     |
+| MCP suite (once a session started the copy); `typecheck`, `lint`, `npm test`, `format:check`                          | ✅ 12 of 12; 290 tests pass |
+
 ## Useful commands
 
 ```bash

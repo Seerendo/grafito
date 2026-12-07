@@ -340,7 +340,7 @@ services:
   # graph is off and the rest of Grafito works as usual.
   grafeno:
     build: ./docker/grafeno
-    image: grafito-grafeno:0.7.0
+    image: grafito-grafeno:0.9.0
     restart: unless-stopped
     environment:
       GRAFENO_TOKEN: ${GRAFENO_TOKEN:-grafito-grafeno-cambia-esto}
