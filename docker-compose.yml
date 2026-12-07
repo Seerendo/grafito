@@ -311,7 +311,7 @@ services:
   # over WOPI. It works without internet once the image is downloaded.
   # See docs/OFFICE.md.
   collabora:
-    image: docker.io/collabora/code:26.04.4.2.1
+    image: docker.io/collabora/code:26.04.6.2.1
     restart: unless-stopped
     environment:
       # Grafito as Collabora sees it (WOPISrc).
