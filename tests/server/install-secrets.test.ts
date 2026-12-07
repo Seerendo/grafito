@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { installSecrets } from "../../src/server/install-secrets.ts";
+import { adoptInstallSecrets, installSecrets } from "../../src/server/install-secrets.ts";
 
 /** Installation-specific secrets replace publicly known example values. */
 
@@ -74,6 +74,27 @@ test("al actualizar sin clave en .env, lo cifrado con la de ejemplo se sigue ley
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("mail-sync espera, sin fallar, a los secretos que todavía no puede leer", () => {
+  const folder = dir();
+  try {
+    // A path it cannot read as a file: in Docker, a root-owned secret the app has not handed to
+    // `node` yet fails the same way (the read throws).
+    mkdirSync(join(folder, "BETTER_AUTH_SECRET"));
+    mkdirSync(join(folder, "GRAFITO_ENCRYPTION_KEY"));
+    assert.equal(adoptInstallSecrets({}, folder), false);
+    rmSync(join(folder, "BETTER_AUTH_SECRET"), { recursive: true });
+    rmSync(join(folder, "GRAFITO_ENCRYPTION_KEY"), { recursive: true });
+    const created: Record<string, string | undefined> = {};
+    installSecrets(created, folder);
+    const adopted: Record<string, string | undefined> = {};
+    assert.equal(adoptInstallSecrets(adopted, folder), true);
+    assert.equal(adopted.BETTER_AUTH_SECRET, created.BETTER_AUTH_SECRET);
+    assert.equal(adopted.GRAFITO_ENCRYPTION_KEY, created.GRAFITO_ENCRYPTION_KEY);
+  } finally {
     rmSync(folder, { recursive: true });
   }
 });

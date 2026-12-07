@@ -1912,6 +1912,17 @@ memory for a few seconds.
 | Production against the test database: `https://notas.ejemplo.com` names POSTGRES_PASSWORD, S3_SECRET_KEY and GRAFENO_TOKEN once; `127.0.0.1` says nothing; both answer 200    | ✅                |
 | `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                               | ✅ 294 tests pass |
 
+## Round 76: pull request #3 merged, the app runs as `node`
+
+| Check                                                                                                                                                                                                                           | Result                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| The app and mail-sync run as uid 1000 with no capabilities                                                                                                                                                                      | ✅                                  |
+| An existing installation (secrets owned by root, 0600): mail-sync started first waits without crashing (0 restarts), the app hands the files to `node`, the same contents (hashes), and mail-sync adopts them and turns healthy | ✅                                  |
+| `GRAFITO_SECRETS_DIR=/srv/secrets` with a root-owned secret: handed over and read; with the entrypoint as merged it stayed root's and could not be read                                                                         | ✅ found and fixed                  |
+| A new installation on an empty volume creates its secrets as `node`, 0600                                                                                                                                                       | ✅                                  |
+| `adoptInstallSecrets` waits on a secret it cannot read (new test, fails without the fix)                                                                                                                                        | ✅                                  |
+| MCP and uploads suites on the test stack; `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                                       | ✅ 12 of 12, 3 of 3; 295 tests pass |
+
 ## Useful commands
 
 ```bash

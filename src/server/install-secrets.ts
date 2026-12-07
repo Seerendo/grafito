@@ -59,7 +59,14 @@ export function adoptInstallSecrets(
     if (current && !PUBLIC_DEFAULTS[name]!.includes(current)) continue;
     const file = join(dir, name);
     if (!existsSync(file)) return false;
-    const stored = readFileSync(file, "utf8").trim();
+    let stored: string;
+    try {
+      stored = readFileSync(file, "utf8").trim();
+    } catch {
+      // Not readable yet: in Docker the app's entrypoint is still handing older root-owned files
+      // to the `node` user (docker/app-entrypoint.sh). Wait as if they were not there.
+      return false;
+    }
     if (stored.length < 32) return false;
     if (name === "GRAFITO_ENCRYPTION_KEY" && !env.GRAFITO_ENCRYPTION_KEY_PREVIOUS?.trim())
       env.GRAFITO_ENCRYPTION_KEY_PREVIOUS = PUBLIC_DEFAULTS[name]![0];

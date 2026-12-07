@@ -34,7 +34,8 @@ back to the local resource listed above (see `.env.example` and
   Postgres, Elasticsearch, Redis, MinIO and the app at `http://127.0.0.1:8080`.
   - The image is a two-stage **production build**: the first stage runs
     `npm run build`, and the final stage only carries `.output/` and runs
-    `node .output/server/index.mjs`.
+    `node .output/server/index.mjs` as the `node` user (see
+    [Installation secrets](#installation-secrets)).
   - The image is about 356 MB, and the app uses about 50 MB of memory.
   - Every service has `restart: unless-stopped`.
 - **Locally without Docker:** `scripts/launch-guard.mjs` blocks `npm run dev`
@@ -656,6 +657,13 @@ in `start.ts`) and in `getAuth`. If `BETTER_AUTH_SECRET` or
 `GRAFITO_SECRETS_DIR` (the `grafito_secrets` volume in Docker), not in the
 database. The old example encryption key becomes `GRAFITO_ENCRYPTION_KEY_PREVIOUS`
 so existing ciphertext still opens. See docs/SECURITY.md.
+
+The image runs the app and mail-sync as the `node` user, not root.
+`docker/app-entrypoint.sh` starts as root only to hand the secrets folder
+(`GRAFITO_SECRETS_DIR`, by default `/app/.data/secrets`) to `node`, since
+installations made before it wrote their secrets as root with mode 0600, then
+drops privileges. mail-sync mounts the folder read-only and waits until it can
+read the files (`adoptInstallSecrets`).
 
 ## Comments
 
