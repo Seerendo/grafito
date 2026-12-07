@@ -83,6 +83,10 @@ export function planBatch(
     if (planned && !byPath.has(planned.relativePath) && !refused.has(planned.relativePath))
       refused.set(planned.relativePath, unreadableMessage(planned.relativePath));
   }
+  for (const raw of emptyFolders) {
+    const problem = uploadPathProblem(raw);
+    if (problem) refused.set(raw.replaceAll("\\", "/"), problem);
+  }
   const plan = folderPlan(
     [...byPath.keys()],
     emptyFolders.filter((path) => !uploadPathProblem(path)),
@@ -190,7 +194,8 @@ export class BatchProgress {
     this.counts = countBatch(entries);
     entries.forEach((entry, index) => {
       if (entry.kind === "folder") this.folderAt.set(entry.path, index);
-      else if (entry.state !== "done" && entry.state !== "pending")
+      if (entry.kind === "folder" && entry.state !== "failed") return;
+      if (entry.state !== "done" && entry.state !== "pending")
         this.problems.push({ path: entry.path, state: entry.state, reason: entry.reason });
     });
   }

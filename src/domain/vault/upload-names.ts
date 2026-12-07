@@ -22,14 +22,18 @@ export const MAX_UPLOAD_PATH = 32_768;
 
 const ELLIPSIS = "…";
 
-/** Short, stable mark of a text (FNV-1a, base 36). */
+/** Stable mark of a text: a 53-bit hash (cyrb53), base 36, so distinct names keep apart. */
 function mark(text: string): string {
-  let hash = 0x811c9dc5;
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
   for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
+    const code = text.charCodeAt(index);
+    h1 = Math.imul(h1 ^ code, 2654435761);
+    h2 = Math.imul(h2 ^ code, 1597334677);
   }
-  return (hash >>> 0).toString(36).padStart(7, "0").slice(-5);
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36).padStart(11, "0");
 }
 
 /** The longest start of text, in whole characters, that is at most max units long. */
@@ -90,6 +94,11 @@ export function uploadPathProblem(path: string): string | null {
 
 /** Why a file of a drop could not be read from the computer, in Spanish. */
 export function unreadableMessage(path: string): string {
-  const name = path.split("/").pop() ?? path;
+  const parts = path.split("/");
+  if (parts.length > 1 && parts[parts.length - 1] === "…") {
+    const folder = parts[parts.length - 2] ?? "";
+    return `No se pudo leer todo el contenido de la carpeta «${fitName(folder, 80)}»; puede que su ruta sea demasiado larga para el sistema. Lo que se pudo leer se sube.`;
+  }
+  const name = parts.pop() ?? path;
   return `No se pudo leer «${fitName(name, 80)}» del equipo; puede que su ruta sea demasiado larga para el sistema. Muévelo a una carpeta con una ruta más corta y vuelve a subirlo.`;
 }

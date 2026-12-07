@@ -130,3 +130,16 @@ test("pasado el límite absoluto, la entrada se rechaza con un mensaje y no romp
   );
   assert.match(entries[1]!.reason, /^La ruta de «fin\.txt» es demasiado larga/);
 });
+
+test("dos nombres largos con la misma marca corta antigua siguen distintos", () => {
+  const p = "x".repeat(200);
+  assert.notEqual(uploadFileName(`${p}-1969.txt`), uploadFileName(`${p}-22287.txt`));
+});
+
+test("una carpeta vacía con ruta demasiado larga se informa, no se pierde", () => {
+  const huge = "nivel/".repeat(Math.ceil(MAX_UPLOAD_PATH / 6));
+  const entries = planBatch([], [huge], NO_RULES);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.state, "failed");
+  assert.equal(new BatchProgress(entries).problems.length, 1);
+});

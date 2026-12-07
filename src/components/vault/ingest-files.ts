@@ -13,6 +13,7 @@ import { DRAWING_MIME, emptyDrawing } from "@/domain/vault/drawing";
 import { LATEX_EXTENSION, LATEX_MIME, latexTemplate } from "@/domain/vault/latex";
 import { ignoredUpload } from "@/domain/vault/folders";
 import { uploadTitleBase } from "@/domain/vault/upload-names";
+import { asIncoming, type Dropped, type IncomingFile } from "@/domain/vault/dropped-entries";
 import { emptyTableFile, TABLE_EXTENSION, TABLE_MIME } from "@/domain/vault/table";
 
 measureSyncWith(() => ({ syncMs: syncTotals.ms, syncs: syncTotals.runs }));
@@ -32,110 +33,13 @@ function isMarkdownFile(file: File) {
   return /\.(md|markdown)$/i.test(file.name) || file.type === "text/markdown";
 }
 
-/** Local file with its relative folder path; empty means a loose file. */
-export type IncomingFile = { file: File; relativePath: string };
-
-/**
- * What a drop holds: its files, and every folder path in it (empty folders included).
- * unreadable are paths the browser listed but could not read (a path too long for the system,
- * a file removed meanwhile); the upload reports each one instead of stopping.
- */
-export type Dropped = { files: IncomingFile[]; folders: string[]; unreadable?: string[] };
-
-export function asIncoming(input: File | IncomingFile): IncomingFile {
-  if (input instanceof File)
-    return { file: input, relativePath: input.webkitRelativePath || input.name };
-  return {
-    file: input.file,
-    relativePath: input.relativePath || input.file.webkitRelativePath || input.file.name,
-  };
-}
-
-type DroppedEntry = {
-  isFile: boolean;
-  isDirectory: boolean;
-  name: string;
-  file?: (ok: (file: File) => void, err?: (error: DOMException) => void) => void;
-  createReader?: () => {
-    readEntries: (
-      ok: (entries: DroppedEntry[]) => void,
-      err?: (error: DOMException) => void,
-    ) => void;
-  };
-};
-
-function readDirectory(entry: DroppedEntry): Promise<DroppedEntry[]> {
-  const reader = entry.createReader?.();
-  if (!reader) return Promise.resolve([]);
-  const all: DroppedEntry[] = [];
-  return new Promise((resolve, reject) => {
-    const read = () => {
-      reader.readEntries((batch) => {
-        if (batch.length === 0) resolve(all);
-        else {
-          all.push(...batch);
-          read();
-        }
-      }, reject);
-    };
-    read();
-  });
-}
-
-async function walkEntry(entry: DroppedEntry, prefix: string, out: Dropped): Promise<void> {
-  const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-  if (entry.isFile) {
-    try {
-      const file = await new Promise<File>((resolve, reject) => {
-        if (!entry.file) {
-          reject(new DOMException("Sin archivo"));
-          return;
-        }
-        entry.file(resolve, reject);
-      });
-      out.files.push({ file, relativePath: prefix ? `${prefix}/${file.name}` : file.name });
-    } catch {
-      // Chromium on Windows cannot open some files whose full path is past the system limit:
-      // that file is reported, the rest of the drop goes on.
-      (out.unreadable ??= []).push(path);
-    }
-    return;
-  }
-  if (!entry.isDirectory) return;
-  out.folders.push(path);
-  let children: DroppedEntry[];
-  try {
-    children = await readDirectory(entry);
-  } catch {
-    // The folder is still created; what it held could not be listed.
-    (out.unreadable ??= []).push(`${path}/…`);
-    return;
-  }
-  for (const child of children) await walkEntry(child, path, out);
-}
-
-/**
- * Dropped files and folders. Filesystem entries preserve paths and empty folders lost by
- * dataTransfer.files; fall back to files when entries are unavailable.
- */
-export async function readDroppedEntries(data: DataTransfer): Promise<Dropped> {
-  const entries = [...data.items]
-    .map((item) => {
-      const read = (item as DataTransferItem & { webkitGetAsEntry?: () => DroppedEntry | null })
-        .webkitGetAsEntry;
-      return item.kind === "file" && read ? read.call(item) : null;
-    })
-    .filter((entry): entry is DroppedEntry => Boolean(entry));
-  const plain = () => ({ files: [...data.files].map((file) => asIncoming(file)), folders: [] });
-  if (entries.length === 0) return plain();
-  const out: Dropped = { files: [], folders: [] };
-  for (const entry of entries) await walkEntry(entry, "", out);
-  return out.files.length > 0 || out.folders.length > 0 || out.unreadable?.length ? out : plain();
-}
-
-export function droppedNothing(dropped: Dropped): boolean {
-  return dropped.files.length === 0 && dropped.folders.length === 0;
-}
+export {
+  asIncoming,
+  droppedNothing,
+  readDroppedEntries,
+  type Dropped,
+  type IncomingFile,
+} from "@/domain/vault/dropped-entries";
 
 /** Show what the server stored and record it as synchronized, so no push sends it again. */
 function showImported(
