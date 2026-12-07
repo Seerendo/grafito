@@ -1923,6 +1923,17 @@ memory for a few seconds.
 | `adoptInstallSecrets` waits on a secret it cannot read (new test, fails without the fix)                                                                                                                                        | ✅                                  |
 | MCP and uploads suites on the test stack; `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                                       | ✅ 12 of 12, 3 of 3; 295 tests pass |
 
+## Round 77: pull requests #4 and #8 merged
+
+| Check                                                                                                                                                                | Result                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| #4 on the test stack: busybox in place of Elasticsearch, the app with no search, Office or LaTeX URL, about 1.32 GiB in all (ClamAV 1 GiB)                           | ✅                                  |
+| Light mode: MCP and uploads suites pass; 60 documents indexed in Postgres meanwhile                                                                                  | ✅ 12 of 12, 3 of 3                 |
+| Found: over a running full stack, collabora and latex kept running after the light `up`                                                                              | ✅ README and file say to stop them |
+| Found: back on the full stack, a document written in light mode was not in Elasticsearch; after Reindexar it was                                                     | ✅ README and file say to reindex   |
+| #8: `latest` only for a tag without a pre-release part; `docker-compose.images.yml` renders `ghcr.io/seerendo/…:latest` or the `GRAFITO_VERSION` given, pulled first | ✅                                  |
+| Not run: the images workflow publishes to GHCR, so it waits for the next release tag                                                                                 | —                                   |
+
 ## Useful commands
 
 ```bash
