@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { findPassages, type Passage } from "@/domain/search-text";
+import { grafenoCandidates } from "@/server/index/grafeno-text";
 
 /** Document containing the exact phrase, with an excerpt for each occurrence. */
 export type ContentHit = {
@@ -48,7 +49,13 @@ export async function queryContent(
   const q = query.trim();
   const term = likeTerm(q);
   if (term.length < 4) return [];
-  const rows = await sql<IndexedRow>`
+  // With the Grafeno index, read only its candidates plus what it may not hold yet: documents
+  // not indexed at their current revision, or whose indexing failed. They are picked first
+  // (materialized), so the phrase is matched against those rows only.
+  const candidates = await grafenoCandidates(sql, ownerId, q);
+  const rows =
+    candidates === null
+      ? await sql<IndexedRow>`
     select doc_id, title, kind, portfolio_id, body from (
       select d.id as doc_id, d.title, d.kind, d.portfolio_id,
         case
@@ -61,6 +68,34 @@ export async function queryContent(
       left join doc_index i on i.user_id = d.user_id and i.doc_id = d.id
       left join data_meta m on m.owner_id = d.user_id and m.doc_id = d.id
       where d.user_id = ${ownerId} and not d.deleted
+    ) found
+    where regexp_replace(found.title, '[[:space:]]+', ' ', 'g') ilike ${term}
+       or regexp_replace(found.body, '[[:space:]]+', ' ', 'g') ilike ${term}
+    order by found.title
+    limit 40
+  `
+      : await sql<IndexedRow>`
+    with picked as materialized (
+      select d.id, d.title, d.kind, d.portfolio_id, d.content, d.file_name
+      from vault_doc d
+      left join content_index c on c.user_id = d.user_id and c.doc_id = d.id
+      where d.user_id = ${ownerId} and not d.deleted
+        and (
+          d.id = any(string_to_array(${candidates.join("\n")}, E'\\n'))
+          or c.doc_id is null or c.rev <> d.rev or not c.ok
+        )
+    )
+    select doc_id, title, kind, portfolio_id, body from (
+      select d.id as doc_id, d.title, d.kind, d.portfolio_id,
+        case
+          when d.kind = 'markdown' then coalesce(d.content, '')
+          when d.file_name ilike '%.tabla' then coalesce(nullif(m.search_text, ''), i.body, '')
+          when coalesce(i.body, '') <> '' then i.body
+          else coalesce(m.search_text, '')
+        end as body
+      from picked d
+      left join doc_index i on i.user_id = ${ownerId} and i.doc_id = d.id
+      left join data_meta m on m.owner_id = ${ownerId} and m.doc_id = d.id
     ) found
     where regexp_replace(found.title, '[[:space:]]+', ' ', 'g') ilike ${term}
        or regexp_replace(found.body, '[[:space:]]+', ' ', 'g') ilike ${term}

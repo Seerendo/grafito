@@ -1958,6 +1958,17 @@ memory for a few seconds.
 | Mail suite (CalDAV and Zimbra parse XML with fast-xml-parser); vault pages                                                                                                                                                | ✅ 47 of 47; 4 of 4 |
 | `typecheck`, `lint`, `npm test` (the .p12 signature tests use node-forge), `format:check`, `build`                                                                                                                        | ✅ 295 tests pass   |
 
+## Round 80: search candidates from Grafeno (prototype)
+
+| Check                                                                                                                                                                                                                                                                          | Result            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| Elasticsearch is written but never read: `searchElastic` has no caller since 9a82db3; search, the palette and MCP `search_notes` read `doc_index` in Postgres. Docs said otherwise and are fixed                                                                               | ✅                |
+| Grafeno 0.9.0 full-text: exact phrases, accents and case ignored, fragments; `standard` drops English and Spanish stopwords, `simple` keeps every word; no stemming; `db.searchIndex` returns 10 rows unless given `{limit}`; `searchText` 11 ms against 130 ms through Cypher | ✅                |
+| With `GRAFITO_SEARCH=grafeno` the indexing pass fills `search~grafito-<owner>`; 3,000 seeded notes (10 MB) indexed with no failures                                                                                                                                            | ✅                |
+| A vault without the index (first time, lost volume) is reindexed by itself after its first search; Grafeno down or 400+ candidates read every document                                                                                                                         | ✅                |
+| 150 searches against the full scan: phrases 47/50 same, 69 ms against 759 ms (median); typing 20/20, 151 against 760; no accents 15/15; every difference is a match inside a longer word                                                                                       | ✅                |
+| `candidateQuery` unit test; `typecheck`, `lint`, `npm test`, `format:check`, `build`                                                                                                                                                                                           | ✅ 296 tests pass |
+
 ## Useful commands
 
 ```bash

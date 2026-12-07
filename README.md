@@ -65,7 +65,7 @@ This starts:
 | `gateway`                | One port for Grafito and the Office editor (nginx)               | `http://127.0.0.1:8080`                       |
 | `app`                    | Grafito (production build)                                       | through `gateway`                             |
 | `postgres`               | Accounts, vaults, sharing, versions                              | this machine only                             |
-| `elasticsearch`          | Full-text search                                                 | this machine only                             |
+| `elasticsearch`          | A copy of the search text that no search reads yet               | this machine only                             |
 | `redis`                  | Session deadlines                                                | this machine only                             |
 | `minio`                  | Uploaded files                                                   | this machine only                             |
 | `collabora`              | Office editor (Collabora Online)                                 | through `gateway`                             |
@@ -172,11 +172,9 @@ out; Compose does not stop them by itself:
 docker compose stop collabora latex
 ```
 
-Run `docker compose up -d` without it to bring everything back, then
-**Reindexar** under Administración → Monitorización y logs → Indexación:
-documents written in the meantime were indexed in Postgres only, and
-Elasticsearch would not find them. The file explains how to drop the
-antivirus as well.
+Run `docker compose up -d` without it to bring everything back. Search reads
+Postgres in both, so nothing needs reindexing. The file explains how to drop
+the antivirus as well.
 
 #### Without the Office editor
 
@@ -651,8 +649,7 @@ they also look for the exact phrase inside notes, tables and files (PDF,
 Word, Excel, PowerPoint and OpenDocument). Each time it appears, the search
 shows the surrounding words and marks the phrase in bold. A note is listed
 only when that phrase is in its text. Grafito indexes file text in the
-background, one document at a time, into Postgres and into Elasticsearch
-when it is configured. The old binary `.doc` format is not read.
+background, one document at a time, into Postgres, where search reads it. The old binary `.doc` format is not read.
 **Administración → Monitorización y logs → Indexación** shows how far the
 pass has got, and **Reindexar** walks every document again.
 
@@ -1063,7 +1060,8 @@ outside the provided Docker Compose setup. With Docker Compose, set them in
 | Variable                                                      | Purpose                                                                                                       | If missing                                                                                        |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                                | Postgres for accounts, vaults and sharing                                                                     | Embedded PGLite: on disk in development, in memory (lost on restart) in a production build        |
-| `ELASTICSEARCH_URL`                                           | Full-text search                                                                                              | Search index in Postgres                                                                          |
+| `ELASTICSEARCH_URL`                                           | A copy of the search text (search reads Postgres)                                                             | No copy                                                                                           |
+| `GRAFITO_SEARCH`                                              | `grafeno`: Grafeno finds search candidates (prototype, docs/GRAPH.md)                                         | Search reads every document in Postgres                                                           |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`  | MinIO or S3 for uploaded files                                                                                | Files stored in Postgres (20 MB limit by default)                                                 |
 | `GRAFITO_MAX_UPLOAD_MB`                                       | Per-file upload limit                                                                                         | 100 with S3, 20 without                                                                           |
 | `REDIS_URL`                                                   | Session deadlines, who is editing a note and the built trees of shared items (shared by all app instances)    | Stored in Postgres; editing indicator and trees per instance                                      |

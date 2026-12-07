@@ -41,7 +41,13 @@ export function relationalEngine(): "postgres" | "pglite" {
   return process.env.DATABASE_URL?.trim() ? "postgres" : "pglite";
 }
 
-export function documentEngine(): "elasticsearch" | "postgres" {
+/** Where search finds its candidates: Grafeno with GRAFITO_SEARCH=grafeno (prototype). */
+export function documentEngine(): "grafeno" | "elasticsearch" | "postgres" {
+  if (
+    process.env.GRAFITO_SEARCH?.trim().toLowerCase() === "grafeno" &&
+    process.env.GRAFENO_URL?.trim()
+  )
+    return "grafeno";
   return elasticUrl() ? "elasticsearch" : "postgres";
 }
 

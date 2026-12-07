@@ -118,3 +118,19 @@ export function hitsBeyondTitle<T extends { id: string }>(
     return !`${known.title} ${known.extra ?? ""}`.toLowerCase().includes(needle);
   });
 }
+
+/**
+ * Query for a full-text engine that only has to find candidates for `findPassages`: every word
+ * of the phrase required, the last one as a prefix while the person is still typing it. Null
+ * when it has no letters or digits (a query of symbols such as "--"); the caller then reads
+ * every document instead.
+ */
+export function candidateQuery(query: string): string | null {
+  const trimmed = query.trim();
+  const words = trimmed.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length === 0) return null;
+  const open = /[\p{L}\p{N}]$/u.test(trimmed) && trimmed.endsWith(words[words.length - 1]!);
+  return words
+    .map((word, index) => `+${word.toLowerCase()}${open && index === words.length - 1 ? "*" : ""}`)
+    .join(" ");
+}

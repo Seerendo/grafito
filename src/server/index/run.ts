@@ -4,6 +4,7 @@ import type { Sql } from "@/lib/db";
 import { fileText } from "@/server/files";
 import { readExtensionRules } from "@/server/file-rules";
 import { claimJob } from "@/server/jobs";
+import { deleteGrafenoText, upsertGrafenoText } from "@/server/index/grafeno-text";
 import { deleteElasticDoc, upsertElasticDoc } from "@/server/search";
 import { getDoc } from "@/server/vault";
 
@@ -77,6 +78,7 @@ async function forgetRemoved(sql: Sql): Promise<boolean> {
     await sql`delete from content_index where user_id = ${row.user_id} and doc_id = ${row.doc_id}`;
     await sql`delete from doc_index where user_id = ${row.user_id} and doc_id = ${row.doc_id}`;
     await deleteElasticDoc(row.user_id, row.doc_id);
+    await deleteGrafenoText(row.user_id, row.doc_id);
   }
   return rows.length > 0;
 }
@@ -103,6 +105,7 @@ function ruleName(row: Pending): string {
 async function skipBlocked(sql: Sql, row: Pending): Promise<void> {
   await sql`delete from doc_index where user_id = ${row.user_id} and doc_id = ${row.id}`;
   await deleteElasticDoc(row.user_id, row.id);
+  await deleteGrafenoText(row.user_id, row.id);
   await sql`
     insert into content_index (user_id, doc_id, rev, chars, ok, error, indexed_at)
     values (${row.user_id}, ${row.id}, ${Number(row.rev)}, 0, true, '', ${Date.now()})
@@ -142,6 +145,8 @@ async function indexOne(sql: Sql, row: Pending, rules: ExtensionRules): Promise<
       body,
       links: [],
     });
+    // A failure marks the document as not indexed; search still reads it from Postgres.
+    await upsertGrafenoText(row.user_id, { id: row.id, title: row.title, body });
     await sql`
       insert into content_index (user_id, doc_id, rev, chars, ok, error, indexed_at)
       values (${row.user_id}, ${row.id}, ${rev}, ${body.length}, true, '', ${Date.now()})
@@ -199,7 +204,7 @@ export type IndexStatus = {
   current: string;
   lastError: string;
   updatedAt: number;
-  engine: "elasticsearch" | "postgres";
+  engine: "grafeno" | "elasticsearch" | "postgres";
 };
 
 export async function readIndexStatus(sql: Sql): Promise<IndexStatus> {

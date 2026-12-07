@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  candidateQuery,
   exactPhraseFilter,
   findPassages,
   hitsBeyondTitle,
@@ -93,4 +94,14 @@ test("los resultados por contenido no repiten un título que ya coincide", () =>
     hitsBeyondTitle([{ id: "z", title: "Ajeno" }], local, "secreto").map((hit) => hit.id),
     ["z"],
   );
+});
+
+test("candidatos para un motor de texto: todas las palabras, la última como prefijo", () => {
+  assert.equal(candidateQuery("reunión de coord"), "+reunión +de +coord*");
+  assert.equal(candidateQuery("  Acta  final "), "+acta +final*");
+  assert.equal(candidateQuery("foo_bar(1);"), "+foo +bar +1");
+  assert.equal(candidateQuery('"a" OR b*'), "+a +or +b");
+  assert.equal(candidateQuery("C++"), "+c");
+  assert.equal(candidateQuery("--"), null);
+  assert.equal(candidateQuery("2026-12-07"), "+2026 +12 +07*");
 });
