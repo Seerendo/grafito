@@ -450,6 +450,13 @@ async function unstamp(
       update doc_signature_file set file_key = ${key}
       where owner_id = ${input.ownerId} and doc_id = ${input.docId}
     `;
+    // The file that came back is a copy of the previous stamp's result under a new key: that
+    // stamp now produced it, so it can be rejected in turn.
+    await sql`
+      update doc_signature set file_after = ${key}
+      where owner_id = ${input.ownerId} and doc_id = ${input.docId} and id <> ${input.id}
+        and status = 'signed' and file_after = ${input.beforeKey}
+    `;
   }
   return { ok: true, reverted: true };
 }
