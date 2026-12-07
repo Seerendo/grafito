@@ -270,7 +270,11 @@ included) on GitHub Container Registry, so nothing has to be built:
 docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
 ```
 
-`GRAFITO_VERSION` in `.env` picks a release; empty means the latest.
+`GRAFITO_VERSION` in `.env` picks a release (for example `0.0.4`, without the
+`v`); empty means the latest. To update, run the same command again: it pulls
+the images first. Images exist from the first release tagged after
+`.github/workflows/images.yml` was added; the repository owner makes the
+packages public once (GitHub → Packages → Package settings → visibility).
 
 #### Test services
 
