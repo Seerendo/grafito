@@ -1,6 +1,6 @@
 # Grafito production build and runtime image containing only compiled output.
 
-FROM docker.io/library/node:26.13.1-bookworm-slim AS deps
+FROM docker.io/library/node:26.14.0-bookworm-slim AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -15,7 +15,7 @@ COPY . .
 # Runtime database initialization applies them before the first query.
 RUN npm run build
 
-FROM docker.io/library/node:26.13.1-bookworm-slim AS runtime
+FROM docker.io/library/node:26.14.0-bookworm-slim AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
