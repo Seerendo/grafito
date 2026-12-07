@@ -338,6 +338,8 @@ function FileBody({
             />
           ) : kind === "drawing" ? (
             <DrawingView
+              // A restored version bumps the generation: remount to read the restored scene.
+              key={generation}
               docId={drawing.docId}
               shareId={drawing.shareId}
               canEdit={drawing.canEdit}
