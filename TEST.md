@@ -1947,6 +1947,17 @@ memory for a few seconds.
 | #20, Elasticsearch 8.19.26 (8.x only since the Dependabot rule): an 8.15 index opens with its 784 documents, search answers                                                                       | ✅                                  |
 | MCP and uploads suites; `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                           | ✅ 12 of 12, 3 of 3; 295 tests pass |
 
+## Round 79: npm dependency vulnerabilities
+
+| Check                                                                                                                                                                                                                     | Result              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `npm audit`: 23 findings (1 critical, 10 high, 9 moderate, 3 low) down to 0                                                                                                                                               | ✅ 0                |
+| Direct: dompurify 3.5.1, fast-xml-parser 5.12.1, node-forge 1.4.4; `npm audit fix` moves cross-spawn (7.1.2), typescript-eslint and minimatch                                                                             | ✅                  |
+| Excalidraw 0.18.1 kept (npm's only fix was a downgrade to 0.17.6): `overrides` give its tree lodash-es 4.18, nanoid 3.3.20 and 5.1.16, katex 0.18.10 and @mermaid-js/parser 1.2.1 (not imported by mermaid-to-excalidraw) | ✅                  |
+| Excalidraw's Mermaid to Excalidraw dialog in Chrome: a flowchart previews and inserts, no page errors                                                                                                                     | ✅                  |
+| Mail suite (CalDAV and Zimbra parse XML with fast-xml-parser); vault pages                                                                                                                                                | ✅ 47 of 47; 4 of 4 |
+| `typecheck`, `lint`, `npm test` (the .p12 signature tests use node-forge), `format:check`, `build`                                                                                                                        | ✅ 295 tests pass   |
+
 ## Useful commands
 
 ```bash
