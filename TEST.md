@@ -2047,6 +2047,26 @@ memory for a few seconds.
 | Signed again, then an earlier version restored from Historial: the owner removes the signed rectangle and places a new one for the same signer      | ✅     |
 | Rest of the suite (except the two tests that need the dev server: the direct server-function calls and the failed `signatureState` request)         | ✅ 8/8 |
 
+## Round 89: date cells and drawing restore in the browser
+
+`tests/e2e/table-drawing.e2e.mjs` against the built test app (port 18080) in Chrome.
+
+| Check                                                                                                                                                | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A date cell opens on click and stays open after clicks inside the input and beside it in the cell                                                    | ✅     |
+| A date picked in the picker (a change with no key held) is saved at once and shown                                                                   | ✅     |
+| A partly typed date with Enter, Escape, and a click elsewhere on the page all keep the saved date                                                    | ✅     |
+| A drawing with a rectangle, restored to its first, empty version from Historial, shows empty at once without reopening; the restored file is current | ✅     |
+| 5 s later no autosave of the old scene has landed; a new ellipse is saved on the restored drawing alone                                              | ✅     |
+
+## Round 90: health checks (PR #25)
+
+| Check                                                                                                                                                                     | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `GET /api/health` answers `{"status":"ok"}` 200 through the gateway; app and gateway turn healthy, the gateway waits for the app                                          | ✅     |
+| One database check is shared by every caller for 5 s and gives up after 3 s, so anonymous requests through the gateway do not load the pool (CodeRabbit's note on the PR) | ✅     |
+| CI on Docker and Podman                                                                                                                                                   | ✅     |
+
 ## Useful commands
 
 ```bash
