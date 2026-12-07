@@ -8,7 +8,7 @@
 
 services:
   postgres:
-    image: docker.io/library/postgres:16-alpine
+    image: docker.io/library/postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: grafito
@@ -243,7 +243,7 @@ services:
   # by backup-files. Elasticsearch is rebuilt and Redis holds nothing essential.
   # How to restore: docs/OPERATIONS.md.
   backup:
-    image: docker.io/library/postgres:16-alpine
+    image: docker.io/library/postgres:19-alpine
     restart: unless-stopped
     environment:
       PGHOST: postgres
