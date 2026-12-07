@@ -143,16 +143,7 @@ export async function requireLease(userId: string): Promise<Sql> {
   const lease = await assertLease(sql, userId);
   if (!lease.ok) throw new UnauthorizedError();
   await markSeen(sql, userId).catch(() => undefined);
-  // Start periodic email notifications once per process.
-  const { startNotifier } = await import("@/server/notify");
-  startNotifier();
-  // Synchronize linked Git portfolios when configured.
-  const { startGitSync } = await import("@/server/git/sync");
-  startGitSync();
-  const { startContentIndex } = await import("@/server/index/run");
-  startContentIndex();
-  const { startGraphSync } = await import("@/server/graph/sync");
-  startGraphSync();
+  // The background loops start with any request (src/start.ts, server/background.ts).
   const { rotateSealedSecrets } = await import("@/server/secret-rotation");
   void rotateSealedSecrets(sql);
   return sql;

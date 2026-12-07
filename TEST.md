@@ -1881,8 +1881,16 @@ memory for a few seconds.
 | The test stack's graph made by 0.7.0 opens in 0.9.0 as is (the usual notice about namespaces of an earlier release)   | ✅                          |
 | The app image carries SDK 0.6.0; Grafito uses no hybrid `search` or `where` filters, the answers 0.8 and 0.9 changed  | ✅                          |
 | Graph queries against a real 0.9.0 engine (`tests/server/graph/engine.test.ts`)                                       | ✅ 2 of 2                   |
-| Found: after a restart, the graph copy starts with the first browser session; MCP and REST calls alone never start it | ⚠️ open                     |
+| Found: after a restart, the graph copy starts with the first browser session; MCP and REST calls alone never start it | ✅ round 73                 |
 | MCP suite (once a session started the copy); `typecheck`, `lint`, `npm test`, `format:check`                          | ✅ 12 of 12; 290 tests pass |
+
+## Round 73: background loops start with any request
+
+| Check                                                                                                                                                          | Result                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Email notices, Git sync, the content index and the graph copy start on the first request of any kind (`server/background.ts`), not only with a browser session | ✅                          |
+| Test app rebuilt and restarted, no browser: the MCP graph test passes on its own (before: no copy in 60 s)                                                     | ✅ 1.5 s                    |
+| MCP suite on the fresh app; `typecheck`, `lint`, `npm test`, `format:check`                                                                                    | ✅ 12 of 12; 290 tests pass |
 
 ## Useful commands
 

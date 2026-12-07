@@ -78,6 +78,9 @@ The engine image itself stays on the release pinned in its Dockerfile.
   (`src/server/graph/sync.ts`) writes the notes, files and portfolios whose
   revision is newer than what `graph_sync` says Grafeno holds, and records the
   new revision. A write shows in the graph about a second later.
+- The pass starts with the app's first request of any kind (a page, an MCP or
+  REST call; `src/server/background.ts`), so it runs after a restart even when
+  nobody opens the web app.
 - One replica copies at a time (`claimJob`), so several app instances can
   run.
 - A vault Grafeno does not hold yet is copied whole. While that runs, its

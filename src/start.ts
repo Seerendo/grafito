@@ -17,13 +17,32 @@ function officeOrigin(requestUrl: string): string | null {
   }
 }
 
+let backgroundStarted = false;
+
 /**
- * Global request middleware initializes installation secrets before applying security headers
- * to every response.
+ * Once per process, the background loops (server/background.ts): on the first request of any
+ * kind, so an MCP or REST call after a restart starts the graph copy and the content index as a
+ * browser session does. It does not hold the request.
+ */
+function startBackground(): void {
+  if (backgroundStarted) return;
+  backgroundStarted = true;
+  void import("@/server/background")
+    .then(({ startBackgroundJobs }) => startBackgroundJobs())
+    .catch((error: unknown) => {
+      backgroundStarted = false;
+      console.error("[grafito] no se pudieron arrancar las tareas de fondo:", error);
+    });
+}
+
+/**
+ * Global request middleware initializes installation secrets and starts the background loops
+ * before applying security headers to every response.
  */
 const withSecurityHeaders = createMiddleware().server(async ({ next, request }) => {
   const { ensureInstallSecrets } = await import("@/server/install-secrets");
   ensureInstallSecrets();
+  startBackground();
   const result = await next();
   const headers = securityHeaders(process.env.NODE_ENV !== "production", officeOrigin(request.url));
   for (const [name, value] of Object.entries(headers)) {

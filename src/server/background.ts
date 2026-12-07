@@ -1,0 +1,22 @@
+/**
+ * The web app's background loops: email notices and file retention, Git sync, the content index
+ * and the graph copy to Grafeno. Each one starts at most once per process and does its own
+ * locking across replicas.
+ *
+ * The global request middleware (src/start.ts) starts them on the first request of any kind.
+ * They used to start with the first browser session (requireLease), so after a restart, MCP and
+ * REST calls alone never copied new notes to the graph or the search index.
+ */
+export async function startBackgroundJobs(): Promise<void> {
+  const [{ startNotifier }, { startGitSync }, { startContentIndex }, { startGraphSync }] =
+    await Promise.all([
+      import("@/server/notify"),
+      import("@/server/git/sync"),
+      import("@/server/index/run"),
+      import("@/server/graph/sync"),
+    ]);
+  startNotifier();
+  startGitSync();
+  startContentIndex();
+  startGraphSync();
+}
