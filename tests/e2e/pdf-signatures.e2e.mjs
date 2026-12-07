@@ -83,7 +83,7 @@ async function signIn(browser, login, { cookies = true, ...options } = {}) {
   const page = await context.newPage();
   page.setDefaultTimeout(WAIT);
   await page.goto(`${base}/login`);
-  const status = await page.evaluate(
+  const { status, token } = await page.evaluate(
     async ({ email, password }) => {
       const response = await fetch("/api/auth/sign-in/email", {
         method: "POST",
@@ -93,14 +93,27 @@ async function signIn(browser, login, { cookies = true, ...options } = {}) {
       });
       const token = response.headers.get("set-auth-token");
       if (token) localStorage.setItem("grafito-auth.bearer-token", token);
-      return response.status;
+      return { status: response.status, token };
     },
     { email: `${login}@grafito.app`, password: PASSWORD },
   );
+  if (status === 429 && tokens.has(login)) {
+    // Sign-in is rate limited: later sessions of a login reuse its first bearer token.
+    await page.evaluate(
+      (value) => localStorage.setItem("grafito-auth.bearer-token", value),
+      tokens.get(login),
+    );
+    await context.clearCookies();
+    return { context, page };
+  }
   assert.equal(status, 200, `sign-in ${login}`);
+  if (token) tokens.set(login, token);
   if (!cookies) await context.clearCookies();
   return { context, page };
 }
+
+/** First bearer token of each login, for when sign-in starts answering 429. */
+const tokens = new Map();
 
 /** Wait until the signature state settled and page 1 of the PDF is laid out. */
 async function pdfReady(page, state = "ready") {
@@ -219,6 +232,70 @@ function isSignatureState(url) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Draw a signature rectangle as the owner and assign it to the signer. `at` is in fractions of
+ * its page.
+ */
+async function drawBox(page, at) {
+  await page.getByRole("button", { name: "Añadir espacio de firma" }).click();
+  const target = page.locator(`div[data-page="${at.page}"]:not([data-text-layer])`);
+  await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  // Pages take their own size once PDF.js renders them (page 3 is Letter, not A4).
+  await target.locator("canvas").evaluate(
+    (canvas) =>
+      new Promise((done) => {
+        const check = () => (canvas.height > 150 ? done(null) : requestAnimationFrame(check));
+        check();
+      }),
+  );
+  await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  const frame = await target.boundingBox();
+  const point = (fx, fy) => [frame.x + frame.width * fx, frame.y + frame.height * fy];
+  await page.mouse.move(...point(at.x, at.y));
+  await page.mouse.down();
+  await page.mouse.move(...point(at.x + at.w / 2, at.y + at.h / 2), { steps: 4 });
+  await page.mouse.move(...point(at.x + at.w, at.y + at.h), { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("radio", { name: new RegExp(SIGNER) }).click();
+  await page.getByRole("button", { name: "Asignar" }).click();
+}
+
+/** Sign the signer's pending rectangle on `pageNumber` with the test image. */
+async function signAsSigner(page, pageNumber) {
+  const mine = page.locator(
+    `div[data-page="${pageNumber}"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="pending"]`,
+  );
+  await mine.scrollIntoViewIfNeeded();
+  const chooser = page.waitForEvent("filechooser");
+  await mine.getByRole("button", { name: "Firmar" }).click();
+  await (
+    await chooser
+  ).setFiles({ name: "firma.png", mimeType: "image/png", buffer: signaturePng() });
+  await page
+    .locator(
+      `div[data-page="${pageNumber}"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="signed"]`,
+    )
+    .waitFor();
+}
+
+/** One row of the test database. */
+async function row(text, values) {
+  const client = database();
+  await client.connect();
+  try {
+    return (await client.query(text, values)).rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** Open the owner's copy of the contract. */
+async function openAsOwner(page) {
+  await page.goto(`${base}/`);
+  await page.getByText("Contrato e2e", { exact: true }).first().click();
+  await pdfReady(page);
 }
 
 for (const engine of engines) {
@@ -432,6 +509,122 @@ for (const engine of engines) {
       );
       assertBoxes(await boxes(page), now, SIGNER);
       wanted = now;
+    });
+
+    test("el propietario rechaza una firma estampada y el PDF vuelve a antes del sello", async () => {
+      const stamp = await row(
+        `select id, file_before, file_after from doc_signature
+          where doc_id = $1 and signer_id = $2 and status = 'signed'`,
+        [data.docId, data.ids[SIGNER]],
+      );
+      assert.ok(stamp?.file_before && stamp.file_after, "the stamp's file keys are recorded");
+      const before = await row(`select file_key from vault_doc where id = $1`, [data.docId]);
+      assert.equal(before.file_key, stamp.file_after, "the current PDF is the stamped one");
+
+      const { page } = track(await signIn(browser, OWNER));
+      await openAsOwner(page);
+      const signed = page.locator(
+        'div[data-page="3"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="signed"]',
+      );
+      await signed.scrollIntoViewIfNeeded();
+      const labels = await signed.locator("button").allTextContents();
+      assert.ok(labels.includes("Rechazar firma"), `owner buttons: ${labels}`);
+      assert.ok(labels.includes("Quitar"), `owner buttons: ${labels}`);
+      await signed.getByRole("button", { name: "Rechazar firma" }).click();
+      const dialog = page.getByRole("dialog", { name: "Rechazar firma" });
+      await dialog.getByText("e2esig-signer").waitFor();
+      await dialog.getByRole("button", { name: "Rechazar firma" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await page
+        .locator(
+          'div[data-page="3"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="pending"]',
+        )
+        .waitFor();
+
+      const after = await row(`select status from doc_signature where id = $1`, [stamp.id]);
+      assert.equal(after.status, "pending", "the request is open again");
+      // The PDF before the stamp comes back as a new version: a copy of it under a new key.
+      const file = await row(`select file_key from vault_doc where id = $1`, [data.docId]);
+      assert.notEqual(file.file_key, stamp.file_after, "the stamped PDF is no longer current");
+      const copy = await row(
+        `select source_key from doc_signature_copy where doc_id = $1 and file_key = $2`,
+        [data.docId, file.file_key],
+      );
+      assert.equal(copy?.source_key, stamp.file_before, "the PDF before the stamp is back");
+      const audit = await row(
+        `select outcome from audit_event where action = 'signature.reject' and target = $1
+          order by at desc limit 1`,
+        [`${data.docId}:${stamp.id}`],
+      );
+      assert.equal(audit?.outcome, "ok", "the rejection is audited");
+
+      // The signer sees the rectangle pending again and can sign it.
+      const signer = track(await signIn(browser, SIGNER));
+      await signer.page.goto(`${base}/shared/${data.shareId}`);
+      await pdfReady(signer.page);
+      const box = signer.page.locator(
+        'div[data-page="3"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="pending"]',
+      );
+      await box.scrollIntoViewIfNeeded();
+      assert.ok((await box.locator("button").allTextContents()).includes("Firmar"));
+    });
+
+    test("tras restaurar una versión, el propietario quita el recuadro firmado y pone otro", async () => {
+      // The signer signs again, so the PDF carries a stamp.
+      const signer = track(await signIn(browser, SIGNER));
+      await signer.page.goto(`${base}/shared/${data.shareId}`);
+      await pdfReady(signer.page);
+      await signAsSigner(signer.page, 3);
+      const stamped = await row(`select file_key from vault_doc where id = $1`, [data.docId]);
+
+      // The owner restores the version before the stamp.
+      const { page } = track(await signIn(browser, OWNER));
+      await openAsOwner(page);
+      await page.getByRole("button", { name: "Más acciones" }).click();
+      await page.getByRole("button", { name: "Historial" }).click();
+      const history = page.getByRole("dialog", { name: "Historial" });
+      const versions = history.locator("li button");
+      await versions.first().waitFor();
+      assert.ok((await versions.count()) >= 2, "there is an earlier version");
+      await versions.nth(1).click();
+      await history.getByRole("button", { name: "Restaurar esta versión" }).click();
+      await history.waitFor({ state: "detached" });
+      const restored = await row(`select file_key from vault_doc where id = $1`, [data.docId]);
+      assert.notEqual(restored.file_key, stamped.file_key, "the restored PDF is current");
+
+      // The signed rectangle no longer matches the PDF: the owner can still remove it.
+      await page.reload();
+      await pdfReady(page);
+      const signed = page.locator(
+        'div[data-page="3"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="signed"]',
+      );
+      await signed.scrollIntoViewIfNeeded();
+      const labels = await signed.locator("button").allTextContents();
+      assert.ok(labels.includes("Quitar"), `owner buttons after restore: ${labels}`);
+      const count = await page.locator('[data-ui="pdf-sign"]').count();
+      await signed.getByRole("button", { name: "Quitar" }).click();
+      await page.waitForFunction(
+        (n) => document.querySelectorAll('[data-ui="pdf-sign"]').length === n - 1,
+        count,
+      );
+
+      // And place a new rectangle for the same signer.
+      const again = { page: 3, x: 0.1, y: 0.75, w: 0.3, h: 0.1 };
+      await drawBox(page, again);
+      await page.waitForFunction(
+        (n) => document.querySelectorAll('[data-ui="pdf-sign"]').length === n,
+        count,
+      );
+      const fresh = await row(
+        `select count(*)::int as n from doc_signature
+          where doc_id = $1 and signer_id = $2 and status = 'pending'`,
+        [data.docId, data.ids[SIGNER]],
+      );
+      assert.equal(fresh.n, 1, "a new pending request for the signer");
+      wanted = expected(data.boxes, { drawn: false })
+        .map((box) => (box.id === "e2esig-owner-box" ? { ...box, status: "declined" } : box))
+        .concat([{ id: "drawn", signer: SIGNER, status: "pending", ...again }]);
+      assertBoxes(await boxes(page), wanted, OWNER);
     });
 
     test("si se retira el acceso, deja de ver los recuadros y lo dice", async () => {

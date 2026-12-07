@@ -2035,6 +2035,18 @@ memory for a few seconds.
 | Rejecting a signature reopens its box; if the PDF is still that stamp's result, the file before it comes back as a new version; later stamps must be rejected first; each rejection is audited | ✅     |
 | Migration 0057 adds the stamp file keys; `signature-rules` and `signature-view` unit tests; CI                                                                                                 | ✅     |
 
+## Round 88: signature buttons of the file owner in the browser
+
+`tests/e2e/pdf-signatures.e2e.mjs` against the built test app (port 18080) in Chrome.
+
+| Check                                                                                                                                               | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| On a stamped rectangle the owner sees "Rechazar firma" and "Quitar"; rejecting asks first, names the signer, and the rectangle is pending again     | ✅     |
+| The request is reopened, the PDF before the stamp comes back as a new version (recorded in `doc_signature_copy`), and `signature.reject` is audited | ✅     |
+| The signer sees the rectangle pending again with "Firmar"                                                                                           | ✅     |
+| Signed again, then an earlier version restored from Historial: the owner removes the signed rectangle and places a new one for the same signer      | ✅     |
+| Rest of the suite (except the two tests that need the dev server: the direct server-function calls and the failed `signatureState` request)         | ✅ 8/8 |
+
 ## Useful commands
 
 ```bash
