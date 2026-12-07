@@ -4,6 +4,7 @@ import { useSharedView } from "@/app/shared-view";
 import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { loadSignatures, useSignatures } from "@/app/signatures";
+import { boxActions } from "@/domain/signature-rules";
 import type { SignatureLoad } from "@/domain/signature-view";
 import { myPendingSignatures } from "@/server/signature.functions";
 
@@ -12,14 +13,22 @@ import { myPendingSignatures } from "@/server/signature.functions";
  * certificate signing.
  */
 
+/** Owner actions on a request, offered in the list too: its page may be gone after a restore. */
+export type SignatureListActions = {
+  onReject: (id: string) => void;
+  onRemove: (id: string) => void;
+};
+
 export function SignatureDialog({
   docId,
   shareId,
   onClose,
+  actions,
 }: {
   docId: string;
   shareId?: string;
   onClose: () => void;
+  actions?: SignatureListActions;
 }) {
   const load = useSignatures(docId, shareId);
   const rows = load.status === "loading" ? null : load.rows;
@@ -49,6 +58,7 @@ export function SignatureDialog({
               {formatWhen(row.decidedAt ?? row.requestedAt)}
               {row.page ? ` · ${t("Página {n}", { n: row.page })}` : ""}
             </span>
+            {actions ? <RowActions row={row} load={load} actions={actions} /> : null}
           </li>
         ))}
       </ul>
@@ -88,12 +98,14 @@ export function SignatureBar({
   load,
   placing = false,
   onPlace,
+  actions,
 }: {
   docId: string;
   shareId?: string;
   load: SignatureLoad;
   placing?: boolean;
   onPlace?: () => void;
+  actions?: SignatureListActions;
 }) {
   // Opened here rather than through the vault's dialogs: the bar also shows outside the vault.
   const [open, setOpen] = useState(false);
@@ -152,9 +164,61 @@ export function SignatureBar({
         </button>
       ) : null}
       {open ? (
-        <SignatureDialog docId={docId} shareId={shareId} onClose={() => setOpen(false)} />
+        <SignatureDialog
+          docId={docId}
+          shareId={shareId}
+          onClose={() => setOpen(false)}
+          actions={
+            actions && {
+              // Closed first: the action may open its own confirmation.
+              onReject: (id) => {
+                setOpen(false);
+                actions.onReject(id);
+              },
+              onRemove: (id) => {
+                setOpen(false);
+                actions.onRemove(id);
+              },
+            }
+          }
+        />
       ) : null}
     </div>
+  );
+}
+
+function RowActions({
+  row,
+  load,
+  actions,
+}: {
+  row: SignatureLoad["rows"][number];
+  load: SignatureLoad;
+  actions: SignatureListActions;
+}) {
+  const can = boxActions(row, { canPlace: load.canRequest, isOwner: load.isOwner });
+  if (!can.reject && !can.remove) return null;
+  return (
+    <span className="mt-1.5 flex justify-end gap-1">
+      {can.reject ? (
+        <button
+          type="button"
+          onClick={() => actions.onReject(row.id)}
+          className="h-8 rounded-md px-2 text-xs text-muted hover:bg-elevated hover:text-fg"
+        >
+          {t("Rechazar firma")}
+        </button>
+      ) : null}
+      {can.remove ? (
+        <button
+          type="button"
+          onClick={() => actions.onRemove(row.id)}
+          className="h-8 rounded-md px-2 text-xs text-muted hover:bg-elevated hover:text-fg"
+        >
+          {t("Quitar")}
+        </button>
+      ) : null}
+    </span>
   );
 }
 

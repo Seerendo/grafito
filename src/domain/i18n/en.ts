@@ -1391,6 +1391,8 @@ export const en: Record<string, string> = {
   "No puedes pedir firmas en este documento.": "You can't request signatures on this document.",
   "Esa firma ya no está pendiente.": "That signature is no longer pending.",
   "Rechazar firma": "Reject signature",
+  "El archivo cambió mientras tanto. Vuelve a intentarlo.":
+    "The file changed in the meantime. Try again.",
   "La firma de {0} se quita de su recuadro y el recuadro vuelve a quedar pendiente. Si el PDF no cambió después de firmar, se guarda como una versión nueva sin la firma.":
     "{0}'s signature is taken out of its box and the box is pending again. If the PDF did not change after signing, it is saved as a new version without the signature.",
   "No se pudo rechazar la firma.": "Couldn't reject the signature.",

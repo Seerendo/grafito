@@ -13,6 +13,7 @@ import { redisTouchPresence } from "@/server/redis";
 import { putBlob, readBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { logEvent, since } from "@/server/telemetry";
+import { recordFileCopy } from "@/server/signature";
 import {
   getDoc,
   listTrash,
@@ -95,6 +96,13 @@ export const restoreDocVersion = createServerFn({ method: "POST" })
           return { ok: false as const, error: "Esa versión ya no existe." };
         const key = newFileKey(ownerId);
         await putBlob(sql, key, bytes, current.file.mime);
+        // A restored PDF keeps the signatures stamped on the version it copies.
+        await recordFileCopy(sql, {
+          ownerId,
+          docId: data.docId,
+          fileKey: key,
+          sourceKey: version.fileKey,
+        });
         const doc = await replaceFile(sql, ownerId, data.docId, {
           key,
           size: bytes.byteLength,

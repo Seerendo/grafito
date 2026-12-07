@@ -216,6 +216,13 @@ export function PdfSignatures({
         load={load}
         placing={placing}
         onPlace={() => setPlacing((value) => !value)}
+        actions={{
+          onReject: (id) => {
+            setError("");
+            setRejecting(id);
+          },
+          onRemove: (id) => void remove(id),
+        }}
       />
       {placing ? (
         <p className="shrink-0 px-4 py-1.5 text-xs text-muted">
