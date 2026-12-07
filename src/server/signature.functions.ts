@@ -151,7 +151,8 @@ export const removeSignature = createServerFn({ method: "POST" })
       data.docId,
       data.shareId,
     );
-    const isOwner = ownerId === auth.userId;
+    // Removing a signed rectangle can revert its stamp, an edit of the file: owners need notesEdit.
+    const isOwner = ownerId === auth.userId && allows(profile, PERMISSION.notesEdit);
     if (!ownerId || (!canRequest && !isOwner))
       return { ok: false as const, error: "No puedes pedir firmas en este documento." };
     return removeSignatureBox(sql, {
@@ -175,6 +176,7 @@ export const rejectSignature = createServerFn({ method: "POST" })
   .handler(async ({ context: auth, data }) => {
     const { sql, profile, ownerId } = await context(auth.userId, data.docId, data.shareId);
     const actor = profile.displayName || profile.loginName || "Alguien";
+    // Best effort: a failed audit write must not report a committed rejection as failed.
     const audit = (outcome: "ok" | "denied" | "error", detail: string) =>
       recordAudit(sql, {
         actorId: auth.userId,
@@ -184,18 +186,24 @@ export const rejectSignature = createServerFn({ method: "POST" })
         area: "signatures",
         target: `${data.docId}:${data.signatureId}`,
         detail,
-      });
+      }).catch((error: unknown) => console.error("[signature] audit write failed", error));
     if (!ownerId || ownerId !== auth.userId || !allows(profile, PERMISSION.notesEdit)) {
       await audit("denied", "not the file owner");
       return { ok: false as const, error: "Solo el dueño del archivo puede rechazar firmas." };
     }
-    const result = await rejectSignatureBox(sql, {
-      ownerId,
-      docId: data.docId,
-      id: data.signatureId,
-      actor,
-      actorId: auth.userId,
-    });
+    let result: Awaited<ReturnType<typeof rejectSignatureBox>>;
+    try {
+      result = await rejectSignatureBox(sql, {
+        ownerId,
+        docId: data.docId,
+        id: data.signatureId,
+        actor,
+        actorId: auth.userId,
+      });
+    } catch (error) {
+      await audit("error", error instanceof Error ? error.message : "unexpected failure");
+      throw error;
+    }
     if (!result.ok) {
       await audit("error", result.error);
       return result;

@@ -1264,7 +1264,11 @@ function SignBoxButtons({
     <button
       type="button"
       onPointerDown={(event) => event.stopPropagation()}
-      onClick={onClick}
+      onClick={(event) => {
+        // The page handler would also follow a link or open a note under the button.
+        event.stopPropagation();
+        onClick();
+      }}
       className={`pointer-events-auto h-6 rounded px-1.5 text-[10px] ${primary ? "bg-accent font-medium text-accent-fg" : "bg-surface text-muted"}`}
     >
       {label}

@@ -168,7 +168,6 @@ export function PdfSignatures({
 
   const remove = async (id: string) => {
     setError("");
-    const signed = load.rows.some((row) => row.id === id && row.status === "signed");
     const result = await removeSignature({ data: { docId, shareId, signatureId: id } }).catch(
       () => null,
     );
@@ -177,8 +176,8 @@ export function PdfSignatures({
       return;
     }
     setVersion((value) => value + 1);
-    // Removing a signed rectangle may have taken its stamp out of the PDF.
-    if (signed) await refreshFile();
+    // The server can revert a stamp that the local rows still list as pending.
+    await refreshFile();
   };
 
   const reject = async (id: string) => {
