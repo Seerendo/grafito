@@ -25,7 +25,7 @@ services:
       retries: 20
 
   elasticsearch:
-    image: docker.io/library/elasticsearch:8.15.3
+    image: docker.io/library/elasticsearch:9.5.7
     restart: unless-stopped
     environment:
       discovery.type: single-node
