@@ -4,7 +4,9 @@
 #
 # Secrets and addresses are read from a .env file next to this one (see
 # .env.example and the README's Installation section). The defaults are only
-# meant for local testing. Internal service ports are bound to 127.0.0.1 only.
+# meant for local testing. Internal service ports are bound to 127.0.0.1 only;
+# if one is taken on this machine (another Postgres, Redis...), move it with
+# the *_HOST_PORT variables in .env. GRAFITO_PORT moves the front door (8080).
 
 services:
   postgres:
@@ -15,7 +17,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-grafito}
       POSTGRES_DB: grafito
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - grafito_pg:/var/lib/postgresql/data
     healthcheck:
@@ -32,7 +34,7 @@ services:
       xpack.security.enabled: "false"
       ES_JAVA_OPTS: "-Xms512m -Xmx512m"
     ports:
-      - "127.0.0.1:9200:9200"
+      - "127.0.0.1:${ELASTICSEARCH_HOST_PORT:-9200}:9200"
     volumes:
       - grafito_es:/usr/share/elasticsearch/data
     healthcheck:
@@ -46,7 +48,7 @@ services:
     image: docker.io/library/redis:7-alpine
     restart: unless-stopped
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - grafito_redis:/data
     healthcheck:
@@ -70,8 +72,8 @@ services:
       # Lets Grafito read the bucket's capacity for Administration → Storage.
       MINIO_PROMETHEUS_AUTH_TYPE: public
     ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      - "127.0.0.1:${MINIO_HOST_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
     volumes:
       - grafito_s3:/data
     healthcheck:
@@ -324,7 +326,7 @@ services:
       DONT_GEN_SSL_CERT: "1"
     # The browser reaches it through the gateway; this port is for this machine.
     ports:
-      - "127.0.0.1:9980:9980"
+      - "127.0.0.1:${COLLABORA_HOST_PORT:-9980}:9980"
 
   # Antivirus. `docker compose up` starts it. clamav/clamav:1.5 listens on
   # 3310 inside the compose network (the port is not published). About 1 GB
@@ -386,7 +388,7 @@ services:
     image: docker.io/library/nginx:1.27.5-alpine
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${GRAFITO_PORT:-8080}:8080"
     environment:
       # The DNS server of the container network, read from /etc/resolv.conf
       # (Docker and Podman use different ones). See docker/gateway.conf.template.
