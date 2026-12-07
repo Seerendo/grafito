@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { readDrawing, saveDrawing } from "@/server/drawing.functions";
 import { useVault } from "@/app/vault/store";
+import { onBeforeRestore } from "@/app/office";
+import { createSaveQueue, type FlushResult, type SaveQueue } from "@/app/save-queue";
 import { bearerHeader } from "@/lib/auth/bearer";
 import { findByTitle } from "@/domain/vault/links";
 import { getLocale, t } from "@/app/i18n";
@@ -10,7 +12,10 @@ import { getLocale, t } from "@/app/i18n";
  * continuous drawing. Flush pending work when closing or switching tabs. Saves create grouped
  * file versions. Read through readDrawing because saves replace and delete storage objects.
  * Lazy-load Excalidraw and locally hosted fonts. Element links accept note titles, wiki links
- * or IDs and open notes in Grafito.
+ * or IDs and open notes in Grafito. Before a version restore, pending changes are saved and the
+ * restore waits for them (it is aborted if they cannot be saved); the canvas then stays read-only
+ * until the restore remounts this view (FileView keys it on the reload generation, bumped on
+ * success and failure alike), so an autosave cannot write the old scene over the restored one.
  */
 
 type Lib = typeof import("@excalidraw/excalidraw");
@@ -80,18 +85,28 @@ export function DrawingView({
   const [scene, setScene] = useState<Scene | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"" | "saving" | "saved" | "error">("");
-  const savedKey = useRef("");
-  const pending = useRef<{ key: string; content: string } | null>(null);
+  // Set once a restore has saved pending changes; this instance is replaced when it ends.
+  const [restoring, setRestoring] = useState(false);
+  const frozen = useRef(false);
+  const queue = useRef<SaveQueue<string>>(createSaveQueue(async () => false));
   const waitingSince = useRef(0);
   const timer = useRef(0);
-  const saving = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     setScene(null);
     setError("");
     setStatus("");
-    pending.current = null;
+    // A new queue per drawing; the previous one finishes its own saves with its own docId.
+    const drawing = createSaveQueue<string>(async (content) => {
+      setStatus("saving");
+      const result = await saveDrawing({
+        data: { docId, content, ...(shareId ? { shareId } : {}) },
+      });
+      if (!result.ok) setError(result.error);
+      return result.ok;
+    });
+    queue.current = drawing;
     void (async () => {
       try {
         const [loaded, result] = await Promise.all([
@@ -101,11 +116,8 @@ export function DrawingView({
         if (!result.ok) throw new Error(result.error);
         const restored = loaded.restore(JSON.parse(result.content) as never, null, null);
         if (cancelled) return;
-        savedKey.current = sceneKey(
-          loaded,
-          restored.elements,
-          restored.appState as never,
-          restored.files as never,
+        drawing.markSaved(
+          sceneKey(loaded, restored.elements, restored.appState as never, restored.files as never),
         );
         setLib(loaded);
         setScene({
@@ -122,38 +134,17 @@ export function DrawingView({
     };
   }, [docId, shareId]);
 
-  /** Flush pending changes and save again if changes arrive during the request. */
-  const flush = async () => {
+  /** Save pending changes now; resolves once nothing is left to save. */
+  const flush = async (): Promise<FlushResult> => {
     window.clearTimeout(timer.current);
-    if (saving.current || !pending.current) return;
-    saving.current = true;
-    try {
-      while (pending.current) {
-        const next = pending.current;
-        pending.current = null;
-        waitingSince.current = 0;
-        if (next.key === savedKey.current) continue;
-        setStatus("saving");
-        const result = await saveDrawing({
-          data: { docId, content: next.content, ...(shareId ? { shareId } : {}) },
-        });
-        if (!result.ok) {
-          setStatus("error");
-          setError(result.error);
-          return;
-        }
-        savedKey.current = next.key;
-      }
+    waitingSince.current = 0;
+    const result = await queue.current.flush();
+    if (result === "failed") setStatus("error");
+    if (result === "saved") {
       setStatus("saved");
       onSaved?.();
-    } catch {
-      setStatus("error");
-    } finally {
-      saving.current = false;
-      // Another change arrived just as saving completed.
-      if (pending.current)
-        timer.current = window.setTimeout(() => void flushRef.current(), SAVE_DELAY_MS);
     }
+    return result;
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -166,25 +157,33 @@ export function DrawingView({
     };
     // Normal requests are canceled on unload; send pending drawing content through keepalive POST /api/drawings/:id.
     const onLeave = () => {
-      const next = pending.current;
-      if (!next || next.key === savedKey.current || saving.current) return now();
-      if (next.content.length > KEEPALIVE_MAX) return now();
-      pending.current = null;
-      savedKey.current = next.key;
+      const waiting = queue.current.pending();
+      if (!waiting || queue.current.busy() || waiting.value.length > KEEPALIVE_MAX) return now();
+      const next = queue.current.take();
+      if (!next) return now();
       window.clearTimeout(timer.current);
       void fetch(`/api/drawings/${encodeURIComponent(docId)}`, {
         method: "POST",
         keepalive: true,
         credentials: "include",
         headers: { "content-type": "application/json", ...bearerHeader() },
-        body: JSON.stringify({ content: next.content, ...(shareId ? { shareId } : {}) }),
+        body: JSON.stringify({ content: next.value, ...(shareId ? { shareId } : {}) }),
       }).catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", onLeave);
+    // Restoring a version waits until pending changes are saved and aborts if they cannot be;
+    // then edits stop until the restore remounts this view, so none land after it.
+    const stopRestore = onBeforeRestore(docId, async () => {
+      if ((await flushRef.current()) === "failed")
+        throw new Error("Pending drawing changes could not be saved.");
+      frozen.current = true;
+      setRestoring(true);
+    });
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onLeave);
+      stopRestore();
       now();
     };
   }, [docId, shareId]);
@@ -211,7 +210,7 @@ export function DrawingView({
     >
       <Excalidraw
         initialData={scene}
-        viewModeEnabled={!canEdit}
+        viewModeEnabled={!canEdit || restoring}
         theme={darkTheme() ? "dark" : "light"}
         langCode={getLocale() === "en" ? "en" : "es-ES"}
         UIOptions={UI_OPTIONS}
@@ -220,18 +219,11 @@ export function DrawingView({
           appState: Record<string, unknown>,
           files: Record<string, unknown>,
         ) => {
-          if (!canEdit) return;
+          if (!canEdit || frozen.current) return;
           const key = sceneKey(lib, elements, appState, files);
-          if (key === savedKey.current && !pending.current) return;
-          pending.current = {
-            key,
-            content: lib.serializeAsJSON(
-              elements as never,
-              appState as never,
-              files as never,
-              "local",
-            ),
-          };
+          const serialize = () =>
+            lib.serializeAsJSON(elements as never, appState as never, files as never, "local");
+          if (!queue.current.offer(key, serialize)) return;
           const started = waitingSince.current || Date.now();
           waitingSince.current = started;
           window.clearTimeout(timer.current);
