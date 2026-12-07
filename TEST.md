@@ -1934,7 +1934,7 @@ memory for a few seconds.
 | #8: `latest` only for a tag without a pre-release part; `docker-compose.images.yml` renders `ghcr.io/seerendo/…:latest` or the `GRAFITO_VERSION` given, pulled first | ✅                                  |
 | Not run: the images workflow publishes to GHCR, so it waits for the next release tag                                                                                 | —                                   |
 
-## Round 78: Dependabot's first eight pull requests merged
+## Round 78: Dependabot's pull requests merged
 
 | Check                                                                                                                                                                                             | Result                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -1944,6 +1944,7 @@ memory for a few seconds.
 | Grafeno on Alpine 3.25 healthy, the app reaches it                                                                                                                                                | ✅                                  |
 | nginx 1.31.0: the resolver rendered, `nginx -t` passes, Grafito and the Office editor through the gateway                                                                                         | ✅ 200, 200                         |
 | Collabora 26.04.6 healthy and converts a document to PDF (`/cool/convert-to/pdf`)                                                                                                                 | ✅                                  |
+| #20, Elasticsearch 8.19.26 (8.x only since the Dependabot rule): an 8.15 index opens with its 784 documents, search answers                                                                       | ✅                                  |
 | MCP and uploads suites; `typecheck`, `lint`, `npm test`, `format:check`                                                                                                                           | ✅ 12 of 12, 3 of 3; 295 tests pass |
 
 ## Useful commands
