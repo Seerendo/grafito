@@ -149,6 +149,20 @@ services:
     # Makes host.docker.internal resolve on Linux too (Docker Desktop already has it).
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # /api/health answers once the server runs and reaches Postgres. Declared here,
+    # not in the Dockerfile, because Podman builds OCI images, which drop HEALTHCHECK.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     depends_on:
       postgres:
         condition: service_healthy
@@ -317,6 +331,14 @@ services:
     restart: unless-stopped
     volumes:
       - grafito_clamav:/var/lib/clamav
+    # clamdcheck.sh (shipped in the image) pings clamd. The first start downloads
+    # and loads the signatures, which takes minutes: hence the long start period.
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
 
   # Grafeno, the graph engine: the graph, the links between documents and the
   # mentions. Grafito copies each vault into it (src/server/graph) and can copy
@@ -376,8 +398,16 @@ services:
     volumes:
       # :z relabels the file for SELinux hosts (Fedora, RHEL); elsewhere it does nothing.
       - ./docker/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro,z
+    # Healthy when a request through the gateway reaches the app.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on:
-      - app
+      app:
+        condition: service_healthy
 
 volumes:
   grafito_secrets:

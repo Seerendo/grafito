@@ -373,6 +373,12 @@ their index entries are removed in batches of 500.
 
 ## When something is down
 
+`docker compose ps` shows whether each service is healthy. The app, the
+gateway and ClamAV have health checks of their own: `GET /api/health` answers
+200 while the app runs and reaches Postgres and 503 otherwise, through the
+gateway too (`curl http://127.0.0.1:8080/api/health`). ClamAV turns healthy
+once its signatures are loaded, which takes minutes on the first start.
+
 | Symptom                                     | Check                                                     | Fix                                                                                                                                                                                                      |
 | ------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The page doesn't load                       | `docker compose ps`, `docker compose logs --tail 100 app` | `docker compose up -d`. If `app` restarts in a loop with `ENOTFOUND postgres`, Postgres isn't healthy yet: `docker compose logs postgres`.                                                               |
