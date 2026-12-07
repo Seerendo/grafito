@@ -19,3 +19,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Built by this compose file (docker/grafeno, docker/latex), not pulled:
+      # Docker Hub has no such images, and looking them up failed the run.
+      - dependency-name: grafito-grafeno
+      - dependency-name: grafito-latex
+      # A new major version needs its data migrated (pg_upgrade, a reindex), so
+      # it is done on purpose, never as a plain version bump.
+      - dependency-name: library/postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: library/elasticsearch
+        update-types: ["version-update:semver-major"]
