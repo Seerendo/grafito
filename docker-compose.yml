@@ -387,7 +387,7 @@ services:
   # Point your reverse proxy, or the browser, at this port.
   gateway:
     # 1.27.3+ for `resolve` in upstream blocks (docker/gateway.conf.template).
-    image: docker.io/library/nginx:1.27.5-alpine
+    image: docker.io/library/nginx:1.31.0-alpine
     restart: unless-stopped
     ports:
       - "${GRAFITO_PORT:-8080}:8080"
