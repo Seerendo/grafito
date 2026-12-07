@@ -261,6 +261,17 @@ without internet:
 3. On the target machine, load them with `docker load` and run
    `docker compose up -d`.
 
+#### Ready-made images
+
+Each release is also published as images for x86_64 and arm64 (Apple silicon
+included) on GitHub Container Registry, so nothing has to be built:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
+```
+
+`GRAFITO_VERSION` in `.env` picks a release; empty means the latest.
+
 #### Test services
 
 `docker-compose.yml` only has what Grafito needs to run. The services used
