@@ -320,6 +320,7 @@ export const en: Record<string, string> = {
   Ocupado: "Used",
   "Postgres embebido": "Embedded Postgres",
   "En pausa": "Paused",
+  Omitidos: "Skipped",
   "no responde": "not responding",
   "Grafeno no responde: el indexado espera y la búsqueda no está disponible.":
     "Grafeno isn't responding: indexing waits and search is unavailable.",

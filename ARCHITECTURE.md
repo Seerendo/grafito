@@ -1060,27 +1060,35 @@ portfolio at that moment, and the note's text as the merge base).
   attachments (up to 6 MB, stored like any file) do not require a session
   and never return existing rows. Identifier and time are allowed on the
   public and invited pages; vault links, relations and formulas are not.
-- **Search:** Grafeno is the search engine; Postgres never answers a text
-  query. `indexTable` writes cell text to `data_meta.search_text`. A
-  background pass (`server/index/run.ts`, started with the first request)
-  walks notes, tables and files one document at a time, keeps the text it
-  extracts in `doc_index.body` (read by id only) and writes title and text to
-  Grafeno (`server/index/grafeno-text.ts`): one namespace per vault,
-  `search~grafito-<owner>`, with a full-text index (`simple` analyzer). The
-  text is the note, the cells, or the file itself: PDF, Word (`.docx`),
-  Excel, PowerPoint and OpenDocument. The old binary `.doc` format is left
-  out. While Grafeno is missing or does not answer nothing is indexed: the
-  documents wait and the pass resumes by itself. `queryContent`
-  (`server/index/query.ts`) sends the phrase to Grafeno (its words in order,
-  the last as a prefix while it is being typed), which returns the documents
-  best first; Postgres is then read by id for their metadata and text, and
-  each occurrence is shown with the words around it. The header search and
-  the command palette ask `searchDocuments`; `search_notes`, `list_notes`,
-  `GET /api/v1/notes?q=` and the mail attachment picker use the same engine,
-  limited to what that person can open. Without Grafeno they say search is
-  unavailable (a reference by its exact title still resolves).
-  **Reindexar** under Monitorización y logs → Indexación clears the marks
-  and walks everything again.
+- **Search:** Grafeno is the search engine for what is uploaded to the
+  vault; Postgres never answers a text query on documents and holds no text
+  index on them. Mail, the short log and the audit stay out of Grafeno.
+  `indexTable` writes cell text to `data_meta.search_text`. A background
+  pass (`server/index/run.ts`, started with the first request) sends notes to
+  Grafeno in batches, one request per owner, and files one at a time after
+  extracting their text (kept in `doc_index.body`, read by id only), into
+  one namespace per vault, `text~grafito-doc-<owner>`, with a full-text index
+  (`simple` analyzer) and node ids equal to the documents' ids
+  (`server/index/grafeno-text.ts`). Each vault keeps a mark, `index_state.rev`, so a pass reads only
+  what changed above it; a full check against `content_index` runs every half
+  hour. The text is the note, the cells, or the
+  file itself: PDF, Word (`.docx`), Excel, PowerPoint and OpenDocument. Only
+  what the panel allows is indexed (Fuentes → Notas y referencias, Seguridad → Subir sin indexar); a file with no text Grafito reads (a photo, a scan, the
+  old binary `.doc`, a damaged file) is skipped, done for its revision with
+  no error, and counted under **Omitidos**. While Grafeno is missing or does
+  not answer nothing is indexed: the documents wait and the pass resumes by
+  itself. `queryContent` (`server/index/query.ts`) sends the phrase to
+  Grafeno (its words in order, the last as a prefix while it is being
+  typed), which returns the documents best first; Postgres is then read by
+  id for their metadata and text, and each occurrence is shown with the
+  words around it. The header search and the command palette ask
+  `searchDocuments`; `search_notes`, `list_notes`, `GET /api/v1/notes?q=` and
+  the mail attachment picker use the same engine, limited to what that
+  person can open. A rename finds the notes linking to the old title through
+  Grafeno too. Without Grafeno searches say they are unavailable (a
+  reference by its exact title still resolves). **Reindexar** under
+  Monitorización y logs → Indexación clears the marks and walks everything
+  again. See [docs/GRAPH.md](docs/GRAPH.md#search).
 - **MCP:** `query_table`, `add_table_row`, `set_table_cell` and
   `delete_table_row` live in `server/mcp/tools/tables.ts`, gated by
   `notes.read` / `notes.edit`.

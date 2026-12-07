@@ -120,25 +120,37 @@ export function hitsBeyondTitle<T extends { id: string }>(
 }
 
 /**
- * The phrase in Grafeno's query language: its words in order (`"reunión de coordinación"`), and
+ * The phrase in Grafeno's query language: its words in order (`+"reunión de coordinación"`), and
  * while the last word is still being typed, the finished ones in order plus that one as a prefix
- * (`"reunión de" +coord*`). Only letters and digits reach the engine, never its syntax. Null when
- * the query has none.
+ * (`+"reunión de" +coord*`). Every part is required. With `fields`, each part must match in one
+ * of them (`+(area:x message:x)`). `whole` takes the last word as finished too: the exact
+ * words, as a title is looked for. Only letters and digits reach the engine, never its syntax.
+ * Null when the query has none.
  */
-export function grafenoQuery(query: string): string | null {
+export function grafenoQuery(
+  query: string,
+  fields: readonly string[] = [],
+  whole = false,
+): string | null {
   const trimmed = query.trim();
   const words = trimmed
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
+    .slice(0, 16)
     .map((word) => word.toLowerCase());
   if (words.length === 0) return null;
-  const open = /[\p{L}\p{N}]$/u.test(trimmed);
+  const open = !whole && /[\p{L}\p{N}]$/u.test(trimmed);
   const done = open ? words.slice(0, -1) : words;
-  const parts: string[] = [];
-  if (done.length === 1) parts.push(`+${done[0]}`);
-  else if (done.length > 1) parts.push(`"${done.join(" ")}"`);
-  if (open) parts.push(`+${words[words.length - 1]}*`);
-  return parts.join(" ");
+  const terms: string[] = [];
+  if (done.length === 1) terms.push(done[0]!);
+  else if (done.length > 1) terms.push(`"${done.join(" ")}"`);
+  if (open) terms.push(`${words[words.length - 1]}*`);
+  const scoped = (term: string) => {
+    if (fields.length === 0) return `+${term}`;
+    if (fields.length === 1) return `+${fields[0]}:${term}`;
+    return `+(${fields.map((field) => `${field}:${term}`).join(" ")})`;
+  };
+  return terms.map(scoped).join(" ");
 }
 
 /** A piece of a field around matched words, as Grafeno returns it. */

@@ -1,6 +1,11 @@
 import type { Sql } from "@/lib/db";
-import { findPassages, passagesFromFragments, type Passage } from "@/domain/search-text";
-import { searchGrafenoText, textNodeId } from "@/server/index/grafeno-text";
+import {
+  findPassages,
+  grafenoQuery,
+  passagesFromFragments,
+  type Passage,
+} from "@/domain/search-text";
+import { docSpace, findTexts, type TextHit } from "@/server/index/grafeno-text";
 
 /** Document holding the phrase, with an excerpt for each occurrence. */
 export type ContentHit = {
@@ -36,6 +41,30 @@ function plain(items: Passage[]): string {
 export const SEARCH_LIMIT = 40;
 
 /**
+ * Documents of an owner whose title or text hold the phrase, best first, from Grafeno. Null when
+ * Grafeno is not configured or does not answer. A vault Grafeno does not hold yet is queued for
+ * indexing again and finds nothing until then.
+ */
+export async function findDocs(
+  sql: Sql,
+  ownerId: string,
+  phrase: string,
+  limit: number,
+  fragments = false,
+  whole = false,
+): Promise<TextHit[] | null> {
+  const query = grafenoQuery(phrase, [], whole);
+  if (!query) return [];
+  return findTexts(docSpace(ownerId), query, limit, {
+    fragments,
+    missing: async () => {
+      await sql`delete from content_index where user_id = ${ownerId}`;
+      await sql`delete from index_state where user_id = ${ownerId}`;
+    },
+  });
+}
+
+/**
  * Search a phrase in an owner's notes, tables and files. Grafeno finds the documents and orders
  * them; Postgres is only read by id, for each document's metadata and the text the passages come
  * from. Null when Grafeno is not configured or does not answer: search is unavailable then.
@@ -48,17 +77,8 @@ export async function queryContent(
 ): Promise<ContentHit[] | null> {
   const q = query.trim();
   if (q.length < 2) return [];
-  const found = await searchGrafenoText(sql, ownerId, q, limit);
-  if (found === null) return null;
-  if (found.length === 0) return [];
-  // Node ids come from document ids (textNodeId): map them back by id, without reading text.
-  const ids = await sql<{ id: string }>`
-    select id from vault_doc where user_id = ${ownerId} and not deleted
-  `;
-  const byNode = new Map(ids.map((row) => [textNodeId(row.id), row.id]));
-  const order = found
-    .map((hit) => ({ id: byNode.get(hit.node), fragments: hit.fragments }))
-    .filter((hit): hit is { id: string; fragments: typeof hit.fragments } => Boolean(hit.id));
+  const order = await findDocs(sql, ownerId, q, limit, true);
+  if (order === null) return null;
   if (order.length === 0) return [];
   const rows = await sql<IndexedRow>`
     select d.id as doc_id, d.title, d.kind, d.portfolio_id,

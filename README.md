@@ -646,13 +646,15 @@ The header search and **Ctrl+K** match titles at once. After a short pause
 they also look for the exact phrase inside notes, tables and files (PDF,
 Word, Excel, PowerPoint and OpenDocument). Each time it appears, the search
 shows the surrounding words and marks the phrase in bold. Grafito indexes the
-text in the background, one document at a time, into Grafeno, its search
-engine (docs/GRAPH.md); case and accents do not matter, and words match from
-their start. The old binary `.doc` format is not read.
+text in the background into Grafeno, its search engine (docs/GRAPH.md); case
+and accents do not matter, and words match from their start. Only what is
+uploaded to the vault is indexed, as **Fuentes** and **Seguridad → Subir sin indexar** allow; a file with no text to read (a photo, a scan, the old binary
+`.doc`) is skipped, without an error.
 **Administración → Monitorización y logs → Indexación** shows how far the
-pass has got and whether Grafeno answers, and **Reindexar** walks every
-document again. While Grafeno is down nothing is indexed and searching inside
-files is unavailable; notes open in the browser are still found.
+pass has got, what was skipped, and whether Grafeno answers; **Reindexar**
+walks every document again. While Grafeno is down nothing is indexed and
+searching inside files is unavailable; notes open in the browser are still
+found.
 
 ### Graph
 

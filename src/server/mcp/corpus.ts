@@ -315,6 +315,32 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     // not indexed yet, is found too; Grafeno adds the owner's documents past the loaded ones.
     const lower = key.toLowerCase();
     const pool = seen.docs.filter((doc) => doc.title.toLowerCase().includes(lower));
+    // An exact title wins (matchDocs): the owner's are found by the title index, past the
+    // loaded ones, without asking Grafeno.
+    const exact = await sql<{
+      id: string;
+      title: string;
+      kind: "markdown" | "file";
+      portfolio_id: string | null;
+      file_name: string | null;
+    }>`
+      select id, title, kind, portfolio_id, file_name from vault_doc
+      where user_id = ${userId} and not deleted and lower(title) = ${lower}
+      limit 20
+    `;
+    for (const row of exact) {
+      if (pool.some((doc) => doc.ownerId === userId && !doc.shareId && doc.id === row.id)) continue;
+      pool.push(
+        describeOwnDoc(userId, caps, seen.folders, {
+          id: row.id,
+          title: row.title,
+          kind: row.kind,
+          portfolioId: row.portfolio_id,
+          fileName: row.file_name,
+        }),
+      );
+    }
+    if (pool.some((doc) => doc.title.toLowerCase() === lower)) return matchDocs(pool, key);
     const ownHits = await listDocs(sql, userId, { query: key, limit: 500 });
     for (const hit of ownHits) {
       if (pool.some((doc) => doc.ownerId === userId && !doc.shareId && doc.id === hit.id)) continue;

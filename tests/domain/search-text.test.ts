@@ -98,14 +98,21 @@ test("los resultados por contenido no repiten un título que ya coincide", () =>
 });
 
 test("frase para Grafeno: palabras en orden, la última como prefijo mientras se escribe", () => {
-  assert.equal(grafenoQuery("reunión de coord"), '"reunión de" +coord*');
-  assert.equal(grafenoQuery("Reunión de coordinación."), '"reunión de coordinación"');
+  assert.equal(grafenoQuery("reunión de coord"), '+"reunión de" +coord*');
+  assert.equal(grafenoQuery("Reunión de coordinación."), '+"reunión de coordinación"');
   assert.equal(grafenoQuery("acta"), "+acta*");
   assert.equal(grafenoQuery("acta."), "+acta");
   assert.equal(grafenoQuery("acta fin"), "+acta +fin*");
-  assert.equal(grafenoQuery('foo_bar(1); "x" OR -y*'), '"foo bar 1 x or y"');
+  assert.equal(grafenoQuery('foo_bar(1); "x" OR -y*'), '+"foo bar 1 x or y"');
   assert.equal(grafenoQuery("C++"), "+c");
   assert.equal(grafenoQuery("--"), null);
+  assert.equal(grafenoQuery("Nota escala 77", [], true), '+"nota escala 77"');
+  assert.equal(grafenoQuery("juan", ["sender"]), "+sender:juan*");
+  assert.equal(
+    grafenoQuery("de juan", ["area", "message"]),
+    "+(area:de message:de) +(area:juan* message:juan*)",
+  );
+  assert.equal(grafenoQuery("a b c.", ["message"]), '+message:"a b c"');
 });
 
 test("pasajes desde los fragmentos de Grafeno: palabras seguidas son una frase", () => {

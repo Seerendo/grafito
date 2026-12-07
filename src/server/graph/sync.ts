@@ -1,5 +1,4 @@
 import type { BatchOp } from "@grafenodb/client";
-import { dropOrphanTextNamespaces } from "@/server/index/grafeno-text";
 import type { Sql } from "@/lib/db";
 import { claimJob } from "@/server/jobs";
 import { parseLinks } from "@/server/vault-index";
@@ -188,11 +187,6 @@ async function heal(sql: Sql): Promise<void> {
       await engine.dropNamespace(name).catch(() => undefined);
     }
   }
-  // The search text of people who are gone (server/index/grafeno-text.ts).
-  await dropOrphanTextNamespaces(
-    [...held],
-    owners.map((owner) => owner.user_id),
-  );
 }
 
 async function release(sql: Sql): Promise<void> {

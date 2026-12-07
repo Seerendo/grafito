@@ -12,7 +12,8 @@ import { noteChange } from "./notify";
 import { purgeComments } from "./comments";
 import { purgeSignatures } from "./signature";
 import { nudgeGraph } from "./graph/nudge";
-import { searchGrafenoText, textNodeId } from "./index/grafeno-text";
+import { grafenoQuery } from "@/domain/search-text";
+import { findDocs } from "./index/query";
 
 /**
  * Authoritative per-user server vault for browser synchronization, REST API and AI. Each
@@ -374,8 +375,73 @@ export async function listPortfolios(sql: Sql, userId: string): Promise<Portfoli
   return rows.map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id }));
 }
 
-function likeTerm(value: string): string {
-  return `%${value.replace(/[\\%_]/g, "")}%`;
+/** Revision up to which the vault is in Grafeno (server/index/run.ts); -1 before any. */
+async function indexedThrough(sql: Sql, userId: string): Promise<number> {
+  const rows = await sql<{ rev: unknown }>`select rev from index_state where user_id = ${userId}`;
+  return rows[0] ? Number(rows[0].rev) : -1;
+}
+
+/** Notes read per query when looking for wiki links. */
+const LINK_PAGE = 200;
+
+/**
+ * Notes that may link to a title, with their text: Grafeno finds those holding its exact words,
+ * and notes changed above the vault's indexing mark are added, since Grafeno does not have their
+ * latest text yet. Without Grafeno, or for a title without letters or digits, the owner's notes
+ * are read page by page and matched here: Postgres never runs the text match.
+ */
+async function linkingNotes(
+  sql: Sql,
+  userId: string,
+  exceptId: string,
+  title: string,
+): Promise<{ id: string; content: string }[]> {
+  const needle = title.toLowerCase();
+  // The title as written, every word whole: the notes that may hold [[title]].
+  const found = await findDocs(sql, userId, title, 5000, false, true);
+  const holds = (row: { content: string }) => row.content.toLowerCase().includes(needle);
+  if (found !== null && found.length > 0) {
+    const pending = await sql<{ id: string }>`
+      select d.id from vault_doc d
+      where d.user_id = ${userId} and not d.deleted and d.kind = 'markdown'
+        and d.rev > ${await indexedThrough(sql, userId)}
+    `;
+    const ids = [
+      ...new Set([...found.map((hit) => hit.id), ...pending.map((row) => row.id)]),
+    ].filter((docId) => docId !== exceptId);
+    const notes: { id: string; content: string }[] = [];
+    for (let start = 0; start < ids.length; start += LINK_PAGE) {
+      const rows = await sql<{ id: string; content: string }>`
+        select id, content from vault_doc
+        where user_id = ${userId} and not deleted and kind = 'markdown'
+          and id = any(string_to_array(${ids.slice(start, start + LINK_PAGE).join("\n")}, E'\\n'))
+      `;
+      notes.push(...rows.filter(holds));
+    }
+    return notes;
+  }
+  if (found !== null && grafenoQuery(title) !== null) {
+    // Grafeno holds no note with the title's words; only notes not indexed yet may.
+    const rows = await sql<{ id: string; content: string }>`
+      select d.id, d.content from vault_doc d
+      where d.user_id = ${userId} and not d.deleted and d.kind = 'markdown' and d.id <> ${exceptId}
+        and d.rev > ${await indexedThrough(sql, userId)}
+    `;
+    return rows.filter(holds);
+  }
+  const notes: { id: string; content: string }[] = [];
+  let after = "";
+  for (;;) {
+    const rows = await sql<{ id: string; content: string }>`
+      select id, content from vault_doc
+      where user_id = ${userId} and not deleted and kind = 'markdown' and id > ${after}
+      order by id
+      limit ${LINK_PAGE}
+    `;
+    notes.push(...rows.filter((row) => row.id !== exceptId && holds(row)));
+    if (rows.length < LINK_PAGE) return notes;
+    after = rows[rows.length - 1]!.id;
+  }
 }
 
 export async function listDocs(
@@ -391,14 +457,10 @@ export async function listDocs(
   let ids: string[] | null = null;
   let exactTitle: string | null = null;
   if (query) {
-    const found = await searchGrafenoText(sql, userId, query, limit);
+    const found = await findDocs(sql, userId, query, limit);
     if (found === null) exactTitle = query.toLowerCase();
     else {
-      const nodes = new Set(found.map((hit) => hit.node));
-      const all = await sql<{ id: string }>`
-        select id from vault_doc where user_id = ${userId} and not deleted
-      `;
-      ids = all.map((row) => row.id).filter((id) => nodes.has(textNodeId(id)));
+      ids = found.map((hit) => hit.id);
       if (ids.length === 0) return [];
     }
   }
@@ -455,10 +517,13 @@ async function freeTitle(
   exceptId?: string,
 ): Promise<string> {
   const clean = base.trim().replace(/\s+/g, " ").slice(0, 200) || "Sin título";
+  // The title, and titles that start with it and a space ("Acta 2"): a range on the title index
+  // (vault_doc_title_key), which also holds with prepared statements, unlike LIKE.
   const rows = await sql<{ title: string }>`
     select title from vault_doc
     where user_id = ${userId} and not deleted and kind = 'markdown' and id <> ${exceptId ?? ""}
-      and (lower(title) = lower(${clean}) or lower(title) like lower(${`${clean} %`}))
+      and (lower(title) = lower(${clean})
+        or (lower(title) ~>=~ lower(${`${clean} `}) and lower(title) ~<~ lower(${`${clean}!`})))
   `;
   const taken = new Set(rows.map((row) => row.title.toLowerCase()));
   if (!taken.has(clean.toLowerCase())) return clean;
@@ -535,10 +600,7 @@ export async function updateNote(
   if (input.title !== undefined && input.title.trim() && input.title.trim() !== current.title) {
     title = await freeTitle(sql, userId, input.title, id);
     // Renaming updates wiki links referencing the previous title, matching browser behavior.
-    const others = await sql<{ id: string; content: string }>`
-      select id, content from vault_doc
-      where user_id = ${userId} and not deleted and kind = 'markdown' and id <> ${id} and content ilike ${likeTerm(current.title)}
-    `;
+    const others = await linkingNotes(sql, userId, id, current.title);
     for (const other of others) {
       const next = replaceWikiTitle(other.content, current.title, title);
       if (next === other.content) continue;

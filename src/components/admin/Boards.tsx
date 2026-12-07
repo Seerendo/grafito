@@ -948,9 +948,10 @@ export function IndexBoard() {
         : t("Al día");
   const engine = status.engineUp ? "Grafeno" : `Grafeno · ${t("no responde")}`;
   const cards = [
-    [t("Indexados"), `${status.done} / ${status.total}`],
+    [t("Indexados"), `${status.done - status.skipped} / ${status.total}`],
     [t("Pendientes"), String(status.pending)],
     [t("Con errores"), String(status.failed)],
+    [t("Omitidos"), String(status.skipped)],
     [t("Motor"), engine],
   ] as const;
   return (

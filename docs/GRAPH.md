@@ -264,23 +264,42 @@ browser.
 
 ## Search
 
-Grafeno is also Grafito's search engine. It does not depend on
-**Extensiones → Grafo**, only on `GRAFENO_URL` and the engine answering;
-Postgres keeps the documents and is read by id, never searched as text.
+Grafeno is also Grafito's search engine for what is uploaded to the vault:
+notes, tables and files. It does not depend on **Extensiones → Grafo**,
+only on `GRAFENO_URL` and the engine answering. Postgres keeps the documents
+and is read by id, never searched as text: it holds no text index on them
+(migration 0055). Mail, the short log and the audit are not sent to Grafeno.
 
 - The indexing pass (Monitorización y logs → Indexación) writes each
-  document's title and text to Grafeno, in a namespace per vault named
-  `search~grafito-<owner>`, apart from the graph's, with a full-text index
-  (`text`, analyzer `simple`: every word, case and accents ignored).
+  document's title and text to a namespace per vault,
+  `text~grafito-doc-<owner>`, apart from the graph's, with a full-text index
+  (`text`, analyzer `simple`: every word, case and accents ignored). Node ids
+  are the documents' own ids, so a hit needs no lookup.
+- Notes go in batches, one request per owner; files one by one, after their
+  text is extracted (PDF, Word, Excel, PowerPoint, OpenDocument, text).
+- Each vault keeps a mark (`index_state.rev`): every document at or below
+  that revision is indexed. A pass looks only at vaults whose revision moved
+  past their mark, and in each only at what changed above it, through the
+  `(user_id, rev)` index; an idle pass reads a few rows however large the
+  vaults are. Every half hour a slower check compares every document with
+  the index, for a write that committed after its vault's mark moved on.
+- Only what the administration panel allows is indexed: **Fuentes → Notas y referencias** on, and an extension not listed under **Seguridad → Subir sin indexar**. A file with no text Grafito reads (a photo,
+  a scan, an old `.doc`, a damaged file) is skipped, not counted as an error:
+  the board shows it under **Omitidos**, and search does not find it by its
+  content (the title search still does).
 - A search sends the phrase's words in order, the last as a prefix while it
-  is being typed (`reunión de coord` → `"reunión de" +coord*`). Grafeno
+  is being typed (`reunión de coord` → `+"reunión de" +coord*`). Grafeno
   returns the documents best first; Grafito reads their text by id and shows
   each occurrence with the words around it.
+- Renaming a note looks for its wiki links in the notes Grafeno finds plus
+  those changed since their last indexing. Without Grafeno it reads the
+  owner's notes page by page and matches them in the app.
 - While Grafeno is missing or does not answer, nothing is indexed (the board
   says so and the documents wait) and search says it is unavailable. The
   pass resumes by itself when Grafeno is back.
 - A vault Grafeno does not hold (first start, a new or restored volume) is
-  indexed again by itself after its first search.
+  indexed again by itself after its first search. Spaces of owners that are
+  gone are dropped every five minutes.
 
 Grafeno matches words from their start: a piece from the middle of a word
 (`texts` inside `contexts`) is not found, and `reunion` finds `reunión`.
