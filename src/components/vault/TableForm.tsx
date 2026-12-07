@@ -17,7 +17,7 @@ import type {
   TableRow,
 } from "@/domain/vault/table";
 import { orgPath } from "@/domain/orgs";
-import { isPublicField } from "@/domain/vault/table";
+import { isPublicField, pickerValue } from "@/domain/vault/table";
 import {
   invitedFormFile,
   invitedFormOpen,
@@ -714,7 +714,17 @@ function FieldInput({
           }
           step="any"
           value={value === null || Array.isArray(value) ? "" : String(value)}
-          onChange={(event) => onChange(event.target.value || null)}
+          onChange={(event) => {
+            if (field.type !== "date" && field.type !== "time")
+              return onChange(event.target.value || null);
+            // A partly typed date reads as "": keep the previous value until it is complete.
+            const next = pickerValue(
+              field.type,
+              event.target.value,
+              event.target.validity.badInput,
+            );
+            if (next !== undefined) onChange(next);
+          }}
           className={className}
         />
       )}

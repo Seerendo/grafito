@@ -195,17 +195,8 @@ export function cleanCell(type: FieldType, value: unknown): CellValue {
         typeof value === "number" ? value : Number(String(value).trim().replace(",", "."));
       return Number.isFinite(number) ? number : null;
     }
-    case "date": {
-      const text = String(value).trim();
-      const match =
-        /^(\d{4})-(\d{2})-(\d{2})/.exec(text) ?? /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
-      if (!match) return null;
-      const [year, month, day] = text.includes("/")
-        ? [match[3], match[2], match[1]]
-        : [match[1], match[2], match[3]];
-      const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      return Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) ? null : iso;
-    }
+    case "date":
+      return cleanDate(value);
     case "time":
       return cleanTime(value);
     case "checkbox":
@@ -242,6 +233,42 @@ export function cleanCell(type: FieldType, value: unknown): CellValue {
 }
 
 /** Normalize 24-hour HH:MM time, accepting values such as 14:30, 14:30:00 and 2:05. */
+/**
+ * ISO calendar day (YYYY-MM-DD) from an ISO date or datetime, or a day/month/year text. Days
+ * that do not exist (31 April, 29 February outside leap years) are rejected: Date.parse rolls
+ * them over to the next month, and a native date input cannot show them, so the cell editor
+ * would open blank.
+ */
+export function cleanDate(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(text);
+  const dmy = iso ? null : /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (!iso && !dmy) return null;
+  const [year, month, day] = iso
+    ? [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+    : [Number(dmy![3]), Number(dmy![2]), Number(dmy![1])];
+  const date = new Date(Date.UTC(2000, month - 1, day));
+  date.setUTCFullYear(year);
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1) return null;
+  if (date.getUTCDate() !== day) return null;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * Value a native date or time cell editor should save. The input reports "" both when it is
+ * cleared and while a date is only partly typed (validity.badInput): a partial entry keeps the
+ * previous value (undefined) instead of erasing it.
+ */
+export function pickerValue(
+  type: "date" | "time",
+  raw: string,
+  incomplete: boolean,
+): CellValue | undefined {
+  if (raw === "") return incomplete ? undefined : null;
+  return cleanCell(type, raw) ?? undefined;
+}
+
 export function cleanTime(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(value).trim());
