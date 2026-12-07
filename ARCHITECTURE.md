@@ -10,19 +10,19 @@ Contributor folder conventions and the architecture review are in
 
 ## Stack
 
-| Layer               | Technology                                                                        |
-| ------------------- | --------------------------------------------------------------------------------- |
-| Framework           | [TanStack Start](https://tanstack.com/start) (React 19, SSR and server functions) |
-| Routing             | TanStack Router, file-based routes in `src/routes/`                               |
-| Styles              | Tailwind CSS v4 (`src/styles.css`, themes through `data-theme`)                   |
-| Client state        | zustand (`src/app/vault/store.ts`), cached in `localStorage`                      |
-| Authentication      | Better Auth: local username and password, plus LDAP, OAuth and OIDC               |
-| Relational database | Postgres (`DATABASE_URL`), or PGLite embedded in `.data/pglite`                   |
-| Search              | Elasticsearch (`ELASTICSEARCH_URL`), or an index in Postgres                      |
-| Files               | MinIO / S3 (`S3_*`), or the `file_blob` table in Postgres                         |
-| Sessions            | Redis (`REDIS_URL`) holds session deadlines, or Postgres does                     |
-| Graph               | Grafeno (`GRAFENO_URL`) stores the links; cosmos.gl draws them on the GPU         |
-| Build               | Vite 8 and Nitro (`node-server` preset; `NITRO_PRESET=vercel` for Vercel)         |
+| Layer               | Technology                                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Framework           | [TanStack Start](https://tanstack.com/start) (React 19, SSR and server functions)                              |
+| Routing             | TanStack Router, file-based routes in `src/routes/`                                                            |
+| Styles              | Tailwind CSS v4 (`src/styles.css`, themes through `data-theme`)                                                |
+| Client state        | zustand (`src/app/vault/store.ts`), cached in `localStorage`                                                   |
+| Authentication      | Better Auth: local username and password, plus LDAP, OAuth and OIDC                                            |
+| Relational database | Postgres (`DATABASE_URL`), or embedded PGLite (`.data/pglite` in development, in memory in a production build) |
+| Search              | Elasticsearch (`ELASTICSEARCH_URL`), or an index in Postgres                                                   |
+| Files               | MinIO / S3 (`S3_*`), or the `file_blob` table in Postgres                                                      |
+| Sessions            | Redis (`REDIS_URL`) holds session deadlines, or Postgres does                                                  |
+| Graph               | Grafeno (`GRAFENO_URL`) stores the links; cosmos.gl draws them on the GPU                                      |
+| Build               | Vite 8 and Nitro (`node-server` preset; `NITRO_PRESET=vercel` for Vercel)                                      |
 
 Every external service is optional. When its variable is missing, Grafito falls
 back to the local resource listed above (see `.env.example` and
@@ -359,9 +359,12 @@ soon as any key is pressed. Tab turns the ring back on.
 
 ## Known gaps
 
-- PGLite isn't included in the production build (its `.wasm` isn't bundled),
-  so the image always needs `DATABASE_URL`. To try it without Postgres, use
-  `npm run dev` with `GRAFITO_INTERNAL_DEV=1`.
+- Without `DATABASE_URL`, a production build (the image or `npm start`) runs
+  on PGLite in memory: it works, but everything is lost when the process
+  stops. It is for a quick try only; an installation needs Postgres. In
+  development (`npm run dev` with `GRAFITO_INTERNAL_DEV=1`) PGLite keeps its
+  files in `.data/pglite`. The build ships PGLite's `.data` and `.wasm` files
+  (`traceDeps` in `vite.config.ts`).
 - Uploads that never reach a document (an abandoned tab mid-upload) leave
   orphan objects. A periodic sweep is on the roadmap.
 - MinIO's capacity shows in the storage panel because the compose file sets
