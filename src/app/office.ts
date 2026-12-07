@@ -60,7 +60,9 @@ export function onBeforeRestore(docId: string, run: () => Promise<void>): () => 
 
 /**
  * Before restoration, flush pending changes and close the editor through Host_VersionRestore so
- * stale content cannot overwrite the restored version.
+ * stale content cannot overwrite the restored version. A rejection aborts the restore (the
+ * editor could not save its pending changes); once it resolves, the caller bumps useOfficeReload
+ * whether the restore succeeds or fails, so the editor reopens.
  */
 export async function prepareRestore(docId: string): Promise<void> {
   await beforeRestore.get(docId)?.();

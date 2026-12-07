@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { readDrawing, saveDrawing } from "@/server/drawing.functions";
 import { useVault } from "@/app/vault/store";
 import { onBeforeRestore } from "@/app/office";
-import { createSaveQueue, type SaveQueue } from "@/app/save-queue";
+import { createSaveQueue, type FlushResult, type SaveQueue } from "@/app/save-queue";
 import { bearerHeader } from "@/lib/auth/bearer";
 import { findByTitle } from "@/domain/vault/links";
 import { getLocale, t } from "@/app/i18n";
@@ -13,9 +13,9 @@ import { getLocale, t } from "@/app/i18n";
  * file versions. Read through readDrawing because saves replace and delete storage objects.
  * Lazy-load Excalidraw and locally hosted fonts. Element links accept note titles, wiki links
  * or IDs and open notes in Grafito. Before a version restore, pending changes are saved and the
- * restore waits for them, so an autosave cannot write the old scene over the restored one; the
- * restore then remounts this view (FileView keys it on the reload generation) to read the new
- * bytes.
+ * restore waits for them (it is aborted if they cannot be saved); the canvas then stays read-only
+ * until the restore remounts this view (FileView keys it on the reload generation, bumped on
+ * success and failure alike), so an autosave cannot write the old scene over the restored one.
  */
 
 type Lib = typeof import("@excalidraw/excalidraw");
@@ -85,6 +85,9 @@ export function DrawingView({
   const [scene, setScene] = useState<Scene | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"" | "saving" | "saved" | "error">("");
+  // Set once a restore has saved pending changes; this instance is replaced when it ends.
+  const [restoring, setRestoring] = useState(false);
+  const frozen = useRef(false);
   const queue = useRef<SaveQueue<string>>(createSaveQueue(async () => false));
   const waitingSince = useRef(0);
   const timer = useRef(0);
@@ -132,7 +135,7 @@ export function DrawingView({
   }, [docId, shareId]);
 
   /** Save pending changes now; resolves once nothing is left to save. */
-  const flush = async () => {
+  const flush = async (): Promise<FlushResult> => {
     window.clearTimeout(timer.current);
     waitingSince.current = 0;
     const result = await queue.current.flush();
@@ -141,6 +144,7 @@ export function DrawingView({
       setStatus("saved");
       onSaved?.();
     }
+    return result;
   };
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -168,8 +172,14 @@ export function DrawingView({
     };
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", onLeave);
-    // Restoring a version waits until pending changes are saved, so none land after it.
-    const stopRestore = onBeforeRestore(docId, () => flushRef.current());
+    // Restoring a version waits until pending changes are saved and aborts if they cannot be;
+    // then edits stop until the restore remounts this view, so none land after it.
+    const stopRestore = onBeforeRestore(docId, async () => {
+      if ((await flushRef.current()) === "failed")
+        throw new Error("Pending drawing changes could not be saved.");
+      frozen.current = true;
+      setRestoring(true);
+    });
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onLeave);
@@ -200,7 +210,7 @@ export function DrawingView({
     >
       <Excalidraw
         initialData={scene}
-        viewModeEnabled={!canEdit}
+        viewModeEnabled={!canEdit || restoring}
         theme={darkTheme() ? "dark" : "light"}
         langCode={getLocale() === "en" ? "en" : "es-ES"}
         UIOptions={UI_OPTIONS}
@@ -209,7 +219,7 @@ export function DrawingView({
           appState: Record<string, unknown>,
           files: Record<string, unknown>,
         ) => {
-          if (!canEdit) return;
+          if (!canEdit || frozen.current) return;
           const key = sceneKey(lib, elements, appState, files);
           const serialize = () =>
             lib.serializeAsJSON(elements as never, appState as never, files as never, "local");

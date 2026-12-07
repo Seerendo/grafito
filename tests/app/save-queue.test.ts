@@ -114,3 +114,63 @@ test("take hands the pending snapshot over only while no save is in flight", asy
     "taken snapshot counts as saved",
   );
 });
+
+test("a failed snapshot stays pending, so a flush chained behind it does not report clean", async () => {
+  const outcomes = [true, false, false];
+  const saved: string[] = [];
+  let release = () => {};
+  const queue = createSaveQueue(
+    (value: string) =>
+      new Promise<boolean>((resolve) => {
+        release = () => {
+          const ok = outcomes.shift() ?? true;
+          if (ok) saved.push(value);
+          resolve(ok);
+        };
+      }),
+  );
+  queue.offer("a", () => "a");
+  const first = queue.flush();
+  queue.offer("b", () => "b");
+  const chained = queue.flush();
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  release(); // "a" saved
+  await settle();
+  release(); // "b" fails
+  assert.equal(await first, "failed");
+  await settle();
+  release(); // the chained flush retries "b" and fails again
+  assert.equal(await chained, "failed");
+  assert.deepEqual(queue.pending(), { key: "b", value: "b" });
+  const retry = queue.flush();
+  release(); // "b" saved
+  assert.equal(await retry, "saved");
+  assert.deepEqual(saved, ["a", "b"]);
+  assert.equal(queue.pending(), null);
+});
+
+test("a newer snapshot wins over a failed one", async () => {
+  let fail = true;
+  let release = () => {};
+  const saved: string[] = [];
+  const queue = createSaveQueue(
+    (value: string) =>
+      new Promise<boolean>((resolve) => {
+        release = () => {
+          if (!fail) saved.push(value);
+          resolve(!fail);
+        };
+      }),
+  );
+  queue.offer("a", () => "a");
+  const first = queue.flush();
+  queue.offer("b", () => "b");
+  release(); // "a" fails while "b" waits
+  assert.equal(await first, "failed");
+  assert.deepEqual(queue.pending(), { key: "b", value: "b" });
+  fail = false;
+  const next = queue.flush();
+  release();
+  assert.equal(await next, "saved");
+  assert.deepEqual(saved, ["b"]);
+});

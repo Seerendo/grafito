@@ -73,19 +73,25 @@ export function HistoryDialog({
     if (!current) return;
     setBusy(true);
     setError("");
+    // prepareRestore stops the open editor (it throws, and nothing is restored, if the editor
+    // cannot save its pending changes); from then on the editor reopens whatever happens.
+    let prepared = false;
     try {
-      if (current.file) await prepareRestore(docId);
+      if (current.file) {
+        await prepareRestore(docId);
+        prepared = true;
+      }
       const result = await restoreDocVersion({ data: { docId, shareId, versionId: current.id } });
       if (!result.ok) {
         setError(result.error);
         return;
       }
-      if (current.file) useOfficeReload.getState().reload(docId);
       onRestored(result);
       onClose();
     } catch {
       setError(t("No se pudo restaurar."));
     } finally {
+      if (prepared) useOfficeReload.getState().reload(docId);
       setBusy(false);
     }
   };

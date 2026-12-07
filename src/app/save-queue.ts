@@ -3,6 +3,8 @@
  * snapshot, skips snapshots equal to the last saved one and runs saves one at a time. flush()
  * resolves only after every save started before it, and the snapshot pending when it was called,
  * have finished, so a caller can wait for the editor to be clean (before a version restore).
+ * A snapshot whose save fails stays pending (unless a newer one replaced it), so "clean" always
+ * means nothing unsaved is left and the next flush tries it again.
  */
 export type FlushResult = "saved" | "clean" | "failed";
 
@@ -41,7 +43,10 @@ export function createSaveQueue<T>(save: (value: T) => Promise<boolean>): SaveQu
       } catch {
         ok = false;
       }
-      if (!ok) return "failed";
+      if (!ok) {
+        waiting ??= next;
+        return "failed";
+      }
       saved = next.key;
       result = "saved";
     }
