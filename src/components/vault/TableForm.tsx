@@ -17,7 +17,7 @@ import type {
   TableRow,
 } from "@/domain/vault/table";
 import { orgPath } from "@/domain/orgs";
-import { isPublicField } from "@/domain/vault/table";
+import { isPublicField, pickerValue } from "@/domain/vault/table";
 import {
   invitedFormFile,
   invitedFormOpen,
@@ -81,6 +81,9 @@ export function FormDialog({
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
   const [values, setValues] = useState<Record<string, CellValue>>({});
+  // Bumped on each sent row: remounting the fields also clears partly typed dates, which never
+  // reached values and so are not cleared by resetting it.
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [linkMode, setLinkMode] = useState<ExpiryChoice>("never");
   const [linkDate, setLinkDate] = useState("");
@@ -237,6 +240,7 @@ export function FormDialog({
     }
     onAdded(result.rows);
     setValues({});
+    setRound((current) => current + 1);
     setMessage(t("Enviado. Gracias."));
   };
 
@@ -503,6 +507,7 @@ export function FormDialog({
         </div>
       ) : (
         <FillForm
+          key={round}
           description={current?.description || description}
           fields={selected.map((field) => ({
             id: field.id,
@@ -701,17 +706,11 @@ function FieldInput({
           rows={3}
           className="mt-1 w-full rounded-md border border-line bg-inset px-2 py-1.5 outline-none"
         />
+      ) : field.type === "date" || field.type === "time" ? (
+        <PickerInput type={field.type} value={value} onChange={onChange} className={className} />
       ) : (
         <input
-          type={
-            field.type === "number"
-              ? "number"
-              : field.type === "date"
-                ? "date"
-                : field.type === "time"
-                  ? "time"
-                  : "text"
-          }
+          type={field.type === "number" ? "number" : "text"}
           step="any"
           value={value === null || Array.isArray(value) ? "" : String(value)}
           onChange={(event) => onChange(event.target.value || null)}
@@ -719,6 +718,49 @@ function FieldInput({
         />
       )}
     </label>
+  );
+}
+
+/**
+ * Date or time input with its own draft. A partly typed date reads as "" (validity.badInput);
+ * bound straight to the saved value, React would put that value back after each keystroke and
+ * wipe the part being typed. The draft follows the input, and only complete values (or a
+ * clear) reach onChange.
+ */
+function PickerInput({
+  type,
+  value,
+  onChange,
+  className,
+}: {
+  type: "date" | "time";
+  value: CellValue;
+  onChange: (value: CellValue) => void;
+  className: string;
+}) {
+  const saved = typeof value === "string" ? value : "";
+  const [draft, setDraft] = useState(saved);
+  const [seen, setSeen] = useState(saved);
+  // Follow changes made elsewhere (form reset after sending).
+  if (saved !== seen) {
+    setSeen(saved);
+    setDraft(saved);
+  }
+  return (
+    <input
+      type={type}
+      value={draft}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        const next = pickerValue(type, event.target.value, event.target.validity.badInput);
+        if (next === undefined) return;
+        const text = next === null ? "" : String(next);
+        // Keep the draft in step so the saved value is not mistaken for an outside change.
+        setSeen(text);
+        onChange(next);
+      }}
+      className={className}
+    />
   );
 }
 

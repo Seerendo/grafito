@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   cleanCell,
+  cleanDate,
   compareKeys,
   duplicateIdentifier,
   guessType,
   isPublicField,
   isTableName,
   parseCsv,
+  pickerValue,
   tableColumnNames,
   toCsv,
 } from "../../../src/domain/vault/table.ts";
@@ -27,6 +29,44 @@ test("las columnas nuevas salen de una lista separada por comas", () => {
   ]);
   assert.deepEqual(tableColumnNames("   "), []);
   assert.equal(tableColumnNames("A,B,C", 2).length, 2);
+});
+
+test("una fecha se guarda como día ISO", () => {
+  assert.equal(cleanDate("2026-10-29"), "2026-10-29");
+  assert.equal(cleanDate(" 2026-10-29T10:30:00Z "), "2026-10-29");
+  assert.equal(cleanDate("2026-10-29 10:30"), "2026-10-29");
+  assert.equal(cleanDate("2026-10-29T23:59:59.123+02:00"), "2026-10-29");
+  assert.equal(cleanDate("2026-10-29T00:00-0300"), "2026-10-29");
+  assert.equal(cleanDate("1/2/2026"), "2026-02-01");
+  assert.equal(cleanDate("29/02/2028"), "2028-02-29");
+  assert.equal(cleanDate("0002-12-07"), "0002-12-07");
+});
+
+test("una fecha que no existe no se guarda", () => {
+  // Date.parse rolls these over to the next month; the date input would open blank.
+  assert.equal(cleanDate("2026-02-31"), null);
+  assert.equal(cleanDate("2026-04-31"), null);
+  assert.equal(cleanDate("29/02/2026"), null);
+  assert.equal(cleanDate("2026-13-01"), null);
+  assert.equal(cleanDate("2026-00-10"), null);
+  assert.equal(cleanDate("2026-10-29abc"), null);
+  // A time part must be a real clock time.
+  assert.equal(cleanDate("2026-10-29T25:99:99Z"), null);
+  assert.equal(cleanDate("2026-10-29T10:60"), null);
+  assert.equal(cleanDate("2026-10-29Tjunk"), null);
+  assert.equal(cleanDate("2026-10-29T"), null);
+  assert.equal(cleanDate(20261029), null);
+  assert.equal(cleanCell("date", "31/04/2026"), null);
+});
+
+test("el editor de fecha no borra la fecha a medio escribir", () => {
+  assert.equal(pickerValue("date", "2026-12-07", false), "2026-12-07");
+  // Cleared with the picker's clear button or by emptying every part.
+  assert.equal(pickerValue("date", "", false), null);
+  // Partly typed: the input reports "" with validity.badInput.
+  assert.equal(pickerValue("date", "", true), undefined);
+  assert.equal(pickerValue("time", "09:30", false), "09:30");
+  assert.equal(pickerValue("time", "", true), undefined);
 });
 
 test("cada tipo guarda solo lo que le corresponde", () => {

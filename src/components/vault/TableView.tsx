@@ -54,6 +54,7 @@ import {
   isTableName,
   isVaultRef,
   parseCsv,
+  pickerValue,
   plainCell,
   sortKey,
   toCsv,
@@ -1555,10 +1556,98 @@ function Cell({
       </td>
     );
   }
+  // No padding: the editor fills the cell, so a click beside it is not a click on blank space,
+  // which the app-wide blank-click guard turns into a blur that closed the editor.
   return (
-    <td className={`${base} p-0`}>
-      <CellEditor field={field} value={value} onCommit={onCommit} onCancel={onCancel} />
+    <td className="border-b border-l border-line p-0">
+      {field.type === "date" || field.type === "time" ? (
+        <PickerEditor type={field.type} value={value} onCommit={onCommit} onCancel={onCancel} />
+      ) : (
+        <CellEditor field={field} value={value} onCommit={onCommit} onCancel={onCancel} />
+      )}
     </td>
+  );
+}
+
+/**
+ * Native date and time inputs open a picker outside the page. Some browsers blur the input
+ * while it is open or when a day is chosen, and the change can arrive after the blur, so
+ * committing on blur closed the editor and lost the pick. This editor commits on Enter or Tab,
+ * when focus moves to another element of the page, on a click outside the cell, and as soon as
+ * a day is picked in the date picker. A partly typed date keeps the previous value.
+ */
+function PickerEditor({
+  type,
+  value,
+  onCommit,
+  onCancel,
+}: {
+  type: "date" | "time";
+  value: CellValue;
+  onCommit: (value: CellValue, move?: "down" | "right") => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(value === null ? "" : String(value));
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  const typing = useRef(false);
+  const latest = useRef({ onCommit, onCancel });
+  latest.current = { onCommit, onCancel };
+  const finish = (raw: string, move?: "down" | "right") => {
+    if (done.current) return;
+    done.current = true;
+    const next = pickerValue(type, raw, input.current?.validity.badInput ?? false);
+    if (next === undefined) latest.current.onCancel();
+    else latest.current.onCommit(next, move);
+  };
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    const outside = (event: MouseEvent) => {
+      const cell = input.current?.parentElement;
+      if (cell && event.target instanceof Node && cell.contains(event.target)) return;
+      finishRef.current(input.current?.value ?? "");
+    };
+    window.addEventListener("mousedown", outside);
+    return () => window.removeEventListener("mousedown", outside);
+  }, []);
+  return (
+    <input
+      ref={input}
+      autoFocus
+      type={type}
+      value={draft}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setDraft(raw);
+        // A change with no key held comes from the picker (or its clear button): save it.
+        // The time picker changes hours and minutes one at a time, so it waits for the user.
+        if (type === "date" && !typing.current) finish(raw);
+      }}
+      onKeyDown={(event) => {
+        typing.current = true;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          finish(event.currentTarget.value, "down");
+        } else if (event.key === "Tab") {
+          event.preventDefault();
+          finish(event.currentTarget.value, "right");
+        } else if (event.key === "Escape") {
+          done.current = true;
+          onCancel();
+        }
+      }}
+      onKeyUp={() => {
+        typing.current = false;
+      }}
+      onBlur={(event) => {
+        typing.current = false;
+        // Only a move to another element of the page ends the edit; a blur towards the
+        // browser's picker, another window or blank space does not.
+        if (event.relatedTarget) finish(event.currentTarget.value);
+      }}
+      className="h-9 w-full bg-inset px-2 text-sm outline-none ring-1 ring-accent ring-inset"
+    />
   );
 }
 
@@ -1599,15 +1688,7 @@ function CellEditor({
   return (
     <input
       autoFocus
-      type={
-        field.type === "number"
-          ? "number"
-          : field.type === "date"
-            ? "date"
-            : field.type === "time"
-              ? "time"
-              : "text"
-      }
+      type={field.type === "number" ? "number" : "text"}
       step="any"
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
