@@ -81,6 +81,9 @@ export function FormDialog({
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
   const [values, setValues] = useState<Record<string, CellValue>>({});
+  // Bumped on each sent row: remounting the fields also clears partly typed dates, which never
+  // reached values and so are not cleared by resetting it.
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [linkMode, setLinkMode] = useState<ExpiryChoice>("never");
   const [linkDate, setLinkDate] = useState("");
@@ -237,6 +240,7 @@ export function FormDialog({
     }
     onAdded(result.rows);
     setValues({});
+    setRound((current) => current + 1);
     setMessage(t("Enviado. Gracias."));
   };
 
@@ -503,6 +507,7 @@ export function FormDialog({
         </div>
       ) : (
         <FillForm
+          key={round}
           description={current?.description || description}
           fields={selected.map((field) => ({
             id: field.id,
