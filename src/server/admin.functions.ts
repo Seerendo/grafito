@@ -16,7 +16,6 @@ import {
   relationalEngine,
 } from "@/server/platform";
 import { allows, forgetRoleGrants, readUserProfile } from "@/server/profile";
-import { probeElastic } from "@/server/search";
 import { queryContent } from "@/server/index/query";
 import { logActivity } from "@/server/audit";
 import { probeClamd } from "@/server/clamav";
@@ -443,13 +442,9 @@ export const probeSources = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
-    if (!allows(profile, "sources.manage")) return { elastic: null, bucket: null, antivirus: null };
-    const [elastic, bucket, antivirus] = await Promise.all([
-      probeElastic(),
-      probeBucket(),
-      probeClamd(sql),
-    ]);
-    return { elastic, bucket, antivirus };
+    if (!allows(profile, "sources.manage")) return { bucket: null, antivirus: null };
+    const [bucket, antivirus] = await Promise.all([probeBucket(), probeClamd(sql)]);
+    return { bucket, antivirus };
   });
 
 export const syncDocuments = createServerFn({ method: "POST" })
@@ -460,7 +455,7 @@ export const syncDocuments = createServerFn({ method: "POST" })
     const sources = await sql<{
       enabled: unknown;
     }>`select enabled from app_source where id = 'documents' limit 1`;
-    if (sources[0] && !flag(sources[0].enabled)) return { indexed: 0, elastic: false };
+    if (sources[0] && !flag(sources[0].enabled)) return { indexed: 0 };
     // Keep the content index intact; background indexing writes bodies. Update the title early so renames appear immediately.
     for (const doc of data.docs) {
       await sql`
@@ -483,7 +478,7 @@ export const syncDocuments = createServerFn({ method: "POST" })
           updated_at = now()
       `;
     }
-    return { indexed: data.docs.length, elastic: documentEngine() === "elasticsearch" };
+    return { indexed: data.docs.length };
   });
 
 export const searchDocuments = createServerFn({ method: "POST" })

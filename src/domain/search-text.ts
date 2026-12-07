@@ -6,7 +6,7 @@
 /** Indexed content character limit per document. */
 export const INDEX_CAP = 24_000;
 
-/** Remove null bytes unsupported by Postgres and Elasticsearch text. */
+/** Remove null bytes, which Postgres text does not accept. */
 function stripNuls(value: string): string {
   const nul = String.fromCharCode(0);
   return value.includes(nul) ? value.split(nul).join("") : value;

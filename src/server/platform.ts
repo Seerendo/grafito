@@ -9,12 +9,7 @@ export function emailForUsername(username: string): string | null {
   return `${name}@grafito.app`;
 }
 
-export type EngineName = "postgres" | "pglite" | "elasticsearch" | "minio";
-
-export function elasticUrl(): string | null {
-  const value = process.env.ELASTICSEARCH_URL?.trim();
-  return value || null;
-}
+export type EngineName = "postgres" | "pglite" | "minio";
 
 export function objectStorageEnv(): {
   endpoint: string;
@@ -42,13 +37,13 @@ export function relationalEngine(): "postgres" | "pglite" {
 }
 
 /** Where search finds its candidates: Grafeno with GRAFITO_SEARCH=grafeno (prototype). */
-export function documentEngine(): "grafeno" | "elasticsearch" | "postgres" {
+export function documentEngine(): "grafeno" | "postgres" {
   if (
     process.env.GRAFITO_SEARCH?.trim().toLowerCase() === "grafeno" &&
     process.env.GRAFENO_URL?.trim()
   )
     return "grafeno";
-  return elasticUrl() ? "elasticsearch" : "postgres";
+  return "postgres";
 }
 
 /** File byte storage backend; see server/blobs.ts. */

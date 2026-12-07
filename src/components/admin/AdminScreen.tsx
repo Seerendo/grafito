@@ -241,9 +241,7 @@ export function AdminScreen() {
   const autoMenu = useAutoContextMenu();
   useSaveOnReload(NAV_KEY, { section, leaf, roleId });
   const [error, setError] = useState("");
-  const [probe, setProbe] = useState<{ elastic: string; bucket: string; antivirus: string } | null>(
-    null,
-  );
+  const [probe, setProbe] = useState<{ bucket: string; antivirus: string } | null>(null);
 
   const load = () => {
     void adminState()
@@ -499,7 +497,6 @@ export function AdminScreen() {
                     onProbe={() => {
                       void probeSources().then((result) =>
                         setProbe({
-                          elastic: result.elastic?.detail ?? "",
                           bucket: result.bucket?.detail ?? "",
                           antivirus:
                             result.antivirus === "up"
@@ -576,7 +573,7 @@ function Sources({
   onProbe,
 }: {
   view: Extract<State, { isAdmin: true }>;
-  probe: { elastic: string; bucket: string; antivirus: string } | null;
+  probe: { bucket: string; antivirus: string } | null;
   reload: () => void;
   onProbe: () => void;
 }) {
@@ -612,7 +609,6 @@ function Sources({
         </button>
         {probe ? (
           <div className="min-w-0 text-xs text-muted">
-            <p className="truncate">{probe.elastic}</p>
             <p className="truncate">{probe.bucket}</p>
             <p className="truncate">{probe.antivirus}</p>
           </div>
@@ -912,8 +908,7 @@ function engineLabel(
   if (id === "relational")
     return engines.relational === "postgres" ? t("Postgres") : t("Postgres embebido");
   if (id === "documents") {
-    if (engines.documents === "grafeno") return "Grafeno";
-    return engines.documents === "elasticsearch" ? t("Elasticsearch") : t("Índice de Postgres");
+    return engines.documents === "grafeno" ? "Grafeno" : t("Índice de Postgres");
   }
   return engines.files === "minio" ? t("MinIO") : t("Postgres");
 }

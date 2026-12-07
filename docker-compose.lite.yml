@@ -1,5 +1,5 @@
-# Grafito with less memory, for a laptop or a small server: no Elasticsearch
-# (search uses Postgres), no Office editor and no LaTeX compiler. Everything
+# Grafito with less memory, for a laptop or a small server: no Office editor
+# and no LaTeX compiler. Everything
 # else works as usual. Use it on top of docker-compose.yml:
 #
 #   docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d --build
@@ -7,34 +7,18 @@
 # (or podman compose with the same files). Over a running full stack, also run
 # `docker compose stop collabora latex`: Compose leaves them running.
 #
-# To go back to everything, run `docker compose up -d` without it, then
-# Reindexar (Administración → Monitorización y logs → Indexación): documents
-# written meanwhile went to Postgres only. The antivirus (clamav, about 1 GB) stays,
-# because uploads are scanned by default and refused when the scanner is
-# missing: to drop it too, turn scanning off in Administración → Seguridad and
-# then stop it with `docker compose stop clamav`.
+# To go back to everything, run `docker compose up -d` without it. The
+# antivirus (clamav, about 1 GB) stays, because uploads are scanned by default
+# and refused when the scanner is missing: to drop it too, turn scanning off in
+# Administración → Seguridad and then stop it with `docker compose stop clamav`.
 #
 # Works with Docker Compose v2 and podman-compose, on Linux, macOS and Windows.
 
 services:
   app:
     environment:
-      ELASTICSEARCH_URL: ""
       COLLABORA_URL: ""
       LATEX_URL: ""
-
-  # A stand-in that takes no memory: the app waits for an `elasticsearch`
-  # service to be healthy, and leaving it out is not portable across Compose
-  # implementations (podman-compose included). With ELASTICSEARCH_URL empty
-  # above, nothing talks to it.
-  elasticsearch:
-    image: docker.io/library/busybox:1.37
-    entrypoint: ["sleep", "2147483647"]
-    command: []
-    healthcheck:
-      test: "exit 0"
-      interval: 5s
-      start_period: 0s
 
   # Only started with --profile full.
   collabora:

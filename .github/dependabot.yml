@@ -24,9 +24,7 @@ updates:
       # Docker Hub has no such images, and looking them up failed the run.
       - dependency-name: grafito-grafeno
       - dependency-name: grafito-latex
-      # A new major version needs its data migrated (pg_upgrade, a reindex), so
+      # A new major version needs its data migrated (pg_upgrade), so
       # it is done on purpose, never as a plain version bump.
       - dependency-name: library/postgres
-        update-types: ["version-update:semver-major"]
-      - dependency-name: library/elasticsearch
         update-types: ["version-update:semver-major"]

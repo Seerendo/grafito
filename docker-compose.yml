@@ -1,6 +1,6 @@
 # Grafito and its services. On your machine: docker compose up -d --build
-# The app reaches the other services by service name (postgres, elasticsearch,
-# redis, minio, collabora), not 127.0.0.1. The browser opens http://127.0.0.1:8080.
+# The app reaches the other services by service name (postgres, redis,
+# minio, collabora), not 127.0.0.1. The browser opens http://127.0.0.1:8080.
 #
 # Secrets and addresses are read from a .env file next to this one (see
 # .env.example and the README's Installation section). The defaults are only
@@ -25,26 +25,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-
-  elasticsearch:
-    image: docker.io/library/elasticsearch:8.19.26
-    restart: unless-stopped
-    environment:
-      discovery.type: single-node
-      xpack.security.enabled: "false"
-      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
-    ports:
-      - "127.0.0.1:${ELASTICSEARCH_HOST_PORT:-9200}:9200"
-    volumes:
-      - grafito_es:/usr/share/elasticsearch/data
-    healthcheck:
-      # A string, the same as CMD-SHELL: docker-compose.lite.yml replaces it,
-      # and podman-compose can only replace a string with a string.
-      test: "curl -sf http://127.0.0.1:9200 >/dev/null"
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 40s
 
   redis:
     image: docker.io/library/redis:7-alpine
@@ -107,7 +87,6 @@ services:
     environment:
       GRAFITO_FROM_DOCKER: "1"
       DATABASE_URL: postgres://grafito:${POSTGRES_PASSWORD:-grafito}@postgres:5432/grafito
-      ELASTICSEARCH_URL: http://elasticsearch:9200
       # Prototype: GRAFITO_SEARCH=grafeno finds search candidates in Grafeno (docs/GRAPH.md).
       GRAFITO_SEARCH: ${GRAFITO_SEARCH:-}
       REDIS_URL: redis://redis:6379
@@ -174,8 +153,6 @@ services:
       - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
-        condition: service_healthy
-      elasticsearch:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -246,7 +223,7 @@ services:
 
   # Daily database dump (pg_dump custom format) in ./backups, with retention.
   # Notes, file metadata and versions live in Postgres; file bytes are copied
-  # by backup-files. Elasticsearch is rebuilt and Redis holds nothing essential.
+  # by backup-files. Redis holds nothing essential.
   # How to restore: docs/OPERATIONS.md.
   backup:
     image: docker.io/library/postgres:16-alpine
@@ -407,7 +384,6 @@ services:
 volumes:
   grafito_secrets:
   grafito_pg:
-  grafito_es:
   grafito_s3:
   grafito_redis:
   grafito_clamav:

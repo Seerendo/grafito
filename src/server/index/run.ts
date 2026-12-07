@@ -5,11 +5,10 @@ import { fileText } from "@/server/files";
 import { readExtensionRules } from "@/server/file-rules";
 import { claimJob } from "@/server/jobs";
 import { deleteGrafenoText, upsertGrafenoText } from "@/server/index/grafeno-text";
-import { deleteElasticDoc, upsertElasticDoc } from "@/server/search";
 import { getDoc } from "@/server/vault";
 
 /**
- * Background indexing into Postgres and optional Elasticsearch. Extract text directly without
+ * Background indexing into Postgres (and Grafeno with GRAFITO_SEARCH=grafeno). Extract text directly without
  * models. One replica runs at a time. Each pass works through a batch for a short time budget,
  * yielding to requests between documents: one document per pass made a 1000-file upload take
  * the better part of an hour, and the app stalled while large PDFs were parsed whole.
@@ -77,7 +76,6 @@ async function forgetRemoved(sql: Sql): Promise<boolean> {
     await yieldToRequests();
     await sql`delete from content_index where user_id = ${row.user_id} and doc_id = ${row.doc_id}`;
     await sql`delete from doc_index where user_id = ${row.user_id} and doc_id = ${row.doc_id}`;
-    await deleteElasticDoc(row.user_id, row.doc_id);
     await deleteGrafenoText(row.user_id, row.doc_id);
   }
   return rows.length > 0;
@@ -104,7 +102,6 @@ function ruleName(row: Pending): string {
 /** Keep a document blocked for indexing out of search, marked done for its revision. */
 async function skipBlocked(sql: Sql, row: Pending): Promise<void> {
   await sql`delete from doc_index where user_id = ${row.user_id} and doc_id = ${row.id}`;
-  await deleteElasticDoc(row.user_id, row.id);
   await deleteGrafenoText(row.user_id, row.id);
   await sql`
     insert into content_index (user_id, doc_id, rev, chars, ok, error, indexed_at)
@@ -137,14 +134,6 @@ async function indexOne(sql: Sql, row: Pending, rules: ExtensionRules): Promise<
         links_json = excluded.links_json,
         updated_at = now()
     `;
-    await upsertElasticDoc(row.user_id, {
-      id: row.id,
-      title: row.title,
-      kind: row.kind,
-      portfolioId: row.portfolio_id,
-      body,
-      links: [],
-    });
     // A failure marks the document as not indexed; search still reads it from Postgres.
     await upsertGrafenoText(row.user_id, { id: row.id, title: row.title, body });
     await sql`
@@ -204,7 +193,7 @@ export type IndexStatus = {
   current: string;
   lastError: string;
   updatedAt: number;
-  engine: "grafeno" | "elasticsearch" | "postgres";
+  engine: "grafeno" | "postgres";
 };
 
 export async function readIndexStatus(sql: Sql): Promise<IndexStatus> {

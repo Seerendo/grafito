@@ -941,12 +941,7 @@ export function IndexBoard() {
   if (!status) return <p className="text-sm text-muted">{t("Leyendo…")}</p>;
   const phase =
     status.pending > 0 ? t("Indexando…") : status.failed > 0 ? t("Con errores") : t("Al día");
-  const engine =
-    status.engine === "grafeno"
-      ? "Grafeno"
-      : status.engine === "elasticsearch"
-        ? "Elasticsearch"
-        : "Postgres";
+  const engine = status.engine === "grafeno" ? "Grafeno" : "Postgres";
   const cards = [
     [t("Indexados"), `${status.done} / ${status.total}`],
     [t("Pendientes"), String(status.pending)],

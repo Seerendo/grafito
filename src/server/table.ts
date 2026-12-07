@@ -632,7 +632,7 @@ export async function rowChoices(
   return choices;
 }
 
-/** Cell text for vault and Elasticsearch search. */
+/** Cell text for vault search. */
 export async function indexTable(sql: Sql, ownerId: string, docId: string): Promise<void> {
   const fields = await readFields(sql, ownerId, docId);
   const rows = await sql<{ cells: unknown }>`

@@ -6,7 +6,6 @@ import { relationalEngine } from "@/server/platform";
 import { assertLease, requireLease, revokeAll, revokeUser, writeTtl } from "@/server/lease";
 import { readPermissionGrants, readUserProfile, allows } from "@/server/profile";
 import { redisSpace } from "@/server/redis";
-import { elasticDisk } from "@/server/search";
 import { minioSpace } from "@/server/storage";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -131,8 +130,7 @@ export const storageReport = createServerFn({ method: "GET" })
     } catch {
       /* the relational source is down */
     }
-    const [elastic, redis, files] = await Promise.all([elasticDisk(), redisSpace(), minioSpace()]);
-    if (elastic) stores.push({ id: "elastic", label: "Elasticsearch", ...elastic });
+    const [redis, files] = await Promise.all([redisSpace(), minioSpace()]);
     if (redis) stores.push({ id: "redis", label: "Redis", ...redis });
     if (files) stores.push({ id: "minio", label: "MinIO", ...files });
     return { ok: true as const, stores };

@@ -1969,6 +1969,16 @@ memory for a few seconds.
 | 150 searches against the full scan: phrases 47/50 same, 69 ms against 759 ms (median); typing 20/20, 151 against 760; no accents 15/15; every difference is a match inside a longer word                                                                                       | ✅                |
 | `candidateQuery` unit test; `typecheck`, `lint`, `npm test`, `format:check`, `build`                                                                                                                                                                                           | ✅ 296 tests pass |
 
+## Round 81: Elasticsearch removed from the stack
+
+| Check                                                                                                                                                                              | Result                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| No `elasticsearch` service, volume, `ELASTICSEARCH_URL` or port 9200 in `docker-compose.yml`, the light and test files, `.env.example` or Dependabot; every compose file validates | ✅                      |
+| `server/search.ts` removed; indexing, monitoring (Fuentes → Comprobar, Espacio) and the admin labels no longer mention it; the internal-host lists still block the name            | ✅                      |
+| Test stack up with `--remove-orphans`: the old container goes, the app answers, search reads Postgres                                                                              | ✅                      |
+| MCP, vault pages, uploads and admin tools suites                                                                                                                                   | ✅ 14/14, 4/4, 4/4, 5/5 |
+| `typecheck`, `lint`, `npm test`, `format:check`, `build`                                                                                                                           | ✅ 296 tests pass       |
+
 ## Useful commands
 
 ```bash

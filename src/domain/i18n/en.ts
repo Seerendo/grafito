@@ -453,13 +453,6 @@ export const en: Record<string, string> = {
   "Cuentas, permisos, fuentes y extensiones": "Accounts, permissions, sources and extensions",
   "Notas y referencias": "Notes and references",
   "Archivos subidos": "Uploaded files",
-  "Sin Elasticsearch. El índice queda en Postgres.":
-    "No Elasticsearch. The index stays in Postgres.",
-  "Elasticsearch respondió {0}.": "Elasticsearch responded {0}.",
-  "Elasticsearch {0}.": "Elasticsearch {0}.",
-  "Elasticsearch listo.": "Elasticsearch ready.",
-  "Elasticsearch no responde. El índice queda en Postgres.":
-    "Elasticsearch isn't responding. The index stays in Postgres.",
   "No hay bucket configurado. Los archivos se guardan en Postgres.":
     "No bucket configured. Files are stored in Postgres.",
   "El bucket respondió {0}.": "The bucket responded {0}.",

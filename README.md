@@ -41,7 +41,7 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
   rest and needs about 1 GB more. Its first start is slow while it loads signatures.
 - **Disk:** about 5 GB for the images, plus your data and backups.
 - **Ports:** `8080` (Grafito and the Office editor) and, on the machine itself
-  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001`, `9200` and `9980`. Any of
+  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001` and `9980`. Any of
   them can be moved in `.env` (`GRAFITO_PORT`, `POSTGRES_HOST_PORT`…, see
   `.env.example`) when another program already uses it.
 - **Internet:** needed only for the first download. After that, everything
@@ -65,7 +65,6 @@ This starts:
 | `gateway`                | One port for Grafito and the Office editor (nginx)               | `http://127.0.0.1:8080`                       |
 | `app`                    | Grafito (production build)                                       | through `gateway`                             |
 | `postgres`               | Accounts, vaults, sharing, versions                              | this machine only                             |
-| `elasticsearch`          | A copy of the search text that no search reads yet               | this machine only                             |
 | `redis`                  | Session deadlines                                                | this machine only                             |
 | `minio`                  | Uploaded files                                                   | this machine only                             |
 | `collabora`              | Office editor (Collabora Online)                                 | through `gateway`                             |
@@ -156,8 +155,7 @@ COLLABORA_ADMIN_PASSWORD=...
 
 #### With less memory
 
-`docker-compose.lite.yml` leaves out Elasticsearch (search uses Postgres), the
-Office editor and the LaTeX compiler. The rest works as usual, in about 1.3 GB
+`docker-compose.lite.yml` leaves out the Office editor and the LaTeX compiler. The rest works as usual, in about 1.3 GB
 (1 GB of it is the antivirus). For a laptop, or a Podman machine on macOS or
 Windows:
 
@@ -1060,7 +1058,6 @@ outside the provided Docker Compose setup. With Docker Compose, set them in
 | Variable                                                      | Purpose                                                                                                       | If missing                                                                                        |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                                | Postgres for accounts, vaults and sharing                                                                     | Embedded PGLite: on disk in development, in memory (lost on restart) in a production build        |
-| `ELASTICSEARCH_URL`                                           | A copy of the search text (search reads Postgres)                                                             | No copy                                                                                           |
 | `GRAFITO_SEARCH`                                              | `grafeno`: Grafeno finds search candidates (prototype, docs/GRAPH.md)                                         | Search reads every document in Postgres                                                           |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`  | MinIO or S3 for uploaded files                                                                                | Files stored in Postgres (20 MB limit by default)                                                 |
 | `GRAFITO_MAX_UPLOAD_MB`                                       | Per-file upload limit                                                                                         | 100 with S3, 20 without                                                                           |
