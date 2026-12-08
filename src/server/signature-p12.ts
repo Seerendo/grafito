@@ -18,12 +18,12 @@ import {
 import { SignPdf } from "@signpdf/signpdf";
 import { P12Signer } from "@signpdf/signer-p12";
 import { boxToPdf, type SignatureBox } from "../domain/signature-box.ts";
+import { SIGNATURE_LABEL, signatureLayout } from "../domain/signature-layout.ts";
 
 /** Reserved PKCS#7 space; reject certificate chains that exceed it. */
 const SIGNATURE_LENGTH = 32_768;
 const BYTE_RANGE = "**********";
 const MAX_P12 = 2_000_000;
-const LABEL = "Firmado electrónicamente por:";
 
 /**
  * Sign a PDF with the signer's .p12 in memory, retaining neither certificate, password nor
@@ -157,18 +157,6 @@ function encoded(font: PDFFont, text: string): string {
   }
 }
 
-function fitSize(
-  font: PDFFont,
-  text: string,
-  width: number,
-  preferred: number,
-  minimum: number,
-): number {
-  let size = preferred;
-  while (size > minimum && font.widthOfTextAtSize(text, size) > width) size -= 0.5;
-  return size;
-}
-
 /** QR dark modules in appearance coordinates. */
 function qrMarks(text: string, x: number, y: number, size: number): string {
   const code = QRCode.create(text, { errorCorrectionLevel: "M" });
@@ -199,49 +187,33 @@ function signatureAppearance(
   certificate: OpenedCertificate,
   when: Date,
 ): PDFRef {
-  const pad = Math.max(2, Math.min(4, height * 0.08));
-  const qrSize = Math.max(8, Math.min(height - pad * 2, Math.max(8, width * 0.42)));
-  const textX = pad + qrSize + pad;
-  const textWidth = Math.max(4, width - textX - pad);
-  const shown = visibleName(certificate.name) || "Firma";
-  const clock = stampClock(when);
-  const labelSize = fitSize(font, LABEL, textWidth, Math.min(8, height * 0.18), 4);
-  const nameSize = fitSize(bold, shown, textWidth, Math.min(12, height * 0.26), 5);
-  const dateSize = fitSize(font, clock, textWidth, Math.min(7, height * 0.15), 4);
-  const block = labelSize + nameSize + dateSize + 4;
-  const base = Math.max(pad, (height - block) / 2);
-  const dateY = base;
-  const nameY = dateY + dateSize + 2;
-  const labelY = nameY + nameSize + 2;
+  const measure = (face: PDFFont) => (text: string, size: number) => {
+    try {
+      return face.widthOfTextAtSize(text, size);
+    } catch {
+      return text.length * size * 0.6;
+    }
+  };
+  const layout = signatureLayout(width, height, visibleName(certificate.name), {
+    regular: measure(font),
+    bold: measure(bold),
+  });
   const payload = [
-    `Firmado electrónicamente por: ${certificate.name || "Firma"}`,
-    `Fecha: ${clock}`,
+    `${SIGNATURE_LABEL} ${certificate.name || "Firma"}`,
+    `Fecha: ${stampClock(when)}`,
     `Huella: ${certificate.fingerprint}`,
   ].join("\n");
+  // No background: the page shows through, as with a signature image.
   const content = [
-    "q",
-    "1 1 1 rg",
-    `0 0 ${round(width)} ${round(height)} re f`,
-    "Q",
-    qrMarks(payload, pad, Math.max(pad, (height - qrSize) / 2), qrSize),
-    "BT",
-    `/F1 ${round(labelSize)} Tf`,
-    "0.1 0.12 0.16 rg",
-    `1 0 0 1 ${round(textX)} ${round(labelY)} Tm`,
-    `${encoded(font, LABEL)} Tj`,
-    "ET",
-    "BT",
-    `/F2 ${round(nameSize)} Tf`,
-    "0 0 0 rg",
-    `1 0 0 1 ${round(textX)} ${round(nameY)} Tm`,
-    `${encoded(bold, shown)} Tj`,
-    "ET",
-    "BT",
-    `/F1 ${round(dateSize)} Tf`,
-    "0.25 0.28 0.32 rg",
-    `1 0 0 1 ${round(textX)} ${round(dateY)} Tm`,
-    `${encoded(font, clock)} Tj`,
-    "ET",
+    qrMarks(payload, layout.qr.x, layout.qr.y, layout.qr.size),
+    ...layout.lines.flatMap((line) => [
+      "BT",
+      `/${line.bold ? "F2" : "F1"} ${round(line.size)} Tf`,
+      "0 0 0 rg",
+      `1 0 0 1 ${round(line.x)} ${round(line.y)} Tm`,
+      `${encoded(line.bold ? bold : font, line.text)} Tj`,
+      "ET",
+    ]),
   ].join("\n");
   const stream = pdf.context.stream(content, {
     Type: "XObject",
@@ -283,15 +255,14 @@ function addSignatureField(
     M: PDFString.fromDate(when),
     ContactInfo: PDFString.of(""),
     Name: pdfText(name || "Firma"),
-    Location: PDFString.of("Grafito"),
-    Prop_Build: { Filter: { Name: "Adobe.PPKLite" }, App: { Name: "Grafito" } },
+    Prop_Build: { Filter: { Name: "Adobe.PPKLite" } },
   });
   const signatureBytes = new Uint8Array(signatureDict.sizeInBytes());
   signatureDict.copyBytesInto(signatureBytes, 0);
   const signatureRef = pdf.context.register(PDFInvalidObject.of(signatureBytes));
   const rect = PDFArray.withContext(pdf.context);
   for (const value of widgetRect) rect.push(PDFNumber.of(value));
-  const fieldName = `Grafito${createHash("sha256").update(signatureBytes).update(widgetRect.join(",")).digest("hex").slice(0, 12)}`;
+  const fieldName = `Firma${createHash("sha256").update(signatureBytes).update(widgetRect.join(",")).digest("hex").slice(0, 12)}`;
   const widget = pdf.context.obj({
     Type: "Annot",
     Subtype: "Widget",
@@ -482,6 +453,9 @@ export async function stampCertificate(
   }
   let prepared: Buffer;
   try {
+    // pdf-lib writes embedded fonts only when it saves: write them now, so a revision appended
+    // to an already signed PDF carries them too.
+    await pdf.flush();
     prepared = hasCertificateSignature(pdfBytes)
       ? appendRevision(Buffer.from(pdfBytes), pdf, revisionRefs(pdf, before, links))
       : Buffer.from(await pdf.save({ useObjectStreams: false }));

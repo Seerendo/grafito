@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { extractSignature } from "@signpdf/utils";
 import forge from "node-forge";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts } from "pdf-lib";
 import {
   decodeCertificate,
   hasCertificateSignature,
@@ -179,6 +179,25 @@ test("una segunda firma no invalida la primera", async () => {
   assert.match(visible, /Texto del acta/);
   const again = await PDFDocument.load(second);
   assert.equal(again.getPageCount(), 1);
+  // The second appearance's fonts are written in its revision, so its name keeps the bold face.
+  const fonts = again
+    .getPage(0)
+    .node.Annots()!
+    .asArray()
+    .map((ref) => {
+      const widget = again.context.lookup(ref, PDFDict);
+      const shown = again.context.lookup(widget.get(PDFName.of("AP")), PDFDict);
+      const stream = again.context.lookup(shown.get(PDFName.of("N"))) as PDFRawStream;
+      const resources = again.context.lookup(stream.dict.get(PDFName.of("Resources")), PDFDict);
+      const faces = again.context.lookup(resources.get(PDFName.of("Font")), PDFDict);
+      return [...faces.entries()].map(([, face]) =>
+        String(again.context.lookup(face, PDFDict).get(PDFName.of("BaseFont"))),
+      );
+    });
+  assert.deepEqual(fonts, [
+    ["/Helvetica", "/Helvetica-Bold"],
+    ["/Helvetica", "/Helvetica-Bold"],
+  ]);
 });
 
 test("una contraseña distinta no abre el certificado", async () => {
