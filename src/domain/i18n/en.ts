@@ -1457,8 +1457,8 @@ export const en: Record<string, string> = {
   // PDF signatures: rectangle and image, discarded after stamping.
 
   "Página {n}": "Page {n}",
-  "Dibuja el recuadro en la página. Luego elige a quién corresponde.":
-    "Draw the rectangle on the page. Then choose whose it is.",
+  "Haz clic en la página para poner el recuadro de firma, o arrástralo para darle otro tamaño. Luego elige a quién corresponde.":
+    "Click the page to place the signature rectangle, or drag to give it another size. Then choose whose it is.",
 
   "Cancelar espacio": "Cancel rectangle",
   "Añadir espacio de firma": "Add a signature rectangle",

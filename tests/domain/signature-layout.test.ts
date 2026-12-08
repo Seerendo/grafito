@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SIGNATURE_LABEL, signatureLayout, wrapText } from "../../src/domain/signature-layout.ts";
+import {
+  SIGNATURE_LABEL,
+  STAMP_BOX,
+  signatureLayout,
+  stampBox,
+  wrapText,
+} from "../../src/domain/signature-layout.ts";
 
 /** A monospace stand-in: every character is 0.6 of the size wide (bold 0.65). */
 const measure = {
@@ -49,4 +55,25 @@ test("una palabra más ancha que la línea se parte en vez de salirse", () => {
   assert.ok(lines.length > 1);
   for (const line of lines) assert.ok(measure.regular(line, 10) <= 30);
   assert.equal(lines.join(""), "SUPERCALIFRAGILISTICO");
+});
+
+test("en un recuadro grande el sello no crece: mismo tamaño que en el recuadro estándar", () => {
+  const name = "Roddy Andres Andrade Molina";
+  const standard = inside(STAMP_BOX.width, STAMP_BOX.height, name);
+  const big = inside(500, 300, name);
+  assert.equal(big.qr.size, standard.qr.size);
+  assert.deepEqual(
+    big.lines.map((line) => [line.text, line.size]),
+    standard.lines.map((line) => [line.text, line.size]),
+  );
+  assert.ok(big.qr.size <= 45);
+  assert.ok(Math.max(...big.lines.map((line) => line.size)) <= 7.5);
+});
+
+test("un clic pone un recuadro del tamaño del sello en cualquier página", () => {
+  const a4 = stampBox(595, 842);
+  assert.ok(Math.abs(a4.w * 595 - STAMP_BOX.width) < 1e-9);
+  assert.ok(Math.abs(a4.h * 842 - STAMP_BOX.height) < 1e-9);
+  const tiny = stampBox(100, 40);
+  assert.deepEqual(tiny, { w: 1, h: 1 });
 });

@@ -27,8 +27,26 @@ export type AppearanceLayout = {
 /** The label is a little smaller than the name, as on printed signatures. */
 const LABEL_RATIO = 0.8;
 const LEADING = 1.15;
-const MAX_NAME = 12;
+/**
+ * The stamp has a fixed size, like a printed signature stamp: about 4.5 x 1.6 cm. A larger
+ * rectangle does not make it larger; a smaller one shrinks it to fit.
+ */
+const MAX_QR = 45;
+const MAX_TEXT = 110;
+const MAX_NAME = 7.5;
 const MIN_NAME = 2.5;
+
+/** The rectangle placed with one click, in points: room for the stamp and a margin. */
+export const STAMP_BOX = { width: 170, height: 52 };
+
+/** The click-placed rectangle as fractions of a page of the given size in points. */
+export function stampBox(pageWidth: number, pageHeight: number): { w: number; h: number } {
+  if (!(pageWidth > 0) || !(pageHeight > 0)) return { w: 0.3, h: 0.07 };
+  return {
+    w: Math.min(1, STAMP_BOX.width / pageWidth),
+    h: Math.min(1, STAMP_BOX.height / pageHeight),
+  };
+}
 
 /**
  * Split text into lines no wider than width. A word wider than a whole line is broken between
@@ -71,11 +89,12 @@ export function signatureLayout(
   measure: { regular: Measure; bold: Measure },
 ): AppearanceLayout {
   const pad = Math.max(1.5, Math.min(4, Math.min(width, height) * 0.06));
-  const qrSize = Math.max(6, Math.min(height - pad * 2, width * 0.4));
+  const qrSize = Math.max(6, Math.min(height - pad * 2, width * 0.4, MAX_QR));
   const qr = { x: pad, y: (height - qrSize) / 2, size: qrSize };
   const textX = pad + qrSize + pad * 1.5;
-  const textWidth = Math.max(4, width - textX - pad);
-  const textHeight = Math.max(4, height - pad * 2);
+  const textWidth = Math.max(4, Math.min(width - textX - pad, MAX_TEXT));
+  // The text stays about as tall as the QR beside it.
+  const textHeight = Math.max(4, Math.min(height - pad * 2, Math.max(qrSize, 24)));
   const shown = (name.trim() || "Firma").toLocaleUpperCase("es");
 
   let size = Math.min(MAX_NAME, textHeight / 2);

@@ -243,7 +243,9 @@ export function PdfSignatures({
       />
       {placing ? (
         <p className="shrink-0 px-4 py-1.5 text-xs text-muted">
-          {t("Dibuja el recuadro en la página. Luego elige a quién corresponde.")}
+          {t(
+            "Haz clic en la página para poner el recuadro de firma, o arrástralo para darle otro tamaño. Luego elige a quién corresponde.",
+          )}
         </p>
       ) : null}
       {error ? <p className="shrink-0 px-4 py-1 text-xs text-danger">{error}</p> : null}

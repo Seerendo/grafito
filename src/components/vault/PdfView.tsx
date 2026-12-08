@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, MessageSquare, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PageViewport, PDFDocumentProxy } from "pdfjs-dist";
 import { boxActions } from "@/domain/signature-rules";
+import { stampBox } from "@/domain/signature-layout";
 import { anchorAt, linkKey, locate, type TextAnchor } from "@/domain/vault/anchor";
 import { pagePlainText } from "@/domain/vault/pdf-text";
 import { placePopup } from "@/domain/vault/popup";
@@ -1186,7 +1187,22 @@ function PdfPage({
               const y = Math.min(start.y, point.y);
               const w = Math.abs(point.x - start.x);
               const h = Math.abs(point.y - start.y);
-              if (w >= 0.04 && h >= 0.03) signatures.onDrawn({ page: number, x, y, w, h });
+              if (w >= 0.04 && h >= 0.03) {
+                signatures.onDrawn({ page: number, x, y, w, h });
+                return;
+              }
+              // A click places a rectangle of the stamp's own size, starting where it was made.
+              if (!viewport) return;
+              const box = stampBox(
+                viewport.width / viewport.scale,
+                viewport.height / viewport.scale,
+              );
+              signatures.onDrawn({
+                page: number,
+                x: Math.min(start.x, 1 - box.w),
+                y: Math.min(start.y, 1 - box.h),
+                ...box,
+              });
             }
           : undefined
       }

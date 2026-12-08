@@ -288,9 +288,10 @@ function isSignatureState(url) {
 
 /**
  * Draw a signature rectangle as the owner and assign it to the signer. `at` is in fractions of
- * its page.
+ * its page. With click, the owner only clicks at its top-left corner and the app gives it the
+ * stamp's size.
  */
-async function drawBox(page, at) {
+async function drawBox(page, at, { click = false } = {}) {
   await page.getByRole("button", { name: "Añadir espacio de firma" }).click();
   const target = page.locator(`div[data-page="${at.page}"]:not([data-text-layer])`);
   await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
@@ -303,12 +304,20 @@ async function drawBox(page, at) {
       }),
   );
   await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  if (click) {
+    // A click far down the page would land below the window: bring that spot into view.
+    await target.evaluate((element, fy) => {
+      element.closest(".overflow-auto").scrollBy(0, element.offsetHeight * fy - 200);
+    }, at.y);
+  }
   const frame = await target.boundingBox();
   const point = (fx, fy) => [frame.x + frame.width * fx, frame.y + frame.height * fy];
   await page.mouse.move(...point(at.x, at.y));
   await page.mouse.down();
-  await page.mouse.move(...point(at.x + at.w / 2, at.y + at.h / 2), { steps: 4 });
-  await page.mouse.move(...point(at.x + at.w, at.y + at.h), { steps: 4 });
+  if (!click) {
+    await page.mouse.move(...point(at.x + at.w / 2, at.y + at.h / 2), { steps: 4 });
+    await page.mouse.move(...point(at.x + at.w, at.y + at.h), { steps: 4 });
+  }
   await page.mouse.up();
   await page.getByRole("radio", { name: new RegExp(SIGNER) }).click();
   await page.getByRole("button", { name: "Asignar" }).click();
@@ -661,8 +670,10 @@ for (const engine of engines) {
       );
 
       // And place a new rectangle for the same signer.
-      const again = { page: 3, x: 0.1, y: 0.75, w: 0.3, h: 0.1 };
-      await drawBox(page, again);
+      // This time with one click: the rectangle takes the stamp's own size (170 x 52 points on
+      // the 612 x 792 Letter page).
+      const again = { page: 3, x: 0.1, y: 0.75, w: 170 / 612, h: 52 / 792 };
+      await drawBox(page, again, { click: true });
       await page.waitForFunction(
         (n) => document.querySelectorAll('[data-ui="pdf-sign"]').length === n,
         count,
@@ -770,7 +781,7 @@ for (const engine of engines) {
       const [, x, y, w, h, name] = draws
         .at(-1)
         .map((value, index) => (index > 0 && index < 5 ? Number(value) : value));
-      const box = { x: 0.1 * pw, y: (1 - 0.75 - 0.1) * ph, w: 0.3 * pw, h: 0.1 * ph };
+      const box = { x: 0.1 * pw, y: ph - 0.75 * ph - 52, w: 170, h: 52 };
       const near = 0.01;
       assert.ok(
         x >= box.x - near && x + w <= box.x + box.w + near,

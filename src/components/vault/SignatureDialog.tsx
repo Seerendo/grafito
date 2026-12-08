@@ -64,7 +64,9 @@ export function SignatureDialog({
       </ul>
       {load.canRequest ? (
         <p className="mt-3 text-sm text-muted">
-          {t("Dibuja el recuadro en la página. Luego elige a quién corresponde.")}
+          {t(
+            "Haz clic en la página para poner el recuadro de firma, o arrástralo para darle otro tamaño. Luego elige a quién corresponde.",
+          )}
         </p>
       ) : null}
       {load.status === "error" ? (
