@@ -349,7 +349,9 @@ function FileBody({
           ) : kind === "pdf" ? (
             office ? (
               <PdfSignatures
-                key={links.url}
+                // A stamped signature makes a new version with a new link: keep the viewer, which
+                // swaps the pages in place, instead of mounting a new one.
+                key={office.docId}
                 url={links.url}
                 title={title}
                 {...pdf}

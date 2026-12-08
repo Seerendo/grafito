@@ -1,5 +1,6 @@
 import { PDFDocument } from "pdf-lib";
 import { boxToPdf, type SignatureBox } from "../domain/signature-box.ts";
+import { fitInBox } from "../domain/signature-image.ts";
 
 const MAX_IMAGE = 500_000;
 
@@ -58,14 +59,20 @@ export async function stampSignature(
   const placed = boxToPdf(box, crop.width, crop.height, page.getRotation().angle);
   try {
     const embedded = kind === "png" ? await pdf.embedPng(image) : await pdf.embedJpg(image);
-    page.drawImage(embedded, {
-      x: crop.x + placed.x,
-      y: crop.y + placed.y,
-      width: placed.width,
-      height: placed.height,
-    });
+    page.drawImage(embedded, signaturePlacement(embedded.width, embedded.height, crop, placed));
     return pdf.save();
   } catch {
     throw new Error("No se pudo estampar la firma en el PDF.");
   }
+}
+
+/** Where the image goes: inside the rectangle, centred, keeping its proportions. */
+export function signaturePlacement(
+  imageWidth: number,
+  imageHeight: number,
+  crop: { x: number; y: number },
+  placed: { x: number; y: number; width: number; height: number },
+): { x: number; y: number; width: number; height: number } {
+  const fit = fitInBox(imageWidth, imageHeight, placed);
+  return { x: crop.x + fit.x, y: crop.y + fit.y, width: fit.width, height: fit.height };
 }

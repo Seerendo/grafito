@@ -212,12 +212,26 @@ export function PdfView({
       void loadComments(docId, shareId);
   }, [hasNotes, docId, shareId]);
 
+  // The document on screen. A new version of the same file (a stamped signature, a fresh link)
+  // loads beside it and replaces it only once it is ready, so the pages never go blank.
+  const shownDoc = useRef<PDFDocumentProxy | null>(null);
+  useEffect(
+    () => () => {
+      void shownDoc.current?.loadingTask.destroy();
+      shownDoc.current = null;
+    },
+    [],
+  );
+
   useEffect(() => {
     let cancelled = false;
     let doc: PDFDocumentProxy | null = null;
-    setPdf(null);
+    let adopted = false;
+    if (!shownDoc.current) {
+      setPdf(null);
+      setEmbedded([]);
+    }
     setError("");
-    setEmbedded([]);
     const started = performance.now();
     void (async () => {
       try {
@@ -232,7 +246,13 @@ export function PdfView({
         const first = await doc.getPage(1);
         const base = first.getViewport({ scale: 1 });
         if (cancelled) return;
+        const previous = shownDoc.current;
+        shownDoc.current = doc;
+        adopted = true;
         setPdf({ lib, doc, ratio: base.height / base.width });
+        // Pages still drawing the old version stop when they see the new one; let them first.
+        if (previous && previous !== doc)
+          window.setTimeout(() => void previous.loadingTask.destroy(), 2000);
         // Embedded annotations from all PDF pages.
         const found: EmbeddedNote[] = [];
         for (let number = 1; number <= doc.numPages && !cancelled; number += 1) {
@@ -271,8 +291,9 @@ export function PdfView({
     })();
     return () => {
       cancelled = true;
-      // PDF.js 6 closes a document through the task that loaded it.
-      void doc?.loadingTask.destroy();
+      // PDF.js 6 closes a document through the task that loaded it. The one on screen is
+      // closed when the next one replaces it, or when the viewer goes away.
+      if (!adopted) void doc?.loadingTask.destroy();
     };
   }, [url, data, reloadKey]);
 
@@ -865,6 +886,9 @@ function PdfPage({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  const [near, setNear] = useState(false);
+  /** The document this page's canvas and text show; a newer one is drawn off screen first. */
+  const drawn = useRef<PDFDocumentProxy | null>(null);
   const [size, setSize] = useState({ width, height: Math.round(width * ratio) });
   const [viewport, setViewport] = useState<PageViewport | null>(null);
   const [ready, setReady] = useState(false);
@@ -878,10 +902,9 @@ function PdfPage({
     if (!element) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
+        const inView = entries.some((entry) => entry.isIntersecting);
+        setNear(inView);
+        if (inView) setVisible(true);
       },
       { rootMargin: "600px 0px" },
     );
@@ -897,44 +920,68 @@ function PdfPage({
     }
   }, [focus]);
 
+  // Draw the page once it comes near the viewport. A new version of the document (a stamped
+  // signature) is drawn off screen and copied over in one step, so the page never flashes; a
+  // page far from the viewport keeps its old picture until it comes back.
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || drawn.current === doc) return;
+    if (drawn.current && !near) return;
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     void (async () => {
-      const page = await doc.getPage(number);
-      const scale = width / page.getViewport({ scale: 1 }).width;
-      const next = page.getViewport({ scale });
-      if (cancelled) return;
-      setSize({ width: Math.floor(next.width), height: Math.floor(next.height) });
-      setViewport(next);
-      const canvas = canvasRef.current;
-      const layer = textRef.current;
-      if (!canvas || !layer) return;
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.floor(next.width * dpr);
-      canvas.height = Math.floor(next.height * dpr);
-      const render = page.render({
-        canvas,
-        viewport: next,
-        transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0],
-      });
-      task = render;
-      layer.replaceChildren();
-      layer.style.setProperty("--total-scale-factor", String(scale));
-      const text = new lib.TextLayer({
-        textContentSource: await page.getTextContent(),
-        container: layer,
-        viewport: next,
-      });
-      await Promise.all([render.promise.catch(() => undefined), text.render()]);
-      if (!cancelled) setReady(true);
+      try {
+        const page = await doc.getPage(number);
+        const scale = width / page.getViewport({ scale: 1 }).width;
+        const next = page.getViewport({ scale });
+        if (cancelled) return;
+        const canvas = canvasRef.current;
+        const layer = textRef.current;
+        if (!canvas || !layer) return;
+        const dpr = window.devicePixelRatio || 1;
+        const buffer = document.createElement("canvas");
+        buffer.width = Math.floor(next.width * dpr);
+        buffer.height = Math.floor(next.height * dpr);
+        const render = page.render({
+          canvas: buffer,
+          viewport: next,
+          transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0],
+        });
+        task = render;
+        const fresh = document.createElement("div");
+        fresh.style.setProperty("--total-scale-factor", String(scale));
+        const text = new lib.TextLayer({
+          textContentSource: await page.getTextContent(),
+          container: fresh,
+          viewport: next,
+        });
+        const [painted] = await Promise.all([
+          render.promise.then(
+            () => true,
+            () => false,
+          ),
+          text.render(),
+        ]);
+        if (cancelled) return;
+        if (painted) {
+          canvas.width = buffer.width;
+          canvas.height = buffer.height;
+          canvas.getContext("2d")?.drawImage(buffer, 0, 0);
+        }
+        layer.style.cssText = fresh.style.cssText;
+        layer.replaceChildren(...fresh.childNodes);
+        drawn.current = doc;
+        setSize({ width: Math.floor(next.width), height: Math.floor(next.height) });
+        setViewport(next);
+        setReady(true);
+      } catch {
+        // The document was replaced or closed while this page was drawing.
+      }
     })();
     return () => {
       cancelled = true;
       task?.cancel();
     };
-  }, [visible, doc, lib, number, width]);
+  }, [visible, near, doc, lib, number, width]);
 
   // Locate this page's linked and commented phrases in the current text.
   const place = useCallback(() => {
@@ -1225,7 +1272,8 @@ function PdfPage({
           key={box.id}
           data-ui="pdf-sign"
           data-status={box.status}
-          className={`absolute ${box.status === "signed" && !box.stale && !signatures?.isOwner ? "pointer-events-none" : "bg-accent/5"}`}
+          // A signed box shows the stamped signature as it is: no tint over it.
+          className={`absolute ${box.status === "signed" ? (!box.stale && !signatures?.isOwner ? "pointer-events-none" : "") : "bg-accent/5"}`}
           style={{
             left: `${box.x * 100}%`,
             top: `${box.y * 100}%`,
@@ -1274,8 +1322,10 @@ function SignBoxButtons({
       {label}
     </button>
   );
+  // Under a signed box, so the buttons never cover the signature; inside a pending one.
+  const where = box.status === "signed" ? "top-full" : "bottom-0";
   return (
-    <span className="absolute inset-x-0 bottom-0 flex justify-end gap-1 p-0.5">
+    <span className={`absolute inset-x-0 ${where} flex justify-end gap-1 p-0.5`}>
       {can.sign ? button(t("Firmar"), () => signatures.onSign(box.id), true) : null}
       {can.decline ? button(t("Rechazar"), () => signatures.onDecline(box.id)) : null}
       {can.reject ? button(t("Rechazar firma"), () => signatures.onReject(box.id)) : null}

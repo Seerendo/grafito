@@ -14,6 +14,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { deflateSync, crc32 } from "node:zlib";
+import { AwsClient } from "aws4fetch";
+import { PDFDocument, PDFName, decodePDFRawStream } from "pdf-lib";
 import pg from "pg";
 import { PASSWORD, seed } from "./signature-seed.mjs";
 
@@ -71,6 +73,56 @@ function signaturePng() {
     chunk("IDAT", deflateSync(raw)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
+}
+
+/**
+ * A large opaque photo of a signature: dark ink on yellowish paper, wider than any rectangle,
+ * with wide empty margins.
+ */
+function paperSignaturePng() {
+  const width = 900;
+  const height = 300;
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const at = y * (width * 3 + 1) + 1 + x * 3;
+      const ink = x > 120 && x < 780 && Math.abs(y - 150 - Math.sin(x / 30) * 40) < 6;
+      raw.set(ink ? [25, 30, 80] : [240, 228, 190], at);
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/** An object of the test stack's bucket. */
+async function objectBytes(key) {
+  const s3 = new AwsClient({
+    accessKeyId: process.env.S3_ACCESS_KEY ?? "grafito",
+    secretAccessKey: process.env.S3_SECRET_KEY ?? "grafito-secret",
+    service: "s3",
+    region: process.env.S3_REGION ?? "us-east-1",
+  });
+  const endpoint = process.env.S3_ENDPOINT ?? "http://127.0.0.1:19000";
+  const response = await s3.fetch(`${endpoint}/${process.env.S3_BUCKET ?? "grafito"}/${key}`);
+  assert.equal(response.status, 200, `object ${key}`);
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 /**
@@ -625,6 +677,116 @@ for (const engine of engines) {
         .map((box) => (box.id === "e2esig-owner-box" ? { ...box, status: "declined" } : box))
         .concat([{ id: "drawn", signer: SIGNER, status: "pending", ...again }]);
       assertBoxes(await boxes(page), wanted, OWNER);
+    });
+
+    test("firmar no recarga el visor: la firma sale transparente y dentro de su recuadro", async () => {
+      const { page } = track(await signIn(browser, SIGNER));
+      await page.goto(`${base}/shared/${data.shareId}`);
+      await pdfReady(page);
+      const pending = page.locator(
+        'div[data-page="3"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="pending"]',
+      );
+      await pending.scrollIntoViewIfNeeded();
+      await page.locator('div[data-page="3"]:not([data-text-layer]) canvas').evaluate(
+        (canvas) =>
+          new Promise((done) => {
+            const check = () => (canvas.height > 150 ? done(null) : requestAnimationFrame(check));
+            check();
+          }),
+      );
+      // Watch the viewer while signing: a reload would remove the page canvases or show
+      // "Cargando…", and would lose the scroll position.
+      const scrollBefore = await page.evaluate(() => {
+        const page3 = document.querySelector('div[data-page="3"]:not([data-text-layer])');
+        const scroller = page3.closest(".overflow-auto");
+        for (const canvas of document.querySelectorAll("div[data-page] canvas"))
+          canvas.dataset.e2eKeep = "1";
+        window.__e2eReload = { removed: [], loading: 0 };
+        new MutationObserver((records) => {
+          for (const record of records) {
+            // Only page canvases count (libraries add and drop scratch canvases on body).
+            for (const node of record.removedNodes)
+              if (
+                node instanceof Element &&
+                (node.querySelector("div[data-page] canvas") ||
+                  (node.matches("canvas") && record.target.closest?.("div[data-page]")) ||
+                  (node.matches("div[data-page]") && node.querySelector("canvas")))
+              )
+                window.__e2eReload.removed.push(`${node.tagName} ${node.className}`);
+            for (const node of record.addedNodes)
+              if (node.textContent === "Cargando…") window.__e2eReload.loading += 1;
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+        return scroller.scrollTop;
+      });
+      const before = await row(`select file_key from vault_doc where id = $1`, [data.docId]);
+
+      const chooser = page.waitForEvent("filechooser");
+      await pending.getByRole("button", { name: "Firmar" }).click();
+      await (
+        await chooser
+      ).setFiles({ name: "firma.png", mimeType: "image/png", buffer: paperSignaturePng() });
+      const signed = page.locator(
+        'div[data-page="3"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="signed"]',
+      );
+      await signed.waitFor();
+      // Let the stamped version and its new link arrive and be drawn.
+      await page.waitForTimeout(6000);
+
+      const watch = await page.evaluate(() => ({
+        ...window.__e2eReload,
+        kept: [...document.querySelectorAll("div[data-page] canvas")].every(
+          (canvas) => canvas.dataset.e2eKeep === "1",
+        ),
+        scroll: document
+          .querySelector('div[data-page="3"]:not([data-text-layer])')
+          .closest(".overflow-auto").scrollTop,
+      }));
+      assert.deepEqual(watch.removed, [], "no page canvas was removed");
+      assert.equal(watch.loading, 0, "the viewer never went back to loading");
+      assert.ok(watch.kept, "the same page canvases are on screen");
+      assert.ok(Math.abs(watch.scroll - scrollBefore) < 4, `scroll kept: ${watch.scroll}`);
+      const tint = await signed.evaluate((element) => getComputedStyle(element).backgroundColor);
+      assert.match(tint, /rgba\(0, 0, 0, 0\)|transparent/, `no tint over the signature: ${tint}`);
+
+      // The stamped PDF carries a transparent image inside the rectangle, not stretched.
+      const after = await row(`select file_key from vault_doc where id = $1`, [data.docId]);
+      assert.notEqual(after.file_key, before.file_key, "the PDF was stamped");
+      const pdf = await PDFDocument.load(await objectBytes(after.file_key));
+      const page3 = pdf.getPage(2);
+      const { width: pw, height: ph } = page3.getCropBox();
+      const stream = page3.node.Contents();
+      const refs = stream && "asArray" in stream ? stream.asArray() : [stream];
+      const ops = refs
+        .map((ref) => pdf.context.lookup(ref))
+        .map((raw) => Buffer.from(decodePDFRawStream(raw).decode()).toString("latin1"))
+        .join("\n");
+      const draws = [
+        ...ops.matchAll(
+          /1 0 0 1 ([\d.]+) ([\d.]+) cm\s+1 0 0 1 0 0 cm\s+([\d.]+) 0 0 ([\d.]+) 0 0 cm[\s\S]*?\/(\S+) Do/g,
+        ),
+      ];
+      assert.ok(draws.length > 0, "an image is drawn on page 3");
+      const [, x, y, w, h, name] = draws
+        .at(-1)
+        .map((value, index) => (index > 0 && index < 5 ? Number(value) : value));
+      const box = { x: 0.1 * pw, y: (1 - 0.75 - 0.1) * ph, w: 0.3 * pw, h: 0.1 * ph };
+      const near = 0.01;
+      assert.ok(
+        x >= box.x - near && x + w <= box.x + box.w + near,
+        `inside horizontally: ${x} ${w}`,
+      );
+      assert.ok(y >= box.y - near && y + h <= box.y + box.h + near, `inside vertically: ${y} ${h}`);
+      assert.ok(Math.abs(w - box.w) < near || Math.abs(h - box.h) < near, "it fills one side");
+      const image = pdf.context.lookup(
+        page3.node.Resources().lookup(PDFName.of("XObject")).get(PDFName.of(name)),
+      );
+      assert.ok(image.dict.get(PDFName.of("SMask")), "the image has an alpha channel");
+      const ratio =
+        image.dict.get(PDFName.of("Width")).asNumber() /
+        image.dict.get(PDFName.of("Height")).asNumber();
+      assert.ok(Math.abs(w / h - ratio) < 0.02, `proportions kept: ${w / h} vs ${ratio}`);
+      wanted = wanted.map((item) => (item.id === "drawn" ? { ...item, status: "signed" } : item));
     });
 
     test("si se retira el acceso, deja de ver los recuadros y lo dice", async () => {

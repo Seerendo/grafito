@@ -4,6 +4,7 @@ import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
 import { syncVault } from "@/app/vault/sync";
 import { useSignatures } from "@/app/signatures";
+import { transparentSignature } from "@/app/signature-image";
 import { signatureBoxes, signedMark as markOf } from "@/domain/signature-view";
 import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
@@ -60,6 +61,17 @@ export function PdfSignatures({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [placing]);
+
+  /**
+   * After a local stamp, removal or rejection, the next rows carry a new signed mark: record it
+   * now, so the mark watcher below does not load the PDF a second time.
+   */
+  const expectMark = (id: string, signed: boolean) => {
+    const rows = load.rows.map((row) =>
+      row.id === id ? { ...row, status: signed ? "signed" : "pending" } : row,
+    );
+    signedMark.current = { docId, mark: markOf(rows) };
+  };
 
   const refreshFile = async () => {
     setReloadKey(Date.now());
@@ -126,6 +138,7 @@ export function PdfSignatures({
       }
       setCertificate(null);
       setPassword("");
+      expectMark(payload.id, true);
       setVersion((value) => value + 1);
       await refreshFile();
     } catch {
@@ -147,7 +160,9 @@ export function PdfSignatures({
         setCertificate({ id, data });
         return;
       }
-      await signWith({ id, image: data });
+      // A photo or scan on paper becomes a transparent PNG cut to its strokes.
+      const image = await transparentSignature(file).catch(() => data);
+      await signWith({ id, image });
     } catch {
       setError(t("No se pudo estampar la firma en el PDF."));
     }
@@ -175,6 +190,7 @@ export function PdfSignatures({
       setError(t(result?.error ?? "No se pudo registrar la firma."));
       return;
     }
+    expectMark(id, false);
     setVersion((value) => value + 1);
     // The server can revert a stamp that the local rows still list as pending.
     await refreshFile();
@@ -190,6 +206,7 @@ export function PdfSignatures({
         return;
       }
       setRejecting(null);
+      expectMark(id, false);
       setVersion((value) => value + 1);
       if (result.reverted) await refreshFile();
     } catch {

@@ -1054,7 +1054,7 @@ export function GraphBoard() {
     [t("Bóvedas al día"), `${status.synced} / ${status.vaults}`],
     [t("Pendientes"), String(status.pending)],
     [t("Con comunidades"), `${status.analyzed} / ${status.vaults}`],
-    [t("Motor"), status.version ? `Grafeno ${status.version}` : "Grafeno"],
+    [t("Motor"), "Grafeno"],
     ["SDK", status.sdk],
   ] as const;
   return (
