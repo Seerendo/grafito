@@ -41,7 +41,8 @@ and a new destination portfolio per test, and the order in which answers
 arrive is controlled by holding them (`gate`), never by sleeping. `trash.e2e.mjs`
 restarts the test stack's `app` container and `no-ocr.e2e.mjs` reads its
 compose project (`E2E_COMPOSE`). `mcp.e2e.mjs` calls `/api/mcp` with fresh
-`e2emcp-` tokens. `mail.e2e.mjs` (email module, T01–T41) needs the test stack's
+`e2emcp-` tokens. `webdav.e2e.mjs` talks WebDAV to the gateway as a
+file manager does, as a fresh `e2edav-` member (no browser needed). `mail.e2e.mjs` (email module, T01–T41) needs the test stack's
 `imap-test` Dovecot, the `smtp-test` Mailpit (sending, its API on
 `127.0.0.1:18025`), the `caldav-test` Radicale (Agenda, `127.0.0.1:18443`), the
 `zimbra-test` stand-in for Zimbra's SOAP directory and `mail-sync`: `mail-seed.mjs` resets and seeds the

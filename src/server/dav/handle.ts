@@ -6,6 +6,7 @@ import {
   davHref,
   davPermitted,
   davShows,
+  davText,
   isMarkdownName,
   lockSeconds,
   lockXml,
@@ -134,18 +135,7 @@ function allows(bag: Bag, op: DavOp, share: DavShareGate): boolean {
   return davPermitted(op, profileOf(bag), share);
 }
 
-function plain(status: number, message: string, extra?: Record<string, string>): Response {
-  const headers = new Headers({
-    "content-type": "text/plain; charset=utf-8",
-    DAV: "1, 2",
-    "cache-control": "no-store",
-    ...extra,
-  });
-  // 204 and 304 carry no body: the Response constructor throws on any body, even "".
-  const empty = status === 204 || status === 304;
-  if (empty) headers.delete("content-type");
-  return new Response(empty ? null : message, { status, headers });
-}
+const plain = davText;
 
 function xml(status: number, body: string, extra?: Record<string, string>): Response {
   const headers = new Headers({

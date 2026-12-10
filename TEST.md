@@ -2091,6 +2091,18 @@ rebuilt mail-sync worker, in Chrome; plus the unit tests and checks.
 | `new Response("", { status: 204 })` throws in Node; `plain()` now sends a null body and no `content-type` for 204 and 304, which covers its six 204 callers (PUT overwrite, DELETE, MOVE onto the same place, UNLOCK) | ✅     |
 | CI (typecheck, lint, test, build; Docker image) and CodeRabbit                                                                                                                                                        | ✅     |
 
+## Round 93: tests for the WebDAV 204
+
+`davText` (the plain-text answer of `server/dav/handle.ts`) moved to `domain/dav.ts`, with a unit test,
+and `tests/e2e/webdav.e2e.mjs` runs against the test stack through the gateway.
+
+| Check                                                                                                                                                                                                                         | Result                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Unit: 204 and 304 have no body and no content-type, keep `DAV` and `cache-control`, and a message given by mistake does not throw; a 201 keeps its text and headers                                                           | ✅                     |
+| E2E against the stack built before PR #26: overwriting a note answers 500, so the test catches the bug                                                                                                                        | ✅ (fails as expected) |
+| E2E after PR #26: PUT over a note and over a file, MOVE onto itself, UNLOCK with the lock token, DELETE of a note and a file all answer 204, empty, without content-type; the content is updated and the deleted note is gone | ✅                     |
+| `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check`                                                                                                                                                       | ✅                     |
+
 ## Useful commands
 
 ```bash

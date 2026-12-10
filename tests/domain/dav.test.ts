@@ -8,6 +8,7 @@ import {
   davLockedOut,
   davPermitted,
   davShows,
+  davText,
   isMarkdownName,
   lockSeconds,
   matchSegment,
@@ -125,4 +126,21 @@ test("veinte fallos en la ventana cierran la entrada", () => {
     ),
     false,
   );
+});
+
+test("a 204 or 304 answer has no body and no content-type; others keep both", async () => {
+  for (const status of [204, 304]) {
+    const answer = davText(status, "");
+    assert.equal(answer.status, status);
+    assert.equal(answer.body, null);
+    assert.equal(answer.headers.get("content-type"), null);
+    assert.equal(answer.headers.get("dav"), "1, 2");
+    assert.equal(answer.headers.get("cache-control"), "no-store");
+  }
+  // Even a message given by mistake does not make the constructor throw.
+  assert.equal(davText(204, "Hecho.").status, 204);
+  const created = davText(201, "Creada.", { location: "/dav/Personal/a.md" });
+  assert.equal(await created.text(), "Creada.");
+  assert.match(created.headers.get("content-type") ?? "", /^text\/plain/);
+  assert.equal(created.headers.get("location"), "/dav/Personal/a.md");
 });

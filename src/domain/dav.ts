@@ -339,3 +339,20 @@ export function davLockedOut(stamps: readonly number[], now: number): boolean {
     DAV_FAIL_MAX
   );
 }
+
+/**
+ * A plain-text WebDAV answer. 204 and 304 carry no body and no content-type: the Response
+ * constructor throws on any body for them, even "", and the client would get a 500 for a change
+ * that was already made (PUT over a file, DELETE, MOVE onto itself, UNLOCK).
+ */
+export function davText(status: number, message: string, extra?: Record<string, string>): Response {
+  const headers = new Headers({
+    "content-type": "text/plain; charset=utf-8",
+    DAV: "1, 2",
+    "cache-control": "no-store",
+    ...extra,
+  });
+  const empty = status === 204 || status === 304;
+  if (empty) headers.delete("content-type");
+  return new Response(empty ? null : message, { status, headers });
+}
