@@ -6,6 +6,7 @@ import {
   CalendarDays,
   File as FileIcon,
   FolderClosed,
+  FolderPlus,
   Inbox,
   Mail,
   Paperclip,
@@ -38,9 +39,11 @@ import {
   mailMark,
   mailMove,
   mailMessages,
+  mailFoldersRefresh,
   mailRefresh,
   mailState,
 } from "@/server/mailbox.functions";
+import { FolderDialog, FolderMenu, type FolderEdit } from "./FolderDialogs";
 import { toast } from "@/app/toast";
 import { Toaster } from "@/components/ui/Toaster";
 import { Modal } from "@/components/ui/Modal";
@@ -174,6 +177,9 @@ export function MailScreen() {
   const [intent, setIntent] = useState<Intent | null>(null);
   const [meeting, setMeeting] = useState<MeetingPrefill | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  // Folders: a new one, a new name or deleting one; and the right-click menu of a folder.
+  const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null);
+  const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [settings, setSettings] = useState<"menu" | "preferences" | null>(null);
   const [settingsAt, setSettingsAt] = useState({ top: 0, left: 0 });
   const [scroll, setScroll] = useState(0);
@@ -193,6 +199,15 @@ export function MailScreen() {
     setState(answer);
     return answer;
   }, []);
+
+  /** Folders made on the server elsewhere (Zimbra's web, another client) show at once. */
+  const refreshFolders = useCallback(async () => {
+    const answer = await mailFoldersRefresh().catch(() => null);
+    if (answer?.ok && answer.refreshed > 0) await loadState();
+  }, [loadState]);
+  useEffect(() => {
+    void refreshFolders();
+  }, [refreshFolders]);
 
   const filter = useMemo(() => {
     const base = {
@@ -558,11 +573,21 @@ export function MailScreen() {
     compact = false,
     /** Messages dropped on it move there. */
     drop?: MoveTarget,
+    /** Right click: the folder's own menu. */
+    onMenu?: (event: React.MouseEvent) => void,
   ) => (
     <button
       key={key}
       type="button"
       data-drop={drop ? key : undefined}
+      onContextMenu={
+        onMenu
+          ? (event) => {
+              event.preventDefault();
+              onMenu(event);
+            }
+          : undefined
+      }
       onClick={() => {
         onClick();
         setSelected(null);
@@ -724,9 +749,26 @@ export function MailScreen() {
             );
             return (
               <section key={account.id} className="mt-3 border-t border-line pt-2">
-                <p className="truncate px-2 text-xs font-medium text-faint" title={account.email}>
-                  {account.name}
-                </p>
+                <div className="flex items-center gap-1 pr-1">
+                  <p
+                    className="min-w-0 flex-1 truncate px-2 text-xs font-medium text-faint"
+                    title={account.email}
+                  >
+                    {account.name}
+                  </p>
+                  <button
+                    type="button"
+                    data-ui="mail-folder-new"
+                    aria-label={t("Nueva carpeta en {0}", { 0: account.email })}
+                    title={t("Nueva carpeta")}
+                    onClick={() =>
+                      setFolderEdit({ mode: "create", accountId: account.id, parentId: null })
+                    }
+                    className="grid size-7 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+                  >
+                    <FolderPlus className="size-4" />
+                  </button>
+                </div>
                 <p
                   data-ui="mail-status"
                   className={`truncate px-2 pb-1 text-xs ${status.tone === "danger" ? "text-danger" : "text-faint"}`}
@@ -760,6 +802,7 @@ export function MailScreen() {
                     folder.unread,
                     true,
                     { folderId: folder.id },
+                    (event) => setFolderMenu({ x: event.clientX, y: event.clientY, id: folder.id }),
                   ),
                 )}
               </section>
@@ -794,7 +837,10 @@ export function MailScreen() {
               <button
                 type="button"
                 aria-label={t("Actualizar")}
-                onClick={() => void loadPage(null)}
+                onClick={() => {
+                  void loadPage(null);
+                  void refreshFolders();
+                }}
                 className="grid size-10 shrink-0 place-items-center rounded-md border border-line text-muted hover:bg-elevated"
               >
                 <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
@@ -1216,6 +1262,46 @@ export function MailScreen() {
           items={destinations(moving.ids)}
           onPick={(target) => void relocate(moving.ids, target)}
           onClose={() => setMoving(null)}
+        />
+      ) : null}
+      {folderMenu
+        ? (() => {
+            const folder = folders.find((item) => item.id === folderMenu.id);
+            if (!folder) return null;
+            return (
+              <FolderMenu
+                x={folderMenu.x}
+                y={folderMenu.y}
+                onClose={() => setFolderMenu(null)}
+                onPick={(action) => {
+                  setFolderMenu(null);
+                  setFolderEdit(
+                    action === "create"
+                      ? { mode: "create", accountId: folder.accountId, parentId: folder.id }
+                      : { mode: action, folder },
+                  );
+                }}
+              />
+            );
+          })()
+        : null}
+      {folderEdit ? (
+        <FolderDialog
+          edit={folderEdit}
+          folders={folders.filter(
+            (item) =>
+              !item.specialUse &&
+              item.accountId ===
+                (folderEdit.mode === "create" ? folderEdit.accountId : folderEdit.folder.accountId),
+          )}
+          onClose={() => setFolderEdit(null)}
+          onDone={() => {
+            const gone = folderEdit.mode === "delete" ? folderEdit.folder.id : null;
+            setFolderEdit(null);
+            if (gone && view.kind === "folder" && view.folderId === gone)
+              setView({ kind: "role", role: "inbox" });
+            void loadState();
+          }}
         />
       ) : null}
       {confirming ? (

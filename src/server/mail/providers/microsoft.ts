@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { htmlToText, specialUseOf, type MailAddress, type SpecialUse } from "@/domain/mail/message";
-import { freshToken, providerJson, providerSend } from "../oauth";
+import { freshToken, providerFolderCall, providerJson, providerSend } from "../oauth";
 import {
   MailError,
   retryAfterMs,
@@ -152,6 +152,47 @@ export class MicrosoftConnector implements MailConnector {
       "text/plain",
     );
     return { sentCopy: true };
+  }
+
+  async listFolders(): Promise<RemoteFolder[]> {
+    return this.folders(await this.token());
+  }
+
+  async folderDelimiter(): Promise<string> {
+    return "/";
+  }
+
+  async createFolder(name: string, parentRemoteId: string | null): Promise<void> {
+    await providerFolderCall(
+      parentRemoteId
+        ? `${API}/mailFolders/${encodeURIComponent(parentRemoteId)}/childFolders`
+        : `${API}/mailFolders`,
+      await this.token(),
+      "POST",
+      { displayName: name },
+    );
+  }
+
+  async renameFolder(
+    remoteId: string,
+    name: string,
+  ): Promise<{ remoteId: string; delimiter: string | null }> {
+    await providerFolderCall(
+      `${API}/mailFolders/${encodeURIComponent(remoteId)}`,
+      await this.token(),
+      "PATCH",
+      { displayName: name },
+    );
+    return { remoteId, delimiter: null };
+  }
+
+  /** Outlook keeps a deleted folder in Deleted Items. */
+  async deleteFolder(remoteId: string): Promise<void> {
+    await providerFolderCall(
+      `${API}/mailFolders/${encodeURIComponent(remoteId)}`,
+      await this.token(),
+      "DELETE",
+    );
   }
 
   private async folders(token: string): Promise<RemoteFolder[]> {

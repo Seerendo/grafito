@@ -240,6 +240,42 @@ export async function providerJson<T>(
   throw new MailError("temporary", `El proveedor respondió ${response.status}.`);
 }
 
+/** Create, rename or delete a folder (Gmail label, Graph mail folder), with errors that say so. */
+export async function providerFolderCall(
+  url: string,
+  token: string,
+  method: "POST" | "PATCH" | "DELETE",
+  body?: Record<string, unknown>,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      redirect: "error",
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch {
+    throw new MailError("connection", "No se pudo contactar con el proveedor.");
+  }
+  if (response.ok) return;
+  const retry = retryAfterMs(response.headers.get("retry-after"));
+  if (response.status === 429 || response.status === 503)
+    throw new MailError("rate_limited", "El proveedor pidió esperar.", retry);
+  if (response.status === 401) throw new MailError("expired", "La autorización ya no es válida.");
+  if (response.status === 409)
+    throw new MailError("permanent", "Ya hay una carpeta con ese nombre.");
+  if (response.status === 404)
+    throw new MailError("permanent", "Esa carpeta ya no existe en el servidor.");
+  if (response.status >= 400 && response.status < 500)
+    throw new MailError("permanent", "El proveedor no aceptó el cambio de carpeta.");
+  throw new MailError("temporary", `El proveedor respondió ${response.status}.`);
+}
+
 /** POST to a provider to send mail. A 403 means the account was authorized before sending existed. */
 export async function providerSend(
   url: string,

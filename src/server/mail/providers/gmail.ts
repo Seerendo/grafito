@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/db";
 import type { MailAddress, SpecialUse } from "@/domain/mail/message";
-import { freshToken, providerJson, providerSend } from "../oauth";
+import { freshToken, providerFolderCall, providerJson, providerSend } from "../oauth";
 import {
   MailError,
   type AttachmentSink,
@@ -172,6 +172,53 @@ export class GmailConnector implements MailConnector {
       "application/json",
     );
     return { sentCopy: true };
+  }
+
+  async listFolders(): Promise<RemoteFolder[]> {
+    return this.labels(await this.token());
+  }
+
+  /** Gmail nests labels by their name ("Parent/Child"). */
+  async folderDelimiter(): Promise<string> {
+    return "/";
+  }
+
+  private async labelName(token: string, id: string): Promise<string> {
+    const found = (await this.labels(token)).find((label) => label.remoteId === id);
+    if (!found) throw new MailError("permanent", "Esa carpeta ya no existe en el servidor.");
+    return found.path;
+  }
+
+  async createFolder(name: string, parentRemoteId: string | null): Promise<void> {
+    const token = await this.token();
+    const parent = parentRemoteId ? await this.labelName(token, parentRemoteId) : "";
+    await providerFolderCall(`${API}/labels`, token, "POST", {
+      name: parent ? `${parent}/${name}` : name,
+      labelListVisibility: "labelShow",
+      messageListVisibility: "show",
+    });
+  }
+
+  async renameFolder(
+    remoteId: string,
+    name: string,
+  ): Promise<{ remoteId: string; delimiter: string | null }> {
+    const token = await this.token();
+    const current = await this.labelName(token, remoteId);
+    const cut = current.lastIndexOf("/");
+    await providerFolderCall(`${API}/labels/${encodeURIComponent(remoteId)}`, token, "PATCH", {
+      name: cut >= 0 ? `${current.slice(0, cut)}/${name}` : name,
+    });
+    return { remoteId, delimiter: null };
+  }
+
+  /** Taking a label away leaves its messages where else they are (All Mail at least). */
+  async deleteFolder(remoteId: string): Promise<void> {
+    await providerFolderCall(
+      `${API}/labels/${encodeURIComponent(remoteId)}`,
+      await this.token(),
+      "DELETE",
+    );
   }
 
   private async labels(token: string): Promise<RemoteFolder[]> {

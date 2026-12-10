@@ -1976,4 +1976,41 @@ export const en: Record<string, string> = {
     "The attachment is no longer stored. Download it again.",
   "Las carpetas nuevas se crean en tu Carpeta Personal.":
     "New folders are created in your Personal Folder.",
+  "Carpeta «{0}» creada.": "Folder “{0}” created.",
+  "Carpeta renombrada a «{0}».": "Folder renamed to “{0}”.",
+  "Carpeta «{0}» borrada.": "Folder “{0}” deleted.",
+  "Nueva carpeta": "New folder",
+  "Cambiar el nombre de la carpeta": "Rename folder",
+  "Borrar la carpeta": "Delete folder",
+  "¿Borrar la carpeta «{0}» del servidor de correo?":
+    "Delete the folder “{0}” from the mail server?",
+  "Solo se puede borrar si está vacía.": "It can only be deleted when empty.",
+  "Dentro de": "Inside",
+  "Ninguna (arriba del todo)": "None (at the top)",
+  "Nueva subcarpeta": "New subfolder",
+  "Cambiar nombre": "Rename",
+  "Borrar carpeta": "Delete folder",
+  "Nueva carpeta en {0}": "New folder in {0}",
+  "Escribe un nombre para la carpeta.": "Write a name for the folder.",
+  "El nombre es demasiado largo.": "The name is too long.",
+  "El nombre tiene caracteres no permitidos.": "The name has characters that are not allowed.",
+  "El nombre no puede llevar «{0}».": "The name cannot contain “{0}”.",
+  "Ese nombre lo usa la bandeja de entrada.": "That name is used by the inbox.",
+  "Ya hay una carpeta con ese nombre.": "There is already a folder with that name.",
+  "Esa carpeta ya no existe en el servidor.": "That folder no longer exists on the server.",
+  "El servidor de correo no aceptó el cambio de carpeta.":
+    "The mail server did not accept the folder change.",
+  "El proveedor no aceptó el cambio de carpeta.": "The provider did not accept the folder change.",
+  "La carpeta tiene correos: muévelos antes de borrarla.":
+    "The folder has emails: move them before deleting it.",
+  "Esa cuenta se está borrando.": "That account is being deleted.",
+  "Esa carpeta no existe.": "That folder does not exist.",
+  "La carpeta no apareció en el servidor todavía.":
+    "The folder has not appeared on the server yet.",
+  "La carpeta de dentro tiene que ser de la misma cuenta.":
+    "The parent folder has to be in the same account.",
+  "Las carpetas del servidor no se cambian de nombre.":
+    "The server's own folders cannot be renamed.",
+  "Las carpetas del servidor no se borran.": "The server's own folders cannot be deleted.",
+  "La carpeta tiene subcarpetas: bórralas antes.": "The folder has subfolders: delete them first.",
 };

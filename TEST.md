@@ -2067,6 +2067,23 @@ memory for a few seconds.
 | One database check is shared by every caller for 5 s and gives up after 3 s, so anonymous requests through the gateway do not load the pool (CodeRabbit's note on the PR) | ✅     |
 | CI on Docker and Podman                                                                                                                                                   | ✅     |
 
+## Round 91: mail folders: created, renamed, deleted, and synced from the server
+
+`tests/e2e/mail.e2e.mjs` against the built test stack (port 18080) with the imap-test Dovecot and the
+rebuilt mail-sync worker, in Chrome; plus the unit tests and checks.
+
+| Check                                                                                                                                                                           | Result   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| The folder button beside the account makes a folder on the IMAP server; a name with «/» is refused before anything is sent                                                      | ✅       |
+| Renamed from its right-click menu: the new name on the server, the old one gone, the same `mail_folder` row (messages and cursor kept)                                          | ✅       |
+| A folder with mail is not deleted (IMAP DELETE would take the mail); an empty one is, after a confirmation, on the server too                                                   | ✅       |
+| MCP `create_mail_folder` makes a folder and a subfolder (parent by path); a duplicate (imapflow answers it with `created: false`, not an error) and a name with «/» are refused | ✅       |
+| MCP `move_mail` moves two messages into the new folder by its path, on the server too                                                                                           | ✅       |
+| A folder created directly on the IMAP server (as in Zimbra's web) shows on opening the mail screen and in `list_mail_folders`                                                   | ✅       |
+| The worker's sync adds a folder made on the server and marks a deleted one removed; the screen follows                                                                          | ✅       |
+| Rest of the mail suite (49 tests in all)                                                                                                                                        | ✅ 49/49 |
+| `npm run typecheck`, `npm run lint`, `npm test` (358), `npm run format:check`, `npm run build`                                                                                  | ✅       |
+
 ## Useful commands
 
 ```bash

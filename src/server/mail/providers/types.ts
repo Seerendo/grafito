@@ -192,6 +192,26 @@ export interface MailConnector {
     target: { providerMessageId: string; locations: { folderRemoteId: string; uid: number }[] },
     dest: { remoteId: string; role: string },
   ): Promise<void>;
+  /** The account's folders (or labels) as the server has them now. */
+  listFolders(): Promise<RemoteFolder[]>;
+  /**
+   * Make a folder on the server, at the top or inside parentRemoteId (IMAP CREATE and SUBSCRIBE,
+   * a Gmail label, a Graph mail folder). The name is one level, already checked.
+   */
+  createFolder(name: string, parentRemoteId: string | null): Promise<void>;
+  /**
+   * Rename a folder on the server, keeping its parent. Returns its remote id afterwards (an IMAP
+   * path changes with the name and takes its subfolders along, using `delimiter`; Gmail and
+   * Graph ids stay, delimiter null).
+   */
+  renameFolder(
+    remoteId: string,
+    name: string,
+  ): Promise<{ remoteId: string; delimiter: string | null }>;
+  /** Delete a folder on the server (only empty ones are asked for). */
+  deleteFolder(remoteId: string): Promise<void>;
+  /** The separator of folder levels in names (IMAP's hierarchy delimiter; "/" elsewhere). */
+  folderDelimiter(): Promise<string>;
   /** Keep a message being written in the account's Drafts (RFC 5322 source). */
   saveDraft(raw: Buffer): Promise<void>;
   /** Sign in and check the account can be read. */

@@ -163,6 +163,22 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
   IMAP creates `Archive` on the first one, Gmail takes the message out of the
   inbox, Outlook uses its own Archive; **Archivados** shows in the left column
   once an account has it.
+- **Folders:** the folder button beside an account's name makes a folder (at
+  the top, or inside one of its own folders); right-clicking one of the
+  account's own folders offers **Nueva subcarpeta**, **Cambiar nombre** and
+  **Borrar carpeta**. Each change goes to the mail server first (IMAP CREATE,
+  RENAME and DELETE with the subscription kept in step, a Gmail label, a Graph
+  mail folder) and the list shows what the server lists afterwards. A renamed
+  IMAP folder keeps its row, messages and cursor (its subfolders take the new
+  path too). Only an empty folder without subfolders is deleted, since IMAP
+  DELETE takes the messages with it; the server's own folders (inbox, sent,
+  drafts, archive, spam, trash) are not renamed or deleted. Names are one
+  level: no `/`, no server separator, no `*` or `%`.
+- **Folders made elsewhere** (Zimbra's web, Thunderbird): every sync lists the
+  server's folders, so new ones appear and deleted ones go with the next sync.
+  Opening the mail screen, the refresh button and the MCP tools
+  `list_mail_folders` and `move_mail` (when a folder is not found) list them at
+  once (`server/mail/folders.ts`, bounded to 15 s per account).
 - **Conversations:** a message and its replies are one row, with how many there
   are; acting on the row (read, star, move, delete) acts on the conversation's
   messages in that folder. Opening it shows the latest message and, under it,

@@ -30,3 +30,16 @@ test("sin traducción: se queda en español", () => {
   assert.equal(translate("en", "Texto que nadie tradujo"), "Texto que nadie tradujo");
   assert.equal(translate("en", ""), "");
 });
+
+test("inglés: carpetas de correo, en la pantalla y por MCP", () => {
+  assert.equal(
+    translate("en", "Carpeta «{0}» creada.", { 0: "Proyectos" }),
+    "Folder “Proyectos” created.",
+  );
+  assert.equal(translate("en", "El nombre no puede llevar «/»."), "The name cannot contain “/”.");
+  assert.equal(
+    translate("en", "Creó la carpeta de correo «Facturas»"),
+    "Created the email folder “Facturas”",
+  );
+  assert.equal(translate("en", "No creó la carpeta"), "Did not create the folder");
+});

@@ -35,6 +35,7 @@ import {
   showCalendar,
 } from "@/server/mail/calendar";
 import { forgetDirectorySession, suggestRecipients } from "@/server/mail/directory";
+import { createFolder, deleteFolder, refreshFolders, renameFolder } from "@/server/mail/folders";
 import {
   getMessage,
   listFolders,
@@ -339,6 +340,62 @@ export const mailFolderSync = createServerFn({ method: "POST" })
     if (!ready) return { ok: false as const };
     await setFolderSync(sql, context.userId, data.id, data.enabled);
     return { ok: true as const };
+  });
+
+/** The folders of the person's accounts listed on their servers now (made elsewhere, e.g. Zimbra). */
+export const mailFoldersRefresh = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { sql, ready } = await user(context.userId);
+    if (!ready) return { ok: false as const, refreshed: 0 };
+    return { ok: true as const, refreshed: await refreshFolders(sql, context.userId) };
+  });
+
+const folderName = z.string().max(300);
+
+export const mailFolderCreate = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ accountId: id, name: folderName, parentId: id.nullable().optional() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const { sql, ready } = await user(context.userId);
+    if (!ready) return { ok: false as const, error: "El correo no está disponible." };
+    try {
+      return { ok: true as const, folder: await createFolder(sql, context.userId, data) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const mailFolderRename = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id, name: folderName }).parse(input))
+  .handler(async ({ context, data }) => {
+    const { sql, ready } = await user(context.userId);
+    if (!ready) return { ok: false as const, error: "El correo no está disponible." };
+    try {
+      return {
+        ok: true as const,
+        folder: await renameFolder(sql, context.userId, data.id, data.name),
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const mailFolderDelete = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id }).parse(input))
+  .handler(async ({ context, data }) => {
+    const { sql, ready } = await user(context.userId);
+    if (!ready) return { ok: false as const, error: "El correo no está disponible." };
+    try {
+      await deleteFolder(sql, context.userId, data.id);
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
   });
 
 export const mailOAuthStart = createServerFn({ method: "POST" })

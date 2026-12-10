@@ -2231,4 +2231,162 @@ describe("email module", () => {
     );
     assert.match(image, /^data:image\/png;base64,/);
   });
+
+  /** Run something against Ana's mailbox on the IMAP test server, as another client would. */
+  async function onServer(run) {
+    const client = new ImapFlow({
+      host: "127.0.0.1",
+      port: Number(process.env.MAIL_TEST_PORT || 1993),
+      secure: true,
+      servername: "imap-test",
+      tls: { ca: [readFileSync(new URL("../../.data/imap-test/certs/ca.crt", import.meta.url))] },
+      auth: { user: "ana@prueba.test", pass: "Correo-Ana-2026" },
+      logger: false,
+    });
+    await client.connect();
+    try {
+      return await run(client);
+    } finally {
+      await client.logout();
+    }
+  }
+  const serverFolders = () =>
+    onServer(async (client) => (await client.list()).map((item) => item.path));
+
+  test("folders are created, renamed and deleted from the mail screen, on the server too", async () => {
+    const name = `Clientes ${stamp}`;
+    const renamed = `Cuentas ${stamp}`;
+    await page.goto(`${base}/mail`);
+    const nav = page.locator('nav[aria-label="Correo electrónico"]');
+    await nav.locator('[data-ui="mail-folder-new"]').first().click();
+    const dialog = page.locator('[data-ui="mail-folder-dialog"]');
+    // A name with a separator is refused before anything is sent.
+    await dialog.locator('[data-ui="mail-folder-name"]').fill("Padre/Hija");
+    await dialog.getByRole("button", { name: "Crear" }).click();
+    await dialog.getByText("El nombre no puede llevar «/».").waitFor();
+    await dialog.locator('[data-ui="mail-folder-name"]').fill(name);
+    await dialog.getByRole("button", { name: "Crear" }).click();
+    await page.getByText(`Carpeta «${name}» creada.`).waitFor();
+    const item = (label) => nav.getByRole("button", { name: label, exact: true });
+    await item(name).waitFor();
+    assert.ok((await serverFolders()).includes(name), "created on the server");
+    const before = await query(
+      `select id from mail_folder where account_id = $1 and path = $2 and not removed`,
+      [accountId, name],
+    );
+    assert.equal(before.length, 1);
+    // Renamed from its right-click menu: the same folder in Grafito, the new name on the server.
+    await item(name).click({ button: "right" });
+    await page
+      .locator('[data-ui="mail-folder-menu"]')
+      .getByRole("menuitem", { name: "Cambiar nombre" })
+      .click();
+    await dialog.locator('[data-ui="mail-folder-name"]').fill(renamed);
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await page.getByText(`Carpeta renombrada a «${renamed}».`).waitFor();
+    await item(renamed).waitFor();
+    assert.equal(await item(name).count(), 0);
+    const listed = await serverFolders();
+    assert.ok(listed.includes(renamed) && !listed.includes(name), "renamed on the server");
+    const after = await query(`select path from mail_folder where id = $1 and not removed`, [
+      before[0].id,
+    ]);
+    assert.equal(after[0]?.path, renamed, "the folder keeps its id");
+    // A folder with mail is not deleted; an empty one is, after a confirmation.
+    await nav
+      .getByRole("button", { name: /^Proyectos\b/ })
+      .first()
+      .click({ button: "right" });
+    await page
+      .locator('[data-ui="mail-folder-menu"]')
+      .getByRole("menuitem", { name: "Borrar carpeta" })
+      .click();
+    await dialog.getByRole("button", { name: "Borrar" }).click();
+    await dialog.getByText("La carpeta tiene correos: muévelos antes de borrarla.").waitFor();
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    assert.ok((await serverFolders()).includes("Proyectos"));
+    await item(renamed).click({ button: "right" });
+    await page
+      .locator('[data-ui="mail-folder-menu"]')
+      .getByRole("menuitem", { name: "Borrar carpeta" })
+      .click();
+    await dialog.getByText(`¿Borrar la carpeta «${renamed}» del servidor de correo?`).waitFor();
+    await dialog.getByRole("button", { name: "Borrar" }).click();
+    await page.getByText(`Carpeta «${renamed}» borrada.`).waitFor();
+    await until(async () => (await item(renamed).count()) === 0, "gone from the list", 10_000);
+    assert.ok(!(await serverFolders()).includes(renamed), "deleted on the server");
+  });
+
+  test("MCP: a folder is created (inside another too) and several messages move into it by its path", async () => {
+    await query(`update mail_account set mcp_access = true where id = $1`, [accountId]);
+    const name = `Facturas ${stamp}`;
+    const made = await mcp(ana.token, "create_mail_folder", { name });
+    assert.equal(made.error, false, JSON.stringify(made.data));
+    assert.equal(made.data.folder.path, name);
+    assert.ok((await serverFolders()).includes(name), "created on the server");
+    const child = await mcp(ana.token, "create_mail_folder", { name: "2026", parent: name });
+    assert.equal(child.error, false, JSON.stringify(child.data));
+    assert.match(child.data.folder.path, new RegExp(`^${name}.2026$`));
+    assert.ok((await serverFolders()).includes(child.data.folder.path));
+    const refused = await mcp(ana.token, "create_mail_folder", { name: "a/b" });
+    assert.equal(refused.error, true);
+    const twice = await mcp(ana.token, "create_mail_folder", { name });
+    assert.equal(twice.error, true);
+    assert.match(twice.data.error, /Ya hay una carpeta/);
+    const subjects = ["uno", "dos"].map((word) => `Factura ${word} ${stamp}`);
+    for (const subject of subjects) seed("one", "ana@prueba.test", "Correo-Ana-2026", subject);
+    await syncNow();
+    const ids = [];
+    for (const subject of subjects) {
+      const found = await until(async () => {
+        const answer = await mcp(ana.token, "search_mail", { query: subject });
+        return answer.data.messages?.[0]?.id;
+      }, `${subject} searchable`);
+      ids.push(found);
+    }
+    const moved = await mcp(ana.token, "move_mail", { ids: ids.join(","), folder: name });
+    assert.equal(moved.error, false, JSON.stringify(moved.data));
+    assert.equal(moved.data.moved, 2);
+    assert.equal(moved.data.folder, name);
+    await until(
+      async () =>
+        (await serverFlags(subjects[0], name)) !== null &&
+        (await serverFlags(subjects[1], name)) !== null &&
+        (await serverFlags(subjects[0], "INBOX")) === null,
+      "moved on the server",
+    );
+    const listed = await mcp(ana.token, "list_mail_folders");
+    assert.ok(listed.data.folders.some((item) => item.path === name && item.role === "custom"));
+  });
+
+  test("a folder made directly on the mail server (as in Zimbra's web) shows in Grafito; deleted, it goes", async () => {
+    const name = `Desde el servidor ${stamp}`;
+    await onServer(async (client) => {
+      await client.mailboxCreate(name);
+      await client.mailboxSubscribe(name);
+    });
+    // Opening the mail screen lists the server's folders at once.
+    await page.goto(`${base}/mail`);
+    const nav = page.locator('nav[aria-label="Correo electrónico"]');
+    await nav.getByRole("button", { name, exact: true }).waitFor({ timeout: 30_000 });
+    // An agent sees it too.
+    const listed = await mcp(ana.token, "list_mail_folders");
+    assert.ok(listed.data.folders.some((item) => item.path === name));
+    // The worker's own sync keeps the list in step as well (new and removed folders).
+    const other = `Sincronizada ${stamp}`;
+    await onServer(async (client) => {
+      await client.mailboxCreate(other);
+      await client.mailboxDelete(name);
+    });
+    await syncNow();
+    const rows = await query(
+      `select path, removed from mail_folder where account_id = $1 and path = any($2)`,
+      [accountId, [name, other]],
+    );
+    assert.equal(rows.find((row) => row.path === other)?.removed, false, "new folder synced");
+    assert.equal(rows.find((row) => row.path === name)?.removed, true, "deleted folder removed");
+    await page.reload();
+    await nav.getByRole("button", { name: other, exact: true }).waitFor({ timeout: 30_000 });
+    assert.equal(await nav.getByRole("button", { name, exact: true }).count(), 0);
+  });
 });

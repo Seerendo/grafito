@@ -250,6 +250,38 @@ export function decodeCursor(cursor: string | null | undefined): { at: number; i
 }
 
 /**
+ * Why a folder name typed by a person cannot be used, or null when it can. One level only: the
+ * server's hierarchy separator (and "/", which every provider reads as one) would make nested
+ * folders by accident, so a parent is chosen apart.
+ */
+export function folderNameError(name: string, delimiter = "/"): string | null {
+  const value = name.trim();
+  if (!value) return "Escribe un nombre para la carpeta.";
+  if (value.length > 200) return "El nombre es demasiado largo.";
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f*%]/.test(value)) return "El nombre tiene caracteres no permitidos.";
+  if (value.includes("/") || (delimiter && value.includes(delimiter)))
+    return `El nombre no puede llevar «${value.includes("/") ? "/" : delimiter}».`;
+  if (value.toUpperCase() === "INBOX") return "Ese nombre lo usa la bandeja de entrada.";
+  return null;
+}
+
+/**
+ * A folder's path after its ancestor `from` was renamed to `to`: the folder itself, or one of its
+ * children (IMAP renames a folder's subfolders with it). Null when it is neither.
+ */
+export function renamedPath(
+  path: string,
+  from: string,
+  to: string,
+  delimiter: string,
+): string | null {
+  if (path === from) return to;
+  if (delimiter && path.startsWith(`${from}${delimiter}`)) return `${to}${path.slice(from.length)}`;
+  return null;
+}
+
+/**
  * What a folder sync must do given what was confirmed before and what the server says now. A
  * changed UIDVALIDITY makes every stored UID meaningless: the folder is fetched again (messages
  * whose location disappears are hidden, never archived documents).

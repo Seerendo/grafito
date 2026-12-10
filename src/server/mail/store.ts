@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import { htmlToText, snippetOf } from "@/domain/mail/message";
+import { htmlToText, renamedPath, snippetOf } from "@/domain/mail/message";
 import type { MailPolicy } from "@/domain/mail/policy";
 import type { RemoteFolder, RemoteMessage, SyncState } from "./providers/types";
 
@@ -367,4 +367,49 @@ export async function setThreads(
     where l.folder_id = ${folderId} and l.uid_validity = ${uidValidity} and l.remote_uid = item.uid
       and m.id = l.message_id and m.thread_id = ''
   `;
+}
+
+/**
+ * A folder renamed on the server whose remote id is its path (IMAP): the stored folder and its
+ * subfolders take the new paths in place, so their messages, cursors and settings stay theirs.
+ */
+export async function remapFolder(
+  sql: Sql,
+  accountId: string,
+  from: string,
+  to: string,
+  delimiter: string,
+): Promise<void> {
+  const rows = await sql<{
+    id: string;
+    remote_id: string;
+    parent_id: string | null;
+    removed: unknown;
+  }>`
+    select id, remote_id, parent_id, removed from mail_folder where account_id = ${accountId}
+  `;
+  const now = Date.now();
+  const moving = rows
+    .map((row) => ({ row, next: renamedPath(row.remote_id, from, to, delimiter) }))
+    .filter((item): item is { row: (typeof rows)[number]; next: string } => item.next !== null);
+  const taken = new Set(moving.map((item) => item.next));
+  // A folder of that name deleted earlier keeps only hidden places: it gives way.
+  for (const row of rows)
+    if (
+      flag(row.removed) &&
+      taken.has(row.remote_id) &&
+      !moving.some((item) => item.row.id === row.id)
+    )
+      await sql`delete from mail_folder where id = ${row.id}`;
+  for (const { row, next } of moving) {
+    const parent = row.parent_id
+      ? (renamedPath(row.parent_id, from, to, delimiter) ?? row.parent_id)
+      : null;
+    const leaf = next.split(delimiter).pop() || next;
+    await sql`
+      update mail_folder set remote_id = ${next}, path = ${next.slice(0, 1000)}, parent_id = ${parent},
+        name = ${leaf.slice(0, 300)}, updated_at = ${now}
+      where id = ${row.id}
+    `;
+  }
 }

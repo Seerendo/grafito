@@ -82,6 +82,19 @@ function classify(error: unknown): MailError {
   return new MailError("temporary", "El servidor de correo devolvió un error.");
 }
 
+/** A folder change the server refused says why, instead of "unexpected". */
+function folderError(error: unknown): MailError {
+  const value = error as { message?: string; responseText?: string; serverResponseCode?: string };
+  const text = `${value?.serverResponseCode ?? ""} ${value?.message ?? ""} ${value?.responseText ?? ""}`;
+  if (/ALREADYEXISTS|already exists/i.test(text))
+    return new MailError("permanent", "Ya hay una carpeta con ese nombre.");
+  const found = classify(error);
+  if (found.kind !== "temporary") return found;
+  if (/NONEXISTENT|not exist|no such/i.test(text))
+    return new MailError("permanent", "Esa carpeta ya no existe en el servidor.");
+  return new MailError("permanent", "El servidor de correo no aceptó el cambio de carpeta.");
+}
+
 function classifySmtp(error: unknown): MailError {
   const value = error as { code?: string; responseCode?: number; message?: string };
   if (value?.code === "EAUTH")
@@ -353,6 +366,70 @@ export class ImapConnector implements MailConnector {
       await client.append(drafts.path, raw, ["\\Draft", "\\Seen"]);
     } catch (error) {
       throw classify(error);
+    }
+  }
+
+  async listFolders(): Promise<RemoteFolder[]> {
+    try {
+      return await this.folders(await this.open());
+    } catch (error) {
+      throw classify(error);
+    }
+  }
+
+  async folderDelimiter(): Promise<string> {
+    const client = await this.open();
+    return client.namespace?.delimiter || "/";
+  }
+
+  async createFolder(name: string, parentRemoteId: string | null): Promise<void> {
+    const client = await this.open();
+    const delimiter = client.namespace?.delimiter || "/";
+    const path = parentRemoteId ? `${parentRemoteId}${delimiter}${name}` : name;
+    let created: string;
+    try {
+      // The namespace prefix (INBOX. on some servers) is added by imapflow when the server needs it.
+      const answer = await client.mailboxCreate(path);
+      // imapflow answers an existing folder with created: false instead of an error.
+      if (answer.created === false)
+        throw new MailError("permanent", "Ya hay una carpeta con ese nombre.");
+      created = answer.path;
+    } catch (error) {
+      throw folderError(error);
+    }
+    // Other clients (Zimbra's web, Thunderbird) list subscribed folders.
+    await client.mailboxSubscribe(created).catch(() => undefined);
+  }
+
+  async renameFolder(
+    remoteId: string,
+    name: string,
+  ): Promise<{ remoteId: string; delimiter: string | null }> {
+    const client = await this.open();
+    const delimiter = client.namespace?.delimiter || "/";
+    const cut = remoteId.lastIndexOf(delimiter);
+    const target = cut >= 0 ? `${remoteId.slice(0, cut)}${delimiter}${name}` : name;
+    try {
+      const answer = await client.mailboxRename(remoteId, target);
+      await client.mailboxUnsubscribe(remoteId).catch(() => undefined);
+      await client.mailboxSubscribe(answer.newPath).catch(() => undefined);
+      return { remoteId: answer.newPath, delimiter };
+    } catch (error) {
+      throw folderError(error);
+    }
+  }
+
+  async deleteFolder(remoteId: string): Promise<void> {
+    const client = await this.open();
+    // IMAP DELETE takes the folder's messages with it: only an empty folder goes.
+    const status = await client.status(remoteId, { messages: true }).catch(() => null);
+    if (status && (status.messages ?? 0) > 0)
+      throw new MailError("permanent", "La carpeta tiene correos: muévelos antes de borrarla.");
+    try {
+      await client.mailboxUnsubscribe(remoteId).catch(() => undefined);
+      await client.mailboxDelete(remoteId);
+    } catch (error) {
+      throw folderError(error);
     }
   }
 

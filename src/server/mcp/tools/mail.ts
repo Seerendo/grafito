@@ -16,6 +16,8 @@ import { listPortfolios } from "@/server/vault";
 import { listCalendars, listEvents, saveEvent } from "@/server/mail/calendar";
 import { sendMessage } from "@/server/mail/compose";
 import { suggestRecipients } from "@/server/mail/directory";
+import { createFolder, refreshFolders } from "@/server/mail/folders";
+import type { FolderView } from "@/server/mail/messages";
 import { MailError } from "@/server/mail/providers/types";
 import { vaultSnapshot } from "@/server/mcp/corpus";
 import { readUserProfile } from "@/server/profile";
@@ -74,6 +76,32 @@ async function ownMessage(context: ToolContext, id: string) {
   if (!message || !accounts.has(message.accountId))
     return "Ese mensaje no existe o su cuenta no permite el acceso por MCP.";
   return message;
+}
+
+/**
+ * A folder by its id, or by its path or name (case ignored) among the allowed accounts' folders,
+ * those of `accountId` when given. "ambiguous" when the name is in more than one account.
+ */
+function findFolder(
+  folders: FolderView[],
+  accounts: Map<string, unknown>,
+  ref: string,
+  accountId?: string,
+): FolderView | "ambiguous" | null {
+  const key = ref.trim();
+  const own = folders.filter(
+    (folder) => accounts.has(folder.accountId) && (!accountId || folder.accountId === accountId),
+  );
+  const byId = own.find((folder) => folder.id === key);
+  if (byId) return byId;
+  const lower = key.toLowerCase();
+  const named = own.filter(
+    (folder) => folder.path.toLowerCase() === lower || folder.name.toLowerCase() === lower,
+  );
+  const exact = named.filter((folder) => folder.path.toLowerCase() === lower);
+  const pool = exact.length ? exact : named;
+  if (pool.length > 1) return "ambiguous";
+  return pool[0] ?? null;
 }
 
 async function portfolioOf(context: ToolContext, ref: string): Promise<string | null | false> {
@@ -263,7 +291,7 @@ export const mailTools: Tool[] = [
     spec: {
       name: "list_mail_folders",
       description:
-        "Lista las carpetas de las cuentas de correo permitidas: las del servidor (Bandeja de entrada, Enviados, Borradores, Archivo, Spam, Papelera) y las propias de la persona, con su id, su ruta, su papel (role) y cuántos mensajes y sin leer tienen. El id sirve en search_mail (folder) y en move_mail.",
+        "Lista las carpetas de las cuentas de correo permitidas: las del servidor (Bandeja de entrada, Enviados, Borradores, Archivo, Spam, Papelera) y las propias de la persona, con su id, su ruta, su papel (role) y cuántos mensajes y sin leer tienen. El id sirve en search_mail (folder) y en move_mail. Para crear una carpeta usa create_mail_folder.",
       parameters: {
         type: "object",
         properties: {
@@ -276,6 +304,8 @@ export const mailTools: Tool[] = [
       const accounts = await allowedAccounts(context);
       if (typeof accounts === "string") return fail("Correo no disponible", accounts);
       const wanted = text(args, "account_id");
+      // Folders made in another client (the server's web mail) show at once.
+      await refreshFolders(context.sql, context.userId, wanted ? [wanted] : [...accounts.keys()]);
       const folders = (await listFolders(context.sql, context.userId)).filter(
         (folder) => accounts.has(folder.accountId) && (!wanted || folder.accountId === wanted),
       );
@@ -294,6 +324,89 @@ export const mailTools: Tool[] = [
         },
         event: { label: `Vio ${folders.length} carpetas de correo`, ok: true },
       };
+    },
+  },
+  {
+    permission: PERMISSION.mailboxUse,
+    writes: true,
+    spec: {
+      name: "create_mail_folder",
+      description:
+        "Crea una carpeta de correo en una cuenta, también en el servidor de correo, arriba del todo o dentro de otra carpeta (parent). Devuelve su id, que sirve en move_mail para mover correos a ella.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Nombre de la carpeta (un solo nivel, sin «/»)" },
+          account_id: {
+            type: "string",
+            description: "Id de la cuenta (de list_mail_accounts); vacío si solo hay una",
+          },
+          parent: {
+            type: "string",
+            description: "Id o ruta de la carpeta donde crearla; vacío para crearla arriba",
+          },
+        },
+        required: ["name"],
+      },
+    },
+    run: async (_vault, args, context) => {
+      const accounts = await allowedAccounts(context);
+      if (typeof accounts === "string") return fail("Correo no disponible", accounts);
+      const name = text(args, "name").trim();
+      const parentRef = text(args, "parent").trim();
+      let accountId = text(args, "account_id").trim();
+      let parent: FolderView | null = null;
+      if (parentRef) {
+        const found = findFolder(
+          await listFolders(context.sql, context.userId),
+          accounts,
+          parentRef,
+          accountId || undefined,
+        );
+        if (found === "ambiguous")
+          return fail(
+            "No creó la carpeta",
+            "Hay varias carpetas con ese nombre. Usa el id de list_mail_folders.",
+          );
+        if (!found)
+          return fail(
+            "No creó la carpeta",
+            "Esa carpeta no existe o su cuenta no permite el acceso por MCP. Usa list_mail_folders.",
+          );
+        parent = found;
+        accountId ||= found.accountId;
+      }
+      if (!accountId) {
+        if (accounts.size !== 1)
+          return fail(
+            "No creó la carpeta",
+            "Hay varias cuentas: indica account_id (de list_mail_accounts).",
+          );
+        accountId = [...accounts.keys()][0]!;
+      }
+      if (!accounts.has(accountId))
+        return fail("No creó la carpeta", "Esa cuenta no existe o no permite el acceso por MCP.");
+      try {
+        const folder = await createFolder(context.sql, context.userId, {
+          accountId,
+          name,
+          parentId: parent?.id ?? null,
+        });
+        return {
+          result: {
+            folder: {
+              id: folder.id,
+              account_id: folder.accountId,
+              account: accounts.get(folder.accountId)?.email ?? "",
+              path: folder.path,
+            },
+          },
+          event: { label: `Creó la carpeta de correo «${folder.path}»`, ok: true, changed: true },
+        };
+      } catch (error) {
+        if (error instanceof MailError) return fail("No creó la carpeta", error.message);
+        throw error;
+      }
     },
   },
   {
@@ -341,14 +454,14 @@ export const mailTools: Tool[] = [
     spec: {
       name: "move_mail",
       description:
-        'Mueve uno o varios correos a otra carpeta de su cuenta, también en el servidor de correo: a una carpeta por su id (de list_mail_folders) o a la de un papel (inbox, archive, junk, trash). Para mandarlos a la papelera, antes pregunta a la persona y espera a que confirme; luego pasa confirm = "trash".',
+        'Mueve uno o varios correos a otra carpeta de su cuenta, también en el servidor de correo: a una carpeta por su id o su ruta (de list_mail_folders) o a la de un papel (inbox, archive, junk, trash). Si la carpeta no existe, créala antes con create_mail_folder. Para mandarlos a la papelera, antes pregunta a la persona y espera a que confirme; luego pasa confirm = "trash".',
       parameters: {
         type: "object",
         properties: {
           ids: { type: "string", description: "Ids de los mensajes, separados por comas" },
           folder: {
             type: "string",
-            description: "Id de la carpeta, o inbox, archive, junk o trash",
+            description: "Id o ruta de la carpeta, o inbox, archive, junk o trash",
           },
           confirm: {
             type: "string",
@@ -369,37 +482,74 @@ export const mailTools: Tool[] = [
       if (!ids.length) return fail("No movió", "Indica los ids de los mensajes.");
       const folder = text(args, "folder").trim();
       const role = ["inbox", "archive", "junk", "trash"].includes(folder) ? folder : "";
-      const folders = await listFolders(context.sql, context.userId);
-      const picked = role ? null : folders.find((item) => item.id === folder);
-      if (!role && (!picked || !accounts.has(picked.accountId)))
-        return fail(
-          "No movió",
-          "Esa carpeta no existe o su cuenta no permite el acceso por MCP. Usa list_mail_folders.",
-        );
-      const toTrash = role === "trash" || picked?.specialUse === "trash";
-      if (toTrash && text(args, "confirm").trim().toLowerCase() !== "trash")
-        return fail(
-          "Falta la confirmación",
-          'Para mandarlos a la papelera, pregunta a la persona y, cuando confirme, pasa confirm = "trash".',
-        );
       const allowed: string[] = [];
+      const owners = new Set<string>();
       for (const id of ids) {
         const message = await getMessage(context.sql, context.userId, id);
-        if (message && accounts.has(message.accountId)) allowed.push(message.id);
+        if (message && accounts.has(message.accountId)) {
+          allowed.push(message.id);
+          owners.add(message.accountId);
+        }
       }
       if (!allowed.length)
         return fail(
           "No movió",
           "Esos mensajes no existen o su cuenta no permite el acceso por MCP.",
         );
+      // A path names a folder of the messages' account when they share one.
+      const scope = owners.size === 1 ? [...owners][0] : undefined;
+      let picked: FolderView | "ambiguous" | null = null;
+      if (!role) {
+        picked = findFolder(
+          await listFolders(context.sql, context.userId),
+          accounts,
+          folder,
+          scope,
+        );
+        if (!picked) {
+          // Perhaps made in the server's web mail a moment ago.
+          await refreshFolders(context.sql, context.userId, scope ? [scope] : [...owners]);
+          picked = findFolder(
+            await listFolders(context.sql, context.userId),
+            accounts,
+            folder,
+            scope,
+          );
+        }
+        if (picked === "ambiguous")
+          return fail(
+            "No movió",
+            "Hay varias carpetas con ese nombre. Usa el id de list_mail_folders.",
+          );
+        if (!picked)
+          return fail(
+            "No movió",
+            "Esa carpeta no existe o su cuenta no permite el acceso por MCP. Usa list_mail_folders o create_mail_folder.",
+          );
+      }
+      const target = picked as FolderView | null;
+      const toTrash = role === "trash" || target?.specialUse === "trash";
+      if (toTrash && text(args, "confirm").trim().toLowerCase() !== "trash")
+        return fail(
+          "Falta la confirmación",
+          'Para mandarlos a la papelera, pregunta a la persona y, cuando confirme, pasa confirm = "trash".',
+        );
       const moved = await moveMessages(
         context.sql,
         context.userId,
         allowed,
-        role ? { role } : { folderId: picked!.id },
+        role ? { role } : { folderId: target!.id },
       );
       return {
-        result: { moved, folder: role || picked?.path || folder },
+        result: {
+          moved,
+          folder: role || target?.path || folder,
+          ...(moved < allowed.length
+            ? {
+                note: "Los que no se movieron ya estaban ahí o son de otra cuenta que esa carpeta.",
+              }
+            : {}),
+        },
         event: { label: `Movió ${moved} correos`, ok: true, changed: true },
       };
     },

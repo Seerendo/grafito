@@ -4,8 +4,10 @@ import { checkTarget, classifyIp, hostListed } from "../../src/domain/mail/hosts
 import {
   decodeCursor,
   encodeCursor,
+  folderNameError,
   folderPlan,
   headerValue,
+  renamedPath,
   recipientChanges,
   htmlToText,
   messageMarkdown,
@@ -215,4 +217,31 @@ test("who a reply brings into a conversation and who it leaves out", () => {
       removed: [],
     },
   );
+});
+
+test("a folder name: one level, not empty, not the inbox, no wildcards or separators", () => {
+  assert.equal(folderNameError("Proyectos"), null);
+  assert.equal(folderNameError("  Facturas 2026  "), null);
+  assert.equal(folderNameError("Clientes.Norte", "/"), null);
+  assert.match(folderNameError("   ") ?? "", /Escribe un nombre/);
+  assert.match(folderNameError("a".repeat(201)) ?? "", /demasiado largo/);
+  assert.match(folderNameError("Padre/Hija") ?? "", /«\/»/);
+  assert.match(folderNameError("Clientes.Norte", ".") ?? "", /«\.»/);
+  assert.match(folderNameError("Todo*") ?? "", /no permitidos/);
+  assert.match(folderNameError("100%") ?? "", /no permitidos/);
+  assert.match(folderNameError("a\tb") ?? "", /no permitidos/);
+  assert.match(folderNameError("inbox") ?? "", /bandeja de entrada/);
+});
+
+test("a renamed IMAP folder takes its subfolders along, and nothing else", () => {
+  assert.equal(renamedPath("Clientes", "Clientes", "Cuentas", "/"), "Cuentas");
+  assert.equal(renamedPath("Clientes/Norte", "Clientes", "Cuentas", "/"), "Cuentas/Norte");
+  assert.equal(
+    renamedPath("Clientes/Norte/2026", "Clientes", "Cuentas", "/"),
+    "Cuentas/Norte/2026",
+  );
+  assert.equal(renamedPath("INBOX.a.b", "INBOX.a", "INBOX.c", "."), "INBOX.c.b");
+  // A sibling that only starts with the same letters is another folder.
+  assert.equal(renamedPath("ClientesViejos", "Clientes", "Cuentas", "/"), null);
+  assert.equal(renamedPath("Otros", "Clientes", "Cuentas", "/"), null);
 });
