@@ -141,7 +141,10 @@ function plain(status: number, message: string, extra?: Record<string, string>):
     "cache-control": "no-store",
     ...extra,
   });
-  return new Response(message, { status, headers });
+  // 204 and 304 carry no body: the Response constructor throws on any body, even "".
+  const empty = status === 204 || status === 304;
+  if (empty) headers.delete("content-type");
+  return new Response(empty ? null : message, { status, headers });
 }
 
 function xml(status: number, body: string, extra?: Record<string, string>): Response {
