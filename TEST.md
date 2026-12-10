@@ -2084,6 +2084,13 @@ rebuilt mail-sync worker, in Chrome; plus the unit tests and checks.
 | Rest of the mail suite (49 tests in all)                                                                                                                                        | ✅ 49/49 |
 | `npm run typecheck`, `npm run lint`, `npm test` (358), `npm run format:check`, `npm run build`                                                                                  | ✅       |
 
+## Round 92: WebDAV 204 without a body (PR #26)
+
+| Check                                                                                                                                                                                                                 | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `new Response("", { status: 204 })` throws in Node; `plain()` now sends a null body and no `content-type` for 204 and 304, which covers its six 204 callers (PUT overwrite, DELETE, MOVE onto the same place, UNLOCK) | ✅     |
+| CI (typecheck, lint, test, build; Docker image) and CodeRabbit                                                                                                                                                        | ✅     |
+
 ## Useful commands
 
 ```bash
