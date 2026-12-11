@@ -2103,6 +2103,24 @@ and `tests/e2e/webdav.e2e.mjs` runs against the test stack through the gateway.
 | E2E after PR #26: PUT over a note and over a file, MOVE onto itself, UNLOCK with the lock token, DELETE of a note and a file all answer 204, empty, without content-type; the content is updated and the deleted note is gone | ✅                     |
 | `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check`                                                                                                                                                       | ✅                     |
 
+## Round 94: PDF viewer zoom and internal links
+
+The PDF viewer (`components/vault/PdfView.tsx`, used by the vault, shares, LaTeX previews and mail
+attachments) zooms the PDF by itself and follows the PDF's own links. Pure logic in
+`domain/vault/pdf-nav.ts`. `tests/e2e/pdf-viewer.e2e.mjs` runs against the rebuilt test stack
+(port 18080) in Chrome, with a PDF generated in the test by pdf-lib.
+
+| Check                                                                                                                                                                                        | Result |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit: zoom limits, steps, Ctrl + wheel (pixels, lines, bounded), pinch, percent label, canvas pixel cap                                                                                      | ✅     |
+| Unit: destinations: XYZ, Fit, FitB, FitH, FitBH, FitV, FitR; named and explicit (page reference or index); outside the document resolves to nothing; named actions; only http, https, mailto | ✅     |
+| E2E: a table of contents with an explicit destination (XYZ), a named destination (Fit) and a GoTo action (FitH) puts each target page and place 8 px below the top of the viewer             | ✅     |
+| E2E: the web link has its address, `target="_blank"` and `rel="noopener noreferrer"`; the outline panel lists the PDF's bookmark and jumps to its page                                       | ✅     |
+| E2E: Ctrl + wheel over the viewer grows the pages and the percent; every wheel event reaches the window already cancelled; `devicePixelRatio` and `visualViewport.scale` do not change       | ✅     |
+| E2E: the page in view is redrawn at the new size; Ctrl + «−» with the focus in the viewer zooms out; Ctrl + wheel outside the viewer is not cancelled; «Ajustar al ancho» brings back 100 %  | ✅     |
+| `tests/e2e/pdf-signatures.e2e.mjs` on the same build: rectangles drawn, placed, signed, declined and shown to each viewer (except the two tests that need the dev server, as in round 88)    | ✅ 9/9 |
+| `npm run typecheck`, `npm run lint`, `npm test` (378), `npm run format:check`, `vite build` (app and mail worker)                                                                            | ✅     |
+
 ## Useful commands
 
 ```bash

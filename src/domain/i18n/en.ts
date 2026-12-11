@@ -1366,6 +1366,8 @@ export const en: Record<string, string> = {
   "Recuperado.": "Recovered.",
   "Recuperados.": "Recovered.",
   "Buscar en el PDF": "Search the PDF",
+  "Ajustar al ancho": "Fit width",
+  "Ir al apartado": "Go to section",
   "{n} de {total}": "{n} of {total}",
   Anterior: "Previous",
   Siguiente: "Next",

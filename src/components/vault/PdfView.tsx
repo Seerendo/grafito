@@ -1,9 +1,29 @@
-import { ChevronDown, ChevronUp, MessageSquare, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  ListTree,
+  Maximize2,
+  MessageSquare,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PageViewport, PDFDocumentProxy } from "pdfjs-dist";
 import { boxActions } from "@/domain/signature-rules";
 import { stampBox } from "@/domain/signature-layout";
 import { anchorAt, linkKey, locate, type TextAnchor } from "@/domain/vault/anchor";
+import {
+  canvasScale,
+  clampZoom,
+  namedActionPage,
+  pinchZoom,
+  resolveDest,
+  safeExternalUrl,
+  stepZoom,
+  wheelZoom,
+  zoomPercent,
+} from "@/domain/vault/pdf-nav";
 import { pagePlainText } from "@/domain/vault/pdf-text";
 import { placePopup } from "@/domain/vault/popup";
 import type { ManualLink } from "@/domain/vault/types";
@@ -24,7 +44,8 @@ import { reportViewer } from "@/app/files";
 /**
  * PDF.js viewer supports phrase links, anchored comments, existing PDF annotations and Ctrl+F
  * text search. Highlights navigate to targets or comments. Render pages near the viewport; see
- * domain/vault/anchor.ts.
+ * domain/vault/anchor.ts. The viewer has its own zoom (the browser's never moves while the
+ * gesture is over it) and follows the PDF's links and outline; see domain/vault/pdf-nav.ts.
  */
 
 type PdfJs = typeof import("pdfjs-dist");
@@ -113,6 +134,7 @@ function loadPdfJs(): Promise<PdfJs> {
   return loader;
 }
 
+/** A rectangle on a page, in fractions of the page's size, so it holds at any zoom. */
 type Rect = { x: number; y: number; width: number; height: number };
 type FindHit = { page: number; start: number; end: number };
 type FindMark = { start: number; end: number; current: boolean };
@@ -125,6 +147,20 @@ type Bubble = { x: number; y: number; noteIds?: string[]; pdfNote?: PdfNote };
 type Focus = { page: number; exact?: string };
 /** Embedded PDF annotation with a rectangle in PDF coordinates. */
 type EmbeddedNote = PdfNote & { rect: number[] };
+
+/** A link annotation of the PDF: a place in the document, a named action or a web address. */
+type LinkArea = {
+  id: string;
+  page: number;
+  rect: number[];
+  dest?: unknown;
+  action?: string;
+  url?: string;
+};
+/** An entry of the PDF's own outline (its bookmarks), with its children. */
+type OutlineItem = { title: string; dest: unknown; url: string | null; items: OutlineItem[] };
+/** Where a link points: a destination of this document, or a page. */
+type GoTo = { dest: unknown } | { page: number };
 
 /** Annotation types that are not comments, such as links and form fields. */
 const NOT_NOTES = new Set(["Link", "Widget", "Popup"]);
@@ -194,6 +230,17 @@ export function PdfView({
   const menu = useContextMenu();
   const [bubble, setBubble] = useState<Bubble | null>(null);
   const [embedded, setEmbedded] = useState<EmbeddedNote[]>([]);
+  const [linkAreas, setLinkAreas] = useState<LinkArea[]>([]);
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  /** The viewer's own zoom, a multiple of the width that fits (1 = fit width). */
+  const [zoom, setZoom] = useState(1);
+  /** The point kept under the pointer (or the middle) while the zoom changes. */
+  const zoomAnchor = useRef<{ clientX: number; clientY: number; fx: number; fy: number } | null>(
+    null,
+  );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pagesRef = useRef<HTMLDivElement>(null);
   const docId = notes?.docId ?? "";
   const shareId = notes?.shareId;
   const entry = useComments((state) =>
@@ -231,6 +278,8 @@ export function PdfView({
     if (!shownDoc.current) {
       setPdf(null);
       setEmbedded([]);
+      setLinkAreas([]);
+      setOutline([]);
     }
     setError("");
     const started = performance.now();
@@ -254,19 +303,42 @@ export function PdfView({
         // Pages still drawing the old version stop when they see the new one; let them first.
         if (previous && previous !== doc)
           window.setTimeout(() => void previous.loadingTask.destroy(), 2000);
-        // Embedded annotations from all PDF pages.
+        void doc
+          .getOutline()
+          .then((items) => {
+            if (!cancelled) setOutline((items ?? []) as OutlineItem[]);
+          })
+          .catch(() => undefined);
+        // Embedded annotations and links from all PDF pages.
         const found: EmbeddedNote[] = [];
+        const areas: LinkArea[] = [];
         for (let number = 1; number <= doc.numPages && !cancelled; number += 1) {
           const page = await doc.getPage(number);
           const annotations = (await page.getAnnotations({ intent: "display" })) as Array<{
             id: string;
             subtype: string;
             rect: number[];
+            dest?: unknown;
+            action?: string;
+            url?: string;
             contentsObj?: { str?: string };
             titleObj?: { str?: string };
             modificationDate?: string | null;
           }>;
           for (const item of annotations) {
+            if (item.subtype === "Link") {
+              const url = safeExternalUrl(item.url) ?? undefined;
+              if (item.dest || item.action || url)
+                areas.push({
+                  id: `${number}-${item.id}`,
+                  page: number,
+                  rect: item.rect,
+                  dest: item.dest,
+                  action: item.action,
+                  url,
+                });
+              continue;
+            }
             const body = item.contentsObj?.str?.trim();
             if (!body || NOT_NOTES.has(item.subtype)) continue;
             const date = item.modificationDate
@@ -282,7 +354,10 @@ export function PdfView({
             });
           }
         }
-        if (!cancelled) setEmbedded(found);
+        if (!cancelled) {
+          setEmbedded(found);
+          setLinkAreas(areas);
+        }
       } catch (failure) {
         if (cancelled) return;
         const problem = pdfProblem(failure);
@@ -326,6 +401,165 @@ export function PdfView({
       observer.disconnect();
       window.clearTimeout(timer);
     };
+  }, []);
+
+  // The viewer zooms the PDF by itself: Ctrl/⌘ + wheel (a trackpad pinch arrives as one), Safari's
+  // gesture events, a two-finger pinch on a touch screen and Ctrl + «+»/«−»/0 with the focus in
+  // the viewer. Each is stopped before the browser sees it, so the page of Grafito keeps its
+  // zoom; outside the viewer the browser behaves as usual.
+  const zoomRef = useRef(zoom);
+  useLayoutEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+  const zoomTo = useCallback(
+    (next: (current: number) => number, clientX?: number, clientY?: number) => {
+      const scroller = scrollRef.current;
+      const pages = pagesRef.current;
+      if (scroller && pages) {
+        const view = scroller.getBoundingClientRect();
+        const x = clientX ?? view.left + view.width / 2;
+        const y = clientY ?? view.top + view.height / 2;
+        const box = pages.getBoundingClientRect();
+        if (box.width > 0 && box.height > 0)
+          zoomAnchor.current = {
+            clientX: x,
+            clientY: y,
+            fx: (x - box.left) / box.width,
+            fy: (y - box.top) / box.height,
+          };
+      }
+      setZoom((current) => clampZoom(next(current)));
+    },
+    [],
+  );
+  const pageWidth = Math.round(width * zoom);
+
+  // Keep the point under the pointer where it was once the pages took their new size.
+  useLayoutEffect(() => {
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = null;
+    const scroller = scrollRef.current;
+    const pages = pagesRef.current;
+    if (!anchor || !scroller || !pages) return;
+    const box = pages.getBoundingClientRect();
+    scroller.scrollLeft += box.left + anchor.fx * box.width - anchor.clientX;
+    scroller.scrollTop += box.top + anchor.fy * box.height - anchor.clientY;
+  }, [pageWidth]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const { deltaY, deltaMode } = event;
+      zoomTo((current) => wheelZoom(current, deltaY, deltaMode), event.clientX, event.clientY);
+    };
+    // Safari reports a trackpad pinch as gesture events instead of Ctrl + wheel.
+    type Gesture = Event & { scale: number; clientX: number; clientY: number };
+    let gestureFrom = 1;
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      gestureFrom = zoomRef.current;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      const { scale, clientX, clientY } = event as Gesture;
+      zoomTo(() => gestureFrom * scale, clientX, clientY);
+    };
+    // A two-finger pinch on a touch screen; touch-action keeps the browser from zooming itself.
+    let pinch: { distance: number; zoom: number } | null = null;
+    const spread = (touches: TouchList) =>
+      Math.hypot(
+        touches[0]!.clientX - touches[1]!.clientX,
+        touches[0]!.clientY - touches[1]!.clientY,
+      );
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length === 2)
+        pinch = { distance: spread(event.touches), zoom: zoomRef.current };
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) return;
+      event.preventDefault();
+      const from = pinch;
+      const distance = spread(event.touches);
+      const [a, b] = [event.touches[0]!, event.touches[1]!];
+      zoomTo(
+        () => pinchZoom(from.zoom, from.distance, distance),
+        (a.clientX + b.clientX) / 2,
+        (a.clientY + b.clientY) / 2,
+      );
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length < 2) pinch = null;
+    };
+    const active = { passive: false } as const;
+    root.addEventListener("wheel", onWheel, active);
+    root.addEventListener("gesturestart", onGestureStart, active);
+    root.addEventListener("gesturechange", onGestureChange, active);
+    root.addEventListener("touchstart", onTouchStart, { passive: true });
+    root.addEventListener("touchmove", onTouchMove, active);
+    root.addEventListener("touchend", onTouchEnd);
+    root.addEventListener("touchcancel", onTouchEnd);
+    return () => {
+      root.removeEventListener("wheel", onWheel);
+      root.removeEventListener("gesturestart", onGestureStart);
+      root.removeEventListener("gesturechange", onGestureChange);
+      root.removeEventListener("touchstart", onTouchStart);
+      root.removeEventListener("touchmove", onTouchMove);
+      root.removeEventListener("touchend", onTouchEnd);
+      root.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, [error, zoomTo]);
+
+  const onZoomKey = (event: React.KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key;
+    if (key === "+" || key === "=") zoomTo((current) => stepZoom(current, 1));
+    else if (key === "-" || key === "_") zoomTo((current) => stepZoom(current, -1));
+    else if (key === "0") zoomTo(() => 1);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  /**
+   * Follow an internal link or an outline entry: scroll to its page and, when the destination
+   * carries coordinates, to that place on the page.
+   */
+  const goTo = useCallback(async (where: GoTo) => {
+    const doc = shownDoc.current;
+    const scroller = scrollRef.current;
+    if (!doc || !scroller) return;
+    const target =
+      "page" in where ? { page: where.page, x: null, y: null } : await resolveDest(doc, where.dest);
+    if (!target) return;
+    const element = scroller.querySelector<HTMLElement>(`[data-pdf-page="${target.page}"]`);
+    if (!element) return;
+    let dx = 0;
+    let dy = 0;
+    if (target.x !== null || target.y !== null) {
+      try {
+        const page = await doc.getPage(target.page);
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: element.offsetWidth / base.width });
+        const [left, , , top] = viewport.viewBox as [number, number, number, number];
+        const point = viewport.convertToViewportPoint(target.x ?? left, target.y ?? top);
+        dx = point[0]!;
+        dy = point[1]!;
+      } catch {
+        // The page could not be read: its top will do.
+      }
+    }
+    const view = scroller.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    scroller.scrollTo({
+      top: Math.max(0, box.top - view.top + scroller.scrollTop + dy - 8),
+      left:
+        target.x === null
+          ? scroller.scrollLeft
+          : Math.max(0, box.left - view.left + scroller.scrollLeft + dx - 8),
+    });
   }, []);
 
   // Ctrl+F opens PDF search unless focus belongs to another input or dialog.
@@ -493,10 +727,69 @@ export function PdfView({
 
   return (
     <div
+      ref={rootRef}
       data-ui="pdf"
+      data-zoom={zoom}
       aria-label={title}
-      className="flex h-full min-h-[60vh] flex-col overflow-hidden rounded-md border border-line bg-inset"
+      // Focusable, so Ctrl + «+»/«−» zoom the PDF once the viewer was clicked.
+      tabIndex={-1}
+      onKeyDown={onZoomKey}
+      style={{ touchAction: "pan-x pan-y" }}
+      className="flex h-full min-h-[60vh] flex-col overflow-hidden rounded-md border border-line bg-inset outline-none"
     >
+      <div
+        data-ui="pdf-toolbar"
+        className="flex shrink-0 items-center gap-1 border-b border-line bg-surface px-2 py-1"
+      >
+        {outline.length > 0 ? (
+          <button
+            type="button"
+            aria-label={t("Índice")}
+            title={t("Índice")}
+            aria-pressed={outlineOpen}
+            onClick={() => setOutlineOpen((open) => !open)}
+            className={`grid size-7 place-items-center rounded-md hover:bg-elevated hover:text-fg ${outlineOpen ? "bg-elevated text-fg" : "text-muted"}`}
+          >
+            <ListTree className="size-4" />
+          </button>
+        ) : null}
+        <span className="flex-1" />
+        <button
+          type="button"
+          aria-label={t("Alejar")}
+          title={t("Alejar")}
+          onClick={() => zoomTo((current) => stepZoom(current, -1))}
+          className="grid size-7 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        >
+          <ZoomOut className="size-4" />
+        </button>
+        <span
+          data-ui="pdf-zoom"
+          aria-live="polite"
+          className="w-12 text-center text-xs text-muted tabular-nums"
+        >
+          {zoomPercent(zoom)}%
+        </span>
+        <button
+          type="button"
+          aria-label={t("Acercar")}
+          title={t("Acercar")}
+          onClick={() => zoomTo((current) => stepZoom(current, 1))}
+          className="grid size-7 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        >
+          <ZoomIn className="size-4" />
+        </button>
+        <button
+          type="button"
+          aria-label={t("Ajustar al ancho")}
+          title={t("Ajustar al ancho")}
+          disabled={zoom === 1}
+          onClick={() => zoomTo(() => 1)}
+          className="grid size-7 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg disabled:opacity-40"
+        >
+          <Maximize2 className="size-4" />
+        </button>
+      </div>
       {findOpen ? (
         <form
           data-ui="pdf-find"
@@ -551,121 +844,190 @@ export function PdfView({
           </button>
         </form>
       ) : null}
-      <div
-        ref={scrollRef}
-        className="relative min-h-0 flex-1 overflow-auto p-4"
-        onMouseDown={(event) => {
-          if (bubble && !(event.target as HTMLElement).closest("[data-ui='pdf-bubble']"))
-            setBubble(null);
-        }}
-        onContextMenu={onPdfMenu}
-      >
-        {!pdf || width === 0 ? (
-          <p className="text-sm text-faint">{t("Cargando…")}</p>
-        ) : (
-          <div className="mx-auto flex flex-col items-center gap-4" style={{ width }}>
-            {Array.from({ length: pdf.doc.numPages }, (_, index) => (
-              <PdfPage
-                key={`${index + 1}-${width}`}
-                lib={pdf.lib}
-                doc={pdf.doc}
-                number={index + 1}
-                width={width}
-                ratio={pdf.ratio}
-                links={links.filter((link) => link.anchor?.page === index + 1)}
-                notes={anchored.filter((comment) => comment.anchor!.page === index + 1)}
-                embedded={embedded.filter((note) => note.page === index + 1)}
-                targetTitle={targetTitle}
-                onOpen={onOpen}
-                onBubble={(next, clientX, clientY) =>
-                  setBubble({ ...next, ...toScroller(clientX, clientY) })
-                }
-                focus={active?.page === index + 1 ? active : null}
-                onFocused={focused}
-                find={findByPage.get(index + 1)}
-                signatures={signatures}
-              />
-            ))}
-          </div>
-        )}
-        {composing && notes ? (
-          <NoteComposer
-            key={`${composing.x}:${composing.y}:${composing.anchor.page}:${composing.anchor.exact}`}
-            at={composing}
-            scroller={scrollRef.current}
-            onCancel={() => setComposing(null)}
-            onSave={async (body) => {
-              const failed = await sendComment(notes.docId, notes.shareId, body, composing.anchor);
-              if (!failed) {
-                window.getSelection()?.removeAllRanges();
-                setComposing(null);
-              }
-              return failed;
-            }}
-          />
-        ) : null}
-        {bubble ? (
-          <Bubble
-            at={bubble}
-            scroller={scrollRef.current}
-            data-ui="pdf-bubble"
-            className="absolute z-20 w-72 max-w-[calc(100%-1rem)] space-y-2 overflow-y-auto rounded-lg border border-line bg-surface p-2.5 shadow-2xl"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                setBubble(null);
-              }
-            }}
+      <div className="flex min-h-0 flex-1">
+        {outlineOpen && outline.length > 0 ? (
+          <nav
+            data-ui="pdf-outline"
+            aria-label={t("Índice")}
+            className="w-56 shrink-0 overflow-y-auto border-r border-line bg-surface py-1 text-sm"
           >
-            {bubble.pdfNote ? (
-              <div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-medium text-fg">
-                    {bubble.pdfNote.author || t("Sin autor")}
-                  </span>
-                  {bubble.pdfNote.at ? (
-                    <span className="shrink-0 text-faint">{when(bubble.pdfNote.at)}</span>
-                  ) : null}
-                </div>
-                <p className="mt-1 max-h-60 overflow-y-auto text-sm whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
-                  {bubble.pdfNote.body}
-                </p>
-                <p className="mt-1.5 text-xs text-faint">{t("Nota que trae el PDF")}</p>
-              </div>
-            ) : (
-              bubbleNotes.map((comment) => (
-                <div key={comment.id} className="group">
+            <OutlineList items={outline} depth={0} onGoTo={(dest) => void goTo({ dest })} />
+          </nav>
+        ) : null}
+        <div
+          ref={scrollRef}
+          className="relative min-h-0 min-w-0 flex-1 overflow-auto p-4"
+          onMouseDown={(event) => {
+            if (bubble && !(event.target as HTMLElement).closest("[data-ui='pdf-bubble']"))
+              setBubble(null);
+          }}
+          onContextMenu={onPdfMenu}
+        >
+          {!pdf || width === 0 ? (
+            <p className="text-sm text-faint">{t("Cargando…")}</p>
+          ) : (
+            <div
+              ref={pagesRef}
+              className="mx-auto flex flex-col items-center gap-4"
+              style={{ width: pageWidth }}
+            >
+              {Array.from({ length: pdf.doc.numPages }, (_, index) => (
+                <PdfPage
+                  key={index + 1}
+                  lib={pdf.lib}
+                  doc={pdf.doc}
+                  number={index + 1}
+                  width={pageWidth}
+                  ratio={pdf.ratio}
+                  links={links.filter((link) => link.anchor?.page === index + 1)}
+                  notes={anchored.filter((comment) => comment.anchor!.page === index + 1)}
+                  embedded={embedded.filter((note) => note.page === index + 1)}
+                  linkAreas={linkAreas.filter((area) => area.page === index + 1)}
+                  onGoTo={(where) => void goTo(where)}
+                  targetTitle={targetTitle}
+                  onOpen={onOpen}
+                  onBubble={(next, clientX, clientY) =>
+                    setBubble({ ...next, ...toScroller(clientX, clientY) })
+                  }
+                  focus={active?.page === index + 1 ? active : null}
+                  onFocused={focused}
+                  find={findByPage.get(index + 1)}
+                  signatures={signatures}
+                />
+              ))}
+            </div>
+          )}
+          {composing && notes ? (
+            <NoteComposer
+              key={`${composing.x}:${composing.y}:${composing.anchor.page}:${composing.anchor.exact}`}
+              at={composing}
+              scroller={scrollRef.current}
+              onCancel={() => setComposing(null)}
+              onSave={async (body) => {
+                const failed = await sendComment(
+                  notes.docId,
+                  notes.shareId,
+                  body,
+                  composing.anchor,
+                );
+                if (!failed) {
+                  window.getSelection()?.removeAllRanges();
+                  setComposing(null);
+                }
+                return failed;
+              }}
+            />
+          ) : null}
+          {bubble ? (
+            <Bubble
+              at={bubble}
+              scroller={scrollRef.current}
+              data-ui="pdf-bubble"
+              className="absolute z-20 w-72 max-w-[calc(100%-1rem)] space-y-2 overflow-y-auto rounded-lg border border-line bg-surface p-2.5 shadow-2xl"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setBubble(null);
+                }
+              }}
+            >
+              {bubble.pdfNote ? (
+                <div>
                   <div className="flex items-center gap-2 text-xs">
                     <span className="min-w-0 flex-1 truncate font-medium text-fg">
-                      {comment.author}
+                      {bubble.pdfNote.author || t("Sin autor")}
                     </span>
-                    <span className="shrink-0 text-faint">{when(comment.at)}</span>
-                    {notes && (comment.mine || entry?.isOwner) ? (
-                      <button
-                        type="button"
-                        aria-label={t("Borrar nota")}
-                        title={t("Borrar nota")}
-                        onClick={() => {
-                          void deleteComment(notes.docId, notes.shareId, comment.id);
-                          if (bubbleNotes.length === 1) setBubble(null);
-                        }}
-                        className="grid size-6 shrink-0 place-items-center rounded text-faint hover:text-danger"
-                      >
-                        <X className="size-3.5" />
-                      </button>
+                    {bubble.pdfNote.at ? (
+                      <span className="shrink-0 text-faint">{when(bubble.pdfNote.at)}</span>
                     ) : null}
                   </div>
                   <p className="mt-1 max-h-60 overflow-y-auto text-sm whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
-                    {comment.body}
+                    {bubble.pdfNote.body}
                   </p>
+                  <p className="mt-1.5 text-xs text-faint">{t("Nota que trae el PDF")}</p>
                 </div>
-              ))
-            )}
-          </Bubble>
-        ) : null}
+              ) : (
+                bubbleNotes.map((comment) => (
+                  <div key={comment.id} className="group">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="min-w-0 flex-1 truncate font-medium text-fg">
+                        {comment.author}
+                      </span>
+                      <span className="shrink-0 text-faint">{when(comment.at)}</span>
+                      {notes && (comment.mine || entry?.isOwner) ? (
+                        <button
+                          type="button"
+                          aria-label={t("Borrar nota")}
+                          title={t("Borrar nota")}
+                          onClick={() => {
+                            void deleteComment(notes.docId, notes.shareId, comment.id);
+                            if (bubbleNotes.length === 1) setBubble(null);
+                          }}
+                          className="grid size-6 shrink-0 place-items-center rounded text-faint hover:text-danger"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 max-h-60 overflow-y-auto text-sm whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
+                      {comment.body}
+                    </p>
+                  </div>
+                ))
+              )}
+            </Bubble>
+          ) : null}
+        </div>
       </div>
       {menu.element}
     </div>
+  );
+}
+
+/** The PDF's outline: each entry goes to its place in the document or opens its address. */
+function OutlineList({
+  items,
+  depth,
+  onGoTo,
+}: {
+  items: OutlineItem[];
+  depth: number;
+  onGoTo: (dest: unknown) => void;
+}) {
+  return (
+    <ul>
+      {items.map((item, index) => {
+        const url = safeExternalUrl(item.url);
+        return (
+          <li key={`${index}-${item.title}`}>
+            {url ? (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ paddingLeft: 8 + depth * 12 }}
+                className="block truncate py-1 pr-2 text-muted hover:bg-elevated hover:text-fg"
+              >
+                {item.title}
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled={!item.dest}
+                onClick={() => onGoTo(item.dest)}
+                style={{ paddingLeft: 8 + depth * 12 }}
+                className="block w-full truncate py-1 pr-2 text-left text-fg hover:bg-elevated disabled:text-faint"
+              >
+                {item.title}
+              </button>
+            )}
+            {item.items?.length ? (
+              <OutlineList items={item.items} depth={depth + 1} onGoTo={onGoTo} />
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -821,6 +1183,17 @@ function NoteComposer({
   );
 }
 
+/** A range's rectangles as fractions of the page's frame. */
+function fractions(range: Range, frame: DOMRect): Rect[] {
+  if (frame.width === 0 || frame.height === 0) return [];
+  return [...range.getClientRects()].map((rect) => ({
+    x: (rect.left - frame.left) / frame.width,
+    y: (rect.top - frame.top) / frame.height,
+    width: rect.width / frame.width,
+    height: rect.height / frame.height,
+  }));
+}
+
 /** Convert the text layer's half-open character interval into a DOM Range. */
 function rangeAt(root: HTMLElement, start: number, end: number): Range | null {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -856,6 +1229,8 @@ function PdfPage({
   links,
   notes,
   embedded,
+  linkAreas,
+  onGoTo,
   targetTitle,
   onOpen,
   onBubble,
@@ -872,6 +1247,8 @@ function PdfPage({
   links: ManualLink[];
   notes: DocComment[];
   embedded: EmbeddedNote[];
+  linkAreas: LinkArea[];
+  onGoTo: (where: GoTo) => void;
   targetTitle?: (id: string) => string | undefined;
   onOpen?: (targetId: string) => void;
   onBubble: (bubble: Omit<Bubble, "x" | "y">, clientX: number, clientY: number) => void;
@@ -888,9 +1265,16 @@ function PdfPage({
   const textRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [near, setNear] = useState(false);
-  /** The document this page's canvas and text show; a newer one is drawn off screen first. */
-  const drawn = useRef<PDFDocumentProxy | null>(null);
-  const [size, setSize] = useState({ width, height: Math.round(width * ratio) });
+  /**
+   * The document and width this page's canvas and text show; a newer version or a new zoom is
+   * drawn off screen first, while the old picture stretches to the new size.
+   */
+  const drawn = useRef<{ doc: PDFDocumentProxy; width: number } | null>(null);
+  /** The page's width in PDF points, to keep the text layer in step while a zoom redraws. */
+  const pointWidth = useRef(0);
+  /** Height over width of this page, known once it was drawn; the first page's until then. */
+  const [pageRatio, setPageRatio] = useState(ratio);
+  const size = { width, height: Math.floor(width * pageRatio) };
   const [viewport, setViewport] = useState<PageViewport | null>(null);
   const [ready, setReady] = useState(false);
   const [marks, setMarks] = useState<Mark[]>([]);
@@ -924,21 +1308,36 @@ function PdfPage({
   // Draw the page once it comes near the viewport. A new version of the document (a stamped
   // signature) is drawn off screen and copied over in one step, so the page never flashes; a
   // page far from the viewport keeps its old picture until it comes back.
+  // The selectable text follows a new zoom at once; the canvas catches up when redrawn.
+  useLayoutEffect(() => {
+    if (pointWidth.current > 0)
+      textRef.current?.style.setProperty(
+        "--total-scale-factor",
+        String(width / pointWidth.current),
+      );
+  }, [width]);
+
   useEffect(() => {
-    if (!visible || drawn.current === doc) return;
-    if (drawn.current && !near) return;
+    if (!visible) return;
+    const shown = drawn.current;
+    if (shown?.doc === doc && shown.width === width) return;
+    if (shown && !near) return;
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     void (async () => {
       try {
+        // A zoom in progress sends many widths: redraw once it rests.
+        if (shown?.doc === doc) await new Promise((done) => window.setTimeout(done, 160));
+        if (cancelled) return;
         const page = await doc.getPage(number);
-        const scale = width / page.getViewport({ scale: 1 }).width;
+        const points = page.getViewport({ scale: 1 }).width;
+        const scale = width / points;
         const next = page.getViewport({ scale });
         if (cancelled) return;
         const canvas = canvasRef.current;
         const layer = textRef.current;
         if (!canvas || !layer) return;
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = canvasScale(next.width, next.height, window.devicePixelRatio || 1);
         const buffer = document.createElement("canvas");
         buffer.width = Math.floor(next.width * dpr);
         buffer.height = Math.floor(next.height * dpr);
@@ -970,8 +1369,9 @@ function PdfPage({
         }
         layer.style.cssText = fresh.style.cssText;
         layer.replaceChildren(...fresh.childNodes);
-        drawn.current = doc;
-        setSize({ width: Math.floor(next.width), height: Math.floor(next.height) });
+        drawn.current = { doc, width };
+        pointWidth.current = points;
+        setPageRatio(next.height / next.width);
         setViewport(next);
         setReady(true);
       } catch {
@@ -995,12 +1395,7 @@ function PdfPage({
       const found = locate(text, anchor);
       const range = found ? rangeAt(layer, found.start, found.end) : null;
       if (!range) return null;
-      return [...range.getClientRects()].map((rect) => ({
-        x: rect.left - frame.left,
-        y: rect.top - frame.top,
-        width: rect.width,
-        height: rect.height,
-      }));
+      return fractions(range, frame);
     };
     const next: Mark[] = [];
     for (const link of links) {
@@ -1059,15 +1454,7 @@ function PdfPage({
       const fallback = place ? rangeAt(layer, place.start, place.end) : null;
       const range = direct && slice.toLowerCase() === needle ? direct : fallback;
       if (!range) return;
-      next.push({
-        current: hit.current,
-        rects: [...range.getClientRects()].map((rect) => ({
-          x: rect.left - frame.left,
-          y: rect.top - frame.top,
-          width: rect.width,
-          height: rect.height,
-        })),
-      });
+      next.push({ current: hit.current, rects: fractions(range, frame) });
     });
     setFound(next);
   }, [ready, find]);
@@ -1076,7 +1463,7 @@ function PdfPage({
     if (!ready || !focus) return;
     const mark = focus.exact ? marks.find((item) => item.exact === focus.exact) : undefined;
     if (mark?.rects[0]) {
-      const top = mark.rects[0].y;
+      const top = mark.rects[0].y * (pageRef.current?.offsetHeight ?? 0);
       pageRef.current?.parentElement?.parentElement?.scrollBy({
         top: top - 80,
         behavior: "smooth",
@@ -1090,8 +1477,9 @@ function PdfPage({
   const hit = (event: React.MouseEvent): Mark | null => {
     const frame = pageRef.current?.getBoundingClientRect();
     if (!frame) return null;
-    const x = event.clientX - frame.left;
-    const y = event.clientY - frame.top;
+    if (frame.width === 0 || frame.height === 0) return null;
+    const x = (event.clientX - frame.left) / frame.width;
+    const y = (event.clientY - frame.top) / frame.height;
     const found = marks.filter((mark) =>
       mark.rects.some(
         (rect) =>
@@ -1105,15 +1493,29 @@ function PdfPage({
     );
   };
 
+  /** A rectangle in PDF coordinates as fractions of the page, the way the page is shown. */
+  const onPage = (rect: number[]): Rect | null => {
+    if (!viewport || rect.length < 4) return null;
+    const [px1, py1, px2, py2] = rect as [number, number, number, number];
+    const [x1, y1] = viewport.convertToViewportPoint(px1, py1) as [number, number];
+    const [x2, y2] = viewport.convertToViewportPoint(px2, py2) as [number, number];
+    return {
+      x: Math.min(x1, x2) / viewport.width,
+      y: Math.min(y1, y2) / viewport.height,
+      width: Math.abs(x2 - x1) / viewport.width,
+      height: Math.abs(y2 - y1) / viewport.height,
+    };
+  };
   /** Embedded PDF annotations positioned over their page rectangles. */
-  const badges = viewport
-    ? embedded.map((note) => {
-        const [px1, py1, px2, py2] = note.rect as [number, number, number, number];
-        const [x1, y1] = viewport.convertToViewportPoint(px1, py1) as [number, number];
-        const [x2, y2] = viewport.convertToViewportPoint(px2, py2) as [number, number];
-        return { note, left: Math.min(x1!, x2!), top: Math.min(y1!, y2!) };
-      })
-    : [];
+  const badges = embedded.flatMap((note) => {
+    const at = onPage(note.rect);
+    return at ? [{ note, left: at.x, top: at.y }] : [];
+  });
+  /** The PDF's own links: to a place in the document, a page, or a web address. */
+  const areas = linkAreas.flatMap((area) => {
+    const at = onPage(area.rect);
+    return at && at.width > 0 && at.height > 0 ? [{ area, at }] : [];
+  });
 
   const placing = Boolean(signatures?.placing);
   const fraction = (event: React.PointerEvent) => {
@@ -1130,6 +1532,7 @@ function PdfPage({
     <div
       ref={pageRef}
       data-page={number}
+      data-pdf-page={number}
       style={{ width: size.width, height: size.height }}
       title={
         hover ? (hover.targetId ? (targetTitle?.(hover.targetId) ?? "") : t("Ver nota")) : undefined
@@ -1215,10 +1618,10 @@ function PdfPage({
               key={`${mark.key}-${index}`}
               data-ui={mark.noteIds ? "pdf-note-mark" : "pdf-link"}
               style={{
-                left: rect.x - 1,
-                top: rect.y - 1,
-                width: rect.width + 2,
-                height: rect.height + 2,
+                left: `calc(${rect.x * 100}% - 1px)`,
+                top: `calc(${rect.y * 100}% - 1px)`,
+                width: `calc(${rect.width * 100}% + 2px)`,
+                height: `calc(${rect.height * 100}% + 2px)`,
               }}
               className={`absolute rounded-sm transition-colors ${
                 mark.noteIds
@@ -1242,10 +1645,10 @@ function PdfPage({
               key={`find-${index}-${rectIndex}`}
               data-ui={hit.current ? "pdf-find-current" : "pdf-find-hit"}
               style={{
-                left: rect.x,
-                top: rect.y,
-                width: Math.max(rect.width, 2),
-                height: rect.height,
+                left: `${rect.x * 100}%`,
+                top: `${rect.y * 100}%`,
+                width: `max(${rect.width * 100}%, 2px)`,
+                height: `${rect.height * 100}%`,
               }}
               className={`pointer-events-none absolute ${hit.current ? "bg-accent/50" : "bg-accent/25"}`}
             />
@@ -1253,6 +1656,46 @@ function PdfPage({
         )}
       </div>
       <div ref={textRef} data-text-layer data-page={number} className="textLayer" />
+      {areas.map(({ area, at }) => {
+        const place = {
+          left: `${at.x * 100}%`,
+          top: `${at.y * 100}%`,
+          width: `${at.width * 100}%`,
+          height: `${at.height * 100}%`,
+        };
+        const className = `absolute z-[5] rounded-sm hover:bg-accent/15 ${placing ? "pointer-events-none" : ""}`;
+        if (area.url)
+          return (
+            <a
+              key={area.id}
+              data-ui="pdf-uri"
+              href={area.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={area.url}
+              style={place}
+              className={className}
+              onClick={(event) => event.stopPropagation()}
+            />
+          );
+        const page = area.action ? namedActionPage(area.action, number, doc.numPages) : null;
+        if (!area.dest && page === null) return null;
+        return (
+          <a
+            key={area.id}
+            data-ui="pdf-goto"
+            href={`#page=${page ?? ""}`}
+            aria-label={t("Ir al apartado")}
+            style={place}
+            className={className}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onGoTo(page !== null ? { page } : { dest: area.dest });
+            }}
+          />
+        );
+      })}
       {badges.map(({ note, left, top }) => (
         <button
           key={note.id}
@@ -1264,8 +1707,8 @@ function PdfPage({
             onBubble({ pdfNote: note }, event.clientX, event.clientY);
           }}
           style={{
-            left: Math.min(Math.max(0, left - 10), Math.max(0, size.width - 20)),
-            top: Math.min(Math.max(0, top - 10), Math.max(0, size.height - 20)),
+            left: `clamp(0px, calc(${left * 100}% - 10px), calc(100% - 20px))`,
+            top: `clamp(0px, calc(${top * 100}% - 10px), calc(100% - 20px))`,
           }}
           className="absolute z-10 grid size-5 place-items-center rounded-full bg-yellow-300 text-yellow-950 shadow ring-1 ring-yellow-600/40"
         >
