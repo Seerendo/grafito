@@ -2,6 +2,7 @@ import {
   ChevronRight,
   Download,
   File,
+  FileSpreadsheet,
   FileText,
   Folder,
   GitBranch,
@@ -9,6 +10,7 @@ import {
   Link2,
   PenTool,
   Plus,
+  Presentation,
   Sheet,
   Sigma,
   X,
@@ -23,8 +25,15 @@ import { usePluginEnabled } from "@/app/plugins";
 import { downloadPortfolio } from "@/app/export";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
-import { createDrawing, createLatex, createTable } from "./ingest-files";
-import { useMemo, useState } from "react";
+import {
+  createDrawing,
+  createLatex,
+  createOffice,
+  createTable,
+  NEW_OFFICE_ITEMS,
+} from "./ingest-files";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useOfficeEnabled } from "@/app/office";
 import { create } from "zustand";
 import { useVault } from "@/app/vault/store";
 import { intl, t } from "@/app/i18n";
@@ -108,6 +117,7 @@ export function HomeBoard({
             <NewTableButton portfolioId={null} onOpenNote={onOpenNote} />
             <NewDrawingButton portfolioId={null} onOpenNote={onOpenNote} />
             <NewLatexButton portfolioId={null} onOpenNote={onOpenNote} />
+            <NewOfficeButton portfolioId={null} onOpenNote={onOpenNote} />
             {onCreate ? (
               <button
                 type="button"
@@ -289,6 +299,7 @@ export function PortfolioBoard({
             <NewTableButton portfolioId={portfolioId} onOpenNote={onOpenNote} />
             <NewDrawingButton portfolioId={portfolioId} onOpenNote={onOpenNote} />
             <NewLatexButton portfolioId={portfolioId} onOpenNote={onOpenNote} />
+            <NewOfficeButton portfolioId={portfolioId} onOpenNote={onOpenNote} />
             {onCreate ? (
               <button
                 type="button"
@@ -578,6 +589,77 @@ function NewLatexButton({
       <Sigma className="size-4" />
       {t("Nuevo documento LaTeX")}
     </button>
+  );
+}
+
+/** Create a blank Office file in the current folder; shown only when the Office editor is on. */
+function NewOfficeButton({
+  portfolioId,
+  onOpenNote,
+}: {
+  portfolioId: string | null;
+  onOpenNote: (id: string) => void;
+}) {
+  const can = usePermissions();
+  const officeOn = useOfficeEnabled();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      if (event.type === "pointerdown" && ref.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  if (!can(PERMISSION.filesUpload) || !officeOn) return null;
+  const icons = { document: FileText, spreadsheet: FileSpreadsheet, presentation: Presentation };
+  return (
+    <span ref={ref} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated"
+      >
+        <FileText className="size-4" />
+        {t("Nuevo archivo de Office")}
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          className="absolute right-0 z-20 mt-1 min-w-56 overflow-hidden rounded-md border border-line bg-surface py-1 shadow-lg"
+        >
+          {NEW_OFFICE_ITEMS.map(({ kind, label }) => {
+            const Icon = icons[kind];
+            return (
+              <button
+                key={kind}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  void createOffice(kind, portfolioId).then(() =>
+                    onOpenNote(useVault.getState().activeId ?? ""),
+                  );
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-fg hover:bg-elevated"
+              >
+                <Icon className="size-4" />
+                {t(label)}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </span>
   );
 }
 

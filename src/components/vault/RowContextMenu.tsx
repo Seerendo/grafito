@@ -9,7 +9,14 @@ import { usePluginEnabled } from "@/app/plugins";
 import { useVault } from "@/app/vault/store";
 import { PERMISSION, deletePermission, exportPermission } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
-import { createDrawing, createLatex, createTable } from "./ingest-files";
+import { useOfficeEnabled } from "@/app/office";
+import {
+  createDrawing,
+  createLatex,
+  createOffice,
+  createTable,
+  NEW_OFFICE_ITEMS,
+} from "./ingest-files";
 
 export type RowMenuTarget = (
   { kind: "root" } | { kind: "portfolio"; id: string } | { kind: "document"; id: string }
@@ -54,6 +61,7 @@ export function RowContextMenu({
   const can = usePermissions();
   const gitOn = usePluginEnabled("git");
   const latexOn = usePluginEnabled("latex");
+  const officeOn = useOfficeEnabled();
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: menu.x, top: menu.y, ready: false });
   const document = menu.kind === "document" ? documents.find((item) => item.id === menu.id) : null;
@@ -130,6 +138,17 @@ export function RowContextMenu({
           void createTable(portfolioId).then(() => onOpenNote(useVault.getState().activeId ?? "")),
       ),
     });
+    if (officeOn)
+      for (const { kind, menu: label } of NEW_OFFICE_ITEMS)
+        items.push({
+          label: t(label),
+          onClick: act(
+            () =>
+              void createOffice(kind, portfolioId).then(() =>
+                onOpenNote(useVault.getState().activeId ?? ""),
+              ),
+          ),
+        });
     items.push({ label: t("Subir archivo"), onClick: () => onUpload(portfolioId, false) });
     items.push({ label: t("Subir carpeta"), onClick: () => onUpload(portfolioId, true) });
   }

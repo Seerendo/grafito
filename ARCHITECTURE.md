@@ -1311,6 +1311,16 @@ turned off by setting `COLLABORA_URL` to empty (`server/office.ts`,
   `form-action` (`lib/security-headers.ts`).
 - **Browser state:** a pushed file document can't change its storage key.
   Only the server changes file contents.
+- **New files:** `domain/vault/office-blank.ts` writes a blank `.docx`,
+  `.xlsx` or `.pptx` (the smallest complete OOXML package, authored here, in
+  a stored ZIP with fixed timestamps) in the interface language: A4 and
+  `es-ES` or Letter and `en-US`, `Hoja1` or `Sheet1`, a 16:9 deck with a
+  title slide and a title-and-content layout. `createOffice`
+  (`components/vault/ingest-files.ts`) hands it to `ingestExternalFiles` like
+  an upload, so it gets the same sync, ClamAV scan and baseline version, and
+  selecting it opens the editor. The folder's **Nuevo archivo de Office**
+  button and the row menu offer it only with `files.upload` and when
+  `officeStatus` says the editor is on.
 
 ## Languages (i18n)
 

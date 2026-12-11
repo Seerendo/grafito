@@ -8,13 +8,14 @@ import { PERMISSION } from "@/domain/permissions";
 import type { Document, Portfolio } from "@/domain/vault/types";
 import { uuid } from "@/lib/uuid";
 import { importFolder, importNote, reportImport } from "@/server/vault.functions";
-import { t } from "@/app/i18n";
+import { getLocale, t } from "@/app/i18n";
 import { DRAWING_MIME, emptyDrawing } from "@/domain/vault/drawing";
 import { LATEX_EXTENSION, LATEX_MIME, latexTemplate } from "@/domain/vault/latex";
 import { ignoredUpload } from "@/domain/vault/folders";
 import { uploadTitleBase } from "@/domain/vault/upload-names";
 import { asIncoming, type Dropped, type IncomingFile } from "@/domain/vault/dropped-entries";
 import { emptyTableFile, TABLE_EXTENSION, TABLE_MIME } from "@/domain/vault/table";
+import { blankOfficeFile, OFFICE_KINDS, type OfficeKind } from "@/domain/vault/office-blank";
 
 measureSyncWith(() => ({ syncMs: syncTotals.ms, syncs: syncTotals.runs }));
 
@@ -239,6 +240,24 @@ export async function createDrawing(portfolioId: string | null): Promise<void> {
 export async function createLatex(portfolioId: string | null): Promise<void> {
   const name = t("Documento LaTeX");
   const file = new File([latexTemplate(name)], `${name}${LATEX_EXTENSION}`, { type: LATEX_MIME });
+  await ingestExternalFiles([file], portfolioId, { open: true });
+}
+
+/** The blank Office files offered by the folder's button (`label`) and the row menu (`menu`). */
+export const NEW_OFFICE_ITEMS: { kind: OfficeKind; label: string; menu: string }[] = [
+  { kind: "document", label: "Documento (.docx)", menu: "Nuevo documento (.docx)" },
+  { kind: "spreadsheet", label: "Hoja de cálculo (.xlsx)", menu: "Nueva hoja de cálculo (.xlsx)" },
+  { kind: "presentation", label: "Presentación (.pptx)", menu: "Nueva presentación (.pptx)" },
+];
+
+/** Create and open a blank .docx, .xlsx or .pptx; the Office editor opens it. */
+export async function createOffice(kind: OfficeKind, portfolioId: string | null): Promise<void> {
+  const lang = getLocale() === "en" ? "en" : "es";
+  const { extension, mime, title } = OFFICE_KINDS[kind];
+  const bytes = blankOfficeFile(kind, lang);
+  const file = new File([bytes.buffer as ArrayBuffer], `${title[lang]}${extension}`, {
+    type: mime,
+  });
   await ingestExternalFiles([file], portfolioId, { open: true });
 }
 

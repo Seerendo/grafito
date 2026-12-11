@@ -32,11 +32,12 @@ from them.
 
 ## 1. Office documents (Collabora Online) — done
 
-Implemented as described below; see [docs/OFFICE.md](docs/OFFICE.md).
+Implemented as described below; see [docs/OFFICE.md](docs/OFFICE.md). Blank
+documents, spreadsheets and presentations can be created from Grafito (December
+2026).
 
 Still open:
 
-- Create blank documents, spreadsheets and presentations from Grafito.
 - An end-to-end test of editing an Office file through a share (the
   permission path is shared with notes and covered there).
 - PDF previews of Office files for viewers without the editor.

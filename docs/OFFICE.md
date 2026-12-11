@@ -37,6 +37,26 @@ Set `COLLABORA_ADMIN_PASSWORD` in `.env` to your own value either way.
 From other machines, directly or behind an HTTPS proxy, the editor needs no
 settings: see [Servers and HTTPS](#servers-and-https).
 
+## New documents, spreadsheets and presentations
+
+With the editor on, each folder has a **Nuevo archivo de Office** button
+(Documento, Hoja de cálculo, Presentación), and the right-click menu has
+**Nuevo documento (.docx)**, **Nueva hoja de cálculo (.xlsx)** and **Nueva
+presentación (.pptx)**.
+
+- Grafito writes a blank file in the folder and opens it in the editor. From
+  then on it is like any uploaded file: versions, shares, co-editing, WebDAV
+  and MCP.
+- The blank files are Grafito's own (`domain/vault/office-blank.ts`), not
+  templates from Microsoft or LibreOffice. They follow the interface
+  language: in Spanish an A4 page and Spanish text, a sheet named `Hoja1`; in
+  English US Letter and `Sheet1`. Presentations are 16:9 with a title slide.
+- It needs the `files.upload` permission. Without the editor
+  (`COLLABORA_URL=` empty) the options are hidden.
+- **Save As** inside the editor stays off (`UserCanNotWriteRelative`): a copy
+  under another name or format is made by downloading it, or with these
+  options and copy-paste.
+
 ## How it works
 
 1. **Opening:** selecting an Office file opens the editor right away. If it
