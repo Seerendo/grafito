@@ -32,7 +32,10 @@ a throwaway instance on an empty database, see its header).
 `auth-providers.e2e.mjs` signs in through the test stack's OpenLDAP and
 Keycloak (`auth-test` profile) and restores the provider settings it changes.
 `latex.e2e.mjs` needs the `latex` service: it creates, edits and compiles a
-LaTeX document. `extensions.e2e.mjs` stops and starts the test stack's
+LaTeX document. `office-new.e2e.mjs` needs the `collabora` service: for each of
+.docx, .xlsx and .pptx it creates a blank file from the folder button, opens it in
+the editor, types, saves with Ctrl+S and waits for the new version and the
+indexed text (fresh `e2eof-` member). `extensions.e2e.mjs` stops and starts the test stack's
 `grafeno` and `latex` containers (`E2E_COMPOSE` says how): an extension cannot
 be turned on without its service, pauses while it is down and resumes with it,
 catching up. `bulk-import.e2e.mjs` (T01–T12), `trash.e2e.mjs` (T13–T21) and
