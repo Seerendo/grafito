@@ -6,9 +6,11 @@
  *   E2E_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
  *   node --test tests/e2e/office-new.e2e.mjs
  *
- * Each run creates a fresh "e2eof-" member. For each kind it creates the blank file from the
- * folder's "Nuevo archivo de Office" button, checks that Collabora opens it without a repair
- * prompt, types a word, saves with Ctrl+S, and waits for the new version and the indexed text.
+ * Each run creates two fresh "e2eof-" members: one in Spanish uses the folder's "Nuevo archivo de
+ * Office" button, one in English (locale cookie) uses the right-click menu. For each kind it
+ * checks the file name, that Collabora opens it without a repair prompt and shows the language's
+ * defaults (text language, sheet name), then types a word, saves with Ctrl+S,
+ * and waits for the new version and the indexed text.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -42,130 +44,196 @@ async function until(check, label, ms = 90_000) {
   }
 }
 
-const KINDS = [
-  { item: "Documento (.docx)", name: "Documento.docx", word: "ornitorrinco" },
-  { item: "Hoja de cálculo (.xlsx)", name: "Hoja de cálculo.xlsx", word: "equidna" },
-  { item: "Presentación (.pptx)", name: "Presentación.pptx", word: "quokka" },
-];
+const LANGS = {
+  es: {
+    folder: "Carpeta Personal",
+    kinds: [
+      {
+        item: "Documento (.docx)",
+        name: "Documento.docx",
+        word: "ornitorrinco",
+        shows: /Español \(España\)/,
+      },
+      {
+        item: "Hoja de cálculo (.xlsx)",
+        name: "Hoja de cálculo.xlsx",
+        word: "equidna",
+        shows: /^Hoja1$/,
+      },
+      {
+        item: "Presentación (.pptx)",
+        name: "Presentación.pptx",
+        word: "quokka",
+      },
+    ],
+  },
+  en: {
+    folder: "Personal Folder",
+    kinds: [
+      {
+        item: "New document (.docx)",
+        name: "Document.docx",
+        word: "platypus",
+        shows: /English \(USA\)/,
+      },
+      {
+        item: "New spreadsheet (.xlsx)",
+        name: "Spreadsheet.xlsx",
+        word: "echidna",
+        shows: /^Sheet1$/,
+      },
+      {
+        item: "New presentation (.pptx)",
+        name: "Presentation.pptx",
+        word: "wombat",
+      },
+    ],
+  },
+};
+
+/** A fresh member signed in on its own page, with the interface in `lang`. */
+async function member(browser, lang) {
+  const login = `e2eof-${lang}-${Date.now()}`;
+  const userId = `e2eof-${randomUUID()}`;
+  await query(
+    `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+     values ($1, $2, $3, false, now(), now())`,
+    [userId, login, `${login}@grafito.app`],
+  );
+  await query(
+    `insert into account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
+     values ($1, $2, 'credential', $2, $3, now(), now())`,
+    [randomUUID(), userId, await hashPassword(PASSWORD)],
+  );
+  await query(
+    `insert into app_user_role (user_id, role_id, login_name) values ($1, 'miembro', $2)`,
+    [userId, login],
+  );
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await context.addCookies([{ name: "grafito-locale", value: lang, url: base }]);
+  const page = await context.newPage();
+  page.setDefaultTimeout(90_000);
+  await page.goto(`${base}/login`);
+  const token = await page.evaluate(
+    async ({ email, password }) =>
+      (
+        await fetch("/api/auth/sign-in/email", {
+          method: "POST",
+          credentials: "omit",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        })
+      ).headers.get("set-auth-token"),
+    { email: `${login}@grafito.app`, password: PASSWORD },
+  );
+  await context.addInitScript((value) => {
+    localStorage.setItem("grafito-auth.bearer-token", value);
+  }, token);
+  await page.goto(`${base}/`);
+  await page.locator('[data-ui="sidebar"]').waitFor();
+  return { page, userId };
+}
+
+/** Collabora has opened the new file as is; types `word`, saves and waits for version and index. */
+async function editAndSave(page, userId, kind) {
+  const created = await until(
+    async () =>
+      (
+        await query(
+          `select id, file_key from vault_doc where user_id = $1 and file_name = $2 and not deleted`,
+          [userId, kind.name],
+        )
+      )[0],
+    `${kind.name} on the server`,
+  );
+
+  const frame = page.frameLocator('iframe[name^="office-"]');
+  const canvas = frame.locator("#document-canvas, canvas.leaflet-canvas-container, canvas").first();
+  await canvas.waitFor({ timeout: 120_000 });
+  await page.waitForTimeout(3000);
+  // A damaged package makes LibreOffice offer a repair; a blank file must open as is.
+  // (The File menu's hidden "Reparar" entry is always in the page, so count visible ones.)
+  const prompts = await frame
+    .getByText(/repar|repair|corrupt|dañad/i)
+    .evaluateAll((els) => els.filter((el) => el.checkVisibility()).length);
+  assert.equal(prompts, 0, "no repair prompt");
+  // Collabora's first-run tour covers the page for a new user.
+  const skip = frame.getByRole("button", { name: /Omitir|Skip/ });
+  if (await skip.isVisible().catch(() => false)) await skip.click();
+  // The blank file's language defaults: the text language in the status bar, the sheet tab's
+  // name. (A slide's title placeholder is drawn on the canvas, so there is nothing to find.)
+  if (kind.shows)
+    await frame.getByText(kind.shows).first().waitFor({ state: "attached", timeout: 30_000 });
+
+  const box = await canvas.boundingBox();
+  if (kind.name.endsWith(".pptx")) {
+    // A click on the title placeholder of the slide starts typing in it.
+    await canvas.click({ position: { x: box.width * 0.4, y: box.height * 0.48 } });
+  } else {
+    await canvas.click({ position: { x: Math.min(300, box.width / 2), y: 200 } });
+  }
+  await page.keyboard.type(kind.word, { delay: 40 });
+  if (kind.name.endsWith(".xlsx")) await page.keyboard.press("Enter");
+  if (kind.name.endsWith(".pptx")) await page.keyboard.press("Escape");
+  await page.waitForTimeout(1000);
+  await page.keyboard.press("Control+s");
+
+  await until(async () => {
+    const now = (
+      await query(`select file_key from vault_doc where user_id = $1 and id = $2`, [
+        userId,
+        created.id,
+      ])
+    )[0]?.file_key;
+    return now && now !== created.file_key;
+  }, `${kind.name}: a saved version`);
+  const versions = await query(
+    `select count(*)::int as n from vault_doc_version where user_id = $1 and doc_id = $2`,
+    [userId, created.id],
+  );
+  assert.ok(versions[0].n >= 2, "the blank baseline and the saved version");
+  await until(
+    async () =>
+      (
+        await query(`select 1 from doc_index where user_id = $1 and body ilike $2`, [
+          userId,
+          `%${kind.word}%`,
+        ])
+      ).length > 0,
+    `${kind.name}: the typed word in the index`,
+  );
+}
 
 describe("New Office files", () => {
   let browser;
-  let page;
-  let userId;
+  const people = {};
   before(async () => {
-    const login = `e2eof-${Date.now()}`;
-    userId = `e2eof-${randomUUID()}`;
-    await query(
-      `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
-       values ($1, $2, $3, false, now(), now())`,
-      [userId, login, `${login}@grafito.app`],
-    );
-    await query(
-      `insert into account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
-       values ($1, $2, 'credential', $2, $3, now(), now())`,
-      [randomUUID(), userId, await hashPassword(PASSWORD)],
-    );
-    await query(
-      `insert into app_user_role (user_id, role_id, login_name) values ($1, 'miembro', $2)`,
-      [userId, login],
-    );
     browser = await playwright.chromium.launch({ channel: process.env.E2E_CHANNEL ?? "chrome" });
-    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
-    page = await context.newPage();
-    page.setDefaultTimeout(90_000);
-    await page.goto(`${base}/login`);
-    const token = await page.evaluate(
-      async ({ email, password }) =>
-        (
-          await fetch("/api/auth/sign-in/email", {
-            method: "POST",
-            credentials: "omit",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ email, password }),
-          })
-        ).headers.get("set-auth-token"),
-      { email: `${login}@grafito.app`, password: PASSWORD },
-    );
-    await context.addInitScript((value) => {
-      localStorage.setItem("grafito-auth.bearer-token", value);
-    }, token);
-    await page.goto(`${base}/`);
-    await page.locator('[data-ui="sidebar"]').waitFor();
+    people.es = await member(browser, "es");
+    people.en = await member(browser, "en");
   });
   after(async () => {
     await browser?.close();
   });
 
-  for (const kind of KINDS) {
-    test(`${kind.name} is created, opens in the editor, saves and is indexed`, async () => {
-      await page.getByRole("button", { name: "Carpeta Personal" }).first().click();
+  for (const kind of LANGS.es.kinds) {
+    test(`es, folder button: ${kind.name} opens, saves and is indexed`, async () => {
+      const { page, userId } = people.es;
+      await page.getByRole("button", { name: LANGS.es.folder }).first().click();
       await page.getByRole("button", { name: "Nuevo archivo de Office" }).first().click();
       await page.getByRole("menuitem", { name: kind.item }).click();
+      await editAndSave(page, userId, kind);
+    });
+  }
 
-      const created = await until(
-        async () =>
-          (
-            await query(
-              `select id, file_key from vault_doc where user_id = $1 and file_name = $2 and not deleted`,
-              [userId, kind.name],
-            )
-          )[0],
-        `${kind.name} on the server`,
-      );
-
-      const frame = page.frameLocator('iframe[name^="office-"]');
-      const canvas = frame
-        .locator("#document-canvas, canvas.leaflet-canvas-container, canvas")
-        .first();
-      await canvas.waitFor({ timeout: 120_000 });
-      await page.waitForTimeout(3000);
-      // A damaged package makes LibreOffice offer a repair; a blank file must open as is.
-      // (The File menu's hidden "Reparar" entry is always in the page, so count visible ones.)
-      const prompts = await frame
-        .getByText(/repar|repair|corrupt|dañad/i)
-        .evaluateAll((els) => els.filter((el) => el.checkVisibility()).length);
-      assert.equal(prompts, 0, "no repair prompt");
-      // Collabora's first-run tour covers the page for a new user.
-      const skip = frame.getByRole("button", { name: /Omitir|Skip/ });
-      if (await skip.isVisible().catch(() => false)) await skip.click();
-
-      const box = await canvas.boundingBox();
-      if (kind.name.endsWith(".pptx")) {
-        // A click on the title placeholder of the slide starts typing in it.
-        await canvas.click({ position: { x: box.width * 0.4, y: box.height * 0.48 } });
-      } else {
-        await canvas.click({ position: { x: Math.min(300, box.width / 2), y: 200 } });
-      }
-      await page.keyboard.type(kind.word, { delay: 40 });
-      if (kind.name.endsWith(".xlsx")) await page.keyboard.press("Enter");
-      if (kind.name.endsWith(".pptx")) await page.keyboard.press("Escape");
-      await page.waitForTimeout(1000);
-      await page.keyboard.press("Control+s");
-
-      await until(async () => {
-        const now = (
-          await query(`select file_key from vault_doc where user_id = $1 and id = $2`, [
-            userId,
-            created.id,
-          ])
-        )[0]?.file_key;
-        return now && now !== created.file_key;
-      }, `${kind.name}: a saved version`);
-      const versions = await query(
-        `select count(*)::int as n from vault_doc_version where user_id = $1 and doc_id = $2`,
-        [userId, created.id],
-      );
-      assert.ok(versions[0].n >= 2, "the blank baseline and the saved version");
-      await until(
-        async () =>
-          (
-            await query(`select 1 from doc_index where user_id = $1 and body ilike $2`, [
-              userId,
-              `%${kind.word}%`,
-            ])
-          ).length > 0,
-        `${kind.name}: the typed word in the index`,
-      );
+  for (const kind of LANGS.en.kinds) {
+    test(`en, right-click menu: ${kind.name} opens, saves and is indexed`, async () => {
+      const { page, userId } = people.en;
+      await page.getByRole("button", { name: LANGS.en.folder }).first().click();
+      // The folder's heading takes the folder's right-click menu (buttons don't).
+      await page.locator("[data-home] h1").first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: kind.item }).click();
+      await editAndSave(page, userId, kind);
     });
   }
 });
