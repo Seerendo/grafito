@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import {
+  htmlToText,
   messageMarkdown,
   messagePlainText,
   safeFileName,
@@ -12,6 +13,7 @@ import { newFileKey } from "@/server/files";
 import { checkSpace } from "@/server/space";
 import { uploadTarget } from "@/server/upload-target";
 import { attachManualLink, createPortfolio, registerImportedDoc, VaultError } from "@/server/vault";
+import { messagePdf } from "@/domain/mail/pdf";
 import { getMessage } from "./messages";
 import { enqueue } from "./queue";
 
@@ -174,7 +176,7 @@ export async function archiveMessage(
   userId: string,
   actor: string,
   messageId: string,
-  input: { format: "markdown" | "text"; target: ArchiveTarget; withAttachments: boolean },
+  input: { format: "markdown" | "text" | "pdf"; target: ArchiveTarget; withAttachments: boolean },
 ): Promise<{ id: string; title: string; attachments: number }> {
   const message = await getMessage(sql, userId, messageId);
   if (!message) throw new VaultError("Ese mensaje no existe.", 404);
@@ -187,7 +189,8 @@ export async function archiveMessage(
     date: message.sentAt ?? message.receivedAt,
     account: message.account.email,
     messageId: message.internetMessageId,
-    text: message.text || message.snippet,
+    // A message with only an HTML part keeps its words, not just the snippet.
+    text: message.text || (message.html ? htmlToText(message.html) : "") || message.snippet,
     attachments: message.attachments
       .filter((item) => !item.inline)
       .map((item) => ({ name: safeFileName(item.filename), size: item.size })),
@@ -212,7 +215,10 @@ export async function archiveMessage(
       updatedBy: actor,
     });
   } else {
-    const bytes = new TextEncoder().encode(messagePlainText(content));
+    const pdf = input.format === "pdf";
+    const bytes = pdf
+      ? await messagePdf(content)
+      : new TextEncoder().encode(messagePlainText(content));
     const full = await checkSpace(sql, {
       ...resolved,
       uploaderId: userId,
@@ -220,14 +226,16 @@ export async function archiveMessage(
     });
     if (full) throw new VaultError(full, 413);
     const key = newFileKey(resolved.ownerId);
-    await putBlob(sql, key, bytes, "text/plain; charset=utf-8");
+    await putBlob(sql, key, bytes, pdf ? "application/pdf" : "text/plain; charset=utf-8");
     await registerImportedDoc(sql, resolved.ownerId, {
       id: docId,
       title,
       kind: "file",
       portfolioId: resolved.portfolioId,
       content: "",
-      file: { name: `${title}.txt`, mime: "text/plain", key, size: bytes.byteLength },
+      file: pdf
+        ? { name: `${title}.pdf`, mime: "application/pdf", key, size: bytes.byteLength }
+        : { name: `${title}.txt`, mime: "text/plain", key, size: bytes.byteLength },
       links: [],
       pinned: false,
       createdAt: now,

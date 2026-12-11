@@ -319,7 +319,10 @@ export async function localUids(
   return rows.map((row) => Number(row.remote_uid));
 }
 
-/** Folder counters for the navigation, recomputed once per sync instead of per message. */
+/**
+ * Folder counters for the navigation, recomputed once per sync instead of per message. They count
+ * what the list shows: messages hidden in Grafito are left out, as markMessage does.
+ */
 export async function refreshCounts(sql: Sql, accountId: string): Promise<void> {
   await sql`
     update mail_folder f set
@@ -327,9 +330,11 @@ export async function refreshCounts(sql: Sql, accountId: string): Promise<void> 
       unread_count = coalesce(c.unread, 0)
     from (
       select f2.id,
-        (select count(*) from mail_message_location l where l.folder_id = f2.id and l.deleted_at is null) as total,
         (select count(*) from mail_message_location l join mail_message m on m.id = l.message_id
-          where l.folder_id = f2.id and l.deleted_at is null and not coalesce(m.local_seen, m.remote_seen)) as unread
+          where l.folder_id = f2.id and l.deleted_at is null and not m.hidden) as total,
+        (select count(*) from mail_message_location l join mail_message m on m.id = l.message_id
+          where l.folder_id = f2.id and l.deleted_at is null and not m.hidden
+            and not coalesce(m.local_seen, m.remote_seen)) as unread
       from mail_folder f2 where f2.account_id = ${accountId}
     ) c
     where f.id = c.id

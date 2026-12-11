@@ -539,7 +539,7 @@ export const mailArchive = createServerFn({ method: "POST" })
       .object({
         messageId: id,
         what: z.enum(["message", "attachments"]),
-        format: z.enum(["markdown", "text", "eml"]).optional(),
+        format: z.enum(["markdown", "text", "pdf", "eml"]).optional(),
         withAttachments: z.boolean().optional(),
         /** The .eml holds the whole conversation, each message's original attached. */
         conversation: z.boolean().optional(),

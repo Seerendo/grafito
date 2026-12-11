@@ -717,7 +717,7 @@ function ArchiveDialog({
   >([]);
   const [target, setTarget] = useState("own:");
   const [newPortfolio, setNewPortfolio] = useState("");
-  const [format, setFormat] = useState<"markdown" | "text" | "eml">("markdown");
+  const [format, setFormat] = useState<"markdown" | "text" | "pdf" | "eml">("markdown");
   const [withAttachments, setWithAttachments] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -847,6 +847,10 @@ function ArchiveDialog({
                   onChange={() => setFormat("text")}
                 />
                 {t("Texto plano (.txt)")}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" checked={format === "pdf"} onChange={() => setFormat("pdf")} />
+                {t("Documento PDF (.pdf)")}
               </label>
               <label className="flex items-center gap-2">
                 <input type="radio" checked={format === "eml"} onChange={() => setFormat("eml")} />

@@ -200,8 +200,8 @@ export const enMcp: Record<string, string> = {
   "Correo no disponible": "Email not available",
   "Ninguna cuenta permite el acceso por MCP. Se activa en Cuenta → Cuentas de correo.":
     "No account allows MCP access. It is turned on in Account → Email accounts.",
-  "Busca correos en las cuentas permitidas, de más nuevo a más viejo. Sin texto, lista los últimos. Devuelve remitente, asunto, fecha y un fragmento; usa read_mail para leer uno. Si hay más, devuelve next_cursor.":
-    "Searches email in the allowed accounts, newest first. Without text, lists the latest. Returns sender, subject, date and a snippet; use read_mail to read one. If there are more, returns next_cursor.",
+  "Busca correos en las cuentas permitidas, de más nuevo a más viejo. Sin texto, lista los últimos. Devuelve remitente, asunto, fecha, si está sin leer (unread) y un fragmento; usa read_mail para leer uno. Si hay más, devuelve next_cursor. synced_at dice cuándo se sincronizó cada cuenta con su servidor por última vez; si pasó más de un minuto, se pide otra sincronización.":
+    "Searches email in the allowed accounts, newest first. Without text, lists the latest. Returns sender, subject, date, whether it is unread (unread) and a snippet; use read_mail to read one. If there are more, returns next_cursor. synced_at says when each account last synced with its server; if more than a minute ago, another sync is requested.",
   "Palabras a buscar en asunto, personas, nombres de adjuntos y texto":
     "Words to look for in the subject, people, attachment names and text",
   "Id de una cuenta; vacío para todas las permitidas": "An account id; empty for all allowed ones",
@@ -223,9 +223,9 @@ export const enMcp: Record<string, string> = {
   "Marca un correo como leído o no, o fichado (bandera) o no. El servidor de correo también lo refleja.":
     "Marks an email as read or unread, flagged or not. The mail server shows it too.",
   "Marcó un correo": "Marked an email",
-  "Guarda un correo en la Carpeta Personal (o en uno de sus portafolios) como nota Markdown o texto, con remitente, fecha y Message-ID. Con with_attachments guarda también los adjuntos ya descargados. El documento queda aunque el correo se borre del servidor.":
-    "Saves an email in the Personal Folder (or one of its portfolios) as a Markdown note or text, with sender, date and Message-ID. With with_attachments it also saves the attachments already downloaded. The document stays even if the email is deleted from the server.",
-  "markdown (por defecto) o text": "markdown (default) or text",
+  "Guarda un correo en la Carpeta Personal (o en uno de sus portafolios) como nota Markdown, texto o PDF, con remitente, fecha y Message-ID. Con with_attachments guarda también los adjuntos ya descargados. El documento queda aunque el correo se borre del servidor.":
+    "Saves an email in the Personal Folder (or one of its portfolios) as a Markdown note, text or PDF, with sender, date and Message-ID. With with_attachments it also saves the attachments already downloaded. The document stays even if the email is deleted from the server.",
+  "markdown (por defecto), text o pdf": "markdown (default), text or pdf",
   "Id o nombre de un portafolio propio; vacío o 'root' para la Carpeta Personal":
     "Id or name of one of your portfolios; empty or 'root' for the Personal Folder",
   "Guardar también los adjuntos descargados": "Also save the downloaded attachments",

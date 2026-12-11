@@ -69,6 +69,44 @@ async function allowedAccounts(
   );
 }
 
+/**
+ * Mail read through MCP is what the last sync stored. Accounts not synced in the last minute get a
+ * sync queued (as the mail screen does), so read and unread follow the server; the answer says
+ * when each account last synced.
+ */
+async function freshen(
+  context: ToolContext,
+  accountIds: string[],
+): Promise<Record<string, string | null>> {
+  if (!accountIds.length) return {};
+  const rows = await context.sql<{
+    id: string;
+    email: string;
+    last_sync_at: unknown;
+    status: string;
+    secret: string;
+  }>`
+    select id, email, last_sync_at, status, secret from mail_account
+    where user_id = ${context.userId} and id = any(string_to_array(${accountIds.join(",")}, ','))
+  `;
+  const { enqueue } = await import("@/server/mail/queue");
+  const out: Record<string, string | null> = {};
+  for (const row of rows) {
+    const at = row.last_sync_at == null ? null : Number(row.last_sync_at);
+    out[row.email] = at ? new Date(at).toISOString() : null;
+    const usable =
+      row.secret && !["auth_error", "expired", "disconnected", "deleting"].includes(row.status);
+    if (usable && (!at || at < Date.now() - 60_000))
+      await enqueue(context.sql, {
+        userId: context.userId,
+        accountId: row.id,
+        kind: "sync",
+        priority: 8,
+      });
+  }
+  return out;
+}
+
 async function ownMessage(context: ToolContext, id: string) {
   const accounts = await allowedAccounts(context);
   if (typeof accounts === "string") return accounts;
@@ -155,7 +193,7 @@ export const mailTools: Tool[] = [
     spec: {
       name: "search_mail",
       description:
-        "Busca correos en las cuentas permitidas, de más nuevo a más viejo. Sin texto, lista los últimos. Devuelve remitente, asunto, fecha y un fragmento; usa read_mail para leer uno. Si hay más, devuelve next_cursor.",
+        "Busca correos en las cuentas permitidas, de más nuevo a más viejo. Sin texto, lista los últimos. Devuelve remitente, asunto, fecha, si está sin leer (unread) y un fragmento; usa read_mail para leer uno. Si hay más, devuelve next_cursor. synced_at dice cuándo se sincronizó cada cuenta con su servidor por última vez; si pasó más de un minuto, se pide otra sincronización.",
       parameters: {
         type: "object",
         properties: {
@@ -218,9 +256,11 @@ export const mailTools: Tool[] = [
         .flatMap((page) => page.messages)
         .sort((a, b) => b.receivedAt - a.receivedAt)
         .slice(0, 25);
+      const synced = await freshen(context, ids);
       return {
         result: {
           warning: UNTRUSTED,
+          synced_at: synced,
           messages: messages.map((row) => ({
             id: row.id,
             account: accounts.get(row.accountId)?.email,
@@ -262,6 +302,8 @@ export const mailTools: Tool[] = [
           account: message.account.email,
           date: new Date(message.sentAt ?? message.receivedAt).toISOString(),
           folders: message.folders.map((item) => item.name),
+          unread: !message.seen,
+          flagged: message.flagged,
           message_id: message.internetMessageId,
           archived: message.archived.length,
           attachments: message.attachments
@@ -594,12 +636,12 @@ export const mailTools: Tool[] = [
     spec: {
       name: "archive_mail",
       description:
-        "Guarda un correo en la Carpeta Personal (o en uno de sus portafolios) como nota Markdown o texto, con remitente, fecha y Message-ID. Con with_attachments guarda también los adjuntos ya descargados. El documento queda aunque el correo se borre del servidor.",
+        "Guarda un correo en la Carpeta Personal (o en uno de sus portafolios) como nota Markdown, texto o PDF, con remitente, fecha y Message-ID. Con with_attachments guarda también los adjuntos ya descargados. El documento queda aunque el correo se borre del servidor.",
       parameters: {
         type: "object",
         properties: {
           id: { type: "string", description: "Id del mensaje" },
-          format: { type: "string", description: "markdown (por defecto) o text" },
+          format: { type: "string", description: "markdown (por defecto), text o pdf" },
           portfolio_id: {
             type: "string",
             description:
@@ -619,7 +661,8 @@ export const mailTools: Tool[] = [
       const portfolioId = await portfolioOf(context, text(args, "portfolio_id"));
       if (portfolioId === false)
         return fail("No encontró el portafolio", "Ese portafolio no está en tu Carpeta Personal.");
-      const format = text(args, "format") === "text" ? "text" : "markdown";
+      const asked = text(args, "format").trim().toLowerCase();
+      const format = asked === "text" || asked === "pdf" ? asked : "markdown";
       const can = (key: string) => context.profile.permissions.includes(key);
       if (format === "markdown" ? !can(PERMISSION.notesCreate) : !can(PERMISSION.filesUpload))
         return fail("Sin permiso", "Tu rol no permite crear ese documento.");

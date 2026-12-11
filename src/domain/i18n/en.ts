@@ -1837,6 +1837,7 @@ export const en: Record<string, string> = {
   "Nota Markdown": "Markdown note",
   "Texto plano (.txt)": "Plain text (.txt)",
   "Mensaje original (.eml)": "Original message (.eml)",
+  "Documento PDF (.pdf)": "PDF document (.pdf)",
   "Guardar también los {0} adjuntos ya descargados":
     "Also save the {0} attachments already downloaded",
   "Pausada por el administrador": "Paused by the administrator",

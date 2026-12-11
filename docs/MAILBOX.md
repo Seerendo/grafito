@@ -75,9 +75,14 @@ of syncing.
    confirmed one. The history window (30 days by default) is fetched newest
    first and resumes from its cursor; messages already there are visible
    while the rest arrives.
-4. Flags come from CONDSTORE (`CHANGEDSINCE`) when the server has it; every 30
-   minutes a reconciliation compares UIDs (deleted on the server) and, without
-   CONDSTORE, flags.
+4. Flags come from CONDSTORE (`CHANGEDSINCE`) when the server has it. The
+   stored MODSEQ moves only once the changes up to it were read, so a slice
+   spent on the initial window does not skip them (`modseqStep`). Every 30
+   minutes a reconciliation compares UIDs (deleted on the server) and the read
+   and flagged state of every stored message, CONDSTORE servers included; it
+   counts as done only when it got through the folder. A read or flagged change
+   made in Grafito that the server never accepted is dropped, so Grafito and
+   MCP show the server's state again.
 5. Each batch is stored before its cursor is saved, with upserts keyed by
    `folder:uidvalidity:uid`: a retried batch leaves one copy.
 
@@ -284,8 +289,10 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
   the mail server. Nothing of the calendar is copied into Grafito
   (`mail_calendar` only remembers which calendars exist and which show).
 - **Archiving:** a message as a Markdown note (provenance table, the text in a
-  fence), plain text or the original `.eml` (exact source, fetched by the
-  worker); attachments as files. Into the Carpeta Personal, one of its
+  fence), plain text, a PDF (the same header and the text on numbered A4
+  pages, built with pdf-lib's standard fonts in `domain/mail/pdf.ts`; a
+  message with only HTML keeps its words) or the original `.eml` (exact
+  source, fetched by the worker); attachments as files. Into the Carpeta Personal, one of its
   portfolios, a new one, or a share or workspace where the person can add
   files. The note links to the attachments saved with it, so the graph shows
   them together. Archived documents follow the normal upload path (rights,

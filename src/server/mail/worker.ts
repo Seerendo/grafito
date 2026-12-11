@@ -298,6 +298,11 @@ export class MailWorker {
         });
         return;
       }
+      // Not written on the server: Grafito shows the server's read and flagged state again,
+      // instead of a mark only it believes (what MCP and the list report must be the server's).
+      if (job.kind === "flags")
+        await this.sql`update mail_message set local_seen = null, local_flagged = null
+          where id = ${String(job.payload.messageId ?? "")} and account_id = ${job.accountId}`;
       // Not deleted on the server: the message shows again where it was.
       if (job.kind === "delete" || job.kind === "move")
         await this.sql`update mail_message_location set deleted_at = null

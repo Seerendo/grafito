@@ -2389,4 +2389,109 @@ describe("email module", () => {
     await nav.getByRole("button", { name: other, exact: true }).waitFor({ timeout: 30_000 });
     assert.equal(await nav.getByRole("button", { name, exact: true }).count(), 0);
   });
+
+  test("MCP reports read and unread as the server has them, also after a missed CONDSTORE change", async () => {
+    await query(`update mail_account set mcp_access = true where id = $1`, [accountId]);
+    const subject = `Leido o no ${stamp}`;
+    seed("one", "ana@prueba.test", "Correo-Ana-2026", subject);
+    await syncNow();
+    const id = await until(async () => {
+      const answer = await mcp(ana.token, "search_mail", { query: subject });
+      return answer.data.messages?.[0]?.id;
+    }, "searchable");
+    const unreadNow = async () =>
+      (await mcp(ana.token, "search_mail", { query: subject })).data.messages[0].unread;
+    assert.equal(await unreadNow(), true, "a new message is unread");
+    const read = await mcp(ana.token, "read_mail", { id });
+    assert.equal(read.data.unread, true, "read_mail says so too");
+    assert.equal(read.data.flagged, false);
+    const listed = await mcp(ana.token, "search_mail", { query: subject });
+    assert.ok(listed.data.synced_at["ana@prueba.test"], "when the account last synced");
+    // Read in another client: the next sync brings it (CONDSTORE).
+    await onServer(async (client) => {
+      await client.mailboxOpen("INBOX");
+      await client.messageFlagsAdd({ subject }, ["\\Seen"]);
+    });
+    await syncNow();
+    await until(async () => (await unreadNow()) === false, "read after reading elsewhere");
+    // A change the stored MODSEQ already passed (what a slice spent on the initial window used
+    // to leave): the periodic reconciliation mends it, CONDSTORE or not.
+    const inbox = (
+      await query(
+        `select id from mail_folder where account_id = $1 and special_use = 'inbox' and not removed`,
+        [accountId],
+      )
+    )[0].id;
+    const highest = await onServer(async (client) => {
+      const box = await client.mailboxOpen("INBOX");
+      await client.messageFlagsRemove({ subject }, ["\\Seen"]);
+      return String(
+        (await client.status("INBOX", { highestModseq: true })).highestModseq ?? box.highestModseq,
+      );
+    });
+    await query(
+      `update mail_sync_state set highest_modseq = $2, reconciled_at = 0 where folder_id = $1`,
+      [inbox, highest],
+    );
+    await syncNow();
+    await until(async () => (await unreadNow()) === true, "unread again after the reconciliation");
+    const counted = (await mcp(ana.token, "list_mail_folders")).data.folders.find(
+      (item) => item.role === "inbox",
+    );
+    assert.ok(counted.unread >= 1, "the folder counts it unread");
+  });
+
+  test("a message is kept in the vault as a PDF, from the screen and through MCP", async () => {
+    const pdfOf = async (title) => {
+      const doc = await until(
+        async () =>
+          (
+            await query(
+              `select file_key, file_mime, file_name from vault_doc
+               where user_id = $1 and title = $2 and file_name like '%.pdf' and not deleted
+               order by created_at desc`,
+              [ana.id, title],
+            )
+          )[0],
+        `${title} as PDF`,
+      );
+      assert.equal(doc.file_mime, "application/pdf");
+      const bytes = Buffer.from(await (await s3.fetch(`${S3}/${doc.file_key}`)).arrayBuffer());
+      assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
+      return { doc, bytes };
+    };
+    const subject = `Para PDF ${stamp}`;
+    seed("one", "ana@prueba.test", "Correo-Ana-2026", subject);
+    await syncNow();
+    await until(
+      async () =>
+        (
+          await query(
+            `select count(*)::int n from mail_message where account_id = $1 and subject = $2`,
+            [accountId, subject],
+          )
+        )[0].n === 1,
+      "the message synced",
+    );
+    const view = await openMessage(subject);
+    await view.getByRole("button", { name: "Archivar en Grafito" }).click();
+    const dialog = page.locator('[data-ui="mail-archive"]');
+    await dialog.getByLabel("Documento PDF (.pdf)").check();
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    const fromScreen = await pdfOf(subject);
+    assert.equal(fromScreen.doc.file_name, `${subject}.pdf`);
+    const ref = await query(
+      `select format from mail_archive_reference where user_id = $1 and document_id in
+        (select id from vault_doc where user_id = $1 and file_key = $2)`,
+      [ana.id, fromScreen.doc.file_key],
+    );
+    assert.equal(ref[0]?.format, "pdf");
+    // An HTML-only message keeps its words, not only the snippet; through MCP.
+    await query(`update mail_account set mcp_access = true where id = $1`, [accountId]);
+    const hit = (await mcp(ana.token, "search_mail", { query: "HTML peligroso" })).data.messages[0];
+    const saved = await mcp(ana.token, "archive_mail", { id: hit.id, format: "pdf" });
+    assert.equal(saved.error, false, JSON.stringify(saved.data));
+    const viaMcp = await pdfOf(saved.data.title);
+    assert.ok(viaMcp.bytes.length > 800);
+  });
 });

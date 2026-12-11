@@ -2,6 +2,7 @@ import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from "
 import { resolveSmtpTarget } from "../settings";
 import {
   folderPlan,
+  modseqStep,
   headerValue,
   specialUseOf,
   threadKey,
@@ -549,15 +550,16 @@ export class ImapConnector implements MailConnector {
       else backfillMore = true;
     }
 
-    // Flag changes since the last MODSEQ (CONDSTORE).
+    // Flag changes since the last MODSEQ (CONDSTORE). The stored MODSEQ moves only once the
+    // changes up to it were read: a slice spent on the initial window must not skip them.
     const highest = mailbox.highestModseq ? String(mailbox.highestModseq) : null;
-    if (
-      this.condstore &&
-      highest &&
-      state.highestModseq &&
-      highest !== state.highestModseq &&
-      timeLeft()
-    ) {
+    const step = modseqStep({
+      condstore: this.condstore,
+      stored: state.highestModseq,
+      server: highest,
+      timeLeft: timeLeft(),
+    });
+    if (step.scan && state.highestModseq) {
       const changed: {
         uid: number;
         uidValidity: number;
@@ -579,21 +581,29 @@ export class ImapConnector implements MailConnector {
       }
       await context.updateFlags(folderId, changed);
     }
-    if (highest) await context.saveState(folderId, { highestModseq: highest });
+    if (step.save) await context.saveState(folderId, { highestModseq: step.save });
 
     // Conversations of messages stored before threading, a few hundred per run.
     if (timeLeft()) await this.backfillThreads(client, context, folderId, validity);
 
-    // Reconciliation: messages deleted on the server, and flags when there is no CONDSTORE.
+    // Reconciliation: messages deleted on the server, and every stored message's read and
+    // flagged state. CONDSTORE servers too: a change it did not report (a MODSEQ reset, a
+    // server that misses some) is mended here instead of staying wrong for good.
     if (timeLeft() && (!state.reconciledAt || Date.now() - state.reconciledAt > RECONCILE_MS)) {
       const remoteUids = (await client.search({ all: true }, { uid: true })) || [];
       const local = await context.localUids(folderId, validity);
       const gone = vanished(local, remoteUids);
       if (gone.length) await context.vanishUids(folderId, validity, gone);
-      if (!this.condstore && local.length) {
+      let finished = true;
+      if (local.length) {
         const present = new Set(remoteUids);
         const keep = local.filter((uid) => present.has(uid));
-        for (let index = 0; index < keep.length && timeLeft(); index += 1000) {
+        for (let index = 0; index < keep.length; index += 1000) {
+          // Out of time: the rest waits for the next run, which starts over.
+          if (!timeLeft()) {
+            finished = false;
+            break;
+          }
           const slice = keep.slice(index, index + 1000);
           const items: {
             uid: number;
@@ -615,7 +625,7 @@ export class ImapConnector implements MailConnector {
           await context.updateFlags(folderId, items);
         }
       }
-      await context.saveState(folderId, { reconciledAt: Date.now() });
+      if (finished) await context.saveState(folderId, { reconciledAt: Date.now() });
     }
     return { more: pendingNew || backfillMore, processed };
   }

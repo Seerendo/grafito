@@ -2121,6 +2121,23 @@ attachments) zooms the PDF by itself and follows the PDF's own links. Pure logic
 | `tests/e2e/pdf-signatures.e2e.mjs` on the same build: rectangles drawn, placed, signed, declined and shown to each viewer (except the two tests that need the dev server, as in round 88)    | ✅ 9/9 |
 | `npm run typecheck`, `npm run lint`, `npm test` (378), `npm run format:check`, `vite build` (app and mail worker)                                                                            | ✅     |
 
+## Round 95: read and unread as the server has them; messages as PDF
+
+`tests/e2e/mail.e2e.mjs` against the rebuilt test stack (app and mail-sync) in Chrome, plus unit tests.
+
+| Check                                                                                                                                                                                                                                     | Result    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Cause found: a sync slice spent on the initial window skipped the CONDSTORE pass but still stored the server's MODSEQ, so read/unread changes made elsewhere were lost for good (with CONDSTORE the reconciliation never looked at flags) | ✅ fixed  |
+| Unit: `modseqStep` keeps the stored MODSEQ when the changes were not read; first visit, no CONDSTORE and no MODSEQ                                                                                                                        | ✅        |
+| E2E: a new message is unread in `search_mail` and `read_mail` (which now says `unread` and `flagged`); `search_mail` gives `synced_at` and asks for a sync when older than a minute                                                       | ✅        |
+| E2E: read on the server, the next sync shows it read through MCP                                                                                                                                                                          | ✅        |
+| E2E: unread on the server with the stored MODSEQ already past the change (the old bug's state): the reconciliation brings it back unread, and the inbox counts it                                                                         | ✅        |
+| A read/flagged change the server never accepted is dropped, so Grafito shows the server's state; folder counters leave hidden messages out, as the list does                                                                              | ✅ (code) |
+| Unit: the PDF's text is drawable (accents kept, unknown characters "?"), lines wrap and long words are cut, a long message is a numbered multi-page PDF with its subject as title, an empty one still makes a page                        | ✅        |
+| E2E: «Archivar en Grafito» → «Documento PDF (.pdf)» stores `<subject>.pdf` (`application/pdf`, starts with `%PDF-`), with an archive reference of format `pdf`; MCP `archive_mail` with `format: "pdf"` on an HTML-only message too       | ✅        |
+| Rest of the mail suite (51 tests in all)                                                                                                                                                                                                  | ✅ 51/51  |
+| `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check`, build                                                                                                                                                            | ✅        |
+
 ## Useful commands
 
 ```bash

@@ -209,6 +209,30 @@ export function messageMarkdown(input: ArchiveInput): string {
 }
 
 /** Plain text archive: the same provenance as a header block. */
+/** The header of an archived message, label and value, in the order every format shows it. */
+export function messageHeader(input: ArchiveInput): [string, string][] {
+  return [
+    ["Asunto", input.subject.trim() || "(sin asunto)"],
+    ["De", formatAddress(input.from)],
+    ["Para", input.to.map(formatAddress).join(", ")],
+    ...(input.cc.length
+      ? ([["CC", input.cc.map(formatAddress).join(", ")]] as [string, string][])
+      : []),
+    ["Fecha", isoDate(input.date)],
+    ["Cuenta", input.account],
+    ["Message-ID", input.messageId],
+    ["Archivado", isoDate(input.archivedAt)],
+    ...(input.attachments.length
+      ? ([
+          [
+            "Adjuntos",
+            input.attachments.map((item) => `${item.name} (${size(item.size)})`).join(", "),
+          ],
+        ] as [string, string][])
+      : []),
+  ];
+}
+
 export function messagePlainText(input: ArchiveInput): string {
   const head = [
     `Asunto: ${input.subject.trim() || "(sin asunto)"}`,
@@ -279,6 +303,25 @@ export function renamedPath(
   if (path === from) return to;
   if (delimiter && path.startsWith(`${from}${delimiter}`)) return `${to}${path.slice(from.length)}`;
   return null;
+}
+
+/**
+ * Flag changes by CONDSTORE in one folder pass: whether to read the changes since the stored
+ * MODSEQ (scan), and which MODSEQ to store afterwards (save, null to keep the stored one). The
+ * stored MODSEQ never passes changes nobody read: a slice whose time went on the initial window
+ * keeps the old one, so the next slice still sees them.
+ */
+export function modseqStep(input: {
+  condstore: boolean;
+  stored: string | null;
+  server: string | null;
+  timeLeft: boolean;
+}): { scan: boolean; save: string | null } {
+  if (!input.server) return { scan: false, save: null };
+  // Nothing to compare with yet (or no CONDSTORE): what is stored now is current.
+  if (!input.condstore || !input.stored) return { scan: false, save: input.server };
+  if (input.server === input.stored) return { scan: false, save: null };
+  return input.timeLeft ? { scan: true, save: input.server } : { scan: false, save: null };
 }
 
 /**

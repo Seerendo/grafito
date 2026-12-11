@@ -7,6 +7,8 @@ import {
   folderNameError,
   folderPlan,
   headerValue,
+  messageHeader,
+  modseqStep,
   renamedPath,
   recipientChanges,
   htmlToText,
@@ -244,4 +246,55 @@ test("a renamed IMAP folder takes its subfolders along, and nothing else", () =>
   // A sibling that only starts with the same letters is another folder.
   assert.equal(renamedPath("ClientesViejos", "Clientes", "Cuentas", "/"), null);
   assert.equal(renamedPath("Otros", "Clientes", "Cuentas", "/"), null);
+});
+
+test("CONDSTORE: the stored MODSEQ never passes changes nobody read", () => {
+  // A slice spent on the initial window: the changes since 100 are read next time.
+  assert.deepEqual(modseqStep({ condstore: true, stored: "100", server: "140", timeLeft: false }), {
+    scan: false,
+    save: null,
+  });
+  assert.deepEqual(modseqStep({ condstore: true, stored: "100", server: "140", timeLeft: true }), {
+    scan: true,
+    save: "140",
+  });
+  assert.deepEqual(modseqStep({ condstore: true, stored: "140", server: "140", timeLeft: true }), {
+    scan: false,
+    save: null,
+  });
+  // First visit, a server without CONDSTORE, or no MODSEQ at all.
+  assert.deepEqual(modseqStep({ condstore: true, stored: null, server: "7", timeLeft: false }), {
+    scan: false,
+    save: "7",
+  });
+  assert.deepEqual(modseqStep({ condstore: false, stored: "1", server: "9", timeLeft: true }), {
+    scan: false,
+    save: "9",
+  });
+  assert.deepEqual(modseqStep({ condstore: true, stored: "1", server: null, timeLeft: true }), {
+    scan: false,
+    save: null,
+  });
+});
+
+test("an archived message's header: every format shows the same fields", () => {
+  const header = messageHeader({
+    subject: "  ",
+    from: { name: "Ana", address: "ana@prueba.test" },
+    to: [{ name: "", address: "beto@prueba.test" }],
+    cc: [],
+    date: Date.UTC(2026, 11, 11, 9, 30),
+    account: "ana@prueba.test",
+    messageId: "<x@prueba.test>",
+    text: "",
+    attachments: [{ name: "plano.pdf", size: 2048 }],
+    archivedAt: Date.UTC(2026, 11, 11, 10, 0),
+  });
+  assert.deepEqual(
+    header.map(([label]) => label),
+    ["Asunto", "De", "Para", "Fecha", "Cuenta", "Message-ID", "Archivado", "Adjuntos"],
+  );
+  assert.equal(header[0]![1], "(sin asunto)");
+  assert.equal(header[3]![1], "2026-12-11 09:30 UTC");
+  assert.equal(header[7]![1], "plano.pdf (2 KB)");
 });
