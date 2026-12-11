@@ -8,6 +8,16 @@ import type { Document, ManualKind, ManualLink } from "@/domain/vault/types";
 import { unpackTree } from "@/domain/share-pack";
 import { isPdfFile } from "@/domain/signature-box";
 import { isTableName, tableColumnNames } from "@/domain/vault/table";
+import {
+  blankOfficeFile,
+  OFFICE_KINDS,
+  type OfficeKind,
+  type OfficeLang,
+} from "@/domain/vault/office-blank";
+import { safeFileName } from "@/domain/mail/message";
+import { deleteBlob, putBlob } from "@/server/blobs";
+import { newFileKey } from "@/server/files";
+import { checkSpace } from "@/server/space";
 import { documentPdfPages, fileText } from "@/server/files";
 import { indexedBody, queryContent } from "@/server/index/query";
 import {
@@ -39,6 +49,7 @@ import {
   deleteDoc,
   getDoc,
   listDocs,
+  registerImportedDoc,
   listPortfolios,
   listTrash,
   restoreTrashItem,
@@ -273,6 +284,13 @@ async function openReadable(sql: Sql, userId: string, doc: CorpusDoc): Promise<O
   if (!ownerId || ownerId !== doc.ownerId) return null;
   const document = await getDoc(sql, ownerId, doc.id);
   return document ? { ownerId, document } : null;
+}
+
+/** The token owner's interface language (Cuenta → Preferencias), Spanish when unset. */
+async function profileLocale(sql: Sql, userId: string): Promise<OfficeLang> {
+  const rows = await sql<{ locale: string | null }>`
+    select locale from app_profile where user_id = ${userId} limit 1`;
+  return rows[0]?.locale === "en" ? "en" : "es";
 }
 
 /** Resolve an authorized write owner; shared writes pass through editableTarget. */
@@ -1180,6 +1198,87 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
           label: `Creó la tabla «${made.saved.title}»`,
           ok: true,
           docId: made.saved.id,
+          changed: true,
+        },
+      };
+    },
+    /** A blank .docx, .xlsx or .pptx, stored like an upload; the Office editor opens it. */
+    async createOfficeFile(input: {
+      kind: string;
+      title?: string;
+      portfolio?: string;
+      language?: string;
+    }): Promise<ToolResult> {
+      const kind = input.kind.trim().toLowerCase() as OfficeKind;
+      if (!(kind in OFFICE_KINDS))
+        return fail("No creó el archivo", {
+          error: "El tipo es document, spreadsheet o presentation.",
+        });
+      const lang: OfficeLang =
+        input.language?.trim().toLowerCase() === "en"
+          ? "en"
+          : input.language?.trim().toLowerCase() === "es"
+            ? "es"
+            : await profileLocale(sql, userId);
+      const { extension, mime, title: fallback } = OFFICE_KINDS[kind];
+      // A title that already ends in the extension keeps it once.
+      const base = (input.title ?? "").trim().replace(new RegExp(`\\${extension}$`, "i"), "");
+      const title = safeFileName(base, fallback[lang]).slice(0, 150);
+      const picked = await pickFolder(input.portfolio ?? "", "No encontró el portafolio");
+      if (!("folder" in picked)) return picked;
+      const bytes = blankOfficeFile(kind, lang);
+      const write = async (
+        ownerId: string,
+        portfolioId: string | null,
+      ): Promise<{ id: string } | string> => {
+        const full = await checkSpace(sql, {
+          ownerId,
+          portfolioId,
+          uploaderId: userId,
+          bytes: bytes.byteLength,
+        });
+        if (full) return full;
+        const key = newFileKey(ownerId);
+        await putBlob(sql, key, bytes, mime);
+        const id = randomUUID();
+        const now = Date.now();
+        try {
+          await registerImportedDoc(sql, ownerId, {
+            id,
+            title,
+            kind: "file",
+            portfolioId,
+            content: "",
+            file: { name: `${title}${extension}`, mime, key, size: bytes.byteLength },
+            links: [],
+            pinned: false,
+            createdAt: now,
+            updatedAt: now,
+            createdBy: actor,
+            updatedBy: actor,
+          });
+        } catch (error) {
+          await deleteBlob(sql, key).catch(() => undefined);
+          throw error;
+        }
+        return { id };
+      };
+      const made = picked.folder.shareId
+        ? await createShared(picked.folder, write)
+        : await write(userId, picked.folder.id);
+      if (typeof made === "string") return fail("No creó el archivo", { error: made });
+      invalidate();
+      return {
+        result: {
+          id: made.id,
+          title,
+          file_name: `${title}${extension}`,
+          place: picked.folder.place,
+        },
+        event: {
+          label: `Creó el archivo «${title}${extension}»`,
+          ok: true,
+          docId: made.id,
           changed: true,
         },
       };

@@ -162,6 +162,7 @@ describe("MCP server", () => {
       "link_documents",
       "link_pdf_phrase",
       "create_table",
+      "create_office_file",
       "query_table",
       "add_table_row",
       "set_table_cell",
@@ -440,6 +441,48 @@ describe("MCP server", () => {
       (await tool(owner.token, "query_table", { table: table.data.id })).data.rows.length,
       0,
     );
+  });
+
+  test("Office files: blank .docx, .xlsx and .pptx are created in a portfolio", async () => {
+    const folder = await tool(owner.token, "create_portfolio", { name: "Office MCP" });
+    const doc = await tool(owner.token, "create_office_file", {
+      kind: "document",
+      title: "Informe MCP.docx",
+      portfolio_id: folder.data.id,
+    });
+    assert.equal(doc.error, false, JSON.stringify(doc.data));
+    // A title that already ends in the extension keeps it once.
+    assert.equal(doc.data.file_name, "Informe MCP.docx");
+    const sheet = await tool(owner.token, "create_office_file", {
+      kind: "spreadsheet",
+      language: "en",
+    });
+    assert.equal(sheet.data.file_name, "Spreadsheet.xlsx");
+    const deck = await tool(owner.token, "create_office_file", { kind: "presentation" });
+    assert.equal(deck.data.file_name, "Presentación.pptx");
+    const rows = await query(
+      `select id, portfolio_id, file_name, file_mime, file_size, created_by from vault_doc
+       where user_id = $1 and id = any($2)`,
+      [owner.id, [doc.data.id, sheet.data.id, deck.data.id]],
+    );
+    assert.equal(rows.length, 3);
+    const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
+    assert.equal(byId[doc.data.id].portfolio_id, folder.data.id);
+    assert.equal(
+      byId[doc.data.id].file_mime,
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    assert.match(byId[deck.data.id].created_by, /\(MCP\)/);
+    for (const row of rows) assert.ok(Number(row.file_size) > 1000, row.file_name);
+    // The text extractor reads the English workbook's single sheet.
+    const read = await tool(owner.token, "read_note", { id: sheet.data.id });
+    assert.equal(read.error, false, JSON.stringify(read.data));
+    assert.match(JSON.stringify(read.data), /Sheet1/);
+    const wrong = await tool(owner.token, "create_office_file", { kind: "pdf" });
+    assert.equal(wrong.error, true);
+    // A role without file uploads does not get the tool.
+    const names = (await rpc(reader.token, "tools/list", {})).result.tools.map((item) => item.name);
+    assert.ok(!names.includes("create_office_file"));
   });
 
   test("roles and access: a read-only role gets no write tools; others' notes stay private", async () => {

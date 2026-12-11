@@ -411,4 +411,16 @@ export const enMcp: Record<string, string> = {
   "Hay varias cuentas: indica account_id (de list_mail_accounts).":
     "There are several accounts: give account_id (from list_mail_accounts).",
   "Creó la carpeta de correo «{0}»": "Created the email folder “{0}”",
+  "No creó el archivo": "Did not create the file",
+  "El tipo es document, spreadsheet o presentation.":
+    "The kind is document, spreadsheet or presentation.",
+  "Creó el archivo «{0}»": "Created the file “{0}”",
+  "Crea un archivo de Office en blanco (documento .docx, hoja de cálculo .xlsx o presentación .pptx) donde esta persona puede añadir archivos, para abrirlo y editarlo en el editor de Office de Grafito. Sale vacío: el contenido se escribe en el editor. Si el sitio es de solo lectura, no lo crea.":
+    "Creates a blank Office file (a .docx document, an .xlsx spreadsheet or a .pptx presentation) where this person can add files, to open and edit in Grafito's Office editor. It starts empty: the content is written in the editor. On a read-only site, it is not created.",
+  "document (.docx), spreadsheet (.xlsx) o presentation (.pptx)":
+    "document (.docx), spreadsheet (.xlsx) or presentation (.pptx)",
+  "Nombre del archivo sin extensión; vacío usa Documento, Hoja de cálculo o Presentación":
+    "File name without extension; empty uses Document, Spreadsheet or Presentation (Documento, Hoja de cálculo or Presentación in Spanish)",
+  "es: A4, texto en español y hoja Hoja1; en: carta, inglés y Sheet1. Vacío usa el idioma de la cuenta":
+    "es: A4, Spanish text and sheet Hoja1; en: Letter, English and Sheet1. Empty uses the account's language",
 };

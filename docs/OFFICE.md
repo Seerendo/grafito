@@ -53,6 +53,10 @@ presentación (.pptx)**.
   English US Letter and `Sheet1`. Presentations are 16:9 with a title slide.
 - It needs the `files.upload` permission. Without the editor
   (`COLLABORA_URL=` empty) the options are hidden.
+- Assistants create the same files over MCP with `create_office_file`
+  (`kind`: `document`, `spreadsheet` or `presentation`; optional `title`,
+  `portfolio_id` and `language`). The file is created even without the editor,
+  to download or edit later.
 - **Save As** inside the editor stays off (`UserCanNotWriteRelative`): a copy
   under another name or format is made by downloading it, or with these
   options and copy-paste.

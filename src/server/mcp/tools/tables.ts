@@ -35,6 +35,46 @@ export const tableTools: Tool[] = [
       }),
   },
   {
+    permission: PERMISSION.filesUpload,
+    writes: true,
+    spec: {
+      name: "create_office_file",
+      description:
+        "Crea un archivo de Office en blanco (documento .docx, hoja de cálculo .xlsx o presentación .pptx) donde esta persona puede añadir archivos, para abrirlo y editarlo en el editor de Office de Grafito. Sale vacío: el contenido se escribe en el editor. Si el sitio es de solo lectura, no lo crea.",
+      parameters: {
+        type: "object",
+        properties: {
+          kind: {
+            type: "string",
+            description: "document (.docx), spreadsheet (.xlsx) o presentation (.pptx)",
+          },
+          title: {
+            type: "string",
+            description:
+              "Nombre del archivo sin extensión; vacío usa Documento, Hoja de cálculo o Presentación",
+          },
+          portfolio_id: {
+            type: "string",
+            description: "Id, nombre o ruta del portafolio; vacío para la Carpeta Personal",
+          },
+          language: {
+            type: "string",
+            description:
+              "es: A4, texto en español y hoja Hoja1; en: carta, inglés y Sheet1. Vacío usa el idioma de la cuenta",
+          },
+        },
+        required: ["kind"],
+      },
+    },
+    run: (vault, args) =>
+      vault.createOfficeFile({
+        kind: text(args, "kind"),
+        title: text(args, "title"),
+        portfolio: text(args, "portfolio_id") || text(args, "portfolio"),
+        language: text(args, "language"),
+      }),
+  },
+  {
     permission: PERMISSION.notesRead,
     spec: {
       name: "query_table",

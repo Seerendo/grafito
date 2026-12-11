@@ -1489,23 +1489,24 @@ assistants through MCP.
   destructive, which become the `readOnlyHint` and `destructiveHint`
   annotations.
 
-| Tool                                                               | Permission          | What it does                                                                        |
-| ------------------------------------------------------------------ | ------------------- | ----------------------------------------------------------------------------------- |
-| `whoami`                                                           | `api.use`           | Name, login, role and permissions of the token's owner                              |
-| `list_portfolios`, `list_notes`, `search_notes`, `read_note`       | `notes.read`        | What the person can open; search over titles and the index; read in windows         |
-| `create_note`, `update_note`                                       | `notes.create/edit` | Create; change text or title (renaming updates `[[links]]`, as in the app)          |
-| `note_outline`, `markdown_guide`                                   | `notes.read`        | A note's sections (anchor, offset, length); Grafito's Markdown syntax in short      |
-| `update_note_section`                                              | `notes.edit`        | Replace one section's body (under its heading, to the next of its level)            |
-| `create_portfolio`, `update_portfolio`                             | `portfolios.manage` | Create; rename or move within the Carpeta Personal (not inside itself)              |
-| `move_document`                                                    | `notes.edit`        | Move to another portfolio of the same space (own vault, or the same editable share) |
-| `delete_note`, `delete_file`, `delete_portfolio`                   | `*.delete`, manage  | To the trash; `confirm` must repeat the exact name                                  |
-| `list_trash`, `restore_from_trash`                                 | `notes.read/edit`   | The person's own trash, and restoring an item (a portfolio with its contents)       |
-| `list_versions`, `read_version`                                    | `notes.read`        | Saved versions of a document the person can open; a note version's text             |
-| `list_comments`, `add_comment`                                     | `notes.read`        | Comments, as in the app: readers of a share may comment                             |
-| `link_documents`, `link_pdf_phrase`                                | `links.manage`      | A manual link from an editable document; a link anchored on a PDF phrase            |
-| `create_table`, `query_table`, `add_table_row`, `set_table_cell`   | upload, read, edit  | Tables by column name; formulas already calculated                                  |
-| `delete_table_row`                                                 | `notes.edit`        | Deletes a row (kept in its history); `confirm` must repeat the row id               |
-| `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` | `graph.view`        | Read-only walks over Grafeno's links within what the person can open                |
+| Tool                                                               | Permission          | What it does                                                                                                                                                     |
+| ------------------------------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `whoami`                                                           | `api.use`           | Name, login, role and permissions of the token's owner                                                                                                           |
+| `list_portfolios`, `list_notes`, `search_notes`, `read_note`       | `notes.read`        | What the person can open; search over titles and the index; read in windows                                                                                      |
+| `create_note`, `update_note`                                       | `notes.create/edit` | Create; change text or title (renaming updates `[[links]]`, as in the app)                                                                                       |
+| `note_outline`, `markdown_guide`                                   | `notes.read`        | A note's sections (anchor, offset, length); Grafito's Markdown syntax in short                                                                                   |
+| `update_note_section`                                              | `notes.edit`        | Replace one section's body (under its heading, to the next of its level)                                                                                         |
+| `create_portfolio`, `update_portfolio`                             | `portfolios.manage` | Create; rename or move within the Carpeta Personal (not inside itself)                                                                                           |
+| `move_document`                                                    | `notes.edit`        | Move to another portfolio of the same space (own vault, or the same editable share)                                                                              |
+| `delete_note`, `delete_file`, `delete_portfolio`                   | `*.delete`, manage  | To the trash; `confirm` must repeat the exact name                                                                                                               |
+| `list_trash`, `restore_from_trash`                                 | `notes.read/edit`   | The person's own trash, and restoring an item (a portfolio with its contents)                                                                                    |
+| `list_versions`, `read_version`                                    | `notes.read`        | Saved versions of a document the person can open; a note version's text                                                                                          |
+| `list_comments`, `add_comment`                                     | `notes.read`        | Comments, as in the app: readers of a share may comment                                                                                                          |
+| `link_documents`, `link_pdf_phrase`                                | `links.manage`      | A manual link from an editable document; a link anchored on a PDF phrase                                                                                         |
+| `create_table`, `query_table`, `add_table_row`, `set_table_cell`   | upload, read, edit  | Tables by column name; formulas already calculated                                                                                                               |
+| `delete_table_row`                                                 | `notes.edit`        | Deletes a row (kept in its history); `confirm` must repeat the row id                                                                                            |
+| `create_office_file`                                               | `files.upload`      | A blank `.docx`, `.xlsx` or `.pptx` from `domain/vault/office-blank.ts` (quota checked, stored like an upload), in the account's language unless `language` says |
+| `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` | `graph.view`        | Read-only walks over Grafeno's links within what the person can open                                                                                             |
 
 - **What it can open** (`server/mcp/access.ts`, `server/mcp/corpus.ts`): the
   person's own vault, items shared with them, and workspace folders granted
