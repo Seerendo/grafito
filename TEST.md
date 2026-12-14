@@ -2151,6 +2151,26 @@ A Playwright probe in Chrome against the rebuilt test stack: a new member with 1
 | The capped fit waits for cosmos.gl to be ready, since it holds its own calls back until then and reads stale positions before                                                        | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (384 + 5), `npm run format:check`, build                                                                                             | ✅       |
 
+## Round 97: the desktop view
+
+`tests/e2e/desktop.e2e.mjs` in Chrome against the rebuilt test stack: a new member with seeded folders, notes and Office files, and a folder another member shares with them.
+
+| Check                                                                                                                                                   | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit: `folderEntries` (folders first, then documents, by name), `iconKind`, `trailTo` (safe on loops), grid arrows, Shift ranges and the marquee box    | ✅     |
+| The top-bar button swaps the tree for icons; the browser remembers it after a reload; phones keep the tree                                              | ✅     |
+| Start desktop: Carpeta Personal, Compartidos conmigo, Grafo and Papelera as icons                                                                       | ✅     |
+| Folders open in place with a path and a back button; Esc only drops the selection and stays in the folder                                               | ✅     |
+| One click picks a document and the right panel shows its outline without opening it; a double click opens it, and closing it returns to the same folder | ✅     |
+| Each kind of file gets its own icon and colour (note, PDF, Word, Excel, PowerPoint, table, drawing, LaTeX, image, archive)                              | ✅     |
+| Keyboard: arrows, Shift+arrows, Ctrl+A, Home, Enter opens, Delete asks, and Esc closes that dialog                                                      | ✅     |
+| Right click brings the directory's own menu                                                                                                             | ✅     |
+| A marquee picks several icons; dragging them onto a folder moves them (checked in the database)                                                         | ✅     |
+| A shared folder is browsed as icons, its document opens with a way back to the folder, and back again to the shares                                     | ✅     |
+| The trash opens from the desktop and returns to it; switching back to the tree view brings the directory                                                | ✅     |
+| Regression: `vault-pages` (3) and `uploads` (3, with ClamAV up) still pass                                                                              | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test` (390 + 5), prettier                                                                                     | ✅     |
+
 ## Useful commands
 
 ```bash

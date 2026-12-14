@@ -2023,4 +2023,9 @@ export const en: Record<string, string> = {
     "The server's own folders cannot be renamed.",
   "Las carpetas del servidor no se borran.": "The server's own folders cannot be deleted.",
   "La carpeta tiene subcarpetas: bórralas antes.": "The folder has subfolders: delete them first.",
+  Escritorio: "Desktop",
+  "Vista de escritorio": "Desktop view",
+  "Vista de árbol": "Tree view",
+  "No perteneces a ningún espacio de trabajo.": "You do not belong to any workspace.",
+  "No se pudo abrir lo compartido.": "The shared item could not be opened.",
 };

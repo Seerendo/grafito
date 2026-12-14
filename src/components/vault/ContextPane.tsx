@@ -24,6 +24,7 @@ import {
 import type { ManualKind } from "@/domain/vault/types";
 import { commitSharedLink, resolveLink, useSharedTrees } from "@/app/shared-links";
 import { useSharedView } from "@/app/shared-view";
+import { useDesktopView } from "@/app/desktop-view";
 import { useActiveDocument, useVault } from "@/app/vault/store";
 import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
@@ -77,7 +78,13 @@ export function ContextPane({
   onCollapse?: () => void;
   holdGraph: boolean;
 }) {
-  const document = useActiveDocument();
+  const active = useActiveDocument();
+  // On the desktop a single click picks a document without opening it: show that one.
+  const focusId = useDesktopView((state) => (state.on ? state.focus : null));
+  const picked = useVault((state) =>
+    focusId ? (state.documents.find((item) => item.id === focusId) ?? null) : null,
+  );
+  const document = active ?? picked;
   const sharedTree = useSharedView((state) => state.tree);
   const sharedDocId = useSharedView((state) => state.docId);
   const sharedBody = useSharedView((state) => state.body);

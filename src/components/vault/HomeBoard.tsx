@@ -498,7 +498,7 @@ function FolderRows({
  * Folders and files directly inside and everything below, as a file manager shows them, to
  * check that an upload arrived complete.
  */
-function FolderCount({ rootId }: { rootId: string | null }) {
+export function FolderCount({ rootId }: { rootId: string | null }) {
   const documents = useVault((state) => state.documents);
   const portfolios = useVault((state) => state.portfolios);
   const tally = useMemo(
