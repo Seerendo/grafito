@@ -305,6 +305,109 @@ for (const engine of engines) {
       await icon(page, "place:personal").waitFor();
     });
 
+    test("un ícono arrastrado a un hueco se queda allí, se guarda y otra pestaña lo ve", async () => {
+      await icon(page, "place:personal").dblclick();
+      const cuentas = icon(page, `doc:${ids.cuentas}`);
+      await cuentas.waitFor();
+      const before = await cuentas.getAttribute("data-cell");
+      const grid = await page.locator('[data-ui="desktop-grid"]').boundingBox();
+      const box = await cuentas.boundingBox();
+      // Grab it by its middle and let go over the cell (4, 2).
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(grid.x + 112 * 4 + 56, grid.y + 136 * 2 + 60, { steps: 12 });
+      await page.mouse.up();
+      await until(
+        async () => (await cuentas.getAttribute("data-cell")) === "4,2",
+        "Cuentas en 4,2",
+      );
+      const saved = await until(async () => {
+        const rows = await query(
+          `select layout from desktop_layout where user_id = $1 and place = 'personal:root'`,
+          [who.userId],
+        );
+        return rows[0] && JSON.parse(rows[0].layout);
+      }, "el diseño guardado");
+      assert.deepEqual(saved[`doc:${ids.cuentas}`], { col: 4, row: 2 });
+
+      // Another tab of the same person, and a reload, keep it there.
+      const other = await page.context().newPage();
+      await other.goto(page.url());
+      await icon(other, "place:personal").dblclick();
+      await until(
+        async () => (await icon(other, `doc:${ids.cuentas}`).getAttribute("data-cell")) === "4,2",
+        "la otra pestaña con Cuentas en 4,2",
+      );
+
+      // Arranging automatically forgets the layout, in both tabs.
+      await page.locator('[data-ui="desktop-autoarrange"]').click();
+      await until(
+        async () => (await cuentas.getAttribute("data-cell")) === before,
+        "orden automático",
+      );
+      await until(
+        async () => (await icon(other, `doc:${ids.cuentas}`).getAttribute("data-cell")) === before,
+        "la otra pestaña ordenada",
+      );
+      await until(
+        async () =>
+          (await query(`select 1 from desktop_layout where user_id = $1`, [who.userId])).length ===
+          0,
+        "sin diseño guardado",
+      );
+      await page.locator('[data-ui="desktop-autoarrange"]').waitFor({ state: "detached" });
+
+      // A background preset reaches the other tab and stays after a reload.
+      await page.locator('[data-ui="desktop-wallpaper"]').click();
+      await page.locator('[data-wallpaper-preset="bosque"]').click();
+      await until(
+        async () =>
+          (await other.locator('[data-ui="desktop"]').getAttribute("data-wallpaper")) === "preset",
+        "el fondo en la otra pestaña",
+      );
+      await other.reload();
+      await other.locator('[data-ui="desktop"][data-wallpaper="preset"]').waitFor();
+      assert.equal(
+        (
+          await query(`select desktop_wallpaper from app_profile where user_id = $1`, [who.userId])
+        )[0].desktop_wallpaper,
+        "preset:bosque",
+      );
+      await other.close();
+    });
+
+    test("una imagen del vault como fondo, y sin fondo otra vez", async () => {
+      // A 1×1 PNG uploaded into the Carpeta Personal.
+      const png = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      );
+      await page
+        .locator('[data-ui="desktop"] input[type="file"][multiple]')
+        .first()
+        .setInputFiles({ name: "Paisaje.png", mimeType: "image/png", buffer: png });
+      const id = await until(async () => {
+        const rows = await query(
+          `select id from vault_doc where user_id = $1 and file_name = 'Paisaje.png'
+             and file_key is not null and not coalesce(deleted, false)`,
+          [who.userId],
+        );
+        return rows[0]?.id;
+      }, "Paisaje.png subido");
+      await page.locator('[data-ui="desktop-wallpaper"]').click();
+      const picker = page.getByRole("dialog", { name: "Fondo del escritorio" });
+      await picker.getByLabel("Imagen del vault").selectOption(id);
+      const desktop = page.locator('[data-ui="desktop"]');
+      await until(
+        async () => (await desktop.getAttribute("data-wallpaper")) === "image",
+        "la imagen de fondo",
+      );
+      assert.match(await desktop.evaluate((element) => element.style.backgroundImage), /^url\(/);
+      await page.locator('[data-ui="desktop-wallpaper"]').click();
+      await page.getByRole("button", { name: "Sin fondo" }).click();
+      await until(async () => (await desktop.getAttribute("data-wallpaper")) === null, "sin fondo");
+    });
+
     test("volver a la vista de árbol trae el directorio", async () => {
       await page.getByRole("button", { name: "Vista de árbol" }).click();
       await page.locator('[data-ui="sidebar"]').waitFor();

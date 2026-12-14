@@ -16,6 +16,7 @@ import { VaultSync } from "./VaultSync";
 import { useSharedView } from "@/app/shared-view";
 import { useTrashView } from "@/app/trash-view";
 import { goToShares, goToStart, useDesktopView } from "@/app/desktop-view";
+import { useDesktopLayoutSync } from "@/app/desktop-layout";
 import { useDirectoryPick } from "@/app/directory-pick";
 import { Desktop, DesktopBack } from "./Desktop";
 import { SharedViewer } from "@/components/share/SharedViewer";
@@ -143,6 +144,10 @@ function VaultWorkspace() {
   // Icons instead of the tree (components/vault/Desktop.tsx); not on phones.
   const desktopOn = useDesktopView((state) => state.on) && !mobile;
   const setDesktopOn = useDesktopView((state) => state.setOn);
+  useDesktopLayoutSync(
+    useVault((state) => state.owner),
+    desktopOn,
+  );
 
   const openNote = (id: string) => {
     if (id) useVault.getState().setActive(id);

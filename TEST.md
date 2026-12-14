@@ -2188,6 +2188,22 @@ Reported: a spreadsheet with checkboxes, ticked, closed and opened again, would 
 | Regression: `office-new` (6) still passes                                                                                                                               | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test` (394 + 5), prettier                                                                                                     | ✅     |
 
+## Round 99: desktop icons stay where they are put, and a background
+
+`tests/e2e/desktop.e2e.mjs` (now 11 tests) in Chrome against the rebuilt test stack, migration 0058 applied, ClamAV up for the image upload.
+
+| Check                                                                                                                                                                                                                                                                                              | Result   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Unit: `arrange` (row by row without a layout; saved cells kept, clashes and cells past the width moved to free ones), `placeAt` (a group keeps its shape, nothing is covered, it stays inside the grid), `cellAt`, `spatialStep` arrows, `parseLayout` and `parseWallpaper` reject malformed input | ✅       |
+| An icon dragged to an empty cell stays there; the layout is saved per person and per desktop (`desktop_layout`, place `personal:root`)                                                                                                                                                             | ✅       |
+| Another tab of the same person sees the new cell at once, and a reload keeps it                                                                                                                                                                                                                    | ✅       |
+| «Ordenar automáticamente» forgets the layout, in both tabs and in the database, and then hides                                                                                                                                                                                                     | ✅       |
+| A preset background reaches the other tab, survives a reload and is stored as `preset:bosque`                                                                                                                                                                                                      | ✅       |
+| An image uploaded to the vault can be the background; «Sin fondo» removes it                                                                                                                                                                                                                       | ✅       |
+| Found and fixed: with a background the picker opened under the icons (the header's blur made its own stacking context)                                                                                                                                                                             | ✅ fixed |
+| The first 9 desktop tests still pass; regression `vault-pages` (3)                                                                                                                                                                                                                                 | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (399 + 5), prettier                                                                                                                                                                                                                                | ✅       |
+
 ## Useful commands
 
 ```bash

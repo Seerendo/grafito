@@ -3,7 +3,6 @@ import { test } from "node:test";
 import {
   boxOf,
   folderEntries,
-  gridStep,
   iconKind,
   inBox,
   rangeOf,
@@ -76,23 +75,6 @@ test("the path runs from the top folder down to the open one", () => {
     { id: "y", name: "Y", parentId: "x" },
   ];
   assert.equal(trailTo(loop, "x").length, 2);
-});
-
-test("arrow keys move through a grid filled row by row", () => {
-  // 7 icons in rows of 3: 0 1 2 / 3 4 5 / 6
-  assert.equal(gridStep(-1, 7, 3, "ArrowRight"), 0);
-  assert.equal(gridStep(-1, 7, 3, "End"), 6);
-  assert.equal(gridStep(1, 7, 3, "ArrowRight"), 2);
-  assert.equal(gridStep(2, 7, 3, "ArrowRight"), 3);
-  assert.equal(gridStep(0, 7, 3, "ArrowLeft"), 0);
-  assert.equal(gridStep(4, 7, 3, "ArrowUp"), 1);
-  assert.equal(gridStep(1, 7, 3, "ArrowUp"), 1);
-  assert.equal(gridStep(3, 7, 3, "ArrowDown"), 6);
-  // Below the last row there is nothing: the icon stays.
-  assert.equal(gridStep(4, 7, 3, "ArrowDown"), 4);
-  assert.equal(gridStep(4, 7, 3, "Home"), 0);
-  assert.equal(gridStep(4, 7, 3, "End"), 6);
-  assert.equal(gridStep(0, 0, 3, "ArrowDown"), -1);
 });
 
 test("Shift selects from the anchor to the clicked icon, either way", () => {

@@ -12,6 +12,8 @@ import {
   Folder,
   FolderPlus,
   House,
+  Image as ImageIcon,
+  LayoutGrid,
   Mail,
   Network,
   PenTool,
@@ -29,6 +31,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
@@ -38,7 +41,9 @@ import {
 import { Link } from "@tanstack/react-router";
 import { t, intl } from "@/app/i18n";
 import { goToPersonal, goToShares, goToStart, useDesktopView } from "@/app/desktop-view";
+import { useDesktopLayout } from "@/app/desktop-layout";
 import { useDirectoryPick } from "@/app/directory-pick";
+import { useFileLinks } from "@/app/files";
 import { useMailAvailable } from "@/app/mail/available";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
@@ -48,13 +53,28 @@ import { PERMISSION } from "@/domain/permissions";
 import {
   boxOf,
   folderEntries,
-  gridStep,
+  iconKind,
   inBox,
   rangeOf,
   trailTo,
-  type GridKey,
   type IconKind,
 } from "@/domain/vault/desktop";
+import {
+  arrange,
+  CELL_HEIGHT,
+  CELL_WIDTH,
+  cellAt,
+  columnsFor,
+  placeAt,
+  readingOrder,
+  spatialStep,
+  WALLPAPERS,
+  type Cell,
+  type Layout,
+  type StepKey,
+  type Wallpaper,
+  type WallpaperPreset,
+} from "@/domain/vault/desktop-layout";
 import type { SharedTree } from "@/server/share";
 import { sharedWithMe } from "@/server/share.functions";
 import { childrenOf, rootParent } from "@/components/share/shared-tree";
@@ -68,6 +88,11 @@ import {
 } from "./ingest-files";
 import { DOC_MIME, MANY_MIME, PORT_MIME, isVaultDrag, readDrag, readMany } from "./drag-keys";
 import { PendingSignatures } from "./SignatureDialog";
+
+/** Space between two cells, inside CELL_WIDTH and CELL_HEIGHT. */
+const GAP = 8;
+/** Marks a drag that moves icons to another cell of the same desktop. */
+const DESKTOP_MIME = "application/x-grafito-desktop";
 
 const ICONS: Record<IconKind, LucideIcon> = {
   folder: Folder,
@@ -113,6 +138,145 @@ export type DesktopIcon = {
 };
 
 type Crumb = { label: string; onClick?: () => void };
+
+/** The saved layout of the desktop `place`, and how to keep a new one. */
+function usePlaceLayout(place: string) {
+  const layout = useDesktopLayout((state) => state.layouts[place] ?? null);
+  return {
+    layout,
+    onArrange: (next: Layout) => useDesktopLayout.getState().setLayout(place, next),
+  };
+}
+
+/** The desktop's background as a style, or null for none (or an image not reachable). */
+function useWallpaperStyle(wallpaper: Wallpaper): CSSProperties | null {
+  const image = useVault((state) =>
+    wallpaper.kind === "image"
+      ? (state.documents.find((document) => document.id === wallpaper.docId) ?? null)
+      : null,
+  );
+  const { links } = useFileLinks(image?.id ?? "", image?.file ?? null);
+  if (wallpaper.kind === "preset") return { backgroundImage: WALLPAPERS[wallpaper.id] };
+  if (wallpaper.kind === "image" && links) {
+    return { backgroundImage: `url(${JSON.stringify(links.url)})` };
+  }
+  return null;
+}
+
+const WALLPAPER_NAMES: Record<WallpaperPreset, () => string> = {
+  aurora: () => t("Aurora"),
+  ocaso: () => t("Ocaso"),
+  bosque: () => t("Bosque"),
+  oceano: () => t("Océano"),
+  arena: () => t("Arena"),
+  pizarra: () => t("Pizarra"),
+};
+
+/** Pick the desktop's background: none, a preset or an image of the vault. */
+function WallpaperPicker() {
+  const [open, setOpen] = useState(false);
+  const wallpaper = useDesktopLayout((state) => state.wallpaper);
+  const documents = useVault((state) => state.documents);
+  const images = useMemo(
+    () =>
+      documents
+        .filter((document) => document.file?.key && iconKind(document) === "image")
+        .sort((a, b) => a.title.localeCompare(b.title, intl(), { numeric: true })),
+    [documents],
+  );
+  const pick = (next: Wallpaper) => {
+    useDesktopLayout.getState().setWallpaper(next);
+    setOpen(false);
+  };
+  const root = useRef<HTMLSpanElement>(null);
+  // A click anywhere else closes it.
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: globalThis.PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  const swatch = (on: boolean) =>
+    `h-12 w-16 rounded-md border-2 ${on ? "border-accent" : "border-line hover:border-muted"}`;
+  return (
+    <span ref={root} className="relative">
+      <button
+        type="button"
+        data-ui="desktop-wallpaper"
+        title={t("Fondo del escritorio")}
+        aria-label={t("Fondo del escritorio")}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="grid size-10 place-items-center rounded-md border border-line text-muted hover:bg-elevated hover:text-fg"
+      >
+        <ImageIcon className="size-4" />
+      </button>
+      {open ? (
+        <div
+          role="dialog"
+          aria-label={t("Fondo del escritorio")}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            setOpen(false);
+          }}
+          className="absolute top-12 right-0 z-30 w-72 rounded-lg border border-line bg-surface p-3 shadow-xl"
+        >
+          <p className="mb-2 text-xs font-medium text-muted">{t("Fondo del escritorio")}</p>
+          <div className="grid grid-cols-4 gap-2">
+            <button
+              type="button"
+              aria-label={t("Sin fondo")}
+              title={t("Sin fondo")}
+              aria-pressed={wallpaper.kind === "none"}
+              onClick={() => pick({ kind: "none" })}
+              className={`${swatch(wallpaper.kind === "none")} bg-bg text-[0.6rem] text-faint`}
+            >
+              {t("Ninguno")}
+            </button>
+            {(Object.keys(WALLPAPERS) as WallpaperPreset[]).map((id) => {
+              const on = wallpaper.kind === "preset" && wallpaper.id === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={WALLPAPER_NAMES[id]()}
+                  title={WALLPAPER_NAMES[id]()}
+                  aria-pressed={on}
+                  data-wallpaper-preset={id}
+                  onClick={() => pick({ kind: "preset", id })}
+                  className={swatch(on)}
+                  style={{ backgroundImage: WALLPAPERS[id] }}
+                />
+              );
+            })}
+          </div>
+          <label className="mt-3 block text-xs font-medium text-muted">
+            {t("Imagen del vault")}
+            <select
+              value={wallpaper.kind === "image" ? wallpaper.docId : ""}
+              onChange={(event) => {
+                if (event.target.value) pick({ kind: "image", docId: event.target.value });
+              }}
+              className="mt-1 block h-9 w-full rounded-md border border-line bg-bg px-2 text-sm text-fg"
+            >
+              <option value="">
+                {images.length ? t("Elige una imagen…") : t("No hay imágenes en el vault.")}
+              </option>
+              {images.map((document) => (
+                <option key={document.id} value={document.id}>
+                  {document.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
+    </span>
+  );
+}
 
 /**
  * The desktop shown when nothing is open: the start (personal folder, shares, mail, graph,
@@ -194,8 +358,9 @@ function StartDesktop({
     else if (key === "place:trash") onOpenTrash();
   };
   const [selected, setSelected] = useState<string[]>([]);
+  const startLayout = usePlaceLayout("start");
   return (
-    <DesktopFrame trail={[{ label: t("Escritorio") }]}>
+    <DesktopFrame place="start" trail={[{ label: t("Escritorio") }]}>
       <Link to="/mail" ref={mailLink} className="hidden" tabIndex={-1} aria-hidden />
       <div className="mb-4 empty:hidden">
         <PendingSignatures onOpenNote={onOpenNote} />
@@ -206,6 +371,7 @@ function StartDesktop({
         onSelect={(keys) => setSelected(keys)}
         onOpen={open}
         label={t("Escritorio")}
+        {...startLayout}
       />
     </DesktopFrame>
   );
@@ -245,6 +411,8 @@ function PersonalDesktop({ onOpenNote }: { onOpenNote: (id: string) => void }) {
   }));
   const trail = trailTo(portfolios, folderId);
   const upload = useRef<HTMLInputElement>(null);
+  const place = `personal:${folderId ?? "root"}`;
+  const arranged = usePlaceLayout(place);
 
   // Leave out what was deleted or moved away meanwhile.
   useEffect(() => {
@@ -296,6 +464,7 @@ function PersonalDesktop({ onOpenNote }: { onOpenNote: (id: string) => void }) {
 
   return (
     <DesktopFrame
+      place={place}
       trail={[
         START(),
         {
@@ -426,6 +595,7 @@ function PersonalDesktop({ onOpenNote }: { onOpenNote: (id: string) => void }) {
           moveInto(data, folderId);
           return true;
         }}
+        {...arranged}
       />
       {menu}
     </DesktopFrame>
@@ -473,6 +643,8 @@ function ShareListDesktop({ workspaces }: { workspaces: boolean }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const title = workspaces ? t("Espacios de trabajo") : t("Compartidos conmigo");
+  const place = workspaces ? "spaces" : "shared";
+  const arranged = usePlaceLayout(place);
   const icons: DesktopIcon[] = (items ?? []).map((item) => ({
     key: `share:${item.id}`,
     name: item.title,
@@ -481,7 +653,7 @@ function ShareListDesktop({ workspaces }: { workspaces: boolean }) {
     note: t("De {0}", { 0: item.ownerName }),
   }));
   return (
-    <DesktopFrame trail={[START(), { label: title }]} back={goToStart}>
+    <DesktopFrame place={place} trail={[START(), { label: title }]} back={goToStart}>
       {items === null ? <p className="text-sm text-faint">{t("Cargando…")}</p> : null}
       {items && items.length === 0 ? (
         <p className="text-sm text-faint">
@@ -502,6 +674,7 @@ function ShareListDesktop({ workspaces }: { workspaces: boolean }) {
           void openShare(key.slice(6)).then((ok) => setFailed(!ok));
         }}
         label={title}
+        {...arranged}
       />
     </DesktopFrame>
   );
@@ -528,8 +701,11 @@ function SharedFolderDesktop({
   const view = useSharedView.getState();
   const workspaces = Boolean(tree.share.workspace);
   const trail = trailTo(tree.portfolios, here);
+  const place = `share:${tree.share.id}:${here ?? "root"}`;
+  const arranged = usePlaceLayout(place);
   return (
     <DesktopFrame
+      place={place}
       trail={[
         START(),
         {
@@ -562,6 +738,7 @@ function SharedFolderDesktop({
           else view.openShared(tree, key.slice(4));
         }}
         label={trail.at(-1)?.name ?? tree.share.title}
+        {...arranged}
       />
     </DesktopFrame>
   );
@@ -569,22 +746,34 @@ function SharedFolderDesktop({
 
 /** The path, the back button, the actions and the icons below. */
 function DesktopFrame({
+  place,
   trail,
   back,
   tools,
   count,
   children,
 }: {
+  /** The desktop's name for its saved layout (app/desktop-layout.ts). */
+  place: string;
   trail: Crumb[];
   back?: () => void;
   tools?: ReactNode;
   count?: ReactNode;
   children: ReactNode;
 }) {
+  const arranged = useDesktopLayout((state) => Boolean(state.layouts[place]));
+  const wallpaper = useDesktopLayout((state) => state.wallpaper);
+  const background = useWallpaperStyle(wallpaper);
   return (
-    <div data-ui="desktop" className="flex h-full min-h-0 flex-col bg-bg">
-      <div className="shrink-0 px-4 pt-5 sm:px-8">
-        <div className="flex flex-wrap items-center gap-2">
+    <div
+      data-ui="desktop"
+      data-wallpaper={background ? wallpaper.kind : undefined}
+      className="group/desk relative flex h-full min-h-0 flex-col bg-bg bg-cover bg-center"
+      style={background ?? undefined}
+    >
+      {/* Above the icons, so the background picker opens over them. */}
+      <div className="relative z-20 shrink-0 px-4 pt-5 sm:px-8">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl group-data-[wallpaper]/desk:bg-bg/80 group-data-[wallpaper]/desk:p-2 group-data-[wallpaper]/desk:backdrop-blur">
           {back ? (
             <button
               type="button"
@@ -616,9 +805,28 @@ function DesktopFrame({
               </span>
             ))}
           </nav>
-          {tools ? <span className="ml-auto flex flex-wrap gap-2">{tools}</span> : null}
+          <span className="ml-auto flex flex-wrap gap-2">
+            {tools}
+            {arranged ? (
+              <button
+                type="button"
+                data-ui="desktop-autoarrange"
+                title={t("Ordenar automáticamente")}
+                aria-label={t("Ordenar automáticamente")}
+                onClick={() => useDesktopLayout.getState().setLayout(place, null)}
+                className="grid size-10 place-items-center rounded-md border border-line text-muted hover:bg-elevated hover:text-fg"
+              >
+                <LayoutGrid className="size-4" />
+              </button>
+            ) : null}
+            <WallpaperPicker />
+          </span>
         </div>
-        {count}
+        {count ? (
+          <div className="w-fit rounded-md px-1 group-data-[wallpaper]/desk:mt-1 group-data-[wallpaper]/desk:bg-bg/80">
+            {count}
+          </div>
+        ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-8 sm:px-8">{children}</div>
     </div>
@@ -643,6 +851,8 @@ export function IconGrid({
   acceptsDrop,
   onDropOn,
   onDropBackground,
+  layout = null,
+  onArrange,
   label,
 }: {
   icons: DesktopIcon[];
@@ -659,9 +869,26 @@ export function IconGrid({
   onDropOn?: (data: DataTransfer, key: string) => void;
   /** A drop on the background; return false to let it reach the workspace. */
   onDropBackground?: (data: DataTransfer) => boolean;
+  /** The saved cells of these icons; none: row by row in the given order. */
+  layout?: Layout | null;
+  /** An icon dragged to another cell: the whole layout to keep. Without it icons do not move. */
+  onArrange?: (layout: Layout) => void;
   label: string;
 }) {
   const grid = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(6);
+  useEffect(() => {
+    const element = grid.current;
+    if (!element) return;
+    const measure = () => setColumns(columnsFor(element.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // The icon being dragged to another cell, with where the pointer held it.
+  const moving = useRef<{ keys: string[]; anchor: string; dx: number; dy: number } | null>(null);
+  const [ghost, setGhost] = useState<Cell | null>(null);
   const [marquee, setMarquee] = useState<{
     from: { x: number; y: number };
     to: { x: number; y: number };
@@ -670,15 +897,19 @@ export function IconGrid({
   const [dropKey, setDropKey] = useState<string | null>(null);
   // Where the arrow keys are, apart from the Shift anchor.
   const cursor = useRef<string | null>(null);
-  const order = icons.map((icon) => icon.key);
+  const cells = useMemo(
+    () =>
+      arrange(
+        icons.map((icon) => icon.key),
+        layout,
+        columns,
+      ),
+    [icons, layout, columns],
+  );
+  const order = useMemo(() => readingOrder(cells), [cells]);
+  const rows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + 1));
   const chosen = new Set(selected);
   const current = anchor && order.includes(anchor) ? anchor : (selected.at(-1) ?? null);
-
-  const columns = () => {
-    const items = [...(grid.current?.querySelectorAll<HTMLElement>("[data-desktop-icon]") ?? [])];
-    const top = items[0]?.offsetTop;
-    return Math.max(1, items.filter((item) => item.offsetTop === top).length);
-  };
 
   const focusIcon = (key: string) =>
     grid.current
@@ -711,9 +942,8 @@ export function IconGrid({
     const key = event.key;
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(key)) {
       event.preventDefault();
-      const from = cursor.current && order.includes(cursor.current) ? cursor.current : current;
-      const nextKey =
-        order[gridStep(from ? order.indexOf(from) : -1, order.length, columns(), key as GridKey)];
+      const from = cursor.current && cells.has(cursor.current) ? cursor.current : current;
+      const nextKey = spatialStep(cells, from, key as StepKey);
       if (!nextKey) return;
       cursor.current = nextKey;
       // Shift stretches the selection from the anchor; plain arrows move it.
@@ -780,6 +1010,17 @@ export function IconGrid({
     onSelect(keys, hit.at(-1) ?? keys.at(-1) ?? null);
   };
 
+  /** The cell the dragged icon would land on, from the pointer. */
+  const targetCell = (event: DragEvent) => {
+    const rect = grid.current!.getBoundingClientRect();
+    const held = moving.current!;
+    return cellAt(
+      event.clientX - rect.left - held.dx + CELL_WIDTH / 2,
+      event.clientY - rect.top - held.dy + CELL_HEIGHT / 2,
+      columns,
+    );
+  };
+
   const box = marquee ? boxOf(marquee.from, marquee.to) : null;
   const dragged = box && box.right - box.left + (box.bottom - box.top) > 4;
 
@@ -801,23 +1042,57 @@ export function IconGrid({
         onMenu(event, null);
       }}
       onDragOver={(event) => {
+        if (moving.current && onArrange) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          const cell = targetCell(event);
+          if (ghost?.col !== cell.col || ghost?.row !== cell.row) setGhost(cell);
+          return;
+        }
         if (!onDropBackground || !acceptsDrop?.(event.dataTransfer)) return;
         if (isExternalFileDrag(event.dataTransfer)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
       }}
+      onDragLeave={(event) => {
+        if (!grid.current?.contains(event.relatedTarget as Node | null)) setGhost(null);
+      }}
       onDrop={(event) => {
+        if (moving.current && onArrange) {
+          event.preventDefault();
+          event.stopPropagation();
+          const held = moving.current;
+          const target = targetCell(event);
+          moving.current = null;
+          setGhost(null);
+          onArrange(placeAt(cells, held.keys, held.anchor, target, columns));
+          return;
+        }
         if (!onDropBackground || !acceptsDrop?.(event.dataTransfer)) return;
         if (!onDropBackground(event.dataTransfer)) return;
         event.preventDefault();
         event.stopPropagation();
       }}
-      className="relative grid min-h-full content-start gap-2 outline-none [grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr))]"
+      style={{
+        gridTemplateColumns: `repeat(${columns}, ${CELL_WIDTH - GAP}px)`,
+        gridTemplateRows: `repeat(${rows}, ${CELL_HEIGHT - GAP}px)`,
+        gap: GAP,
+      }}
+      className="relative grid min-h-full content-start outline-none"
     >
+      {ghost ? (
+        <div
+          aria-hidden
+          data-ui="desktop-ghost"
+          className="pointer-events-none rounded-lg border-2 border-dashed border-accent/70 bg-accent/10"
+          style={{ gridColumn: ghost.col + 1, gridRow: ghost.row + 1 }}
+        />
+      ) : null}
       {icons.map((icon) => {
         const Icon = icon.icon ?? ICONS[icon.kind];
         const on = chosen.has(icon.key);
         const over = dropKey === icon.key;
+        const cell = cells.get(icon.key)!;
         return (
           <button
             key={icon.key}
@@ -826,7 +1101,9 @@ export function IconGrid({
             aria-selected={on}
             title={icon.note ? `${icon.name}\n${icon.note}` : icon.name}
             data-desktop-icon={icon.key}
-            draggable={Boolean(onDragStart)}
+            data-cell={`${cell.col},${cell.row}`}
+            style={{ gridColumn: cell.col + 1, gridRow: cell.row + 1 }}
+            draggable={Boolean(onDragStart || onArrange)}
             tabIndex={icon.key === current || (!current && icon.key === order[0]) ? 0 : -1}
             onClick={(event) => click(event, icon.key)}
             onDoubleClick={(event) => {
@@ -839,9 +1116,24 @@ export function IconGrid({
               onMenu(event, icon.key);
             }}
             onDragStart={(event) => {
-              if (!onDragStart) return;
+              const keys = chosen.has(icon.key) ? selected : [icon.key];
               if (!chosen.has(icon.key)) onSelect([icon.key], icon.key);
-              onDragStart(event, icon.key);
+              if (onArrange) {
+                const rect = event.currentTarget.getBoundingClientRect();
+                moving.current = {
+                  keys,
+                  anchor: icon.key,
+                  dx: event.clientX - rect.left,
+                  dy: event.clientY - rect.top,
+                };
+                event.dataTransfer.setData(DESKTOP_MIME, icon.key);
+                event.dataTransfer.effectAllowed = "move";
+              }
+              onDragStart?.(event, icon.key);
+            }}
+            onDragEnd={() => {
+              moving.current = null;
+              setGhost(null);
             }}
             onDragOver={(event) => {
               if (!icon.drop || !acceptsDrop?.(event.dataTransfer)) return;
@@ -860,12 +1152,12 @@ export function IconGrid({
               setDropKey(null);
               onDropOn?.(event.dataTransfer, icon.key);
             }}
-            className={`flex min-h-28 flex-col items-center gap-1.5 rounded-lg px-1.5 pt-3 pb-2 text-center outline-none select-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`flex h-full min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-lg px-1.5 pt-3 pb-2 text-center outline-none select-none focus-visible:ring-2 focus-visible:ring-accent ${
               over
                 ? "bg-accent/20 ring-1 ring-accent"
                 : on
                   ? "bg-accent/15 ring-1 ring-accent/50"
-                  : "hover:bg-elevated"
+                  : "hover:bg-elevated group-data-[wallpaper]/desk:hover:bg-white/15"
             }`}
           >
             <Icon
@@ -873,11 +1165,13 @@ export function IconGrid({
               strokeWidth={1.4}
               className={`size-12 shrink-0 ${TINT[icon.kind] ?? "text-muted"}`}
             />
-            <span className="line-clamp-2 w-full text-xs leading-snug break-words text-fg">
+            <span className="line-clamp-2 w-full text-xs leading-snug break-words text-fg group-data-[wallpaper]/desk:text-white group-data-[wallpaper]/desk:[text-shadow:0_1px_3px_rgb(0_0_0/0.9)]">
               {icon.name}
             </span>
             {icon.note ? (
-              <span className="line-clamp-1 w-full text-[0.65rem] text-faint">{icon.note}</span>
+              <span className="line-clamp-1 w-full text-[0.65rem] text-faint group-data-[wallpaper]/desk:text-white/80">
+                {icon.note}
+              </span>
             ) : null}
           </button>
         );

@@ -123,33 +123,6 @@ export function trailTo(
   return out;
 }
 
-export type GridKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End";
-
-/**
- * The icon the arrow keys move to in a grid filled row by row. Left and right run through the
- * whole list; up and down keep the column and stop at the edges. -1 (nothing chosen yet) starts
- * at the first icon.
- */
-export function gridStep(index: number, count: number, columns: number, key: GridKey): number {
-  if (count <= 0) return -1;
-  if (index < 0 || index >= count) return key === "End" ? count - 1 : 0;
-  const width = Math.max(1, columns);
-  switch (key) {
-    case "ArrowLeft":
-      return Math.max(0, index - 1);
-    case "ArrowRight":
-      return Math.min(count - 1, index + 1);
-    case "ArrowUp":
-      return index - width >= 0 ? index - width : index;
-    case "ArrowDown":
-      return index + width < count ? index + width : index;
-    case "Home":
-      return 0;
-    case "End":
-      return count - 1;
-  }
-}
-
 /** The keys from the anchor to `key`, both included, in the order shown (Shift+click). */
 export function rangeOf(order: readonly string[], anchor: string | null, key: string): string[] {
   const to = order.indexOf(key);
