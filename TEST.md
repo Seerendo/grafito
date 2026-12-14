@@ -2138,6 +2138,19 @@ attachments) zooms the PDF by itself and follows the PDF's own links. Pure logic
 | Rest of the mail suite (51 tests in all)                                                                                                                                                                                                  | ✅ 51/51  |
 | `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check`, build                                                                                                                                                            | ✅        |
 
+## Round 96: the 2D graph no longer races off with one node
+
+A Playwright probe in Chrome against the rebuilt test stack: a new member with 1 and then 6 notes opens the graph in 2D, and the labels' position and the zoom are sampled every second.
+
+| Check                                                                                                                                                                                | Result   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| Cause found: fitting a lone node (or nodes almost on top of each other) zoomed to 48108%, where the layout's slightest drift threw the node off the screen within 3 s                | ✅ fixed |
+| Unit: `cappedFit` centres a lone node or a tight cluster at `MAX_FIT_ZOOM` (300%), leaves a spread layout to the usual fit, counts only the chosen indices and skips unplaced points | ✅       |
+| 1 note: shown centred at 300%, moving about 20 px in 12 s                                                                                                                            | ✅       |
+| 6 notes without links: shown together at 300% (they had fitted at 552–755%)                                                                                                          | ✅       |
+| The capped fit waits for cosmos.gl to be ready, since it holds its own calls back until then and reads stale positions before                                                        | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (384 + 5), `npm run format:check`, build                                                                                             | ✅       |
+
 ## Useful commands
 
 ```bash

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Graph } from "@cosmos.gl/graph";
-import { graphClickIntent, type GraphNode } from "@/domain/vault/graph";
+import { cappedFit, graphClickIntent, type GraphNode } from "@/domain/vault/graph";
 import type { NodeAnalysis } from "@/domain/graph-pack";
 import { communityPalette, readPaint, type Paint, type Rgba } from "./graph-paint";
 import type { GraphKind } from "@/domain/vault/types";
@@ -297,8 +297,48 @@ export function GraphGpu({
   /** The active node and its neighbours, or the whole graph without one. */
   function frameView(graph: Graph, duration: number) {
     const around = neighboursOf(live.current.activeId);
-    if (around.length > 1) graph.fitViewByPointIndices(around, duration, 0.3);
-    else graph.fitView(duration, 0.12);
+    if (around.length > 1) fit(graph, around, duration, 0.3);
+    else fit(graph, null, duration, 0.12);
+  }
+
+  /** Screen pixels per layout unit at zoom 1, measured off the view's current scale. */
+  function screenUnit(graph: Graph, zoom: number): number {
+    const [from] = graph.spaceToScreenPosition([0, 0]);
+    const [to] = graph.spaceToScreenPosition([1000, 0]);
+    return Math.abs(to - from) / 1000 / zoom;
+  }
+
+  /**
+   * Fit some points (all of them with null), never zooming in past MAX_FIT_ZOOM: a lone node
+   * would otherwise fill the screen at hundreds of times the zoom and fly off with any drift.
+   */
+  function fit(graph: Graph, indices: number[] | null, duration: number, padding: number) {
+    // Until cosmos.gl is ready it holds its own calls back and reads stale positions: decide then.
+    if (!graph.isReady) {
+      void graph.ready.then(() => {
+        if (graphRef.current === graph) fit(graph, indices, duration, padding);
+      });
+      return;
+    }
+    const host = hostRef.current;
+    const zoom = graph.getZoomLevel();
+    const capped =
+      host && zoom > 0
+        ? cappedFit(graph.getPointPositionsArray(), indices, {
+            width: host.clientWidth,
+            height: host.clientHeight,
+            unit: screenUnit(graph, zoom),
+            padding,
+          })
+        : null;
+    if (capped) {
+      graph.setZoomTransformByPointPositions(
+        Float32Array.of(capped.x, capped.y),
+        duration,
+        capped.zoom,
+      );
+    } else if (indices) graph.fitViewByPointIndices(indices, duration, padding);
+    else graph.fitView(duration, padding);
   }
 
   /** Colours that depend on the active node: it and its links stand out. */
@@ -493,7 +533,7 @@ export function GraphGpu({
     const indices = pathIndices();
     if (indices.length > 1) {
       live.current.steered = true;
-      graph.fitViewByPointIndices(indices, 500, 0.25);
+      fit(graph, indices, 500, 0.25);
     }
     // paintGraph and its helpers read the live values; these effects run on what changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -508,7 +548,7 @@ export function GraphGpu({
     const indices = markedIndices();
     if (indices.length > 0 && !live.current.path) {
       live.current.steered = true;
-      graph.fitViewByPointIndices(indices, 500, 0.2);
+      fit(graph, indices, 500, 0.2);
     }
     // paintGraph and its helpers read the live values; these effects run on what changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -547,19 +587,20 @@ export function GraphGpu({
     },
     fit() {
       live.current.steered = true;
-      graphRef.current?.fitView(400, 0.12);
+      const graph = graphRef.current;
+      if (graph) fit(graph, null, 400, 0.12);
     },
     focus() {
       const graph = graphRef.current;
       if (!graph) return;
       const around = neighboursOf(live.current.activeId);
-      if (around.length > 0) graph.fitViewByPointIndices(around, 400, 0.3);
-      else graph.fitView(400, 0.15);
+      if (around.length > 0) fit(graph, around, 400, 0.3);
+      else fit(graph, null, 400, 0.15);
     },
     reveal() {
       const graph = graphRef.current;
       const around = neighboursOf(live.current.activeId);
-      if (graph && around.length > 0) graph.fitViewByPointIndices(around, 400, 0.3);
+      if (graph && around.length > 0) fit(graph, around, 400, 0.3);
     },
     pan(dx, dy) {
       live.current.steered = true;
