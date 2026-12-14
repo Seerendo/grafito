@@ -2171,6 +2171,23 @@ A Playwright probe in Chrome against the rebuilt test stack: a new member with 1
 | Regression: `vault-pages` (3) and `uploads` (3, with ClamAV up) still pass                                                                              | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test` (390 + 5), prettier                                                                                     | ✅     |
 
+## Round 98: reopening an Office file right after closing it
+
+Reported: a spreadsheet with checkboxes, ticked, closed and opened again, would not let the box be unticked. The file itself was fine: closing removed the editor's frame without ending its view, Collabora kept that view in the document about five seconds more, and an editor opened in that time joined the old live document (no save had happened yet) instead of loading the saved file. There the first click on a form-control checkbox was lost about one time in three. Closing now sends Collabora `Action_Close` before the frame goes (delivered at once for an editor behind the gateway), so the view ends, the file is saved and unloaded, and the next open loads it afresh.
+
+`tests/e2e/office-reopen.e2e.mjs` in Chrome against the rebuilt test stack with Collabora: a new member uploads an `.xlsx` with two Excel form-control checkboxes linked to C1 and C2.
+
+| Check                                                                                                                                                                   | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit: `closeEditorSession` dispatches `Action_Close` from the host page to a same-origin editor, posts to another origin, never throws                                  | ✅     |
+| Reproduced first: reopening 1–3.5 s after closing joined the live document (two views) and the first click on the box was often lost                                    | ✅     |
+| Not the file: legacy, unlinked and linked checkboxes all toggled after a full reload, four rounds in a row; Excel 365 cell checkboxes are plain TRUE/FALSE in Collabora | ✅     |
+| Three rounds of tick or untick, close, reopen one second later: one view only, the change already saved, the box as left                                                | ✅     |
+| The first click after reopening toggles the box, and a word typed before closing is changed after reopening; both saved                                                 | ✅     |
+| The same e2e against the build without the fix fails (two views on reopen)                                                                                              | ✅     |
+| Regression: `office-new` (6) still passes                                                                                                                               | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test` (394 + 5), prettier                                                                                                     | ✅     |
+
 ## Useful commands
 
 ```bash

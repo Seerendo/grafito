@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { reportViewer } from "@/app/files";
 import { onBeforeRestore } from "@/app/office";
+import { closeEditorSession, type EditorWindow } from "@/app/office-close";
 import { useVault } from "@/app/vault/store";
 import { knownToServer, onSynced, syncVault } from "@/app/vault/sync";
 import { officeSession } from "@/server/office.functions";
@@ -119,6 +120,20 @@ export function OfficeEditor({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [session, onClose, onSaved]);
+
+  // Close the editor's own session before React removes its frame (layout cleanup runs while the
+  // frame is still in the page), so reopening loads the saved file; see app/office-close.ts.
+  useLayoutEffect(() => {
+    if (!session) return;
+    const frame = frameRef.current;
+    const editorOrigin = new URL(session.url).origin;
+    return () =>
+      void closeEditorSession(
+        frame?.contentWindow as unknown as EditorWindow | null,
+        editorOrigin,
+        { origin: window.location.origin, window },
+      );
+  }, [session]);
 
   useEffect(() => {
     if (!session) return;
