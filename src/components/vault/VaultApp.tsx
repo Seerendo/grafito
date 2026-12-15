@@ -403,13 +403,6 @@ function VaultWorkspace() {
     <WindowDesktop
       onOpenNote={openNote}
       onSearch={() => setPalette(true)}
-      onNewNote={
-        canCreate
-          ? () => {
-              createDocument(useVault.getState().selectedPortfolioId);
-            }
-          : undefined
-      }
       onTreeView={() => setDesktopOn(false)}
       renderEditor={(onClose) => (
         <WindowDetails subject="own" {...detailProps}>

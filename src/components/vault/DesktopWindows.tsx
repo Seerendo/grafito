@@ -6,7 +6,6 @@ import {
   LayoutGrid,
   ListTree,
   Minus,
-  Plus,
   Search,
   Shield,
   Square,
@@ -87,14 +86,11 @@ export function WindowDesktop({
   renderEditor,
   renderShared,
   onSearch,
-  onNewNote,
   onTreeView,
 }: {
   onOpenNote: (id: string) => void;
   /** The search, from the taskbar. */
   onSearch: () => void;
-  /** A new note, from the taskbar; absent without the permission. */
-  onNewNote?: () => void;
   /** Back to the tree instead of the desktop. */
   onTreeView: () => void;
   /** The editor of the vault's active document, closing with `onClose`. */
@@ -276,17 +272,6 @@ export function WindowDesktop({
             <LayoutGrid className="size-4" />
           </button>
         ) : null}
-        {onNewNote ? (
-          <button
-            type="button"
-            aria-label={t("Nueva nota")}
-            title={t("Nueva nota")}
-            onClick={onNewNote}
-            className="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-accent-fg"
-          >
-            <Plus className="size-4" />
-          </button>
-        ) : null}
         <AccountMenu up withAdmin={false} />
         {/* Windows' corner: a click shows the desktop, again brings the windows back. */}
         <button
@@ -461,19 +446,16 @@ function TaskbarButton({ window, focused }: { window: DesktopWindow; focused: st
         if (taskbarAction(window, focused) === "minimize") windows.minimize(window.id);
         else windows.focus(window.id);
       }}
-      className={`relative flex h-11 max-w-52 min-w-0 shrink-0 items-center gap-2 rounded-md px-3 text-sm ${
-        front ? "bg-elevated text-fg" : "text-muted hover:bg-elevated/70 hover:text-fg"
+      className={`flex h-10 w-44 min-w-0 shrink items-center gap-2.5 rounded-md border px-3 text-sm transition-colors ${
+        front
+          ? "border-line bg-elevated text-fg shadow-sm"
+          : window.minimized
+            ? "border-transparent text-faint hover:bg-elevated/60 hover:text-fg"
+            : "border-transparent text-muted hover:bg-elevated/60 hover:text-fg"
       }`}
     >
       <Icon className={`size-5 shrink-0 ${tint}`} />
       <span className="truncate">{title}</span>
-      {/* Open windows carry a mark under them; the one in front, a longer one. */}
-      <span
-        aria-hidden
-        className={`absolute bottom-0.5 left-1/2 h-[3px] -translate-x-1/2 rounded-full ${
-          front ? "w-5 bg-accent" : window.minimized ? "w-1.5 bg-faint" : "w-1.5 bg-muted"
-        }`}
-      />
     </button>
   );
 }
@@ -540,12 +522,12 @@ function WindowFrame({
       onPointerDownCapture={() => {
         if (!focused) windows().focus(window.id);
       }}
-      className={`absolute flex flex-col overflow-hidden border bg-surface shadow-2xl ${
-        // Maximized, it follows the desktop's own rounded corners instead of being cut by them.
+      className={`absolute flex flex-col overflow-hidden bg-surface ${
+        // Maximized, it has no frame of its own: the desktop's border and corners show instead.
         window.maximized
           ? "[border-top-left-radius:inherit] [border-top-right-radius:inherit]"
-          : "rounded-lg"
-      } ${focused ? "border-accent/60" : "border-line"} ${window.minimized ? "hidden" : ""}`}
+          : "rounded-lg border border-line shadow-2xl"
+      } ${window.minimized ? "hidden" : ""}`}
       style={{
         // Solid whatever the design: the modern one clears backgrounds inside the workspace.
         backgroundColor: "var(--color-surface)",

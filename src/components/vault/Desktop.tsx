@@ -948,7 +948,7 @@ export function IconGrid({
               setDropKey(null);
               onDropOn?.(event.dataTransfer, icon.key);
             }}
-            className={`flex h-full min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-lg px-1.5 pt-3 pb-2 text-center outline-none select-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`flex min-w-0 flex-col items-center gap-1 self-start overflow-hidden rounded-lg px-1.5 pt-2 pb-1.5 text-center outline-none select-none focus-visible:ring-2 focus-visible:ring-accent ${
               over
                 ? "bg-accent/20 ring-1 ring-accent"
                 : on
