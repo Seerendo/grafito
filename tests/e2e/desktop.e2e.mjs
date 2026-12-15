@@ -1,7 +1,7 @@
 /**
  * The desktop view in a real browser against the local test stack (project grafito-e2e): the
- * vault as icons instead of the tree, folders opened in place, the right panel for a picked
- * document, the keyboard, the marquee, moving by drag and the way back from the trash.
+ * vault as icons in maximized windows over a desktop with a taskbar, the details inside each
+ * window, the keyboard, the marquee, moving by drag, saved icon cells and the start menu.
  * Not part of `npm test`.
  *
  *   E2E_BASE_URL=http://127.0.0.1:18080 \
@@ -16,6 +16,8 @@ import { after, before, describe, test } from "node:test";
 import { engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
 
 const icon = (page, key) => page.locator(`[data-desktop-icon="${key}"]`);
+const folderWindow = (page) => page.locator('[data-ui="window"][data-kind="folder"]');
+/** The icons inside `scope` (a page or a window), in order. */
 const icons = (page) =>
   page
     .locator("[data-desktop-icon]")
@@ -77,52 +79,17 @@ async function seed(who) {
   return ids;
 }
 
-/** Another member shares a folder «Compartida» (a subfolder and a note inside) with `who`. */
-async function shareWith(who) {
-  const owner = await member("e2edks");
-  const at = Date.now();
-  const folder = `${owner.dest}-compartida`;
-  const sub = `${owner.dest}-interna`;
-  const note = `${owner.dest}-nota`;
-  await query(
-    `insert into vault_portfolio (user_id, id, name, parent_id, rev)
-     values ($1, $2, 'Compartida', null, 1), ($1, $3, 'Interna', $2, 1)`,
-    [owner.userId, folder, sub],
-  );
-  await query(
-    `insert into vault_doc (user_id, id, title, kind, portfolio_id, content, created_at,
-       updated_at, created_by, updated_by, rev)
-     values ($1, $2, 'Nota compartida', 'markdown', $3, 'Texto que llega compartido.', $4, $4,
-       $1, $1, 1)`,
-    [owner.userId, note, folder, at],
-  );
-  const shareId = `${owner.dest}-share`;
-  await query(
-    `insert into share_item (id, owner_id, kind, target_id, title, visibility, access)
-     values ($1, $2, 'portfolio', $3, 'Compartida', 'shared', 'read')`,
-    [shareId, owner.userId, folder],
-  );
-  await query(`insert into share_grant (share_id, user_id, granted_at) values ($1, $2, $3)`, [
-    shareId,
-    who.userId,
-    at,
-  ]);
-  return { shareId, sub, note };
-}
-
 for (const engine of engines) {
   describe(`escritorio (${engine})`, () => {
     let browser;
     let who;
     let ids;
-    let shared;
     let page;
 
     before(async () => {
       browser = await playwright.chromium.launch(engine === "chrome" ? { channel: "chrome" } : {});
       who = await member("e2edk");
       ids = await seed(who);
-      shared = await shareWith(who);
       ({ page } = await signIn(browser, who));
     });
 
@@ -130,33 +97,35 @@ for (const engine of engines) {
       await browser?.close();
     });
 
-    test("el botón cambia a íconos, sin árbol, y el navegador lo recuerda", async () => {
+    test("el botón cambia a un escritorio con barra de tareas, y el navegador lo recuerda", async () => {
       await page.getByRole("button", { name: "Vista de escritorio" }).click();
-      // This suite is about the full-screen desktop; desktop-windows.e2e.mjs covers windows.
-      await page.getByRole("button", { name: "Sin ventanas" }).click();
       await icon(page, "place:personal").waitFor();
       assert.equal(await page.locator('[data-ui="sidebar"]').count(), 0);
+      // The search and the mark live in the taskbar; there is no bar on top.
+      assert.equal(await page.locator('[data-ui="topbar"]').count(), 0);
+      await page.locator('[data-ui="taskbar-search"]').waitFor();
+      await page.locator('[data-ui="start"]').waitFor();
       const start = await icons(page);
       for (const key of ["place:personal", "place:shared", "place:trash"]) {
         assert.ok(start.includes(key), `${key} en el escritorio: ${start.join(", ")}`);
       }
+      assert.ok(!start.includes("place:graph"), "sin ícono de grafo");
       await page.reload();
       await icon(page, "place:personal").waitFor();
       assert.equal(await page.locator('[data-ui="sidebar"]').count(), 0);
-      assert.equal(
-        await page.getByRole("button", { name: "Vista de árbol" }).getAttribute("aria-pressed"),
-        "true",
-      );
-      assert.equal(
-        await page.getByRole("button", { name: "Usar ventanas" }).getAttribute("aria-pressed"),
-        "false",
-      );
+      assert.equal(await page.locator('[data-ui="topbar"]').count(), 0);
     });
 
-    test("la Carpeta Personal: carpetas primero, clic elige y llena el panel, doble clic abre", async () => {
+    test("la Carpeta Personal se abre maximizada, con sus detalles dentro", async () => {
       await icon(page, "place:personal").dblclick();
+      const win = folderWindow(page);
+      await win.waitFor();
       await icon(page, `doc:${ids.acta}`).waitFor();
-      assert.deepEqual(await icons(page), [
+      assert.equal(
+        await win.locator('[data-ui="window-maximize"]').getAttribute("aria-label"),
+        "Restaurar",
+      );
+      assert.deepEqual(await icons(win), [
         `port:${who.dest}`,
         `port:${ids.folder}`,
         `doc:${ids.acta}`,
@@ -168,67 +137,62 @@ for (const engine of engines) {
         await icon(page, `doc:${ids.cuentas}`).locator("svg.lucide-file-spreadsheet").count(),
         1,
       );
-      // Nothing picked: the details of the folder shown, with what it holds.
-      const context = page.locator('[data-ui="context"]');
-      await page.locator('[data-details="folder"]').waitFor();
-      assert.match(await context.innerText(), /Carpeta Personal[\s\S]*Contiene/);
+      // The details sit inside the window, not beside the desktop.
+      const details = win.locator('[data-ui="window-details"] [data-ui="context"]');
+      await details.waitFor();
+      assert.match(await details.innerText(), /Carpeta Personal[\s\S]*Contiene/);
+      assert.equal(await page.locator('[data-ui="context-slot"]').count(), 0);
 
       await icon(page, `doc:${ids.acta}`).click();
-      assert.deepEqual(await selected(page), [`doc:${ids.acta}`]);
-      // The outline of the picked note, without opening it.
-      await until(async () => /Dos/.test(await context.innerText()), "el esquema de Acta");
-      assert.equal(await page.getByLabel("Título del documento").count(), 0);
+      assert.deepEqual(await selected(folderWindow(page)), [`doc:${ids.acta}`]);
+      await until(async () => /Acta\.md/.test(await details.innerText()), "los datos de Acta");
 
       await icon(page, `doc:${ids.acta}`).dblclick();
-      const title = page.getByLabel("Título del documento");
-      await title.waitFor();
-      assert.equal(await title.inputValue(), "Acta");
-      assert.equal(await page.locator('[data-ui="desktop"]').count(), 0);
-
-      // Closing the document comes back to the same folder.
-      await page.getByLabel("Cerrar documento").click();
-      await icon(page, `doc:${ids.acta}`).waitFor();
+      const doc = page.locator('[data-ui="window"][aria-label="Acta"]');
+      await doc.locator('[data-ui="modebar"]').waitFor();
+      // The document's own panel, inside its window: the outline of the note.
+      await until(
+        async () => /Dos/.test(await doc.locator('[data-ui="window-details"]').innerText()),
+        "el esquema de Acta en su ventana",
+      );
+      await doc.locator('[data-ui="window-close"]').click();
+      await doc.waitFor({ state: "detached" });
     });
 
-    test("las carpetas se abren en el sitio, con ruta, atrás y Esc que no sale", async () => {
+    test("dentro de la ventana: carpetas, ruta, atrás y Esc que solo quita la selección", async () => {
       await icon(page, `port:${ids.folder}`).dblclick();
       await icon(page, `doc:${ids.informe}`).waitFor();
-      assert.deepEqual(await icons(page), [`port:${ids.sub}`, `doc:${ids.informe}`]);
-      const path = page.getByRole("navigation", { name: "Ruta" });
-      assert.match(await path.innerText(), /Escritorio[\s\S]*Carpeta Personal[\s\S]*Proyectos/);
+      assert.deepEqual(await icons(folderWindow(page)), [`port:${ids.sub}`, `doc:${ids.informe}`]);
+      const path = folderWindow(page).getByRole("navigation", { name: "Ruta" });
+      assert.match(await path.innerText(), /Carpeta Personal[\s\S]*Proyectos/);
 
       await icon(page, `doc:${ids.informe}`).click();
       await page.keyboard.press("Escape");
-      assert.deepEqual(await selected(page), []);
-      // Esc dropped the selection only: still inside «Proyectos».
+      assert.deepEqual(await selected(folderWindow(page)), []);
       await icon(page, `doc:${ids.informe}`).waitFor();
-
-      await icon(page, `port:${ids.sub}`).dblclick();
-      await until(async () => (await icons(page)).length === 0, "la carpeta 2026 vacía");
-      await page.getByText("Este portafolio está vacío.").waitFor();
-      await path.getByRole("button", { name: "Proyectos" }).click();
-      await icon(page, `doc:${ids.informe}`).waitFor();
-      await page.getByRole("button", { name: "Atrás" }).click();
+      await folderWindow(page).getByRole("button", { name: "Atrás" }).click();
       await icon(page, `doc:${ids.acta}`).waitFor();
     });
 
     test("el teclado: flechas, Mayús, Ctrl+A, Intro abre y Supr pide borrar", async () => {
       await icon(page, `port:${who.dest}`).click();
       await page.keyboard.press("ArrowRight");
-      assert.deepEqual(await selected(page), [`port:${ids.folder}`]);
+      assert.deepEqual(await selected(folderWindow(page)), [`port:${ids.folder}`]);
       await page.keyboard.press("Shift+ArrowRight");
-      assert.deepEqual(await selected(page), [`port:${ids.folder}`, `doc:${ids.acta}`]);
+      assert.deepEqual(await selected(folderWindow(page)), [
+        `port:${ids.folder}`,
+        `doc:${ids.acta}`,
+      ]);
       await page.keyboard.press("Control+a");
-      assert.equal((await selected(page)).length, 5);
+      assert.equal((await selected(folderWindow(page))).length, 5);
       await page.keyboard.press("Home");
-      assert.deepEqual(await selected(page), [`port:${who.dest}`]);
+      assert.deepEqual(await selected(folderWindow(page)), [`port:${who.dest}`]);
 
       await icon(page, `doc:${ids.borrador}`).click();
       await page.keyboard.press("Delete");
       const dialog = page.getByRole("dialog");
       await dialog.waitFor();
       assert.match(await dialog.innerText(), /Borrador|Eliminar/);
-      // Esc closes the dialog, as in the tree view, and keeps the document.
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
       await icon(page, `doc:${ids.borrador}`).waitFor();
@@ -236,7 +200,7 @@ for (const engine of engines) {
       await icon(page, `port:${ids.folder}`).click();
       await page.keyboard.press("Enter");
       await icon(page, `doc:${ids.informe}`).waitFor();
-      await page.getByRole("button", { name: "Atrás" }).click();
+      await folderWindow(page).getByRole("button", { name: "Atrás" }).click();
       await icon(page, `doc:${ids.acta}`).waitFor();
     });
 
@@ -247,80 +211,12 @@ for (const engine of engines) {
       await page.getByRole("menuitem", { name: "Renombrar" }).waitFor({ state: "detached" });
     });
 
-    test("un marco elige varios íconos y arrastrar a una carpeta los mueve", async () => {
-      const grid = page.locator('[data-ui="desktop-grid"]');
-      const box = await grid.boundingBox();
-      const acta = await icon(page, `doc:${ids.acta}`).boundingBox();
-      const borrador = await icon(page, `doc:${ids.borrador}`).boundingBox();
-      // From the empty space below the icons up over «Acta» and «Borrador».
-      await page.mouse.move(borrador.x + borrador.width - 5, box.y + box.height - 10);
-      await page.mouse.down();
-      await page.mouse.move(acta.x + 5, acta.y + 5, { steps: 8 });
-      await page.mouse.up();
-      assert.deepEqual(
-        (await selected(page)).sort(),
-        [`doc:${ids.acta}`, `doc:${ids.borrador}`].sort(),
-      );
-
-      await icon(page, `doc:${ids.acta}`).dragTo(icon(page, `port:${ids.folder}`));
-      await until(async () => {
-        const rows = await query(
-          `select id, portfolio_id from vault_doc where user_id = $1 and id = any($2)`,
-          [who.userId, [ids.acta, ids.borrador]],
-        );
-        return rows.length === 2 && rows.every((row) => row.portfolio_id === ids.folder);
-      }, "Acta y Borrador movidos a Proyectos");
-      await until(
-        async () => !(await icons(page)).includes(`doc:${ids.acta}`),
-        "Acta fuera de la raíz",
-      );
-      await icon(page, `port:${ids.folder}`).dblclick();
-      await icon(page, `doc:${ids.acta}`).waitFor();
-      await icon(page, `doc:${ids.borrador}`).waitFor();
-    });
-
-    test("lo compartido: la carpeta como íconos, el documento se abre y se vuelve", async () => {
-      await page
-        .getByRole("navigation", { name: "Ruta" })
-        .getByRole("button", { name: "Escritorio" })
-        .click();
-      await icon(page, "place:shared").dblclick();
-      const share = icon(page, `share:${shared.shareId}`);
-      await share.waitFor();
-      assert.match(await share.innerText(), /Compartida[\s\S]*De /);
-      await share.dblclick();
-      await icon(page, `doc:${shared.note}`).waitFor();
-      assert.deepEqual(await icons(page), [`port:${shared.sub}`, `doc:${shared.note}`]);
-      assert.match(
-        await page.getByRole("navigation", { name: "Ruta" }).innerText(),
-        /Compartidos conmigo[\s\S]*Compartida/,
-      );
-
-      await icon(page, `doc:${shared.note}`).dblclick();
-      await page.getByText("Texto que llega compartido.").waitFor();
-      await page.locator('[data-ui="desktop-back"]').click();
-      await icon(page, `doc:${shared.note}`).waitFor();
-
-      await page.getByRole("button", { name: "Atrás" }).click();
-      await share.waitFor();
-      await page.getByRole("button", { name: "Atrás" }).click();
-      await icon(page, "place:personal").waitFor();
-    });
-
-    test("la papelera se abre desde el escritorio y vuelve", async () => {
-      await icon(page, "place:trash").dblclick();
-      await page.locator('[data-ui="desktop-back"]').click();
-      await icon(page, "place:personal").waitFor();
-    });
-
-    test("un ícono arrastrado a un hueco se queda allí, se guarda y otra pestaña lo ve", async () => {
-      await icon(page, "place:personal").dblclick();
+    test("un ícono arrastrado a un hueco se queda allí, se guarda y ordenar lo olvida", async () => {
       const cuentas = icon(page, `doc:${ids.cuentas}`);
       await cuentas.waitFor();
       const before = await cuentas.getAttribute("data-cell");
-      const grid = await page.locator('[data-ui="desktop-grid"]').boundingBox();
+      const grid = await folderWindow(page).locator('[data-ui="desktop-grid"]').boundingBox();
       const box = await cuentas.boundingBox();
-      // Grab it by its middle and let go over the cell (4, 2).
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(grid.x + 112 * 4 + 56, grid.y + 136 * 2 + 60, { steps: 12 });
@@ -337,25 +233,13 @@ for (const engine of engines) {
         return rows[0] && JSON.parse(rows[0].layout);
       }, "el diseño guardado");
       assert.deepEqual(saved[`doc:${ids.cuentas}`], { col: 4, row: 2 });
-
-      // Another tab of the same person, and a reload, keep it there.
-      const other = await page.context().newPage();
-      await other.goto(page.url());
-      await icon(other, "place:personal").dblclick();
-      await until(
-        async () => (await icon(other, `doc:${ids.cuentas}`).getAttribute("data-cell")) === "4,2",
-        "la otra pestaña con Cuentas en 4,2",
-      );
-
-      // Arranging automatically forgets the layout, in both tabs.
-      await page.locator('[data-ui="desktop-autoarrange"]').click();
+      // No extra button shows up: choosing an order puts the icons back in rows.
+      assert.equal(await folderWindow(page).locator('[data-ui="desktop-autoarrange"]').count(), 0);
+      await folderWindow(page).locator('[data-ui="desktop-sort"]').click();
+      await page.locator('[data-sort="name"]').click();
       await until(
         async () => (await cuentas.getAttribute("data-cell")) === before,
         "orden automático",
-      );
-      await until(
-        async () => (await icon(other, `doc:${ids.cuentas}`).getAttribute("data-cell")) === before,
-        "la otra pestaña ordenada",
       );
       await until(
         async () =>
@@ -363,15 +247,45 @@ for (const engine of engines) {
           0,
         "sin diseño guardado",
       );
-      await page.locator('[data-ui="desktop-autoarrange"]').waitFor({ state: "detached" });
-
-      await other.close();
     });
 
-    test("volver a la vista de árbol trae el directorio", async () => {
-      await page.getByRole("button", { name: "Vista de árbol" }).click();
+    test("un marco elige varios íconos y arrastrar a una carpeta los mueve", async () => {
+      const grid = folderWindow(page).locator('[data-ui="desktop-grid"]');
+      const box = await grid.boundingBox();
+      const acta = await icon(page, `doc:${ids.acta}`).boundingBox();
+      const borrador = await icon(page, `doc:${ids.borrador}`).boundingBox();
+      await page.mouse.move(borrador.x + borrador.width - 5, box.y + box.height - 10);
+      await page.mouse.down();
+      await page.mouse.move(acta.x + 5, acta.y + 5, { steps: 8 });
+      await page.mouse.up();
+      assert.deepEqual(
+        (await selected(folderWindow(page))).sort(),
+        [`doc:${ids.acta}`, `doc:${ids.borrador}`].sort(),
+      );
+
+      await icon(page, `doc:${ids.acta}`).dragTo(icon(page, `port:${ids.folder}`));
+      await until(async () => {
+        const rows = await query(
+          `select id, portfolio_id from vault_doc where user_id = $1 and id = any($2)`,
+          [who.userId, [ids.acta, ids.borrador]],
+        );
+        return rows.length === 2 && rows.every((row) => row.portfolio_id === ids.folder);
+      }, "Acta y Borrador movidos a Proyectos");
+      await icon(page, `port:${ids.folder}`).dblclick();
+      await icon(page, `doc:${ids.acta}`).waitFor();
+      await icon(page, `doc:${ids.borrador}`).waitFor();
+    });
+
+    test("el menú de inicio abre lugares y vuelve a la vista de árbol", async () => {
+      await page.locator('[data-ui="start"]').click();
+      const menu = page.locator('[data-ui="start-menu"]');
+      await menu.getByRole("menuitem", { name: "Papelera" }).click();
+      await page.locator('[data-ui="window"][data-kind="trash"]').waitFor();
+      await page.locator('[data-ui="start"]').click();
+      await menu.getByRole("menuitem", { name: "Vista de árbol" }).click();
       await page.locator('[data-ui="sidebar"]').waitFor();
       assert.equal(await page.locator('[data-ui="desktop"]').count(), 0);
+      await page.locator('[data-ui="topbar"]').waitFor();
     });
   });
 }

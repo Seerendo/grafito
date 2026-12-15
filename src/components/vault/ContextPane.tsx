@@ -70,6 +70,7 @@ export function ContextPane({
   onFilter,
   onCollapse,
   holdGraph,
+  subject,
 }: {
   onOpenNote: (id: string) => void;
   onInspect: (id: string) => void;
@@ -77,6 +78,11 @@ export function ContextPane({
   /** Collapse the desktop panel into ContextRail. */
   onCollapse?: () => void;
   holdGraph: boolean;
+  /**
+   * Inside a desktop window: only the person's open document (`own`) or only the shared one
+   * (`shared`), whichever that window shows.
+   */
+  subject?: "own" | "shared";
 }) {
   const active = useActiveDocument();
   // On the desktop a single click picks a document without opening it: show that one.
@@ -84,9 +90,7 @@ export function ContextPane({
   const picked = useVault((state) =>
     focusId ? (state.documents.find((item) => item.id === focusId) ?? null) : null,
   );
-  // A desktop folder in front: only what was clicked in it, not a document open elsewhere.
-  const inFolder = useDesktopView((state) => state.on && state.here !== null);
-  const document = inFolder ? picked : (active ?? picked);
+  const document = subject === "own" ? active : subject === "shared" ? null : (active ?? picked);
   const sharedTree = useSharedView((state) => state.tree);
   const sharedDocId = useSharedView((state) => state.docId);
   const sharedBody = useSharedView((state) => state.body);
@@ -120,12 +124,8 @@ export function ContextPane({
     setOpenSections((state) => ({ ...state, [key]: !state[key] }));
   };
 
-  // With desktop windows the panel follows the window focused last, own or shared.
-  const ownFirst = useDesktopView(
-    (state) => state.on && state.windows && state.panel === "own" && Boolean(active),
-  );
   const sharedDoc =
-    sharedTree && sharedDocId && !ownFirst && !inFolder
+    sharedTree && sharedDocId && subject !== "own"
       ? sharedTree.documents.find((item) => item.id === sharedDocId)
       : undefined;
   // Mentions come from Grafeno; without the graph the section is hidden.

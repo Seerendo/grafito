@@ -11,7 +11,8 @@ export type WindowView =
   | { kind: "share"; shareId: string; portfolioId: string | null }
   | { kind: "document"; docId: string }
   | { kind: "shared-doc"; shareId: string; docId: string }
-  | { kind: "trash" };
+  | { kind: "trash" }
+  | { kind: "admin" };
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
@@ -41,6 +42,7 @@ export function sameTarget(a: WindowView, b: WindowView): boolean {
   if (a.kind === "shared-doc" && b.kind === "shared-doc")
     return a.shareId === b.shareId && a.docId === b.docId;
   if (a.kind === "trash" && b.kind === "trash") return true;
+  if (a.kind === "admin" && b.kind === "admin") return true;
   return false;
 }
 
@@ -145,6 +147,8 @@ function parseView(raw: unknown): WindowView | null {
         : null;
     case "trash":
       return { kind: "trash" };
+    case "admin":
+      return { kind: "admin" };
     default:
       return null;
   }

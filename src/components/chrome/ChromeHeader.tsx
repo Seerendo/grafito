@@ -60,7 +60,15 @@ export function ChromeHeader() {
   );
 }
 
-export function AccountMenu() {
+export function AccountMenu({
+  up = false,
+  withAdmin = true,
+}: {
+  /** Open above the button, as from the desktop's taskbar. */
+  up?: boolean;
+  /** On the desktop the administration is an icon of its own. */
+  withAdmin?: boolean;
+} = {}) {
   const profile = useAccountProfile();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -120,10 +128,12 @@ export function AccountMenu() {
         <div
           role="menu"
           data-ui="popover"
-          className="absolute right-0 z-30 mt-1 w-56 rounded-md border border-line bg-surface py-1 shadow-2xl"
+          className={`absolute right-0 z-30 w-56 rounded-md border border-line bg-surface py-1 shadow-2xl ${
+            up ? "bottom-full mb-1" : "mt-1"
+          }`}
         >
           <p className="truncate px-3 py-2 text-sm font-medium">{profile.displayName}</p>
-          {(profile.isAdmin || profile.canAdmin) && pathname !== "/admin" ? (
+          {withAdmin && (profile.isAdmin || profile.canAdmin) && pathname !== "/admin" ? (
             <button
               type="button"
               role="menuitem"

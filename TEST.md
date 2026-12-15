@@ -2224,6 +2224,24 @@ Reported: a spreadsheet with checkboxes, ticked, closed and opened again, would 
 | Regression `vault-pages` (3)                                                                                                                                 | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (408 + 5), prettier                                                                                          | ✅       |
 
+## Round 101: a desktop with a taskbar, always in windows
+
+`tests/e2e/desktop.e2e.mjs` (8, rewritten for windows), `tests/e2e/desktop-explorer.e2e.mjs` (7) and `tests/e2e/desktop-windows.e2e.mjs` (8) in Chrome against the rebuilt test stack.
+
+| Check                                                                                                                                                             | Result   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| The desktop has no top bar: the Grafito mark (start menu), the search, the windows, «+» and the account sit in the taskbar; no graph button and no windows switch | ✅       |
+| New windows open maximized; maximized, their corners follow the desktop's                                                                                         | ✅       |
+| Taskbar buttons are taller, without a bottom border, with a mark under open windows and a longer one under the one in front                                       | ✅       |
+| The details pane is inside each window: a folder's (with its graph) or the picked file's in a folder window, the note's links and outline in a document window    | ✅       |
+| The sort button is an icon only, and no auto-arrange button appears in a folder; choosing an order puts the icons back in rows                                    | ✅       |
+| Larger icons, folders filled as in a file explorer                                                                                                                | ✅       |
+| The start menu opens places and goes back to the tree view                                                                                                        | ✅       |
+| Administration is a desktop icon (administrators only) that opens the panel in a window; the account menu leaves it out on the desktop                            | ✅       |
+| Found and fixed: a long right-click menu ran past the bottom of the screen and hid «Propiedades»                                                                  | ✅ fixed |
+| Regression `vault-pages` (3)                                                                                                                                      | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (408 + 5), prettier                                                                                               | ✅       |
+
 ## Useful commands
 
 ```bash

@@ -85,7 +85,8 @@ export const useDesktopWindows = create<State>((set, get) => ({
       history: [],
       ...nextFrame(kept.length, surface, view),
       minimized: false,
-      maximized: surface.width < 900,
+      // New windows fill the desktop, as an explorer does; restoring gives them a frame.
+      maximized: true,
     };
     set({
       windows: [...kept, window],

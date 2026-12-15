@@ -16,6 +16,7 @@ import { after, before, describe, test } from "node:test";
 import { engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
 
 const icon = (page, key) => page.locator(`[data-desktop-icon="${key}"]`);
+const folderWin = (page) => page.locator('[data-ui="window"][data-kind="folder"]');
 const icons = (page) =>
   page
     .locator("[data-desktop-icon]")
@@ -89,8 +90,6 @@ for (const engine of engines) {
       ({ page } = await signIn(browser, who));
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.getByRole("button", { name: "Vista de escritorio" }).click();
-      // The full-screen desktop; windows have their own suite.
-      await page.getByRole("button", { name: "Sin ventanas" }).click();
     });
 
     after(async () => {
@@ -161,16 +160,16 @@ for (const engine of engines) {
       // Every member starts with a folder of their own.
       const folders = [`port:${who.dest}`, `port:${ids.folder}`, `port:${ids.empty}`];
       await sortBy("updated", "desc");
-      assert.deepEqual(await icons(page), [
+      assert.deepEqual(await icons(folderWin(page)), [
         ...folders,
         `doc:${ids.borrador}`,
         `doc:${ids.cuentas}`,
         `doc:${ids.acta}`,
       ]);
       await sortBy("size", "desc");
-      assert.deepEqual((await icons(page))[3], `doc:${ids.cuentas}`);
+      assert.deepEqual((await icons(folderWin(page)))[3], `doc:${ids.cuentas}`);
       await sortBy("name", "asc");
-      assert.deepEqual(await icons(page), [
+      assert.deepEqual(await icons(folderWin(page)), [
         ...folders,
         `doc:${ids.acta}`,
         `doc:${ids.borrador}`,
@@ -186,7 +185,7 @@ for (const engine of engines) {
       await page.locator('[data-ui="desktop-look-list"]').click();
       const list = page.locator('[data-ui="desktop-list"]');
       await list.waitFor();
-      assert.equal(await page.locator('[data-ui="desktop-grid"]').count(), 0);
+      assert.equal(await folderWin(page).locator('[data-ui="desktop-grid"]').count(), 0);
       const row = icon(page, `doc:${ids.cuentas}`);
       // The name without its extension; the type and the size beside it.
       assert.match(await row.innerText(), /Cuentas[\s\S]*Hoja de cálculo[\s\S]*48 KB/);
@@ -197,15 +196,15 @@ for (const engine of engines) {
         await list.locator('[data-sort-column="updated"]').getAttribute("aria-sort"),
         "descending",
       );
-      assert.equal((await icons(page))[3], `doc:${ids.borrador}`);
+      assert.equal((await icons(folderWin(page)))[3], `doc:${ids.borrador}`);
       await list.locator('[data-sort-column="name"]').click();
-      assert.equal((await icons(page))[3], `doc:${ids.acta}`);
+      assert.equal((await icons(folderWin(page)))[3], `doc:${ids.acta}`);
 
       // Arrows move through the rows; Enter opens.
       await icon(page, `doc:${ids.acta}`).click();
       await page.keyboard.press("ArrowDown");
       assert.equal(
-        await page
+        await folderWin(page)
           .locator('[data-desktop-icon][aria-selected="true"]')
           .getAttribute("data-desktop-icon"),
         `doc:${ids.borrador}`,
@@ -215,12 +214,11 @@ for (const engine of engines) {
       await page.getByRole("button", { name: "Atrás" }).click();
       await icon(page, `doc:${ids.cuentas}`).waitFor();
 
-      // The browser keeps the choice; a reload starts on the start desktop.
+      // The browser keeps the choice; a reload brings the window back.
       await page.reload();
-      await icon(page, "place:personal").dblclick();
       await page.locator('[data-ui="desktop-list"]').waitFor();
       await page.locator('[data-ui="desktop-look-tiles"]').click();
-      await page.locator('[data-ui="desktop-grid"]').waitFor();
+      await folderWin(page).locator('[data-ui="desktop-grid"]').waitFor();
     });
 
     test("clic derecho, Propiedades: el nombre completo con su extensión", async () => {
@@ -228,7 +226,7 @@ for (const engine of engines) {
       assert.doesNotMatch(await icon(page, `doc:${ids.cuentas}`).innerText(), /xlsx/);
       await icon(page, `doc:${ids.cuentas}`).click({ button: "right" });
       await page.getByRole("menuitem", { name: "Propiedades" }).click();
-      const props = page.locator('[data-ui="properties"]');
+      const props = page.getByRole("dialog").locator('[data-ui="properties"]');
       await props.waitFor();
       const text = await props.innerText();
       assert.match(text, /Cuentas\.xlsx/);
@@ -245,25 +243,17 @@ for (const engine of engines) {
       await page.keyboard.press("Escape");
     });
 
-    test("con ventanas, el panel sigue a la ventana de carpeta enfocada", async () => {
-      await page.getByRole("button", { name: "Usar ventanas" }).click();
-      await icon(page, "place:personal").dblclick();
+    test("cada ventana lleva sus detalles dentro", async () => {
       const folderWindow = page.locator('[data-ui="window"][aria-label="Carpeta Personal"]');
-      await folderWindow.waitFor();
-      await page.locator('[data-details="folder"]').waitFor();
+      await folderWindow.locator('[data-details="folder"]').waitFor();
       await folderWindow.locator(`[data-desktop-icon="doc:${ids.acta}"]`).dblclick();
-      await page.locator('[data-ui="window"][aria-label="Acta"]').waitFor();
-      // A document in front: its links, not the folder.
-      await until(
-        async () => (await page.locator('[data-details="folder"]').count()) === 0,
-        "panel del documento",
-      );
-      await folderWindow.locator('[data-ui="window-title"] h2').click({ position: { x: 5, y: 5 } });
-      // Acta is still picked in the folder, as in a file explorer; the background clears it.
-      await folderWindow
-        .locator('[data-ui="desktop-grid"]')
-        .click({ position: { x: 500, y: 300 } });
-      await page.locator('[data-details="folder"]').waitFor();
+      const acta = page.locator('[data-ui="window"][aria-label="Acta"]');
+      await acta.locator('[data-ui="modebar"]').waitFor();
+      // The note's own panel, in its window; nothing beside the desktop.
+      await acta.locator('[data-ui="window-details"] [data-ui="context"]').waitFor();
+      assert.equal(await page.locator('[data-ui="context-slot"]').count(), 0);
+      await acta.locator('[data-ui="window-close"]').click();
+      await acta.waitFor({ state: "detached" });
     });
   });
 }

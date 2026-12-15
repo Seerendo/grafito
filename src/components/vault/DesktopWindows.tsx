@@ -4,8 +4,11 @@ import {
   FileText,
   Folder,
   LayoutGrid,
+  ListTree,
   Minus,
-  Monitor,
+  Plus,
+  Search,
+  Shield,
   Square,
   Trash2,
   Users,
@@ -17,7 +20,6 @@ import { Link } from "@tanstack/react-router";
 import { create } from "zustand";
 import { t } from "@/app/i18n";
 import { useDesktopLayout } from "@/app/desktop-layout";
-import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { fetchSharedTree } from "@/app/shared-open";
 import { useSharedView } from "@/app/shared-view";
@@ -25,6 +27,9 @@ import { useTrashView } from "@/app/trash-view";
 import { useVault } from "@/app/vault/store";
 import { iconKind } from "@/domain/vault/desktop";
 import { taskbarAction, type DesktopWindow, type WindowView } from "@/domain/vault/windows";
+import { AdminScreen } from "@/components/admin/AdminScreen";
+import { AccountMenu } from "@/components/chrome/ChromeHeader";
+import { Mark } from "@/components/brand/Mark";
 import type { SharedTree } from "@/server/share";
 import { IconGrid, PersonalDesktop, SharedFolderDesktop, ShareListDesktop } from "./Desktop";
 import { ICONS, TINT, usePlaceLayout, useStartIcons } from "./desktop-icons";
@@ -81,8 +86,17 @@ export function WindowDesktop({
   onOpenNote,
   renderEditor,
   renderShared,
+  onSearch,
+  onNewNote,
+  onTreeView,
 }: {
   onOpenNote: (id: string) => void;
+  /** The search, from the taskbar. */
+  onSearch: () => void;
+  /** A new note, from the taskbar; absent without the permission. */
+  onNewNote?: () => void;
+  /** Back to the tree instead of the desktop. */
+  onTreeView: () => void;
   /** The editor of the vault's active document, closing with `onClose`. */
   renderEditor: (onClose: () => void) => ReactNode;
   /** The viewer of the shared document open in the shared view. */
@@ -121,21 +135,16 @@ export function WindowDesktop({
   useEffect(() => {
     if (!activeId) return;
     useDesktopWindows.getState().open({ kind: "document", docId: activeId });
-    useDesktopView.getState().setPanel("own");
   }, [activeId]);
 
-  // The focused window decides what is edited and what the right panel follows.
+  // The focused window decides which document is edited.
   useEffect(() => {
     const window = useDesktopWindows.getState().windows.find((item) => item.id === focused);
-    // Only a folder window in front keeps the details of a folder (it sets them itself).
-    if (!window || window.view.kind !== "folder") useDesktopView.getState().setHere(null);
     if (!window) return;
     const view = window.view;
     if (view.kind === "document") {
       if (useVault.getState().activeId !== view.docId) useVault.getState().setActive(view.docId);
-      useDesktopView.getState().setPanel("own");
     } else if (view.kind === "shared-doc") {
-      useDesktopView.getState().setPanel("shared");
       void useShareTrees
         .getState()
         .load(view.shareId)
@@ -163,7 +172,6 @@ export function WindowDesktop({
     const shareId = sharedTree.share.id;
     if (sharedDoc) {
       useDesktopWindows.getState().open({ kind: "shared-doc", shareId, docId: sharedDoc });
-      useDesktopView.getState().setPanel("shared");
       return;
     }
     useSharedView.getState().closeShared();
@@ -190,14 +198,15 @@ export function WindowDesktop({
     else if (key === "place:spaces") open({ kind: "shares", workspaces: true });
     else if (key === "place:mail") mailLink.current?.click();
     else if (key === "place:trash") open({ kind: "trash" });
+    else if (key === "place:admin") open({ kind: "admin" });
   };
 
   return (
-    <div data-ui="window-desktop" className="flex h-full min-h-0 flex-col">
+    <div data-ui="window-desktop" className="flex h-full min-h-0 flex-col rounded-[inherit]">
       <div
         ref={surface}
         data-ui="desktop"
-        className="group/desk relative min-h-0 flex-1 overflow-hidden bg-bg bg-cover bg-center"
+        className="group/desk relative min-h-0 flex-1 overflow-hidden bg-bg [border-top-left-radius:inherit] [border-top-right-radius:inherit]"
       >
         <div className="absolute inset-0 overflow-y-auto p-4">
           <Link to="/mail" ref={mailLink} className="hidden" tabIndex={-1} aria-hidden />
@@ -237,19 +246,20 @@ export function WindowDesktop({
       <nav
         data-ui="taskbar"
         aria-label={t("Barra de tareas")}
-        className="flex h-12 shrink-0 items-center gap-1 border-t border-line bg-surface px-2"
+        className="flex h-14 shrink-0 items-center gap-1.5 border-t border-line bg-surface px-2"
       >
+        <StartMenu icons={icons} onOpen={openPlace} onTreeView={onTreeView} />
         <button
           type="button"
-          data-ui="show-desktop"
-          title={t("Mostrar el escritorio")}
-          aria-label={t("Mostrar el escritorio")}
-          onClick={() => useDesktopWindows.getState().showDesktop()}
-          className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          data-ui="taskbar-search"
+          onClick={onSearch}
+          className="flex h-10 w-56 shrink-0 items-center gap-2 rounded-full bg-inset px-3 text-left text-sm text-muted hover:text-fg lg:w-72"
         >
-          <Monitor className="size-4" />
+          <Search className="size-4 shrink-0" />
+          <span className="truncate">{t("Buscar")}</span>
+          <span className="ml-auto hidden text-xs text-faint xl:inline">{t("Ctrl K")}</span>
         </button>
-        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
           {windows.map((window) => (
             <TaskbarButton key={window.id} window={window} focused={focused} />
           ))}
@@ -261,11 +271,32 @@ export function WindowDesktop({
             title={t("Ordenar automáticamente")}
             aria-label={t("Ordenar automáticamente")}
             onClick={() => useDesktopLayout.getState().setLayout("start", null)}
-            className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+            className="grid size-10 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
           >
             <LayoutGrid className="size-4" />
           </button>
         ) : null}
+        {onNewNote ? (
+          <button
+            type="button"
+            aria-label={t("Nueva nota")}
+            title={t("Nueva nota")}
+            onClick={onNewNote}
+            className="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-accent-fg"
+          >
+            <Plus className="size-4" />
+          </button>
+        ) : null}
+        <AccountMenu up withAdmin={false} />
+        {/* Windows' corner: a click shows the desktop, again brings the windows back. */}
+        <button
+          type="button"
+          data-ui="show-desktop"
+          title={t("Mostrar el escritorio")}
+          aria-label={t("Mostrar el escritorio")}
+          onClick={() => useDesktopWindows.getState().showDesktop()}
+          className="h-10 w-2 shrink-0 rounded-sm border-l border-line hover:bg-elevated"
+        />
       </nav>
     </div>
   );
@@ -322,7 +353,98 @@ function useWindowLabel(view: WindowView): { title: string; icon: LucideIcon; ti
     }
     case "trash":
       return { title: t("Papelera"), icon: Trash2, tint: "text-muted" };
+    case "admin":
+      return { title: t("Administración"), icon: Shield, tint: "text-muted" };
   }
+}
+
+/** The Grafito mark opens the places of the vault, like a start menu. */
+function StartMenu({
+  icons,
+  onOpen,
+  onTreeView,
+}: {
+  icons: ReturnType<typeof useStartIcons>;
+  onOpen: (key: string) => void;
+  onTreeView: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: globalThis.MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const item =
+    "flex h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm text-fg hover:bg-elevated";
+  return (
+    <div ref={root} className="relative shrink-0">
+      <button
+        type="button"
+        data-ui="start"
+        aria-label={t("Inicio")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className={`flex h-10 items-center gap-1 rounded-md px-2 text-fg hover:bg-elevated ${open ? "bg-elevated" : ""}`}
+      >
+        <Mark />
+        <span className="hidden font-semibold tracking-tight select-none sm:inline">
+          {t("Grafito")}
+        </span>
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label={t("Inicio")}
+          data-ui="start-menu"
+          className="absolute bottom-full left-0 z-[60] mb-2 w-72 rounded-xl border border-line bg-surface p-2 shadow-2xl"
+        >
+          {icons.map((icon) => {
+            const Icon = icon.icon ?? ICONS[icon.kind];
+            return (
+              <button
+                key={icon.key}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onOpen(icon.key);
+                }}
+                className={item}
+              >
+                <Icon className={`size-5 shrink-0 ${TINT[icon.kind] ?? "text-muted"}`} />
+                {icon.name}
+              </button>
+            );
+          })}
+          <div className="my-1 border-t border-line" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onTreeView();
+            }}
+            className={item}
+          >
+            <ListTree className="size-5 shrink-0 text-muted" />
+            {t("Vista de árbol")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function TaskbarButton({ window, focused }: { window: DesktopWindow; focused: string | null }) {
@@ -339,16 +461,19 @@ function TaskbarButton({ window, focused }: { window: DesktopWindow; focused: st
         if (taskbarAction(window, focused) === "minimize") windows.minimize(window.id);
         else windows.focus(window.id);
       }}
-      className={`flex h-9 max-w-48 min-w-0 shrink-0 items-center gap-2 rounded-md border-b-2 px-2.5 text-sm ${
-        front
-          ? "border-accent bg-elevated text-fg"
-          : window.minimized
-            ? "border-transparent text-faint hover:bg-elevated"
-            : "border-line text-muted hover:bg-elevated"
+      className={`relative flex h-11 max-w-52 min-w-0 shrink-0 items-center gap-2 rounded-md px-3 text-sm ${
+        front ? "bg-elevated text-fg" : "text-muted hover:bg-elevated/70 hover:text-fg"
       }`}
     >
-      <Icon className={`size-4 shrink-0 ${tint}`} />
+      <Icon className={`size-5 shrink-0 ${tint}`} />
       <span className="truncate">{title}</span>
+      {/* Open windows carry a mark under them; the one in front, a longer one. */}
+      <span
+        aria-hidden
+        className={`absolute bottom-0.5 left-1/2 h-[3px] -translate-x-1/2 rounded-full ${
+          front ? "w-5 bg-accent" : window.minimized ? "w-1.5 bg-faint" : "w-1.5 bg-muted"
+        }`}
+      />
     </button>
   );
 }
@@ -416,7 +541,10 @@ function WindowFrame({
         if (!focused) windows().focus(window.id);
       }}
       className={`absolute flex flex-col overflow-hidden border bg-surface shadow-2xl ${
-        window.maximized ? "" : "rounded-lg"
+        // Maximized, it follows the desktop's own rounded corners instead of being cut by them.
+        window.maximized
+          ? "[border-top-left-radius:inherit] [border-top-right-radius:inherit]"
+          : "rounded-lg"
       } ${focused ? "border-accent/60" : "border-line"} ${window.minimized ? "hidden" : ""}`}
       style={{
         // Solid whatever the design: the modern one clears backgrounds inside the workspace.
@@ -578,6 +706,8 @@ function WindowBody({
           <TrashBoard />
         </div>
       );
+    case "admin":
+      return <AdminScreen embedded />;
   }
 }
 

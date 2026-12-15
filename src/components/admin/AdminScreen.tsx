@@ -22,7 +22,7 @@ import {
   ScrollText,
   Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate } from "@tanstack/react-router";
 import { setAccountProfile } from "@/app/account-profile";
 import { readReloadState, useSaveOnReload } from "@/app/reload-state";
@@ -231,7 +231,9 @@ function visibleNav(view: AdminView) {
   return NAV.filter((item) => !item.need || item.need.some((key) => allowed(view, key)));
 }
 
-export function AdminScreen() {
+/** The administration; `embedded` draws it inside a desktop window, without the app's header. */
+export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
+  const Frame = embedded ? EmbeddedFrame : AppFrame;
   const { user, isPending } = useCurrentUserState();
   const [view, setState] = useState<State | null>(null);
   // Restore position only after reload; normal navigation starts fresh.
@@ -311,17 +313,17 @@ export function AdminScreen() {
 
   if (isPending || (user && !view && !error)) {
     return (
-      <AppFrame>
+      <Frame>
         <p className="grid flex-1 place-items-center text-sm text-muted">{t("Cargando…")}</p>
-      </AppFrame>
+      </Frame>
     );
   }
   if (!user) return <RedirectToSignIn />;
   if (error) {
     return (
-      <AppFrame>
+      <Frame>
         <p className="grid flex-1 place-items-center text-sm text-danger">{t(error)}</p>
-      </AppFrame>
+      </Frame>
     );
   }
   if (!view?.isAdmin) {
@@ -382,7 +384,7 @@ export function AdminScreen() {
     : [];
 
   return (
-    <AppFrame>
+    <Frame>
       <div data-ui="panes" className="flex min-h-0 flex-1">
         <SettingsNav
           title={t("Ajustes")}
@@ -528,7 +530,7 @@ export function AdminScreen() {
           </div>
         </div>
       </div>
-    </AppFrame>
+    </Frame>
   );
 }
 
@@ -909,4 +911,8 @@ function engineLabel(
     return engines.relational === "postgres" ? t("Postgres") : t("Postgres embebido");
   if (id === "documents") return "Grafeno";
   return engines.files === "minio" ? t("MinIO") : t("Postgres");
+}
+
+function EmbeddedFrame({ children }: { children: ReactNode }) {
+  return <div className="flex h-full min-h-0 flex-col bg-bg text-fg">{children}</div>;
 }

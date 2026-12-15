@@ -5,7 +5,6 @@ import {
   FileText,
   Folder,
   FolderPlus,
-  LayoutGrid,
   Plus,
   Upload,
 } from "lucide-react";
@@ -21,10 +20,8 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { Link } from "@tanstack/react-router";
 import { t, intl } from "@/app/i18n";
 import { goToPersonal, goToShares, goToStart, useDesktopView } from "@/app/desktop-view";
-import { useDesktopLayout } from "@/app/desktop-layout";
 import { useDirectoryPick } from "@/app/directory-pick";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
@@ -64,14 +61,12 @@ import {
   readDroppedEntries,
 } from "./ingest-files";
 import { DOC_MIME, MANY_MIME, PORT_MIME, isVaultDrag, readDrag, readMany } from "./drag-keys";
-import { PendingSignatures } from "./SignatureDialog";
-import { IconList, ViewTools } from "./DesktopExplorer";
+import { DocumentDetails, FolderDetails, IconList, ViewTools } from "./DesktopExplorer";
 import {
   ICONS,
   TINT,
   useInbox,
   usePlaceLayout,
-  useStartIcons,
   usePersonalEntries,
   type DesktopIcon,
 } from "./desktop-icons";
@@ -83,65 +78,7 @@ const DESKTOP_MIME = "application/x-grafito-desktop";
 
 type Crumb = { label: string; onClick?: () => void };
 
-/**
- * The desktop shown when nothing is open: the start (personal folder, shares, mail, graph,
- * trash), a personal folder, the list of shares or workspaces, or a shared folder.
- */
-export function Desktop({
-  onOpenNote,
-  onOpenTrash,
-}: {
-  onOpenNote: (id: string) => void;
-  onOpenTrash: () => void;
-}) {
-  const place = useDesktopView((state) => state.place);
-  const sharedTree = useSharedView((state) => state.tree);
-  const sharedPortfolio = useSharedView((state) => state.portfolioId);
-  if (sharedTree) return <SharedFolderDesktop tree={sharedTree} portfolioId={sharedPortfolio} />;
-  if (place === "personal") return <PersonalDesktop onOpenNote={onOpenNote} />;
-  if (place === "shared" || place === "spaces")
-    return <ShareListDesktop workspaces={place === "spaces"} />;
-  return <StartDesktop onOpenNote={onOpenNote} onOpenTrash={onOpenTrash} />;
-}
-
 const START = (): Crumb => ({ label: t("Escritorio"), onClick: goToStart });
-
-/** Places of the vault as icons, like a computer's desktop. */
-function StartDesktop({
-  onOpenNote,
-  onOpenTrash,
-}: {
-  onOpenNote: (id: string) => void;
-  onOpenTrash: () => void;
-}) {
-  const icons = useStartIcons();
-  const mailLink = useRef<HTMLAnchorElement>(null);
-  const open = (key: string) => {
-    if (key === "place:personal") goToPersonal(null);
-    else if (key === "place:shared") goToShares(false);
-    else if (key === "place:spaces") goToShares(true);
-    else if (key === "place:mail") mailLink.current?.click();
-    else if (key === "place:trash") onOpenTrash();
-  };
-  const [selected, setSelected] = useState<string[]>([]);
-  const startLayout = usePlaceLayout("start");
-  return (
-    <DesktopFrame place="start" trail={[{ label: t("Escritorio") }]}>
-      <Link to="/mail" ref={mailLink} className="hidden" tabIndex={-1} aria-hidden />
-      <div className="mb-4 empty:hidden">
-        <PendingSignatures onOpenNote={onOpenNote} />
-      </div>
-      <IconGrid
-        icons={icons}
-        selected={selected}
-        onSelect={(keys) => setSelected(keys)}
-        onOpen={open}
-        label={t("Escritorio")}
-        {...startLayout}
-      />
-    </DesktopFrame>
-  );
-}
 
 /** A desktop shown inside a floating window: its own folder and ways to move on. */
 export type Windowed = {
@@ -233,20 +170,22 @@ export function PersonalDesktop({
   );
   const entries = usePersonalEntries(folderId);
   const icons: DesktopIcon[] = entries.map(iconOf);
-  // The details panel describes this folder while it is in front.
-  const front = !windowed || Boolean(windowed.focused);
-  const filled = entries.length > 0;
-  useEffect(() => {
-    if (!front) return;
-    useDesktopView.getState().setHere({ folderId, filled });
-  }, [front, folderId, filled]);
-  useEffect(() => {
-    if (!front) return;
-    return () => {
-      const here = useDesktopView.getState().here;
-      if (here?.folderId === folderId) useDesktopView.getState().setHere(null);
-    };
-  }, [front, folderId]);
+  // The details pane, inside this folder's own frame: what was clicked, or the folder itself.
+  const details = useDesktopView((state) => state.details);
+  const only = picked.length === 1 ? picked[0]! : null;
+  const hide = () => useDesktopView.getState().setDetails(false);
+  const aside =
+    details && entries.length > 0 ? (
+      only?.startsWith("doc:") ? (
+        <DocumentDetails id={only.slice(4)} onOpen={onOpenNote} onCollapse={hide} />
+      ) : (
+        <FolderDetails
+          folderId={only?.startsWith("port:") ? only.slice(5) : folderId}
+          onOpenNote={onOpenNote}
+          onCollapse={hide}
+        />
+      )
+    ) : null;
   const trail = trailTo(portfolios, folderId);
   const upload = useRef<HTMLInputElement>(null);
   const place = `personal:${folderId ?? "root"}`;
@@ -264,7 +203,6 @@ export function PersonalDesktop({
     setAnchor(next);
     const only = keys.length === 1 ? keys[0]! : null;
     useDesktopView.getState().setFocus(only?.startsWith("doc:") ? only.slice(4) : null);
-    useDesktopView.getState().setFocusFolder(only?.startsWith("port:") ? only.slice(5) : null);
   };
 
   const open = (key: string) => {
@@ -306,6 +244,7 @@ export function PersonalDesktop({
       place={place}
       windowed={Boolean(windowed)}
       explorer="own"
+      aside={aside}
       trail={[
         ...(windowed ? [] : [START()]),
         {
@@ -611,12 +550,15 @@ function DesktopFrame({
   tools,
   count,
   explorer,
+  aside,
   children,
 }: {
   /** The desktop's name for its saved layout (app/desktop-layout.ts). */
   place: string;
   /** A folder: tiles or list, the order and (own folders) the details panel. */
   explorer?: "own" | "shared";
+  /** The details pane, beside the icons. */
+  aside?: ReactNode;
   /** Inside a floating window: a tighter frame. */
   windowed?: boolean;
   trail: Crumb[];
@@ -625,8 +567,6 @@ function DesktopFrame({
   count?: ReactNode;
   children: ReactNode;
 }) {
-  const arranged = useDesktopLayout((state) => Boolean(state.layouts[place]));
-  const look = useDesktopView((state) => state.look);
   return (
     <div
       data-ui={windowed ? "window-content" : "desktop"}
@@ -669,26 +609,21 @@ function DesktopFrame({
           <span className="ml-auto flex flex-wrap gap-2">
             {tools}
             {explorer ? <ViewTools place={place} details={explorer === "own"} /> : null}
-            {arranged && look === "tiles" ? (
-              <button
-                type="button"
-                data-ui="desktop-autoarrange"
-                title={t("Ordenar automáticamente")}
-                aria-label={t("Ordenar automáticamente")}
-                onClick={() => useDesktopLayout.getState().setLayout(place, null)}
-                className="grid size-10 place-items-center rounded-md border border-line text-muted hover:bg-elevated hover:text-fg"
-              >
-                <LayoutGrid className="size-4" />
-              </button>
-            ) : null}
           </span>
         </div>
         {count ? <div className="w-fit rounded-md px-1">{count}</div> : null}
       </div>
-      <div
-        className={`min-h-0 flex-1 overflow-y-auto ${windowed ? "px-3 pt-3 pb-4" : "px-4 pt-4 pb-8 sm:px-8"}`}
-      >
-        {children}
+      <div className="@container flex min-h-0 flex-1">
+        <div
+          className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${windowed ? "px-3 pt-3 pb-4" : "px-4 pt-4 pb-8 sm:px-8"}`}
+        >
+          {children}
+        </div>
+        {aside ? (
+          <div data-ui="window-details" className="hidden h-full w-72 shrink-0 @3xl:block">
+            {aside}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -1023,8 +958,13 @@ export function IconGrid({
           >
             <Icon
               aria-hidden
-              strokeWidth={1.4}
-              className={`size-12 shrink-0 ${TINT[icon.kind] ?? "text-muted"}`}
+              strokeWidth={1.25}
+              className={`size-16 shrink-0 drop-shadow-sm ${
+                // Folders filled, as a file explorer draws them; places keep their own drawing.
+                icon.kind === "folder" && !icon.icon
+                  ? "fill-amber-400/90 text-amber-500"
+                  : (TINT[icon.kind] ?? "text-muted")
+              }`}
             />
             <span className="line-clamp-2 w-full text-xs leading-snug break-words text-fg">
               {icon.name}
@@ -1048,34 +988,6 @@ export function IconGrid({
           }}
         />
       ) : null}
-    </div>
-  );
-}
-
-/** Something opened from the desktop (the trash, a shared document): a way back above it. */
-export function DesktopBack({
-  label,
-  onBack,
-  children,
-}: {
-  label: string;
-  onBack: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-surface px-2">
-        <button
-          type="button"
-          data-ui="desktop-back"
-          onClick={onBack}
-          className="inline-flex h-9 items-center gap-2 rounded-md px-2 text-sm text-muted hover:bg-elevated hover:text-fg"
-        >
-          <ArrowLeft className="size-4" />
-          {label}
-        </button>
-      </div>
-      <div className="min-h-0 flex-1">{children}</div>
     </div>
   );
 }

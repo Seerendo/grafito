@@ -42,6 +42,7 @@ export function GraphGpu({
   path,
   marked,
   onPathTo,
+  spread = false,
 }: {
   nodes: GraphNode[];
   edges: Edge[];
@@ -60,6 +61,8 @@ export function GraphGpu({
   marked: string[] | null;
   /** Shift+click picks the other end of a path. */
   onPathTo: (id: string) => void;
+  /** A small stage (a folder's details): nodes kept further apart so they do not pile up. */
+  spread?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLCanvasElement>(null);
@@ -206,9 +209,9 @@ export function GraphGpu({
         // Data changes snap; motion comes from the layout alone.
         transitionDuration: 0,
         simulationGravity: 0.1,
-        simulationRepulsion: 1.6,
+        simulationRepulsion: spread ? 3 : 1.6,
         simulationLinkSpring: 0.6,
-        simulationLinkDistance: 30,
+        simulationLinkDistance: spread ? 90 : 30,
         simulationFriction: 0.85,
         simulationDecay: reduced ? 1000 : 4000,
         onSimulationTick: () => drawLabels(),

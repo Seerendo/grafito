@@ -1031,6 +1031,7 @@ export function GraphView({
             />
           ) : gpu ? (
             <GraphGpu
+              spread={compact}
               nodes={visibleNotes}
               edges={visibleEdges}
               signature={signature}

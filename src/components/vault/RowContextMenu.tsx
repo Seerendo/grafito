@@ -74,15 +74,25 @@ export function RowContextMenu({
 
   // Measure after rendering and flip placement to keep the menu within the viewport.
   useLayoutEffect(() => {
-    const box = ref.current?.getBoundingClientRect();
-    if (!box) return;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    let left = menu.x + box.width > width - EDGE ? menu.x - box.width : menu.x;
-    let top = menu.y + box.height > height - EDGE ? menu.y - box.height : menu.y;
-    left = Math.max(EDGE, Math.min(left, width - box.width - EDGE));
-    top = Math.max(EDGE, Math.min(top, height - box.height - EDGE));
-    setPlace({ left, top, ready: true });
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => {
+      const box = element.getBoundingClientRect();
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      let left = menu.x + box.width > width - EDGE ? menu.x - box.width : menu.x;
+      let top = menu.y + box.height > height - EDGE ? menu.y - box.height : menu.y;
+      left = Math.max(EDGE, Math.min(left, width - box.width - EDGE));
+      top = Math.max(EDGE, Math.min(top, height - box.height - EDGE));
+      setPlace((now) =>
+        now.ready && now.left === left && now.top === top ? now : { left, top, ready: true },
+      );
+    };
+    measure();
+    // Items may still arrive (permissions, the document): place it again when it grows.
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [menu.x, menu.y]);
 
   const act = (run: () => void) => () => {

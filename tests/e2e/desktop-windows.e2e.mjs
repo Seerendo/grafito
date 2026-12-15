@@ -110,10 +110,9 @@ for (const engine of engines) {
     test("el escritorio con ventanas: íconos de inicio y barra de tareas, sin ventanas aún", async () => {
       await page.getByRole("button", { name: "Vista de escritorio" }).click();
       await page.locator('[data-ui="taskbar"]').waitFor();
-      assert.equal(
-        await page.getByRole("button", { name: "Sin ventanas" }).getAttribute("aria-pressed"),
-        "true",
-      );
+      // Always windows: no switch for them, and no bar on top.
+      assert.equal(await page.getByRole("button", { name: "Sin ventanas" }).count(), 0);
+      assert.equal(await page.locator('[data-ui="topbar"]').count(), 0);
       await icon(page, "place:personal").waitFor();
       assert.equal(await windows(page).count(), 0);
     });
@@ -122,6 +121,11 @@ for (const engine of engines) {
       await icon(page, "place:personal").dblclick();
       const win = windowOf(page, "Carpeta Personal");
       await win.waitFor();
+      // A new window fills the desktop.
+      assert.equal(
+        await win.locator('[data-ui="window-maximize"]').getAttribute("aria-label"),
+        "Restaurar",
+      );
       assert.equal(await page.locator("[data-window-tab]").count(), 1);
       assert.equal(
         await page.locator("[data-window-tab]").first().getAttribute("aria-pressed"),
@@ -259,15 +263,6 @@ for (const engine of engines) {
       await page.locator('[data-ui="show-desktop"]').click();
       await icon(page, "place:trash").dblclick();
       await windowOf(page, "Papelera").waitFor();
-    });
-
-    test("sin ventanas vuelve el escritorio a pantalla completa", async () => {
-      await page.getByRole("button", { name: "Sin ventanas" }).click();
-      await page.locator('[data-ui="taskbar"]').waitFor({ state: "detached" });
-      assert.equal(await windows(page).count(), 0);
-      await page.getByRole("button", { name: "Usar ventanas" }).click();
-      await page.locator('[data-ui="taskbar"]').waitFor();
-      assert.ok((await windows(page).count()) >= 4);
     });
   });
 }

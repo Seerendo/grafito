@@ -11,6 +11,7 @@ import {
 import { intl, t } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
 import { useVault } from "@/app/vault/store";
+import type { Document } from "@/domain/vault/types";
 import { Modal } from "@/components/ui/Modal";
 import {
   descendantsOf,
@@ -83,10 +84,9 @@ export function ViewTools({
           title={t("Ordenar por")}
           aria-label={t("Ordenar por")}
           onClick={() => setOpen((value) => !value)}
-          className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-3 text-sm text-muted hover:bg-elevated hover:text-fg"
+          className="grid size-10 place-items-center rounded-md border border-line text-muted hover:bg-elevated hover:text-fg"
         >
           <ArrowUpDown className="size-4" />
-          <span className="hidden md:inline">{SORT_NAMES[sort.by]()}</span>
         </button>
         {open ? (
           <div
@@ -398,7 +398,11 @@ export function IconList({
               <Icon
                 aria-hidden
                 strokeWidth={1.6}
-                className={`size-4 shrink-0 ${TINT[icon.kind] ?? "text-muted"}`}
+                className={`size-4 shrink-0 ${
+                  icon.kind === "folder" && !icon.icon
+                    ? "fill-amber-400/90 text-amber-500"
+                    : (TINT[icon.kind] ?? "text-muted")
+                }`}
               />
               <span className="truncate text-fg">{icon.name}</span>
             </span>
@@ -499,27 +503,15 @@ export function FolderDetails({
     <aside
       data-ui="context"
       data-details="folder"
-      className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-surface px-3 py-1 md:w-72 md:border-l md:border-line"
+      className="flex h-full min-h-0 w-full flex-col overflow-y-auto border-l border-line px-3 py-1"
     >
-      {onCollapse ? (
-        <div className="flex justify-end pt-1">
-          <button
-            type="button"
-            onClick={onCollapse}
-            title={t("Ocultar detalles")}
-            aria-label={t("Ocultar detalles")}
-            className="grid size-8 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
-          >
-            <PanelRight className="size-4" />
-          </button>
-        </div>
-      ) : null}
+      <HideButton onCollapse={onCollapse} />
       <section className="border-b border-line pb-3">
         <div className="flex items-center gap-3 py-2">
           <ICONS.folder
             aria-hidden
             strokeWidth={1.4}
-            className={`size-10 shrink-0 ${TINT.folder}`}
+            className="size-10 shrink-0 fill-amber-400/90 text-amber-500"
           />
           <h2 className="min-w-0 truncate font-serif text-lg" data-ui="details-title">
             {name}
@@ -597,33 +589,99 @@ export function PropertiesDialog({
       </Modal>
     );
   }
-  const item = document!;
+  return (
+    <Modal title={t("Propiedades de {0}", { 0: document!.title })} onClose={onClose}>
+      <DocumentFacts document={document!} />
+    </Modal>
+  );
+}
+
+/** What a document is: its full name with the extension, type, place, size and dates. */
+function DocumentFacts({ document: item }: { document: Document }) {
   const icon = iconKind(item);
   const fullName = item.kind === "file" && item.file ? item.file.name : `${item.title}.md`;
   const extension = extensionOfName(fullName);
   const bytes =
     item.kind === "file" ? item.file?.size : new TextEncoder().encode(item.content).length;
   return (
-    <Modal title={t("Propiedades de {0}", { 0: item.title })} onClose={onClose}>
-      <dl data-ui="properties">
-        <Fact label={t("Nombre")} value={fullName} />
-        <Fact
-          label={t("Tipo")}
-          value={`${typeLabel(icon, item.file?.name)}${extension ? ` (.${extension})` : ""}`}
+    <dl data-ui="properties">
+      <Fact label={t("Nombre")} value={fullName} />
+      <Fact
+        label={t("Tipo")}
+        value={`${typeLabel(icon, item.file?.name)}${extension ? ` (.${extension})` : ""}`}
+      />
+      {item.file?.mime ? <Fact label={t("Formato")} value={item.file.mime} /> : null}
+      <Fact label={t("Ubicación")} value={locationOf(item.portfolioId)} />
+      <Fact
+        label={t("Tamaño")}
+        value={
+          bytes !== undefined
+            ? `${formatBytes(bytes, intl())} (${bytes.toLocaleString(intl())} bytes)`
+            : ""
+        }
+      />
+      <Fact label={t("Creado")} value={formatWhen(item.createdAt)} />
+      <Fact label={t("Modificado")} value={formatWhen(item.updatedAt)} />
+    </dl>
+  );
+}
+
+/** The details pane of a document picked in a folder, without opening it. */
+export function DocumentDetails({
+  id,
+  onOpen,
+  onCollapse,
+}: {
+  id: string;
+  onOpen: (id: string) => void;
+  onCollapse?: () => void;
+}) {
+  const document = useVault((state) => state.documents.find((item) => item.id === id));
+  if (!document) return null;
+  const kind = iconKind(document);
+  const Icon = ICONS[kind];
+  return (
+    <aside
+      data-ui="context"
+      data-details="document"
+      className="flex h-full min-h-0 w-full flex-col overflow-y-auto border-l border-line px-3 py-1"
+    >
+      <HideButton onCollapse={onCollapse} />
+      <div className="flex items-center gap-3 py-2">
+        <Icon
+          aria-hidden
+          strokeWidth={1.4}
+          className={`size-10 shrink-0 ${TINT[kind] ?? "text-muted"}`}
         />
-        {item.file?.mime ? <Fact label={t("Formato")} value={item.file.mime} /> : null}
-        <Fact label={t("Ubicación")} value={locationOf(item.portfolioId)} />
-        <Fact
-          label={t("Tamaño")}
-          value={
-            bytes !== undefined
-              ? `${formatBytes(bytes, intl())} (${bytes.toLocaleString(intl())} bytes)`
-              : ""
-          }
-        />
-        <Fact label={t("Creado")} value={formatWhen(item.createdAt)} />
-        <Fact label={t("Modificado")} value={formatWhen(item.updatedAt)} />
-      </dl>
-    </Modal>
+        <h2 className="min-w-0 truncate font-serif text-lg" data-ui="details-title">
+          {document.title}
+        </h2>
+      </div>
+      <DocumentFacts document={document} />
+      <button
+        type="button"
+        onClick={() => onOpen(document.id)}
+        className="mt-3 inline-flex h-10 items-center justify-center rounded-md bg-accent px-4 text-sm font-medium text-accent-fg"
+      >
+        {t("Abrir")}
+      </button>
+    </aside>
+  );
+}
+
+function HideButton({ onCollapse }: { onCollapse?: () => void }) {
+  if (!onCollapse) return null;
+  return (
+    <div className="flex justify-end pt-1">
+      <button
+        type="button"
+        onClick={onCollapse}
+        title={t("Ocultar detalles")}
+        aria-label={t("Ocultar detalles")}
+        className="grid size-8 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+      >
+        <PanelRight className="size-4" />
+      </button>
+    </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   Mail,
   PenTool,
   Presentation,
+  Shield,
   Sheet,
   Sigma,
   Trash2,
@@ -22,6 +23,7 @@ import { useEffect, useMemo, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayout } from "@/app/desktop-layout";
+import { useAccountProfile } from "@/app/account-profile";
 import { useMailAvailable } from "@/app/mail/available";
 import { useVault } from "@/app/vault/store";
 import {
@@ -96,6 +98,8 @@ export function usePlaceLayout(place: string) {
 /** The places of the vault as the start desktop shows them. */
 export function useStartIcons(): DesktopIcon[] {
   const mail = useMailAvailable();
+  const profile = useAccountProfile();
+  const admin = profile.isAdmin || Boolean(profile.canAdmin);
   const inbox = useInbox();
   const hasSpaces = Boolean(inbox?.some((item) => item.workspace));
   return [
@@ -115,6 +119,9 @@ export function useStartIcons(): DesktopIcon[] {
       ? [{ key: "place:mail", name: t("Correo electrónico"), kind: "mail" as const, icon: Mail }]
       : []),
     { key: "place:trash", name: t("Papelera"), kind: "file", icon: Trash2 },
+    ...(admin
+      ? [{ key: "place:admin", name: t("Administración"), kind: "file" as const, icon: Shield }]
+      : []),
   ];
 }
 
