@@ -12,10 +12,9 @@ before running. Do not pass `--test-timeout=60000`: it caused false failures.
 
 ## To fix
 
-- [ ] **trash**: never launched Chrome (`playwright[engine].launch()` with engine `chrome`).
-      Launch fixed in the working tree (not yet verified): run the suite and fix what the
-      tree-less desktop breaks (helpers `deleteRows`, `openTrash`, `iconOf`).
-- [ ] **no-ocr**: same launch bug, same fix; run it.
+- [x] **trash** (8): passes once it launches Chrome.
+- [ ] **no-ocr** (1 of 2 fail): T23–T27, `no-ocr.e2e.mjs:155` reads an empty text where it
+      expects `escaneo-contrato` (the scanned file's name, likely read from the old tree).
 - [ ] **pdf-signatures** (9 of 11 fail): in the first test, after the owner draws a box, the
       radio to choose the signer (`getByRole("radio", { name: /e2esig-signer/ })`,
       `pdf-signatures.e2e.mjs:411`) never shows. The rest cascade from it; one sign-in got
