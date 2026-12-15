@@ -1,4 +1,14 @@
-import { FileText, Folder, LayoutGrid, Link2, ListTree, Network, Plus, Search } from "lucide-react";
+import {
+  AppWindow,
+  FileText,
+  Folder,
+  LayoutGrid,
+  Link2,
+  ListTree,
+  Network,
+  Plus,
+  Search,
+} from "lucide-react";
 import { clearStrayCaret, releaseFocus } from "@/app/blank-click";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -19,6 +29,8 @@ import { goToShares, goToStart, useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayoutSync } from "@/app/desktop-layout";
 import { useDirectoryPick } from "@/app/directory-pick";
 import { Desktop, DesktopBack } from "./Desktop";
+import { WindowDesktop } from "./DesktopWindows";
+import { useDesktopWindows } from "@/app/desktop-windows";
 import { SharedViewer } from "@/components/share/SharedViewer";
 import {
   asDocuments,
@@ -44,6 +56,7 @@ import { useVault } from "@/app/vault/store";
 import type { ManualKind, ViewMode } from "@/domain/vault/types";
 import { CommandPalette } from "./CommandPalette";
 import { ContextPane, ContextRail } from "./ContextPane";
+import { FolderDetails, PropertiesDialog } from "./DesktopExplorer";
 import { EditorPane } from "./EditorPane";
 import { GraphView } from "./GraphView";
 import { Sidebar, SidebarRail } from "./Sidebar";
@@ -144,6 +157,29 @@ function VaultWorkspace() {
   // Icons instead of the tree (components/vault/Desktop.tsx); not on phones.
   const desktopOn = useDesktopView((state) => state.on) && !mobile;
   const setDesktopOn = useDesktopView((state) => state.setOn);
+  // Folders and documents in floating windows over the desktop (DesktopWindows.tsx).
+  const windowsOn = useDesktopView((state) => state.windows) && desktopOn;
+  // The desktop's details panel: a folder in front shows its own (or the item clicked in it),
+  // an open document its links; the start, the shares and an empty folder show none.
+  const desktopDetails = useDesktopView((state) => state.details);
+  const here = useDesktopView((state) => (state.on ? state.here : null));
+  const focusDoc = useDesktopView((state) => state.focus);
+  const focusFolder = useDesktopView((state) => state.focusFolder);
+  const pickedHere = useVault((state) =>
+    here && focusDoc
+      ? state.documents.some(
+          (document) => document.id === focusDoc && document.portfolioId === here.folderId,
+        )
+      : false,
+  );
+  const folderHere = useVault((state) =>
+    here && focusFolder
+      ? state.portfolios.some(
+          (portfolio) => portfolio.id === focusFolder && portfolio.parentId === here.folderId,
+        )
+      : false,
+  );
+  const setWindowsOn = useDesktopView((state) => state.setWindows);
   useDesktopLayoutSync(
     useVault((state) => state.owner),
     desktopOn,
@@ -198,10 +234,11 @@ function VaultWorkspace() {
   };
 
   useEffect(() => {
-    if (!activeId) return;
+    // With windows a shared document keeps its own window beside the personal ones.
+    if (!activeId || windowsOn) return;
     useSharedView.getState().closeShared();
     useTrashView.getState().setOpen(false);
-  }, [activeId]);
+  }, [activeId, windowsOn]);
 
   const sharedPane = trashOpen ? (
     <TrashBoard />
@@ -281,7 +318,13 @@ function VaultWorkspace() {
           return;
         }
         const desktop = useDesktopView.getState();
-        if (desktop.on && !state.activeId && !state.graph) {
+        if (desktop.on && desktop.windows && state.graph) {
+          // With windows the graph covers them: Esc only closes the graph.
+          state.setGraph(false);
+          releaseFocus();
+          return;
+        }
+        if (desktop.on && (desktop.windows || !state.activeId) && !state.graph) {
           // The desktop stays in its folder: Esc only drops the selection.
           useDirectoryPick.getState().clear();
           desktop.setFocus(null);
@@ -370,16 +413,18 @@ function VaultWorkspace() {
   };
 
   const goHome = () => {
+    if (windowsOn) {
+      // The logo shows the desktop: the windows go to the taskbar, nothing closes.
+      setGraph(false);
+      const windows = useDesktopWindows.getState();
+      if (windows.windows.some((window) => !window.minimized)) windows.showDesktop();
+      return;
+    }
     useSharedView.getState().closeShared();
     useTrashView.getState().setOpen(false);
     useVault.getState().showStart();
     if (useDesktopView.getState().on) goToStart();
     setPane("note");
-  };
-
-  const openGraph = () => {
-    setGraph(true);
-    setPane("graph");
   };
 
   // The way back from a shared document opened on the desktop: its folder, or the shares.
@@ -392,8 +437,23 @@ function VaultWorkspace() {
     } else goToShares(Boolean(tree?.share.workspace));
   };
 
+  // With windows everything opens over the desktop; the graph still takes the whole area.
+  const windowMain = graph ? (
+    graphView
+  ) : (
+    <WindowDesktop
+      onOpenNote={openNote}
+      renderEditor={(onClose) => (
+        <EditorPane mobile={false} onOpenNote={openNote} onFilter={showFiles} onClose={onClose} />
+      )}
+      renderShared={() => (trashOpen ? null : sharedPane)}
+    />
+  );
+
   // On the desktop the main area shows icons until something is opened.
-  const desktopMain = graph ? (
+  const desktopMain = windowsOn ? (
+    windowMain
+  ) : graph ? (
     graphView
   ) : trashOpen ? (
     <DesktopBack label={t("Escritorio")} onBack={goToStart}>
@@ -404,12 +464,7 @@ function VaultWorkspace() {
       {sharedPane}
     </DesktopBack>
   ) : sharedTree || !activeId ? (
-    <Desktop
-      onOpenNote={openNote}
-      onOpenTrash={openTrash}
-      onOpenGraph={openGraph}
-      canGraph={canGraph}
-    />
+    <Desktop onOpenNote={openNote} onOpenTrash={openTrash} />
   ) : (
     <EditorPane mobile={false} onOpenNote={openNote} onFilter={showFiles} onClose={closeNote} />
   );
@@ -459,6 +514,25 @@ function VaultWorkspace() {
             >
               {desktopOn ? <ListTree className="size-4" /> : <LayoutGrid className="size-4" />}
             </button>
+            {desktopOn ? (
+              <button
+                type="button"
+                data-ui="windows-toggle"
+                aria-label={windowsOn ? t("Sin ventanas") : t("Usar ventanas")}
+                title={windowsOn ? t("Sin ventanas") : t("Usar ventanas")}
+                aria-pressed={windowsOn}
+                onClick={() => {
+                  setWindowsOn(!windowsOn);
+                  // Without windows the desktop starts at its start screen again.
+                  if (windowsOn && !useVault.getState().activeId) goToStart();
+                }}
+                className={`hidden h-11 w-11 shrink-0 place-items-center rounded-md md:grid ${
+                  windowsOn ? "text-accent" : "text-muted hover:text-fg"
+                }`}
+              >
+                <AppWindow className="size-4" />
+              </button>
+            ) : null}
             {canGraph ? (
               <button
                 type="button"
@@ -539,19 +613,41 @@ function VaultWorkspace() {
               <div data-ui="workspace" className="min-h-0 min-w-0 flex-1">
                 <FileDrop enabled={canAddFiles}>{desktopMain}</FileDrop>
               </div>
-              <div data-ui="context-slot" className="hidden h-full lg:block">
-                {detailsOpen ? (
-                  <ContextPane
-                    onOpenNote={openNote}
-                    onInspect={inspect}
-                    holdGraph={holdGraph}
-                    onFilter={showFiles}
-                    onCollapse={() => setDetailsOpen(false)}
-                  />
-                ) : (
-                  <ContextRail onExpand={() => setDetailsOpen(true)} />
-                )}
-              </div>
+              {here ? (
+                desktopDetails && here.filled ? (
+                  <div data-ui="context-slot" className="hidden h-full lg:block">
+                    {pickedHere ? (
+                      <ContextPane
+                        onOpenNote={openNote}
+                        onInspect={inspect}
+                        holdGraph={holdGraph}
+                        onFilter={showFiles}
+                        onCollapse={() => useDesktopView.getState().setDetails(false)}
+                      />
+                    ) : (
+                      <FolderDetails
+                        folderId={folderHere ? focusFolder : here.folderId}
+                        onOpenNote={openNote}
+                        onCollapse={() => useDesktopView.getState().setDetails(false)}
+                      />
+                    )}
+                  </div>
+                ) : null
+              ) : activeId || (sharedTree && sharedDoc) ? (
+                <div data-ui="context-slot" className="hidden h-full lg:block">
+                  {desktopDetails ? (
+                    <ContextPane
+                      onOpenNote={openNote}
+                      onInspect={inspect}
+                      holdGraph={holdGraph}
+                      onFilter={showFiles}
+                      onCollapse={() => useDesktopView.getState().setDetails(false)}
+                    />
+                  ) : (
+                    <ContextRail onExpand={() => useDesktopView.getState().setDetails(true)} />
+                  )}
+                </div>
+              ) : null}
             </>
           ) : (
             <>
@@ -1203,6 +1299,10 @@ function VaultDialogs() {
         </form>
       </Modal>
     );
+  }
+
+  if (dialog.type === "properties") {
+    return <PropertiesDialog kind={dialog.kind} id={dialog.id} onClose={() => setDialog(null)} />;
   }
 
   if (dialog.type === "rename-document" || dialog.type === "rename-portfolio") {

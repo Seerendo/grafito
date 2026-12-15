@@ -2204,6 +2204,26 @@ Reported: a spreadsheet with checkboxes, ticked, closed and opened again, would 
 | The first 9 desktop tests still pass; regression `vault-pages` (3)                                                                                                                                                                                                                                 | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (399 + 5), prettier                                                                                                                                                                                                                                | ✅       |
 
+## Round 100: floating windows, and the desktop as a file explorer
+
+`tests/e2e/desktop-windows.e2e.mjs` (9), `tests/e2e/desktop-explorer.e2e.mjs` (7) and `tests/e2e/desktop.e2e.mjs` (10, now with windows off) in Chrome against the rebuilt test stack, with Grafeno and ClamAV up.
+
+| Check                                                                                                                                                        | Result   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| Unit: windows (`nextFrame` cascade, `clampPosition`/`clampSize`, `toFront`, `taskbarAction`, `parseWindows` rejects malformed ids)                           | ✅       |
+| Unit: `sortEntries` (folders first; name, modified, created, type, size; missing dates last), `parseSort`, `extensionOfName`, `formatBytes`, `descendantsOf` | ✅       |
+| Folders, documents, shares and the trash open in windows; move, resize, maximize, minimize, taskbar, «Mostrar el escritorio»; a reload restores them         | ✅       |
+| Only the focused document window edits; closing its window closes the document; «Sin ventanas» brings back the full-screen desktop                           | ✅       |
+| The start desktop has no graph icon and no details panel; an empty folder shows none                                                                         | ✅       |
+| A folder with content shows its details (counts, size) and the graph of its documents at any depth; a clicked folder or document shows its own               | ✅       |
+| «Detalles» hides and brings back the panel and is remembered; with windows the panel follows the focused folder window                                       | ✅       |
+| Sorting by modified, size and name, folders first, remembered; the list view sorts by its headings, moves with the arrows and opens with a double click      | ✅       |
+| Right click → «Propiedades»: the full name with its extension, type, location, size in bytes; folders show their contents                                    | ✅       |
+| The desktop background is gone (picker, setting and server function)                                                                                         | ✅       |
+| Found and fixed: the folder graph in the panel took the keyboard focus from the desktop                                                                      | ✅ fixed |
+| Regression `vault-pages` (3)                                                                                                                                 | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (408 + 5), prettier                                                                                          | ✅       |
+
 ## Useful commands
 
 ```bash

@@ -1,12 +1,11 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { Layout } from "@/domain/vault/desktop-layout";
-import { parseLayout, parseWallpaper, wallpaperValue } from "@/domain/vault/desktop-layout";
-import type { Wallpaper } from "@/domain/vault/desktop-layout";
-import { desktopState, saveDesktopLayout, saveDesktopWallpaper } from "@/server/desktop.functions";
+import { parseLayout } from "@/domain/vault/desktop-layout";
+import { desktopState, saveDesktopLayout } from "@/server/desktop.functions";
 
 /**
- * The desktop view's layouts (where the icons of each arranged desktop sit) and background, kept
+ * The desktop view's layouts (where the icons of each arranged desktop sit), kept
  * on the server per person (server/desktop.ts). Other tabs of the same browser hear of a change
  * at once through a BroadcastChannel; other devices read them again when the window comes back.
  */
@@ -16,14 +15,11 @@ type State = {
   owner: string | null;
   loaded: boolean;
   layouts: Record<string, Layout>;
-  wallpaper: Wallpaper;
   /** Save (or with null forget) one desktop's layout. */
   setLayout: (place: string, layout: Layout | null) => void;
-  setWallpaper: (wallpaper: Wallpaper) => void;
 };
 
-type Message =
-  { owner: string; place: string; layout: Layout | null } | { owner: string; wallpaper: string };
+type Message = { owner: string; place: string; layout: Layout | null };
 
 const CHANNEL = "grafito-desktop";
 let channel: BroadcastChannel | null = null;
@@ -40,7 +36,6 @@ export const useDesktopLayout = create<State>((set, get) => ({
   owner: null,
   loaded: false,
   layouts: {},
-  wallpaper: { kind: "none" },
   setLayout: (place, layout) => {
     const { owner, layouts } = get();
     const next = { ...layouts };
@@ -51,16 +46,6 @@ export const useDesktopLayout = create<State>((set, get) => ({
     post({ owner, place, layout });
     void saveDesktopLayout({ data: { place, layout } }).catch((error: unknown) =>
       console.error("[desktop] layout", error),
-    );
-  },
-  setWallpaper: (wallpaper) => {
-    const { owner } = get();
-    set({ wallpaper });
-    if (!owner) return;
-    const value = wallpaperValue(wallpaper);
-    post({ owner, wallpaper: value });
-    void saveDesktopWallpaper({ data: { wallpaper: value } }).catch((error: unknown) =>
-      console.error("[desktop] wallpaper", error),
     );
   },
 }));
@@ -75,7 +60,6 @@ async function load(owner: string) {
     useDesktopLayout.setState({
       loaded: true,
       layouts: state.layouts,
-      wallpaper: parseWallpaper(state.wallpaper),
     });
   } catch (error) {
     console.error("[desktop] load", error);
@@ -94,7 +78,6 @@ export function useDesktopLayoutSync(owner: string | null, active: boolean) {
         owner,
         loaded: false,
         layouts: {},
-        wallpaper: { kind: "none" },
       });
     }
     let readAt = 0;
@@ -111,10 +94,6 @@ export function useDesktopLayoutSync(owner: string | null, active: boolean) {
       listen.onmessage = (event: MessageEvent<Message>) => {
         const message = event.data;
         if (!message || message.owner !== owner) return;
-        if ("wallpaper" in message) {
-          useDesktopLayout.setState({ wallpaper: parseWallpaper(message.wallpaper) });
-          return;
-        }
         const layouts = { ...useDesktopLayout.getState().layouts };
         const layout = message.layout ? parseLayout(message.layout) : null;
         if (layout) layouts[message.place] = layout;

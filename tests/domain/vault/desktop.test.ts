@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  descendantsOf,
+  extensionOfName,
+  formatBytes,
+  parseSort,
+  sortEntries,
+  sortValue,
   boxOf,
   folderEntries,
   iconKind,
@@ -95,4 +101,119 @@ test("the marquee picks the icons it touches, dragged in any direction", () => {
   assert.deepEqual(inBox(icons, boxOf({ x: 150, y: 50 }, { x: 50, y: 10 })), ["a", "b"]);
   assert.deepEqual(inBox(icons, boxOf({ x: 105, y: 105 }, { x: 115, y: 115 })), []);
   assert.deepEqual(inBox(icons, boxOf({ x: 90, y: 90 }, { x: 130, y: 130 })), ["a", "b", "c"]);
+});
+
+test("sorting keeps folders first and orders both groups by the chosen key", () => {
+  const entries = folderEntries(
+    [
+      { id: "b", name: "Beta", parentId: null },
+      { id: "a", name: "alfa", parentId: null },
+    ],
+    [
+      {
+        id: "n",
+        title: "Nota",
+        portfolioId: null,
+        kind: "markdown",
+        content: "ñ",
+        createdAt: 30,
+        updatedAt: 10,
+      },
+      {
+        id: "p",
+        title: "Plano",
+        portfolioId: null,
+        kind: "file",
+        file: { name: "Plano.pdf", size: 900 },
+        createdAt: 10,
+        updatedAt: 50,
+      },
+      {
+        id: "z",
+        title: "Zeta",
+        portfolioId: null,
+        kind: "file",
+        file: { name: "Zeta.png", size: 20 },
+        createdAt: 20,
+        updatedAt: "1970-01-01T00:00:00.030Z",
+      },
+      { id: "x", title: "Fuera", portfolioId: "a", kind: "markdown", content: "" },
+    ],
+    null,
+  );
+  const ids = (list: { id: string }[]) => list.map((entry) => entry.id);
+  assert.deepEqual(ids(entries), ["a", "b", "n", "p", "z"]);
+  assert.equal(entries.find((entry) => entry.id === "n")?.size, 2);
+  assert.equal(entries.find((entry) => entry.id === "z")?.updatedAt, 30);
+  assert.equal(entries.find((entry) => entry.id === "p")?.fileName, "Plano.pdf");
+  assert.deepEqual(ids(sortEntries(entries, { by: "name", desc: true })), [
+    "b",
+    "a",
+    "z",
+    "p",
+    "n",
+  ]);
+  assert.deepEqual(ids(sortEntries(entries, { by: "updated", desc: true })), [
+    "a",
+    "b",
+    "p",
+    "z",
+    "n",
+  ]);
+  assert.deepEqual(ids(sortEntries(entries, { by: "created", desc: false })), [
+    "a",
+    "b",
+    "p",
+    "z",
+    "n",
+  ]);
+  assert.deepEqual(ids(sortEntries(entries, { by: "size", desc: true })), [
+    "a",
+    "b",
+    "p",
+    "z",
+    "n",
+  ]);
+  // By type: notes, then pdf, then images (the kind names), whatever the names.
+  assert.deepEqual(ids(sortEntries(entries, { by: "type", desc: false })), [
+    "a",
+    "b",
+    "z",
+    "n",
+    "p",
+  ]);
+});
+
+test("a sort reads back from storage, anything unknown being by name", () => {
+  assert.deepEqual(parseSort("updated:desc"), { by: "updated", desc: true });
+  assert.deepEqual(parseSort("size:asc"), { by: "size", desc: false });
+  assert.deepEqual(parseSort("toString:desc"), { by: "name", desc: false });
+  assert.deepEqual(parseSort(null), { by: "name", desc: false });
+  assert.equal(sortValue({ by: "created", desc: true }), "created:desc");
+});
+
+test("extensions, sizes and everything below a folder", () => {
+  assert.equal(extensionOfName("Informe.Final.DOCX"), "docx");
+  assert.equal(extensionOfName("sin-extension"), "");
+  assert.equal(extensionOfName(undefined), "");
+  assert.equal(formatBytes(0, "en"), "0 B");
+  assert.equal(formatBytes(1536, "en"), "1.5 KB");
+  assert.equal(formatBytes(20 * 1024 * 1024, "en"), "20 MB");
+  const below = descendantsOf(
+    [
+      { id: "c", parentId: "b" },
+      { id: "b", parentId: "a" },
+      { id: "a", parentId: null },
+      { id: "o", parentId: null },
+    ],
+    [
+      { id: "1", portfolioId: "c" },
+      { id: "2", portfolioId: "a" },
+      { id: "3", portfolioId: "o" },
+      { id: "4", portfolioId: null },
+    ],
+    "a",
+  );
+  assert.deepEqual(below.portfolios.map((item) => item.id).sort(), ["b", "c"]);
+  assert.deepEqual(below.documents.map((item) => item.id).sort(), ["1", "2"]);
 });

@@ -84,7 +84,9 @@ export function ContextPane({
   const picked = useVault((state) =>
     focusId ? (state.documents.find((item) => item.id === focusId) ?? null) : null,
   );
-  const document = active ?? picked;
+  // A desktop folder in front: only what was clicked in it, not a document open elsewhere.
+  const inFolder = useDesktopView((state) => state.on && state.here !== null);
+  const document = inFolder ? picked : (active ?? picked);
   const sharedTree = useSharedView((state) => state.tree);
   const sharedDocId = useSharedView((state) => state.docId);
   const sharedBody = useSharedView((state) => state.body);
@@ -118,8 +120,12 @@ export function ContextPane({
     setOpenSections((state) => ({ ...state, [key]: !state[key] }));
   };
 
+  // With desktop windows the panel follows the window focused last, own or shared.
+  const ownFirst = useDesktopView(
+    (state) => state.on && state.windows && state.panel === "own" && Boolean(active),
+  );
   const sharedDoc =
-    sharedTree && sharedDocId
+    sharedTree && sharedDocId && !ownFirst && !inFolder
       ? sharedTree.documents.find((item) => item.id === sharedDocId)
       : undefined;
   // Mentions come from Grafeno; without the graph the section is hidden.

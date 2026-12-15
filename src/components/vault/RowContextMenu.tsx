@@ -193,6 +193,10 @@ export function RowContextMenu({
         onClick: act(() => requestNotePdf({ title: document.title, content: document.content })),
       });
     }
+    items.push({
+      label: t("Propiedades"),
+      onClick: act(() => vault().setDialog({ type: "properties", kind: "document", id })),
+    });
     if (can(deletePermission(document.kind))) {
       items.push({
         label: t("Eliminar"),
@@ -245,6 +249,10 @@ export function RowContextMenu({
         onClick: act(() => vault().setDialog({ type: "delete-portfolio", id })),
       });
     }
+    items.push({
+      label: t("Propiedades"),
+      onClick: act(() => vault().setDialog({ type: "properties", kind: "portfolio", id })),
+    });
   }
   // For a multi-selection, expose actions applicable to all selected rows.
   if (menu.many && menu.many.length > 1) {

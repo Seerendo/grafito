@@ -65,26 +65,51 @@ export function iconKind(document: {
   return BY_EXTENSION[extension] ?? "file";
 }
 
+/** What the details and the list show of an icon, where known. */
+export type EntryFacts = {
+  /** Milliseconds; shared documents only carry when they changed. */
+  createdAt?: number;
+  updatedAt?: number;
+  /** Bytes of an uploaded file. */
+  size?: number;
+  /** The file's own name, with its extension (titles leave it out). */
+  fileName?: string;
+};
+
 /** One icon of a folder: its selection key (`port:` or `doc:`), as the directory uses them. */
-export type DesktopEntry =
-  | { key: `port:${string}`; kind: "folder"; id: string; name: string }
-  | { key: `doc:${string}`; kind: IconKind; id: string; name: string };
+export type DesktopEntry = EntryFacts &
+  (
+    | { key: `port:${string}`; kind: "folder"; id: string; name: string }
+    | { key: `doc:${string}`; kind: IconKind; id: string; name: string }
+  );
+
+type EntryDocument = {
+  id: string;
+  title: string;
+  portfolioId: string | null;
+  kind: "markdown" | "file";
+  file?: { name: string; size?: number } | null;
+  /** A note's text; its size is what it weighs in UTF-8. Lazy shared notes carry none. */
+  content?: string;
+  lazy?: boolean;
+  createdAt?: number;
+  updatedAt?: number | string;
+};
+
+function millis(value: number | string | undefined): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : undefined;
+}
 
 /** What a folder holds as icons: folders first, then documents, each by name. */
 export function folderEntries(
   portfolios: readonly { id: string; name: string; parentId: string | null }[],
-  documents: readonly {
-    id: string;
-    title: string;
-    portfolioId: string | null;
-    kind: "markdown" | "file";
-    file?: { name: string } | null;
-  }[],
+  documents: readonly EntryDocument[],
   parentId: string | null,
   locale = "es",
 ): DesktopEntry[] {
-  const byName = (a: { name: string }, b: { name: string }) =>
-    a.name.localeCompare(b.name, locale, { sensitivity: "base", numeric: true });
   const folders = portfolios
     .filter((portfolio) => portfolio.parentId === parentId)
     .map((portfolio): DesktopEntry => ({
@@ -92,18 +117,134 @@ export function folderEntries(
       kind: "folder",
       id: portfolio.id,
       name: portfolio.name,
-    }))
-    .sort(byName);
+    }));
   const files = documents
     .filter((document) => document.portfolioId === parentId)
-    .map((document): DesktopEntry => ({
-      key: `doc:${document.id}`,
-      kind: iconKind(document),
-      id: document.id,
-      name: document.title,
-    }))
-    .sort(byName);
+    .map((document): DesktopEntry => {
+      const entry: DesktopEntry = {
+        key: `doc:${document.id}`,
+        kind: iconKind(document),
+        id: document.id,
+        name: document.title,
+      };
+      const createdAt = millis(document.createdAt);
+      const updatedAt = millis(document.updatedAt);
+      if (createdAt !== undefined) entry.createdAt = createdAt;
+      if (updatedAt !== undefined) entry.updatedAt = updatedAt;
+      if (document.kind === "markdown" && typeof document.content === "string" && !document.lazy)
+        entry.size = new TextEncoder().encode(document.content).length;
+      if (document.file) {
+        entry.fileName = document.file.name;
+        if (typeof document.file.size === "number") entry.size = document.file.size;
+      }
+      return entry;
+    });
+  return sortEntries([...folders, ...files], DEFAULT_SORT, locale);
+}
+
+export const SORT_KEYS = ["name", "updated", "created", "type", "size"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+export type Sort = { by: SortKey; desc: boolean };
+export const DEFAULT_SORT: Sort = { by: "name", desc: false };
+
+/** A file's extension in lower case, from its own name; "" when it has none. */
+export function extensionOfName(name: string | undefined): string {
+  const match = /\.([^./\\]{1,16})$/.exec(name ?? "");
+  return match ? match[1]!.toLowerCase() : "";
+}
+
+/** What sorting by type compares: the kind of icon, then the extension. */
+function typeOf(entry: DesktopEntry): string {
+  return `${entry.kind}:${extensionOfName(entry.fileName)}`;
+}
+
+/**
+ * Icons in the order a file explorer gives them: folders always first, both groups by the
+ * chosen key (name breaks ties), the direction flipping only that key. A missing date or size
+ * goes last whatever the direction.
+ */
+export function sortEntries(
+  entries: readonly DesktopEntry[],
+  sort: Sort,
+  locale = "es",
+): DesktopEntry[] {
+  const byName = (a: DesktopEntry, b: DesktopEntry) =>
+    a.name.localeCompare(b.name, locale, { sensitivity: "base", numeric: true }) ||
+    a.id.localeCompare(b.id);
+  const sign = sort.desc ? -1 : 1;
+  const numeric = (pick: (entry: DesktopEntry) => number | undefined) => {
+    return (a: DesktopEntry, b: DesktopEntry) => {
+      const x = pick(a);
+      const y = pick(b);
+      if (x === undefined && y === undefined) return byName(a, b);
+      if (x === undefined) return 1;
+      if (y === undefined) return -1;
+      return (x - y) * sign || byName(a, b);
+    };
+  };
+  const compare =
+    sort.by === "updated"
+      ? numeric((entry) => entry.updatedAt)
+      : sort.by === "created"
+        ? numeric((entry) => entry.createdAt)
+        : sort.by === "size"
+          ? numeric((entry) => entry.size)
+          : sort.by === "type"
+            ? (a: DesktopEntry, b: DesktopEntry) =>
+                typeOf(a).localeCompare(typeOf(b)) * sign || byName(a, b)
+            : (a: DesktopEntry, b: DesktopEntry) => byName(a, b) * sign;
+  const folders = entries.filter((entry) => entry.kind === "folder").sort(compare);
+  const files = entries.filter((entry) => entry.kind !== "folder").sort(compare);
   return [...folders, ...files];
+}
+
+/** A sort as stored ("updated:desc"); anything unknown gives the default. */
+export function parseSort(raw: string | null | undefined): Sort {
+  const [by, direction] = (raw ?? "").split(":");
+  if (!SORT_KEYS.includes(by as SortKey)) return DEFAULT_SORT;
+  return { by: by as SortKey, desc: direction === "desc" };
+}
+
+export const sortValue = (sort: Sort) => `${sort.by}:${sort.desc ? "desc" : "asc"}`;
+
+/** Bytes as people read them: 0 B, 12 KB, 3,4 MB. */
+export function formatBytes(bytes: number, locale = "es"): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 10 ? 0 : 1;
+  return `${value.toLocaleString(locale, { maximumFractionDigits: digits })} ${units[unit]}`;
+}
+
+/** Everything below a folder (it excluded): its folders and documents at any depth. */
+export function descendantsOf<
+  P extends { id: string; parentId: string | null },
+  D extends { portfolioId: string | null },
+>(
+  portfolios: readonly P[],
+  documents: readonly D[],
+  folderId: string | null,
+): { portfolios: P[]; documents: D[] } {
+  const inside = new Set<string | null>([folderId]);
+  const found: P[] = [];
+  // Parents before children is not guaranteed: repeat until nothing new joins.
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const portfolio of portfolios) {
+      if (inside.has(portfolio.id) || !inside.has(portfolio.parentId)) continue;
+      inside.add(portfolio.id);
+      found.push(portfolio);
+      grew = true;
+    }
+  }
+  return {
+    portfolios: found,
+    documents: documents.filter((document) => inside.has(document.portfolioId)),
+  };
 }
 
 /** The folders from the top down to `id` (included), for the path above the icons. */

@@ -66,9 +66,12 @@ export type GraphSource = {
 export function GraphView({
   onOpenNote,
   source,
+  compact = false,
 }: {
   onOpenNote: (id: string) => void;
   source?: GraphSource;
+  /** Only the drawing, in 2D: a folder's graph in the details panel. */
+  compact?: boolean;
 }) {
   const ownDocuments = useVault((state) => state.documents);
   const ownPortfolios = useVault((state) => state.portfolios);
@@ -785,8 +788,10 @@ export function GraphView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
+  // The full graph takes the keys; the details panel's leaves them to the desktop beside it.
   useEffect(() => {
-    stageRef.current?.focus({ preventScroll: true });
+    if (!compact) stageRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const revealed = useRef<string | null | undefined>(undefined);
@@ -833,7 +838,9 @@ export function GraphView({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+      <div
+        className={`${compact ? "hidden" : "flex"} shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2`}
+      >
         <div className="min-w-0">
           <h2 className="font-serif text-xl">
             {t("Grafo")}
@@ -994,14 +1001,14 @@ export function GraphView({
         />
       ) : null}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <NodeCard source={source} />
+        {compact ? null : <NodeCard source={source} />}
         <div
           ref={stageRef}
           tabIndex={0}
           onKeyDown={onStageKey}
           className="relative min-h-0 flex-1 outline-none select-none"
         >
-          {gpu && depth3d ? (
+          {gpu && depth3d && !compact ? (
             <Graph3d
               nodes={visibleNotes}
               edges={visibleEdges}

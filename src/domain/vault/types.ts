@@ -80,6 +80,7 @@ export type DialogState =
   | { type: "signatures"; docId: string; shareId?: string }
   | { type: "rename-document"; id: string }
   | { type: "rename-portfolio"; id: string }
+  | { type: "properties"; kind: "document" | "portfolio"; id: string }
   | { type: "move-conflict"; id: string; portfolioId: string | null; existingId: string }
   /** With shareId, the source is a shared/workspace document and links persist in its owner's vault. */
   | { type: "link"; sourceId: string; anchor?: TextAnchor; shareId?: string }

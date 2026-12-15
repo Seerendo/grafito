@@ -175,38 +175,3 @@ export function parseLayout(raw: unknown): Layout | null {
   }
   return layout;
 }
-
-/** Backgrounds a person picks for the desktop, beside an image of their own vault. */
-export const WALLPAPERS = {
-  aurora: "linear-gradient(135deg, #0f2027 0%, #203a43 45%, #2c5364 100%)",
-  ocaso: "linear-gradient(135deg, #42275a 0%, #734b6d 50%, #d76d77 100%)",
-  bosque: "linear-gradient(160deg, #0b3d2e 0%, #1f6f50 55%, #8fbf88 100%)",
-  oceano: "linear-gradient(160deg, #0b1f3a 0%, #1565c0 60%, #64b5f6 100%)",
-  arena: "linear-gradient(160deg, #3e2c1c 0%, #a87c4f 55%, #f0d9a8 100%)",
-  pizarra: "linear-gradient(160deg, #1c1f24 0%, #2f3640 55%, #4b5563 100%)",
-} as const;
-
-export type WallpaperPreset = keyof typeof WALLPAPERS;
-
-/** What the desktop's background is: nothing, a preset, or an image document of the vault. */
-export type Wallpaper =
-  { kind: "none" } | { kind: "preset"; id: WallpaperPreset } | { kind: "image"; docId: string };
-
-/** The stored form: "", "preset:<id>" or "doc:<id>"; anything else is no background. */
-export function parseWallpaper(raw: string | null | undefined): Wallpaper {
-  const value = raw ?? "";
-  if (value.startsWith("preset:")) {
-    const id = value.slice(7);
-    if (Object.hasOwn(WALLPAPERS, id)) return { kind: "preset", id: id as WallpaperPreset };
-  }
-  if (value.startsWith("doc:") && /^[\w.:-]{1,200}$/.test(value.slice(4))) {
-    return { kind: "image", docId: value.slice(4) };
-  }
-  return { kind: "none" };
-}
-
-export function wallpaperValue(wallpaper: Wallpaper): string {
-  if (wallpaper.kind === "preset") return `preset:${wallpaper.id}`;
-  if (wallpaper.kind === "image") return `doc:${wallpaper.docId}`;
-  return "";
-}

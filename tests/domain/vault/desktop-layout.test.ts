@@ -7,11 +7,9 @@ import {
   cellAt,
   columnsFor,
   parseLayout,
-  parseWallpaper,
   placeAt,
   readingOrder,
   spatialStep,
-  wallpaperValue,
 } from "../../../src/domain/vault/desktop-layout.ts";
 
 const plain = (cells: Map<string, { col: number; row: number }>) =>
@@ -91,7 +89,7 @@ test("arrows go to the nearest icon that way, on the same line first", () => {
   assert.equal(spatialStep(cells, "a", "End"), "d");
 });
 
-test("layouts and backgrounds read back keep only what is well formed", () => {
+test("layouts read back keep only what is well formed", () => {
   assert.deepEqual(
     parseLayout({
       "doc:a": { col: 1, row: 2 },
@@ -104,12 +102,4 @@ test("layouts and backgrounds read back keep only what is well formed", () => {
   );
   assert.equal(parseLayout([]), null);
   assert.equal(parseLayout(null), null);
-
-  assert.deepEqual(parseWallpaper("preset:bosque"), { kind: "preset", id: "bosque" });
-  assert.deepEqual(parseWallpaper("preset:toString"), { kind: "none" });
-  assert.deepEqual(parseWallpaper("doc:abc-1"), { kind: "image", docId: "abc-1" });
-  assert.deepEqual(parseWallpaper("doc:<script>"), { kind: "none" });
-  assert.deepEqual(parseWallpaper(null), { kind: "none" });
-  assert.equal(wallpaperValue({ kind: "preset", id: "ocaso" }), "preset:ocaso");
-  assert.equal(wallpaperValue({ kind: "none" }), "");
 });
