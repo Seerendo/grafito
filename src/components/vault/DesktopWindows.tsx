@@ -4,7 +4,6 @@ import {
   FileText,
   Folder,
   LayoutGrid,
-  ListTree,
   Minus,
   Search,
   Shield,
@@ -24,9 +23,17 @@ import { fetchSharedTree } from "@/app/shared-open";
 import { useSharedView } from "@/app/shared-view";
 import { useTrashView } from "@/app/trash-view";
 import { useVault } from "@/app/vault/store";
+import { usePermissions } from "@/app/permissions";
+import { PERMISSION } from "@/domain/permissions";
 import { iconKind } from "@/domain/vault/desktop";
 import { taskbarAction, type DesktopWindow, type WindowView } from "@/domain/vault/windows";
 import { AdminScreen } from "@/components/admin/AdminScreen";
+import {
+  droppedNothing,
+  ingestExternalFiles,
+  isExternalFileDrag,
+  readDroppedEntries,
+} from "./ingest-files";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
 import { Mark } from "@/components/brand/Mark";
 import type { SharedTree } from "@/server/share";
@@ -86,19 +93,18 @@ export function WindowDesktop({
   renderEditor,
   renderShared,
   onSearch,
-  onTreeView,
 }: {
   onOpenNote: (id: string) => void;
   /** The search, from the taskbar. */
   onSearch: () => void;
-  /** Back to the tree instead of the desktop. */
-  onTreeView: () => void;
   /** The editor of the vault's active document, closing with `onClose`. */
   renderEditor: (onClose: () => void) => ReactNode;
   /** The viewer of the shared document open in the shared view. */
   renderShared: () => ReactNode;
 }) {
   const owner = useVault((state) => state.owner);
+  const can = usePermissions();
+  const canUpload = can(PERMISSION.filesUpload) || can(PERMISSION.notesCreate);
   const activeId = useVault((state) => state.activeId);
   const documents = useVault((state) => state.documents);
   const windows = useDesktopWindows((state) => state.windows);
@@ -129,11 +135,17 @@ export function WindowDesktop({
     return () => observer.disconnect();
   }, []);
 
-  // A document opened from anywhere (search, a link, a new note) gets its window.
+  // A document opened from anywhere (search, a link, a new note) gets its window. The one the
+  // vault had open when it loaded does not: the saved windows say what shows on arrival.
+  const loadedFor = useRef<string | null | undefined>(undefined);
   useEffect(() => {
+    if (loadedFor.current !== owner) {
+      loadedFor.current = owner;
+      return;
+    }
     if (!activeId) return;
     useDesktopWindows.getState().open({ kind: "document", docId: activeId });
-  }, [activeId]);
+  }, [activeId, owner]);
 
   // The focused window decides which document is edited.
   useEffect(() => {
@@ -217,6 +229,16 @@ export function WindowDesktop({
             onSelect={(keys) => setSelected(keys)}
             onOpen={openPlace}
             label={t("Escritorio")}
+            vertical
+            // Files dropped on the desktop itself land in the Carpeta Personal.
+            acceptsDrop={(data) => canUpload && isExternalFileDrag(data)}
+            onDropBackground={(data) => {
+              if (!isExternalFileDrag(data)) return false;
+              void readDroppedEntries(data).then((files) => {
+                if (!droppedNothing(files)) void ingestExternalFiles(files, null);
+              });
+              return true;
+            }}
             {...startLayout}
           />
         </div>
@@ -246,7 +268,7 @@ export function WindowDesktop({
         aria-label={t("Barra de tareas")}
         className="flex h-14 shrink-0 items-center gap-1.5 border-t border-line bg-surface px-2"
       >
-        <StartMenu icons={icons} onOpen={openPlace} onTreeView={onTreeView} />
+        <StartMenu icons={icons} onOpen={openPlace} />
         <button
           type="button"
           data-ui="taskbar-search"
@@ -362,11 +384,9 @@ function useWindowLabel(view: WindowView): { title: string; icon: LucideIcon; ti
 function StartMenu({
   icons,
   onOpen,
-  onTreeView,
 }: {
   icons: ReturnType<typeof useStartIcons>;
   onOpen: (key: string) => void;
-  onTreeView: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -428,19 +448,6 @@ function StartMenu({
               </button>
             );
           })}
-          <div className="my-1 border-t border-line" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onTreeView();
-            }}
-            className={item}
-          >
-            <ListTree className="size-5 shrink-0 text-muted" />
-            {t("Vista de árbol")}
-          </button>
         </div>
       ) : null}
     </div>
@@ -811,6 +818,7 @@ function WindowBody({
         <ShareListDesktop
           workspaces={view.workspaces}
           windowed
+          onChanged={(shareId) => void useShareTrees.getState().load(shareId, true)}
           onOpenShare={async (shareId) => {
             const opened = await useShareTrees.getState().load(shareId, true);
             if (!opened) return false;
@@ -837,6 +845,7 @@ function WindowBody({
             back,
             openDocument: (docId) =>
               windows().open({ kind: "shared-doc", shareId: view.shareId, docId }),
+            refresh: () => void useShareTrees.getState().load(view.shareId, true),
           }}
         />
       );

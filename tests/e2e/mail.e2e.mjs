@@ -22,6 +22,7 @@ import { AwsClient } from "aws4fetch";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
+const { openDocument } = await import("./vault-harness.mjs");
 const PASSWORD = "Prueba-Correo-2026";
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgres://grafito:grafito@127.0.0.1:15432/grafito";
@@ -274,9 +275,10 @@ describe("email module", () => {
 
   test("the mail entry shows beside the trash, empty without accounts; setup lives in the Account", async () => {
     await page.goto(`${base}/`);
-    const entry = page.locator('[data-ui="mail-entry"]');
+    // On the desktop, beside the trash.
+    const entry = page.locator('[data-desktop-icon="place:mail"]');
     await entry.getByText("Correo electrónico").waitFor();
-    await entry.click();
+    await entry.dblclick();
     await page.waitForURL(/\/mail\/?(\?|$)/);
     await page.locator('[data-ui="mail"][data-empty]').waitFor();
     assert.equal(await page.locator('[data-ui="mail-add"]').count(), 0);
@@ -293,8 +295,8 @@ describe("email module", () => {
     await query(`update app_plugin set enabled = false where id = 'correo'`);
     const { context, page: fresh } = await signIn(browser, ana);
     await fresh.goto(`${base}/`);
-    await fresh.getByText("Papelera", { exact: true }).waitFor();
-    assert.equal(await fresh.locator('[data-ui="mail-entry"]').count(), 0);
+    await fresh.locator('[data-desktop-icon="place:trash"]').waitFor();
+    assert.equal(await fresh.locator('[data-desktop-icon="place:mail"]').count(), 0);
     await context.close();
     await query(`update app_plugin set enabled = true where id = 'correo'`);
   });
@@ -304,7 +306,7 @@ describe("email module", () => {
     const { context, page: own } = await signIn(browser, admin);
     try {
       await own.goto(`${base}/`);
-      const entry = own.locator('[data-ui="mail-entry"]');
+      const entry = own.locator('[data-desktop-icon="place:mail"]');
       await entry.waitFor();
       // Administración → Extensiones, then back to the vault through the app's own links.
       await own.goto(`${base}/admin`);
@@ -318,7 +320,7 @@ describe("email module", () => {
             ?.getAttribute("aria-checked") === "false",
       );
       await own.locator('[data-ui="topbar"] a[href="/"]').first().click();
-      await own.getByText("Papelera", { exact: true }).waitFor();
+      await own.locator('[data-desktop-icon="place:trash"]').waitFor();
       assert.equal(await entry.count(), 0, "gone without a reload");
       await own.goto(`${base}/admin`);
       await own.getByRole("button", { name: "Extensiones" }).first().click();
@@ -1490,7 +1492,13 @@ describe("email module", () => {
   });
 
   test("the Carpeta Personal folds and unfolds, remembered, without changing what a click on it does", async () => {
+    // The tree lives on on phones; wider, the vault is a desktop.
+    const wide = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const notes = () =>
+      page.locator('[data-ui="tabbar"]').getByRole("button", { name: "Notas" }).click();
     await page.goto(`${base}/`);
+    await notes();
     const fold = page.locator('[data-ui="personal-fold"]');
     await fold.waitFor();
     const portfolio = page.getByText("Adjuntos guardados", { exact: true }).first();
@@ -1499,11 +1507,13 @@ describe("email module", () => {
     await portfolio.waitFor({ state: "detached" });
     assert.equal(await fold.getAttribute("aria-expanded"), "false");
     await page.reload();
+    await notes();
     await fold.waitFor();
     assert.equal(await fold.getAttribute("aria-expanded"), "false");
     assert.equal(await page.getByText("Adjuntos guardados", { exact: true }).count(), 0);
     await fold.click();
     await page.getByText("Adjuntos guardados", { exact: true }).first().waitFor();
+    await page.setViewportSize(wide);
   });
   test("over plain http by a name (an insecure origin, as by IP): Redactar, replies, the right click and tabs work", async () => {
     // Chrome treats http://grafito.test as insecure (no crypto.randomUUID), unlike 127.0.0.1.
@@ -2156,11 +2166,7 @@ describe("email module", () => {
     );
     // In the vault: the cover, then each original inside, with its headers.
     await page.goto(`${base}/`);
-    await page
-      .locator('[data-ui="sidebar"]')
-      .getByRole("button", { name: doc.title, exact: true })
-      .first()
-      .click();
+    await openDocument(page, doc.id);
     const eml = page.locator('[data-ui="eml-view"]');
     await eml.waitFor();
     await eml.getByText(`Conversación: Re: ${subject}`).waitFor();
@@ -2205,7 +2211,7 @@ describe("email module", () => {
     // By its id: a Markdown note of the same message may carry the same title.
     const open = async (doc) => {
       await page.goto(`${base}/`);
-      await page.locator(`[data-ui="sidebar"] [data-pick="doc:${doc.id}"]`).first().click();
+      await openDocument(page, doc.id);
       const eml = page.locator('[data-ui="eml-view"]');
       await eml.waitFor();
       return eml;

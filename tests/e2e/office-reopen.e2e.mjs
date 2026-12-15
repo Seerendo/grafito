@@ -17,7 +17,16 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { crc32, inflateRawSync } from "node:zlib";
-import { dropTree, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  dropTree,
+  engines,
+  member,
+  openDocument,
+  playwright,
+  query,
+  signIn,
+  until,
+} from "./vault-harness.mjs";
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -183,12 +192,12 @@ for (const engine of engines) {
     const frame = () => page.frameLocator('iframe[name^="office-"]');
 
     /**
-     * Opens the spreadsheet from the tree: the grid's top-left corner and the first list of views
+     * Opens the spreadsheet from its folder's window: the grid's top-left corner and the first list of views
      * the editor reports.
      */
     async function open() {
       const listed = views.length;
-      await page.locator('[data-ui="sidebar"]').getByText("casillas", { exact: true }).click();
+      await openDocument(page, doc.id);
       const canvas = frame().locator("#document-canvas").first();
       await canvas.waitFor({ timeout: 120_000 });
       await until(async () => views.length > listed, "the editor's views", 60_000);

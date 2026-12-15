@@ -103,3 +103,17 @@ test("layouts read back keep only what is well formed", () => {
   assert.equal(parseLayout([]), null);
   assert.equal(parseLayout(null), null);
 });
+
+test("a desktop fills column by column, and grows its rows when the width runs out", () => {
+  assert.deepEqual(plain(arrange(["a", "b", "c", "d", "e"], null, 4, 2)), {
+    a: "0,0",
+    b: "0,1",
+    c: "1,0",
+    d: "1,1",
+    e: "2,0",
+  });
+  assert.deepEqual(readingOrder(arrange(["a", "b", "c"], null, 4, 2), true), ["a", "b", "c"]);
+  // Five icons, two columns, room for two rows: three rows instead of a third column.
+  const tight = [...arrange(["a", "b", "c", "d", "e"], null, 2, 2).values()];
+  assert.ok(tight.every((cell) => cell.col < 2));
+});

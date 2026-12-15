@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { AwsClient } from "aws4fetch";
-import { engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import { engines, folderMenu, member, playwright, query, signIn, until } from "./vault-harness.mjs";
 
 const s3 = new AwsClient({
   accessKeyId: process.env.S3_ACCESS_KEY ?? "grafito",
@@ -92,7 +92,8 @@ for (const engine of engines) {
       const session = await signIn(browser, who);
       opened.push(session.context);
       const { page } = session;
-      await page.getByRole("button", { name: "Nueva tabla" }).first().click();
+      await folderMenu(page);
+      await page.getByRole("menuitem", { name: "Nueva tabla" }).click();
       await page.locator('[data-ui="table-view"]').waitFor();
       const doc = await newest(who, ".tabla");
 
@@ -167,7 +168,8 @@ for (const engine of engines) {
       const session = await signIn(browser, who);
       opened.push(session.context);
       const { page } = session;
-      await page.getByRole("button", { name: "Nuevo dibujo" }).first().click();
+      await folderMenu(page);
+      await page.getByRole("menuitem", { name: "Nuevo dibujo" }).click();
       const canvas = page.locator('[data-ui="drawing"] canvas.interactive');
       await canvas.waitFor();
       const doc = await newest(who, ".excalidraw");

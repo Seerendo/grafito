@@ -578,7 +578,7 @@ describe("MCP server", () => {
 
     test("no chat in the vault, and Ctrl+B opens nothing", async () => {
       await page.goto(`${base}/`);
-      await page.locator('[data-ui="sidebar"]').waitFor();
+      await page.locator('[data-ui="taskbar"]').waitFor();
       await page.keyboard.press("Control+b");
       await page.waitForTimeout(800);
       assert.equal(await page.getByRole("button", { name: /Chat de IA|AI chat/ }).count(), 0);

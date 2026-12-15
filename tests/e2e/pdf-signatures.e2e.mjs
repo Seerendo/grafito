@@ -18,6 +18,7 @@ import { AwsClient } from "aws4fetch";
 import { PDFDocument, PDFName, decodePDFRawStream } from "pdf-lib";
 import pg from "pg";
 import { PASSWORD, seed } from "./signature-seed.mjs";
+import { openDocument, openPlace } from "./vault-harness.mjs";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:3200").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -266,13 +267,10 @@ function assertBoxes(actual, wanted, viewer, tolerance = TOLERANCE) {
   }
 }
 
-/** Open a document listed in the vault sidebar's "Compartidos conmigo". */
-async function openFromSidebar(page, title) {
-  const sidebar = page.locator("aside, nav").filter({ hasText: "Compartidos conmigo" }).first();
-  const entry = sidebar.getByText(title, { exact: true }).first();
-  if (!(await entry.isVisible().catch(() => false)))
-    await sidebar.getByText("Compartidos conmigo", { exact: true }).first().click();
-  await entry.click();
+/** Open a document shared with this person, from «Compartidos conmigo» on the desktop. */
+async function openShared(page, title) {
+  const shares = await openPlace(page, "Compartidos conmigo");
+  await shares.locator("[data-desktop-icon^='share:']").filter({ hasText: title }).dblclick();
 }
 
 /** Fail only the signatureState server function (its dev id names the export). */
@@ -355,7 +353,7 @@ async function row(text, values) {
 /** Open the owner's copy of the contract. */
 async function openAsOwner(page) {
   await page.goto(`${base}/`);
-  await page.getByText("Contrato e2e", { exact: true }).first().click();
+  await openDocument(page, "e2esig-doc");
   await pdfReady(page);
 }
 
@@ -388,7 +386,7 @@ for (const engine of engines) {
     test("el propietario dibuja un recuadro y elige a quién firma", async () => {
       const { page } = track(await signIn(browser, OWNER));
       await page.goto(`${base}/`);
-      await page.getByText("Contrato e2e", { exact: true }).first().click();
+      await openDocument(page, data.docId);
       await pdfReady(page);
       assertBoxes(await boxes(page), expected(data.boxes, { drawn: false }), OWNER);
       await page.getByRole("button", { name: "Añadir espacio de firma" }).click();
@@ -420,16 +418,16 @@ for (const engine of engines) {
     test("la persona invitada lo ve desde su lista de firmas pendientes", async () => {
       const { page } = track(await signIn(browser, SIGNER, { cookies: false }));
       await page.goto(`${base}/`);
-      await page.getByText("Carpeta Personal", { exact: true }).first().click();
+      // Pending signatures sit on the desktop, above its icons.
       const list = page.locator("section").filter({ hasText: "Firmas pendientes" });
       await list.getByText("Contrato e2e").first().click();
       await pdfReady(page);
       assertBoxes(await boxes(page), wanted, SIGNER);
 
       // Another document and back again.
-      await openFromSidebar(page, "Otra nota e2e");
+      await openShared(page, "Otra nota e2e");
       await page.locator('[data-ui="pdf-signatures"]').waitFor({ state: "detached" });
-      await openFromSidebar(page, "Contrato e2e");
+      await openShared(page, "Contrato e2e");
       await pdfReady(page);
       assertBoxes(await boxes(page), wanted, SIGNER);
     });
@@ -529,7 +527,7 @@ for (const engine of engines) {
       // The owner declines their own request on page 1.
       const owner = track(await signIn(browser, OWNER));
       await owner.page.goto(`${base}/`);
-      await owner.page.getByText("Contrato e2e", { exact: true }).first().click();
+      await openDocument(owner.page, data.docId);
       await pdfReady(owner.page);
       const ownBox = owner.page.locator(
         'div[data-page="1"]:not([data-text-layer]) [data-ui="pdf-sign"][data-status="pending"]',

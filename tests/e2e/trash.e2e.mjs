@@ -20,8 +20,10 @@ import {
   dropTree,
   engines,
   gate,
+  iconOf,
   jobEnds,
   member,
+  openPlace,
   pdf,
   playwright,
   query,
@@ -70,19 +72,40 @@ async function stocked(browser, person) {
   return { who, ...session, ids };
 }
 
-/** Pick sidebar rows with Ctrl+click, press Delete and confirm. */
+/** The folder that holds a document or a folder (null: the top of the vault). */
+async function parentOf(key) {
+  const id = key.slice(key.indexOf(":") + 1);
+  const rows = key.startsWith("port:")
+    ? await query(`select parent_id as parent from vault_portfolio where id = $1`, [id])
+    : await query(`select portfolio_id as parent from vault_doc where id = $1`, [id]);
+  return rows[0]?.parent ?? null;
+}
+
+/**
+ * Pick desktop icons with Ctrl+click in the window of their folder, press Delete and confirm:
+ * one deletion per folder they are in. The trash, when open, comes back to the front.
+ */
 async function deleteRows(page, keys) {
-  for (const key of keys)
-    await page
-      .locator(`[data-ui="sidebar"] [data-pick="${key}"]`)
-      .first()
-      .click({ modifiers: ["Control"] });
-  await page.keyboard.press("Delete");
-  await page.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+  const groups = new Map();
+  for (const key of keys) {
+    const parent = await parentOf(key);
+    groups.set(parent, [...(groups.get(parent) ?? []), key]);
+  }
+  for (const group of groups.values()) {
+    const first = await iconOf(page, group[0]);
+    const win = first.locator("xpath=ancestor::*[@data-window][1]");
+    await first.click();
+    for (const key of group.slice(1))
+      await win.locator(`[data-desktop-icon="${key}"]`).click({ modifiers: ["Control"] });
+    await page.keyboard.press("Delete");
+    await page.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  }
+  if (await page.locator('[data-ui="window"][data-kind="trash"]').count()) await openTrash(page);
 }
 
 async function openTrash(page) {
-  await page.locator('[data-ui="sidebar"]').getByRole("button", { name: "Papelera" }).click();
+  await openPlace(page, "Papelera");
   await page.locator('[data-ui="trash"]').waitFor();
 }
 
@@ -141,9 +164,9 @@ for (const engine of engines) {
       for (const title of ["suelta-1", "a1", "a2", "suelta-2"])
         assert.equal(await row(page, ids[title]).count(), 1, `${title} after reload`);
       assert.equal(
-        await page.locator(`[data-pick="doc:${ids.a1}"]`).count(),
+        await page.locator(`[data-desktop-icon="doc:${ids.a1}"]`).count(),
         0,
-        "gone from the tree",
+        "gone from the desktop",
       );
       await context.close();
     });
@@ -172,7 +195,7 @@ for (const engine of engines) {
       await openTrash(page);
       await row(page, ids.a1).waitFor();
       await row(page, ids.planos).waitFor();
-      await page.locator(`[data-pick="doc:${ids.a1}"]`).waitFor({ state: "detached" });
+      await page.locator(`[data-desktop-icon="doc:${ids.a1}"]`).waitFor({ state: "detached" });
       assert.equal(await deletedOnServer(who.userId, [ids.a1, ids.planos, ids.p1, ids.p2]), 4);
       await context.close();
     });
@@ -190,7 +213,7 @@ for (const engine of engines) {
       assert.ok(await row(page, ids.p1).count(), "p1 keeps its own entry");
       await entry.click();
       await page.getByRole("button", { name: "Recuperar 1" }).click();
-      await page.locator(`[data-ui="sidebar"] [data-pick="port:${ids.Obra}"]`).waitFor();
+      await iconOf(page, `port:${ids.Obra}`);
       const back = await query(
         `select id from vault_doc where user_id = $1 and not deleted and id = any($2)`,
         [who.userId, [ids.a1, ids.a2, ids.p2]],
@@ -243,7 +266,7 @@ for (const engine of engines) {
       assert.deepEqual(await links("vault_portfolio", ids.Obra), []);
       await row(page, ids.planos).click();
       await page.getByRole("button", { name: "Recuperar 1" }).click();
-      await page.locator(`[data-ui="sidebar"] [data-pick="port:${ids.planos}"]`).waitFor();
+      await iconOf(page, `port:${ids.planos}`);
       assert.deepEqual(await links("vault_doc", ids.a1), [toDoc]);
       assert.deepEqual(await links("vault_portfolio", ids.Obra), [toFolder]);
       const kept = await query(`select count(*)::int as n from trash_link where user_id = $1`, [
@@ -273,7 +296,7 @@ for (const engine of engines) {
       await deleted.waitFor();
       await deleted.click();
       await page.getByRole("button", { name: "Recuperar 1" }).click();
-      await page.locator(`[data-ui="sidebar"] [data-pick="doc:${ids.p2}"]`).waitFor();
+      await iconOf(page, `doc:${ids.p2}`);
       const doc = await query(
         `select title, portfolio_id, file_key, deleted from vault_doc where user_id = $1 and id = $2`,
         [who.userId, ids.p2],
@@ -310,12 +333,15 @@ for (const engine of engines) {
     test("T20 two sessions of the same person converge, and neither brings the item back", async () => {
       const { who, context, page, ids } = await stocked(browser, person);
       const other = await signIn(browser, who, { fresh: true });
-      await other.page.locator(`[data-pick="doc:${ids.a2}"]`).first().waitFor();
+      // The other session has a2 on show, in the window of its folder.
+      await iconOf(other.page, `doc:${ids.a2}`);
       await deleteRows(page, [`doc:${ids.a2}`]);
       await until(async () => (await deletedOnServer(who.userId, [ids.a2])) === 1, "deleted");
       // The second session synchronizes when it comes back to the foreground.
       await other.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      await other.page.locator(`[data-pick="doc:${ids.a2}"]`).waitFor({ state: "detached" });
+      await other.page
+        .locator(`[data-desktop-icon="doc:${ids.a2}"]`)
+        .waitFor({ state: "detached" });
       await openTrash(other.page);
       await row(other.page, ids.a2).waitFor();
       await other.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

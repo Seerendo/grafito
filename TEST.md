@@ -2242,6 +2242,20 @@ Reported: a spreadsheet with checkboxes, ticked, closed and opened again, would 
 | Regression `vault-pages` (3)                                                                                                                                      | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (408 + 5), prettier                                                                                               | ✅       |
 
+## Round 102: no tree view, desktop icons in columns, file drops
+
+`tests/e2e/desktop.e2e.mjs` (8), `tests/e2e/desktop-explorer.e2e.mjs` (7) and `tests/e2e/desktop-windows.e2e.mjs` (9) in Chrome against the rebuilt test stack. The other suites were adapted to the desktop (start menu, folder windows, desktop icons instead of the tree); their full run is still pending.
+
+| Check                                                                                                                               | Result   |
+| ----------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Wider than a phone the vault is always the desktop: no tree view, no switch, nothing in the start menu for it; phones keep the tree | ✅       |
+| Desktop icons fill column by column and add rows only when the width runs out                                                       | ✅       |
+| Files dropped on the desktop, a folder icon or a folder window land there                                                           | ✅       |
+| Files dropped on an editable shared folder on the desktop upload to it                                                              | ✅       |
+| Found and fixed: dropping files said the destination folder was not on the server yet                                               | ✅ fixed |
+| Found and fixed: the document open when the vault loaded opened a window on arrival                                                 | ✅ fixed |
+| `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                                                 | ✅       |
+
 ## Useful commands
 
 ```bash

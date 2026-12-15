@@ -89,7 +89,6 @@ for (const engine of engines) {
       ids = await seed(who);
       ({ page } = await signIn(browser, who));
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.getByRole("button", { name: "Vista de escritorio" }).click();
     });
 
     after(async () => {

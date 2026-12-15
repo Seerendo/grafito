@@ -1,7 +1,6 @@
 import {
   ChevronRight,
   ChevronsLeft,
-  ChevronsRight,
   File,
   FileText,
   Folder,
@@ -951,26 +950,6 @@ function PortfolioBranch({
           />
         </div>
       )}
-    </div>
-  );
-}
-
-/** Collapsed directory rail with an expansion arrow. */
-export function SidebarRail({ onExpand }: { onExpand: () => void }) {
-  return (
-    <div
-      data-ui="rail"
-      className="flex h-full w-9 shrink-0 flex-col items-center border-r border-line bg-surface pt-2"
-    >
-      <button
-        type="button"
-        aria-label={t("Desplegar el directorio")}
-        title={t("Desplegar el directorio")}
-        onClick={onExpand}
-        className="grid h-11 w-7 place-items-center rounded-md text-faint hover:text-fg"
-      >
-        <ChevronsRight className="size-4" />
-      </button>
     </div>
   );
 }

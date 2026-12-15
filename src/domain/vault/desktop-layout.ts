@@ -1,6 +1,7 @@
 /**
  * Where the icons of a desktop sit (components/vault/Desktop.tsx). A desktop is a grid of cells;
- * a folder nobody arranged fills it row by row in name order. Once an icon is dragged to a cell
+ * a folder nobody arranged fills it row by row in name order; the desktop itself, column by
+ * column from the top left, as desktops do. Once an icon is dragged to a cell
  * the folder keeps a layout: every icon's cell, saved per person and per desktop
  * (server/desktop.ts). Icons the layout does not know yet (new files) take the first free cells,
  * and a layout wider than the window wraps what does not fit into free cells, without saving that.
@@ -25,11 +26,16 @@ export function columnsFor(width: number): number {
 
 const id = (cell: Cell) => `${cell.col}:${cell.row}`;
 
-/** The cells of `keys` for a grid `columns` wide: the saved ones first, then the first free. */
+/**
+ * The cells of `keys` for a grid `columns` wide: the saved ones first, then the first free. With
+ * `rows`, free cells go down each column first, `rows` to a column (more when they would not fit
+ * in the width otherwise); without it, along each row.
+ */
 export function arrange(
   keys: readonly string[],
   saved: Layout | null | undefined,
   columns: number,
+  rows?: number,
 ): Map<string, Cell> {
   const cells = new Map<string, Cell>();
   const taken = new Set<string>();
@@ -41,12 +47,15 @@ export function arrange(
       taken.add(id(cell));
     }
   }
+  const tall = rows ? Math.max(rows, Math.ceil((keys.length + taken.size) / columns)) : 0;
   let next = 0;
   for (const key of keys) {
     if (cells.has(key)) continue;
     let cell: Cell;
     do {
-      cell = { col: next % columns, row: Math.floor(next / columns) };
+      cell = tall
+        ? { col: Math.floor(next / tall), row: next % tall }
+        : { col: next % columns, row: Math.floor(next / columns) };
       next += 1;
     } while (taken.has(id(cell)));
     cells.set(key, cell);
@@ -55,10 +64,12 @@ export function arrange(
   return cells;
 }
 
-/** The keys in reading order: row by row, left to right. */
-export function readingOrder(cells: ReadonlyMap<string, Cell>): string[] {
+/** The keys in reading order: row by row, left to right; `vertical`, column by column. */
+export function readingOrder(cells: ReadonlyMap<string, Cell>, vertical = false): string[] {
   return [...cells.entries()]
-    .sort(([, a], [, b]) => a.row - b.row || a.col - b.col)
+    .sort(([, a], [, b]) =>
+      vertical ? a.col - b.col || a.row - b.row : a.row - b.row || a.col - b.col,
+    )
     .map(([key]) => key);
 }
 

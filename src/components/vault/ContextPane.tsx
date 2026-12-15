@@ -86,7 +86,7 @@ export function ContextPane({
 }) {
   const active = useActiveDocument();
   // On the desktop a single click picks a document without opening it: show that one.
-  const focusId = useDesktopView((state) => (state.on ? state.focus : null));
+  const focusId = useDesktopView((state) => state.focus);
   const picked = useVault((state) =>
     focusId ? (state.documents.find((item) => item.id === focusId) ?? null) : null,
   );

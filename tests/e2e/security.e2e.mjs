@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
+const { openPlace } = await import("./vault-harness.mjs");
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -255,9 +256,9 @@ describe("security fixes", () => {
         captured = { url: request.url(), body, headers: request.headers() };
     });
     await page.goto(`${base}/`);
-    await page.getByText("Compartidos conmigo").first().click();
-    const row = page.locator('[data-drop-share="e2esec-edit"]');
-    await row.waitFor();
+    // The shared folder's icon in «Compartidos conmigo», on the desktop.
+    const shares = await openPlace(page, "Compartidos conmigo");
+    await shares.locator('[data-desktop-icon="share:e2esec-edit"]').waitFor();
     await page.evaluate(() => {
       const file = new File(["hola"], "subida.txt", { type: "text/plain" });
       const data = {
@@ -266,7 +267,7 @@ describe("security fixes", () => {
         items: [{ kind: "file", webkitGetAsEntry: () => null }],
         getData: () => "",
       };
-      const target = document.querySelector('[data-drop-share="e2esec-edit"]');
+      const target = document.querySelector('[data-desktop-icon="share:e2esec-edit"]');
       for (const type of ["dragenter", "dragover", "drop"]) {
         const event = new Event(type, { bubbles: true, cancelable: true });
         Object.defineProperty(event, "dataTransfer", { value: data });

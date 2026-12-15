@@ -117,7 +117,8 @@ export async function signIn(browser, who, options = {}) {
     localStorage.setItem("grafito-auth.bearer-token", value);
   }, token);
   await page.goto(`${base}/`);
-  await page.locator(`[data-drop-portfolio="${who.dest}"] button[draggable]`).first().waitFor();
+  // The vault opens as a desktop: its taskbar shows once the person and their vault are loaded.
+  await page.locator('[data-ui="taskbar"]').waitFor();
   return { context, page, token };
 }
 
@@ -172,11 +173,91 @@ export async function gate(page, pattern, { pass = 0 } = {}) {
 }
 
 /**
- * Drop a folder tree on a sidebar portfolio the way a browser hands it over (filesystem entries).
+ * Open a place from the desktop's start menu (the Grafito mark in the taskbar): «Carpeta
+ * Personal», «Compartidos conmigo», «Papelera»… Returns the window it opened or brought forward.
+ */
+export async function openPlace(page, name) {
+  await page.locator('[data-ui="start"]').click();
+  await page.locator('[data-ui="start-menu"]').getByRole("menuitem", { name, exact: true }).click();
+  const win = page.locator('[data-ui="window"][data-focused="true"]');
+  await win.waitFor();
+  return page.locator(`[data-ui="window"][data-window="${await win.getAttribute("data-window")}"]`);
+}
+
+/**
+ * The right-click menu of a folder window's background (new notes, files, folders…), as the
+ * Carpeta Personal shows it when `win` is not given.
+ */
+export async function folderMenu(page, win) {
+  const target = win ?? (await openPlace(page, "Carpeta Personal"));
+  const grid = target.locator('[data-ui="desktop-grid"], [data-ui="desktop-list"]').first();
+  const box = await grid.boundingBox();
+  await grid.click({ button: "right", position: { x: box.width - 40, y: box.height - 40 } });
+  await page.getByRole("menuitem").first().waitFor();
+}
+
+/** The ancestors of a personal folder, from the top down, and the folder itself last. */
+async function folderChain(folderId) {
+  const chain = [];
+  for (let id = folderId; id;) {
+    const rows = await query(`select parent_id from vault_portfolio where id = $1 limit 1`, [id]);
+    chain.unshift(id);
+    id = rows[0]?.parent_id ?? null;
+  }
+  return chain;
+}
+
+/**
+ * A window of the Carpeta Personal showing `folderId` (null: the top), reached the way a person
+ * does: the start menu, then a double click on each folder down to it.
+ */
+export async function showFolder(page, folderId = null) {
+  const win = await openPlace(page, "Carpeta Personal");
+  for (const id of folderId ? await folderChain(folderId) : []) {
+    await win.locator(`[data-desktop-icon="port:${id}"]`).dblclick();
+    await win.locator('[data-ui="desktop-grid"], [data-ui="desktop-list"]').first().waitFor();
+    await until(
+      async () => (await win.locator(`[data-desktop-icon="port:${id}"]`).count()) === 0,
+      `dentro de ${id}`,
+    );
+  }
+  return win;
+}
+
+/** The icon of a personal folder or document, in a window of the folder that holds it. */
+export async function iconOf(page, key) {
+  const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  const parent =
+    kind === "port"
+      ? (await query(`select parent_id from vault_portfolio where id = $1 limit 1`, [id]))[0]
+          ?.parent_id
+      : (await query(`select portfolio_id from vault_doc where id = $1 limit 1`, [id]))[0]
+          ?.portfolio_id;
+  const win = await showFolder(page, parent ?? null);
+  const icon = win.locator(`[data-desktop-icon="${key}"]`);
+  await icon.waitFor();
+  return icon;
+}
+
+/** Open a personal document in its own window, from the folder that holds it. */
+export async function openDocument(page, docId) {
+  await (await iconOf(page, `doc:${docId}`)).dblclick();
+  const win = page.locator('[data-ui="window"][data-kind="document"][data-focused="true"]');
+  await win.waitFor();
+  return win;
+}
+
+/**
+ * Drop a folder tree on a personal folder's desktop icon the way a browser hands it over (filesystem entries).
  * tree: { name: { file: [size, base64?, mime?] } | { folder: tree } }; several roots = several
  * folders dropped together.
  */
 export async function dropTree(page, portfolioId, tree) {
+  // On the folder's icon in a window of the folder above it, as a person drops it.
+  const icon = await iconOf(page, `port:${portfolioId}`);
+  const selector = `[data-ui="window"][data-window="${await icon
+    .locator("xpath=ancestor::*[@data-window][1]")
+    .getAttribute("data-window")}"] [data-desktop-icon="port:${portfolioId}"]`;
   await page.evaluate(
     ({ selector, tree }) => {
       const makeFile = (name, [size, b64, type]) =>
@@ -221,7 +302,7 @@ export async function dropTree(page, portfolioId, tree) {
         target.dispatchEvent(event);
       }
     },
-    { selector: `[data-drop-portfolio="${portfolioId}"] button[draggable]`, tree },
+    { selector, tree },
   );
 }
 

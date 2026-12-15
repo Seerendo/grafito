@@ -18,6 +18,7 @@ import pg from "pg";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
+const { folderMenu } = await import("./vault-harness.mjs");
 const COMPOSE =
   process.env.E2E_COMPOSE ?? "docker compose -p grafito-e2e -f docker-compose.test.yml";
 const PASSWORD = "Prueba-Extension-2026";
@@ -136,10 +137,10 @@ describe("extensions", () => {
     await recheckUntil("latex", "En pausa: sin conexión");
     // On but paused: the vault hides «Nuevo documento LaTeX».
     await page.goto(`${base}/`);
-    await page.locator('[data-ui="sidebar"]').waitFor();
-    await page.getByRole("button", { name: "Carpeta Personal" }).first().click();
-    await page.getByRole("button", { name: "Nueva nota" }).first().waitFor();
-    assert.equal(await page.getByRole("button", { name: "Nuevo documento LaTeX" }).count(), 0);
+    await folderMenu(page);
+    await page.getByRole("menuitem", { name: "Nueva nota" }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: "Nuevo documento LaTeX" }).count(), 0);
+    await page.keyboard.press("Escape");
     // Turned off, it cannot be turned on again while the service is down.
     await openExtensions();
     await row("latex").getByRole("switch").click();
@@ -163,8 +164,9 @@ describe("extensions", () => {
       "latex on",
     );
     await page.goto(`${base}/`);
-    await page.getByRole("button", { name: "Carpeta Personal" }).first().click();
-    await page.getByRole("button", { name: "Nuevo documento LaTeX" }).first().waitFor();
+    await folderMenu(page);
+    await page.getByRole("menuitem", { name: "Nuevo documento LaTeX" }).waitFor();
+    await page.keyboard.press("Escape");
   });
 
   test("Grafo: hidden while Grafeno is down, back with it and caught up", async () => {
@@ -203,7 +205,7 @@ describe("extensions", () => {
     );
     assert.equal(status, 201);
     await page.goto(`${base}/`);
-    await page.locator('[data-ui="sidebar"]').waitFor();
+    await page.locator('[data-ui="taskbar"]').waitFor();
     await page.keyboard.press("Control+k");
     await page.getByRole("option").first().waitFor();
     assert.equal(await page.getByRole("option", { name: /Mostrar u ocultar grafo/ }).count(), 0);
@@ -232,7 +234,7 @@ describe("extensions", () => {
     await until(
       async () => {
         await page.goto(`${base}/`);
-        await page.locator('[data-ui="sidebar"]').waitFor();
+        await page.locator('[data-ui="taskbar"]').waitFor();
         await page.keyboard.press("Control+k");
         await page.getByRole("option").first().waitFor();
         const shown = await page.getByRole("option", { name: /Mostrar u ocultar grafo/ }).count();

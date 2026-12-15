@@ -6,8 +6,8 @@ import { useTrashView } from "./trash-view";
 import { useVault } from "./vault/store";
 
 /**
- * The desktop view (components/vault/Desktop.tsx): the vault drawn as icons instead of the tree.
- * Whether it is on is a browser preference. `place` says which desktop is shown when nothing is
+ * The desktop view (components/vault/Desktop.tsx): the vault drawn as icons, on every screen
+ * wider than a phone (phones keep the tree). `place` says which desktop is shown when nothing is
  * open: the start (Carpeta Personal, Compartidos conmigo, Papelera…), the personal folders (the
  * folder is the vault's selectedPortfolioId, so new notes and uploads land there), or the list of
  * shares or workspaces. A shared folder is the shared view's own tree and portfolio.
@@ -17,7 +17,6 @@ import { useVault } from "./vault/store";
  */
 export type DesktopPlace = "start" | "personal" | "shared" | "spaces";
 
-const KEY = "grafito.desktop";
 const DETAILS_KEY = "grafito.desktop.details";
 const LOOK_KEY = "grafito.desktop.look";
 const SORT_KEY = "grafito.desktop.sort";
@@ -56,7 +55,6 @@ function keep(key: string, on: boolean) {
 }
 
 type DesktopView = {
-  on: boolean;
   place: DesktopPlace;
   focus: string | null;
   /** The right panel beside the desktop, as a file explorer's details pane. A preference. */
@@ -65,7 +63,6 @@ type DesktopView = {
   look: "tiles" | "list";
   /** The order of icons and rows in every folder. A preference. */
   sort: Sort;
-  setOn: (on: boolean) => void;
   setPlace: (place: DesktopPlace) => void;
   setFocus: (focus: string | null) => void;
   setDetails: (on: boolean) => void;
@@ -74,16 +71,11 @@ type DesktopView = {
 };
 
 export const useDesktopView = create<DesktopView>((set) => ({
-  on: typeof window === "undefined" ? false : stored(KEY, false),
   place: "start",
   focus: null,
   details: typeof window === "undefined" ? true : stored(DETAILS_KEY, true),
   look: typeof window !== "undefined" && storedText(LOOK_KEY) === "list" ? "list" : "tiles",
   sort: typeof window === "undefined" ? DEFAULT_SORT : parseSort(storedText(SORT_KEY)),
-  setOn: (on) => {
-    keep(KEY, on);
-    set({ on, focus: null });
-  },
   setPlace: (place) => set({ place, focus: null }),
   setFocus: (focus) => set({ focus }),
   setDetails: (details) => {

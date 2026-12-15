@@ -49,19 +49,19 @@ const LANGS = {
     folder: "Carpeta Personal",
     kinds: [
       {
-        item: "Documento (.docx)",
+        item: "Nuevo documento (.docx)",
         name: "Documento.docx",
         word: "ornitorrinco",
         shows: /Español \(España\)/,
       },
       {
-        item: "Hoja de cálculo (.xlsx)",
+        item: "Nueva hoja de cálculo (.xlsx)",
         name: "Hoja de cálculo.xlsx",
         word: "equidna",
         shows: /^Hoja1$/,
       },
       {
-        item: "Presentación (.pptx)",
+        item: "Nueva presentación (.pptx)",
         name: "Presentación.pptx",
         word: "quokka",
       },
@@ -130,7 +130,7 @@ async function member(browser, lang) {
     localStorage.setItem("grafito-auth.bearer-token", value);
   }, token);
   await page.goto(`${base}/`);
-  await page.locator('[data-ui="sidebar"]').waitFor();
+  await page.locator('[data-ui="taskbar"]').waitFor();
   return { page, userId };
 }
 
@@ -204,6 +204,20 @@ async function editAndSave(page, userId, kind) {
   );
 }
 
+/**
+ * A new Office file from the right-click menu of the Carpeta Personal's window (opened from the
+ * start menu, named in the person's language), on its background.
+ */
+async function newFrom(page, folder, item) {
+  await page.locator('[data-ui="start"]').click();
+  await page.locator('[data-ui="start-menu"]').getByRole("menuitem", { name: folder }).click();
+  const win = page.locator('[data-ui="window"][data-kind="folder"][data-focused="true"]');
+  const grid = win.locator('[data-ui="desktop-grid"]');
+  const box = await grid.boundingBox();
+  await grid.click({ button: "right", position: { x: box.width - 40, y: box.height - 40 } });
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 describe("New Office files", () => {
   let browser;
   const people = {};
@@ -217,11 +231,9 @@ describe("New Office files", () => {
   });
 
   for (const kind of LANGS.es.kinds) {
-    test(`es, folder button: ${kind.name} opens, saves and is indexed`, async () => {
+    test(`es, folder window menu: ${kind.name} opens, saves and is indexed`, async () => {
       const { page, userId } = people.es;
-      await page.getByRole("button", { name: LANGS.es.folder }).first().click();
-      await page.getByRole("button", { name: "Nuevo archivo de Office" }).first().click();
-      await page.getByRole("menuitem", { name: kind.item }).click();
+      await newFrom(page, LANGS.es.folder, kind.item);
       await editAndSave(page, userId, kind);
     });
   }
@@ -229,10 +241,7 @@ describe("New Office files", () => {
   for (const kind of LANGS.en.kinds) {
     test(`en, right-click menu: ${kind.name} opens, saves and is indexed`, async () => {
       const { page, userId } = people.en;
-      await page.getByRole("button", { name: LANGS.en.folder }).first().click();
-      // The folder's heading takes the folder's right-click menu (buttons don't).
-      await page.locator("[data-home] h1").first().click({ button: "right" });
-      await page.getByRole("menuitem", { name: kind.item }).click();
+      await newFrom(page, LANGS.en.folder, kind.item);
       await editAndSave(page, userId, kind);
     });
   }

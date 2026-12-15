@@ -26,6 +26,7 @@ import {
   playwright,
   query,
   serverTree,
+  showFolder,
   signIn,
   until,
 } from "./vault-harness.mjs";
@@ -159,7 +160,6 @@ for (const engine of engines) {
         );
         return rows[0]?.id;
       }, "Raiz on the server");
-      await b.page.locator(`[data-drop-portfolio="${raiz}"] button[draggable]`).first().waitFor();
       for (const [name, node] of Object.entries(parts)) {
         await dismissJobs(b.page);
         await dropTree(b.page, raiz, { [name]: node });
@@ -251,11 +251,13 @@ for (const engine of engines) {
       await jobEnds(page, "cancelled");
       const afterCancel = (await serverTree(who.userId, who.dest)).files.length;
       // Held answers were registered on the server: the browser shows exactly those.
-      const ids = (await serverTree(who.userId, who.dest)).docs.map((doc) => doc.id);
-      for (const id of ids)
-        await page
-          .locator(`[data-ui="sidebar"] [data-pick="doc:${id}"]`)
-          .waitFor({ state: "attached" });
+      const docs = (await serverTree(who.userId, who.dest)).docs;
+      const byFolder = Map.groupBy(docs, (doc) => doc.portfolio_id);
+      for (const [folder, inside] of byFolder) {
+        const win = await showFolder(page, folder);
+        for (const doc of inside)
+          await win.locator(`[data-desktop-icon="doc:${doc.id}"]`).waitFor();
+      }
       await dismissJobs(page);
       await dropTree(page, who.dest, tree);
       const summary = await jobEnds(page);
@@ -283,7 +285,7 @@ for (const engine of engines) {
       page.once("dialog", (dialog) => void dialog.accept());
       await held.close();
       await page.reload();
-      await page.locator(`[data-drop-portfolio="${who.dest}"] button[draggable]`).first().waitFor();
+      await page.locator('[data-ui="taskbar"]').waitFor();
       const arrived = (await serverTree(who.userId, who.dest)).files.length;
       assert.ok(arrived >= 5 && arrived < 13, `${arrived} arrived before the reload`);
       await dropTree(page, who.dest, tree);

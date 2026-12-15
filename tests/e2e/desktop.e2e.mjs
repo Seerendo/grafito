@@ -97,9 +97,10 @@ for (const engine of engines) {
       await browser?.close();
     });
 
-    test("el botón cambia a un escritorio con barra de tareas, y el navegador lo recuerda", async () => {
-      await page.getByRole("button", { name: "Vista de escritorio" }).click();
+    test("el vault es un escritorio con barra de tareas, sin árbol ni interruptor", async () => {
       await icon(page, "place:personal").waitFor();
+      assert.equal(await page.getByRole("button", { name: "Vista de árbol" }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Vista de escritorio" }).count(), 0);
       assert.equal(await page.locator('[data-ui="sidebar"]').count(), 0);
       // The search and the mark live in the taskbar; there is no bar on top.
       assert.equal(await page.locator('[data-ui="topbar"]').count(), 0);
@@ -276,16 +277,13 @@ for (const engine of engines) {
       await icon(page, `doc:${ids.borrador}`).waitFor();
     });
 
-    test("el menú de inicio abre lugares y vuelve a la vista de árbol", async () => {
+    test("el menú de inicio abre lugares, sin vista de árbol", async () => {
       await page.locator('[data-ui="start"]').click();
       const menu = page.locator('[data-ui="start-menu"]');
+      assert.equal(await menu.getByRole("menuitem", { name: "Vista de árbol" }).count(), 0);
       await menu.getByRole("menuitem", { name: "Papelera" }).click();
       await page.locator('[data-ui="window"][data-kind="trash"]').waitFor();
-      await page.locator('[data-ui="start"]').click();
-      await menu.getByRole("menuitem", { name: "Vista de árbol" }).click();
-      await page.locator('[data-ui="sidebar"]').waitFor();
-      assert.equal(await page.locator('[data-ui="desktop"]').count(), 0);
-      await page.locator('[data-ui="topbar"]').waitFor();
+      await menu.waitFor({ state: "detached" });
     });
   });
 }

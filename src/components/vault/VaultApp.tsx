@@ -1,4 +1,4 @@
-import { FileText, Folder, LayoutGrid, Link2, ListTree, Network, Plus, Search } from "lucide-react";
+import { FileText, Folder, Link2, Network, Plus, Search } from "lucide-react";
 import { clearStrayCaret, releaseFocus } from "@/app/blank-click";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -15,7 +15,7 @@ import { VaultMirror } from "./VaultMirror";
 import { VaultSync } from "./VaultSync";
 import { useSharedView } from "@/app/shared-view";
 import { useTrashView } from "@/app/trash-view";
-import { goToStart, useDesktopView } from "@/app/desktop-view";
+import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayoutSync } from "@/app/desktop-layout";
 import { useDirectoryPick } from "@/app/directory-pick";
 import { WindowDesktop } from "./DesktopWindows";
@@ -48,7 +48,7 @@ import { ContextPane, ContextRail } from "./ContextPane";
 import { PropertiesDialog } from "./DesktopExplorer";
 import { EditorPane } from "./EditorPane";
 import { GraphView } from "./GraphView";
-import { Sidebar, SidebarRail } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
 import { NotePdfHost } from "./NotePdf";
 import {
   droppedNothing,
@@ -120,8 +120,6 @@ function VaultWorkspace() {
   const owner = useVault((state) => state.owner);
   const mobile = useIsMobile();
   const [pane, setPane] = useState<Pane>("note");
-  const [treeOpen, setTreeOpen] = useState(true);
-  const [detailsOpen, setDetailsOpen] = useState(true);
   const graph = useVault((state) => state.graph);
   const activeId = useVault((state) => state.activeId);
   const sharedTree = useSharedView((state) => state.tree);
@@ -143,9 +141,9 @@ function VaultWorkspace() {
   const canAddFiles = useCan(PERMISSION.filesUpload) || canCreate;
 
   const holdGraph = graph && !mobile;
-  // Icons instead of the tree (components/vault/Desktop.tsx); not on phones.
-  const desktopOn = useDesktopView((state) => state.on) && !mobile;
-  const setDesktopOn = useDesktopView((state) => state.setOn);
+  // Wider than a phone, the vault is a desktop of icons and windows (components/vault/Desktop.tsx,
+  // DesktopWindows.tsx); phones keep the tree.
+  const desktopOn = !mobile;
   // The desktop is always one of floating windows (DesktopWindows.tsx), each with its details.
   const windowsOn = desktopOn;
   useDesktopLayoutSync(
@@ -286,13 +284,14 @@ function VaultWorkspace() {
           return;
         }
         const desktop = useDesktopView.getState();
-        if (desktop.on && state.graph) {
+        const onDesktop = !window.matchMedia("(max-width: 767px)").matches;
+        if (onDesktop && state.graph) {
           // With windows the graph covers them: Esc only closes the graph.
           state.setGraph(false);
           releaseFocus();
           return;
         }
-        if (desktop.on && !state.graph) {
+        if (onDesktop && !state.graph) {
           // The desktop stays in its folder: Esc only drops the selection.
           useDirectoryPick.getState().clear();
           desktop.setFocus(null);
@@ -348,11 +347,6 @@ function VaultWorkspace() {
     };
   }, []);
 
-  const toggleTree = () => {
-    // Do not persist collapse state; returning to the vault expands the directory.
-    setTreeOpen((open) => !open);
-  };
-
   const fullscreen = useFullscreen((state) => state.on);
   useEffect(() => watchFullscreen(), []);
   // Without an open item, fullscreen has no content.
@@ -391,7 +385,6 @@ function VaultWorkspace() {
     useSharedView.getState().closeShared();
     useTrashView.getState().setOpen(false);
     useVault.getState().showStart();
-    if (useDesktopView.getState().on) goToStart();
     setPane("note");
   };
 
@@ -403,7 +396,6 @@ function VaultWorkspace() {
     <WindowDesktop
       onOpenNote={openNote}
       onSearch={() => setPalette(true)}
-      onTreeView={() => setDesktopOn(false)}
       renderEditor={(onClose) => (
         <WindowDetails subject="own" {...detailProps}>
           <EditorPane mobile={false} onOpenNote={openNote} onFilter={showFiles} onClose={onClose} />
@@ -424,7 +416,7 @@ function VaultWorkspace() {
   return (
     <VisibilityProvider>
       <div data-ui="shell" className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
-        {/* The desktop has its own taskbar at the bottom instead. */}
+        {/* Phones only: the desktop has its own taskbar at the bottom instead. */}
         {fullscreen || desktopOn ? null : (
           <header
             data-ui="topbar"
@@ -450,40 +442,6 @@ function VaultWorkspace() {
               <span className="ml-auto hidden text-xs text-faint lg:inline">{t("Ctrl K")}</span>
             </button>
             <AccountMenu />
-            <button
-              type="button"
-              data-ui="desktop-toggle"
-              aria-label={desktopOn ? t("Vista de árbol") : t("Vista de escritorio")}
-              title={desktopOn ? t("Vista de árbol") : t("Vista de escritorio")}
-              aria-pressed={desktopOn}
-              onClick={() => {
-                const next = !desktopOn;
-                setDesktopOn(next);
-                if (next && !useVault.getState().activeId) goToStart();
-              }}
-              className={`hidden h-11 w-11 shrink-0 place-items-center rounded-md md:grid ${
-                desktopOn ? "text-accent" : "text-muted hover:text-fg"
-              }`}
-            >
-              {desktopOn ? <ListTree className="size-4" /> : <LayoutGrid className="size-4" />}
-            </button>
-            {canGraph ? (
-              <button
-                type="button"
-                aria-label={graph ? t("Cerrar grafo") : t("Abrir grafo")}
-                aria-pressed={graph}
-                onClick={() => {
-                  const next = !graph;
-                  setGraph(next);
-                  setPane(next ? "graph" : "note");
-                }}
-                className={`hidden h-11 w-11 shrink-0 place-items-center rounded-md md:grid ${
-                  graph ? "text-accent" : "text-muted hover:text-fg"
-                }`}
-              >
-                <Network className="size-4" />
-              </button>
-            ) : null}
             {canCreate ? (
               <button
                 type="button"
@@ -542,58 +500,10 @@ function VaultWorkspace() {
                 <EditorPane mobile onOpenNote={openNote} onFilter={showFiles} onClose={closeNote} />
               </FileDrop>
             )
-          ) : desktopOn ? (
-            <>
-              <div data-ui="workspace" className="min-h-0 min-w-0 flex-1">
-                <FileDrop enabled={canAddFiles}>{desktopMain}</FileDrop>
-              </div>
-            </>
           ) : (
-            <>
-              {treeOpen ? (
-                <Sidebar
-                  onOpenNote={openNote}
-                  onInspect={inspect}
-                  onHome={showHome}
-                  onOpenPortfolio={showPortfolio}
-                  onOpenShared={openSharedDoc}
-                  onOpenTrash={openTrash}
-                  onCollapse={toggleTree}
-                  holdGraph={holdGraph}
-                />
-              ) : (
-                <SidebarRail onExpand={toggleTree} />
-              )}
-              <div data-ui="workspace" className="min-h-0 min-w-0 flex-1">
-                <FileDrop enabled={canAddFiles}>
-                  {graph ? (
-                    graphView
-                  ) : sharedPane ? (
-                    sharedPane
-                  ) : (
-                    <EditorPane
-                      mobile={false}
-                      onOpenNote={openNote}
-                      onFilter={showFiles}
-                      onClose={closeNote}
-                    />
-                  )}
-                </FileDrop>
-              </div>
-              <div data-ui="context-slot" className="hidden h-full lg:block">
-                {detailsOpen ? (
-                  <ContextPane
-                    onOpenNote={openNote}
-                    onInspect={inspect}
-                    holdGraph={holdGraph}
-                    onFilter={showFiles}
-                    onCollapse={() => setDetailsOpen(false)}
-                  />
-                ) : (
-                  <ContextRail onExpand={() => setDetailsOpen(true)} />
-                )}
-              </div>
-            </>
+            <div data-ui="workspace" className="min-h-0 min-w-0 flex-1">
+              <FileDrop enabled={canAddFiles}>{desktopMain}</FileDrop>
+            </div>
           )}
         </div>
 
@@ -702,7 +612,10 @@ function dropDestination(): DropTarget {
   }
   const state = useVault.getState();
   const active = state.documents.find((document) => document.id === state.activeId);
-  const portfolioId = active ? active.portfolioId : state.selectedPortfolioId;
+  const wanted = active ? active.portfolioId : state.selectedPortfolioId;
+  // A folder gone meanwhile (deleted, or another person's) is no destination: the root then.
+  const portfolioId =
+    wanted && state.portfolios.some((portfolio) => portfolio.id === wanted) ? wanted : null;
   const name =
     state.portfolios.find((portfolio) => portfolio.id === portfolioId)?.name ??
     t("Carpeta Personal");
@@ -784,10 +697,13 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
       }
       node.style.pointerEvents = "none";
       const hit = document.elementFromPoint(x, y);
+      // The directory, and the desktop's icons (a folder window, the desktop itself), take
+      // their own drops: on a folder icon, into that folder; on the background, where it is.
       const tree =
         hit instanceof Element &&
         Boolean(
           hit.closest("[data-ui='sidebar']") ||
+          hit.closest("[data-ui='desktop-grid'], [data-ui='desktop-list']") ||
           (hit.closest("[data-ui='rail']") && !hit.closest("[data-ui='context-slot']")),
         );
       if (tree) {

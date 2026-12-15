@@ -25,6 +25,7 @@ import { goToPersonal, goToShares, goToStart, useDesktopView } from "@/app/deskt
 import { useDirectoryPick } from "@/app/directory-pick";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
+import { report, uploadFolderToShared } from "@/app/shared-actions";
 import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
 import { PERMISSION } from "@/domain/permissions";
@@ -51,7 +52,7 @@ import {
   type StepKey,
 } from "@/domain/vault/desktop-layout";
 import type { SharedTree } from "@/server/share";
-import { childrenOf, rootParent } from "@/components/share/shared-tree";
+import { canEditSharedPortfolio, childrenOf, rootParent } from "@/components/share/shared-tree";
 import { FolderCount } from "./HomeBoard";
 import { useRowMenu } from "./RowMenu";
 import {
@@ -393,6 +394,38 @@ export function PersonalDesktop({
   );
 }
 
+/**
+ * Files dropped on a share, or on a folder of one: into it when the person may edit there, never
+ * anywhere else (null: the share's own top folder). Read at once: the browser clears what was
+ * dropped once the handler yields.
+ */
+function dropIntoShare(
+  data: DataTransfer,
+  shareId: string,
+  folderId: string | null,
+  onDone?: () => void,
+) {
+  const reading = readDroppedEntries(data);
+  void (async () => {
+    const files = await reading;
+    if (droppedNothing(files)) return;
+    const tree = await fetchSharedTree(shareId, true).catch(() => null);
+    const target = tree ? (folderId ?? childrenOf(tree, rootParent(tree))[0]?.id ?? null) : null;
+    if (
+      !tree ||
+      tree.share.kind !== "portfolio" ||
+      !target ||
+      !canEditSharedPortfolio(tree, target)
+    ) {
+      report(t("No puedes añadir nada a ese portafolio."));
+      return;
+    }
+    const error = await uploadFolderToShared(shareId, target, files);
+    onDone?.();
+    report(error);
+  })();
+}
+
 /** Open a share: a shared folder becomes a desktop, a shared document opens. */
 async function openShare(shareId: string): Promise<boolean> {
   const tree = await fetchSharedTree(shareId, true).catch(() => null);
@@ -408,11 +441,14 @@ export function ShareListDesktop({
   workspaces,
   onOpenShare = openShare,
   windowed = false,
+  onChanged,
 }: {
   workspaces: boolean;
   /** Open a share; false when it could not be opened. */
   onOpenShare?: (shareId: string) => Promise<boolean>;
   windowed?: boolean;
+  /** Files were added to a share: what shows it should read it again. */
+  onChanged?: (shareId: string) => void;
 }) {
   const inbox = useInbox();
   const items = inbox?.filter((item) => Boolean(item.workspace) === workspaces) ?? null;
@@ -427,6 +463,8 @@ export function ShareListDesktop({
     kind: item.kind === "portfolio" ? "folder" : "file",
     icon: item.kind === "portfolio" ? (workspaces ? Briefcase : Folder) : FileText,
     note: t("De {0}", { 0: item.ownerName }),
+    // A shared folder takes files dropped on it; whether they may stay there, the share says.
+    drop: item.kind === "portfolio",
   }));
   return (
     <DesktopFrame
@@ -454,6 +492,10 @@ export function ShareListDesktop({
           setFailed(false);
           void onOpenShare(key.slice(6)).then((ok) => setFailed(!ok));
         }}
+        acceptsDrop={isExternalFileDrag}
+        onDropOn={(data, key) =>
+          dropIntoShare(data, key.slice(6), null, () => onChanged?.(key.slice(6)))
+        }
         label={title}
         {...arranged}
       />
@@ -470,7 +512,7 @@ export function SharedFolderDesktop({
   tree: SharedTree;
   portfolioId: string | null;
   /** In a window: its folder moves, and documents open in windows of their own. */
-  windowed?: Windowed & { openDocument: (docId: string) => void };
+  windowed?: Windowed & { openDocument: (docId: string) => void; refresh?: () => void };
 }) {
   const rootId = childrenOf(tree, rootParent(tree))[0]?.id ?? null;
   const here =
@@ -490,6 +532,15 @@ export function SharedFolderDesktop({
     windowed ? windowed.openFolder(id) : view.openSharedPortfolio(tree, id);
   const place = `share:${tree.share.id}:${here ?? "root"}`;
   const arranged = usePlaceLayout(place);
+  const refresh = () => {
+    if (windowed?.refresh) windowed.refresh();
+    else
+      void fetchSharedTree(tree.share.id, true)
+        .then((fresh) => {
+          if (fresh) useSharedView.getState().openSharedPortfolio(fresh, here);
+        })
+        .catch(() => undefined);
+  };
   return (
     <DesktopFrame
       place={place}
@@ -526,7 +577,17 @@ export function SharedFolderDesktop({
         <p className="mb-4 text-sm text-faint">{t("Este portafolio está vacío.")}</p>
       ) : null}
       <FolderIcons
-        icons={entries.map((entry) => ({ ...iconOf(entry), drop: false }))}
+        icons={entries.map((entry) => ({
+          ...iconOf(entry),
+          drop: entry.kind === "folder" && canEditSharedPortfolio(tree, entry.id),
+        }))}
+        acceptsDrop={isExternalFileDrag}
+        onDropOn={(data, key) => dropIntoShare(data, tree.share.id, key.slice(5), refresh)}
+        onDropBackground={(data) => {
+          if (!isExternalFileDrag(data)) return false;
+          dropIntoShare(data, tree.share.id, here, refresh);
+          return true;
+        }}
         selected={selected}
         onSelect={(keys) => setSelected(keys)}
         onOpen={(key) => {
@@ -630,7 +691,7 @@ function DesktopFrame({
 }
 
 /**
- * Icons in a grid filled row by row. Click selects (Ctrl adds, Shift takes a range), a drag on
+ * Icons in a grid filled row by row, or column by column (`vertical`). Click selects (Ctrl adds, Shift takes a range), a drag on
  * the background draws a marquee, double click or Enter opens; arrows move, Delete deletes,
  * F2 renames, Ctrl+A selects all and Esc clears.
  */
@@ -650,6 +711,7 @@ export function IconGrid({
   layout = null,
   onArrange,
   label,
+  vertical = false,
 }: {
   icons: DesktopIcon[];
   selected: string[];
@@ -670,18 +732,29 @@ export function IconGrid({
   /** An icon dragged to another cell: the whole layout to keep. Without it icons do not move. */
   onArrange?: (layout: Layout) => void;
   label: string;
+  /** Fill down each column first, as a desktop does, as many rows as fit the height. */
+  vertical?: boolean;
 }) {
   const grid = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(6);
+  const [fit, setFit] = useState(4);
   useEffect(() => {
     const element = grid.current;
     if (!element) return;
-    const measure = () => setColumns(columnsFor(element.clientWidth));
+    const box = element.parentElement;
+    const measure = () => {
+      setColumns(columnsFor(element.clientWidth));
+      if (!vertical || !box) return;
+      // The rows that fit between the top of the grid and the bottom of what scrolls it.
+      const room = box.getBoundingClientRect().bottom - element.getBoundingClientRect().top - 16;
+      setFit(Math.max(1, Math.floor((room + GAP) / CELL_HEIGHT)));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    if (vertical && box) observer.observe(box);
     return () => observer.disconnect();
-  }, []);
+  }, [vertical]);
   // The icon being dragged to another cell, with where the pointer held it.
   const moving = useRef<{ keys: string[]; anchor: string; dx: number; dy: number } | null>(null);
   const [ghost, setGhost] = useState<Cell | null>(null);
@@ -699,10 +772,11 @@ export function IconGrid({
         icons.map((icon) => icon.key),
         layout,
         columns,
+        vertical ? fit : undefined,
       ),
-    [icons, layout, columns],
+    [icons, layout, columns, vertical, fit],
   );
-  const order = useMemo(() => readingOrder(cells), [cells]);
+  const order = useMemo(() => readingOrder(cells, vertical), [cells, vertical]);
   const rows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + 1));
   const chosen = new Set(selected);
   const current = anchor && order.includes(anchor) ? anchor : (selected.at(-1) ?? null);

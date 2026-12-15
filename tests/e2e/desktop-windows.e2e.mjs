@@ -108,7 +108,6 @@ for (const engine of engines) {
     });
 
     test("el escritorio con ventanas: íconos de inicio y barra de tareas, sin ventanas aún", async () => {
-      await page.getByRole("button", { name: "Vista de escritorio" }).click();
       await page.locator('[data-ui="taskbar"]').waitFor();
       // Always windows: no switch for them, and no bar on top.
       assert.equal(await page.getByRole("button", { name: "Sin ventanas" }).count(), 0);

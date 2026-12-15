@@ -18,6 +18,7 @@ import pg from "pg";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
+const { openDocument, openPlace, showFolder } = await import("./vault-harness.mjs");
 const engines = (process.env.E2E_BROWSERS ?? "chromium,firefox").split(",");
 const PASSWORD = process.env.E2E_PASSWORD ?? "Prueba-Carga-2026";
 const LOGIN = "e2eup-user";
@@ -143,6 +144,21 @@ async function ownerCounts() {
   }
 }
 
+/** The id of the folder «Lote» the first test uploads. */
+async function lotId() {
+  const client = database();
+  await client.connect();
+  try {
+    const rows = await client.query(
+      `select id from vault_portfolio where user_id = $1 and name = 'Lote' and not deleted`,
+      [userId],
+    );
+    return rows.rows[0].id;
+  } finally {
+    await client.end();
+  }
+}
+
 async function serverCounts() {
   const client = database();
   await client.connect();
@@ -191,7 +207,7 @@ async function signIn(browser) {
 }
 
 /**
- * Drop a folder tree on a sidebar portfolio the way a browser hands it over: filesystem entries
+ * Drop a folder tree on a desktop icon the way a browser hands it over: filesystem entries
  * from webkitGetAsEntry, so folders keep their paths and empty folders arrive too.
  * tree: { name: { file: [size, base64?] } | { folder: tree } }.
  */
@@ -281,11 +297,13 @@ for (const engine of engines) {
     test("a dropped folder uploads in the background, pauses, resumes elsewhere and reports", async () => {
       const { context, page } = await signIn(browser);
       await page.goto(`${base}/`);
-      await page.getByText("e2eup Nota", { exact: true }).first().click();
-      const heading = page.locator('[data-ui="editor"]').getByText("Nota abierta durante la carga");
+      // The folder on the desktop behind, the note open in front of it.
+      await showFolder(page, null);
+      const note = await openDocument(page, "e2eup-nota");
+      const heading = note.locator('[data-ui="editor"]').getByText("Nota abierta durante la carga");
       await heading.waitFor();
 
-      await dropTree(page, '[data-drop-portfolio="e2eup-dest"] button[draggable]', {
+      await dropTree(page, '[data-desktop-icon="port:e2eup-dest"]', {
         Lote: {
           folder: {
             a: { folder: filesOf(15, 1.5 * MB, "a") },
@@ -348,11 +366,11 @@ for (const engine of engines) {
         .getByRole("button", { name: "Cerrar", exact: true })
         .click();
       await page.goto(`${base}/`);
-      await page.locator('[data-pick="port:e2eup-dest"]').waitFor();
-      await page.getByRole("button", { name: "Lote", exact: true }).click();
-      await page.locator('[data-ui="folder-count"]').filter({ hasText: "3 carpetas" }).waitFor();
+      const lote = await lotId();
+      const win = await showFolder(page, lote);
+      await win.locator('[data-ui="folder-count"]').filter({ hasText: "3 carpetas" }).waitFor();
       assert.equal(
-        (await page.locator('[data-ui="folder-count"]').first().textContent())?.trim(),
+        (await win.locator('[data-ui="folder-count"]').first().textContent())?.trim(),
         "3 carpetas · 0 archivos · en total: 4 carpetas · 30 archivos",
       );
       await context.close();
@@ -361,9 +379,13 @@ for (const engine of engines) {
     test("cancel stops the job and says what did not upload", async () => {
       const { context, page } = await signIn(browser);
       await page.goto(`${base}/`);
-      await page.locator('[data-drop-portfolio="e2eup-dest"]').first().waitFor();
+      await (
+        await showFolder(page, null)
+      )
+        .locator('[data-desktop-icon="port:e2eup-dest"]')
+        .waitFor();
       const before = (await serverCounts()).files;
-      await dropTree(page, '[data-drop-portfolio="e2eup-dest"] button[draggable]', {
+      await dropTree(page, '[data-desktop-icon="port:e2eup-dest"]', {
         Cancelada: { folder: filesOf(20, 1.5 * MB, "c") },
       });
       await page.waitForFunction(() => {
@@ -394,12 +416,11 @@ for (const engine of engines) {
     test("a folder dropped on an editable shared portfolio goes through the same queue", async () => {
       const { context, page } = await signIn(browser);
       await page.goto(`${base}/`);
-      await page.getByText("Compartidos conmigo").first().click();
-      const row = page.locator('[data-drop-share="e2eup-share"]');
-      await row.waitFor();
+      const shares = await openPlace(page, "Compartidos conmigo");
+      await shares.locator('[data-desktop-icon="share:e2eup-share"]').waitFor();
       // A new name each run: the seed deletes rows directly, which cached shared trees miss.
       const folder = `Remoto ${Date.now()}`;
-      await dropTree(page, '[data-drop-share="e2eup-share"]', {
+      await dropTree(page, '[data-desktop-icon="share:e2eup-share"]', {
         [folder]: {
           folder: {
             ...filesOf(4, 200 * 1024, "r"),
