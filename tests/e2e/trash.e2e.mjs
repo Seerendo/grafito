@@ -139,7 +139,10 @@ for (const engine of engines) {
     let person;
     before(async () => {
       person = await member("e2etr");
-      browser = await playwright[engine].launch();
+      browser =
+        engine === "chrome"
+          ? await playwright.chromium.launch({ channel: "chrome" })
+          : await playwright[engine].launch();
     });
     after(async () => {
       await browser?.close();
