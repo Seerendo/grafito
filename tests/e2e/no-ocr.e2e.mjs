@@ -148,11 +148,10 @@ for (const engine of engines) {
       assert.match(await body("digital-ornitorrinco.pdf"), /ornitorrinco azul/i);
       await found(page, "ornitorrinco azul", "digital-ornitorrinco");
 
-      // T24/T25/T27: the scan and the photo carry their name only, and no recognized text.
+      // T24/T25/T27: the scan and the photo hold no text Grafito reads, so the index keeps none
+      // (server/index/run.ts); they are still found by their name.
       for (const name of ["escaneo-contrato.pdf", "foto-contrato.png"]) {
-        const text = await body(name);
-        assert.ok(!/hipopotamo/i.test(text), `${name} has no recognized text`);
-        assert.match(text, new RegExp(name.split(".")[0]));
+        assert.equal(await body(name), "", `${name} has no recognized text`);
       }
       await found(page, "escaneo-contrato", "escaneo-contrato");
 

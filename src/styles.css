@@ -1394,3 +1394,12 @@ html[data-tone="light"] {
 .md-doc :is(h2, h3, h4, h5, h6)[hidden] {
   display: none;
 }
+
+/* On the desktop, what floats in the bottom corner sits above the taskbar, never over it. */
+body:has([data-ui="taskbar"]) :is([data-ui="upload-queue"], [data-ui="toaster"]) {
+  bottom: 5rem;
+}
+/* The account menu opens in that same corner: the uploads make room beside it. */
+body:has([data-ui="taskbar"] [data-ui="popover"]) [data-ui="upload-queue"] {
+  right: 15.5rem;
+}

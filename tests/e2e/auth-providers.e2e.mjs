@@ -57,9 +57,24 @@ async function forgetAccounts() {
 describe("external sign-in after the Better Auth upgrade", () => {
   let browser;
   let saved = [];
+  let installer = null;
   before(async () => {
     saved = await query(`select * from auth_provider where id in ('ldap', 'sso')`);
     await forgetAccounts();
+    // A stack that was never installed shows «Primera vez» instead of the sign-in: lend it an
+    // administrator with no password while this runs.
+    if ((await query(`select 1 from app_admin limit 1`)).length === 0) {
+      installer = `e2eauth-${Date.now()}`;
+      await query(
+        `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+         values ($1, $1, $2, true, now(), now())`,
+        [installer, `${installer}@grafito.app`],
+      );
+      await query(
+        `insert into app_admin (user_id, must_change_password, login_name) values ($1, false, $1)`,
+        [installer],
+      );
+    }
     for (const [id, config] of [
       ["ldap", LDAP],
       ["sso", SSO],
@@ -76,6 +91,8 @@ describe("external sign-in after the Better Auth upgrade", () => {
   after(async () => {
     await browser?.close();
     await forgetAccounts();
+    // Its app_admin row goes with it.
+    if (installer) await query(`delete from "user" where id = $1`, [installer]);
     await query(`delete from auth_provider where id in ('ldap', 'sso')`);
     for (const row of saved)
       await query(

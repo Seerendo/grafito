@@ -152,7 +152,12 @@ function VaultWorkspace() {
   );
 
   const openNote = (id: string) => {
-    if (id) useVault.getState().setActive(id);
+    if (id) {
+      useVault.getState().setActive(id);
+      // DesktopWindows.tsx follows changes of the active document; one that already was active
+      // (open when the vault loaded, or minimized) changes nothing, so its window is asked for.
+      if (windowsOn) useDesktopWindows.getState().open({ kind: "document", docId: id });
+    }
     setGraph(false);
     setPane("note");
   };

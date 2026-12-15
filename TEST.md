@@ -2267,6 +2267,20 @@ Reported: a spreadsheet with checkboxes, ticked, closed and opened again, would 
 | A portfolio's right-click menu offers «Abrir en una ventana nueva», which always opens another window | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                   | ✅     |
 
+## Round 104: the end-to-end suites on the desktop, and what they found
+
+In Chrome against the rebuilt test stack: no-ocr (2), security (8), vault-pages (3), admin-tools (4), desktop (10), desktop-windows (10), desktop-explorer (7), pdf-signatures (11), uploads (3), mail (51) and auth-providers (3, with the `auth-test` profile).
+
+| Check                                                                                                                         | Result   |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Found and fixed: a note that was already the active one (open when the vault loaded, or minimized) did not open from its icon | ✅ fixed |
+| Found and fixed: a folder's long right-click menu scrolled and covered the taskbar; it now fits above it                      | ✅ fixed |
+| Found and fixed: the upload panel covered «Cuenta» on the taskbar, and the menu it opens                                      | ✅ fixed |
+| A scan or photo with no text stays out of the index and is still found by its name                                            | ✅       |
+| An outsider replaying the signer's calls with their own session reads no signature and changes none                           | ✅       |
+| LDAP and Keycloak sign-ins, also on a stack that was never installed                                                          | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                                           | ✅       |
+
 ## Useful commands
 
 ```bash

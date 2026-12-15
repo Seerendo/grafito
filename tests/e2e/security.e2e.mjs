@@ -365,12 +365,19 @@ describe("security fixes", () => {
     await query(`delete from "user" where email = 'e2esec-pass@grafito.app'`);
     await account("e2esec-pass");
     const sign = async () => {
-      const response = await fetch(`${base}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: base },
-        body: JSON.stringify({ email: "e2esec-pass@grafito.app", password: PASSWORD }),
-      });
-      return response.headers.get("set-auth-token");
+      // The tests before this one may have used up the sign-in limit: wait for its window.
+      for (const deadline = Date.now() + 90_000; ;) {
+        const response = await fetch(`${base}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: base },
+          body: JSON.stringify({ email: "e2esec-pass@grafito.app", password: PASSWORD }),
+        });
+        const token = response.headers.get("set-auth-token");
+        if (token) return token;
+        assert.equal(response.status, 429, "sign-in");
+        assert.ok(Date.now() < deadline, "the sign-in limit did not reopen");
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
     };
     // Another device signed in, then the person changes the password from «Cuenta».
     const second = await sign();

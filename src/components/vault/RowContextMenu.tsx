@@ -66,7 +66,7 @@ export function RowContextMenu({
   const latexOn = usePluginEnabled("latex");
   const officeOn = useOfficeEnabled();
   const ref = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: menu.x, top: menu.y, ready: false });
+  const [place, setPlace] = useState({ left: menu.x, top: menu.y, tallest: 0, ready: false });
   const document = menu.kind === "document" ? documents.find((item) => item.id === menu.id) : null;
   const portfolioId =
     menu.kind === "portfolio"
@@ -82,13 +82,19 @@ export function RowContextMenu({
     const measure = () => {
       const box = element.getBoundingClientRect();
       const width = window.innerWidth;
-      const height = window.innerHeight;
+      // The desktop's taskbar stays in sight: the menu ends above it, and scrolls if it must.
+      const bar = window.document.querySelector('[data-ui="taskbar"]');
+      const height = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+      const tallest = height - 2 * EDGE;
+      const tall = Math.min(element.scrollHeight + 2, tallest);
       let left = menu.x + box.width > width - EDGE ? menu.x - box.width : menu.x;
-      let top = menu.y + box.height > height - EDGE ? menu.y - box.height : menu.y;
+      let top = menu.y + tall > height - EDGE ? menu.y - tall : menu.y;
       left = Math.max(EDGE, Math.min(left, width - box.width - EDGE));
-      top = Math.max(EDGE, Math.min(top, height - box.height - EDGE));
+      top = Math.max(EDGE, Math.min(top, height - tall - EDGE));
       setPlace((now) =>
-        now.ready && now.left === left && now.top === top ? now : { left, top, ready: true },
+        now.ready && now.left === left && now.top === top && now.tallest === tallest
+          ? now
+          : { left, top, tallest, ready: true },
       );
     };
     measure();
@@ -288,7 +294,12 @@ export function RowContextMenu({
       role="menu"
       data-ui="popover"
       className="fixed z-50 max-h-[calc(100dvh-1rem)] w-52 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
-      style={{ left: place.left, top: place.top, visibility: place.ready ? "visible" : "hidden" }}
+      style={{
+        left: place.left,
+        top: place.top,
+        maxHeight: place.ready ? place.tallest : undefined,
+        visibility: place.ready ? "visible" : "hidden",
+      }}
       onMouseDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -298,7 +309,7 @@ export function RowContextMenu({
           type="button"
           role="menuitem"
           onClick={item.onClick}
-          className={`flex h-11 w-full items-center rounded-md px-3 text-left text-sm hover:bg-elevated ${
+          className={`flex h-11 w-full items-center rounded-md px-3 md:h-9 text-left text-sm hover:bg-elevated ${
             item.danger ? "text-danger" : "text-fg"
           }`}
         >

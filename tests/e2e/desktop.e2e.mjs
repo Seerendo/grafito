@@ -13,7 +13,16 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  engines,
+  member,
+  openDocument,
+  openPlace,
+  playwright,
+  query,
+  signIn,
+  until,
+} from "./vault-harness.mjs";
 
 const icon = (page, key) => page.locator(`[data-desktop-icon="${key}"]`);
 const folderWindow = (page) => page.locator('[data-ui="window"][data-kind="folder"]');
@@ -284,6 +293,34 @@ for (const engine of engines) {
       await menu.getByRole("menuitem", { name: "Papelera" }).click();
       await page.locator('[data-ui="window"][data-kind="trash"]').waitFor();
       await menu.waitFor({ state: "detached" });
+    });
+
+    test("el menú largo de una carpeta cabe entero y no tapa la barra de tareas", async () => {
+      const win = await openPlace(page, "Carpeta Personal");
+      await win.locator(`[data-desktop-icon="port:${ids.folder}"]`).click({ button: "right" });
+      const menu = page.getByRole("menu").filter({ hasText: "Espacio y permisos" });
+      await menu.getByRole("menuitem", { name: "Propiedades" }).waitFor();
+      await until(
+        () =>
+          menu.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const bar = document.querySelector('[data-ui="taskbar"]').getBoundingClientRect();
+            return (
+              box.top >= 0 && box.bottom <= bar.top && element.scrollHeight <= element.clientHeight
+            );
+          }),
+        "menú entero, sobre la barra",
+      );
+      await page.keyboard.press("Escape");
+      await page.mouse.click(700, 500);
+      await menu.waitFor({ state: "detached" });
+    });
+
+    test("una nota minimizada vuelve a abrirse con doble clic en su ícono", async () => {
+      const doc = await openDocument(page, ids.acta);
+      await doc.getByRole("button", { name: "Minimizar", exact: true }).first().click();
+      await doc.waitFor({ state: "detached" }).catch(() => undefined);
+      await openDocument(page, ids.acta);
     });
   });
 }

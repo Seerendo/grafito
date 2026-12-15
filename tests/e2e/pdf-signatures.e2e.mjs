@@ -1,14 +1,14 @@
 /**
  * PDF signature rectangles in real browser engines (Chromium, Firefox, WebKit) against a running
- * Grafito dev server on the local test stack. Not part of `npm test`: it needs the stack, a dev
- * server and Playwright, which is not a project dependency.
+ * Grafito on the local test stack. Not part of `npm test`: it needs the stack and
+ * Playwright, which is not a project dependency.
  *
  *   E2E_BASE_URL=http://127.0.0.1:3200 \
  *   E2E_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
  *   E2E_BROWSERS=chromium,firefox,webkit,chrome \
  *   node --test tests/e2e/pdf-signatures.e2e.mjs
  *
- * The dev server must use the test stack's Postgres and MinIO (see signature-seed.mjs).
+ * The app must use the test stack's Postgres and MinIO (see signature-seed.mjs).
  * Each browser reseeds the "e2esig-" rows, so runs are repeatable.
  */
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ import { AwsClient } from "aws4fetch";
 import { PDFDocument, PDFName, decodePDFRawStream } from "pdf-lib";
 import pg from "pg";
 import { PASSWORD, seed } from "./signature-seed.mjs";
-import { openDocument, openPlace } from "./vault-harness.mjs";
+import { openDocument, openPlace, until } from "./vault-harness.mjs";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:3200").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -136,20 +136,27 @@ async function signIn(browser, login, { cookies = true, ...options } = {}) {
   const page = await context.newPage();
   page.setDefaultTimeout(WAIT);
   await page.goto(`${base}/login`);
-  const { status, token } = await page.evaluate(
-    async ({ email, password }) => {
-      const response = await fetch("/api/auth/sign-in/email", {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const token = response.headers.get("set-auth-token");
-      if (token) localStorage.setItem("grafito-auth.bearer-token", token);
-      return { status: response.status, token };
-    },
-    { email: `${login}@grafito.app`, password: PASSWORD },
-  );
+  const attempt = () =>
+    page.evaluate(
+      async ({ email, password }) => {
+        const response = await fetch("/api/auth/sign-in/email", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const token = response.headers.get("set-auth-token");
+        if (token) localStorage.setItem("grafito-auth.bearer-token", token);
+        return { status: response.status, token };
+      },
+      { email: `${login}@grafito.app`, password: PASSWORD },
+    );
+  let { status, token } = await attempt();
+  // With no earlier token to fall back on, wait for the sign-in limit to reopen.
+  for (let tries = 0; status === 429 && !tokens.has(login) && tries < 30; tries += 1) {
+    await page.waitForTimeout(3000);
+    ({ status, token } = await attempt());
+  }
   if (status === 429 && tokens.has(login)) {
     // Sign-in is rate limited: later sessions of a login reuse its first bearer token.
     await page.evaluate(
@@ -273,15 +280,37 @@ async function openShared(page, title) {
   await shares.locator("[data-desktop-icon^='share:']").filter({ hasText: title }).dblclick();
 }
 
-/** Fail only the signatureState server function (its dev id names the export). */
-function isSignatureState(url) {
-  const id = new URL(url).pathname.split("/_serverFn/")[1];
-  if (!id) return false;
-  try {
-    return Buffer.from(id, "base64url").toString("utf8").includes('"export":"signatureState_');
-  } catch {
-    return false;
-  }
+/** Any server function call; a build names them with a hash, so what they carry tells them apart. */
+const isServerFn = (url) => url.pathname.includes("/_serverFn/");
+
+/**
+ * Replay a captured server function call with the session of `page`. The app sends the bearer
+ * token inside the call too, so the captured one (`from`) is replaced there as well.
+ */
+async function replay(page, call, from) {
+  const token = await page.evaluate(() => localStorage.getItem("grafito-auth.bearer-token"));
+  assert.ok(token, "a session to replay with");
+  const url = call.url.replaceAll(encodeURIComponent(from), encodeURIComponent(token));
+  const body = call.body?.replaceAll(from, token);
+  return page.evaluate(
+    async ({ url, method, headers, body, token }) => {
+      const response = await fetch(url, {
+        method,
+        headers: { ...headers, authorization: `Bearer ${token}` },
+        body,
+      });
+      return { status: response.status, text: await response.text() };
+    },
+    { ...call, url, body, token },
+  );
+}
+
+/** What is needed to send a request again, without the session it was sent with. */
+function captured(request) {
+  const headers = Object.fromEntries(
+    Object.entries(request.headers()).filter(([name]) => /^(accept|content-type|x-)/.test(name)),
+  );
+  return { url: request.url(), method: request.method(), headers, body: request.postData() };
 }
 
 /**
@@ -400,7 +429,14 @@ for (const engine of engines) {
             check();
           }),
       );
-      await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
+      // The document window is shorter than the page: bring the place to draw on into view.
+      await target.evaluate((element, y) => {
+        let pane = element.parentElement;
+        while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY))
+          pane = pane.parentElement;
+        const page = element.getBoundingClientRect();
+        pane.scrollTop += page.top + page.height * y - pane.getBoundingClientRect().top - 40;
+      }, DRAWN.y);
       const frame = await target.boundingBox();
       const point = (fx, fy) => [frame.x + frame.width * fx, frame.y + frame.height * fy];
       await page.mouse.move(...point(DRAWN.x, DRAWN.y));
@@ -451,10 +487,13 @@ for (const engine of engines) {
     test("un fallo de red se ve como error y se recupera al reintentar", async () => {
       const { page } = track(await signIn(browser, SIGNER));
       let blocked = true;
-      await page.route(
-        (url) => isSignatureState(url.href),
-        (route) => (blocked ? route.abort("failed") : route.continue()),
-      );
+      await page.route(isServerFn, async (route) => {
+        if (!blocked || route.request().method() !== "GET") return route.continue();
+        const response = await route.fetch();
+        // Only the answer of signatureState says whether one may ask for signatures.
+        if ((await response.text()).includes("canRequest")) return route.abort("failed");
+        return route.fulfill({ response });
+      });
       await page.goto(`${base}/shared/${data.shareId}`);
       await pdfReady(page, "error");
       await page.getByText("No se pudieron leer las firmas.").first().waitFor();
@@ -497,30 +536,56 @@ for (const engine of engines) {
     });
 
     test("quien no tiene acceso no ve los recuadros ni puede firmar", async () => {
+      // The calls the viewer makes for the signer: reading the state, and an answer that is
+      // captured and never reaches the server.
+      const signer = track(await signIn(browser, SIGNER));
+      const calls = {};
+      await signer.page.route(isServerFn, async (route) => {
+        const request = route.request();
+        if (request.method() === "POST" && /declined/.test(request.postData() ?? "")) {
+          calls.answer = captured(request);
+          return route.abort("failed");
+        }
+        if (request.method() !== "GET") return route.continue();
+        const response = await route.fetch();
+        if ((await response.text()).includes("canRequest")) calls.state = captured(request);
+        return route.fulfill({ response });
+      });
+      await signer.page.goto(`${base}/shared/${data.shareId}`);
+      await pdfReady(signer.page);
+      const mine = signer.page
+        .locator('[data-ui="pdf-sign"][data-status="pending"]')
+        .filter({ has: signer.page.getByRole("button", { name: "Rechazar" }) })
+        .first();
+      await mine.scrollIntoViewIfNeeded();
+      await mine.getByRole("button", { name: "Rechazar" }).click();
+      await until(() => Boolean(calls.state && calls.answer), "the signer's calls");
+      const statuses = () =>
+        row(
+          `select string_agg(id || ':' || status, ',' order by id) as all
+            from doc_signature where doc_id = $1`,
+          [data.docId],
+        );
+      const before = (await statuses()).all;
+
       const { page } = track(await signIn(browser, OUTSIDER));
       await page.goto(`${base}/shared/${data.shareId}`);
       await page.getByText("No existe o ya no está compartido contigo.").waitFor();
       assert.equal(await page.locator('[data-ui="pdf-sign"]').count(), 0);
-      // The same server functions the viewer uses, called directly with the outsider's session.
-      const answers = await page.evaluate(
-        async ({ docId, shareId }) => {
-          const api = await import("/src/server/signature.functions.ts");
-          return {
-            state: await api.signatureState({ data: { docId, shareId } }),
-            own: await api.signatureState({ data: { docId } }),
-            sign: await api.answerSignature({ data: { id: "e2esig-pending-3", status: "signed" } }),
-            decline: await api.answerSignature({
-              data: { id: "e2esig-pending-3", status: "declined" },
-            }),
-          };
-        },
-        { docId: data.docId, shareId: data.shareId },
+      // The same calls with the outsider's session. The signer's own session does read the state.
+      const from = await signer.page.evaluate(() =>
+        localStorage.getItem("grafito-auth.bearer-token"),
       );
-      assert.equal(answers.state.ok, false);
-      assert.deepEqual(answers.state.rows, []);
-      assert.equal(answers.own.ok, false);
-      assert.equal(answers.sign.ok, false);
-      assert.equal(answers.decline.ok, false);
+      assert.ok(calls.state.url.includes(encodeURIComponent(from)), "the call carries its token");
+      assert.ok(calls.answer.body.includes(from), "the answer carries its token");
+      const allowed = await replay(signer.page, calls.state, from);
+      assert.ok(allowed.text.includes(SIGNER), "the replayed call works for the signer");
+      const state = await replay(page, calls.state, from);
+      assert.ok(state.text.includes("canRequest"), `outsider state: ${state.status}`);
+      assert.ok(!state.text.includes(SIGNER), "the outsider sees no signature");
+      const answer = await replay(page, calls.answer, from);
+      assert.notEqual(answer.status, 401, "the outsider is signed in");
+      assert.equal((await statuses()).all, before, "the outsider's answer changes nothing");
     });
 
     test("firmar y rechazar cambian el estado de cada recuadro", async () => {

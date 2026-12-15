@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
+import { openPlace } from "./vault-harness.mjs";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -273,7 +274,8 @@ for (const engine of engines) {
 
       // The browser skips blocked files, uploads the rest and names what it skipped.
       await page.goto(`${base}/`);
-      const input = page.locator('input[type="file"][multiple]').first();
+      const folder = await openPlace(page, "Carpeta Personal");
+      const input = folder.locator('input[type="file"][multiple]').first();
       await input.waitFor({ state: "attached" });
       await input.setInputFiles([
         {
@@ -349,7 +351,8 @@ for (const engine of engines) {
              null, 1024, $3, $3, $1, $1, 1)
            on conflict (user_id, id) do update set updated_at = excluded.updated_at, deleted = false,
              title = excluded.title, deleted_at = null`,
-          [ids.admin, now - 2 * 3_600_000, now],
+          // Each pass takes the 300 oldest: years old, it goes in the first one.
+          [ids.admin, now - 10 * 365 * 86_400_000, now],
         );
       } finally {
         await client.end();

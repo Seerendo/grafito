@@ -14,8 +14,12 @@
       "secret": "grafito-sso-secret",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": ["http://127.0.0.1:8080/*", "http://localhost:8080/*"],
-      "webOrigins": ["http://127.0.0.1:8080", "http://localhost:8080"],
+      "redirectUris": [
+        "http://127.0.0.1:8080/*",
+        "http://localhost:8080/*",
+        "http://127.0.0.1:18080/*"
+      ],
+      "webOrigins": ["http://127.0.0.1:8080", "http://localhost:8080", "http://127.0.0.1:18080"],
       "attributes": { "pkce.code.challenge.method": "S256" }
     }
   ],

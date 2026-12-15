@@ -295,7 +295,10 @@ for (const engine of engines) {
         .first()
         .click();
       await fresh.page.getByText("Restaurar notas de ejemplo").click();
-      await fresh.page.getByRole("button", { name: "Restaurar", exact: true }).click();
+      await fresh.page
+        .getByRole("button", { name: "Restaurar", exact: true })
+        .and(fresh.page.locator(':not([data-ui="window-maximize"])'))
+        .click();
       await until(async () => (await samples(who.id)).live === 13, "sample restored on request");
       for (const session of [first, fresh, stale]) await session.context.close();
     });
