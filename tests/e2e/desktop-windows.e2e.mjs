@@ -264,5 +264,29 @@ for (const engine of engines) {
       await icon(page, "place:trash").dblclick();
       await windowOf(page, "Papelera").waitFor();
     });
+
+    test("los botones de la barra se cierran con su ✕ y tienen menú con clic derecho", async () => {
+      const trash = windowOf(page, "Papelera");
+      const id = await trash.getAttribute("data-window");
+      const tab = page.locator(`[data-window-tab="${id}"]`);
+      await tab.click({ button: "right" });
+      const menu = page.locator('[data-ui="tab-menu"]');
+      await menu.getByRole("menuitem", { name: "Minimizar" }).click();
+      await menu.waitFor({ state: "detached" });
+      await trash.waitFor({ state: "hidden" });
+      await tab.click({ button: "right" });
+      await menu.getByRole("menuitem", { name: "Mostrar" }).click();
+      await trash.waitFor();
+      // The ✕ beside the title closes the window.
+      await tab.hover();
+      await tab.locator("..").locator('[data-ui="tab-close"]').click();
+      await trash.waitFor({ state: "detached" });
+      assert.equal(await tab.count(), 0);
+      // «Cerrar todas» leaves an empty taskbar.
+      await page.locator("[data-window-tab]").first().click({ button: "right" });
+      await menu.getByRole("menuitem", { name: "Cerrar todas" }).click();
+      await until(async () => (await windows(page).count()) === 0, "sin ventanas");
+      assert.equal(await page.locator("[data-window-tab]").count(), 0);
+    });
   });
 }

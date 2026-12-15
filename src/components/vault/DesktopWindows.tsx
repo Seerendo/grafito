@@ -14,7 +14,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { create } from "zustand";
 import { t } from "@/app/i18n";
@@ -104,6 +104,8 @@ export function WindowDesktop({
   const windows = useDesktopWindows((state) => state.windows);
   const order = useDesktopWindows((state) => state.order);
   const focused = useDesktopWindows((state) => state.focused);
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number } | null>(null);
+  const closeTabMenu = useCallback(() => setTabMenu(null), []);
   const trashOpen = useTrashView((state) => state.open);
   const sharedTree = useSharedView((state) => state.tree);
   const sharedDoc = useSharedView((state) => state.docId);
@@ -257,9 +259,22 @@ export function WindowDesktop({
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
           {windows.map((window) => (
-            <TaskbarButton key={window.id} window={window} focused={focused} />
+            <TaskbarButton
+              key={window.id}
+              window={window}
+              focused={focused}
+              onMenu={(x) => setTabMenu({ id: window.id, x })}
+            />
           ))}
         </div>
+        {tabMenu ? (
+          <TabMenu
+            window={windows.find((window) => window.id === tabMenu.id) ?? null}
+            others={windows.filter((window) => window.id !== tabMenu.id)}
+            x={tabMenu.x}
+            onClose={closeTabMenu}
+          />
+        ) : null}
         {arranged ? (
           <button
             type="button"
@@ -432,21 +447,21 @@ function StartMenu({
   );
 }
 
-function TaskbarButton({ window, focused }: { window: DesktopWindow; focused: string | null }) {
+function TaskbarButton({
+  window,
+  focused,
+  onMenu,
+}: {
+  window: DesktopWindow;
+  focused: string | null;
+  /** A right click: the window's menu, at this distance from the left of the screen. */
+  onMenu: (x: number) => void;
+}) {
   const { title, icon: Icon, tint } = useWindowLabel(window.view);
   const front = window.id === focused && !window.minimized;
   return (
-    <button
-      type="button"
-      data-window-tab={window.id}
-      aria-pressed={front}
-      title={title}
-      onClick={() => {
-        const windows = useDesktopWindows.getState();
-        if (taskbarAction(window, focused) === "minimize") windows.minimize(window.id);
-        else windows.focus(window.id);
-      }}
-      className={`flex h-10 w-44 min-w-0 shrink items-center gap-2.5 rounded-md border px-3 text-sm transition-colors ${
+    <div
+      className={`group/tab relative flex h-10 w-44 min-w-0 shrink items-center rounded-md border text-sm transition-colors ${
         front
           ? "border-line bg-elevated text-fg shadow-sm"
           : window.minimized
@@ -454,9 +469,158 @@ function TaskbarButton({ window, focused }: { window: DesktopWindow; focused: st
             : "border-transparent text-muted hover:bg-elevated/60 hover:text-fg"
       }`}
     >
-      <Icon className={`size-5 shrink-0 ${tint}`} />
-      <span className="truncate">{title}</span>
-    </button>
+      <button
+        type="button"
+        data-window-tab={window.id}
+        aria-pressed={front}
+        title={title}
+        onClick={() => {
+          const windows = useDesktopWindows.getState();
+          if (taskbarAction(window, focused) === "minimize") windows.minimize(window.id);
+          else windows.focus(window.id);
+        }}
+        // A middle click closes it, as on a browser tab.
+        onAuxClick={(event) => {
+          if (event.button === 1) closeWindow(window);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onMenu(event.clientX);
+        }}
+        className="flex h-full min-w-0 flex-1 items-center gap-2.5 pr-8 pl-3 text-left"
+      >
+        <Icon className={`size-5 shrink-0 ${tint}`} />
+        <span className="truncate">{title}</span>
+      </button>
+      <button
+        type="button"
+        data-ui="tab-close"
+        aria-label={t("Cerrar ventana")}
+        title={t("Cerrar ventana")}
+        onClick={() => closeWindow(window)}
+        className={`absolute right-1 grid size-7 place-items-center rounded text-muted hover:bg-danger/80 hover:text-white focus-visible:opacity-100 ${
+          front ? "opacity-100" : "opacity-0 group-hover/tab:opacity-100"
+        }`}
+      >
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+/** A taskbar button's right-click menu: show or minimize, maximize, close it or the others. */
+function TabMenu({
+  window,
+  others,
+  x,
+  onClose,
+}: {
+  window: DesktopWindow | null;
+  others: DesktopWindow[];
+  x: number;
+  onClose: () => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (event: globalThis.MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) onClose();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    globalThis.addEventListener("mousedown", away);
+    globalThis.addEventListener("keydown", onKey);
+    root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    return () => {
+      globalThis.removeEventListener("mousedown", away);
+      globalThis.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+  if (!window) return null;
+  const windows = useDesktopWindows.getState();
+  const act = (run: () => void) => () => {
+    onClose();
+    run();
+  };
+  const item =
+    "flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-sm text-fg hover:bg-elevated focus-visible:bg-elevated outline-none disabled:opacity-40 disabled:hover:bg-transparent";
+  const left = Math.max(8, Math.min(x - 24, globalThis.innerWidth - 232));
+  return (
+    <div
+      ref={root}
+      role="menu"
+      data-ui="tab-menu"
+      aria-label={t("Ventana")}
+      className="fixed bottom-16 z-[60] w-56 rounded-xl border border-line bg-surface p-1.5 shadow-2xl"
+      style={{ left }}
+    >
+      {window.minimized ? (
+        <button
+          type="button"
+          role="menuitem"
+          className={item}
+          onClick={act(() => windows.focus(window.id))}
+        >
+          <Square className="size-4 text-muted" />
+          {t("Mostrar")}
+        </button>
+      ) : (
+        <button
+          type="button"
+          role="menuitem"
+          className={item}
+          onClick={act(() => windows.minimize(window.id))}
+        >
+          <Minus className="size-4 text-muted" />
+          {t("Minimizar")}
+        </button>
+      )}
+      <button
+        type="button"
+        role="menuitem"
+        className={item}
+        onClick={act(() => {
+          windows.toggleMaximize(window.id);
+          windows.focus(window.id);
+        })}
+      >
+        {window.maximized ? (
+          <Copy className="size-4 text-muted" />
+        ) : (
+          <Square className="size-4 text-muted" />
+        )}
+        {window.maximized ? t("Restaurar") : t("Maximizar")}
+      </button>
+      <div className="my-1 border-t border-line" />
+      <button
+        type="button"
+        role="menuitem"
+        className={item}
+        onClick={act(() => closeWindow(window))}
+      >
+        <X className="size-4 text-muted" />
+        {t("Cerrar ventana")}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={others.length === 0}
+        className={item}
+        onClick={act(() => others.forEach(closeWindow))}
+      >
+        <span className="size-4" />
+        {t("Cerrar las demás")}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className={item}
+        onClick={act(() => [window, ...others].forEach(closeWindow))}
+      >
+        <span className="size-4" />
+        {t("Cerrar todas")}
+      </button>
+    </div>
   );
 }
 
