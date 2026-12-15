@@ -283,26 +283,17 @@ async function openShared(page, title) {
 /** Any server function call; a build names them with a hash, so what they carry tells them apart. */
 const isServerFn = (url) => url.pathname.includes("/_serverFn/");
 
-/**
- * Replay a captured server function call with the session of `page`. The app sends the bearer
- * token inside the call too, so the captured one (`from`) is replaced there as well.
- */
-async function replay(page, call, from) {
-  const token = await page.evaluate(() => localStorage.getItem("grafito-auth.bearer-token"));
-  assert.ok(token, "a session to replay with");
-  const url = call.url.replaceAll(encodeURIComponent(from), encodeURIComponent(token));
-  const body = call.body?.replaceAll(from, token);
-  return page.evaluate(
-    async ({ url, method, headers, body, token }) => {
-      const response = await fetch(url, {
-        method,
-        headers: { ...headers, authorization: `Bearer ${token}` },
-        body,
-      });
-      return { status: response.status, text: await response.text() };
-    },
-    { ...call, url, body, token },
-  );
+/** Replay a captured server function call with the session of `page`. */
+function replay(page, call) {
+  return page.evaluate(async ({ url, method, headers, body }) => {
+    const token = localStorage.getItem("grafito-auth.bearer-token");
+    const response = await fetch(url, {
+      method,
+      headers: { ...headers, authorization: `Bearer ${token}` },
+      body: body ?? undefined,
+    });
+    return { status: response.status, text: await response.text() };
+  }, call);
 }
 
 /** What is needed to send a request again, without the session it was sent with. */
@@ -573,17 +564,20 @@ for (const engine of engines) {
       await page.getByText("No existe o ya no está compartido contigo.").waitFor();
       assert.equal(await page.locator('[data-ui="pdf-sign"]').count(), 0);
       // The same calls with the outsider's session. The signer's own session does read the state.
-      const from = await signer.page.evaluate(() =>
+      const token = await signer.page.evaluate(() =>
         localStorage.getItem("grafito-auth.bearer-token"),
       );
-      assert.ok(calls.state.url.includes(encodeURIComponent(from)), "the call carries its token");
-      assert.ok(calls.answer.body.includes(from), "the answer carries its token");
-      const allowed = await replay(signer.page, calls.state, from);
+      for (const call of [calls.state, calls.answer])
+        assert.ok(
+          !decodeURIComponent(`${call.url}${call.body ?? ""}`).includes(token),
+          "the session token travels in a header, never in the address or the body",
+        );
+      const allowed = await replay(signer.page, calls.state);
       assert.ok(allowed.text.includes(SIGNER), "the replayed call works for the signer");
-      const state = await replay(page, calls.state, from);
+      const state = await replay(page, calls.state);
       assert.ok(state.text.includes("canRequest"), `outsider state: ${state.status}`);
       assert.ok(!state.text.includes(SIGNER), "the outsider sees no signature");
-      const answer = await replay(page, calls.answer, from);
+      const answer = await replay(page, calls.answer);
       assert.notEqual(answer.status, 401, "the outsider is signed in");
       assert.equal((await statuses()).all, before, "the outsider's answer changes nothing");
     });

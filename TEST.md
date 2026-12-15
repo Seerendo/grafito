@@ -2281,6 +2281,16 @@ In Chrome against the rebuilt test stack: no-ocr (2), security (8), vault-pages 
 | LDAP and Keycloak sign-ins, also on a stack that was never installed                                                          | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                                           | ✅       |
 
+## Round 105: the session token stays out of addresses
+
+pdf-signatures (11), security (8), uploads (3), vault-pages (3), desktop (10) and trash (8) in Chrome against the rebuilt test stack.
+
+| Check                                                                                                                                                   | Result   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Found and fixed: server function calls carried the session token in their address, which the gateway logs; it now travels in the `Authorization` header | ✅ fixed |
+| The gateway log of those runs holds no token in its server function calls                                                                               | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                                                                     | ✅       |
+
 ## Useful commands
 
 ```bash

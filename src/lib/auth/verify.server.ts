@@ -19,18 +19,12 @@ export class UnauthorizedError extends Error {
 export type VerifiedUser = { id: string; email: string | null };
 
 /**
- * Current request user or null. authMiddleware supplies bearerToken when authenticating without
- * a cookie.
+ * Current request user or null, by its cookie or by the Authorization header authMiddleware
+ * sends when there is a bearer token.
  */
-export async function getSessionUser(bearerToken?: string): Promise<VerifiedUser | null> {
+export async function getSessionUser(): Promise<VerifiedUser | null> {
   const request = getRequest();
-  if (!request) return null;
-  let headers = request.headers;
-  if (bearerToken) {
-    headers = new Headers(request.headers);
-    headers.set("Authorization", `Bearer ${bearerToken}`);
-  }
-  return sessionUser(headers);
+  return request ? sessionUser(request.headers) : null;
 }
 
 /**
@@ -82,8 +76,8 @@ export async function sessionUser(headers: Headers): Promise<VerifiedUser | null
 }
 
 /** Verified user ID or UnauthorizedError; normally accessed through authMiddleware. */
-export async function requireUserId(bearerToken?: string): Promise<string> {
-  const user = await getSessionUser(bearerToken);
+export async function requireUserId(): Promise<string> {
+  const user = await getSessionUser();
   if (!user) throw new UnauthorizedError();
   return user.id;
 }

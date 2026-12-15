@@ -179,8 +179,11 @@ for (const engine of engines) {
       // The browser's copy as it was before deleting, as a reload can still read it (Firefox
       // may not have written the newer one yet when the next page starts).
       const key = `grafito.v2:${who.userId}`;
-      const stale = await page.evaluate((name) => localStorage.getItem(name), key);
-      assert.ok(stale?.includes(ids.a1), "the copy holds a1");
+      // It is written a moment after the vault loads.
+      const stale = await until(async () => {
+        const copy = await page.evaluate((name) => localStorage.getItem(name), key);
+        return copy?.includes(ids.a1) ? copy : null;
+      }, "the copy holds a1");
       await deleteRows(page, [`doc:${ids.a1}`, `port:${ids.planos}`]);
       await until(
         async () => (await deletedOnServer(who.userId, [ids.a1, ids.planos])) === 2,

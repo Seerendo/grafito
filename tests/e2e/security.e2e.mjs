@@ -199,6 +199,7 @@ describe("security fixes", () => {
           headers: {
             "content-type": headers["content-type"],
             "x-tsr-serverfn": headers["x-tsr-serverfn"] ?? "true",
+            ...(headers.authorization ? { authorization: headers.authorization } : {}),
           },
           body: crafted,
         });
@@ -290,6 +291,7 @@ describe("security fixes", () => {
           headers: {
             "content-type": headers["content-type"],
             "x-tsr-serverfn": headers["x-tsr-serverfn"] ?? "true",
+            ...(headers.authorization ? { authorization: headers.authorization } : {}),
           },
           body: crafted,
         });

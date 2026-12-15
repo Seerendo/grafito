@@ -6,15 +6,16 @@ import { createMiddleware } from "@tanstack/react-start";
  */
 export const authMiddleware = createMiddleware({ type: "function" })
   .client(async ({ next }) => {
-    // Forward the client's bearer token to the server when present.
-    const { getBearerToken } = await import("./bearer");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
+    // In a header, never in sendContext: a GET call carries its context in the address, and
+    // addresses end up in proxy logs.
+    const { bearerHeader } = await import("./bearer");
+    return next({ headers: bearerHeader() });
   })
-  .server(async ({ next, context }) => {
+  .server(async ({ next }) => {
     // Import server APIs only through .server modules here; this middleware is also bundled for browsers.
     const { assertSameSiteRequest } = await import("./isolation.server");
     const { requireUserId } = await import("./verify.server");
     assertSameSiteRequest();
-    const userId = await requireUserId(context.bearerToken);
+    const userId = await requireUserId();
     return next({ context: { userId } });
   });
