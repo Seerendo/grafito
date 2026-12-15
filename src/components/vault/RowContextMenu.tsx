@@ -50,12 +50,15 @@ export function RowContextMenu({
   onOpenNote,
   onUpload,
   onSelect,
+  onOpenWindow,
 }: {
   menu: RowMenu;
   onClose: () => void;
   onOpenNote: (id: string) => void;
   onUpload: (portfolioId: string | null, folder: boolean) => void;
   onSelect?: (target: { kind: "document" | "portfolio"; id: string }) => void;
+  /** On the desktop: open the portfolio in a window of its own. */
+  onOpenWindow?: (portfolioId: string) => void;
 }) {
   const documents = useVault((state) => state.documents);
   const can = usePermissions();
@@ -101,6 +104,10 @@ export function RowContextMenu({
   };
   const vault = useVault.getState;
   const items: { label: string; onClick: () => void; danger?: boolean }[] = [];
+  if (onOpenWindow && menu.kind === "portfolio" && !(menu.many && menu.many.length > 1)) {
+    const id = menu.id;
+    items.push({ label: t("Abrir en una ventana nueva"), onClick: act(() => onOpenWindow(id)) });
+  }
   if (onSelect && (menu.kind === "document" || menu.kind === "portfolio")) {
     const target =
       menu.kind === "document"

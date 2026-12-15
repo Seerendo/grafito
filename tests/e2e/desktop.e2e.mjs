@@ -220,7 +220,7 @@ for (const engine of engines) {
       const box = await cuentas.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
-      await page.mouse.move(grid.x + 112 * 4 + 56, grid.y + 136 * 2 + 60, { steps: 12 });
+      await page.mouse.move(grid.x + 100 * 4 + 50, grid.y + 120 * 2 + 60, { steps: 12 });
       await page.mouse.up();
       await until(
         async () => (await cuentas.getAttribute("data-cell")) === "4,2",

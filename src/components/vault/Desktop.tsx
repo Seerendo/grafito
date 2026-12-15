@@ -22,6 +22,7 @@ import {
 } from "react";
 import { t, intl } from "@/app/i18n";
 import { goToPersonal, goToShares, goToStart, useDesktopView } from "@/app/desktop-view";
+import { useDesktopWindows } from "@/app/desktop-windows";
 import { useDirectoryPick } from "@/app/directory-pick";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
@@ -47,7 +48,6 @@ import {
   placeAt,
   readingOrder,
   spatialStep,
-  type Cell,
   type Layout,
   type StepKey,
 } from "@/domain/vault/desktop-layout";
@@ -73,7 +73,7 @@ import {
 } from "./desktop-icons";
 
 /** Space between two cells, inside CELL_WIDTH and CELL_HEIGHT. */
-const GAP = 8;
+const GAP = 4;
 /** Marks a drag that moves icons to another cell of the same desktop. */
 const DESKTOP_MIME = "application/x-grafito-desktop";
 
@@ -166,8 +166,10 @@ export function PersonalDesktop({
   const can = usePermissions();
   const canManage = can(PERMISSION.portfoliosManage);
   const canUpload = can(PERMISSION.filesUpload) || can(PERMISSION.notesCreate);
-  const { openMenu, element: menu } = useRowMenu(onOpenNote, (target) =>
-    add(target.kind === "document" ? `doc:${target.id}` : `port:${target.id}`),
+  const { openMenu, element: menu } = useRowMenu(
+    onOpenNote,
+    (target) => add(target.kind === "document" ? `doc:${target.id}` : `port:${target.id}`),
+    (id) => useDesktopWindows.getState().open({ kind: "folder", folderId: id }, { fresh: true }),
   );
   const entries = usePersonalEntries(folderId);
   const icons: DesktopIcon[] = entries.map(iconOf);
@@ -757,7 +759,6 @@ export function IconGrid({
   }, [vertical]);
   // The icon being dragged to another cell, with where the pointer held it.
   const moving = useRef<{ keys: string[]; anchor: string; dx: number; dy: number } | null>(null);
-  const [ghost, setGhost] = useState<Cell | null>(null);
   const [marquee, setMarquee] = useState<{
     from: { x: number; y: number };
     to: { x: number; y: number };
@@ -915,17 +916,12 @@ export function IconGrid({
         if (moving.current && onArrange) {
           event.preventDefault();
           event.dataTransfer.dropEffect = "move";
-          const cell = targetCell(event);
-          if (ghost?.col !== cell.col || ghost?.row !== cell.row) setGhost(cell);
           return;
         }
         if (!onDropBackground || !acceptsDrop?.(event.dataTransfer)) return;
         if (isExternalFileDrag(event.dataTransfer)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
-      }}
-      onDragLeave={(event) => {
-        if (!grid.current?.contains(event.relatedTarget as Node | null)) setGhost(null);
       }}
       onDrop={(event) => {
         if (moving.current && onArrange) {
@@ -934,7 +930,6 @@ export function IconGrid({
           const held = moving.current;
           const target = targetCell(event);
           moving.current = null;
-          setGhost(null);
           onArrange(placeAt(cells, held.keys, held.anchor, target, columns));
           return;
         }
@@ -950,14 +945,6 @@ export function IconGrid({
       }}
       className="relative grid min-h-full content-start outline-none"
     >
-      {ghost ? (
-        <div
-          aria-hidden
-          data-ui="desktop-ghost"
-          className="pointer-events-none rounded-lg border-2 border-dashed border-accent/70 bg-accent/10"
-          style={{ gridColumn: ghost.col + 1, gridRow: ghost.row + 1 }}
-        />
-      ) : null}
       {icons.map((icon) => {
         const Icon = icon.icon ?? ICONS[icon.kind];
         const on = chosen.has(icon.key);
@@ -1003,7 +990,6 @@ export function IconGrid({
             }}
             onDragEnd={() => {
               moving.current = null;
-              setGhost(null);
             }}
             onDragOver={(event) => {
               if (!icon.drop || !acceptsDrop?.(event.dataTransfer)) return;
@@ -1022,7 +1008,7 @@ export function IconGrid({
               setDropKey(null);
               onDropOn?.(event.dataTransfer, icon.key);
             }}
-            className={`flex min-w-0 flex-col items-center gap-1 self-start overflow-hidden rounded-lg px-1.5 pt-2 pb-1.5 text-center outline-none select-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`flex w-full min-w-0 flex-col items-center gap-0.5 self-start justify-self-center overflow-hidden rounded-lg px-1 pt-1.5 pb-1 text-center outline-none select-none focus-visible:ring-2 focus-visible:ring-accent ${
               over
                 ? "bg-accent/20 ring-1 ring-accent"
                 : on
@@ -1040,7 +1026,9 @@ export function IconGrid({
                   : (TINT[icon.kind] ?? "text-muted")
               }`}
             />
-            <span className="line-clamp-2 w-full text-xs leading-snug break-words text-fg">
+            <span
+              className={`${icon.note ? "line-clamp-1" : "line-clamp-2"} w-full text-xs leading-snug break-words text-fg`}
+            >
               {icon.name}
             </span>
             {icon.note ? (

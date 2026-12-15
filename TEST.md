@@ -2256,6 +2256,17 @@ Reported: a spreadsheet with checkboxes, ticked, closed and opened again, would 
 | Found and fixed: the document open when the vault loaded opened a window on arrival                                                 | ✅ fixed |
 | `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                                                 | ✅       |
 
+## Round 103: closer desktop icons, and a portfolio in a new window
+
+`tests/e2e/desktop.e2e.mjs` (8), `tests/e2e/desktop-explorer.e2e.mjs` (7) and `tests/e2e/desktop-windows.e2e.mjs` (10) in Chrome against the rebuilt test stack.
+
+| Check                                                                                                 | Result |
+| ----------------------------------------------------------------------------------------------------- | ------ |
+| Desktop cells are smaller (100 × 120 with a 4 px gap): icons sit closer and their highlight hugs them | ✅     |
+| Moving an icon shows no dashed box; it still lands in the cell it is dropped on                       | ✅     |
+| A portfolio's right-click menu offers «Abrir en una ventana nueva», which always opens another window | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                   | ✅     |
+
 ## Useful commands
 
 ```bash

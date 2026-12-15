@@ -11,8 +11,8 @@ export type Cell = { col: number; row: number };
 export type Layout = Record<string, Cell>;
 
 /** Size of one cell in pixels, the gap included: the grid and the drop maths share it. */
-export const CELL_WIDTH = 112;
-export const CELL_HEIGHT = 136;
+export const CELL_WIDTH = 100;
+export const CELL_HEIGHT = 120;
 
 /** Limits a saved layout keeps to (the server checks them too). */
 export const MAX_LAYOUT_ICONS = 5000;

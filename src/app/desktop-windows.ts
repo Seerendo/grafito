@@ -31,7 +31,8 @@ type State = {
   /** Load `owner`'s windows from this browser (a different person starts with none). */
   restore: (owner: string) => void;
   /** Open a view: documents, shared documents and the trash reuse their window. */
-  open: (view: WindowView) => string;
+  /** Bring up the window showing this view, or a new one; `fresh` always opens another. */
+  open: (view: WindowView, options?: { fresh?: boolean }) => string;
   /** Show another view in the same window, remembering where it was for its back button. */
   navigate: (id: string, view: WindowView) => void;
   back: (id: string) => void;
@@ -68,9 +69,11 @@ export const useDesktopWindows = create<State>((set, get) => ({
     }
     set({ owner, ...saved, focused: frontmost(saved.windows, saved.order) });
   },
-  open: (view) => {
+  open: (view, options) => {
     const { windows, order, surface } = get();
-    const existing = windows.find((window) => sameTarget(window.view, view));
+    const existing = options?.fresh
+      ? undefined
+      : windows.find((window) => sameTarget(window.view, view));
     if (existing) {
       get().focus(existing.id);
       return existing.id;

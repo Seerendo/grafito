@@ -12,6 +12,7 @@ export type { RowMenuTarget };
 export function useRowMenu(
   onOpenNote: (id: string) => void,
   onSelect?: (target: { kind: "document" | "portfolio"; id: string }) => void,
+  onOpenWindow?: (portfolioId: string) => void,
 ) {
   const [menu, setMenu] = useState<RowMenu | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -62,6 +63,7 @@ export function useRowMenu(
           onClose={() => setMenu(null)}
           onOpenNote={onOpenNote}
           onSelect={onSelect}
+          onOpenWindow={onOpenWindow}
           onUpload={(portfolioId, folder) => {
             uploadTo.current = portfolioId;
             useVault.getState().setSelectedPortfolio(portfolioId);

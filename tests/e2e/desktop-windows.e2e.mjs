@@ -287,5 +287,24 @@ for (const engine of engines) {
       await until(async () => (await windows(page).count()) === 0, "sin ventanas");
       assert.equal(await page.locator("[data-window-tab]").count(), 0);
     });
+
+    test("un portafolio se abre en una ventana nueva desde su clic derecho", async () => {
+      await icon(page, "place:personal").dblclick();
+      const personal = windowOf(page, "Carpeta Personal");
+      await icon(personal, `port:${ids.folder}`).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Abrir en una ventana nueva" }).click();
+      const inside = windowOf(page, "Proyectos");
+      await icon(inside, `doc:${ids.acta}`).waitFor();
+      // The Carpeta Personal stays open in its own window, and a second time opens another.
+      await personal.waitFor({ state: "attached" });
+      assert.equal(await windows(page).count(), 2);
+      await page
+        .locator(`[data-window-tab="${await personal.getAttribute("data-window")}"]`)
+        .click();
+      await icon(personal, `port:${ids.folder}`).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Abrir en una ventana nueva" }).click();
+      await until(async () => (await windows(page).count()) === 3, "otra ventana");
+      assert.equal(await windowOf(page, "Proyectos").count(), 2);
+    });
   });
 }

@@ -2047,6 +2047,7 @@ export const en: Record<string, string> = {
   Maximizar: "Maximize",
   "Cerrar ventana": "Close window",
   "Cerrar las demás": "Close the others",
+  "Abrir en una ventana nueva": "Open in a new window",
   "Cerrar todas": "Close all",
   Mostrar: "Show",
   Ventana: "Window",
