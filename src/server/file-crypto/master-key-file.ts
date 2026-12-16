@@ -1,0 +1,109 @@
+import { createHash, randomBytes } from "node:crypto";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
+import { dirname } from "node:path";
+import { type MasterKey, masterKeyId } from "./file-keys.ts";
+
+/**
+ * The master keys on disk: one recovery code per line, the newest last. The code is the key
+ * itself with a checksum, so an administrator can keep it on paper and type it back. Whoever has
+ * it can open every file.
+ */
+
+const PREFIX = "grafito-mk1";
+
+export class InvalidRecoveryCode extends Error {
+  constructor() {
+    super("El código de recuperación no es válido: revisa que esté completo.");
+  }
+}
+
+function checksum(secret: Uint8Array): string {
+  return createHash("sha256").update(PREFIX).update(secret).digest("hex").slice(0, 8);
+}
+
+export function recoveryCode(secret: Uint8Array): string {
+  const groups = Buffer.from(secret).toString("hex").match(/.{8}/g)!;
+  return [PREFIX, ...groups, checksum(secret)].join("-");
+}
+
+/** Spaces, line breaks and capitals do not matter. */
+export function readRecoveryCode(code: string): MasterKey {
+  const clean = code.toLowerCase().replace(/\s+/g, "");
+  if (!clean.startsWith(PREFIX)) throw new InvalidRecoveryCode();
+  const digits = clean.slice(PREFIX.length).replace(/-/g, "");
+  if (!/^[0-9a-f]{72}$/.test(digits)) throw new InvalidRecoveryCode();
+  const secret = Buffer.from(digits.slice(0, 64), "hex");
+  if (checksum(secret) !== digits.slice(64)) throw new InvalidRecoveryCode();
+  return { id: masterKeyId(secret), secret };
+}
+
+/** A file that is there but unusable is an error, never a reason to create another key. */
+export function readMasterKeys(file: string): MasterKey[] {
+  const lines = readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line.trim());
+  if (!lines.length) throw new InvalidRecoveryCode();
+  return lines.map(readRecoveryCode);
+}
+
+function writeDraft(file: string, keys: MasterKey[]): string {
+  const draft = `${file}.${randomBytes(6).toString("hex")}`;
+  const handle = openSync(draft, "wx", 0o600);
+  try {
+    writeSync(handle, keys.map((key) => `${recoveryCode(key.secret)}\n`).join(""));
+    // On disk before anything can be encrypted with it.
+    fsyncSync(handle);
+  } finally {
+    closeSync(handle);
+  }
+  try {
+    chmodSync(draft, 0o600);
+  } catch {
+    /* Platforms without POSIX permissions. */
+  }
+  return draft;
+}
+
+function newMasterKey(): MasterKey {
+  const secret = randomBytes(32);
+  return { id: masterKeyId(secret), secret };
+}
+
+/** Several processes may start at once: the first to place the file wins and the rest read it. */
+export function createMasterKeys(file: string): MasterKey[] {
+  if (existsSync(file)) return readMasterKeys(file);
+  mkdirSync(dirname(file), { recursive: true });
+  const draft = writeDraft(file, [newMasterKey()]);
+  try {
+    // Unlike the other installation secrets there is no second way: a file system without hard
+    // links stops here, rather than risk two keys.
+    linkSync(draft, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  } finally {
+    rmSync(draft, { force: true });
+  }
+  return readMasterKeys(file);
+}
+
+/**
+ * Adds a new master key after the others. The old ones stay, to read what they sealed, until
+ * every file key is sealed again. For one process at a time.
+ */
+export function rotateMasterKeys(file: string): MasterKey[] {
+  const draft = writeDraft(file, [...readMasterKeys(file), newMasterKey()]);
+  renameSync(draft, file);
+  return readMasterKeys(file);
+}

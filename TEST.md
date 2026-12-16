@@ -2379,6 +2379,21 @@ In Chrome against the rebuilt test stack, 164 tests: the same 20 suites as round
 | The same 12 storage operations of Grafito, 300 uploads at once, a copy there and back and a `kill -9` against MinIO, VersityGW 1.12, Garage 2.6, SeaweedFS 4.58 and RustFS 1.0.7: all pass | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test` (439 + 5), prettier                                                                                                                        | ✅     |
 
+## Round 111: the base to encrypt files, not in use
+
+No browser suites: the app does not call this code.
+
+| Check                                                                                                        | Result |
+| ------------------------------------------------------------------------------------------------------------ | ------ |
+| 16 files sealed by the official Tink 1.16.1 are reproduced byte by byte, and Tink opens 16 sealed by Grafito | ✅     |
+| Any range equals cutting the file, reading only its segments and a header                                    | ✅     |
+| A changed byte, and segments or parts moved, repeated, missing, added or from another file, do not open      | ✅     |
+| A wrong, missing or damaged master key opens nothing and creates nothing; rotating keeps what was there      | ✅     |
+| Six processes at once end with the same master key                                                           | ✅     |
+| Against MinIO: three uneven parts at once, one sent twice, and 100 ranges                                    | ✅     |
+| Nothing in the app imports it: files are stored as before                                                    | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test` (452 + 5), `npm run build`, prettier                         | ✅     |
+
 ## Useful commands
 
 ```bash

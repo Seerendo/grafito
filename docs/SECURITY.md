@@ -199,7 +199,9 @@ without the fixes. It failed there, so it catches each flaw.
   secrets (mail passwords, Git and OAuth tokens, the SMTP password, the sign-in
   providers' secrets) are encrypted
   with AES-256-GCM. Someone with the server's disk or its backups can read the
-  files: encrypt the disk (LUKS, BitLocker) and the backups' destination.
+  files: encrypt the disk (LUKS, BitLocker) and the backups' destination. How
+  files will be encrypted is decided and tested, not in use:
+  [docs/adr/0001-file-encryption.md](adr/0001-file-encryption.md).
 - WebDAV locks live in one process. Several app instances do not share them,
   and a restart drops them.
 - There is no second factor yet. With LDAP or SSO, use the provider's.
