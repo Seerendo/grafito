@@ -58,6 +58,7 @@ jobs:
       - if: env.SKIP != 'true'
         run: |
           echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "TODAY=$(date -u +%F)" >> "$GITHUB_ENV"
           echo "REVISION=$(git -C .tag rev-parse HEAD)" >> "$GITHUB_ENV"
           newest=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*/##' | grep -v -- - | sort -V | tail -1)
           if [ "$TAG" = "$newest" ]; then echo "LATEST=true"; else echo "LATEST=false"; fi >> "$GITHUB_ENV"
@@ -91,6 +92,11 @@ jobs:
           file: ${{ matrix.context }}/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: SECURITY_UPDATES=${{ env.TODAY }}
+          # Attached to the image: what it contains (SPDX) and how it was built.
+          # docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'
+          sbom: true
+          provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}

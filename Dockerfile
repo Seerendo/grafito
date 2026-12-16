@@ -2,7 +2,7 @@
 
 # Built on the machine's own architecture: the output is JavaScript, the same for every one, and
 # emulating arm64 here took more than two hours.
-FROM --platform=$BUILDPLATFORM docker.io/library/node:26.14.0-bookworm-slim AS deps
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.0-bookworm-slim AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -14,8 +14,17 @@ COPY . .
 # Runtime database initialization applies them before the first query.
 RUN npm run build
 
-FROM docker.io/library/node:26.14.0-bookworm-slim AS runtime
+FROM docker.io/library/node:26.15.0-bookworm-slim AS runtime
 WORKDIR /app
+
+# The distribution's own fixes, often newer than the base image. The release workflow sets the date
+# so that its cache does not keep an old pass.
+ARG SECURITY_UPDATES=
+RUN echo "updates ${SECURITY_UPDATES}" && apt-get update && apt-get upgrade -y \
+ && rm -rf /var/lib/apt/lists/* \
+ # Only the compiled output runs here: no package manager to patch or to misuse.
+ && rm -rf /usr/local/lib/node_modules /opt/yarn* /usr/local/bin/npm /usr/local/bin/npx \
+      /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0

@@ -18,6 +18,12 @@ RUN apt-get update \
 COPY 09-texlive.conf /etc/fonts/conf.d/09-texlive.conf
 RUN fc-cache -f
 
+# The distribution's own fixes, often newer than the base image. The release workflow sets the date
+# so that its cache does not keep an old pass.
+ARG SECURITY_UPDATES=
+RUN echo "updates ${SECURITY_UPDATES}" && apt-get update && apt-get upgrade -y \
+ && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --system --create-home tex
 USER tex
 WORKDIR /home/tex

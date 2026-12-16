@@ -290,7 +290,9 @@ See [Development](#development).
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose pull --ignore-buildable   # newer Postgres, Redis, ClamAV
+docker compose build --pull
+docker compose up -d
 ```
 
 Migrations run by themselves. Take a backup first (see
@@ -1096,7 +1098,7 @@ and LDAP users to load into your own test servers.
 ## Development
 
 The app is built with TanStack Start (React 19, SSR, server functions),
-Tailwind CSS v4, Better Auth and zustand. It targets Node 26 (LTS, 26.14.0 in the image and CI).
+Tailwind CSS v4, Better Auth and zustand. It targets Node 26 (LTS, 26.15.0 in the image and CI).
 
 ```bash
 npm install
@@ -1113,7 +1115,7 @@ If you add a dependency with an npm version other than the image's (npm 10),
 regenerate the lockfile with the container's npm so that `npm ci` keeps working:
 
 ```bash
-docker run --rm -v "$PWD:/app" -w /app node:26.14.0-bookworm-slim npm install --package-lock-only
+docker run --rm -v "$PWD:/app" -w /app node:26.15.0-bookworm-slim npm install --package-lock-only
 ```
 
 ## Further reading

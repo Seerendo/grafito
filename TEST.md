@@ -2365,6 +2365,20 @@ In Chrome against the rebuilt test stack: access (11, new), mcp (13), security (
 | Found and fixed: expiring old dumps walked the whole copy, and `now` failed if files were being written                                                                            | ✅ fixed |
 | `npm run typecheck`, `npm run lint`, `npm test` (439 + 5), prettier                                                                                                                | ✅       |
 
+## Round 110: dependencies, images and storage alternatives
+
+In Chrome against the rebuilt test stack, 164 tests: the same 20 suites as round 109. Security, office-new, office-reopen and mail had timing failures while another virtual machine took half the memory, and passed when repeated.
+
+| Check                                                                                                                                                                                      | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Images: before, 47 high findings with a fix in the app's image and 160 in nginx 1.31.0; now none in the app's and 3 in nginx 1.31.11, waiting for its image                                | ✅     |
+| The app's image has no npm, yarn or corepack                                                                                                                                               | ✅     |
+| Redis 8 over the data of Redis 7, nginx 1.31.11, the newest MinIO and Node 26.15 in the whole stack                                                                                        | ✅     |
+| `npm audit`: 0 findings (before, 1 critical in Vite's development server and 1 moderate)                                                                                                   | ✅     |
+| `grafito-backup now` with rclone 1.76; `check` restores the copy                                                                                                                           | ✅     |
+| The same 12 storage operations of Grafito, 300 uploads at once, a copy there and back and a `kill -9` against MinIO, VersityGW 1.12, Garage 2.6, SeaweedFS 4.58 and RustFS 1.0.7: all pass | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test` (439 + 5), prettier                                                                                                                        | ✅     |
+
 ## Useful commands
 
 ```bash

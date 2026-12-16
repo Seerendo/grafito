@@ -3,6 +3,17 @@
 How Grafito defends itself, and what was checked by attacking a running copy
 (October 2026, the test stack with two users).
 
+## Reporting a vulnerability
+
+Do not open a public issue. Use **Report a vulnerability** in the repository's
+[Security tab](https://github.com/Seerendo/grafito/security/advisories/new): only
+the maintainer sees it. Say the version, what an attacker needs and how to
+reproduce it, with test data only.
+
+Fixes are made for the latest version. The report is answered there, and the
+advisory is published once a version with the fix is out, with credit if you
+want it.
+
 ## Report
 
 | Area                  | Attack tried                                                                                                                                                                                                                  | Result                                                                                                                                                                                                                                                                                                                                                                                                            |

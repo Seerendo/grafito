@@ -1,0 +1,78 @@
+name: Security
+
+# Known vulnerabilities in what Grafito is made of: npm packages and container images.
+# When it stops a change: docs/MAINTENANCE.md. The list of what has a fix is in the Security tab, for whoever maintains the repository.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # A new advisory arrives without anybody changing the code.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # By digest: a tag can be moved to another image.
+  GRYPE: docker.io/anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c # v0.122.1
+
+jobs:
+  npm:
+    name: npm packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+      # It also checks each package against the hash in the lockfile.
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
+
+  images:
+    name: Image ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # LaTeX only on schedule and by hand: TeX Live takes long to download.
+        name: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["app","backup","grafeno","latex","postgres","redis","minio","gateway","clamav","collabora"]' || '["app","backup","grafeno","postgres","redis","minio","gateway"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build or pull
+        run: |
+          case "${{ matrix.name }}" in
+            app) docker build -t scan:app . ;;
+            backup|grafeno|latex) docker build -t "scan:${{ matrix.name }}" "docker/${{ matrix.name }}" ;;
+            *)
+              docker compose pull -q "${{ matrix.name }}"
+              image=$(docker compose config --format json | jq -er '.services["${{ matrix.name }}"].image')
+              docker tag "$image" "scan:${{ matrix.name }}"
+              ;;
+          esac
+      - name: Scan
+        # Only the images built here stop a change: the others are fixed by whoever makes them.
+        run: |
+          case "${{ matrix.name }}" in app|backup|grafeno|latex) strict="--fail-on critical" ;; esac
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" -w /work "$GRYPE" \
+            "docker:scan:${{ matrix.name }}" -o "sarif=${{ matrix.name }}.sarif" --only-fixed ${strict:-}
+      # A pull request from a fork has no permission to write there.
+      - name: Keep the list in the Security tab
+        if: always() && hashFiles(format('{0}.sarif', matrix.name)) != '' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gzip -c "${{ matrix.name }}.sarif" | base64 -w0 > sarif.b64
+          jq -n --rawfile sarif sarif.b64 '{commit_sha: env.GITHUB_SHA, ref: env.GITHUB_REF, sarif: $sarif}' |
+            gh api "repos/$GITHUB_REPOSITORY/code-scanning/sarifs" --input - > /dev/null

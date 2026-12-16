@@ -76,6 +76,30 @@ Run `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`
 and `npm run build`. The build command also runs database migrations when
 `DATABASE_URL` is configured; use an isolated database for validation.
 
+## Known vulnerabilities
+
+`.github/workflows/security.yml` runs on each change and every Monday.
+
+| What                                              | Stops the change                          |
+| ------------------------------------------------- | ----------------------------------------- |
+| npm packages (`npm audit`)                        | high or critical                          |
+| npm packages that do not match the lockfile       | always                                    |
+| Images built here (app, backup, Grafeno, LaTeX)   | critical, when there is a fix             |
+| Images of others (Postgres, Redis, MinIO, nginx…) | never: update the version when one is out |
+
+LaTeX, ClamAV and Collabora are only checked on Mondays and by hand. What has a
+fix is listed in the repository's Security tab. Dependabot opens the pull
+requests: versions of images and Actions weekly, npm only for security fixes.
+
+To accept a finding that does not apply, add it to `.grype.yaml` with the reason,
+never by lowering the level. The scanners are pinned by digest; read what
+happened to a scanner before moving it.
+
+The Dockerfiles install the distribution's pending fixes. To get newer ones
+without a new version: `docker compose build --pull --no-cache app mail-sync backup`.
+
+`main` cannot be deleted or rewritten (a repository ruleset).
+
 ## Releases
 
 1. Set the version in `package.json` (`npm version <x.y.z> --no-git-tag-version`)
@@ -85,7 +109,9 @@ and `npm run build`. The build command also runs database migrations when
    and download its artifact.
 3. Push the tag `v<x.y.z>`. `release.yml` refuses a tag that is not the version of
    `package.json`, builds `grafito-<x.y.z>.tar.gz` with its `.sha256`, and leaves
-   a **draft** release. `images.yml` publishes the container images right away.
+   a **draft** release, with the list of npm packages inside (`.cdx.json`, CycloneDX).
+   `images.yml` publishes the container images right away, each with its own list (SPDX) and how it was
+   built.
    If that fails, fix it in `main` and run **Images** by hand with the tag: it
    builds the tag's source with the Dockerfiles of `main`, and the tag stays.
 4. Read the draft and publish it.

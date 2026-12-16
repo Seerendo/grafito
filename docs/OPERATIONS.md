@@ -471,7 +471,9 @@ once its signatures are loaded, which takes minutes on the first start.
 ```bash
 git fetch --tags
 git checkout v0.0.2          # or: git pull
-docker compose up -d --build
+docker compose pull --ignore-buildable
+docker compose build --pull
+docker compose up -d
 ```
 
 Migrations run automatically when the app starts. Take a manual backup first

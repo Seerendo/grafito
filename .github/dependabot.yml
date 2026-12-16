@@ -2,8 +2,14 @@
 # images in the Dockerfiles and images in docker-compose.yml (MinIO by digest).
 # npm is left out: @grafenodb/client follows its latest release by design
 # (docs/GRAPH.md), and the rest moves with deliberate lockfile updates.
+# The npm entry below opens pull requests for security fixes only.
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: /
     schedule:

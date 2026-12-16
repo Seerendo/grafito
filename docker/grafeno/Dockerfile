@@ -5,6 +5,11 @@
 
 FROM docker.io/library/alpine:3.25
 
+# The distribution's own fixes, often newer than the base image. The release workflow sets the date
+# so that its cache does not keep an old pass.
+ARG SECURITY_UPDATES=
+RUN echo "updates ${SECURITY_UPDATES}" && apk upgrade --no-cache
+
 ARG GRAFENO_VERSION=0.10.1
 ARG GRAFENO_SHA256_AMD64=2dfbeed104f8ef7670cb6429fa16938ed4bccfd9f0569e6c5d4389573a62dae7
 ARG GRAFENO_SHA256_ARM64=1151be4d8afe941b9f0b15bbcf9873687eb68c4c47f5f27f8965f84df397fae8

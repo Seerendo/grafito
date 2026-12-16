@@ -32,7 +32,7 @@ services:
       retries: 20
 
   redis:
-    image: docker.io/library/redis:7-alpine
+    image: docker.io/library/redis:8-alpine
     restart: unless-stopped
     # Passed as arguments: the image's entrypoint then runs redis-server as the redis user.
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-grafito-redis-cambia-esto}"]
@@ -58,7 +58,7 @@ services:
     # digest (here and in minio-init and backup-files); Dependabot proposes
     # the next one (.github/dependabot.yml). Pin the multi-platform index
     # (amd64 and arm64), never one platform's manifest.
-    image: cgr.dev/chainguard/minio:latest@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    image: cgr.dev/chainguard/minio:latest@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
     restart: unless-stopped
     networks: [data]
     security_opt:
@@ -82,7 +82,7 @@ services:
       start_period: 5s
 
   minio-init:
-    image: cgr.dev/chainguard/minio:latest@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    image: cgr.dev/chainguard/minio:latest@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
     networks: [data]
     environment:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
@@ -416,7 +416,7 @@ services:
   # Point your reverse proxy, or the browser, at this port.
   gateway:
     # 1.27.3+ for `resolve` in upstream blocks (docker/gateway.conf.template).
-    image: docker.io/library/nginx:1.31.0-alpine
+    image: docker.io/library/nginx:1.31.11-alpine
     restart: unless-stopped
     networks: [default, office]
     ports:
