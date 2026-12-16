@@ -918,8 +918,8 @@ vault with the links already resolved. Details: [docs/GRAPH.md](docs/GRAPH.md).
   the graph button, **Ctrl+G**, the graph of shares and public links and the
   **Menciones** section hide. A failed query keeps the graph; only a network
   failure turns it off.
-- **SDK:** `@grafenodb/client` is `latest` in `package.json`, and the
-  Dockerfile and CI install its latest release after `npm ci`.
+- **SDK:** `@grafenodb/client` is pinned to one version in `package.json`, so two
+  builds of the same commit are the same.
   `grafenoReachable` uses `connect()`, so an SDK that does not speak the
   engine's API turns the graph off with a reason (`grafenoProblem`).
 - These server functions are POST: a GET server function carries the

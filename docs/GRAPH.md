@@ -38,7 +38,7 @@ Without Docker (`npm run dev`), run an engine on this machine and point
 
 The image (`docker/grafeno/Dockerfile`) installs the official static Linux
 build of a Grafeno release and checks it against the checksums written in the
-Dockerfile (Grafeno 0.9.0 now). To move to another release, change
+Dockerfile (Grafeno 0.10.1 now). To move to another release, change
 `GRAFENO_VERSION` and both checksums there (the `.sha256` files of that
 release) and the `image:` tag in `docker-compose.yml`.
 
@@ -51,7 +51,7 @@ stopped; the migration keeps a copy of the file first
 
 ```bash
 docker compose stop grafeno
-docker run --rm -v grafito_grafito_grafeno:/data --entrypoint grafeno grafito-grafeno:0.9.0 \
+docker run --rm -v grafito_grafito_grafeno:/data --entrypoint grafeno grafito-grafeno:0.10.1 \
   storage apply --indexing automatic --encoding compressed --verify --compact
 docker compose start grafeno
 ```
@@ -61,15 +61,12 @@ letting Grafito copy the vaults again works too.
 
 ### The SDK
 
-Grafito talks to Grafeno through its TypeScript SDK, `@grafenodb/client`. It
-follows the SDK's latest release without anyone changing the code:
-`package.json` asks for `latest`, and the app image and CI install the latest
-published version at every build (the lockfile only fixes it for local
-development). At runtime Grafito checks with `connect()` that the SDK and the
-engine share an API version. If a future SDK no longer speaks the running
+Grafito talks to Grafeno through its TypeScript SDK, `@grafenodb/client`. Its
+version is pinned in `package.json`, like the engine's in its Dockerfile, so
+two builds of the same commit are the same; move both on purpose. At runtime Grafito checks with `connect()` that the SDK and the
+engine share an API version. If the SDK does not speak the running
 engine's API, the graph turns off and **Monitorización y logs → Grafo** says
 why, with the SDK version in this build; the rest of Grafito keeps working.
-The engine image itself stays on the release pinned in its Dockerfile.
 
 ## How vaults get there
 

@@ -75,3 +75,19 @@ expire rather than holding a permanent distributed lock. Consult
 Run `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`
 and `npm run build`. The build command also runs database migrations when
 `DATABASE_URL` is configured; use an isolated database for validation.
+
+## Releases
+
+1. Set the version in `package.json` (`npm version <x.y.z> --no-git-tag-version`)
+   and commit it. The log says it at start, and `GET /api/v1/me` and the MCP
+   server return it.
+2. Optional trial, which publishes nothing: run the **Release** workflow by hand
+   and download its artifact.
+3. Push the tag `v<x.y.z>`. `release.yml` refuses a tag that is not the version of
+   `package.json`, builds `grafito-<x.y.z>.tar.gz` with its `.sha256`, and leaves
+   a **draft** release. `images.yml` publishes the container images right away.
+4. Read the draft and publish it.
+
+The archive is the production build for installations without containers: the
+app, the mail-sync worker, the migrations with their own script, and the licenses
+of everything inside (`scripts/release-archive.mjs` lists it).

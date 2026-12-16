@@ -3,6 +3,7 @@ node_modules/
 .vercel/
 .output/
 .output-mail/
+dist-release/
 .nitro/
 .tanstack/
 .env

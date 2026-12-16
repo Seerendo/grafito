@@ -24,8 +24,6 @@ jobs:
           node-version: 26.14.0
           cache: npm
       - run: npm ci
-      # The same Grafeno SDK the Docker image installs: its latest release.
-      - run: npm install --no-save --no-audit --no-fund @grafenodb/client@latest
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run lint
