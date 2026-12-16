@@ -154,6 +154,25 @@ for (const engine of engines) {
       });
     });
 
+    test("guardar las dos en el mismo instante, una y otra vez, no borra nada", async () => {
+      const marks = [];
+      for (let round = 0; round < 12; round += 1) {
+        const [a, b] = [`[a${round}] `, ` [b${round}]`];
+        marks.push(a.trim(), b.trim());
+        await myText().press("Control+Home");
+        await theirText().press("Control+End");
+        // Both stop typing, and so save, at once.
+        await Promise.all([mine.keyboard.type(a), theirs.keyboard.type(b)]);
+        await mine.waitForTimeout(900 + round * 40);
+      }
+      const missing = (text) => marks.filter((mark) => !text.includes(mark));
+      await until(async () => missing(await stored()).length === 0, "todo guardado", 30_000).catch(
+        async (error) => {
+          throw new Error(`${error.message}: falta ${missing(await stored()).join(" ")}`);
+        },
+      );
+    });
+
     test("quien deja de editar desaparece", async () => {
       await until(
         async () => (await theirText().inputValue()) === (await stored()),

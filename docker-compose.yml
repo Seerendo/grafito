@@ -12,6 +12,11 @@ services:
   postgres:
     image: docker.io/library/postgres:16-alpine
     restart: unless-stopped
+    networks: [data]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
       POSTGRES_USER: grafito
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-grafito}
@@ -29,6 +34,15 @@ services:
   redis:
     image: docker.io/library/redis:7-alpine
     restart: unless-stopped
+    # Passed as arguments: the image's entrypoint then runs redis-server as the redis user.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-grafito-redis-cambia-esto}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-grafito-redis-cambia-esto}
+    networks: [data]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     ports:
       - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
@@ -46,13 +60,15 @@ services:
     # (amd64 and arm64), never one platform's manifest.
     image: cgr.dev/chainguard/minio:latest@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
     restart: unless-stopped
+    networks: [data]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: grafito
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-grafito-secret}
       MC_HOST_local: http://grafito:${S3_SECRET_KEY:-grafito-secret}@127.0.0.1:9000
-      # Lets Grafito read the bucket's capacity for Administration → Storage.
-      MINIO_PROMETHEUS_AUTH_TYPE: public
     ports:
       - "127.0.0.1:${MINIO_HOST_PORT:-9000}:9000"
       - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
@@ -67,6 +83,7 @@ services:
 
   minio-init:
     image: cgr.dev/chainguard/minio:latest@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    networks: [data]
     environment:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
     depends_on:
@@ -81,13 +98,18 @@ services:
   app:
     build: .
     restart: unless-stopped
+    networks: [default, data, graph, latex, office, scan]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     # Reached through the gateway (port 8080), not directly.
     expose:
       - "8080"
     environment:
       GRAFITO_FROM_DOCKER: "1"
       DATABASE_URL: postgres://grafito:${POSTGRES_PASSWORD:-grafito}@postgres:5432/grafito
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-grafito-redis-cambia-esto}@redis:6379
       # Database connections per app instance (plus 5 for sign-ins). With
       # several instances (`docker compose up -d --scale app=4`), they must add
       # up to less than Postgres's max_connections (100): 4 × (15 + 5) = 80.
@@ -100,7 +122,7 @@ services:
       # Empty (or the old public example value): Grafito creates one for this
       # installation and keeps it in the grafito_secrets volume.
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
-      # Encrypts each user's AI keys and the SMTP password (32+ characters). Empty:
+      # Encrypts stored passwords and tokens: mail, Git, SMTP, sign-in (32+ characters). Empty:
       # Grafito creates one for this installation in grafito_secrets. To rotate it,
       # put the previous one in GRAFITO_ENCRYPTION_KEY_PREVIOUS (docs/OPERATIONS.md).
       GRAFITO_ENCRYPTION_KEY: ${GRAFITO_ENCRYPTION_KEY:-}
@@ -184,6 +206,11 @@ services:
     build: .
     command: ["node", ".output-mail/main.mjs"]
     restart: unless-stopped
+    networks: [default, data, scan]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [SETGID, SETUID]
     stop_grace_period: 30s
     environment:
       GRAFITO_FROM_DOCKER: "1"
@@ -235,62 +262,49 @@ services:
 
   # Daily database dump (pg_dump custom format) in ./backups, with retention.
   # Notes, file metadata and versions live in Postgres; file bytes are copied
-  # by backup-files. Redis holds nothing essential.
-  # How to restore: docs/OPERATIONS.md.
+  # by backup-files. Redis holds nothing essential. With BACKUP_PASSWORD in .env
+  # the copies are encrypted and include the installation's secrets.
+  # How to check and restore them: docs/OPERATIONS.md.
   backup:
-    image: docker.io/library/postgres:16-alpine
+    build: ./docker/backup
+    image: grafito-backup:1
+    command: ["db"]
     restart: unless-stopped
+    networks: [data]
     environment:
       PGHOST: postgres
       PGUSER: grafito
       PGDATABASE: grafito
       PGPASSWORD: ${POSTGRES_PASSWORD:-grafito}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      GRAFITO_ENCRYPTION_KEY: ${GRAFITO_ENCRYPTION_KEY:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
     volumes:
       - ./backups:/backups:z
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        while true; do
-          file=/backups/grafito-$$(date -u +%Y%m%d-%H%M%S).dump
-          if pg_dump -Fc -f "$$file.tmp"; then
-            mv "$$file.tmp" "$$file"
-            echo "backup: $$file"
-          else
-            rm -f "$$file.tmp"
-            echo "backup: FAILED" >&2
-          fi
-          find /backups -name 'grafito-*.dump' -mtime +$$BACKUP_KEEP_DAYS -delete
-          sleep "$$BACKUP_INTERVAL_SECONDS"
-        done
+      # Copied only into encrypted backups.
+      - grafito_secrets:/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy
 
-  # Copy of the uploaded files (the MinIO bucket) in ./backups/files, on the same
-  # schedule. The mirror only adds: files deleted in Grafito are kept here, so an
-  # older database dump still finds its files.
+  # Copy of the uploaded files (the MinIO bucket) in ./backups, after each database
+  # copy. It only adds: files deleted in Grafito are kept here, so an older
+  # database dump still finds its files.
   backup-files:
-    image: cgr.dev/chainguard/minio:latest@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+    build: ./docker/backup
+    image: grafito-backup:1
+    command: ["files"]
     restart: unless-stopped
+    networks: [data]
     environment:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
     volumes:
-      - ./backups/files:/backups/files:z
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        until mc alias set local http://minio:9000 grafito "$$S3_SECRET_KEY" >/dev/null; do sleep 5; done
-        while true; do
-          if mc mirror --overwrite --quiet local/grafito /backups/files; then
-            echo "files backup: $$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          else
-            echo "files backup: FAILED" >&2
-          fi
-          sleep "$$BACKUP_INTERVAL_SECONDS"
-        done
+      - ./backups:/backups:z
     depends_on:
       minio-init:
         condition: service_completed_successfully
@@ -304,6 +318,7 @@ services:
   collabora:
     image: docker.io/collabora/code:26.04.6.2.1
     restart: unless-stopped
+    networks: [office]
     environment:
       # Grafito as Collabora sees it (WOPISrc).
       aliasgroup1: ${GRAFITO_WOPI_URL:-http://app:8080}
@@ -329,6 +344,11 @@ services:
   clamav:
     image: docker.io/clamav/clamav:1.5
     restart: unless-stopped
+    # A network of its own, with a way out: it downloads the signatures.
+    networks: [scan]
+    environment:
+      # A file clamd stopped reading at one of its limits is reported, not called clean.
+      CLAMD_CONF_AlertExceedsMax: "yes"
     volumes:
       - grafito_clamav:/var/lib/clamav
     # clamdcheck.sh (shipped in the image) pings clamd. The first start downloads
@@ -349,6 +369,10 @@ services:
     build: ./docker/grafeno
     image: grafito-grafeno:0.10.1
     restart: unless-stopped
+    networks: [graph]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     environment:
       GRAFENO_TOKEN: ${GRAFENO_TOKEN:-grafito-grafeno-cambia-esto}
     volumes:
@@ -370,6 +394,12 @@ services:
     build: ./docker/latex
     image: grafito-latex:2
     restart: unless-stopped
+    networks: [latex]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    pids_limit: 256
+    mem_limit: 2g
     # As for grafeno: the Dockerfile's HEALTHCHECK is lost in OCI images (Podman).
     healthcheck:
       test:
@@ -388,13 +418,16 @@ services:
     # 1.27.3+ for `resolve` in upstream blocks (docker/gateway.conf.template).
     image: docker.io/library/nginx:1.31.0-alpine
     restart: unless-stopped
+    networks: [default, office]
     ports:
       - "${GRAFITO_PORT:-8080}:8080"
     environment:
       # The DNS server of the container network, read from /etc/resolv.conf
       # (Docker and Podman use different ones). See docker/gateway.conf.template.
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
-      NGINX_ENVSUBST_FILTER: "^NGINX_LOCAL_RESOLVERS$$"
+      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC)$$"
+      # true only for a Collabora outside this stack that reads documents through this address.
+      GRAFITO_WOPI_PUBLIC: ${GRAFITO_WOPI_PUBLIC:-false}
     volumes:
       # :z relabels the file for SELinux hosts (Fedora, RHEL); elsewhere it does nothing.
       - ./docker/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro,z
@@ -408,6 +441,19 @@ services:
     depends_on:
       app:
         condition: service_healthy
+
+# Each service reaches only what it needs. latex and collabora open files other
+# people wrote, so neither can reach the database, Redis or MinIO; latex and
+# grafeno have no way out to the internet either.
+networks:
+  default:
+  data:
+  graph:
+    internal: true
+  latex:
+    internal: true
+  office:
+  scan:
 
 volumes:
   grafito_secrets:

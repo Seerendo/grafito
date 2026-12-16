@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -94,6 +95,76 @@ test("mail-sync espera, sin fallar, a los secretos que todavía no puede leer", 
     assert.equal(adoptInstallSecrets(adopted, folder), true);
     assert.equal(adopted.BETTER_AUTH_SECRET, created.BETTER_AUTH_SECRET);
     assert.equal(adopted.GRAFITO_ENCRYPTION_KEY, created.GRAFITO_ENCRYPTION_KEY);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("varias instancias que arrancan a la vez acaban con la misma clave", async () => {
+  const module = new URL("../../src/server/install-secrets.ts", import.meta.url).href;
+  const code = `const { installSecrets } = await import(${JSON.stringify(module)});
+    while (Date.now() < Number(process.argv[2])) {}
+    const env = {}; console.warn = () => {}; installSecrets(env, process.argv[1]);
+    process.stdout.write(env.GRAFITO_ENCRYPTION_KEY ?? "none");`;
+  for (let round = 0; round < 4; round += 1) {
+    const folder = dir();
+    try {
+      const at = String(Date.now() + 1000);
+      const keys = await Promise.all(
+        Array.from(
+          { length: 5 },
+          () =>
+            new Promise<string>((resolve, reject) => {
+              const child = spawn(process.execPath, [
+                "--input-type=module",
+                "-e",
+                code,
+                folder,
+                at,
+              ]);
+              let out = "";
+              child.stdout.on("data", (chunk) => (out += String(chunk)));
+              child.on("error", reject);
+              child.on("close", () => resolve(out));
+            }),
+        ),
+      );
+      assert.equal(new Set(keys).size, 1, keys.join(" "));
+      assert.ok(keys[0]!.length >= 32);
+      // No drafts left behind.
+      assert.deepEqual(readdirSync(folder).sort(), [
+        "BETTER_AUTH_SECRET",
+        "GRAFITO_ENCRYPTION_KEY",
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  }
+});
+
+test("sin dónde guardar la clave no se usa una temporal: no hay cifrado", () => {
+  const folder = dir();
+  try {
+    writeFileSync(join(folder, "archivo"), "x");
+    const env: Record<string, string | undefined> = {
+      GRAFITO_ENCRYPTION_KEY: "grafito-dev-encryption-key-cambia-esto-0001",
+    };
+    installSecrets(env, join(folder, "archivo"));
+    assert.equal(env.GRAFITO_ENCRYPTION_KEY, undefined);
+    assert.ok(env.BETTER_AUTH_SECRET!.length >= 32);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("una clave guardada pero incompleta no se sustituye", () => {
+  const folder = dir();
+  try {
+    writeFileSync(join(folder, "GRAFITO_ENCRYPTION_KEY"), "corta");
+    const env: Record<string, string | undefined> = {};
+    installSecrets(env, folder);
+    assert.equal(env.GRAFITO_ENCRYPTION_KEY, undefined);
+    assert.equal(readFileSync(join(folder, "GRAFITO_ENCRYPTION_KEY"), "utf8"), "corta");
   } finally {
     rmSync(folder, { recursive: true });
   }

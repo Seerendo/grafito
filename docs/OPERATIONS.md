@@ -14,11 +14,13 @@ BETTER_AUTH_URL=https://notes.example.com
 GRAFITO_ENCRYPTION_KEY=<openssl rand -base64 48>
 POSTGRES_PASSWORD=<a long random password>
 S3_SECRET_KEY=<a long random password>
+REDIS_PASSWORD=<a long random password, letters and digits>
+BACKUP_PASSWORD=<openssl rand -base64 32, and keep a copy elsewhere>
 ```
 
 Store `GRAFITO_ENCRYPTION_KEY` somewhere safe, outside the server, such as a
-password manager. Without it, saved Git tokens and the SMTP password can't be
-read.
+password manager. Without it, saved mail, Git, SMTP and sign-in provider
+passwords can't be read.
 
 The internal services (Postgres, Redis, MinIO) only listen on
 `127.0.0.1`. Publish only the app, preferably behind a reverse proxy with TLS.
@@ -35,27 +37,55 @@ The internal services (Postgres, Redis, MinIO) only listen on
 
 ## Scheduled backups
 
-Two services run on the same interval:
+Two services (one image, `docker/backup`) run on the same interval:
 
-- **`backup`** runs `pg_dump` in custom format, writes the dump to
-  `./backups/grafito-<UTC date>.dump`, and deletes dumps older than
-  `BACKUP_KEEP_DAYS`.
-- **`backup-files`** mirrors the MinIO bucket into `./backups/files`
-  (`mc mirror`). It only adds files, never deletes them, so any retained
-  database dump can still find the files it refers to. Prune it by hand if
-  it grows too large.
+- **`backup`** writes a `pg_dump` of the database and deletes the copies older
+  than `BACKUP_KEEP_DAYS`.
+- **`backup-files`** copies the MinIO bucket after each database copy, so the
+  files a dump names are in it. It only adds files, never deletes them, so any
+  retained dump can still find its own. Prune it by hand if it grows too large.
 
-| Variable                  | Default         |
-| ------------------------- | --------------- |
-| `BACKUP_INTERVAL_SECONDS` | `86400` (daily) |
-| `BACKUP_KEEP_DAYS`        | `14`            |
+| Variable                  | Default                                 |
+| ------------------------- | --------------------------------------- |
+| `BACKUP_PASSWORD`         | Empty: the copies are **not encrypted** |
+| `BACKUP_INTERVAL_SECONDS` | `86400` (daily)                         |
+| `BACKUP_KEEP_DAYS`        | `14`                                    |
 
-Check that it is working:
+### Encrypted copies
+
+Set `BACKUP_PASSWORD` in `.env` (16 characters or more, for example
+`openssl rand -base64 32`; shorter ones stop the copies instead of leaving them
+plain) and run `docker compose up -d`.
+
+**Keep that password somewhere outside the server first**, such as a password
+manager. Without it nobody can open the copies.
+
+- Copies go to `./backups/encrypted` (`db`, `files`, `secrets`). They are
+  encrypted before they reach the disk, with rclone's `crypt` format.
+- They also include `GRAFITO_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`, so the
+  mail, Git, SMTP and sign-in provider passwords survive the loss of the
+  server. After a key rotation the previous one is kept as
+  `GRAFITO_ENCRYPTION_KEY.until-…`, for the copies made before it. Plain copies
+  leave them out: there, copy the `grafito_secrets` volume
+  apart.
+- Copies made before are not touched: the old dumps expire on their own, and
+  `./backups/files` stays until you delete it.
+- Changing the password starts a set that the old one cannot open. Move
+  `./backups/encrypted` away first.
+
+### Checking them
 
 ```bash
 docker compose logs --tail 20 backup backup-files
-ls -lh backups/ backups/files/
+docker compose exec backup grafito-backup list
+docker compose exec backup grafito-backup check
 ```
+
+`check` restores the newest copy into a throwaway database inside its own
+container, and checks that the files it names were copied and that the copied
+encryption key is the one that sealed its passwords. It touches nothing that is
+running, and ends with an error when something is missing. Run it from time to
+time: a copy that was never restored is not known to work.
 
 Copy `backups/` off the machine regularly, for example with rsync, restic or a
 cloud bucket. A backup that lives only on the same disk doesn't protect you
@@ -64,27 +94,35 @@ from losing that disk.
 To take a backup now:
 
 ```bash
-docker compose exec backup sh -c 'pg_dump -Fc -f /backups/grafito-manual-$(date -u +%Y%m%d-%H%M%S).dump'
+docker compose exec backup grafito-backup now
 ```
 
 ## Restore to a point in time
 
-Restoring replaces the whole database with the chosen dump. Every change made
+Restoring replaces the whole database with the chosen copy. Every change made
 after it is lost.
 
 ```bash
-# 1. Stop the app so nothing writes during the restore.
-docker compose stop app
+# 1. Stop what writes, so nothing changes during the restore.
+docker compose stop app mail-sync
 
-# 2. Restore the chosen dump.
-docker compose exec -T backup pg_restore --clean --if-exists --no-owner -d grafito < backups/grafito-20261025-030000.dump
+# 2. Restore a copy from `grafito-backup list` (without a name, the newest).
+docker compose exec backup grafito-backup restore-db grafito-20261025-030000.dump
 
 # 3. Put the files back (only needed if MinIO's volume was lost).
-docker compose run --rm --entrypoint sh backup-files -c 'mc alias set local http://minio:9000 grafito "$S3_SECRET_KEY" && mc mirror --overwrite /backups/files local/grafito'
+docker compose exec backup grafito-backup restore-files
 
-# 4. Start the app again.
-docker compose start app
+# 4. Start again.
+docker compose start app mail-sync
 ```
+
+On a new server, with `./backups` and the same `BACKUP_PASSWORD` in `.env`,
+start only the storage first (`docker compose up -d backup minio-init`), write
+what `docker compose exec backup grafito-backup secrets` prints into `.env`,
+then follow steps 2 and 3 and run `docker compose up -d`.
+
+A plain copy is found only without `BACKUP_PASSWORD`:
+`docker compose exec -e BACKUP_PASSWORD= backup grafito-backup list`.
 
 Browsers keep a local copy of each vault. After a restore, users who had
 edited since the backup may push those newer local changes again when they
@@ -114,27 +152,45 @@ volume (`server/install-secrets.ts`).
 
 - On the first start after upgrading, everyone signs in again.
 - Unless `GRAFITO_ENCRYPTION_KEY_PREVIOUS` is set, the old example encryption
-  key acts as the previous key only until the app has started: then Git
-  tokens and the SMTP password saved with it are sealed again with the
-  installation key (`server/secret-rotation.ts`) and the example stops being
+  key acts as the previous key only until the app has started: then what
+  was saved with it is sealed again with the installation key (`server/secret-rotation.ts`) and the example stops being
   accepted.
 
 To use your own instead, set them in `.env` as below.
 
-### `GRAFITO_ENCRYPTION_KEY` (encrypts Git tokens and the SMTP password)
+### `GRAFITO_ENCRYPTION_KEY` (encrypts stored passwords and tokens)
+
+It seals the Git tokens, the SMTP password, people's mail accounts (passwords
+and OAuth tokens) and the LDAP, OAuth and SSO secrets.
 
 1. Generate a new key: `openssl rand -base64 48`.
-2. In `.env`, move the current value to `GRAFITO_ENCRYPTION_KEY_PREVIOUS` and
-   put the new one in `GRAFITO_ENCRYPTION_KEY`.
-3. Run `docker compose up -d app`.
-4. On start, saved Git tokens and the SMTP password that still open
-   with the previous key are sealed again with the new one. Then remove
-   `GRAFITO_ENCRYPTION_KEY_PREVIOUS`. A secret that opened with neither key
-   stays unreadable: reconnect the Git link, or type the SMTP password again.
+2. In `.env`, put the current value in `GRAFITO_ENCRYPTION_KEY_PREVIOUS` and the
+   new one in `GRAFITO_ENCRYPTION_KEY`. When `.env` has no current value,
+   Grafito created it: `docker compose exec app cat
+/app/.data/secrets/GRAFITO_ENCRYPTION_KEY`.
+3. Run `docker compose up -d` (the app and `mail-sync` need the same key).
+4. On start, everything sealed with the previous key is sealed again with the
+   new one. Wait for «Ya se puede quitar GRAFITO_ENCRYPTION_KEY_PREVIOUS» in
+   `docker compose logs app`, then remove it. An interrupted pass continues on
+   the next start.
+5. Run `docker compose exec backup grafito-backup now`, so the encrypted
+   copies have the new key.
 
-If the key is **lost**, nothing can recover those secrets. Set a new key, then
-reconnect Git links and type the SMTP password again. Notes and accounts are
-unaffected.
+The database records which key it uses (an identifier, not the key). If the app
+starts with another one, because the `grafito_secrets` volume was lost or
+replaced, the log says «GRAFITO_ENCRYPTION_KEY no es la clave…» and Grafito
+stores no new passwords until the right key is back: get it with
+`grafito-backup secrets`, from your own copy of the volume or from `.env`.
+
+If the key is **lost**, nothing can recover those secrets. Accept the new one:
+
+```bash
+docker compose exec postgres psql -U grafito -c "delete from app_setting where key = 'encryption_key_id'"
+docker compose restart app mail-sync
+```
+
+Then reconnect the Git links and mail accounts, and type the SMTP password and
+the sign-in providers' secrets again. Notes and accounts are unaffected.
 
 ### `BETTER_AUTH_SECRET` (signs sessions)
 
@@ -154,6 +210,20 @@ docker compose exec postgres psql -U grafito -c "alter user grafito password 'NE
 ```
 
 Then update `.env` and run `docker compose up -d`.
+
+`REDIS_PASSWORD` is read on every start: change it in `.env` and run
+`docker compose up -d`. It goes inside an address, so use letters and digits.
+
+## Networks
+
+Each service is only on the networks it needs (the end of
+`docker-compose.yml`). `latex` and `collabora`, which open files other people
+wrote, cannot reach Postgres, Redis or MinIO, and `latex` and `grafeno` have no
+way out to the internet. A service of your own that needs the database joins
+the `data` network.
+
+The gateway's access log leaves out the query of each address, the token of a
+public link and the referrer, because they can carry access tokens.
 
 ## Many users at once
 
@@ -244,8 +314,10 @@ Scan time grows with the number of pages, not the size: on the test machine a
 1000-page PDF took about 14 s and a 12 000-page one about 70 s. A screen saved
 before this change keeps its own timeout (often 60 s); raise it there if long
 PDFs fail with «no terminó de analizar el archivo a tiempo». clamd also stops
-a single scan after its own `MaxScanTime` (120 s by default) and then reports
-the file as clean, without having read all of it. Note text is not scanned. The first start can take several
+a single scan after its own `MaxScanTime` (120 s by default). Compose sets
+`AlertExceedsMax`, so a file clamd stopped reading at that or another of its
+limits (more than 10,000 files in an archive, for example) is refused with 413
+instead of passing as clean; set the same in a clamd of your own. Note text is not scanned. The first start can take several
 minutes before **Seguridad → Comprobar** says ClamAV answers.
 
 The test stack starts the same service with
@@ -290,7 +362,7 @@ Saving a period first shows how many documents and how much space it would
 delete right now, and asks. The app checks every minute for periods in minutes
 or hours and every ten minutes otherwise, a few hundred documents per pass.
 Backups are not touched: a database dump keeps what it held until it expires
-(`BACKUP_KEEP_DAYS`), and `backup-files` never deletes from `./backups/files`;
+(`BACKUP_KEEP_DAYS`), and `backup-files` never deletes the files it copied;
 prune those by hand when files must be gone from them too. The policy is
 `file_retention` in `app_setting`.
 

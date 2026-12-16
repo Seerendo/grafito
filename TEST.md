@@ -2323,6 +2323,30 @@ In Chrome against the rebuilt test stack: live-editing (5, new), workspaces (2, 
 | bulk-import T08b fails now and then (three completions overlap): 3 of 6 runs                                                       | ⚠️ timing, older |
 | `npm run typecheck`, `npm run lint`, `npm test` (422 + 5), prettier                                                                | ✅               |
 
+## Round 108: keys, backups and networks
+
+In Chrome against the rebuilt test stack: auth-providers (4), security (9), webdav (2), mcp (13), office-new (6), office-reopen (1), pdf-signatures (11), latex (2), uploads (3), trash (8), live-editing (6), desktop (10), mail (50), workspaces (2), vault-pages (2), desktop-explorer (7), bulk-import (10), extensions (3), admin-tools (4). Also with a new installation made from docker-compose.yml.
+
+| Check                                                                                                                                                              | Result   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| Changing `GRAFITO_ENCRYPTION_KEY` and then removing the previous one: mail, Git, SMTP and sign-in secrets still open                                               | ✅       |
+| A pass cut half way completes on the next start, and a token refreshed meanwhile is not overwritten                                                                | ✅       |
+| A key that is not the database's stores nothing new; with the right one back, everything opens                                                                     | ✅       |
+| Five processes starting at once on an empty folder agree on one key, four rounds                                                                                   | ✅       |
+| LDAP saved from the administration is sealed in the database, keeps its password when saved empty, and signs in                                                    | ✅       |
+| The gateway's log has no query, public link token or referrer; `/wopi/` answers 404 from outside and Office still saves                                            | ✅       |
+| Encrypted copy of the stack restored into an empty Postgres and MinIO: same people, documents and objects; the 10 mail accounts open with the copied key           | ✅       |
+| New installation, copy, volumes deleted, restored with `grafito-backup`: same key and data                                                                         | ✅       |
+| A wrong or short `BACKUP_PASSWORD` fails, without leaving plain copies                                                                                             | ✅       |
+| From `latex`, only the app answers: not Postgres, Redis, MinIO, Grafeno, ClamAV or the internet                                                                    | ✅       |
+| Redis asks for its password; every container except the proxy, the copies and the bundled images runs without capabilities                                         | ✅       |
+| An archive with 10,500 files is reported by clamd as over its limits, and refused instead of passing as clean                                                      | ✅       |
+| Found and fixed: the first copy of a new installation was made before the app had created the database                                                             | ✅ fixed |
+| Found and fixed: without public metrics, Administration showed the local disk instead of MinIO's                                                                   | ✅ fixed |
+| Found and fixed: two people saving the same note at the same instant could lose what one of them typed; a save now writes only over the version it was joined with | ✅ fixed |
+| Both save at once 12 times in a row, 7 runs: nothing is lost (before, 2 of 3 runs lost something)                                                                  | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (433 + 5), prettier                                                                                                | ✅       |
+
 ## Useful commands
 
 ```bash

@@ -102,3 +102,12 @@ test("mensajes: detección, tamaño, plazo y servicio caído", () => {
   assert.equal(scanFailure("connect ECONNREFUSED 172.18.0.5:3310").status, 503);
   assert.match(scanFailure("connect ECONNREFUSED").message, /no está disponible/);
 });
+
+test("un archivo que clamd dejó a medias no está limpio ni infectado: no se guarda (SEC-16)", () => {
+  const reply = parseClamdReply("stream: Heuristics.Limits.Exceeded.MaxFiles FOUND\0");
+  assert.equal(reply.verdict, "error");
+  assert.equal(scanDecision(true, reply.verdict), "reject");
+  const failure = scanFailure(reply.detail);
+  assert.equal(failure.status, 413);
+  assert.match(failure.message, /archivo completo/);
+});

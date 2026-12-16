@@ -63,6 +63,8 @@ export async function minioSpace(): Promise<{
   }
 }
 
+type Disk = { totalspace?: number; usedspace?: number; availspace?: number };
+
 async function minioAdminDisk(
   storage: NonNullable<ReturnType<typeof objectStorageEnv>>,
 ): Promise<{ total: number; available: number; used: number } | null> {
@@ -95,13 +97,14 @@ async function minioAdminDisk(
   });
   if (!response.ok) return null;
   const data = (await response.json()) as {
-    servers?: { disks?: { totalspace?: number; usedspace?: number; availspace?: number }[] }[];
+    // Newer MinIO versions call them drives.
+    servers?: { drives?: Disk[]; disks?: Disk[] }[];
   };
   let total = 0;
   let available = 0;
   let used = 0;
   for (const server of data.servers ?? []) {
-    for (const disk of server.disks ?? []) {
+    for (const disk of server.drives ?? server.disks ?? []) {
       total += Number(disk.totalspace ?? 0);
       available += Number(disk.availspace ?? 0);
       used += Number(disk.usedspace ?? 0);

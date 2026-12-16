@@ -60,7 +60,20 @@ without the fixes. It failed there, so it catches each flaw.
   environment or, when missing or set to a public example value, from
   `GRAFITO_SECRETS_DIR` (the `grafito_secrets` volume in Docker). They're kept
   out of the database, so a database dump doesn't include the key that
-  decrypts its Git tokens and SMTP password.
+  decrypts what it holds sealed: mail accounts, Git tokens, the SMTP password
+  and the LDAP, OAuth and SSO secrets. Instances starting at once agree on one
+  key. A key that can't be stored, or that isn't the one the database was
+  sealed with, stops new secrets from being saved instead of sealing them with
+  a key that would be lost (`server/install-secrets.ts`,
+  `server/secret-rotation.ts`).
+- **Networks:** the services that open other people's files (`latex`,
+  `collabora`) cannot reach the database, Redis or MinIO. Containers run
+  without extra capabilities and can't gain privileges. `/wopi/` answers only
+  inside the stack unless `GRAFITO_WOPI_PUBLIC=true`.
+- **Gateway log:** no query strings, public link tokens or referrers, which
+  carry access tokens.
+- **Backups:** encrypted when `BACKUP_PASSWORD` is set, and
+  `grafito-backup check` proves one can be restored (docs/OPERATIONS.md).
 - **MCP** (`/api/mcp`): only a personal `gft_` token signs in, never a
   browser session, so another site can't use someone's cookies against it.
   The role needs `api.use`; each tool needs its own permission and is not
@@ -141,15 +154,14 @@ without the fixes. It failed there, so it catches each flaw.
 
 - The CSP allows inline scripts, because of the server-rendered state
   (moving to nonces is in ROADMAP.md).
-- The secrets volume isn't part of `./backups`. Copy it, or set your own
-  secrets in `.env` (see docs/OPERATIONS.md).
+- Without `BACKUP_PASSWORD`, the copies in `./backups` are not encrypted and
+  leave the secrets volume out (see docs/OPERATIONS.md).
 - Collabora's admin console is blocked at the gateway, and its port only
   listens on the server. Still change `COLLABORA_ADMIN_PASSWORD`.
 - Postgres, MinIO and Redis publish their ports on the server's loopback
-  (127.0.0.1), with the example passwords unless `.env` sets others, and Redis
-  without any. Anything running on the server can
+  (127.0.0.1), with the example passwords unless `.env` sets others. Anything running on the server can
   reach them (GRAF-04, GRAF-06, GRAF-07, GRAF-16). Set `POSTGRES_PASSWORD`,
-  `S3_SECRET_KEY` and `COLLABORA_ADMIN_PASSWORD` in `.env` before the first
+  `S3_SECRET_KEY`, `REDIS_PASSWORD` and `COLLABORA_ADMIN_PASSWORD` in `.env` before the first
   start; changing them later needs the services' own procedure.
 - A signed file link reaches anyone who holds it while the share lasts; one
   person removed from a share with several people keeps a link they already
@@ -157,7 +169,8 @@ without the fixes. It failed there, so it catches each flaw.
 - Uploaded files are not encrypted at rest by Grafito: MinIO stores them as
   they are, and Postgres stores notes as text. They are reachable only inside
   the Docker network, through MinIO's credentials or a signed link that expires;
-  secrets (mail passwords, Git and OAuth tokens, the SMTP password) are encrypted
+  secrets (mail passwords, Git and OAuth tokens, the SMTP password, the sign-in
+  providers' secrets) are encrypted
   with AES-256-GCM. Someone with the server's disk or its backups can read the
   files: encrypt the disk (LUKS, BitLocker) and the backups' destination.
 - WebDAV locks live in one process. Several app instances do not share them,

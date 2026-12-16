@@ -67,9 +67,31 @@ upstream grafito_office {
   keepalive 16;
 }
 
+# What the access log keeps of an address. The query is left out: it carries the editor's access
+# token and the signatures of file links. So is the token in the path of a public link, and the
+# Referer header, which may repeat either.
+map $uri $grafito_log_path {
+  default $uri;
+  "~^(?<log_pre>/(?:p|f|forms|formularios|api/public)/)[^/]+(?<log_rest>.*)$" "${log_pre}***${log_rest}";
+  "~^/cool/" "/cool/***";
+}
+log_format grafito '$remote_addr [$time_iso8601] "$request_method $grafito_log_path $server_protocol" '
+                   '$status $body_bytes_sent ${request_time}s $upstream_status "$http_user_agent"';
+
+# Collabora reads and saves documents at app:8080 directly. Only one outside this stack needs
+# /wopi/ from here (GRAFITO_WOPI_PUBLIC=true in .env).
+map "${GRAFITO_WOPI_PUBLIC}" $grafito_wopi_public {
+  default 0;
+  "true" 1;
+}
+
 server {
   listen 8080;
   server_tokens off;
+  access_log /var/log/nginx/access.log grafito;
+  # Errors at the default level repeat the whole request line, tokens included; a request that
+  # failed upstream is in the access log with its status.
+  error_log /var/log/nginx/error.log crit;
   # Text compressed on the way out: the client bundle and server-function JSON
   # (a large workspace's tree) shrink several times. Streams (the assistant's
   # answers, framed responses) are not listed, so they are never held back.
@@ -81,6 +103,18 @@ server {
   gzip_types application/json application/javascript text/javascript text/css text/plain image/svg+xml application/manifest+json;
   # Grafito checks the upload limit itself (GRAFITO_MAX_UPLOAD_MB).
   client_max_body_size 0;
+
+  location ^~ /wopi/ {
+    if ($grafito_wopi_public = 0) {
+      return 404;
+    }
+    proxy_pass http://grafito_app;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection "";
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_request_buffering off;
+  }
 
   # Collabora's admin console isn't part of Grafito.
   location ^~ /browser/dist/admin/ {

@@ -1,5 +1,5 @@
 /**
- * The web app's background loops: email notices and file retention, Git sync, the content index
+ * The encryption-key check and the web app's background loops: email notices and file retention, Git sync, the content index
  * and the graph copy to Grafeno. Each one starts at most once per process and does its own
  * locking across replicas.
  *
@@ -8,6 +8,12 @@
  * REST calls alone never copied new notes to the graph or the search index.
  */
 export async function startBackgroundJobs(): Promise<void> {
+  // Before the loops that read stored credentials.
+  const [{ getSql }, { rotateSealedSecrets }] = await Promise.all([
+    import("@/lib/db"),
+    import("@/server/secret-rotation"),
+  ]);
+  await rotateSealedSecrets(await getSql());
   const [{ startNotifier }, { startGitSync }, { startContentIndex }, { startGraphSync }] =
     await Promise.all([
       import("@/server/notify"),

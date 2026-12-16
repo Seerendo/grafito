@@ -15,6 +15,10 @@ export function parseClamdReply(raw: string): {
 } {
   const line = raw.split(NUL).join("").trim();
   const found = /:\s*(.+)\s+FOUND$/i.exec(line);
+  // With AlertExceedsMax, clamd reports a file it stopped reading at one of its limits (size,
+  // time, files inside an archive) as a match: it is not a threat, but it was not checked either.
+  if (found && /^Heuristics\.Limits\.Exceeded/i.test(found[1] ?? ""))
+    return { verdict: "error", signature: "", detail: line };
   if (found) return { verdict: "infected", signature: (found[1] ?? "").trim(), detail: line };
   if (/:\s*OK$/i.test(line)) return { verdict: "clean", signature: "", detail: line };
   return { verdict: "error", signature: "", detail: line || "Sin respuesta del antivirus." };
@@ -34,6 +38,11 @@ export function scanFailure(detail: string): { status: number; message: string }
     return {
       status: 413,
       message: "El archivo es más grande de lo que el antivirus puede analizar. No se guardó.",
+    };
+  if (/Heuristics\.Limits\.Exceeded/i.test(detail))
+    return {
+      status: 413,
+      message: "El antivirus no pudo analizar el archivo completo. No se guardó.",
     };
   if (/a tiempo|timed? ?out/i.test(detail))
     return {

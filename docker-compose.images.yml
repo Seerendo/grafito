@@ -22,3 +22,9 @@ services:
   latex:
     image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-latex:${GRAFITO_VERSION:-latest}
     pull_policy: always
+  backup:
+    image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-backup:${GRAFITO_VERSION:-latest}
+    pull_policy: always
+  backup-files:
+    image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-backup:${GRAFITO_VERSION:-latest}
+    pull_policy: always

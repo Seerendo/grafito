@@ -2,8 +2,8 @@ name: Images
 
 # Publishes ready-made images on GitHub Container Registry for each release tag
 # (v1.2.3), for x86_64 and arm64 (Apple silicon, Raspberry Pi, ARM servers):
-# ghcr.io/<owner>/grafito (the app and mail-sync), grafito-grafeno and
-# grafito-latex. docker-compose.images.yml runs the stack from them, so nobody
+# ghcr.io/<owner>/grafito (the app and mail-sync), grafito-grafeno,
+# grafito-latex and grafito-backup. docker-compose.images.yml runs the stack from them, so nobody
 # has to build the app or download TeX Live to install Grafito.
 on:
   push:
@@ -18,7 +18,7 @@ on:
       image:
         description: Which image
         type: choice
-        options: [all, grafito, grafito-grafeno, grafito-latex]
+        options: [all, grafito, grafito-grafeno, grafito-latex, grafito-backup]
         default: all
 
 permissions:
@@ -43,6 +43,8 @@ jobs:
             context: docker/grafeno
           - name: grafito-latex
             context: docker/latex
+          - name: grafito-backup
+            context: docker/backup
     steps:
       - if: env.SKIP != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

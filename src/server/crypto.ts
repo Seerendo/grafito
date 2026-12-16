@@ -21,22 +21,50 @@ function derive(raw: string | undefined): Buffer | null {
   return createHash("sha256").update(value).digest();
 }
 
+/** The key differs from the one this database's secrets were sealed with; see key-check.ts. */
+export class EncryptionKeyMismatch extends Error {
+  constructor() {
+    super("La clave de cifrado no es la de esta base de datos: no se pueden guardar claves.");
+  }
+}
+
+let mismatch = false;
+
+/** Refuse to seal anything more while the key is not this database's. Reading is unaffected. */
+export function setKeyMismatch(value: boolean): void {
+  mismatch = value;
+}
+
 function key(): Buffer {
   const current = derive(process.env.GRAFITO_ENCRYPTION_KEY);
   if (!current) throw new EncryptionUnavailable();
   return current;
 }
 
+/**
+ * Public identifier of a key, to recognize it without revealing it. docker/backup/grafito-backup
+ * computes the same value in shell: keep both in step.
+ */
+export function keyId(raw: string | undefined): string | null {
+  const derived = derive(raw);
+  if (!derived) return null;
+  return createHash("sha256")
+    .update(`grafito-key-id:${derived.toString("hex")}`)
+    .digest("hex")
+    .slice(0, 16);
+}
+
 export function encryptionReady(): boolean {
   try {
     key();
-    return true;
+    return !mismatch;
   } catch {
     return false;
   }
 }
 
 export function encrypt(plain: string): string {
+  if (mismatch) throw new EncryptionKeyMismatch();
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), iv);
   const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
@@ -47,6 +75,11 @@ export function encrypt(plain: string): string {
     tag.toString("base64url"),
     data.toString("base64url"),
   ].join(":");
+}
+
+/** Whether a stored value has the sealed format, for columns that once held plain text. */
+export function isSealed(value: string): boolean {
+  return /^v1:[\w-]{16}:[\w-]{22}:[\w-]*$/.test(value);
 }
 
 function decryptWith(secret: Buffer, sealed: string): string {

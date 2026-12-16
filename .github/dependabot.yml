@@ -13,6 +13,7 @@ updates:
       - /
       - /docker/grafeno
       - /docker/latex
+      - /docker/backup
     schedule:
       interval: weekly
   - package-ecosystem: docker-compose
@@ -20,10 +21,12 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # Built by this compose file (docker/grafeno, docker/latex), not pulled:
+      # Built by this compose file (docker/grafeno, docker/latex,
+      # docker/backup), not pulled:
       # Docker Hub has no such images, and looking them up failed the run.
       - dependency-name: grafito-grafeno
       - dependency-name: grafito-latex
+      - dependency-name: grafito-backup
       # A new major version needs its data migrated (pg_upgrade), so
       # it is done on purpose, never as a plain version bump.
       - dependency-name: library/postgres

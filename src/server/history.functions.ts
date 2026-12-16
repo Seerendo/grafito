@@ -23,6 +23,7 @@ import {
   replaceFile,
   restoreTrashItem,
   updateNote,
+  StaleNote,
   VaultError,
 } from "@/server/vault";
 
@@ -157,52 +158,57 @@ export const editSharedDoc = createServerFn({ method: "POST" })
       return { ok: false as const, error: "Tu rol no puede editar notas." };
     const ownerId = await ownerOf(sql, context.userId, data.docId, data.shareId);
     if (!ownerId) return { ok: false as const, error: "Ya no puedes editar esta nota." };
-    const current = await getDoc(sql, ownerId, data.docId);
-    if (!current || current.kind !== "markdown")
-      return { ok: false as const, error: "Esta nota ya no existe." };
-    let content = data.content;
-    let merged = false;
-    if (current.updatedAt !== data.baseUpdatedAt) {
-      const result =
-        data.baseContent === undefined
-          ? null
-          : merge3(data.baseContent, data.content, current.content);
-      if (result?.ok) {
-        content = result.text;
-        merged = true;
+    for (let tries = 0; ; tries += 1) {
+      const current = await getDoc(sql, ownerId, data.docId);
+      if (!current || current.kind !== "markdown")
+        return { ok: false as const, error: "Esta nota ya no existe." };
+      let content = data.content;
+      let merged = false;
+      if (current.updatedAt !== data.baseUpdatedAt) {
+        const result =
+          data.baseContent === undefined
+            ? null
+            : merge3(data.baseContent, data.content, current.content);
+        if (result?.ok) {
+          content = result.text;
+          merged = true;
+        }
       }
-    }
-    if (current.updatedAt !== data.baseUpdatedAt && !merged) {
-      return {
-        ok: false as const,
-        conflict: true as const,
-        error: "La nota cambió mientras la editabas.",
-        current: {
-          title: current.title,
-          content: current.content,
-          updatedAt: current.updatedAt,
-          updatedBy: current.updatedBy,
-        },
-      };
-    }
-    try {
-      const doc = await updateNote(sql, ownerId, data.docId, {
-        title: data.title,
-        content,
-        actor,
-        actorId: context.userId,
-      });
-      return {
-        ok: true as const,
-        merged,
-        title: doc.title,
-        content: doc.content,
-        updatedAt: doc.updatedAt,
-        updatedBy: doc.updatedBy,
-      };
-    } catch (error) {
-      if (error instanceof VaultError) return { ok: false as const, error: error.message };
-      throw error;
+      if (current.updatedAt !== data.baseUpdatedAt && !merged) {
+        return {
+          ok: false as const,
+          conflict: true as const,
+          error: "La nota cambió mientras la editabas.",
+          current: {
+            title: current.title,
+            content: current.content,
+            updatedAt: current.updatedAt,
+            updatedBy: current.updatedBy,
+          },
+        };
+      }
+      try {
+        const doc = await updateNote(sql, ownerId, data.docId, {
+          title: data.title,
+          content,
+          actor,
+          actorId: context.userId,
+          expected: current.updatedAt,
+        });
+        return {
+          ok: true as const,
+          merged,
+          title: doc.title,
+          content: doc.content,
+          updatedAt: doc.updatedAt,
+          updatedBy: doc.updatedBy,
+        };
+      } catch (error) {
+        // Saved by somebody else meanwhile: join with that version too.
+        if (error instanceof StaleNote && tries < 8) continue;
+        if (error instanceof VaultError) return { ok: false as const, error: error.message };
+        throw error;
+      }
     }
   });
 

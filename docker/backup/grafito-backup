@@ -1,0 +1,235 @@
+#!/bin/sh
+# Grafito's backups. The `backup` and `backup-files` services run `db` and `files`; the rest is
+# for people (docs/OPERATIONS.md):
+#
+#   docker compose exec backup grafito-backup now|list|check|restore-db|restore-files|secrets
+#
+# With BACKUP_PASSWORD, every copy is encrypted before it touches the disk (rclone crypt:
+# XSalsa20-Poly1305, key derived with scrypt), and the installation's secrets are copied too.
+# Without it, copies are plain, as before, and the secrets are left out.
+set -eu
+set -o pipefail
+
+ROOT=/backups
+INTERVAL=${BACKUP_INTERVAL_SECONDS:-86400}
+KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+SECRETS_DIR=${GRAFITO_SECRETS_DIR:-/secrets}
+MARK=$ROOT/.last-db
+
+# Stop at once when asked to, instead of waiting for the end of a sleep.
+trap 'exit 0' TERM INT
+nap() {
+  sleep "$1" &
+  wait $!
+}
+
+say() { echo "backup: $*"; }
+fail() { echo "backup: $*" >&2; }
+
+export RCLONE_CONFIG=/dev/null RCLONE_LOG_LEVEL=ERROR
+export RCLONE_CONFIG_MINIO_TYPE=s3 RCLONE_CONFIG_MINIO_PROVIDER=Minio
+export RCLONE_CONFIG_MINIO_ENDPOINT="${S3_ENDPOINT:-http://minio:9000}"
+export RCLONE_CONFIG_MINIO_ACCESS_KEY_ID="${S3_ACCESS_KEY:-grafito}"
+export RCLONE_CONFIG_MINIO_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-}"
+BUCKET=minio:${S3_BUCKET:-grafito}
+
+if [ -n "${BACKUP_PASSWORD:-}" ]; then
+  # Never fall back to plain copies because the password is unusable.
+  if [ "${#BACKUP_PASSWORD}" -lt 16 ]; then
+    fail "BACKUP_PASSWORD needs at least 16 characters. No copy is made."
+    exit 1
+  fi
+  ENCRYPTED=1
+  RCLONE_CONFIG_SAFE_PASSWORD=$(printf '%s' "$BACKUP_PASSWORD" | rclone obscure -)
+  export RCLONE_CONFIG_SAFE_PASSWORD
+  export RCLONE_CONFIG_SAFE_TYPE=crypt RCLONE_CONFIG_SAFE_REMOTE=$ROOT/encrypted
+  # Names carry no titles (a date, or random ids): left readable to prune and to find a copy.
+  export RCLONE_CONFIG_SAFE_FILENAME_ENCRYPTION=off RCLONE_CONFIG_SAFE_DIRECTORY_NAME_ENCRYPTION=false
+  DB=safe:db
+  FILES=safe:files
+else
+  ENCRYPTED=
+  DB=$ROOT
+  FILES=$ROOT/files
+fi
+
+# The value in use: .env's, or the one Grafito created, as in server/install-secrets.ts.
+secret() {
+  eval "value=\${$1:-}"
+  case "$value" in
+    "" | grafito-dev-secret-cambia-esto | grafito-dev-encryption-key-cambia-esto-0001)
+      value=$(tr -d ' \r\n' 2>/dev/null <"$SECRETS_DIR/$1" || true)
+      ;;
+  esac
+  printf '%s' "$value"
+}
+
+# An installation that has not started yet, or a new server waiting for its restore: a copy of
+# nothing would pass for the newest one.
+installed() {
+  [ "$(psql -Atc "select to_regclass('public.vault_doc') is not null" 2>/dev/null)" = t ]
+}
+
+dump_db() {
+  name=grafito-$(date -u +%Y%m%d-%H%M%S).dump
+  if ! pg_dump -Fc | rclone rcat "$DB/$name.tmp"; then
+    rclone deletefile "$DB/$name.tmp" 2>/dev/null || true
+    fail "database FAILED"
+    return 1
+  fi
+  rclone moveto "$DB/$name.tmp" "$DB/$name" || return 1
+  if [ -n "$ENCRYPTED" ]; then
+    for item in GRAFITO_ENCRYPTION_KEY BETTER_AUTH_SECRET; do
+      value=$(secret "$item")
+      if [ -z "$value" ]; then
+        fail "$item is not available: this copy cannot open the stored passwords"
+        continue
+      fi
+      before=$(rclone cat "safe:secrets/$item" 2>/dev/null || true)
+      [ "$value" = "$before" ] && continue
+      # Older copies of the database still need the key they were made with.
+      [ -z "$before" ] || rclone moveto "safe:secrets/$item" "safe:secrets/$item.until-${name%.dump}" || return 1
+      printf '%s\n' "$value" | rclone rcat "safe:secrets/$item" || return 1
+    done
+    if [ -n "$(find "$ROOT" -maxdepth 1 -name 'grafito-*.dump' -print -quit)" ] || [ -d "$ROOT/files" ]; then
+      say "older copies in $ROOT are not encrypted (grafito-*.dump, files/)"
+    fi
+  fi
+  # Only once the new one is in place.
+  for dir in "$ROOT" "$ROOT/encrypted/db"; do
+    [ -d "$dir" ] && find "$dir" -maxdepth 1 \( -name 'grafito-*.dump' -o -name 'grafito-*.dump.bin' \) \
+      -mtime "+$KEEP_DAYS" -delete
+  done
+  touch "$MARK"
+  say "$name${ENCRYPTED:+ (encrypted)}"
+}
+
+# Only adds: files deleted in Grafito stay here, so an older dump still finds its files.
+copy_files() {
+  if rclone copy "$BUCKET" "$FILES" --update --use-server-modtime --transfers 4; then
+    say "files $(date -u +%Y-%m-%dT%H:%M:%SZ)${ENCRYPTED:+ (encrypted)}"
+  else
+    fail "files FAILED"
+    return 1
+  fi
+}
+
+newest() {
+  rclone lsf "$DB" --files-only --include 'grafito-*.dump' | sort | tail -1
+}
+
+# Restore the newest copy into a throwaway Postgres inside this container, and check that the
+# files it names are in the copy and that the copied key is the one that sealed its passwords.
+# Nothing running is touched.
+check() {
+  name=${1:-$(newest)}
+  [ -n "$name" ] || {
+    fail "there is no database copy"
+    return 1
+  }
+  work=$(mktemp -d /tmp/check.XXXXXX)
+  chown postgres "$work"
+  trap 'gosu postgres pg_ctl -D "$work/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+  export PGDATA=$work/data
+  gosu postgres initdb -D "$work/data" -U check --auth=trust >/dev/null 2>&1
+  gosu postgres pg_ctl -D "$work/data" -w -l "$work/log" \
+    -o "-c listen_addresses='' -c fsync=off -k $work" start >/dev/null
+  run() { env -u PGPASSWORD PGHOST="$work" PGUSER=check PGDATABASE=postgres "$@"; }
+  rclone cat "$DB/$name" | run pg_restore --no-owner --no-privileges --exit-on-error -d postgres
+  say "$name restored: $(run psql -Atc \
+    "select (select count(*) from \"user\") || ' people, ' || (select count(*) from vault_doc where not deleted) || ' documents'")"
+  status=0
+
+  run psql -Atc "
+    select file_key from vault_doc where file_key is not null and not deleted
+    union select file_key from vault_doc_version where file_key is not null
+    union select storage_key from mail_attachment where storage_key is not null" |
+    LC_ALL=C sort -u >"$work/wanted"
+  # Without MinIO the bytes are in the database itself.
+  if [ "$(run psql -Atc 'select count(*) from file_blob')" = 0 ] && [ -s "$work/wanted" ]; then
+    rclone lsf "$FILES" --recursive --files-only | LC_ALL=C sort -u >"$work/copied"
+    LC_ALL=C comm -23 "$work/wanted" "$work/copied" >"$work/missing"
+    missing=$(wc -l <"$work/missing")
+    say "files: $(wc -l <"$work/wanted") named, $missing missing"
+    if [ "$missing" -gt 0 ]; then
+      head -5 "$work/missing"
+      status=1
+    fi
+    # One of them end to end: its bytes must come back whole (encryption is authenticated).
+    sample=$(LC_ALL=C comm -12 "$work/wanted" "$work/copied" | sed -n 1p)
+    [ -z "$sample" ] || rclone cat "$FILES/$sample" >/dev/null || status=1
+  fi
+
+  recorded=$(run psql -Atc "select value from app_setting where key = 'encryption_key_id'")
+  if [ -z "$ENCRYPTED" ]; then
+    say "key: not in the copies (they are not encrypted); keep the grafito_secrets volume apart"
+  elif [ -n "$recorded" ]; then
+    found=
+    for item in $(rclone lsf safe:secrets --files-only --include 'GRAFITO_ENCRYPTION_KEY*'); do
+      derived=$(rclone cat "safe:secrets/$item" | tr -d '\n' | sha256sum | cut -d' ' -f1)
+      id=$(printf 'grafito-key-id:%s' "$derived" | sha256sum | cut -c1-16)
+      [ "$id" = "$recorded" ] && found=$item
+    done
+    if [ -n "$found" ]; then
+      say "key: matches ($found)"
+    else
+      fail "key: NOT the one this database was sealed with"
+      status=1
+    fi
+  fi
+  [ "$status" = 0 ] && say "check OK" || fail "check FAILED"
+  return "$status"
+}
+
+case "${1:-db}" in
+  db)
+    [ -n "$ENCRYPTED" ] || say "copies are not encrypted: set BACKUP_PASSWORD (docs/OPERATIONS.md)"
+    until installed; do nap 30; done
+    while true; do
+      dump_db || true
+      nap "$INTERVAL"
+    done
+    ;;
+  files)
+    # After each database copy, so the files it names are already in MinIO; on its own interval
+    # where the database service does not run.
+    while true; do
+      started=$(date +%s)
+      copy_files || true
+      while [ $(($(date +%s) - started)) -lt $((INTERVAL + 600)) ]; do
+        nap 20
+        [ "$(stat -c %Y "$MARK" 2>/dev/null || echo 0)" -ge "$started" ] && break
+      done
+    done
+    ;;
+  now)
+    installed || {
+      fail "the database has nothing to copy yet"
+      exit 1
+    }
+    dump_db
+    copy_files
+    ;;
+  list) rclone lsf "$DB" --files-only --include 'grafito-*.dump' | sort ;;
+  check) check "${2:-}" ;;
+  restore-db)
+    name=${2:-$(newest)}
+    [ -n "$name" ]
+    say "restoring $name"
+    rclone cat "$DB/$name" | pg_restore --clean --if-exists --no-owner -d "$PGDATABASE"
+    ;;
+  restore-files) rclone copy "$FILES" "$BUCKET" --update --use-server-modtime --transfers 4 ;;
+  secrets)
+    [ -n "$ENCRYPTED" ] || {
+      fail "the secrets are only copied when BACKUP_PASSWORD is set"
+      exit 1
+    }
+    rclone lsf safe:secrets --files-only | sort | while read -r item; do
+      echo "$item=$(rclone cat "safe:secrets/$item")"
+    done
+    ;;
+  *)
+    fail "unknown command: $1"
+    exit 2
+    ;;
+esac

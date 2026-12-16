@@ -14,6 +14,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
 
+const { member, signIn } = await import("./vault-harness.mjs");
+
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
 const DATABASE_URL =
@@ -145,6 +147,46 @@ describe("external sign-in after the Better Auth upgrade", () => {
     );
     assert.equal(rows[0]?.source, "sso");
     await page.context().close();
+  });
+
+  test("LDAP: saved from the administration, its password is sealed and still signs in", async () => {
+    const admin = await member("e2eauth");
+    await query(
+      `insert into app_admin (user_id, must_change_password, login_name) values ($1, false, $1)`,
+      [admin.userId],
+    );
+    const { context, page } = await signIn(browser, admin);
+    try {
+      await page.goto(`${base}/admin`);
+      await page.getByRole("button", { name: "Autenticación", exact: true }).first().click();
+      await page.getByRole("button", { name: "LDAP", exact: true }).first().click();
+      const stored = async () =>
+        JSON.parse((await query(`select config from auth_provider where id = 'ldap'`))[0].config);
+      const field = page.getByLabel("Contraseña de la cuenta de servicio");
+      await field.fill(LDAP.bindPassword);
+      const save = page.locator("form", { has: field }).getByRole("button", { name: "Guardar" });
+      await save.click();
+      await page.getByText("Guardado. Ya se aplica en el ingreso.").waitFor();
+      const first = await stored();
+      assert.match(first.bindPassword, /^v1:/);
+      assert.equal(first.url, LDAP.url);
+      // Saved again with the field empty: the password stays.
+      assert.equal(await field.inputValue(), "");
+      await save.click();
+      await page.waitForTimeout(3000);
+      assert.match((await stored()).bindPassword, /^v1:/);
+    } finally {
+      await context.close();
+      await query(`delete from "user" where id = $1`, [admin.userId]);
+    }
+    await forgetAccounts();
+    const login = await loginPage();
+    await login.getByRole("tab", { name: "Directorio (LDAP)" }).click();
+    await login.getByLabel("Usuario").fill("carla");
+    await login.getByLabel("Contraseña").fill("Carla-Ldap-2026");
+    await login.locator("form button[type=submit]").click();
+    await login.waitForURL((url) => !url.pathname.startsWith("/login"));
+    await login.context().close();
   });
 
   test("SSO: the callback address of older setups reaches the new one", async () => {

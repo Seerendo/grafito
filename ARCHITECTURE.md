@@ -1271,8 +1271,9 @@ configured.
 - **Deletion:** purging from the trash deletes the object. Deleting a user
   deletes their objects.
 - **Backups:** `pg_dump` covers documents and, without S3, the bytes. The
-  `backup-files` service mirrors the bucket into `./backups/files` without
-  deleting, so older dumps still find their files.
+  `backup-files` service copies the bucket after each dump without deleting, so
+  older dumps still find their files. Both run `docker/backup/grafito-backup`,
+  which encrypts with `BACKUP_PASSWORD` and can check a copy by restoring it.
 
 ## Office editor (WOPI)
 

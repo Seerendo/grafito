@@ -110,4 +110,17 @@ describe("WebDAV", () => {
     await noContent(await dav("DELETE", file), "DELETE a file");
     assert.equal((await dav("GET", encodeURIComponent(note))).status, 404);
   });
+
+  test("a file the antivirus could not read whole is refused, not taken as clean", async () => {
+    const { storedZip } = await import("../../src/domain/vault/office-blank.ts");
+    // clamd stops after 10,000 files inside an archive.
+    const many = Array.from({ length: 10_500 }, (_, n) => [`${n}.txt`, new Uint8Array([n % 256])]);
+    const response = await dav("PUT", `Muchos ${stamp}.zip`, { body: storedZip(many) });
+    assert.equal(response.status, 413, await response.text());
+    assert.equal((await dav("GET", `Muchos ${stamp}.zip`)).status, 404);
+    const small = await dav("PUT", `Pocos ${stamp}.zip`, {
+      body: storedZip([["a.txt", new Uint8Array([1])]]),
+    });
+    assert.equal(small.status, 201, await small.text());
+  });
 });

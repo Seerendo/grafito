@@ -190,11 +190,14 @@ async function editAndSave(page, userId, kind) {
     )[0]?.file_key;
     return now && now !== created.file_key;
   }, `${kind.name}: a saved version`);
-  const versions = await query(
-    `select count(*)::int as n from vault_doc_version where user_id = $1 and doc_id = $2`,
-    [userId, created.id],
-  );
-  assert.ok(versions[0].n >= 2, "the blank baseline and the saved version");
+  // Written right after the file itself.
+  await until(async () => {
+    const versions = await query(
+      `select count(*)::int as n from vault_doc_version where user_id = $1 and doc_id = $2`,
+      [userId, created.id],
+    );
+    return versions[0].n >= 2;
+  }, "the blank baseline and the saved version");
   await until(
     async () =>
       (

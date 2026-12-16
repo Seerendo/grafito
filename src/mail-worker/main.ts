@@ -1,6 +1,7 @@
 import { getSql } from "@/lib/db";
 import { adoptInstallSecrets } from "@/server/install-secrets";
 import { MailWorker } from "@/server/mail/worker";
+import { rotateSealedSecrets } from "@/server/secret-rotation";
 import { logEvent } from "@/server/telemetry";
 
 /**
@@ -52,6 +53,8 @@ async function main(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 5000));
   }
   const sql = await getSql();
+  // Checks the key here too: this process seals refreshed OAuth tokens.
+  await rotateSealedSecrets(sql);
   const raw = Number(process.env.MAIL_SYNC_CONCURRENCY);
   const worker = new MailWorker(sql, Number.isInteger(raw) && raw > 0 ? raw : null);
   const unlisten = await listen(worker);

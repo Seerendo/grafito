@@ -1,4 +1,5 @@
 import type { Sql } from "../db";
+import { openProviderConfig, PROVIDER_SECRETS, sealProviderConfig } from "./provider-secrets";
 
 /**
  * Server-only external authentication provider settings in auth_provider, migration 0007.
@@ -61,9 +62,6 @@ export const DEFAULTS: ProviderConfig = {
   sso: { label: "SSO", issuer: "", clientId: "", clientSecret: "", scopes: "openid profile email" },
 };
 
-/** Persist secret fields but send empty values to the browser. */
-const SECRETS = ["bindPassword", "clientSecret"] as const;
-
 export type ProviderRow<K extends ProviderId = ProviderId> = {
   id: K;
   enabled: boolean;
@@ -80,7 +78,7 @@ function flag(value: unknown): boolean {
 function parseConfig<K extends ProviderId>(id: K, raw: string): ProviderConfig[K] {
   try {
     const parsed = JSON.parse(raw) as Partial<ProviderConfig[K]>;
-    return { ...DEFAULTS[id], ...parsed };
+    return openProviderConfig({ ...DEFAULTS[id], ...parsed });
   } catch {
     return { ...DEFAULTS[id] };
   }
@@ -123,7 +121,7 @@ export async function readProvider<K extends ProviderId>(sql: Sql, id: K): Promi
 export function maskProvider(row: ProviderRow): ProviderRow & { hasSecret: boolean } {
   const config = { ...row.config } as Record<string, unknown>;
   let hasSecret = false;
-  for (const key of SECRETS) {
+  for (const key of PROVIDER_SECRETS) {
     if (typeof config[key] === "string") {
       if (config[key]) hasSecret = true;
       config[key] = "";
@@ -145,7 +143,7 @@ export function mergeConfig<K extends ProviderId>(
   const merged = { ...defaults, ...current } as Record<string, unknown>;
   for (const [key, value] of Object.entries(input)) {
     if (!(key in defaults) || typeof value !== typeof defaults[key]) continue;
-    if ((SECRETS as readonly string[]).includes(key) && value === "") continue;
+    if ((PROVIDER_SECRETS as readonly string[]).includes(key) && value === "") continue;
     merged[key] = typeof value === "string" ? value.trim() : value;
   }
   return merged as ProviderConfig[K];
@@ -163,7 +161,16 @@ export async function writeProvider(
   },
 ): Promise<void> {
   const current = await readProvider(sql, id);
-  const config = JSON.stringify(mergeConfig(id, current.config, input.config));
+  const rows = await sql<{ config: string }>`select config from auth_provider where id = ${id}`;
+  let stored: Record<string, unknown> = {};
+  try {
+    stored = JSON.parse(rows[0]?.config ?? "{}") as Record<string, unknown>;
+  } catch {
+    /* An unreadable row is replaced. */
+  }
+  const config = JSON.stringify(
+    sealProviderConfig(mergeConfig(id, current.config, input.config), stored),
+  );
   const domains = parseDomains(input.allowedDomains).join(", ");
   await sql`
     insert into auth_provider (id, enabled, config, default_role, allowed_domains, updated_at)

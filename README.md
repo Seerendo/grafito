@@ -96,9 +96,11 @@ Uncomment and fill in what you need, then apply it with
 | `BETTER_AUTH_SECRET`                                        | Optional                          | Signs sessions, file links and Office editor tokens. Empty: Grafito creates one for this installation (in the `grafito_secrets` volume). Changing it later only signs everyone out.                                              |
 | `GRAFITO_ENCRYPTION_KEY`                                    | Optional                          | Encrypts Git tokens and the SMTP password (32+ characters). Empty: Grafito creates one, like the secret above. Losing or changing it makes them unreadable, unless you rotate it (see [docs/OPERATIONS.md](docs/OPERATIONS.md)). |
 | `POSTGRES_PASSWORD`, `S3_SECRET_KEY`                        | **Before the first start**        | Only applied when the volumes are created. Changing them later needs the steps in [docs/OPERATIONS.md](docs/OPERATIONS.md).                                                                                                      |
+| `REDIS_PASSWORD`                                            | Always, outside your own computer | Password of Redis. Letters and digits; can be changed at any time.                                                                                                                                                               |
 | `COLLABORA_ADMIN_PASSWORD`                                  | Always, outside your own computer | Password of Collabora's own admin console (user `admin`), reachable only on the server at port 9980.                                                                                                                             |
 | `BETTER_AUTH_URL`, `GRAFITO_PUBLIC_ORIGIN`, `COLLABORA_URL` | When other machines use Grafito   | See [On a server or a network](#on-a-server-or-a-network).                                                                                                                                                                       |
 | `GRAFITO_MAX_UPLOAD_MB`                                     | To change the upload limit        | 100 MB by default.                                                                                                                                                                                                               |
+| `BACKUP_PASSWORD`                                           | Recommended                       | Encrypts the backups and adds the secrets to them. Keep a copy outside the server. See [docs/OPERATIONS.md](docs/OPERATIONS.md).                                                                                                 |
 | `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEEP_DAYS`               | To change the backup schedule     | Daily, keeping 14 days.                                                                                                                                                                                                          |
 
 ### Installation options
@@ -142,6 +144,7 @@ BETTER_AUTH_SECRET=...
 GRAFITO_ENCRYPTION_KEY=...
 POSTGRES_PASSWORD=...
 S3_SECRET_KEY=...
+REDIS_PASSWORD=...
 COLLABORA_ADMIN_PASSWORD=...
 ```
 

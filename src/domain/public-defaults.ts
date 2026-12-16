@@ -10,6 +10,7 @@ const LOOPBACK = /^(localhost|127(?:\.\d+){3}|\[::1\]|::1)$/i;
 export const COMPOSE_DEFAULTS = {
   postgresPassword: "grafito",
   s3SecretKey: "grafito-secret",
+  redisPassword: "grafito-redis-cambia-esto",
   grafenoToken: "grafito-grafeno-cambia-esto",
 } as const;
 
@@ -24,7 +25,8 @@ export function isLocalInstallation(authUrl: string | undefined): boolean {
   }
 }
 
-function databasePassword(url: string | undefined): string | null {
+/** The password in a postgres:// or redis:// address. */
+function urlPassword(url: string | undefined): string | null {
   if (!url?.trim()) return null;
   try {
     return decodeURIComponent(new URL(url).password);
@@ -40,10 +42,11 @@ function databasePassword(url: string | undefined): string | null {
 export function publicDefaultsInUse(env: Record<string, string | undefined>): string[] {
   if (isLocalInstallation(env.BETTER_AUTH_URL)) return [];
   const found: string[] = [];
-  if (databasePassword(env.DATABASE_URL) === COMPOSE_DEFAULTS.postgresPassword)
+  if (urlPassword(env.DATABASE_URL) === COMPOSE_DEFAULTS.postgresPassword)
     found.push("POSTGRES_PASSWORD");
   if (env.S3_ENDPOINT?.trim() && env.S3_SECRET_KEY?.trim() === COMPOSE_DEFAULTS.s3SecretKey)
     found.push("S3_SECRET_KEY");
+  if (urlPassword(env.REDIS_URL) === COMPOSE_DEFAULTS.redisPassword) found.push("REDIS_PASSWORD");
   if (env.GRAFENO_URL?.trim() && env.GRAFENO_TOKEN?.trim() === COMPOSE_DEFAULTS.grafenoToken)
     found.push("GRAFENO_TOKEN");
   return found;

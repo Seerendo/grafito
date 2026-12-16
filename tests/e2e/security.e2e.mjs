@@ -12,6 +12,7 @@
  * It writes only "e2esec" rows.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
@@ -425,6 +426,21 @@ describe("security fixes", () => {
       body: "x".repeat(2 * 1024 * 1024),
     });
     assert.equal(big.status, 413);
+  });
+
+  test("the gateway keeps tokens out of its log and the editor's endpoint to itself", async () => {
+    const mark = `marca${randomUUID().slice(0, 8)}`;
+    const wopi = await fetch(`${base}/wopi/files/x/contents?access_token=${mark}`);
+    assert.equal(wopi.status, 404);
+    await fetch(`${base}/p/${mark}?s=${mark}`, { headers: { referer: `${base}/?s=${mark}` } });
+    await fetch(`${base}/cool/ws?access_token=${mark}`).catch(() => undefined);
+    const compose = (process.env.E2E_COMPOSE ?? "docker compose -p grafito-e2e").split(" ");
+    const log = spawnSync(compose[0], [...compose.slice(1), "logs", "--tail", "50", "gateway"], {
+      encoding: "utf8",
+    });
+    const text = `${log.stdout}${log.stderr}`;
+    assert.match(text, /GET \/p\/\*\*\* /);
+    assert.ok(!text.includes(mark));
   });
 
   test(

@@ -69,10 +69,13 @@ presentación (.pptx)**.
    - Grafito checks the permission: the user's own file, or a file shared with
      them.
    - It signs a short-lived token (10 hours) and returns Collabora's URL.
-   - The editor opens in an iframe through a POST form, so the token never
-     appears in the URL.
+   - The editor opens in an iframe through a POST form, so the token is not in
+     the page's address. Collabora's own WebSocket does carry it, which is why
+     the gateway's log leaves the query out.
 2. **Reading and saving:** Collabora reads and saves the file through Grafito's
-   WOPI endpoints (`/wopi/files/:id`).
+   WOPI endpoints (`/wopi/files/:id`), which the gateway doesn't serve to the
+   outside. Only a Collabora that isn't part of this stack needs them there:
+   set `GRAFITO_WOPI_PUBLIC=true`.
    - Every save is a new object in storage and a new version in the file's
      history (**Historial**).
    - Each time the person saves (the save button or Ctrl+S) a version of its

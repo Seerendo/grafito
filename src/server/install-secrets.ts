@@ -1,5 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -21,21 +29,48 @@ function secretsDir(): string {
   return process.env.GRAFITO_SECRETS_DIR?.trim() || join(process.cwd(), ".data", "secrets");
 }
 
-function readOrCreate(dir: string, name: string): string {
-  const file = join(dir, name);
-  if (existsSync(file)) {
+/**
+ * The stored secret. A file that is there but unusable is an error, never a reason to write
+ * another one: what was sealed with it would be lost.
+ */
+function readStored(file: string): string {
+  // Another instance may be writing it right now where hard links are not available.
+  for (let tries = 0; ; tries += 1) {
     const stored = readFileSync(file, "utf8").trim();
     if (stored.length >= 32) return stored;
+    if (tries === 20) throw new Error(`${file} está vacío o incompleto.`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   }
+}
+
+/** Several instances may start at once: the first to place the file wins and the rest read it. */
+function readOrCreate(dir: string, name: string): string {
+  const file = join(dir, name);
+  if (existsSync(file)) return readStored(file);
   mkdirSync(dir, { recursive: true });
-  const value = randomBytes(48).toString("base64url");
-  writeFileSync(file, `${value}\n`, { mode: 0o600 });
+  const content = `${randomBytes(48).toString("base64url")}\n`;
+  const draft = `${file}.${randomBytes(6).toString("hex")}`;
+  writeFileSync(draft, content, { mode: 0o600, flag: "wx" });
   try {
-    chmodSync(file, 0o600);
+    chmodSync(draft, 0o600);
   } catch {
     /* Platforms without POSIX permissions. */
   }
-  return value;
+  try {
+    linkSync(draft, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      // No hard links on this file system: an exclusive create also lets only one win.
+      try {
+        writeFileSync(file, content, { mode: 0o600, flag: "wx" });
+      } catch (second) {
+        if ((second as NodeJS.ErrnoException).code !== "EEXIST") throw second;
+      }
+    }
+  } finally {
+    rmSync(draft, { force: true });
+  }
+  return readStored(file);
 }
 
 /** Initialize missing/example environment secrets once per process. */
@@ -86,9 +121,15 @@ export function installSecrets(env: Record<string, string | undefined>, dir: str
     try {
       value = readOrCreate(dir, name);
     } catch (error) {
-      // Without writable persistent storage, use a per-process random secret rather than the public example.
+      console.error(`[grafito] No se pudo leer o guardar ${name} en ${dir}:`, error);
+      if (name === "GRAFITO_ENCRYPTION_KEY") {
+        // What a key of this process alone sealed could not be opened after a restart: without a
+        // lasting key, Grafito runs but stores no credentials (crypto.ts, EncryptionUnavailable).
+        delete env[name];
+        continue;
+      }
+      // Sessions can do with a per-process secret: a restart only signs people in again.
       value = randomBytes(48).toString("base64url");
-      console.error(`[grafito] No se pudo guardar ${name} en ${dir}:`, error);
     }
     // Legacy Compose deployments may have encrypted with the example key; preserve read compatibility.
     if (name === "GRAFITO_ENCRYPTION_KEY" && !env.GRAFITO_ENCRYPTION_KEY_PREVIOUS?.trim()) {

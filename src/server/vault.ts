@@ -5,7 +5,7 @@ import { withManualLink } from "@/domain/vault/manual-link";
 import { linkKey } from "@/domain/vault/anchor";
 import { merge3 } from "@/domain/vault/merge";
 import { descendantIds } from "@/domain/vault/portfolios";
-import type { Document, ManualLink, Portfolio } from "@/domain/vault/types";
+import type { Document, ManualLink, Portfolio, SyncBase } from "@/domain/vault/types";
 import { migrateLegacyFiles, removeFile, storeIncomingFile } from "./files";
 import { ensureFileBaseline, recordFileVersion, recordVersion, versionKeys } from "./history";
 import { noteChange } from "./notify";
@@ -104,6 +104,10 @@ export async function currentRevision(sql: Sql, userId: string): Promise<number>
   return Number(rows[0]?.revision ?? 0);
 }
 
+/** How often a write is tried again when somebody else saved the note in between. */
+const WRITE_TRIES = 8;
+
+/** False when `expected` is given and the stored version is no longer that one: nothing is written. */
 async function writeDoc(
   sql: Sql,
   userId: string,
@@ -113,7 +117,9 @@ async function writeDoc(
   separateVersion = false,
   /** Change actor when different from the owner, such as a shared editor. */
   actorId = userId,
-): Promise<void> {
+  /** When the version this one was made from was saved. */
+  expected?: number,
+): Promise<boolean> {
   const before = await sql<{
     title: string;
     content: string;
@@ -123,10 +129,11 @@ async function writeDoc(
     select title, content, deleted, updated_at from vault_doc where user_id = ${userId} and id = ${doc.id} limit 1
   `;
   const prior = before[0] && !flag(before[0].deleted) ? before[0] : null;
-  await upsertDoc(sql, userId, doc, rev, onlyIfNewer);
-  if (onlyIfNewer && prior && Number(prior.updated_at) > doc.updatedAt) return;
-  if (doc.kind !== "markdown") return;
-  if (prior && prior.title === doc.title && prior.content === doc.content) return;
+  if (expected === undefined) await upsertDoc(sql, userId, doc, rev, onlyIfNewer);
+  else if (!(await replaceDoc(sql, userId, doc, rev, expected))) return false;
+  if (onlyIfNewer && prior && Number(prior.updated_at) > doc.updatedAt) return true;
+  if (doc.kind !== "markdown") return true;
+  if (prior && prior.title === doc.title && prior.content === doc.content) return true;
   await recordVersion(sql, userId, {
     id: doc.id,
     title: doc.title,
@@ -136,6 +143,32 @@ async function writeDoc(
     separate: separateVersion,
   });
   await noteChange(sql, { ownerId: userId, docId: doc.id, actorId, actorName: doc.updatedBy });
+  return true;
+}
+
+/**
+ * Write over the version saved at `expected` and no other, in one statement: two people saving
+ * the same note at once both read the same version, and the second would erase the first.
+ */
+async function replaceDoc(
+  sql: Sql,
+  userId: string,
+  doc: Document,
+  rev: number,
+  expected: number,
+): Promise<boolean> {
+  const file = doc.file;
+  const rows = await sql`
+    update vault_doc set
+      title = ${doc.title}, kind = ${doc.kind}, portfolio_id = ${doc.portfolioId},
+      content = ${doc.content}, file_name = ${file?.name ?? null}, file_mime = ${file?.mime ?? null},
+      file_data = ${file?.key ? null : (file?.dataUrl ?? null)}, file_key = ${file?.key ?? null},
+      file_size = ${file?.size ?? null}, links_json = ${JSON.stringify(doc.links ?? [])},
+      pinned = ${doc.pinned}, updated_at = ${doc.updatedAt}, updated_by = ${doc.updatedBy}, rev = ${rev}
+    where user_id = ${userId} and id = ${doc.id} and not deleted and updated_at = ${expected}
+    returning id
+  `;
+  return rows.length > 0;
 }
 
 async function upsertDoc(
@@ -200,6 +233,41 @@ export type PushResult = {
 };
 
 /**
+ * One edited note from a browser: joined with what was saved since its base, or returned as it is
+ * on the server when both changed the same lines. "missing": the server does not have it.
+ */
+async function pushNote(
+  sql: Sql,
+  userId: string,
+  incoming: Document,
+  base: SyncBase,
+  rev: number,
+): Promise<"written" | "merged" | "missing" | Document> {
+  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+    const current = await getDoc(sql, userId, incoming.id);
+    if (!current) return "missing";
+    const at = current.updatedAt;
+    let doc = incoming;
+    if (at !== base.updatedAt) {
+      const result = merge3(base.content, incoming.content, current.content);
+      if (!result.ok) return current;
+      doc = {
+        ...incoming,
+        content: result.text,
+        title: incoming.title !== base.title ? incoming.title : current.title,
+        updatedAt: Math.max(Date.now(), at + 1),
+      };
+    } else if (incoming.updatedAt <= at) {
+      // An edit based on current server state may write despite an older timestamp, as when explicitly keeping a local conflict version.
+      doc = { ...incoming, updatedAt: at + 1 };
+    }
+    if (await writeDoc(sql, userId, doc, rev, false, false, userId, at))
+      return doc === incoming ? "written" : "merged";
+  }
+  return (await getDoc(sql, userId, incoming.id)) ?? "missing";
+}
+
+/**
  * Apply browser changes. With a base, merge concurrent note edits through merge3 or return
  * conflicts without overwriting. Files and legacy caches without bases use newest-wins.
  */
@@ -239,44 +307,10 @@ export async function pushChanges(
   const conflicts: Document[] = [];
   for (const { base, ...incoming } of changes.docs) {
     if (incoming.kind === "markdown" && base) {
-      const rows = await sql<{
-        title: string;
-        content: string;
-        updated_at: unknown;
-        deleted: unknown;
-      }>`
-        select title, content, updated_at, deleted from vault_doc where user_id = ${userId} and id = ${incoming.id} limit 1
-      `;
-      const current = rows[0] && !flag(rows[0].deleted) ? rows[0] : null;
-      if (current && Number(current.updated_at) !== base.updatedAt) {
-        const result = merge3(base.content, incoming.content, current.content);
-        if (!result.ok) {
-          const theirs = await getDoc(sql, userId, incoming.id);
-          if (theirs) conflicts.push(theirs);
-          continue;
-        }
-        const doc: Document = {
-          ...incoming,
-          content: result.text,
-          title: incoming.title !== base.title ? incoming.title : current.title,
-          updatedAt: Math.max(Date.now(), Number(current.updated_at) + 1),
-        };
-        await writeDoc(sql, userId, doc, rev, false);
-        merged.push(doc.id);
-        continue;
-      }
-      // An edit based on current server state may write despite an older timestamp, as when explicitly keeping a local conflict version.
-      if (current && incoming.updatedAt <= Number(current.updated_at)) {
-        await writeDoc(
-          sql,
-          userId,
-          { ...incoming, updatedAt: Number(current.updated_at) + 1 },
-          rev,
-          false,
-        );
-        merged.push(incoming.id);
-        continue;
-      }
+      const result = await pushNote(sql, userId, incoming, base, rev);
+      if (result === "merged") merged.push(incoming.id);
+      else if (result !== "missing" && result !== "written") conflicts.push(result);
+      if (result !== "missing") continue;
     }
     const stored =
       incoming.kind === "file" ? await storeIncomingFile(sql, userId, incoming.file) : null;
@@ -549,6 +583,13 @@ export class VaultError extends Error {
   }
 }
 
+/** The note is no longer the version the change was made from. */
+export class StaleNote extends VaultError {
+  constructor() {
+    super("La nota cambió mientras la editabas.", 409);
+  }
+}
+
 export async function createNote(
   sql: Sql,
   userId: string,
@@ -591,10 +632,27 @@ export async function updateNote(
     /** Non-owner mutation actor for email notifications. */
     actorId?: string;
     separateVersion?: boolean;
+    /** Only over the version saved then; otherwise StaleNote. */
+    expected?: number;
   },
 ): Promise<Document> {
+  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+    const doc = await updateNoteOnce(sql, userId, id, input);
+    if (doc) return doc;
+  }
+  throw new StaleNote();
+}
+
+/** Null when somebody else saved the note between reading and writing it. */
+async function updateNoteOnce(
+  sql: Sql,
+  userId: string,
+  id: string,
+  input: Parameters<typeof updateNote>[3],
+): Promise<Document | null> {
   const current = await getDoc(sql, userId, id);
   if (!current) throw new VaultError("Esa nota no existe.", 404);
+  if (input.expected !== undefined && input.expected !== current.updatedAt) throw new StaleNote();
   if (input.content !== undefined && current.kind !== "markdown")
     throw new VaultError("Un archivo no tiene texto que editar.");
   if (input.content !== undefined && input.content.length > MAX_CONTENT)
@@ -603,7 +661,7 @@ export async function updateNote(
     throw new VaultError("Ese portafolio no existe.", 404);
   }
   const rev = await nextRevision(sql, userId);
-  const now = Date.now();
+  const now = Math.max(Date.now(), current.updatedAt + 1);
   let title = current.title;
   if (input.title !== undefined && input.title.trim() && input.title.trim() !== current.title) {
     title = await freeTitle(sql, userId, input.title, id);
@@ -614,7 +672,7 @@ export async function updateNote(
       if (next === other.content) continue;
       await sql`
         update vault_doc set content = ${next}, updated_at = ${now}, updated_by = ${input.actor}, rev = ${rev}
-        where user_id = ${userId} and id = ${other.id}
+        where user_id = ${userId} and id = ${other.id} and content = ${other.content}
       `;
     }
   }
@@ -626,8 +684,17 @@ export async function updateNote(
     updatedAt: now,
     updatedBy: input.actor,
   };
-  await writeDoc(sql, userId, doc, rev, false, input.separateVersion, input.actorId ?? userId);
-  return doc;
+  const written = await writeDoc(
+    sql,
+    userId,
+    doc,
+    rev,
+    false,
+    input.separateVersion,
+    input.actorId ?? userId,
+    current.updatedAt,
+  );
+  return written ? doc : null;
 }
 
 /**
@@ -641,22 +708,20 @@ export async function attachManualLink(
   link: ManualLink,
   actor: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const current = await getDoc(sql, userId, docId);
-  if (!current) return { ok: false, error: "No lo encontré entre lo que puedes abrir." };
-  if (link.targetId === docId && link.target !== "portfolio") {
-    return { ok: false, error: "Un documento no se vincula consigo mismo." };
+  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+    const current = await getDoc(sql, userId, docId);
+    if (!current) return { ok: false, error: "No lo encontré entre lo que puedes abrir." };
+    if (link.targetId === docId && link.target !== "portfolio") {
+      return { ok: false, error: "Un documento no se vincula consigo mismo." };
+    }
+    const links = withManualLink(current.links, link);
+    if (links === "full") return { ok: false, error: "Hay demasiados vínculos en este documento." };
+    const at = current.updatedAt;
+    const doc = { ...current, links, updatedAt: Math.max(Date.now(), at + 1), updatedBy: actor };
+    const rev = await nextRevision(sql, userId);
+    if (await writeDoc(sql, userId, doc, rev, false, false, userId, at)) return { ok: true };
   }
-  const links = withManualLink(current.links, link);
-  if (links === "full") return { ok: false, error: "Hay demasiados vínculos en este documento." };
-  const now = Date.now();
-  await writeDoc(
-    sql,
-    userId,
-    { ...current, links, updatedAt: now, updatedBy: actor },
-    await nextRevision(sql, userId),
-    false,
-  );
-  return { ok: true };
+  return { ok: false, error: "La nota cambió mientras la editabas." };
 }
 
 export async function deleteDoc(sql: Sql, userId: string, id: string): Promise<void> {

@@ -143,8 +143,5 @@ export async function requireLease(userId: string): Promise<Sql> {
   const lease = await assertLease(sql, userId);
   if (!lease.ok) throw new UnauthorizedError();
   await markSeen(sql, userId).catch(() => undefined);
-  // The background loops start with any request (src/start.ts, server/background.ts).
-  const { rotateSealedSecrets } = await import("@/server/secret-rotation");
-  void rotateSealedSecrets(sql);
   return sql;
 }

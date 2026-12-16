@@ -229,6 +229,8 @@ export const en: Record<string, string> = {
     "The antivirus found a threat ({0}). The file was not kept.",
   "El archivo es más grande de lo que el antivirus puede analizar. No se guardó.":
     "The file is larger than the antivirus can scan. It was not kept.",
+  "El antivirus no pudo analizar el archivo completo. No se guardó.":
+    "The antivirus could not scan the whole file. It was not kept.",
   "El antivirus no terminó de analizar el archivo a tiempo. No se guardó.":
     "The antivirus did not finish scanning the file in time. It was not kept.",
   "El antivirus no está disponible. No se guardó el archivo.":
@@ -576,6 +578,8 @@ export const en: Record<string, string> = {
   "Creó el portafolio «{0}»": "Created the portfolio «{0}»",
   "Intentó «{0}» (no disponible)": "Tried «{0}» (not available)",
   "Error al ejecutar la herramienta.": "The tool failed.",
+  "La clave de cifrado no es la de esta base de datos: no se pueden guardar claves.":
+    "The encryption key is not this database's: no keys can be stored.",
   "Falta GRAFITO_ENCRYPTION_KEY en el servidor: no se pueden guardar claves.":
     "GRAFITO_ENCRYPTION_KEY is missing on the server: keys can't be saved.",
 
