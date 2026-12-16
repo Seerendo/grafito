@@ -2,7 +2,7 @@
 
 # Built on the machine's own architecture: the output is JavaScript, the same for every one, and
 # emulating arm64 here took more than two hours.
-FROM --platform=$BUILDPLATFORM docker.io/library/node:26.14.0-bookworm-slim AS deps
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.0-bookworm-slim AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -14,7 +14,7 @@ COPY . .
 # Runtime database initialization applies them before the first query.
 RUN npm run build
 
-FROM docker.io/library/node:26.14.0-bookworm-slim AS runtime
+FROM docker.io/library/node:26.15.0-bookworm-slim AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
