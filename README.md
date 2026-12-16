@@ -1019,7 +1019,7 @@ curl -H "Authorization: Bearer gft_..." http://127.0.0.1:8080/api/v1/notes
 
 | Method and path                                                                         | What it does                                                 |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `GET /api/v1/me`                                                                        | Current user, role and permissions                           |
+| `GET /api/v1/me`                                                                        | Current user, role and permissions, and Grafito's version    |
 | `GET /api/v1/portfolios`                                                                | List portfolios                                              |
 | `POST /api/v1/portfolios` `{ name, parentId? }`                                         | Create a portfolio                                           |
 | `GET /api/v1/notes?portfolio=<id\|root>&q=<text>&limit=<n>`                             | List notes and files                                         |

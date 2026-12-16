@@ -1,6 +1,6 @@
 import {
+  clamavDefaults,
   clamavEndpoint,
-  DEFAULT_CLAMAV,
   parseClamavConfig,
   type ClamavConfig,
   infectedMessage,
@@ -14,7 +14,8 @@ import { clamCommand, scanBytes, type ClamdEndpoint } from "./clamd-socket";
 export { scanBytes, type ClamdEndpoint };
 
 /**
- * Server antivirus defaults to Compose clamd at clamav:3310 until settings are saved. Enabled
+ * Server antivirus defaults to CLAMAV_HOST:CLAMAV_PORT, or Compose clamd at clamav:3310, until
+ * settings are saved. Enabled
  * scans stream through INSTREAM (clamd-socket.ts); infection or scanner failure deletes the
  * object and rejects completion.
  */
@@ -30,22 +31,23 @@ const KEYS = {
 
 export type ClamavSettings = ClamavConfig & { source: "saved" | "default" };
 
-/** Installation scanner settings, defaulting to enabled clamav:3310. */
+/** Installation scanner settings, enabled by default. */
 export async function readClamavSettings(sql: Sql): Promise<ClamavSettings> {
   const rows = await sql<{ key: string; value: string }>`
     select key, value from app_setting
     where key in (${KEYS.enabled}, ${KEYS.host}, ${KEYS.port}, ${KEYS.timeout})
   `;
   const map = new Map(rows.map((row) => [row.key, row.value]));
-  if (!map.has(KEYS.enabled)) return { ...DEFAULT_CLAMAV, source: "default" };
+  const defaults = clamavDefaults(process.env);
+  if (!map.has(KEYS.enabled)) return { ...defaults, source: "default" };
   const parsed = parseClamavConfig({
     enabled: map.get(KEYS.enabled) === "1",
     host: map.get(KEYS.host) ?? "",
     port: Number(map.get(KEYS.port) ?? 3310),
-    timeoutSeconds: Number(map.get(KEYS.timeout) ?? DEFAULT_CLAMAV.timeoutSeconds),
+    timeoutSeconds: Number(map.get(KEYS.timeout) ?? defaults.timeoutSeconds),
   });
   // Unreadable settings must not disable scanning; fall back to defaults.
-  if (!parsed.ok) return { ...DEFAULT_CLAMAV, source: "default" };
+  if (!parsed.ok) return { ...defaults, source: "default" };
   return { ...parsed.config, source: "saved" };
 }
 

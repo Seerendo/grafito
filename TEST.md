@@ -2291,6 +2291,19 @@ pdf-signatures (11), security (8), uploads (3), vault-pages (3), desktop (10) an
 | The gateway log of those runs holds no token in its server function calls                                                                               | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (409 + 5), prettier                                                                                     | ✅       |
 
+## Round 106: Grafeno 0.10.1, a clean stop and version 0.1.0
+
+In Chrome against the rebuilt test stack, whose graph was made by Grafeno 0.9.0: webdav (1), mcp (13), security (8), vault-pages (3), trash (8), uploads (3), bulk-import (10), desktop (10), desktop-windows (10), desktop-explorer (7), pdf-signatures (11), pdf-viewer (2), table-drawing (2), extensions (3), office-new (6), office-reopen (1), latex (2), no-ocr (2), admin-tools (4) and auth-providers (3). The mail suite was not run.
+
+| Check                                                                                                                                                            | Result         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Found and fixed: the app did not end on SIGTERM and was killed (after 90 s under systemd, 10 s under Docker). Now 31 to 55 ms, after answering what is in course | ✅ fixed       |
+| Grafeno 0.10.1 opens the 0.9.0 file as is; `tests/server/graph/engine.test.ts` against a real 0.10.1                                                             | ✅ 2 of 2      |
+| `scripts/release-archive.mjs` on Linux: two runs on one build give the same archive; migrations and app run from it alone                                        | ✅             |
+| bulk-import T08b failed once (three completions overlapped) and passed the next 3 times                                                                          | ⚠️ timing      |
+| pdf-viewer «Índice» jump fails now and then: 3 of 6 runs, and 4 of 6 on the commit before this round                                                             | ⚠️ older, open |
+| `npm run typecheck`, `npm run lint`, `npm test` (411 + 5; one more runs only on Linux), prettier                                                                 | ✅             |
+
 ## Useful commands
 
 ```bash

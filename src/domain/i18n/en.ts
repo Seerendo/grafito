@@ -562,6 +562,10 @@ export const en: Record<string, string> = {
   "Conecta {0} en tu cuenta (Cuenta → IA).": "Connect {0} in your account (Account → AI).",
   "Falta tu clave de {0}.": "Your {0} key is missing.",
   "{0} Revísala en Cuenta → IA.": "{0} Check it in Account → AI.",
+  "Esa dirección es de enlace local; no se puede usar.":
+    "That is a link-local address; it cannot be used.",
+  "Esa dirección es este mismo servidor. Si el proveedor está en él, define GRAFITO_LOCAL_PROVIDERS=true.":
+    "That address is this same server. If the provider runs on it, set GRAFITO_LOCAL_PROVIDERS=true.",
   "Esa dirección es un servicio interno de Grafito.":
     "That address is an internal Grafito service.",
   "{0} respondió {1}. {2} {3}": "{0} responded {1}. {2} {3}",

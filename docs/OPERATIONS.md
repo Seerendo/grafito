@@ -224,12 +224,13 @@ plan for about 1 GB of RAM and several minutes. The app does not wait for
 that load to finish.
 
 Scanning is on by default. The address is the service name `clamav` and port
-`3310`.
+`3310`. Where ClamAV runs elsewhere (an installation without containers, for
+example), set `CLAMAV_HOST` and `CLAMAV_PORT` in the app's environment.
 
-**Administración → Seguridad** is the only place to change the server, the
+**Administración → Seguridad** is the place to change the server, the
 port and the timeout (5 to 900 seconds, 300 by default), or to turn scanning
 off. That needs the `security.manage` permission. Until someone saves that
-screen, the built-in address applies. After a save, the screen wins,
+screen, the address above applies. After a save, the screen wins,
 including turning scanning off. **Fuentes → Comprobar** also says whether
 ClamAV answers.
 

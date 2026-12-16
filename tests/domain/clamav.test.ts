@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   clamavEndpoint,
   DEFAULT_CLAMAV,
+  clamavDefaults,
   infectedMessage,
   parseClamavConfig,
   parseClamdReply,
@@ -70,6 +71,17 @@ test("sin valores guardados, el antivirus queda activo en clamav:3310", () => {
   assert.equal(DEFAULT_CLAMAV.port, 3310);
   assert.equal(DEFAULT_CLAMAV.timeoutSeconds, 300);
   assert.deepEqual(clamavEndpoint(DEFAULT_CLAMAV), { host: "clamav", port: 3310 });
+});
+
+test("la instalación puede dar la dirección del antivirus; una inválida no lo apaga", () => {
+  assert.deepEqual(clamavDefaults({}), DEFAULT_CLAMAV);
+  assert.deepEqual(clamavDefaults({ CLAMAV_HOST: " 127.0.0.1 ", CLAMAV_PORT: "3311" }), {
+    ...DEFAULT_CLAMAV,
+    host: "127.0.0.1",
+    port: 3311,
+  });
+  assert.deepEqual(clamavDefaults({ CLAMAV_HOST: "no es un host" }), DEFAULT_CLAMAV);
+  assert.deepEqual(clamavDefaults({ CLAMAV_PORT: "99999" }), DEFAULT_CLAMAV);
 });
 
 test("sin host se permite; configurado solo pasa si está limpio", () => {

@@ -22,3 +22,8 @@ before running. Do not pass `--test-timeout=60000`: it caused false failures.
 - [x] **admin-tools** (4): uses the folder window's file input.
 - [x] **auth-providers** (3): needs the `auth-test` profile; the Keycloak realm accepts port 18080.
 - [x] The long right-click menu fits above the taskbar (app bug).
+
+## Open
+
+- [ ] **pdf-viewer**: «the linked table of contents» fails about half the time at the outline
+      entry («Capitulo 4»); seen in TEST.md, round 106, also on the code before it.

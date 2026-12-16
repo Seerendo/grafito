@@ -56,6 +56,18 @@ function warnPublicDefaults(): void {
     .catch(() => undefined);
 }
 
+let startNoted = false;
+
+/** Once per process: the version in the log, and a clean end when asked to stop. */
+function noteStart(): void {
+  if (startNoted || process.env.NODE_ENV !== "production") return;
+  startNoted = true;
+  void import("@/server/shutdown").then(({ exitWhenStopped }) => exitWhenStopped());
+  void import("@/server/version").then(({ APP_VERSION }) =>
+    console.info(`[grafito] Grafito ${APP_VERSION}`),
+  );
+}
+
 /**
  * Global request middleware initializes installation secrets, starts the background loops and
  * warns once about public default passwords before applying security headers to every response.
@@ -63,6 +75,7 @@ function warnPublicDefaults(): void {
 const withSecurityHeaders = createMiddleware().server(async ({ next, request }) => {
   const { ensureInstallSecrets } = await import("@/server/install-secrets");
   ensureInstallSecrets();
+  noteStart();
   startBackground();
   warnPublicDefaults();
   const result = await next();

@@ -7,6 +7,7 @@ import { mcpLocale } from "@/server/mcp/localize";
 import { translate } from "@/domain/i18n";
 import { vaultTools } from "@/server/mcp/tools";
 import { readUserProfile } from "@/server/profile";
+import { APP_VERSION } from "@/server/version";
 
 const MAX_BODY = 1024 * 1024;
 
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/api/mcp")({
           const tools = vaultTools(sql, userId, profile, locale);
           const answer = await handleMcp(
             {
-              version: "1",
+              version: APP_VERSION,
               tools: tools.tools,
               call: tools.run,
               instructions: translate(locale, INSTRUCTIONS),

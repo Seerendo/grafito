@@ -74,6 +74,23 @@ export const DEFAULT_CLAMAV: ClamavConfig = {
   timeoutSeconds: 300,
 };
 
+/**
+ * The defaults with the address an installation gives in CLAMAV_HOST and CLAMAV_PORT, where the
+ * scanner is not Compose's. An address that is not valid is ignored, never a reason to stop
+ * scanning.
+ */
+export function clamavDefaults(env: Record<string, string | undefined>): ClamavConfig {
+  const host = env.CLAMAV_HOST?.trim();
+  const port = env.CLAMAV_PORT?.trim();
+  if (!host && !port) return DEFAULT_CLAMAV;
+  const parsed = parseClamavConfig({
+    ...DEFAULT_CLAMAV,
+    ...(host ? { host } : {}),
+    ...(port ? { port: Number(port) } : {}),
+  });
+  return parsed.ok ? parsed.config : DEFAULT_CLAMAV;
+}
+
 const HOSTNAME =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 const IPV4 = /^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;

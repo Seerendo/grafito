@@ -84,6 +84,11 @@ without the fixes. It failed there, so it catches each flaw.
   vault plus what was shared with them. An administrator's role does not
   open another person's private documents, and a read-only share stays
   read-only. `Depth: infinity` is refused. Locks are per process.
+- **Sign-in providers:** the LDAP and SSO connection tests refuse Grafito's
+  own services, link-local addresses and the server itself (`localhost`,
+  `127.0.0.1`, `::1`). If the directory or identity provider really runs on
+  the same machine, set `GRAFITO_LOCAL_PROVIDERS=true` in the app's
+  environment. A name that resolves to one of those addresses is not detected.
 - **Antivirus:** Compose always starts ClamAV. Scanning is on by default at
   `clamav` port `3310`. Administración → Seguridad (permission
   `security.manage`) can change the server, the port and the timeout, or
