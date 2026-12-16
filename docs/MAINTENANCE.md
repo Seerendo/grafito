@@ -86,6 +86,8 @@ and `npm run build`. The build command also runs database migrations when
 3. Push the tag `v<x.y.z>`. `release.yml` refuses a tag that is not the version of
    `package.json`, builds `grafito-<x.y.z>.tar.gz` with its `.sha256`, and leaves
    a **draft** release. `images.yml` publishes the container images right away.
+   If that fails, fix it in `main` and run **Images** by hand with the tag: it
+   builds the tag's source with the Dockerfiles of `main`, and the tag stays.
 4. Read the draft and publish it.
 
 The archive is the production build for installations without containers: the

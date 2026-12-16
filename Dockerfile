@@ -1,6 +1,8 @@
 # Grafito production build and runtime image containing only compiled output.
 
-FROM docker.io/library/node:26.14.0-bookworm-slim AS deps
+# Built on the machine's own architecture: the output is JavaScript, the same for every one, and
+# emulating arm64 here took more than two hours.
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.14.0-bookworm-slim AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./

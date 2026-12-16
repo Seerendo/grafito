@@ -8,7 +8,18 @@ name: Images
 on:
   push:
     tags: ["v*"]
+  # By hand, to publish again the images of a tag that already exists, such as one whose build
+  # failed. The source is the tag's; the Dockerfiles are those of the branch it is run from.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (v1.2.3)
+        required: true
+      image:
+        description: Which image
+        type: choice
+        options: [all, grafito, grafito-grafeno, grafito-latex]
+        default: all
 
 permissions:
   contents: read
@@ -19,6 +30,9 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      SKIP: ${{ inputs.image && inputs.image != 'all' && inputs.image != matrix.name }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,30 +44,49 @@ jobs:
           - name: grafito-latex
             context: docker/latex
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.SKIP != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.SKIP != 'true'
+        name: Source of the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: .tag
       # Registry names must be lowercase.
-      - run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
-      - id: meta
+      - if: env.SKIP != 'true'
+        run: |
+          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "REVISION=$(git -C .tag rev-parse HEAD)" >> "$GITHUB_ENV"
+          newest=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*/##' | grep -v -- - | sort -V | tail -1)
+          if [ "$TAG" = "$newest" ]; then echo "LATEST=true"; else echo "LATEST=false"; fi >> "$GITHUB_ENV"
+      - if: env.SKIP != 'true'
+        id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ env.OWNER }}/${{ matrix.name }}
-          # latest only for a final release: a test or pre-release tag (v0.1.0-rc1)
-          # keeps its own tag and leaves latest alone.
+          # latest only for the newest final release: a pre-release (v0.1.0-rc1) and an older
+          # tag published again leave it alone.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
-            type=sha
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=raw,value=latest,enable=${{ env.LATEST }}
+          labels: |
+            org.opencontainers.image.revision=${{ env.REVISION }}
+      - if: env.SKIP != 'true'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - if: env.SKIP != 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: env.SKIP != 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - if: env.SKIP != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ${{ matrix.context }}
+          context: .tag/${{ matrix.context }}
+          file: ${{ matrix.context }}/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
