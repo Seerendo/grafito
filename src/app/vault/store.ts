@@ -406,6 +406,11 @@ function freshVault(saved: Persisted | null) {
   };
 }
 
+/** Remove a person's vault from this browser; the server keeps it. */
+export function forgetVault(userId: string): void {
+  localStorage.removeItem(storageKey(userId));
+}
+
 function persist(state: Pick<VaultState, "owner" | "hydrated" | "seeded" | keyof Persisted>): void {
   if (!state.hydrated || !state.owner) return;
   // The sample shown until the first synchronization is not this person's vault: kept, the next

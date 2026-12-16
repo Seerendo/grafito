@@ -40,6 +40,15 @@ function capsFor(profile: UserProfile): VaultCaps {
   };
 }
 
+/** One call for the audit: which tool and which document, never its text or the query. */
+export type CallNote = { tool: string; target: string; outcome: "ok" | "denied" | "error" };
+
+function targetOf(event: { docId?: string }, result: unknown): string {
+  if (event.docId) return event.docId;
+  const id = result && typeof result === "object" ? (result as { id?: unknown }).id : undefined;
+  return typeof id === "string" ? id : "";
+}
+
 export type ToolOutcome = { text: string; isError: boolean };
 
 export function vaultTools(
@@ -47,13 +56,16 @@ export function vaultTools(
   userId: string,
   profile: UserProfile,
   locale: Locale = "es",
+  token: { readOnly?: boolean; note?: (call: CallNote) => void } = {},
 ): {
   tools: { spec: ToolSpec; writes: boolean; destructive: boolean }[];
   run: (call: ToolCall) => Promise<ToolOutcome>;
 } {
   const corpus = openCorpus(sql, userId, capsFor(profile), `${profile.displayName} (MCP)`);
   const allowed = ALL_TOOLS.filter(
-    (tool) => profile.isAdmin || profile.permissions.includes(tool.permission),
+    (tool) =>
+      (profile.isAdmin || profile.permissions.includes(tool.permission)) &&
+      !(token.readOnly && tool.writes),
   );
   const context = { sql, userId, profile };
   return {
@@ -74,8 +86,14 @@ export function vaultTools(
       }
       try {
         const { result, event } = await tool.run(corpus, call.arguments, context);
+        token.note?.({
+          tool: call.name,
+          target: targetOf(event, result),
+          outcome: event.ok ? "ok" : "error",
+        });
         return { text: JSON.stringify(localizeResult(result, locale)), isError: !event.ok };
       } catch (error) {
+        token.note?.({ tool: call.name, target: "", outcome: "error" });
         const message =
           error instanceof VaultError ? error.message : "Error al ejecutar la herramienta.";
         if (!(error instanceof VaultError)) console.error("[mcp]", call.name, error);

@@ -58,6 +58,47 @@ export async function recordAudit(sql: Sql, input: AuditInput): Promise<void> {
   await sweepAudit(sql);
 }
 
+/** Denied events kept per address and minute: a flood of attempts must not fill the table. */
+const DENIED_PER_MINUTE = 30;
+const deniedBy = new Map<string, { since: number; count: number }>();
+
+function deniedTooOften(ip: string): boolean {
+  const now = Date.now();
+  const entry = deniedBy.get(ip);
+  if (!entry || now - entry.since > 60_000) {
+    if (deniedBy.size > 5000) deniedBy.clear();
+    deniedBy.set(ip, { since: now, count: 1 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > DENIED_PER_MINUTE;
+}
+
+/**
+ * Record an access event (a download, a refusal, an assistant's call) without making the request
+ * wait or fail. With only actorId, the person's name is looked up.
+ */
+export function noteAccess(sql: Sql, input: AuditInput): void {
+  if (input.outcome === "denied" && deniedTooOften(input.ip ?? "")) return;
+  void (async () => {
+    let actorName = input.actorName ?? "";
+    if (!actorName && input.actorId) {
+      const rows = await sql<{ name: string }>`
+        select coalesce(nullif(m.login_name, ''), u.name) as name from "user" u
+        left join app_user_role m on m.user_id = u.id where u.id = ${input.actorId} limit 1
+      `;
+      actorName = rows[0]?.name ?? "";
+    }
+    await recordAudit(sql, { ...input, actorName });
+  })().catch((error) => console.error("[audit]", error instanceof Error ? error.name : "error"));
+}
+
+/** Only the first request of a download counts: players and viewers ask for the rest in ranges. */
+export function startsDownload(request: Request): boolean {
+  const range = request.headers.get("range");
+  return !range || /^bytes=0-/.test(range.trim());
+}
+
 /** Write both short-log and audit entries for administration changes. */
 export async function logActivity(
   sql: Sql,

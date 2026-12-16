@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { createToken, listTokens, revokeToken } from "@/server/api-tokens";
+import { TOKEN_DAYS, TOKEN_SURFACES } from "@/domain/token-scope";
+import { noteAccess, requestIp } from "@/server/audit";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 
@@ -11,6 +13,25 @@ async function owner(userId: string) {
   const sql = await requireLease(userId);
   const profile = await readUserProfile(sql, userId);
   return { sql, ok: allows(profile, "api.use") };
+}
+
+async function noteToken(
+  sql: Awaited<ReturnType<typeof requireLease>>,
+  userId: string,
+  target: string,
+  detail: string,
+): Promise<void> {
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const ip = requestIp(getRequest());
+  noteAccess(sql, {
+    actorId: userId,
+    action: "token",
+    outcome: "ok",
+    area: "API",
+    target,
+    detail,
+    ip,
+  });
 }
 
 export const myApiTokens = createServerFn({ method: "GET" })
@@ -23,11 +44,28 @@ export const myApiTokens = createServerFn({ method: "GET" })
 
 export const createApiToken = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ name: z.string().max(60) }).parse(input))
+  .validator((input: unknown) =>
+    z
+      .object({
+        name: z.string().max(60),
+        days: z
+          .number()
+          .int()
+          .refine((days) => (TOKEN_DAYS as readonly number[]).includes(days))
+          .default(0),
+        readOnly: z.boolean().default(false),
+        surfaces: z
+          .array(z.enum(TOKEN_SURFACES))
+          .min(1)
+          .default([...TOKEN_SURFACES]),
+      })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
     const { sql, ok } = await owner(context.userId);
     if (!ok) return { ok: false as const, error: "Tu rol no puede usar la API." };
-    const created = await createToken(sql, context.userId, data.name);
+    const created = await createToken(sql, context.userId, data.name, data);
+    await noteToken(sql, context.userId, created.row.name, "Crea un token");
     return { ok: true as const, ...created };
   });
 
@@ -37,6 +75,7 @@ export const revokeApiToken = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { sql, ok } = await owner(context.userId);
     if (!ok) return { ok: false as const };
-    await revokeToken(sql, context.userId, data.id);
+    const name = await revokeToken(sql, context.userId, data.id);
+    if (name !== null) await noteToken(sql, context.userId, name, "Revoca un token");
     return { ok: true as const };
   });

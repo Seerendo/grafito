@@ -31,7 +31,7 @@ import { descendantIds } from "@/domain/vault/portfolios";
 import type { Document, Portfolio } from "@/domain/vault/types";
 import type { Sql } from "@/lib/db";
 import type { ApiCaller } from "@/server/api";
-import { recordAudit, requestIp } from "@/server/audit";
+import { recordAudit, requestIp, startsDownload } from "@/server/audit";
 import { blockUnsafeBlob } from "@/server/clamav";
 import { readExtensionRules } from "@/server/file-rules";
 import { deleteBlob, maxUploadBytes, putBlob } from "@/server/blobs";
@@ -290,6 +290,7 @@ async function readOne(
       DAV: "1, 2",
       "cache-control": "no-store",
     };
+    if (!head) await audit(bag, request, "ok", "Descarga", "download");
     return new Response(head ? null : text, { status: 200, headers });
   }
   if (!place.doc.fileKey) return plain(404, "El archivo no está en el almacén.");
@@ -315,6 +316,7 @@ async function readOne(
   );
   if (!response) return plain(404, "El archivo no está en el almacén.");
   response.headers.set("DAV", "1, 2");
+  if (startsDownload(request)) await audit(bag, request, "ok", "Descarga", "download");
   return response;
 }
 

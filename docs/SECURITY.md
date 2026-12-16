@@ -51,7 +51,14 @@ without the fixes. It failed there, so it catches each flaw.
 - **Sessions:** Better Auth with `__Host-` cookies (`Secure`, `SameSite=Lax`),
   or a bearer token where the cookie isn't kept. Server functions and the REST
   API refuse cross-site requests (`isolation.server.ts`, `sameSite` in
-  `server/api.ts`). Sign-in is rate limited.
+  `server/api.ts`). Sign-in is rate limited. A new password needs 8 characters,
+  checked by the server; a shorter one set before still signs in.
+- **Personal tokens** (`gft_…`): only their hash is stored. Each one can be
+  limited to REST, MCP or WebDAV, to reading, and to 30, 90 or 365 days. Those
+  made without limits, and the ones from before limits existed, never expire.
+- **Leaving a shared computer:** the browser keeps a copy of the vault after
+  signing out, to open faster. **Salir y olvidar este equipo** removes it, once
+  the server has every change.
 - **Files:** read through short-lived HMAC-signed links
   (`server/file-links.ts`). The Office editor gets a signed token for one
   document and one person. Storage headers are passed through from a closed
@@ -80,7 +87,10 @@ without the fixes. It failed there, so it catches each flaw.
   even listed without it, and every call goes through the same access checks
   as the app (no other person's private vault, read-only shares stay
   read-only). Deleting needs `confirm` with the exact name, on top of the
-  client asking the person. The request body is limited to 1 MB.
+  client asking the person. The request body is limited to 1 MB. Text others
+  wrote (shared documents and workspaces, comments, mail) comes back under
+  `untrusted_content`, with a notice that it is data and not instructions. A
+  client that ignores the notice is not protected by it.
 - **Git sync** (optional, docs/GIT.md): access tokens are encrypted with
   `GRAFITO_ENCRYPTION_KEY`. The server only calls github.com, gitlab.com and
   the hosts the administrator lists in `GRAFITO_GIT_HOSTS`, and doesn't follow
@@ -110,10 +120,16 @@ without the fixes. It failed there, so it catches each flaw.
   detection deletes the object and returns 422. If clamd does not answer in
   time, the upload is refused (503) and the object is deleted. With scanning off,
   nothing is scanned. Note text is not sent to the scanner.
-- **Audit:** successful sign-ins, administration changes, uploads, WebDAV
-  changes and rejected files are stored in `audit_event`. Passwords and file
-  bodies are not. Reading and exporting it needs `monitor.view`. Rows older
+- **Audit:** sign-ins and refused ones, password changes, administration
+  changes, uploads, downloads, WebDAV changes, rejected files, tokens created
+  and revoked, each MCP call (the tool and the document's id) and requests
+  refused by the API, MCP, WebDAV or a file link are stored in `audit_event`.
+  Passwords, file bodies, searches and note text are not. Refusals from one address are
+  kept up to 30 a minute per process. Reading and exporting it needs `monitor.view`. Rows older
   than the retention setting are deleted.
+- **Deletion:** a file deleted for good is written down in `blob_deletion`
+  before MinIO is asked to remove it, and asked again until it is gone. The
+  backups drop their copy once no kept dump needs it (docs/OPERATIONS.md).
 
 ## LaTeX service
 
@@ -175,5 +191,8 @@ without the fixes. It failed there, so it catches each flaw.
   files: encrypt the disk (LUKS, BitLocker) and the backups' destination.
 - WebDAV locks live in one process. Several app instances do not share them,
   and a restart drops them.
-- Failed browser sign-ins are rate-limited by Better Auth and are not written
-  to `audit_event`. A failed WebDAV password is.
+- There is no second factor yet. With LDAP or SSO, use the provider's.
+- Opening a document in the app is not audited, only downloading it. A refusal
+  inside the app's own screens is not either.
+- Rows a stranger sent through a form of your own table are not marked as
+  others' text over MCP.

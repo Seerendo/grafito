@@ -31,6 +31,11 @@ const ACTIONS: Record<string, string> = {
   upload: "Subida",
   virus: "Antivirus",
   webdav: "WebDAV",
+  password: "Contraseña",
+  download: "Descarga",
+  denied: "Acceso denegado",
+  token: "Token personal",
+  mcp: "MCP",
 };
 
 const field = "h-11 min-w-0 rounded-md border border-line bg-inset px-3 text-sm";
@@ -143,10 +148,15 @@ export function AuditBoard() {
           >
             <option value="">{t("Todas")}</option>
             <option value="sign_in">{t("Ingreso")}</option>
+            <option value="password">{t("Contraseña")}</option>
             <option value="admin">{t("Administración")}</option>
             <option value="upload">{t("Subida")}</option>
             <option value="virus">{t("Antivirus")}</option>
             <option value="webdav">WebDAV</option>
+            <option value="download">{t("Descarga")}</option>
+            <option value="denied">{t("Acceso denegado")}</option>
+            <option value="token">{t("Token personal")}</option>
+            <option value="mcp">MCP</option>
           </select>
         </label>
         <label className="block text-xs text-muted">

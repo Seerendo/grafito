@@ -539,7 +539,11 @@ describe("MCP server", () => {
     });
     assert.equal(comment.error, false, JSON.stringify(comment.data));
     const ownerSees = await tool(owner.token, "list_comments", { id: note.data.id });
-    assert.ok(ownerSees.data.comments.some((item) => item.body === "Comentario de lectura"));
+    assert.ok(
+      ownerSees.data.untrusted_content.comments.some(
+        (item) => item.body === "Comentario de lectura",
+      ),
+    );
     const move = await tool(viewer.token, "move_document", {
       id: note.data.id,
       portfolio_id: "root",

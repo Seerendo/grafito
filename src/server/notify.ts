@@ -256,6 +256,8 @@ export function startNotifier(): void {
         // File retention (Administración → Seguridad), throttled by its own period.
         const { sweepRetention } = await import("./retention");
         await sweepRetention(sql);
+        const { retryBlobDeletions } = await import("./blobs");
+        await retryBlobDeletions(sql);
       } catch (error) {
         console.error("[notify]", error);
       }

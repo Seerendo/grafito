@@ -8,7 +8,6 @@ import { removeUserFiles } from "@/server/files";
 import { requireLease, readTtl } from "@/server/lease";
 import {
   ADMIN_EMAIL,
-  ADMIN_INITIAL_PASSWORD,
   STRONG_PASSWORD,
   documentEngine,
   emailForUsername,
@@ -124,7 +123,7 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
     z
       .object({
         username: z.string().trim().min(1).max(32),
-        password: z.string().min(4).max(128),
+        password: z.string().min(1).max(128),
         setupCode: z.string().max(64),
       })
       .parse(input),
@@ -134,6 +133,8 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
     if (!sameSetupCode(data.setupCode, setupCode())) {
       return { ok: false as const, error: "El código de instalación no es correcto." };
     }
+    if (data.password.length < STRONG_PASSWORD)
+      return { ok: false as const, error: "La contraseña necesita al menos 8 caracteres." };
     const email = emailForUsername(data.username);
     if (!email) {
       return {
@@ -169,12 +170,9 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
     const id = created[0]?.id;
     if (!id) return { ok: false as const, error: "No se pudo crear el administrador." };
     const login = data.username.trim().toLowerCase();
-    // Require password change only when setup chose the example or a short password.
-    const mustChange =
-      data.password === ADMIN_INITIAL_PASSWORD || data.password.length < STRONG_PASSWORD;
     await sql`
       insert into app_admin (user_id, must_change_password, login_name, chosen)
-      values (${id}, ${mustChange}, ${login}, true)
+      values (${id}, false, ${login}, true)
       on conflict (user_id) do nothing
     `;
     await sql`

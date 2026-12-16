@@ -1,5 +1,6 @@
 import { AwsClient } from "aws4fetch";
 import type { Sql } from "@/lib/db";
+import { eraseBlob, retryDeletions } from "./blob-deletions";
 import { objectStorageEnv } from "./platform";
 
 /**
@@ -240,7 +241,20 @@ export async function deleteBlob(sql: Sql, key: string): Promise<void> {
     await sql`delete from file_blob where key = ${key}`;
     return;
   }
-  await store.client.fetch(objectUrl(store, key), { method: "DELETE" }).catch(() => undefined);
+  await eraseBlob(sql, key, (item) => erase(store, item));
+}
+
+async function erase(store: S3, key: string): Promise<boolean> {
+  const response = await store.client.fetch(objectUrl(store, key), { method: "DELETE" });
+  return response.ok || response.status === 404;
+}
+
+/** Ask again for the deletions the object storage did not confirm. */
+export async function retryBlobDeletions(sql: Sql): Promise<void> {
+  const store = s3();
+  if (!store) return;
+  const { deleted, pending } = await retryDeletions(sql, (item) => erase(store, item));
+  if (deleted) console.log(`[blobs] ${deleted} pending deletions done, ${pending} left`);
 }
 
 function escapeXml(value: string): string {

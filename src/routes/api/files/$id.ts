@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
-import { apiCaller, apiError, failure, requirePermission } from "@/server/api";
+import { apiCaller, apiError, failure, noteDenied, requirePermission } from "@/server/api";
+import { noteDownload } from "@/server/download-audit";
 import { verifyFileUrl } from "@/server/file-links";
 import { fileResponse } from "@/server/files";
 import { liveShareCovers, publicDocOwner } from "@/server/share";
@@ -23,21 +24,30 @@ export const Route = createFileRoute("/api/files/$id")({
           const { getSql } = await import("@/lib/db");
           let sql = await getSql();
           let ownerId: string | null = null;
+          let actorId: string | undefined;
+          let how = "Descarga un archivo";
           let download = url.searchParams.has("download");
           const signed = url.searchParams.has("s")
             ? verifyFileUrl(params.id, url.searchParams)
             : null;
           const token = url.searchParams.get("token");
           if (url.searchParams.has("s")) {
-            if (!signed) return apiError(403, "El enlace caducó. Vuelve a abrir el documento.");
+            if (!signed) {
+              noteDenied(sql, request, "Enlace de archivo no válido o caducado.", {}, "Archivos");
+              return apiError(403, "El enlace caducó. Vuelve a abrir el documento.");
+            }
             if (
               signed.shareId &&
               !(await liveShareCovers(sql, signed.shareId, signed.ownerId, params.id))
-            )
+            ) {
+              noteDenied(sql, request, "Ya no tienes acceso a este archivo.", {}, "Archivos");
               return apiError(403, "Ya no tienes acceso a este archivo.");
+            }
+            if (signed.shareId) how = "Descarga un archivo compartido";
             ownerId = signed.ownerId;
             download = signed.download;
           } else if (token) {
+            how = "Descarga un archivo con un enlace público";
             ownerId = await publicDocOwner(sql, token, params.id);
           } else {
             const caller = await apiCaller(request);
@@ -48,6 +58,7 @@ export const Route = createFileRoute("/api/files/$id")({
             );
             sql = caller.sql;
             ownerId = caller.userId;
+            actorId = caller.userId;
           }
           stage = "metadata";
           const doc = ownerId ? await getDoc(sql, ownerId, params.id) : null;
@@ -55,6 +66,8 @@ export const Route = createFileRoute("/api/files/$id")({
           const response = doc?.file
             ? await fileResponse(sql, doc.file, { download, range: request.headers.get("range") })
             : null;
+          if (response && download)
+            await noteDownload(sql, request, { target: params.id, detail: how, actorId });
           const ms = since(started);
           // Reads are frequent (a PDF asks for ranges): only misses and slow ones are logged.
           if (!response)

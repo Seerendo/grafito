@@ -16,13 +16,14 @@ how to add it to each client. What the tools do is in the README
 | Token     | a personal token from **Cuenta → API** (the role needs **API y MCP**) |
 
 - Use one token per client, so you can revoke one without touching the others
-  (**Cuenta → API → Revocar**).
+  (**Cuenta → API → Revocar**). When creating it you can limit it to MCP, to
+  reading (the tools that write are then not offered) and to a number of days.
 - Keep the token out of files you share or commit: most clients read it from
   an environment variable, as the examples below do with `GRAFITO_TOKEN`.
 - Mail and calendar tools only see accounts where you turned on **Permitir
   acceso por MCP** (Cuenta → Cuentas de correo). Mail text reaches the
-  assistant marked as untrusted content; no tool sends mail (drafts are kept
-  for you to send).
+  assistant marked as untrusted content, as does what others wrote in shared
+  documents and comments; no tool sends mail (drafts are kept for you to send).
 - The server answers in the token owner's language (**Cuenta → Preferencias**,
   Spanish or English; without a choice, the client's `Accept-Language`). Tool
   descriptions change with it, so a client may need to reconnect after the

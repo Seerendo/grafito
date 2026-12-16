@@ -1,6 +1,5 @@
 export const ADMIN_EMAIL = "admin@grafito.app";
-export const ADMIN_INITIAL_PASSWORD = "admin";
-/** Minimum password length that avoids forced change on sign-in. */
+/** Minimum length of a new password, checked by the server. */
 export const STRONG_PASSWORD = 8;
 
 export function emailForUsername(username: string): string | null {

@@ -3,6 +3,7 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { TextAction } from "@/components/ui/TextAction";
 import { createApiToken, myApiTokens, revokeApiToken } from "@/server/api-tokens.functions";
+import { TOKEN_DAYS, TOKEN_SURFACES, type TokenSurface } from "@/domain/token-scope";
 import { intl, t } from "@/app/i18n";
 
 /**
@@ -12,10 +13,33 @@ import { intl, t } from "@/app/i18n";
 
 type Token = Extract<Awaited<ReturnType<typeof myApiTokens>>, { ok: true }>["tokens"][number];
 
+const SURFACE: Record<TokenSurface, string> = { rest: "API REST", mcp: "MCP", webdav: "WebDAV" };
+const field = "h-10 min-w-0 rounded-md border border-line bg-inset px-3 text-sm";
+
+/** What a token may do, when it is less than everything, and until when. */
+function limits(token: Token): string {
+  const parts: string[] = [];
+  if (token.surfaces.length < TOKEN_SURFACES.length)
+    parts.push(token.surfaces.map((surface) => SURFACE[surface]).join(", "));
+  if (token.readOnly) parts.push(t("solo lectura"));
+  if (token.expiresAt) {
+    const date = new Date(token.expiresAt);
+    parts.push(
+      t(date.getTime() < Date.now() ? "caducó el {0}" : "caduca el {0}", {
+        0: date.toLocaleDateString(intl()),
+      }),
+    );
+  }
+  return parts.map((part) => ` · ${part}`).join("");
+}
+
 export function ApiTokens() {
   const [tokens, setTokens] = useState<Token[] | null>(null);
   const [hidden, setHidden] = useState(false);
   const [name, setName] = useState("");
+  const [surface, setSurface] = useState<TokenSurface | "">("");
+  const [days, setDays] = useState(0);
+  const [readOnly, setReadOnly] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -56,7 +80,9 @@ export function ApiTokens() {
         className="flex flex-wrap gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void createApiToken({ data: { name } }).then(async (result) => {
+          void createApiToken({
+            data: { name, days, readOnly, surfaces: surface ? [surface] : [...TOKEN_SURFACES] },
+          }).then(async (result) => {
             if (!result.ok) return;
             setFresh(result.token);
             setCopied(false);
@@ -70,8 +96,41 @@ export function ApiTokens() {
           onChange={(event) => setName(event.target.value)}
           aria-label={t("Nombre del token")}
           placeholder={t("Nombre (p. ej. «Script de respaldo»)")}
-          className="h-10 min-w-0 flex-1 rounded-md border border-line bg-inset px-3 text-sm"
+          className={`${field} flex-1 basis-56`}
         />
+        <select
+          value={surface}
+          onChange={(event) => setSurface(event.target.value as TokenSurface | "")}
+          aria-label={t("Uso del token")}
+          className={field}
+        >
+          <option value="">{t("API, MCP y WebDAV")}</option>
+          {TOKEN_SURFACES.map((item) => (
+            <option key={item} value={item}>
+              {SURFACE[item]}
+            </option>
+          ))}
+        </select>
+        <select
+          value={days}
+          onChange={(event) => setDays(Number(event.target.value))}
+          aria-label={t("Caducidad")}
+          className={field}
+        >
+          {TOKEN_DAYS.map((item) => (
+            <option key={item} value={item}>
+              {item ? t("{0} días", { 0: item }) : t("Sin caducidad")}
+            </option>
+          ))}
+        </select>
+        <label className="flex h-10 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={readOnly}
+            onChange={(event) => setReadOnly(event.target.checked)}
+          />
+          {t("Solo lectura")}
+        </label>
         <button
           type="submit"
           className="h-10 rounded-md border border-line px-4 text-sm hover:bg-elevated"
@@ -112,6 +171,7 @@ export function ApiTokens() {
                   {token.lastUsedAt
                     ? t(" · usado {0}", { 0: new Date(token.lastUsedAt).toLocaleString(intl()) })
                     : t(" · sin usar")}
+                  {limits(token)}
                 </span>
               </span>
               {confirming === token.id ? (

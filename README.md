@@ -314,10 +314,8 @@ also **deletes the volumes**, erasing all accounts, notes and files. The
    installation code, which the app writes to its log
    (`docker compose logs app`, the line «Código de instalación…»), or the one
    you set in `GRAFITO_SETUP_CODE`. Then choose the administrator username and
-   password.
-2. If the password is shorter than 8 characters, you must change it before you
-   can see any notes.
-3. A new vault starts with sample notes under the **Documentación** portfolio.
+   password (8 characters or more).
+2. A new vault starts with sample notes under the **Documentación** portfolio.
    They show the main features, and you can delete them. Once deleted they
    stay deleted: an emptied vault, another browser or a browser that still
    held them does not bring them back. **Restaurar el ejemplo** does.
@@ -897,7 +895,8 @@ Open the avatar menu → **Cuenta**. Settings are split into sections:
 - **Contraseña:** change your password. Accounts that sign in with LDAP, OAuth
   or SSO change it at their provider.
 - **API:** the [MCP server](#mcp-server)'s address, and personal tokens for
-  it and the [REST API](#rest-api). Only appears if your role allows it.
+  it and the [REST API](#rest-api). A token can be limited to one use, to
+  reading, and to 30, 90 or 365 days. Only appears if your role allows it.
 
 ## Administration
 
@@ -1059,7 +1058,7 @@ To upload a file through the API, use the same three steps as the app:
 
 The returned `key` can then be referenced by a file document.
 
-Tokens carry your role's permissions. Errors are JSON `{ "error": "..." }` with
+Tokens carry your role's permissions, less whatever limits each one has. Errors are JSON `{ "error": "..." }` with
 status 400, 401, 403, 404 or 409.
 
 ## Configuration

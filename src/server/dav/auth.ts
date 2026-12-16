@@ -1,7 +1,8 @@
 import { verifyPassword } from "better-auth/crypto";
 import { DAV_FAIL_WINDOW_MS, davLockedOut } from "@/domain/dav";
 import type { Sql } from "@/lib/db";
-import { apiCaller, type ApiCaller } from "@/server/api";
+import { apiCaller, noteDenied, type ApiCaller } from "@/server/api";
+import { tokenRefusal } from "@/domain/token-scope";
 import { TOKEN_PREFIX, resolveToken } from "@/server/api-tokens";
 import { recordAudit, requestIp } from "@/server/audit";
 import { readUserProfile } from "@/server/profile";
@@ -118,9 +119,15 @@ async function basicCaller(request: Request, header: string): Promise<ApiCaller 
       ? decoded.user
       : "";
   if (token) {
-    const userId = await resolveToken(sql, token);
-    if (!userId) return fail(decoded.user);
+    const found = await resolveToken(sql, token);
+    if (!found) return fail(decoded.user.startsWith(TOKEN_PREFIX) ? "" : decoded.user);
+    const { userId } = found;
     failures.delete(ip);
+    const refusal = tokenRefusal(found, "webdav", request.method);
+    if (refusal) {
+      noteDenied(sql, request, refusal, { actorId: userId }, "WebDAV");
+      return new Response(refusal, { status: 403, headers: { DAV: "1, 2" } });
+    }
     const caller = await callerFor(sql, userId);
     return caller instanceof Response ? caller : { ...caller, via: "token" };
   }
@@ -135,7 +142,7 @@ export async function davCaller(request: Request): Promise<ApiCaller | Response>
   const header = request.headers.get("authorization") ?? "";
   if (header.toLowerCase().startsWith("basic ")) return basicCaller(request, header);
   try {
-    const caller = await apiCaller(request);
+    const caller = await apiCaller(request, "webdav");
     if (caller.profile.mustChangePassword) {
       return new Response("Cambia la contraseña antes de usar WebDAV.", {
         status: 403,

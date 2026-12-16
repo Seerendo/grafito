@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
 import { apiCaller, apiError, failure, requirePermission } from "@/server/api";
+import { noteDownload } from "@/server/download-audit";
 import { fileResponse } from "@/server/files";
 import { getDoc } from "@/server/vault";
 
@@ -18,6 +19,13 @@ export const Route = createFileRoute("/api/v1/notes/$id/file")({
           );
           const doc = await getDoc(sql, userId, params.id);
           const response = doc?.file ? await fileResponse(sql, doc.file, { download: true }) : null;
+          if (response)
+            await noteDownload(sql, request, {
+              target: params.id,
+              detail: "Descarga un archivo",
+              actorId: userId,
+              area: "API",
+            });
           return response ?? apiError(404, "Ese archivo no existe.");
         } catch (error) {
           return failure(error);

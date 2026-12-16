@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { safeFileName } from "@/domain/mail/message";
 import { apiError } from "@/server/api";
 import { readToken } from "@/server/file-links";
+import { noteDownload } from "@/server/download-audit";
 import { fileResponse } from "@/server/files";
 import { logEvent } from "@/server/telemetry";
 
@@ -51,6 +52,13 @@ export const Route = createFileRoute("/api/mail/attachments/$id")({
           logEvent("mail.attachment.missing", { attachment: params.id });
           return apiError(404, "El adjunto ya no está guardado. Ábrelo otra vez para descargarlo.");
         }
+        if (token.d === 1)
+          await noteDownload(sql, request, {
+            target: params.id,
+            detail: "Descarga un adjunto",
+            actorId: token.u,
+            area: "Correo",
+          });
         response.headers.set("cache-control", "private, no-store");
         return response;
       },

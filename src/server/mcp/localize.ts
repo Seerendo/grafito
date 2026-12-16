@@ -65,7 +65,11 @@ export function localizeSpec(spec: ToolSpec, locale: Locale): ToolSpec {
 
 /** A tool's answer with Grafito's own words translated, its content untouched. */
 export function localizeResult(value: unknown, locale: Locale, key = ""): unknown {
-  if (locale === "es" || CONTENT.has(key)) return value;
+  if (locale === "es") return value;
+  // Others' text stays as it is; the warning above it is Grafito's.
+  if (key === "untrusted_content" && value && typeof value === "object" && "notice" in value)
+    return { ...value, notice: translate(locale, String(value.notice)) };
+  if (CONTENT.has(key)) return value;
   if (typeof value === "string") return translate(locale, value);
   if (Array.isArray(value)) return value.map((item) => localizeResult(item, locale, key));
   if (value && typeof value === "object")

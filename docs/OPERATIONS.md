@@ -42,8 +42,11 @@ Two services (one image, `docker/backup`) run on the same interval:
 - **`backup`** writes a `pg_dump` of the database and deletes the copies older
   than `BACKUP_KEEP_DAYS`.
 - **`backup-files`** copies the MinIO bucket after each database copy, so the
-  files a dump names are in it. It only adds files, never deletes them, so any
-  retained dump can still find its own. Prune it by hand if it grows too large.
+  files a dump names are in it. A file deleted in Grafito stays in the copy for
+  `BACKUP_KEEP_DAYS` and one day more, so any retained dump can still find its
+  own; then `backup` removes it. Only files Grafito recorded as deleted go: an
+  emptied bucket never empties the copy. A dump you keep by hand for longer
+  needs its own copy of the files.
 
 | Variable                  | Default                                 |
 | ------------------------- | --------------------------------------- |
@@ -262,6 +265,7 @@ WebDAV client.
 - An LDAP, OAuth or SSO account has no Grafito password. Create a personal
   API token in **Cuenta → API** and put that `gft_…` value in the username
   or the password.
+- A token limited to other uses, or to reading, gets 403.
 - `Depth: infinity` is answered 403. Leave `Depth` empty, or set it to `0`
   or `1`.
 - Locks are kept in the memory of each app process. With several instances
@@ -271,9 +275,10 @@ WebDAV client.
 
 ## Audit
 
-**Administración → Monitorización y logs → Auditoría** lists sign-ins,
-administration changes, uploads, WebDAV changes and files the antivirus
-rejected. Filter it, then export CSV or JSON (up to 5000 rows).
+**Administración → Monitorización y logs → Auditoría** lists sign-ins (also
+the refused ones), password changes, administration changes, uploads,
+downloads, WebDAV changes, personal tokens, MCP calls, refused requests and
+files the antivirus rejected. Filter it, then export CSV or JSON (up to 5000 rows).
 
 Retention is 365 days unless you set another value there (7 to 3650). Rows
 older than that are deleted about every ten minutes, the next time something
@@ -281,9 +286,6 @@ is recorded. The short list under **Logs de sistema** is separate and is not
 pruned by this setting. It shows the latest 200 lines that match its filters:
 user, text in the description or area, and a from/to date and time in the
 viewer's time zone.
-
-A failed browser sign-in is still only slowed down by Better Auth. It is not
-a row in this log. A successful sign-in is.
 
 ## Antivirus
 
@@ -362,8 +364,8 @@ Saving a period first shows how many documents and how much space it would
 delete right now, and asks. The app checks every minute for periods in minutes
 or hours and every ten minutes otherwise, a few hundred documents per pass.
 Backups are not touched: a database dump keeps what it held until it expires
-(`BACKUP_KEEP_DAYS`), and `backup-files` never deletes the files it copied;
-prune those by hand when files must be gone from them too. The policy is
+(`BACKUP_KEEP_DAYS`), and the files leave the copy a day after that. Delete them
+by hand when they must be gone sooner. The policy is
 `file_retention` in `app_setting`.
 
 ## Extensions

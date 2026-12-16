@@ -2347,6 +2347,24 @@ In Chrome against the rebuilt test stack: auth-providers (4), security (9), webd
 | Both save at once 12 times in a row, 7 runs: nothing is lost (before, 2 of 3 runs lost something)                                                                  | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (433 + 5), prettier                                                                                                | ✅       |
 
+## Round 109: tokens with limits, the audit, and deletions that finish
+
+In Chrome against the rebuilt test stack: access (11, new), mcp (13), security (9), webdav (2), auth-providers (4), admin-tools (4), trash (8), uploads (3), office-new (6), office-reopen (1), latex (2), pdf-signatures (11), live-editing (6), workspaces (2), vault-pages (2), desktop (10), desktop-explorer (7), extensions (3), bulk-import (10) and mail (50).
+
+| Check                                                                                                                                                                              | Result   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Tokens: expired, limited to one use and read-only, over REST, MCP, WebDAV (bearer and Basic); one without limits works as before                                                   | ✅       |
+| A read-only token is offered no MCP tool that writes, and calling one is refused                                                                                                   | ✅       |
+| Audit: refused requests, refused sign-ins, downloads (not viewing), tokens and MCP calls, with who and which document, without titles, text or passwords                           | ✅       |
+| The server refuses a new password under 8 characters, also on the first setup                                                                                                      | ✅       |
+| What others wrote (shared note, its outline, a comment on one's own note) comes back under `untrusted_content`; the person's own text does not                                     | ✅       |
+| With MinIO stopped a deletion waits, and it is done once MinIO is back                                                                                                             | ✅       |
+| Backups: a file recorded as deleted 20 days ago leaves the copy; one from 2 days ago and one that vanished without a record stay                                                   | ✅       |
+| «Salir y olvidar este equipo» leaves no copy of the vault; offline it refuses, says why and loses nothing                                                                          | ✅       |
+| Found and fixed: `grafito-backup now` and the `backup-files` service copied at the same time and the copy failed; they now take turns. The copied files were whole (3885 compared) | ✅ fixed |
+| Found and fixed: expiring old dumps walked the whole copy, and `now` failed if files were being written                                                                            | ✅ fixed |
+| `npm run typecheck`, `npm run lint`, `npm test` (439 + 5), prettier                                                                                                                | ✅       |
+
 ## Useful commands
 
 ```bash

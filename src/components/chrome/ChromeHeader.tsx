@@ -1,4 +1,4 @@
-import { File, FileText, LogOut, Search, Shield, UserRound } from "lucide-react";
+import { File, FileText, LogOut, MonitorX, Search, Shield, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Command } from "cmdk";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -73,9 +73,11 @@ export function AccountMenu({
   onAccount?: () => void;
 } = {}) {
   const profile = useAccountProfile();
+  const userId = useCurrentUser()?.id;
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [open, setOpen] = useState(false);
+  const [unsent, setUnsent] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   // Release pointer-triggered focus when closing; retain keyboard focus and its ring.
@@ -120,7 +122,10 @@ export function AccountMenu({
         onPointerDown={() => {
           byPointer.current = true;
         }}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setUnsent(false);
+          setOpen((value) => !value);
+        }}
         className="grid h-11 w-11 place-items-center rounded-md [-webkit-tap-highlight-color:transparent]"
       >
         <span className="grid size-8 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-fg">
@@ -174,6 +179,23 @@ export function AccountMenu({
             <LogOut className="size-4 text-muted" />
             {t("Salir")}
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setUnsent(false);
+              void leaveApp(userId).then((left) => setUnsent(!left));
+            }}
+            className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
+          >
+            <MonitorX className="size-4 text-muted" />
+            {t("Salir y olvidar este equipo")}
+          </button>
+          {unsent ? (
+            <p role="alert" className="px-3 py-2 text-xs text-danger">
+              {t("Hay cambios sin guardar en el servidor. No se cerró la sesión.")}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

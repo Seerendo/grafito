@@ -97,15 +97,44 @@ dump_db() {
   fi
   # Only once the new one is in place.
   for dir in "$ROOT" "$ROOT/encrypted/db"; do
-    [ -d "$dir" ] && find "$dir" -maxdepth 1 \( -name 'grafito-*.dump' -o -name 'grafito-*.dump.bin' \) \
-      -mtime "+$KEEP_DAYS" -delete
+    [ -d "$dir" ] || continue
+    # Not find's -delete: it makes busybox walk the whole copy, files being written included.
+    find "$dir" -maxdepth 1 -type f \( -name 'grafito-*.dump' -o -name 'grafito-*.dump.bin' \) \
+      -mtime "+$KEEP_DAYS" | while read -r expired; do rm -f "$expired"; done
   done
+  drop_deleted
   touch "$MARK"
   say "$name${ENCRYPTED:+ (encrypted)}"
 }
 
-# Only adds: files deleted in Grafito stay here, so an older dump still finds its files.
+# Files Grafito deleted longer ago than any kept dump: only the ones it wrote down as deleted
+# (blob_deletion), so a lost or emptied bucket never empties the copy.
+drop_deleted() {
+  [ "$(psql -Atc "select to_regclass('public.blob_deletion') is not null" 2>/dev/null)" = t ] || return 0
+  list=$(mktemp)
+  if psql -v ON_ERROR_STOP=1 -Atc "
+    select key from blob_deletion b
+    where done_at < now() - make_interval(days => $KEEP_DAYS + 1)
+      and not exists (select 1 from vault_doc where file_key = b.key)
+      and not exists (select 1 from vault_doc_version where file_key = b.key)
+      and not exists (select 1 from mail_attachment where storage_key = b.key)" >"$list" &&
+    [ -s "$list" ] && rclone lsf "$FILES" --max-depth 1 >/dev/null 2>&1; then
+    rclone delete "$FILES" --files-from-raw "$list" || fail "deleted files could not be dropped from the copy"
+  fi
+  rm -f "$list"
+}
+
+# Only adds: what drop_deleted removes is no longer named by any kept dump.
+# One copy at a time: `now` and the `files` service would write the same files over each other.
 copy_files() {
+  exec 9>"$ROOT/.files-lock"
+  flock 9
+  copy_files_locked && done=0 || done=1
+  exec 9>&-
+  return "$done"
+}
+
+copy_files_locked() {
   if rclone copy "$BUCKET" "$FILES" --update --use-server-modtime --transfers 4; then
     say "files $(date -u +%Y-%m-%dT%H:%M:%SZ)${ENCRYPTED:+ (encrypted)}"
   else

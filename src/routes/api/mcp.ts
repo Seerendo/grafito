@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
 import { resolveToken, TOKEN_PREFIX } from "@/server/api-tokens";
-import { apiError, json } from "@/server/api";
+import { tokenRefusal } from "@/domain/token-scope";
+import { apiError, json, noteDenied } from "@/server/api";
+import { noteAccess, requestIp } from "@/server/audit";
 import { handleMcp, INSTRUCTIONS } from "@/server/mcp/protocol";
 import { mcpLocale } from "@/server/mcp/localize";
 import { translate } from "@/domain/i18n";
@@ -36,12 +38,23 @@ export const Route = createFileRoute("/api/mcp")({
             );
           const { getSql } = await import("@/lib/db");
           const sql = await getSql();
-          const userId = await resolveToken(sql, bearer);
-          if (!userId) return unauthorized(translate(locale, "Token no válido."));
+          const token = await resolveToken(sql, bearer);
+          if (!token) {
+            noteDenied(sql, request, "Token no válido.", {}, "MCP");
+            return unauthorized(translate(locale, "Token no válido."));
+          }
+          const { userId } = token;
+          const refusal = tokenRefusal(token, "mcp", request.method);
+          if (refusal) {
+            noteDenied(sql, request, refusal, { actorId: userId }, "MCP");
+            return apiError(403, translate(locale, refusal));
+          }
           const profile = await readUserProfile(sql, userId);
           locale = mcpLocale(profile.locale, request.headers.get("accept-language"));
-          if (!profile.isAdmin && !profile.permissions.includes(PERMISSION.apiUse))
+          if (!profile.isAdmin && !profile.permissions.includes(PERMISSION.apiUse)) {
+            noteDenied(sql, request, "Tu rol no puede usar la API.", { actorId: userId }, "MCP");
             return apiError(403, translate(locale, "Tu rol no puede usar la API."));
+          }
           const raw = await request.text();
           if (raw.length > MAX_BODY)
             return apiError(413, translate(locale, "La petición es demasiado grande."));
@@ -54,7 +67,20 @@ export const Route = createFileRoute("/api/mcp")({
               400,
             );
           }
-          const tools = vaultTools(sql, userId, profile, locale);
+          const tools = vaultTools(sql, userId, profile, locale, {
+            readOnly: token.readOnly,
+            note: (call) =>
+              noteAccess(sql, {
+                actorId: userId,
+                actorName: profile.loginName || profile.displayName,
+                action: "mcp",
+                outcome: call.outcome,
+                area: "MCP",
+                target: call.target,
+                detail: `${call.tool} (${token.name})`,
+                ip: requestIp(request),
+              }),
+          });
           const answer = await handleMcp(
             {
               version: APP_VERSION,

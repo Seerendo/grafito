@@ -3,6 +3,7 @@ import { PERMISSION } from "@/domain/permissions";
 import { allows } from "@/server/profile";
 import { apiCaller, apiError, failure } from "@/server/api";
 import { readToken } from "@/server/file-links";
+import { noteDownload } from "@/server/download-audit";
 import { planExport } from "@/server/export";
 import type { ZipTicket } from "@/server/export.functions";
 import { zipStream } from "@/server/zip";
@@ -40,6 +41,11 @@ export const Route = createFileRoute("/api/portfolios/$id/download")({
             if (!allow.notes && !allow.files) return apiError(403, "Tu rol no puede descargar.");
           }
           const plan = await planExport(sql, ownerId, params.id, allow);
+          await noteDownload(sql, request, {
+            target: params.id,
+            detail: "Descarga un portafolio",
+            actorId: ownerId,
+          });
           return new Response(zipStream(plan.entries), {
             headers: {
               "content-type": "application/zip",

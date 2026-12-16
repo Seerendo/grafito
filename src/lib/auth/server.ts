@@ -5,13 +5,14 @@
  * secrets.
  */
 import { betterAuth, type GenericEndpointContext } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { bearer, genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { ensureDbReady, getPglite, getSql } from "../db";
 import { pgliteDialect } from "./pglite-dialect";
+import { STRONG_PASSWORD } from "@/server/platform";
 import { AUTH_COOKIE_PREFIX, SESSION_TOKEN_COOKIE } from "./cookies";
 import { ldapPlugin } from "./ldap-plugin.server";
 import {
@@ -121,8 +122,40 @@ function buildAuth(providers: ProviderRow[]) {
     // Disable cookie caching because administrators revoke sessions by deleting rows immediately.
     session: { cookieCache: { enabled: false } },
 
-    // Minimum password length four permits the initial admin credential.
-    emailAndPassword: { enabled: true, minPasswordLength: 4, maxPasswordLength: 128 },
+    // Checked when a password is set; a shorter one from before still signs in.
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: STRONG_PASSWORD,
+      maxPasswordLength: 128,
+    },
+
+    hooks: {
+      after: createAuthMiddleware(async (ctx) => {
+        const failed = ctx.context.returned instanceof APIError;
+        const signIn = ctx.path === "/sign-in/email" || ctx.path === "/ldap/sign-in";
+        const change = ctx.path === "/change-password";
+        if (!(signIn && failed) && !change) return;
+        const { noteAccess, requestIp } = await import("@/server/audit");
+        const body = (ctx.body ?? {}) as { email?: unknown; username?: unknown };
+        const login = String(body.username ?? body.email ?? "").split("@")[0] ?? "";
+        const actorId = change
+          ? (ctx.context.newSession ?? ctx.context.session)?.user.id
+          : undefined;
+        noteAccess(await getSql(), {
+          actorId,
+          actorName: actorId ? "" : login,
+          action: signIn ? "sign_in" : "password",
+          outcome: failed ? "denied" : "ok",
+          area: "Sesión",
+          detail: signIn
+            ? "Ingreso rechazado"
+            : failed
+              ? "Cambio de contraseña rechazado"
+              : "Cambia la contraseña",
+          ip: ctx.request ? requestIp(ctx.request) : "",
+        });
+      }),
+    },
 
     socialProviders: {
       ...(google
