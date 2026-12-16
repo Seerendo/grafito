@@ -12,6 +12,7 @@ import {
   mailState,
   mailUpdateAccount,
 } from "@/server/mailbox.functions";
+import { takeOAuthReturn } from "@/app/desktop-launch";
 import { statusLabel } from "./status";
 
 /**
@@ -99,12 +100,9 @@ export function MailAccounts() {
 
   // Back from Google or Microsoft: the session finishes the authorization.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("oauth_code");
-    const stateParam = params.get("oauth_state");
-    const error = params.get("oauth_error");
-    if (!code && !error) return;
-    window.history.replaceState(null, "", "/account?section=mailboxes");
+    const answer = takeOAuthReturn();
+    if (!answer) return;
+    const { code, state: stateParam, error } = answer;
     if (error || !code || !stateParam) {
       setNotice("El proveedor no autorizó la cuenta.");
       return;
@@ -233,8 +231,8 @@ function AddAccount({ state, onDone }: { state: State; onDone: () => void }) {
       ) : null}
       {state.providers.imap ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+          <div className="grid gap-3 @2xl:grid-cols-2">
+            <label className="flex flex-col gap-1 text-sm @2xl:col-span-2">
               {t("Proveedor")}
               <select
                 aria-label={t("Proveedor")}
@@ -513,7 +511,7 @@ function AccountCard({
       </div>
       {open ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @2xl:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               {t("Nombre de la cuenta")}
               <input
@@ -578,7 +576,7 @@ function AccountCard({
               <summary className="cursor-pointer text-muted">
                 {t("Carpetas que se sincronizan")}
               </summary>
-              <div className="mt-2 grid gap-1 sm:grid-cols-2">
+              <div className="mt-2 grid gap-1 @2xl:grid-cols-2">
                 {folders.map((folder) => (
                   <label key={folder.id} className="flex items-center gap-2 text-sm">
                     <input
@@ -601,7 +599,7 @@ function AccountCard({
             <details data-ui="mail-web" className="text-sm">
               <summary className="cursor-pointer text-muted">{t("Directorio y agenda")}</summary>
               <form
-                className="mt-2 grid gap-2 sm:grid-cols-2"
+                className="mt-2 grid gap-2 @2xl:grid-cols-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void update({ webHost: web.host, caldavUrl: web.caldav });
@@ -630,7 +628,7 @@ function AccountCard({
                   disabled={
                     busy || (web.host === account.webHost && web.caldav === account.caldavUrl)
                   }
-                  className="h-10 rounded-md border border-line px-3 hover:bg-elevated disabled:opacity-50 sm:col-span-2 sm:justify-self-end"
+                  className="h-10 rounded-md border border-line px-3 hover:bg-elevated disabled:opacity-50 @2xl:col-span-2 @2xl:justify-self-end"
                 >
                   {t("Guardar")}
                 </button>

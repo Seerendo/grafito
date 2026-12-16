@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { MenuEvent } from "@/app/touch";
 import { useVault } from "@/app/vault/store";
 import { ingestExternalFiles } from "./ingest-files";
 import { RowContextMenu, type RowMenu, type RowMenuTarget } from "./RowContextMenu";
@@ -18,7 +19,7 @@ export function useRowMenu(
   const uploadRef = useRef<HTMLInputElement>(null);
   const uploadTo = useRef<string | null>(null);
 
-  const openMenu = (event: MouseEvent, target: RowMenuTarget) => {
+  const openMenu = (event: MenuEvent, target: RowMenuTarget) => {
     event.preventDefault();
     event.stopPropagation();
     setMenu({ ...target, x: event.clientX, y: event.clientY });

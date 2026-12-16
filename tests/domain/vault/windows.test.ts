@@ -7,10 +7,15 @@ import {
   MIN_HEIGHT,
   MIN_WIDTH,
   nextFrame,
+  parseMailPlace,
   parseWindows,
+  reorder,
+  resizeFrom,
   sameTarget,
   taskbarAction,
   toFront,
+  unmaximized,
+  windowFor,
   type DesktopWindow,
 } from "../../../src/domain/vault/windows.ts";
 
@@ -82,7 +87,7 @@ test("order, focus and the taskbar", () => {
   assert.equal(taskbarAction(window("c", { minimized: true }), "c"), "restore");
 });
 
-test("one window per document; folders may open twice", () => {
+test("one window for each thing opened", () => {
   assert.ok(sameTarget({ kind: "document", docId: "a" }, { kind: "document", docId: "a" }));
   assert.ok(!sameTarget({ kind: "document", docId: "a" }, { kind: "document", docId: "b" }));
   assert.ok(
@@ -92,7 +97,8 @@ test("one window per document; folders may open twice", () => {
     ),
   );
   assert.ok(sameTarget({ kind: "trash" }, { kind: "trash" }));
-  assert.ok(!sameTarget(folder, folder));
+  assert.ok(sameTarget(folder, folder));
+  assert.ok(!sameTarget(folder, { kind: "folder", folderId: "a" }));
 });
 
 test("windows read back from storage keep only what is well formed", () => {
@@ -122,4 +128,58 @@ test("windows read back from storage keep only what is well formed", () => {
   assert.deepEqual(order, ["w1", "w4"]);
   assert.deepEqual(parseWindows(null), { windows: [], order: [] });
   assert.deepEqual(parseWindows({ windows: "x" }), { windows: [], order: [] });
+});
+
+test("opening something already open goes to its window, also when it is behind in its history", () => {
+  const inner = { kind: "folder", folderId: "a" } as const;
+  const windows = [
+    window("1", { view: inner, history: [folder] }),
+    window("2", { view: { kind: "mail", box: "sent" } }),
+  ];
+  assert.deepEqual(windowFor(windows, inner), { id: "1", returns: false });
+  assert.deepEqual(windowFor(windows, folder), { id: "1", returns: true });
+  assert.equal(windowFor(windows, { kind: "mail" })?.id, "2");
+  assert.equal(windowFor(windows, { kind: "folder", folderId: "b" }), null);
+});
+
+test("a tab dragged in the taskbar takes the place it is dropped at", () => {
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const ids = (index: number, id = "a") => reorder(items, id, index).map((item) => item.id);
+  assert.deepEqual(ids(2), ["b", "c", "a"]);
+  assert.deepEqual(ids(0, "c"), ["c", "a", "b"]);
+  assert.deepEqual(ids(0), ["a", "b", "c"]);
+});
+
+test("a window is resized from any border; the opposite one stays", () => {
+  const start = { x: 100, y: 100, width: 600, height: 400 };
+  assert.deepEqual(resizeFrom(start, "nw", -50, -40, surface), {
+    x: 50,
+    y: 60,
+    width: 650,
+    height: 440,
+  });
+  assert.deepEqual(resizeFrom(start, "e", 30, 999, surface), { ...start, width: 630 });
+  const small = resizeFrom(start, "nw", 5000, 5000, surface);
+  assert.equal(small.width, MIN_WIDTH);
+  assert.equal(small.x + small.width, 700);
+  assert.equal(small.y + small.height, 500);
+});
+
+test("a maximized window pulled down keeps its size, under the pointer", () => {
+  const frame = { x: 10, y: 10, width: 600, height: 400 };
+  assert.deepEqual(unmaximized(frame, { x: 600, y: 20 }, surface), {
+    x: 300,
+    y: 0,
+    width: 600,
+    height: 400,
+  });
+  const left = unmaximized(frame, { x: 0, y: 20 }, surface);
+  assert.equal(left.x, 0);
+});
+
+test("a mail place keeps only short plain values", () => {
+  assert.deepEqual(
+    parseMailPlace({ box: "sent", folder: "<b>", account: 3, agenda: true, other: "x" }),
+    { box: "sent", agenda: true },
+  );
 });

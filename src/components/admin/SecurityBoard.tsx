@@ -138,7 +138,7 @@ function RetentionForm() {
           )}
         </p>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 @3xl:grid-cols-3">
         <label className="flex flex-col gap-1 text-sm">
           {t("Eliminar tras")}
           <input
@@ -313,7 +313,7 @@ function AntivirusForm({ state, onSaved }: { state: State; onSaved: (next: State
         }}
         label={t("Activar el antivirus")}
       />
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @3xl:grid-cols-2">
         <TextField
           label={t("Servidor")}
           value={host}

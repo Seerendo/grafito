@@ -502,6 +502,14 @@ export async function getDoc(sql: Sql, userId: string, id: string): Promise<Docu
   return rows[0] ? toDocument(rows[0]) : null;
 }
 
+/** When a document was last saved, or null without it: cheap enough to ask every second. */
+export async function docSavedAt(sql: Sql, userId: string, id: string): Promise<number | null> {
+  const rows = await sql<{ updated_at: unknown }>`
+    select updated_at from vault_doc where user_id = ${userId} and id = ${id} and not deleted limit 1
+  `;
+  return rows[0] ? Number(rows[0].updated_at) : null;
+}
+
 async function portfolioExists(sql: Sql, userId: string, id: string): Promise<boolean> {
   const rows = await sql<{ id: string }>`
     select id from vault_portfolio where user_id = ${userId} and id = ${id} and not deleted limit 1

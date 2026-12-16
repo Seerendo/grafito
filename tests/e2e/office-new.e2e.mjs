@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
+const { pickNew } = await import("./vault-harness.mjs");
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -47,21 +48,22 @@ async function until(check, label, ms = 90_000) {
 const LANGS = {
   es: {
     folder: "Carpeta Personal",
+    group: "Nuevo",
     kinds: [
       {
-        item: "Nuevo documento (.docx)",
+        item: "Documento (.docx)",
         name: "Documento.docx",
         word: "ornitorrinco",
         shows: /Español \(España\)/,
       },
       {
-        item: "Nueva hoja de cálculo (.xlsx)",
+        item: "Hoja de cálculo (.xlsx)",
         name: "Hoja de cálculo.xlsx",
         word: "equidna",
         shows: /^Hoja1$/,
       },
       {
-        item: "Nueva presentación (.pptx)",
+        item: "Presentación (.pptx)",
         name: "Presentación.pptx",
         word: "quokka",
       },
@@ -69,21 +71,22 @@ const LANGS = {
   },
   en: {
     folder: "Personal Folder",
+    group: "New",
     kinds: [
       {
-        item: "New document (.docx)",
+        item: "Document (.docx)",
         name: "Document.docx",
         word: "platypus",
         shows: /English \(USA\)/,
       },
       {
-        item: "New spreadsheet (.xlsx)",
+        item: "Spreadsheet (.xlsx)",
         name: "Spreadsheet.xlsx",
         word: "echidna",
         shows: /^Sheet1$/,
       },
       {
-        item: "New presentation (.pptx)",
+        item: "Presentation (.pptx)",
         name: "Presentation.pptx",
         word: "wombat",
       },
@@ -208,14 +211,14 @@ async function editAndSave(page, userId, kind) {
  * A new Office file from the right-click menu of the Carpeta Personal's window (opened from the
  * start menu, named in the person's language), on its background.
  */
-async function newFrom(page, folder, item) {
+async function newFrom(page, { folder, group }, item) {
   await page.locator('[data-ui="start"]').click();
   await page.locator('[data-ui="start-menu"]').getByRole("menuitem", { name: folder }).click();
   const win = page.locator('[data-ui="window"][data-kind="folder"][data-focused="true"]');
   const grid = win.locator('[data-ui="desktop-grid"]');
   const box = await grid.boundingBox();
   await grid.click({ button: "right", position: { x: box.width - 40, y: box.height - 40 } });
-  await page.getByRole("menuitem", { name: item }).click();
+  await pickNew(page, item, group);
 }
 
 describe("New Office files", () => {
@@ -233,7 +236,7 @@ describe("New Office files", () => {
   for (const kind of LANGS.es.kinds) {
     test(`es, folder window menu: ${kind.name} opens, saves and is indexed`, async () => {
       const { page, userId } = people.es;
-      await newFrom(page, LANGS.es.folder, kind.item);
+      await newFrom(page, LANGS.es, kind.item);
       await editAndSave(page, userId, kind);
     });
   }
@@ -241,7 +244,7 @@ describe("New Office files", () => {
   for (const kind of LANGS.en.kinds) {
     test(`en, right-click menu: ${kind.name} opens, saves and is indexed`, async () => {
       const { page, userId } = people.en;
-      await newFrom(page, LANGS.en.folder, kind.item);
+      await newFrom(page, LANGS.en, kind.item);
       await editAndSave(page, userId, kind);
     });
   }

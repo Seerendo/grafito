@@ -2304,6 +2304,25 @@ In Chrome against the rebuilt test stack, whose graph was made by Grafeno 0.9.0:
 | pdf-viewer «Índice» jump fails now and then: 3 of 6 runs, and 4 of 6 on the commit before this round                                                             | ⚠️ older, open |
 | `npm run typecheck`, `npm run lint`, `npm test` (411 + 5; one more runs only on Linux), prettier                                                                 | ✅             |
 
+## Round 107: everything in windows, live editing, and the phone
+
+In Chrome against the rebuilt test stack: live-editing (5, new), workspaces (2, new), desktop (10), desktop-windows (19), desktop-explorer (7), vault-pages (2), uploads (3), table-drawing (2), latex (2), office-new (6), office-reopen (1), extensions (3), admin-tools (4), trash (8), bulk-import (10), mail (50), pdf-signatures (11), security (8), no-ocr (2), webdav (1), mcp (13) and pdf-viewer (2). auth-providers was not run. uploads, office, extensions, admin-tools, trash, desktop-explorer and workspaces ran on the build before the last fixes below.
+
+| Check                                                                                                                              | Result           |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Mail, the account and the administration open in windows, with the taskbar in view                                                 | ✅               |
+| Window buttons change order by dragging; windows resize from any border; a maximized one dragged by its title comes down           | ✅               |
+| Two people in one note see each other's caret and selection; typing at once loses nothing, also on the same line                   | ✅               |
+| Found and fixed: a newer version that arrived during a save was not offered again                                                  | ✅ fixed         |
+| Found and fixed: reloading before the first synchronization could add the sample documentation to a vault that already had content | ✅ fixed         |
+| Found and fixed: the drop notice covered the attach zones of a message being written, and could stay on screen after a drop        | ✅ fixed         |
+| Found and fixed: the rename dialog stayed open after saving                                                                        | ✅ fixed         |
+| Found and fixed: the list of people of an organization moved as they were checked                                                  | ✅ fixed         |
+| An organization's members see the «Espacios de trabajo» icon and open it                                                           | ✅               |
+| On a phone (390 × 844, touch) everything fits and opens with one tap                                                               | ✅               |
+| bulk-import T08b fails now and then (three completions overlap): 3 of 6 runs                                                       | ⚠️ timing, older |
+| `npm run typecheck`, `npm run lint`, `npm test` (422 + 5), prettier                                                                | ✅               |
+
 ## Useful commands
 
 ```bash

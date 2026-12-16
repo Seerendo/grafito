@@ -289,6 +289,8 @@ type VaultState = Persisted & {
    */
   conflicts: Record<string, Document>;
   setConflict: (doc: Document) => void;
+  /** Put merged text in a note being edited; what is not yet saved now starts from `theirs`. */
+  rebase: (id: string, content: string, theirs: Document) => void;
   clearConflict: (id: string) => void;
   /**
    * After upload, the uploaded state becomes the server base. If edited during upload, retain
@@ -378,8 +380,6 @@ type VaultState = Persisted & {
   duplicate: (id: string) => void;
   importNote: (title: string, content: string, portfolioId?: string | null, open?: boolean) => void;
   closeActive: () => void;
-  /** Open a portfolio page showing child portfolios, notes and files. */
-  openPortfolio: (id: string) => void;
   reset: () => void;
   /** «Restaurar el ejemplo» asked for the sample back; the next push says so to the server. */
   restoreSample: boolean;
@@ -406,8 +406,11 @@ function freshVault(saved: Persisted | null) {
   };
 }
 
-function persist(state: Pick<VaultState, "owner" | "hydrated" | keyof Persisted>): void {
+function persist(state: Pick<VaultState, "owner" | "hydrated" | "seeded" | keyof Persisted>): void {
   if (!state.hydrated || !state.owner) return;
+  // The sample shown until the first synchronization is not this person's vault: kept, the next
+  // visit would send it to a server that already has theirs.
+  if (state.seeded) return;
   const payload: Persisted = {
     documents: state.documents,
     portfolios: state.portfolios,
@@ -503,6 +506,23 @@ export const useVault = create<VaultState>((set, get) => ({
 
   setConflict: (doc) => set({ conflicts: { ...get().conflicts, [doc.id]: doc } }),
 
+  rebase: (id, content, theirs) =>
+    set((state) => ({
+      documents: state.documents.map((document) =>
+        document.id === id
+          ? {
+              ...document,
+              content,
+              base: {
+                content: theirs.content,
+                title: theirs.title,
+                updatedAt: theirs.updatedAt,
+              },
+            }
+          : document,
+      ),
+    })),
+
   clearConflict: (id) => {
     const { [id]: _gone, ...rest } = get().conflicts;
     set({ conflicts: rest });
@@ -559,18 +579,6 @@ export const useVault = create<VaultState>((set, get) => ({
     });
   },
   closeActive: () => set({ activeId: null, graph: false }),
-  openPortfolio: (id) => {
-    const state = get();
-    set({
-      activeId: null,
-      graph: false,
-      palette: false,
-      selectedPortfolioId: id,
-      rootPicked: false,
-      folderPicked: true,
-      collapsed: expandTo(state.collapsed, state.portfolios, id),
-    });
-  },
   setMode: (mode) => {
     if (mode !== "read" && !can(PERMISSION.notesEdit)) return;
     set({ mode });

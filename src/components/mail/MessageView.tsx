@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import {
   Archive,
   Download,
@@ -16,7 +15,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { mailFrameDocument, sanitizeMailHtml } from "@/app/mail/sanitize";
+import { useDesktopWindows } from "@/app/desktop-windows";
 import { useVault } from "@/app/vault/store";
+import { syncVault } from "@/app/vault/sync";
 import { riskyAttachment } from "@/domain/mail/message";
 import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/app/toast";
@@ -721,8 +722,6 @@ function ArchiveDialog({
   const [withAttachments, setWithAttachments] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const navigate = useNavigate();
-  // Asked to the server: this page does not keep the vault in sync.
   useEffect(() => {
     void mailArchiveTargets()
       .then((answer) => {
@@ -785,8 +784,14 @@ function ArchiveDialog({
     else {
       onDone(t("Guardado en Grafito ({0} documentos).", { 0: answer.saved }));
       if ("documentId" in answer && answer.documentId && !chosen.shareId) {
-        useVault.getState().setActive(answer.documentId);
-        void navigate({ to: "/" });
+        const docId = answer.documentId;
+        // The vault reads it from the server first, then its window opens in front.
+        const owner = useVault.getState().owner;
+        void (owner ? syncVault(owner) : Promise.resolve()).then(() => {
+          if (!useVault.getState().documents.some((item) => item.id === docId)) return;
+          useVault.getState().setActive(docId);
+          useDesktopWindows.getState().open({ kind: "document", docId });
+        });
       }
     }
   };

@@ -1,12 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { MenuItems, type MenuItem } from "./MenuItems";
 
 /** Margin between the context menu and viewport edge. */
 const EDGE = 8;
 
-export type ContextItem = { label: string; onClick: () => void; danger?: boolean };
+export type ContextItem = MenuItem;
 
 export type ContextMenuState = { x: number; y: number; items: ContextItem[] } | null;
+
+/** Picking an item closes the menu first. */
+function closing(items: ContextItem[], onClose: () => void): ContextItem[] {
+  return items.map((item) =>
+    item.items
+      ? { ...item, items: closing(item.items, onClose) }
+      : {
+          ...item,
+          onClick: () => {
+            onClose();
+            item.onClick?.();
+          },
+        },
+  );
+}
 
 /** Open context menu; see useContextMenu. */
 export function ContextMenu({
@@ -30,7 +46,11 @@ export function ContextMenu({
   }, [menu.x, menu.y]);
 
   useEffect(() => {
-    const close = () => onClose();
+    const close = (event: Event) => {
+      const at = event.target;
+      if (event.type === "scroll" && at instanceof Element && at.closest('[role="menu"]')) return;
+      onClose();
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -59,22 +79,7 @@ export function ContextMenu({
       onMouseDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {menu.items.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onClose();
-            item.onClick();
-          }}
-          className={`flex h-10 w-full items-center rounded-md px-3 text-left text-sm hover:bg-elevated ${
-            item.danger ? "text-danger" : "text-fg"
-          }`}
-        >
-          {item.label}
-        </button>
-      ))}
+      <MenuItems items={closing(menu.items, onClose)} />
     </div>,
     document.body,
   );

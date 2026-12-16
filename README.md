@@ -325,31 +325,40 @@ After that, the start screen is a normal sign-in.
 
 ### Layout
 
-- **Left: the directory.** It has two roots:
-  - **Carpeta Personal** (personal folder, formerly «Raíz») holds your own
-    (private) notes, portfolios and files. Its page lists your portfolios and
-    your recent documents.
-  - Clicking a portfolio opens its page in the center: its path, its
-    sub-portfolios, and its notes and files.
-  - **Compartidos conmigo** holds what others shared with you.
-  - **Papelera** (trash) holds what you deleted.
-  - Opening a note, file or portfolio unfolds it in this directory — in
-    Carpeta Personal, a workspace or something shared with you — and scrolls
-    that row into view.
-  - Collapse the directory with the « arrow to get a wider editor. It opens
-    expanded again when you come back to the vault.
-- **Center: the open note.** On the Carpeta Personal page, right-click a recent document
-  (or the empty space) for the same menu as in the directory.
-- **Right: the details panel.** It shows the outline, manual links, links
-  written in the text, mentions (backlinks), related documents and comments. Collapse it with the
-  » arrow.
-- **Full screen:** the ⤢ button of a note or file hides the top bar and both
-  panels, and asks the browser for full screen. Esc closes an open dialog
+The vault is a desktop, on a computer and on a phone.
+
+- **Icons:** **Carpeta Personal** (your own private notes, portfolios and
+  files), **Compartidos conmigo** (what others shared with you), **Espacios de
+  trabajo** (your organizations' [workspaces](#portfolios-and-files)),
+  **Correo electrónico**, **Papelera** (trash) and **Administración**, as your
+  role allows. Icons can be moved; the order button or a right click puts them
+  back in rows.
+- **Windows:** everything opens in a window, also the account, the email and
+  the administration. Windows move by their title, change size from any
+  border, and minimize, maximize and refresh with their buttons. Dragging the
+  title of a maximized window brings it down; dropping it at the top maximizes
+  it. Opening something that is already open goes to its window; **Abrir en
+  una ventana nueva** (right click) opens another.
+- **Taskbar:** the Grafito mark opens the start menu; then come the search
+  (Ctrl K), a button per open window, your account, and the button that shows
+  the desktop. Drag the window buttons to change their order; a right click on
+  one has its actions.
+- **Right click** on the desktop, a folder or an icon: **Nuevo** (note,
+  portfolio, drawing, LaTeX, table, Office), **Actualizar**, upload and the
+  item's own actions.
+- **Your windows come back** after a reload, or when you sign in again in the
+  same browser. They are kept in that browser, not on the server.
+- **Details panel:** beside a document, its outline, manual links, links
+  written in the text, mentions (backlinks), related documents and comments.
+  Collapse it with the » arrow.
+- **Full screen:** the ⤢ button of a note or file hides the taskbar and the
+  details, and asks the browser for full screen. Esc closes an open dialog
   first, then leaves full screen (in Chrome and Edge; elsewhere the browser
   leaves full screen on the first Esc). Files and folders dropped on it,
   also on a Word, Excel or PowerPoint document, go to that document's
   portfolio.
-- **On phones,** a bottom bar switches between Notes, Note, Graph and Links.
+- **On phones,** each window takes the whole screen: a tap opens, holding the
+  finger opens the right-click menu.
 
 ### Notes
 
@@ -368,7 +377,7 @@ After that, the start screen is a normal sign-in.
     (`A[Paso (1)]`) is drawn anyway: Grafito adds the quotes Mermaid needs.
 - **Links:** type `[[` to link to another note. If the target doesn't exist
   yet, clicking the link creates it.
-- **Tags:** `#tags` become filters. Click a tag to filter the directory.
+- **Tags:** `#tags` become filters. Click a tag to search by it.
 - **View modes:** each note has three: **Editar** (edit), **Dividir** (side by
   side) and **Leer** (read).
 - **Menu:** the "more actions" menu pins a note, shows its history,
@@ -376,8 +385,8 @@ After that, the start screen is a normal sign-in.
 
 ### Portfolios and files
 
-- Portfolios are folders and can be nested. Right-click the directory to create,
-  rename, move or delete them, or drag notes and portfolios onto them.
+- Portfolios are folders and can be nested. Right-click to create, rename or
+  delete them, or drag notes and portfolios onto them.
 - Inside a portfolio, its subportfolios come first, then its notes and files
   together, by name.
 - **Moving several at once:** Ctrl+click (⌘ on a Mac) adds or removes a note,
@@ -385,8 +394,7 @@ After that, the start screen is a normal sign-in.
   between two rows. Right-click a row and choose **Seleccionar** to start that
   selection without leaving the document you are reading. After that, Ctrl and
   Shift keep it open. Dragging any selected row moves the whole selection. Esc,
-  or a plain click on anything else in the directory (Carpeta Personal, a
-  workspace, the trash…), clears it. **Supr** (Delete), or right-click on a
+  or a plain click on anything else, clears it. **Supr** (Delete), or right-click on a
   selected row → **Eliminar N elementos**, sends all of them to the trash
   after one confirmation. If one of the deleted items was the document on
   screen, Grafito opens its portfolio (or Carpeta Personal, if it lived at the
@@ -514,8 +522,7 @@ After that, the start screen is a normal sign-in.
 
 - **Workspaces:** an organization (and each of its sub-organizations) can
   have a **workspace**: portfolios of the team rather than of a person. They
-  appear under **Espacios de trabajo** in the directory of their members,
-  above **Compartidos conmigo**.
+  appear under **Espacios de trabajo** on the desktop of their members.
   - The system administrator creates them in **Administración → Usuarios y
     permisos → Espacios de trabajo**, gives each its space and picks its
     administrators.
@@ -538,17 +545,11 @@ After that, the start screen is a normal sign-in.
     organization, also to lower it.
   - Only someone from the organization or its sub-organizations can be a
     workspace's administrator.
-  - As in the Carpeta Personal, the arrow of a workspace (or of one of its
-    portfolios) folds or unfolds it, and clicking its name opens its page:
-    its portfolios, its documents and the recent ones, with a path back up. Only what is open stays highlighted in the
-    directory: the Carpeta Personal is no longer marked.
   - Dragging a file onto a workspace, or onto one of its portfolios, uploads
     it there when you can edit that portfolio. The same is true under
     **Compartidos conmigo**. The new file is not opened.
-  - Right-click a workspace, one of its portfolios or a document, in the
-    directory or on its page (also on an empty spot of the page, as in the
-    Carpeta Personal): new note, new portfolio, upload a file, upload a
-    folder, or delete, where you can edit that portfolio. **Espacio y
+  - Right-click a workspace, one of its portfolios or a document (or an empty
+    spot of its window): **Nuevo**, upload a file, upload a folder, or delete, where you can edit that portfolio. **Espacio y
     permisos** is only for an administrator of the workspace. A portfolio
     inside it is deleted with everything it contains only if you can edit
     every portfolio inside it; the workspace itself can't be deleted.
@@ -559,7 +560,7 @@ After that, the start screen is a normal sign-in.
   - What is deleted in a workspace goes to its own trash. **Papelera** has a
     tab per workspace you administer, where you restore or delete for good;
     other members don't see it.
-  - The graph (**Abrir grafo**) is the one of what is open: the workspace (or
+  - The graph (**Grafo**, in the start menu) is the one of what is open: the workspace (or
     anything shared with you) or, otherwise, your Carpeta Personal. Saving changes to an existing file (Office, drawings) is never cut
     off, so no work is lost.
 - **Git (optional):** a portfolio, or the whole vault, can be kept in sync
@@ -573,8 +574,8 @@ After that, the start screen is a normal sign-in.
 ### Data tables
 
 A **table** is structured data inside the vault: typed columns and rows, like
-a simple spreadsheet. Create one with **Nueva tabla** on a portfolio's page,
-on right-click in the directory, or inside a workspace. It lives in a
+a simple spreadsheet. Create one with right-click → **Nuevo** → **Tabla**,
+in a portfolio or inside a workspace. It lives in a
 portfolio, is shared, moved and deleted like any document, and opens in the
 work area.
 
@@ -730,10 +731,9 @@ Public links are always read-only.
   them opens it. Only links between shared documents are shown.
 
 - **Portfolios:** sharing a portfolio includes everything inside it.
-- **Markers:** the directory marks shared (👥) and public (🌐) items.
+- **Markers:** shared (👥) and public (🌐) items are marked.
 - **What recipients see:** shared items appear under **Compartidos conmigo** in
-  the recipient's directory. Shared portfolios expand in place, and documents
-  open in the main area. Items they can edit carry a pencil.
+  the recipient's desktop, and open in windows like their own. Items they can edit carry a pencil.
 - **Email:** when you share a note, file or portfolio with someone new (a
   user, or the members of an organization), Grafito emails them a link to
   open it, if email is set up and they have an address. Changing only the
@@ -741,14 +741,17 @@ Public links are always read-only.
   public link has no recipients, so it sends none. If email isn't set up,
   the share is still saved and Grafito says the notice was not sent. Change
   digests are separate: those still respect **Cuenta → Correo**.
-- **Editing a shared note:** **Editar**, then **Guardar** (or Ctrl+S).
+- **Editing a shared note:** **Editar**. It saves by itself after a pause, or at
+  once with **Guardar** (Ctrl+S).
 - **Editing at the same time:** the owner, in their vault, and the people it's
   shared with can edit the same note at once.
-  - While someone else edits it, the note shows «Ana está editando esta nota».
-  - If the other person saved changes to other lines in the meantime, Grafito
-    merges them with yours («Guardado junto con los cambios de otra persona»).
-  - If you both changed the same lines (one deletes a paragraph the other is
-    editing, for example), nothing is overwritten. Grafito warns you and you
+  - While someone else edits it, the note shows «Ana está editando esta nota»
+    and, in the text, their cursor and what they have selected, in their color
+    and with their name.
+  - What each one types reaches the others by itself within a second or two, and is
+    joined with what they are typing.
+  - If you both changed the same words at once (one deletes a paragraph the
+    other is editing, for example), nothing is overwritten. Grafito warns you and you
     choose: keep their version (**Usar la suya**) or save yours on top
     (**Guardar la mía**). Both versions stay in the history.
   - Office documents are edited by everyone at once, live, in Collabora.
@@ -884,6 +887,10 @@ Open the avatar menu → **Cuenta**. Settings are split into sections:
   change it here.
 - **Preferencias de usuario:** the interface language (Español / English). It
   is saved to the account, so it follows you to other browsers.
+- **Apariencia:** your own **Tema** (ten color themes) and **Diseño**:
+  **Cristal** (glass, the default: floating panels, glass and rounded
+  controls) or **Clásico** (the original flat layout). They follow you to
+  other browsers.
 - **Contraseña:** change your password. Accounts that sign in with LDAP, OAuth
   or SSO change it at their provider.
 - **API:** the [MCP server](#mcp-server)'s address, and personal tokens for
@@ -903,18 +910,17 @@ admin permissions. The section sidebar collapses to an icon rail.
 | **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), Mermaid, links and Git sync on or off (Git is off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                    |
 | **Organizaciones**                           | Organizations and their members. Someone added to a sub-organization also joins every organization above it (removing them from one leaves the others). Right-click an organization for a sub-organization, renaming or deleting it, or the empty part of the tree for a new organization.                                                                    |
 | **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and per user.                                                                                                                                                                                 |
-| **Apariencia**                               | **Diseño** (design), for the whole installation: **Cristal** (glass, the default: floating panels, glass and rounded controls; it was called «Moderno») or **Clásico** (classic, the original flat layout). **Temas**: ten color themes, which apply to both designs.                                                                                         |
 | **Sesión**                                   | Session length. Changing it signs everyone out.                                                                                                                                                                                                                                                                                                               |
 | **Monitorización y logs**                    | System monitor, the short log, **Auditoría** (who did what, with CSV and JSON export and a retention of 7 to 3650 days), indexing, **Grafo** (whether Grafeno answers, how many vaults it holds and has analysed, and **Reconstruir**), storage usage and backend health checks. **Fuentes → Comprobar** also says whether ClamAV is off, answering, or down. |
 
 Role changes take effect within a few seconds, without signing in again. The
 initial administrator always keeps every permission.
 
-Right-click anywhere in an administration page gives the actions of its buttons: on a row (a user, a role, a member), that row's; elsewhere, the page's own (new user, new organization…). What a click already does (opening a row, switching a tab, picking a card, a switch) is left out. The same goes for the trash, where an empty spot only offers **Vaciar papelera**. The side bar of the administration shows, under the open section, its sub-options (click the section again to fold them; it scrolls when they don't fit), and a path above the title (Administración › Usuarios y permisos › Usuarios) leads back to each step. The administration and account pages keep where you were when you reload the page (or change the language). Leaving them any other way, such as the logo, starts them over.
+Right-click anywhere in an administration page gives the actions of its buttons: on a row (a user, a role, a member), that row's; elsewhere, the page's own (new user, new organization…). What a click already does (opening a row, switching a tab, picking a card, a switch) is left out. The same goes for the trash, where an empty spot only offers **Vaciar papelera**. The side bar of the administration shows, under the open section, its sub-options (click the section again to fold them; it scrolls when they don't fit), and a path above the title (Administración › Usuarios y permisos › Usuarios) leads back to each step.
 
 ## Email
 
-**Correo electrónico** ("Email", in the vault's sidebar) is where each person
+**Correo electrónico** ("Email", on the desktop) is where each person
 reads and writes their own mail accounts: Zimbra or any IMAP server, Gmail and Microsoft 365 /
 Outlook.com. The `mail-sync` service copies them in the background, so Grafito
 keeps answering while mailboxes sync.
@@ -945,7 +951,7 @@ keeps answering while mailboxes sync.
   are kept in Grafito.
 
 Each person connects their own accounts in **Cuenta → Cuentas de correo**;
-the sidebar's **Correo electrónico** entry, beside the Papelera, opens them.
+the **Correo electrónico** icon of the desktop opens them.
 An administrator turns on the **Correo electrónico** extension; private IMAP
 servers and the Google and Microsoft OAuth applications are set in `.env`. See
 [docs/MAILBOX.md](docs/MAILBOX.md).

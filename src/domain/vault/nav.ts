@@ -82,25 +82,3 @@ export function climb(
   }
   return id && !removed.has(id) ? id : null;
 }
-
-/**
- * Expansion keys for shared/workspace navigation. The share root uses its share ID; nested
- * folders use shareId:portfolioId. The root needs no second key.
- */
-export function sharedExpandKeys(input: {
-  shareId: string;
-  portfolios: readonly Pick<Portfolio, "id" | "parentId">[];
-  rootId: string | null;
-  portfolioId: string | null;
-}): string[] {
-  const keys = [input.shareId];
-  const byId = new Map(input.portfolios.map((portfolio) => [portfolio.id, portfolio]));
-  const seen = new Set<string>();
-  let id = input.portfolioId;
-  while (id && id !== input.rootId && !seen.has(id)) {
-    seen.add(id);
-    keys.push(`${input.shareId}:${id}`);
-    id = byId.get(id)?.parentId ?? null;
-  }
-  return keys;
-}

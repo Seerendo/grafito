@@ -279,7 +279,9 @@ describe("email module", () => {
     const entry = page.locator('[data-desktop-icon="place:mail"]');
     await entry.getByText("Correo electrónico").waitFor();
     await entry.dblclick();
-    await page.waitForURL(/\/mail\/?(\?|$)/);
+    // In a window like everything else, with its button in the taskbar.
+    await page.locator('[data-ui="window"][data-kind="mail"]').waitFor();
+    assert.equal(await page.locator("[data-window-tab]").count(), 1);
     await page.locator('[data-ui="mail"][data-empty]').waitFor();
     assert.equal(await page.locator('[data-ui="mail-add"]').count(), 0);
     assert.equal(await page.locator('[data-ui="mail-list"]').count(), 0);
@@ -308,7 +310,7 @@ describe("email module", () => {
       await own.goto(`${base}/`);
       const entry = own.locator('[data-desktop-icon="place:mail"]');
       await entry.waitFor();
-      // Administración → Extensiones, then back to the vault through the app's own links.
+      // Administración → Extensiones, then back to the desktop.
       await own.goto(`${base}/admin`);
       await own.getByRole("button", { name: "Extensiones" }).first().click();
       const toggle = own.locator('[data-extension="correo"]').getByRole("switch");
@@ -319,7 +321,7 @@ describe("email module", () => {
             .querySelector('[data-extension="correo"] [role="switch"]')
             ?.getAttribute("aria-checked") === "false",
       );
-      await own.locator('[data-ui="topbar"] a[href="/"]').first().click();
+      await own.locator('[data-ui="show-desktop"]').click();
       await own.locator('[data-desktop-icon="place:trash"]').waitFor();
       assert.equal(await entry.count(), 0, "gone without a reload");
       await own.goto(`${base}/admin`);
@@ -331,7 +333,7 @@ describe("email module", () => {
             .querySelector('[data-extension="correo"] [role="switch"]')
             ?.getAttribute("aria-checked") === "true",
       );
-      await own.locator('[data-ui="topbar"] a[href="/"]').first().click();
+      await own.locator('[data-ui="show-desktop"]').click();
       await entry.waitFor({ timeout: 10_000 });
     } finally {
       await context.close();
@@ -543,13 +545,16 @@ describe("email module", () => {
     await view.getByRole("button", { name: "Archivar en Grafito" }).click();
     await dialog.getByLabel("Dónde").selectOption({ label: "Correo archivado" });
     await dialog.getByRole("button", { name: "Guardar" }).click();
-    await page.waitForURL(`${base}/`);
-    const note = (
-      await query(
-        `select content, links_json from vault_doc where user_id = $1 and kind = 'markdown' and title = 'Informe con adjuntos'`,
-        [ana.id],
-      )
-    )[0];
+    const note = await until(
+      async () =>
+        (
+          await query(
+            `select content, links_json from vault_doc where user_id = $1 and kind = 'markdown' and title = 'Informe con adjuntos'`,
+            [ana.id],
+          )
+        )[0],
+      "la nota",
+    );
     assert.match(note.content, /\| De \| Ana Remitente \\<ana\.r@otro\.test\\> \|/);
     assert.match(note.content, /\| Message-ID \| \\<seed-/);
     assert.match(note.content, /\| Cuenta \| ana@prueba\.test \|/);
@@ -1062,9 +1067,16 @@ describe("email module", () => {
     await form.getByLabel("Guardar en").selectOption({ label: "Adjuntos guardados" });
     await form.evaluate((element) => {
       const data = new DataTransfer();
+      const at = element.getBoundingClientRect();
       data.items.add(new File(["x"], "guardar-tambien.txt", { type: "text/plain" }));
       element.dispatchEvent(
-        new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data }),
+        new DragEvent("dragover", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: data,
+          clientX: at.x + at.width / 2,
+          clientY: at.y + at.height / 2,
+        }),
       );
     });
     const zones = form.locator('[data-ui="mail-drop-zones"]');
@@ -1075,14 +1087,27 @@ describe("email module", () => {
     );
     await zones.locator('[data-ui="mail-drop-save"]').evaluate((element) => {
       const data = new DataTransfer();
+      const at = element.getBoundingClientRect();
       data.items.add(
         new File(["guardado en la boveda"], "guardar-tambien.txt", { type: "text/plain" }),
       );
       element.dispatchEvent(
-        new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data }),
+        new DragEvent("dragover", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: data,
+          clientX: at.x + at.width / 2,
+          clientY: at.y + at.height / 2,
+        }),
       );
       element.dispatchEvent(
-        new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }),
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: data,
+          clientX: at.x + at.width / 2,
+          clientY: at.y + at.height / 2,
+        }),
       );
     });
     await zones.waitFor({ state: "detached" });
@@ -1450,7 +1475,7 @@ describe("email module", () => {
           .signature === "Ana desde Preferencias",
       "signature from Preferencias",
     );
-    assert.match(page.url(), /\/mail\/?(\?|$)/, "stays in the mail screen");
+    await page.locator('[data-ui="window"][data-kind="mail"]').waitFor();
   });
 
   test("T65: MCP: new mail is detected, drafts are kept, recipients and the Agenda", async () => {
@@ -1491,30 +1516,6 @@ describe("email module", () => {
     assert.ok((await davEvents()).some((item) => item.includes(`Evento MCP ${stamp}`)));
   });
 
-  test("the Carpeta Personal folds and unfolds, remembered, without changing what a click on it does", async () => {
-    // The tree lives on on phones; wider, the vault is a desktop.
-    const wide = page.viewportSize();
-    await page.setViewportSize({ width: 390, height: 844 });
-    const notes = () =>
-      page.locator('[data-ui="tabbar"]').getByRole("button", { name: "Notas" }).click();
-    await page.goto(`${base}/`);
-    await notes();
-    const fold = page.locator('[data-ui="personal-fold"]');
-    await fold.waitFor();
-    const portfolio = page.getByText("Adjuntos guardados", { exact: true }).first();
-    await portfolio.waitFor();
-    await fold.click();
-    await portfolio.waitFor({ state: "detached" });
-    assert.equal(await fold.getAttribute("aria-expanded"), "false");
-    await page.reload();
-    await notes();
-    await fold.waitFor();
-    assert.equal(await fold.getAttribute("aria-expanded"), "false");
-    assert.equal(await page.getByText("Adjuntos guardados", { exact: true }).count(), 0);
-    await fold.click();
-    await page.getByText("Adjuntos guardados", { exact: true }).first().waitFor();
-    await page.setViewportSize(wide);
-  });
   test("over plain http by a name (an insecure origin, as by IP): Redactar, replies, the right click and tabs work", async () => {
     // Chrome treats http://grafito.test as insecure (no crypto.randomUUID), unlike 127.0.0.1.
     const insecure = await playwright.chromium.launch({
@@ -1606,25 +1607,24 @@ describe("email module", () => {
     }
   });
   test("English routes: old ones redirect; the mailbox and the Agenda survive a reload", async () => {
+    const mailbox = page.locator('[data-ui="window"][data-kind="mail"]');
     await page.goto(`${base}/correo`);
-    await page.waitForURL(/\/mail\/?(\?|$)/);
+    await mailbox.waitFor();
     await page.goto(`${base}/cuenta?seccion=buzones`);
-    await page.waitForURL(/\/account\?section=mailboxes$/);
     await page.locator('[data-ui="mail-accounts"]').waitFor();
-    // A mailbox: in the address, kept on reload.
+    // What opened is no longer in the address.
+    await until(async () => !page.url().includes("open="), "dirección limpia");
+    // A mailbox: kept in its window on reload.
     await page.goto(`${base}/mail`);
     await page.getByRole("button", { name: "Enviados" }).click();
-    await page.waitForURL(/[?&]box=sent/);
+    await page.waitForTimeout(600);
     await page.reload();
-    assert.equal(
-      await page.getByRole("button", { name: "Enviados" }).getAttribute("aria-current"),
-      "page",
-    );
+    await page.locator('button[aria-current="page"]', { hasText: "Enviados" }).waitFor();
     // The Agenda and its view.
     await page.locator('[data-ui="mail-agenda-entry"]').click();
-    await page.waitForURL(/\/mail\/calendar/);
     await page.locator('[data-ui="mail-agenda"]').getByRole("button", { name: "Semana" }).click();
-    await page.waitForURL(/view=week/);
+    await page.locator('[data-ui="mail-agenda"] [data-mode="week"]').waitFor();
+    await page.waitForTimeout(600);
     await page.reload();
     await page.locator('[data-ui="mail-agenda"] [data-mode="week"]').waitFor();
   });

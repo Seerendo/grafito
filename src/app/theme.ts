@@ -1,3 +1,5 @@
+import { DEFAULT_DESIGN, DESIGN_IDS, isDesign, type Design } from "@/domain/design";
+
 export type ThemeId =
   | "grafito"
   | "papel"
@@ -92,16 +94,19 @@ export const THEMES: {
 ];
 
 const THEME_STORAGE_KEY = "grafito.theme";
+const DESIGN_STORAGE_KEY = "grafito.design";
+/** Whose appearance this browser keeps: another person starts from their own. */
+const OWNER_STORAGE_KEY = "grafito.appearance.owner";
 const KNOWN = new Set<string>(THEMES.map((theme) => theme.id));
 
 /**
- * Inline head script applies the saved theme before first paint. Generated from THEMES to avoid
+ * Inline head script applies the saved theme and design before first paint. Generated from THEMES to avoid
  * duplicating the catalog.
  */
 export function themeBootScript(): string {
   const ink = Object.fromEntries(THEMES.map((theme) => [theme.id, theme.ink]));
   const light = THEMES.filter((theme) => theme.tone === "light").map((theme) => theme.id);
-  return `(function(){try{var map={dark:"grafito",light:"papel"};var ink=${JSON.stringify(ink)};var light=${JSON.stringify(light)};var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})||"grafito";if(map[t])t=map[t];if(!ink[t])t="grafito";var d=document.documentElement;d.dataset.theme=t;d.dataset.tone=light.indexOf(t)>=0?"light":"dark";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",ink[t]);}catch(e){}})();`;
+  return `(function(){try{var map={dark:"grafito",light:"papel"};var ink=${JSON.stringify(ink)};var light=${JSON.stringify(light)};var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})||"grafito";if(map[t])t=map[t];if(!ink[t])t="grafito";var d=document.documentElement;d.dataset.theme=t;d.dataset.tone=light.indexOf(t)>=0?"light":"dark";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",ink[t]);var s=localStorage.getItem(${JSON.stringify(DESIGN_STORAGE_KEY)});if(${JSON.stringify(DESIGN_IDS)}.indexOf(s)>=0)d.dataset.design=s;}catch(e){}})();`;
 }
 
 export function normalizeTheme(value: string | null | undefined): ThemeId {
@@ -129,12 +134,31 @@ export function applyTheme(id: ThemeId) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.ink);
 }
 
-export function cycleTheme() {
-  const index = THEMES.findIndex((theme) => theme.id === currentTheme());
-  const next = THEMES[(index + 1) % THEMES.length] ?? THEMES[0];
-  applyTheme(next.id);
+export function currentDesign(): Design {
+  if (typeof document === "undefined") return DEFAULT_DESIGN;
+  const value = document.documentElement.dataset.design;
+  return isDesign(value) ? value : DEFAULT_DESIGN;
 }
 
-export function toggleTheme() {
-  cycleTheme();
+export function applyDesign(design: Design) {
+  document.documentElement.dataset.design = design;
+  localStorage.setItem(DESIGN_STORAGE_KEY, design);
+}
+
+/**
+ * Show the appearance kept with the account that signed in. Without one, this browser's stays,
+ * unless it was somebody else's: then the default.
+ */
+export function followAppearance(userId: string, saved: { theme: string; design: string }) {
+  try {
+    const before = localStorage.getItem(OWNER_STORAGE_KEY);
+    const foreign = before !== null && before !== userId;
+    localStorage.setItem(OWNER_STORAGE_KEY, userId);
+    if (saved.theme) applyTheme(normalizeTheme(saved.theme));
+    else if (foreign) applyTheme("grafito");
+    if (isDesign(saved.design)) applyDesign(saved.design);
+    else if (foreign) applyDesign(DEFAULT_DESIGN);
+  } catch {
+    // Without storage the appearance applies to this page only.
+  }
 }

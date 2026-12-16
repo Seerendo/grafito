@@ -1,3 +1,4 @@
+import { openFolderWindow } from "@/app/desktop-windows";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { GraphGpu, type GraphApi } from "./GraphGpu";
 import { Graph3d } from "./Graph3d";
@@ -1248,7 +1249,10 @@ function graphExtras(
       links: portfolio.links ?? [],
       pinned: false,
     },
-    open: () => useVault.getState().openPortfolio(portfolio.id),
+    open: () => {
+      useVault.getState().setGraph(false);
+      openFolderWindow(portfolio.id);
+    },
   });
   for (const portfolio of portfolios) {
     if ((portfolio.links ?? []).length > 0) out.set(portfolio.id, portfolioNode(portfolio));

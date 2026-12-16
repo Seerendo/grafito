@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TTL_MS, touchPresence } from "../../src/server/presence.ts";
+import { TTL_MS, touchPresence as touch } from "../../src/server/presence.ts";
+
+const touchPresence = (...input: Parameters<typeof touch>) =>
+  touch(...input).map((person) => person.name);
 
 /** People currently editing a note. */
 
@@ -49,4 +52,14 @@ test("cada nota tiene su lista", () => {
     ),
     [],
   );
+});
+
+test("says where each one is; without a caret, at the beginning", () => {
+  const live = { ownerId: "dueña", docId: "nota-4" };
+  touch({ ...live, userId: "ana", name: "Ana", editing: true, start: 4, end: 9 }, 1);
+  touch({ ...live, userId: "eva", name: "Eva", editing: true }, 1);
+  assert.deepEqual(touch({ ...live, userId: "luis", name: "Luis", editing: false }, 2), [
+    { id: "ana", name: "Ana", start: 4, end: 9 },
+    { id: "eva", name: "Eva", start: 0, end: 0 },
+  ]);
 });

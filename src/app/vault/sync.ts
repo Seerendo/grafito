@@ -1,3 +1,5 @@
+import { isLive } from "@/app/presence";
+import { mergeLive } from "@/domain/vault/live";
 import { pushBatches, type VaultChangeSet as Changes } from "@/domain/vault/sync-batches";
 import type { Document, Portfolio } from "@/domain/vault/types";
 import { pullVault, pushVault } from "@/server/vault.functions";
@@ -148,6 +150,19 @@ export function onSynced(listener: (result: SyncResult) => void): () => void {
   return () => syncedListeners.delete(listener);
 }
 
+/**
+ * Somebody else is in this note too (app/presence.ts): join their version with what is typed
+ * here, at once, instead of waiting for a pause. The result is uploaded on top of theirs.
+ */
+function mergeHere(mine: Document, theirs: Document): boolean {
+  if (!isLive(mine.id) || !mine.base || theirs.kind !== "markdown") return false;
+  if (theirs.updatedAt === mine.base.updatedAt) return false;
+  const merged = mergeLive(mine.base.content, mine.content, theirs.content);
+  if (!merged.ok) return false;
+  useVault.getState().rebase(mine.id, merged.text, theirs);
+  return true;
+}
+
 /** Synchronize now; queue another pass if one is already running. */
 export function syncVault(userId: string): Promise<void> {
   if (running) {
@@ -219,6 +234,8 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
     }
     meta = { rev: 0, docs: {}, portfolios: {} };
     writeMeta(userId, meta);
+    // The server has nothing: the sample becomes this person's, with what they add from now on.
+    if (useVault.getState().seeded) useVault.setState({ seeded: false });
   }
 
   // Apply incoming changes unless newer local edits exist.
@@ -234,7 +251,10 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
     }
     const changedHere = docSignature(mine) !== meta!.docs[remote.id];
     if (!changedHere) return true;
-    if (mine.kind === "markdown" && mine.base) return false;
+    if (mine.kind === "markdown" && mine.base) {
+      mergeHere(mine, remote);
+      return false;
+    }
     return mine.updatedAt <= remote.updatedAt;
   });
   const deletedDocs = pulled.deletedDocs.filter((id) => {
@@ -345,7 +365,11 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
     const refused = new Set(result.conflicts.map((doc) => doc.id));
     const dropped = new Set([...result.dropped.docs, ...result.dropped.portfolios]);
     useVault.getState().markSynced(batch.docs.filter((doc) => !refused.has(doc.id)));
-    for (const theirs of result.conflicts) useVault.getState().setConflict(theirs);
+    for (const theirs of result.conflicts) {
+      const mine = useVault.getState().documents.find((doc) => doc.id === theirs.id);
+      if (mine && mergeHere(mine, theirs)) again = true;
+      else useVault.getState().setConflict(theirs);
+    }
     // Conflicted notes still count as locally changed.
     for (const doc of batch.docs)
       if (!refused.has(doc.id) && !dropped.has(doc.id)) meta.docs[doc.id] = docSignature(doc);

@@ -19,6 +19,7 @@ import {
   sessionProfile,
 } from "@/server/admin.functions";
 import { getLocale, setLocale, t } from "@/app/i18n";
+import { followAppearance } from "@/app/theme";
 
 type Install = { installed: boolean; loginName: string; mustChangePassword: boolean };
 type Account = {
@@ -88,6 +89,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
         setPermissions(next);
         // Language selected in another session follows the user.
         if (next.locale && next.locale !== getLocale()) setLocale(next.locale);
+        followAppearance(userId, next);
         if (!next.isAdmin) {
           if (held && held !== userId && account?.userId === held) return;
           clearHeldAdmin();

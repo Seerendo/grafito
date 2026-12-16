@@ -63,11 +63,14 @@ export function ChromeHeader() {
 export function AccountMenu({
   up = false,
   withAdmin = true,
+  onAccount,
 }: {
   /** Open above the button, as from the desktop's taskbar. */
   up?: boolean;
   /** On the desktop the administration is an icon of its own. */
   withAdmin?: boolean;
+  /** On the desktop the account opens in a window. */
+  onAccount?: () => void;
 } = {}) {
   const profile = useAccountProfile();
   const navigate = useNavigate();
@@ -148,7 +151,11 @@ export function AccountMenu({
             <button
               type="button"
               role="menuitem"
-              onClick={() => go("/account")}
+              onClick={() => {
+                if (!onAccount) return go("/account");
+                setOpen(false);
+                onAccount();
+              }}
               className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
             >
               <UserRound className="size-4 text-muted" />

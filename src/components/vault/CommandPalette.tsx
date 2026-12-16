@@ -33,15 +33,17 @@ export function CommandPalette({
   const mode = useVault((state) => state.mode);
   const setDialog = useVault((state) => state.setDialog);
   const can = usePermissions();
-  const setTag = useVault((state) => state.setTag);
   const selectedPortfolioId = useVault((state) => state.selectedPortfolioId);
   const activeId = useVault((state) => state.activeId);
   const tableText = useTableIndex((state) => state.text);
   const [query, setQuery] = useState("");
   const { hits: indexed, unavailable } = useContentSearch(open ? query : "");
 
+  // A tag picked in a note opens the search with it.
   useEffect(() => {
-    if (!open) setQuery("");
+    const { tag, setTag: keepTag } = useVault.getState();
+    setQuery(open && tag ? `#${tag.replace(/^#/, "")}` : "");
+    if (!open && tag) keepTag(null);
   }, [open]);
 
   if (!open) return null;
@@ -93,6 +95,7 @@ export function CommandPalette({
           <Command.Input
             autoFocus
             placeholder={t("Buscar por título, contenido o comandos")}
+            value={query}
             onValueChange={setQuery}
             className="h-12 w-full bg-transparent text-sm text-fg outline-none placeholder:text-faint"
           />
@@ -240,7 +243,11 @@ export function CommandPalette({
           ) : null}
           <Command.Group heading={t("Etiquetas")}>
             {[...tags.values()].map((tag) => (
-              <Command.Item key={tag} value={`etiqueta ${tag}`} onSelect={() => setTag(tag)}>
+              <Command.Item
+                key={tag}
+                value={`etiqueta ${tag}`}
+                onSelect={() => setQuery(`#${tag.replace(/^#/, "")}`)}
+              >
                 <Row icon={<span className="text-xs text-accent">#</span>} label={tag} />
               </Command.Item>
             ))}

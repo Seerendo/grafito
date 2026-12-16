@@ -12,7 +12,21 @@ export type WindowView =
   | { kind: "document"; docId: string }
   | { kind: "shared-doc"; shareId: string; docId: string }
   | { kind: "trash" }
-  | { kind: "admin" };
+  | { kind: "admin" }
+  | ({ kind: "mail" } & MailPlace)
+  | { kind: "account"; section: string | null };
+
+/** Where the mail window is: a mailbox or a folder, or the Agenda with its view and date. */
+export type MailPlace = {
+  /** inbox (default), flagged, sent, drafts, archive, junk, trash */
+  box?: string;
+  folder?: string;
+  account?: string;
+  agenda?: boolean;
+  /** Agenda: day, week, month (default), list; and the date it shows (YYYY-MM-DD). */
+  view?: string;
+  date?: string;
+};
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
@@ -36,14 +50,39 @@ export const TITLE_HEIGHT = 40;
 export const CASCADE = 32;
 export const MAX_WINDOWS = 20;
 
-/** Documents (and shared documents) get one window each; a second open brings it forward. */
+/** Everything gets one window; a second open brings it forward (unless a new one is asked for). */
 export function sameTarget(a: WindowView, b: WindowView): boolean {
   if (a.kind === "document" && b.kind === "document") return a.docId === b.docId;
   if (a.kind === "shared-doc" && b.kind === "shared-doc")
     return a.shareId === b.shareId && a.docId === b.docId;
-  if (a.kind === "trash" && b.kind === "trash") return true;
-  if (a.kind === "admin" && b.kind === "admin") return true;
-  return false;
+  if (a.kind === "folder" && b.kind === "folder") return a.folderId === b.folderId;
+  if (a.kind === "shares" && b.kind === "shares") return a.workspaces === b.workspaces;
+  if (a.kind === "share" && b.kind === "share")
+    return a.shareId === b.shareId && a.portfolioId === b.portfolioId;
+  return a.kind === b.kind && ["trash", "admin", "mail", "account"].includes(a.kind);
+}
+
+/**
+ * The window a view opens in: one that shows it, or one that came through it (the Carpeta
+ * Personal, now in one of its folders), which goes back to it.
+ */
+export function windowFor(
+  windows: readonly DesktopWindow[],
+  view: WindowView,
+): { id: string; returns: boolean } | null {
+  const exact = windows.find((window) => sameTarget(window.view, view));
+  if (exact) return { id: exact.id, returns: false };
+  const passed = windows.find((window) => window.history.some((step) => sameTarget(step, view)));
+  return passed ? { id: passed.id, returns: true } : null;
+}
+
+/** Move a taskbar button to `index`: the windows' own order is the taskbar's. */
+export function reorder<T extends { id: string }>(items: readonly T[], id: string, index: number) {
+  const from = items.findIndex((item) => item.id === id);
+  if (from < 0) return [...items];
+  const next = items.filter((item) => item.id !== id);
+  next.splice(Math.max(0, Math.min(index, next.length)), 0, items[from]!);
+  return next;
 }
 
 /** Where a new window opens: cascading from the top left, sized to the surface. */
@@ -91,6 +130,47 @@ export function clampSize(frame: Frame, surface: Surface): Frame {
   };
 }
 
+/** The borders a resize moves: any side, or the two of a corner. */
+export type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+/**
+ * A window resized by dragging one of its borders or corners: the opposite side stays where it
+ * was, the size never goes below the minimum nor past the surface.
+ */
+export function resizeFrom(
+  start: Frame,
+  edge: Edge,
+  dx: number,
+  dy: number,
+  surface: Surface,
+): Frame {
+  let { x, y, width, height } = start;
+  if (edge.includes("e")) width += dx;
+  if (edge.includes("s")) height += dy;
+  if (edge.includes("w")) {
+    const right = start.x + start.width;
+    x = Math.min(Math.max(Math.min(0, start.x), start.x + dx), right - MIN_WIDTH);
+    width = right - x;
+  }
+  if (edge.includes("n")) {
+    const bottom = start.y + start.height;
+    y = Math.min(Math.max(0, start.y + dy), bottom - MIN_HEIGHT);
+    height = bottom - y;
+  }
+  return clampSize({ x: Math.round(x), y: Math.round(y), width, height }, surface);
+}
+
+/**
+ * Where a maximized window lands when it is dragged by its title: back to its own size, with
+ * the pointer (`at`, on the surface) holding the same part of the title bar.
+ */
+export function unmaximized(frame: Frame, at: { x: number; y: number }, surface: Surface): Frame {
+  const width = Math.min(frame.width, surface.width);
+  const height = Math.min(frame.height, surface.height);
+  const share = surface.width > 0 ? at.x / surface.width : 0.5;
+  return clampPosition({ x: Math.round(at.x - share * width), y: 0, width, height }, surface);
+}
+
 /** Bring `id` to the front: the last of the order is drawn on top. */
 export function toFront(order: readonly string[], id: string): string[] {
   return [...order.filter((item) => item !== id), id];
@@ -118,6 +198,17 @@ export function taskbarAction(
 
 /** Ids kept from storage: the vault's own ids, never markup or paths. */
 const id = /^[\w.:-]{1,200}$/;
+
+/** A mail place from storage or the address: only short, plain values. */
+export function parseMailPlace(raw: Record<string, unknown>): MailPlace {
+  const place: MailPlace = {};
+  for (const key of ["box", "folder", "account", "view", "date"] as const) {
+    const value = raw[key];
+    if (typeof value === "string" && id.test(value)) place[key] = value;
+  }
+  if (raw.agenda === true) place.agenda = true;
+  return place;
+}
 
 function parseView(raw: unknown): WindowView | null {
   if (!raw || typeof raw !== "object") return null;
@@ -149,6 +240,10 @@ function parseView(raw: unknown): WindowView | null {
       return { kind: "trash" };
     case "admin":
       return { kind: "admin" };
+    case "mail":
+      return { kind: "mail", ...parseMailPlace(view) };
+    case "account":
+      return { kind: "account", section: ok(view.section) ? view.section : null };
     default:
       return null;
   }

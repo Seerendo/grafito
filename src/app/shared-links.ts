@@ -1,3 +1,4 @@
+import { openFolderWindow } from "@/app/desktop-windows";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { setSharedLink, sharedWithMe } from "@/server/share.functions";
@@ -204,7 +205,7 @@ export function resolveLink(
       ? {
           id: portfolio.id,
           title: portfolio.name,
-          open: () => useVault.getState().openPortfolio(portfolio.id),
+          open: () => openFolderWindow(portfolio.id),
         }
       : null;
   }

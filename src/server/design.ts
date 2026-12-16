@@ -1,7 +1,10 @@
 import type { Sql } from "@/lib/db";
 import { DEFAULT_DESIGN, isDesign, type Design } from "@/domain/design";
 
-/** Installation design is stored under ui_design in app_setting and briefly cached for SSR pages. */
+/**
+ * The design of those who have not chosen theirs (and of the sign-in page): ui_design in
+ * app_setting, briefly cached for SSR pages. Each person's own is in app_profile.
+ */
 
 const KEY = "ui_design";
 const TTL_MS = 15_000;
@@ -20,12 +23,4 @@ export async function readDesign(sql: Sql): Promise<Design> {
   }
   cached = { value, at: Date.now() };
   return value;
-}
-
-export async function writeDesign(sql: Sql, design: Design): Promise<void> {
-  await sql`
-    insert into app_setting (key, value) values (${KEY}, ${design})
-    on conflict (key) do update set value = excluded.value
-  `;
-  cached = { value: design, at: Date.now() };
 }

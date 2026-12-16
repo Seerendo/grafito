@@ -10,6 +10,7 @@ import {
 } from "react";
 import { intl, t } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
+import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
 import { useVault } from "@/app/vault/store";
 import type { Document } from "@/domain/vault/types";
 import { Modal } from "@/components/ui/Modal";
@@ -205,7 +206,7 @@ export function IconList({
   anchor?: string | null;
   onSelect: (keys: string[], anchor: string | null) => void;
   onOpen: (key: string) => void;
-  onMenu?: (event: MouseEvent, key: string | null) => void;
+  onMenu?: (event: MenuEvent, key: string | null) => void;
   onDelete?: (keys: string[]) => void;
   onRename?: (key: string) => void;
   onDragStart?: (event: DragEvent, key: string) => void;
@@ -224,8 +225,22 @@ export function IconList({
   const focusRow = (key: string) =>
     list.current?.querySelector<HTMLElement>(`[data-desktop-icon="${CSS.escape(key)}"]`)?.focus();
 
+  const coarse = useCoarsePointer();
+  const ask = (event: MenuEvent, key: string | null) => {
+    if (key && !chosen.has(key)) onSelect([key], key);
+    onMenu?.(event, key);
+  };
+  const finger = useTouchIcons(onMenu ? ask : undefined);
+
   const click = (event: MouseEvent, key: string) => {
     event.stopPropagation();
+    if (finger.wasHeld()) return;
+    if (finger.tapped()) {
+      // Fingers have no double click: a tap opens.
+      onSelect([key], key);
+      onOpen(key);
+      return;
+    }
     if (event.shiftKey) {
       const range = rangeOf(order, current, key);
       onSelect(
@@ -315,6 +330,7 @@ export function IconList({
       aria-multiselectable
       tabIndex={0}
       data-ui="desktop-list"
+      {...finger.handlers}
       onKeyDown={keyDown}
       onClick={() => onSelect([], null)}
       onContextMenu={(event) => {
@@ -358,16 +374,14 @@ export function IconList({
             tabIndex={icon.key === current || (!current && icon.key === order[0]) ? 0 : -1}
             data-desktop-icon={icon.key}
             title={icon.name}
-            draggable={Boolean(onDragStart)}
+            draggable={!coarse && Boolean(onDragStart)}
             onClick={(event) => click(event, icon.key)}
             onDoubleClick={(event) => {
               event.preventDefault();
               onOpen(icon.key);
             }}
             onContextMenu={(event) => {
-              if (!onMenu) return;
-              if (!chosen.has(icon.key)) onSelect([icon.key], icon.key);
-              onMenu(event, icon.key);
+              if (onMenu) ask(event, icon.key);
             }}
             onDragStart={(event) => {
               if (!chosen.has(icon.key)) onSelect([icon.key], icon.key);

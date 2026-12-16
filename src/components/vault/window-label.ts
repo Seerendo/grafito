@@ -1,0 +1,96 @@
+import {
+  Briefcase,
+  FileText,
+  Folder,
+  Mail,
+  Shield,
+  Trash2,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { t } from "@/app/i18n";
+import { useDesktopWindows } from "@/app/desktop-windows";
+import { useShareTrees } from "@/app/share-trees";
+import { useSharedView } from "@/app/shared-view";
+import { useVault } from "@/app/vault/store";
+import { iconKind } from "@/domain/vault/desktop";
+import type { DesktopWindow, WindowView } from "@/domain/vault/windows";
+import { ICONS, TINT } from "./desktop-icons";
+
+/** Close a window, letting go of the document it was editing or showing. */
+export function closeWindow(window: DesktopWindow) {
+  const view = window.view;
+  if (view.kind === "document" && useVault.getState().activeId === view.docId) {
+    useVault.getState().closeActive();
+  }
+  if (view.kind === "shared-doc") {
+    const shared = useSharedView.getState();
+    if (shared.docId === view.docId && shared.tree?.share.id === view.shareId) shared.closeShared();
+  }
+  useDesktopWindows.getState().close(window.id);
+}
+
+/** A window's title and icon, from what it shows. */
+export function useWindowLabel(view: WindowView): {
+  title: string;
+  icon: LucideIcon;
+  tint: string;
+} {
+  const document = useVault((state) =>
+    view.kind === "document"
+      ? (state.documents.find((item) => item.id === view.docId) ?? null)
+      : null,
+  );
+  const folder = useVault((state) =>
+    view.kind === "folder" && view.folderId
+      ? (state.portfolios.find((item) => item.id === view.folderId) ?? null)
+      : null,
+  );
+  const tree = useShareTrees((state) =>
+    view.kind === "share" || view.kind === "shared-doc" ? state.trees[view.shareId] : undefined,
+  );
+  const shared = tree && tree !== "missing" ? tree : null;
+  switch (view.kind) {
+    case "folder":
+      return {
+        title: folder?.name ?? t("Carpeta Personal"),
+        icon: Folder,
+        tint: TINT.folder ?? "",
+      };
+    case "shares":
+      return view.workspaces
+        ? { title: t("Espacios de trabajo"), icon: Briefcase, tint: TINT.folder ?? "" }
+        : { title: t("Compartidos conmigo"), icon: Users, tint: TINT.folder ?? "" };
+    case "share": {
+      const name = view.portfolioId
+        ? shared?.portfolios.find((item) => item.id === view.portfolioId)?.name
+        : undefined;
+      return {
+        title: name ?? shared?.share.title ?? t("Cargando…"),
+        icon: Folder,
+        tint: TINT.folder ?? "",
+      };
+    }
+    case "document": {
+      const kind = document ? iconKind(document) : "note";
+      return {
+        title: document?.title || t("Sin título"),
+        icon: ICONS[kind],
+        tint: TINT[kind] ?? "text-muted",
+      };
+    }
+    case "shared-doc": {
+      const item = shared?.documents.find((entry) => entry.id === view.docId);
+      return { title: item?.title ?? t("Cargando…"), icon: FileText, tint: "text-muted" };
+    }
+    case "trash":
+      return { title: t("Papelera"), icon: Trash2, tint: "text-muted" };
+    case "admin":
+      return { title: t("Administración"), icon: Shield, tint: "text-muted" };
+    case "mail":
+      return { title: t("Correo electrónico"), icon: Mail, tint: "text-muted" };
+    case "account":
+      return { title: t("Cuenta"), icon: UserRound, tint: "text-muted" };
+  }
+}

@@ -135,11 +135,12 @@ describe("extensions", () => {
     stopped.add("latex");
     await openExtensions();
     await recheckUntil("latex", "En pausa: sin conexión");
-    // On but paused: the vault hides «Nuevo documento LaTeX».
+    // On but paused: the vault hides «Nuevo ▸ Documento LaTeX».
     await page.goto(`${base}/`);
     await folderMenu(page);
-    await page.getByRole("menuitem", { name: "Nueva nota" }).waitFor();
-    assert.equal(await page.getByRole("menuitem", { name: "Nuevo documento LaTeX" }).count(), 0);
+    await page.getByRole("menuitem", { name: "Nuevo", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Nota", exact: true }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: "Documento LaTeX" }).count(), 0);
     await page.keyboard.press("Escape");
     // Turned off, it cannot be turned on again while the service is down.
     await openExtensions();
@@ -165,7 +166,8 @@ describe("extensions", () => {
     );
     await page.goto(`${base}/`);
     await folderMenu(page);
-    await page.getByRole("menuitem", { name: "Nuevo documento LaTeX" }).waitFor();
+    await page.getByRole("menuitem", { name: "Nuevo", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Documento LaTeX" }).waitFor();
     await page.keyboard.press("Escape");
   });
 

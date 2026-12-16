@@ -16,7 +16,7 @@ import pg from "pg";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
-const { folderMenu } = await import("./vault-harness.mjs");
+const { folderMenu, pickNew } = await import("./vault-harness.mjs");
 const PASSWORD = "Prueba-Latex-2026";
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgres://grafito:grafito@127.0.0.1:15432/grafito";
@@ -92,7 +92,7 @@ describe("LaTeX documents", () => {
   test("a LaTeX document is created, compiled, edited, saved and searchable", async () => {
     // From the Carpeta Personal's right-click menu, on the desktop.
     await folderMenu(page);
-    await page.getByRole("menuitem", { name: "Nuevo documento LaTeX" }).click();
+    await pickNew(page, "Documento LaTeX");
     const view = page.locator('[data-ui="latex"]');
     await view.waitFor();
     // The template compiles to a PDF shown on the right.

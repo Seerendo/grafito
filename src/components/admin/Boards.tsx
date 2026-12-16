@@ -745,7 +745,7 @@ export function MonitorBoard() {
           {t("Actualizar")}
         </button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {meters.map(([label, value, percent]) => (
           <div key={label} className="border border-line bg-surface p-4">
             <p className="text-xs tracking-widest text-faint uppercase">{label}</p>
@@ -806,7 +806,7 @@ export function LogsBoard() {
   return (
     <div className="space-y-4">
       <form
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
+        className="grid gap-3 @2xl:grid-cols-2 @6xl:grid-cols-5"
         onSubmit={(event) => {
           event.preventDefault();
           setFiltered(Object.values(filter).some((value) => value.trim() !== ""));
@@ -978,7 +978,7 @@ export function IndexBoard() {
       ) : status.lastError ? (
         <p className="text-sm text-danger">{status.lastError}</p>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {cards.map(([label, value]) => (
           <div key={label} className="border border-line bg-surface p-4">
             <p className="text-xs tracking-widest text-faint uppercase">{label}</p>
@@ -1073,7 +1073,7 @@ export function GraphBoard() {
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {status.problem ? <p className="text-sm text-danger">{status.problem}</p> : null}
       {status.lastError ? <p className="text-sm text-danger">{status.lastError}</p> : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {cards.map(([label, value]) => (
           <div key={label} className="border border-line bg-surface p-4">
             <p className="text-xs tracking-widest text-faint uppercase">{label}</p>

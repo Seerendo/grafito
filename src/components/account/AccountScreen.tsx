@@ -1,10 +1,10 @@
-import { Braces, Inbox, KeyRound, Mail, SlidersHorizontal, UserRound } from "lucide-react";
+import { Braces, Inbox, KeyRound, Mail, Palette, SlidersHorizontal, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { setAccountProfile } from "@/app/account-profile";
+import { useWindowView } from "@/app/window-context";
 import { useMailAvailable } from "@/app/mail/available";
 import { usePermissions } from "@/app/permissions";
-import { AppFrame } from "@/components/chrome/AppFrame";
+import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SettingsNav, type SettingsItem } from "@/components/chrome/SettingsNav";
 import { OptionGrid } from "@/components/ui/OptionGrid";
 import { PERMISSION } from "@/domain/permissions";
@@ -12,6 +12,7 @@ import { RedirectToSignIn } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { accountState } from "@/server/session.functions";
 import { ApiTokens } from "./ApiTokens";
+import { AppearanceForm } from "./AppearanceForm";
 import { PasswordForm } from "./PasswordForm";
 import { PreferencesForm } from "./PreferencesForm";
 import { MailAccounts } from "@/components/mail/MailAccounts";
@@ -20,11 +21,12 @@ import { ProfileForm } from "./ProfileForm";
 import { t } from "@/app/i18n";
 
 /**
- * Account sections use the administration layout: collapsible desktop navigation and mobile
+ * The account, in its window. Its sections use the administration layout: collapsible desktop navigation and mobile
  * cards with back navigation.
  */
 
-type Section = "profile" | "email" | "mailboxes" | "preferences" | "password" | "api";
+type Section =
+  "profile" | "email" | "mailboxes" | "preferences" | "appearance" | "password" | "api";
 
 type Profile = Awaited<ReturnType<typeof accountState>>;
 
@@ -33,6 +35,7 @@ const SECTIONS: SettingsItem<Section>[] = [
   { id: "email", label: "Correo", icon: Mail },
   { id: "mailboxes", label: "Cuentas de correo", icon: Inbox },
   { id: "preferences", label: "Preferencias de usuario", icon: SlidersHorizontal },
+  { id: "appearance", label: "Apariencia", icon: Palette },
   { id: "password", label: "Contraseña", icon: KeyRound },
   { id: "api", label: "API", icon: Braces },
 ];
@@ -41,16 +44,14 @@ export function AccountScreen() {
   const { user, isPending } = useCurrentUserState();
   const can = usePermissions();
   const mail = useMailAvailable();
-  // The section lives in the address (/account?section=…): a reload or a shared link opens it.
-  const asked = useSearch({ strict: false }) as { section?: string };
-  const navigate = useNavigate();
+  // The section lives in the window, so a reload or a link (/account?section=…) opens it.
+  const [place, setPlace] = useWindowView("account");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState("");
-  const section = SECTIONS.some((item) => item.id === asked.section)
-    ? (asked.section as Section)
+  const section = SECTIONS.some((item) => item.id === place?.section)
+    ? (place!.section as Section)
     : null;
-  const setSection = (next: Section | null) =>
-    void navigate({ to: "/account", search: next ? { section: next } : {}, replace: false });
+  const setSection = (next: Section | null) => setPlace({ kind: "account", section: next });
 
   useEffect(() => {
     if (!user?.id) return;
@@ -78,20 +79,19 @@ export function AccountScreen() {
 
   if (isPending || (user && !profile && !error)) {
     return (
-      <AppFrame>
+      <WindowScreen>
         <p className="grid flex-1 place-items-center text-sm text-muted">{t("Cargando…")}</p>
-      </AppFrame>
+      </WindowScreen>
     );
   }
   if (!user) return <RedirectToSignIn />;
   if (error || !profile) {
     return (
-      <AppFrame>
+      <WindowScreen>
         <p className="grid flex-1 place-items-center text-sm text-danger">{t(error)}</p>
-      </AppFrame>
+      </WindowScreen>
     );
   }
-  if (profile.mustChangePassword) return <Navigate to="/" />;
 
   const items = SECTIONS.filter(
     (item) => (item.id !== "api" || can(PERMISSION.apiUse)) && (item.id !== "mailboxes" || mail),
@@ -99,7 +99,7 @@ export function AccountScreen() {
   const current = items.find((item) => item.id === section) ?? null;
 
   return (
-    <AppFrame>
+    <WindowScreen>
       <div data-ui="panes" className="flex min-h-0 flex-1">
         <SettingsNav
           title={t("Cuenta")}
@@ -112,12 +112,12 @@ export function AccountScreen() {
         {/* The floating panel clips its edges (overflow hidden); the content scrolls inside it. */}
         <div data-ui="workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div data-ui="account-content" className="min-h-0 flex-1 overflow-y-auto">
-            <div className="grafito-in w-full px-4 py-6 sm:px-8">
+            <div className="grafito-in w-full px-4 py-6 @2xl:px-8">
               {current ? (
                 <button
                   type="button"
                   onClick={() => setSection(null)}
-                  className="mb-3 text-sm text-accent md:hidden"
+                  className="mb-3 text-sm text-accent @3xl:hidden"
                 >
                   {t("Atrás")}
                 </button>
@@ -141,6 +141,7 @@ export function AccountScreen() {
                 {current?.id === "email" ? <MailForm /> : null}
                 {current?.id === "mailboxes" ? <MailAccounts /> : null}
                 {current?.id === "preferences" ? <PreferencesForm /> : null}
+                {current?.id === "appearance" ? <AppearanceForm /> : null}
                 {current?.id === "password" ? <PasswordForm loginEmail={profile.email} /> : null}
                 {current?.id === "api" ? <ApiTokens /> : null}
               </div>
@@ -148,6 +149,6 @@ export function AccountScreen() {
           </div>
         </div>
       </div>
-    </AppFrame>
+    </WindowScreen>
   );
 }

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { FolderPen, FolderPlus, Trash2 } from "lucide-react";
 import { t } from "@/app/i18n";
@@ -193,7 +194,7 @@ export function FolderMenu({
       {t(label)}
     </button>
   );
-  return (
+  return createPortal(
     <>
       <div
         className="fixed inset-0 z-40"
@@ -217,6 +218,7 @@ export function FolderMenu({
         {item("rename", "Cambiar nombre", <FolderPen className="size-4 text-faint" />)}
         {item("delete", "Borrar carpeta", <Trash2 className="size-4 text-danger" />)}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

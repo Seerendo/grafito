@@ -274,10 +274,10 @@ function ProviderForm({
     >
       <Switch label={t("Activado")} checked={enabled} onChange={setEnabled} />
       {callback ? <CopyLine label={t("Dirección de retorno")} value={callback} /> : null}
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @3xl:grid-cols-2">
         {fields.map((field) =>
           field.toggle ? (
-            <div key={field.key} className="md:col-span-2">
+            <div key={field.key} className="@3xl:col-span-2">
               <Switch
                 label={t(field.label)}
                 checked={Boolean(config[field.key])}

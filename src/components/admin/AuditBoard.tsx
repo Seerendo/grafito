@@ -128,7 +128,7 @@ export function AuditBoard() {
   return (
     <div className="space-y-4">
       <form
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        className="grid gap-3 @2xl:grid-cols-2 @6xl:grid-cols-3"
         onSubmit={(event) => {
           event.preventDefault();
           apply(filter);

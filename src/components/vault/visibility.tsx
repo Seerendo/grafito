@@ -1,12 +1,9 @@
 import { Globe, Users } from "lucide-react";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useMyShares, visibilityMap } from "@/app/shares";
 import { useVault } from "@/app/vault/store";
+import { useVisibility, VisibilityContext } from "@/app/visibility";
 import { t } from "@/app/i18n";
-
-type Marks = ReadonlyMap<string, "shared" | "public">;
-
-const VisibilityContext = createContext<Marks>(new Map());
 
 /** Compute shared/public visibility for documents and portfolios once. */
 export function VisibilityProvider({ children }: { children: ReactNode }) {
@@ -18,10 +15,6 @@ export function VisibilityProvider({ children }: { children: ReactNode }) {
     [shares, portfolios, documents],
   );
   return <VisibilityContext.Provider value={marks}>{children}</VisibilityContext.Provider>;
-}
-
-function useVisibility(id: string): "private" | "shared" | "public" {
-  return useContext(VisibilityContext).get(id) ?? "private";
 }
 
 /** Small shared/public indicator; private items have none. */

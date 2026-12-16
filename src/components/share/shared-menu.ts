@@ -1,0 +1,98 @@
+import { t } from "@/app/i18n";
+import {
+  deleteFromShared,
+  newSharedNote,
+  newSharedTable,
+  pickAndUpload,
+  report,
+} from "@/app/shared-actions";
+import { useVault } from "@/app/vault/store";
+import type { MenuItem } from "@/components/ui/MenuItems";
+import type { SharedTree } from "@/server/share";
+import {
+  canEditSharedPortfolio,
+  canManageSharedSpace,
+  childrenOf,
+  rootParent,
+} from "./shared-tree";
+
+/**
+ * The right-click menu of a shared folder or of one of its items: whoever may edit adds to it and
+ * deletes from it. What is deleted goes to the owner's trash, or to the workspace's.
+ */
+export function sharedMenu(
+  tree: SharedTree,
+  target: { kind: "portfolio" | "doc"; id: string | null },
+  /** Something was added, deleted or created. */
+  onChange: () => void,
+): MenuItem[] {
+  const shareId = tree.share.id;
+  const done = (error: string | null) => {
+    if (error) report(error);
+    onChange();
+  };
+  if (target.kind === "doc") {
+    const docId = target.id;
+    const folder = tree.documents.find((document) => document.id === docId)?.portfolioId ?? null;
+    if (!docId || !canEditSharedPortfolio(tree, folder)) return [];
+    return [
+      {
+        label: t("Eliminar"),
+        danger: true,
+        onClick: () => void deleteFromShared(shareId, docId).then(done),
+      },
+    ];
+  }
+  const here = target.id;
+  const rootId = childrenOf(tree, rootParent(tree))[0]?.id ?? null;
+  const writable = canEditSharedPortfolio(tree, here);
+  const dialog = useVault.getState().setDialog;
+  return [
+    ...(writable
+      ? [
+          {
+            label: t("Nuevo"),
+            items: [
+              {
+                label: t("Nota"),
+                onClick: () => void newSharedNote(shareId, here).then(done),
+              },
+              {
+                label: t("Portafolio"),
+                onClick: () => dialog({ type: "shared-portfolio", shareId, parentId: here }),
+              },
+              {
+                label: t("Tabla"),
+                onClick: () => void newSharedTable(shareId, here).then(done),
+              },
+            ],
+          },
+          { label: t("Subir archivo"), onClick: () => pickAndUpload(shareId, here) },
+          { label: t("Subir carpeta"), onClick: () => pickAndUpload(shareId, here, true) },
+        ]
+      : []),
+    ...(canManageSharedSpace(tree) && tree.share.kind === "portfolio" && here
+      ? [
+          {
+            label: t("Espacio y permisos…"),
+            onClick: () => dialog({ type: "space", portfolioId: here, shareId }),
+          },
+        ]
+      : []),
+    ...(writable && here && here !== rootId
+      ? [
+          {
+            label: t("Eliminar"),
+            danger: true,
+            onClick: () =>
+              dialog({
+                type: "delete-portfolio",
+                id: here,
+                shareId,
+                name: tree.portfolios.find((portfolio) => portfolio.id === here)?.name,
+              }),
+          },
+        ]
+      : []),
+  ];
+}

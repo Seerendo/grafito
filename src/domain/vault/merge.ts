@@ -57,7 +57,13 @@ function lineByLine(o: string[], a: string[], b: string[]): string[] | null {
   return out;
 }
 
-export function merge3(base: string, mine: string, theirs: string): MergeResult {
+export function merge3(
+  base: string,
+  mine: string,
+  theirs: string,
+  /** Last word on lines both changed; null leaves them for the person (see live.ts). */
+  settle?: (base: string[], mine: string[], theirs: string[]) => string[] | null,
+): MergeResult {
   if (mine === theirs || theirs === base) return { ok: true, text: mine };
   if (mine === base) return { ok: true, text: theirs };
   const o = base.split("\n");
@@ -84,7 +90,7 @@ export function merge3(base: string, mine: string, theirs: string): MergeResult 
       if (same(chunkA, chunkO)) out.push(...chunkB);
       else if (same(chunkB, chunkO) || same(chunkA, chunkB)) out.push(...chunkA);
       else {
-        const lines = lineByLine(chunkO, chunkA, chunkB);
+        const lines = lineByLine(chunkO, chunkA, chunkB) ?? settle?.(chunkO, chunkA, chunkB);
         if (!lines) return { ok: false };
         out.push(...lines);
       }

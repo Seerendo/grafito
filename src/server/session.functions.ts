@@ -1,7 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { DESIGN_IDS } from "@/domain/design";
 import { allowedSessionTtl } from "@/domain/session";
+import { THEMES, type ThemeId } from "@/app/theme";
 import { relationalEngine } from "@/server/platform";
 import { assertLease, requireLease, revokeAll, revokeUser, writeTtl } from "@/server/lease";
 import { readPermissionGrants, readUserProfile, allows } from "@/server/profile";
@@ -52,6 +54,30 @@ export const accountState = createServerFn({ method: "GET" })
   });
 
 /** Account interface-language preference. */
+/** The person's own theme and design; only what changed is sent. */
+export const saveAppearance = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        theme: z.enum(THEMES.map((item) => item.id) as [ThemeId, ...ThemeId[]]).optional(),
+        design: z.enum(DESIGN_IDS).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    const theme = data.theme ?? null;
+    const design = data.design ?? null;
+    await sql`
+      insert into app_profile (user_id, theme, design) values (${context.userId}, ${theme}, ${design})
+      on conflict (user_id) do update set
+        theme = coalesce(${theme}, app_profile.theme),
+        design = coalesce(${design}, app_profile.design)
+    `;
+    return { ok: true as const };
+  });
+
 export const savePreferences = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ locale: z.enum(["es", "en"]) }).parse(input))

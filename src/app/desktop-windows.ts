@@ -1,14 +1,17 @@
 import { create } from "zustand";
 import {
   clampPosition,
-  clampSize,
   frontmost,
   MAX_WINDOWS,
   nextFrame,
   parseWindows,
-  sameTarget,
+  reorder,
+  resizeFrom,
   toFront,
+  unmaximized,
+  windowFor,
   type DesktopWindow,
+  type Edge,
   type Frame,
   type Surface,
   type WindowView,
@@ -30,18 +33,24 @@ type State = {
   setSurface: (surface: Surface) => void;
   /** Load `owner`'s windows from this browser (a different person starts with none). */
   restore: (owner: string) => void;
-  /** Open a view: documents, shared documents and the trash reuse their window. */
   /** Bring up the window showing this view, or a new one; `fresh` always opens another. */
   open: (view: WindowView, options?: { fresh?: boolean }) => string;
   /** Show another view in the same window, remembering where it was for its back button. */
   navigate: (id: string, view: WindowView) => void;
+  /** Replace what the window shows, without a step back (the mail's folder, a section). */
+  setView: (id: string, view: WindowView) => void;
   back: (id: string) => void;
   focus: (id: string) => void;
   close: (id: string) => void;
   minimize: (id: string) => void;
   toggleMaximize: (id: string) => void;
   move: (id: string, frame: Frame) => void;
-  resize: (id: string, frame: Frame) => void;
+  /** Drag a border or a corner: `start` is the frame when the drag began. */
+  resize: (id: string, start: Frame, edge: Edge, dx: number, dy: number) => void;
+  /** A maximized window grabbed by its title: back to its size, under the pointer. */
+  pullDown: (id: string, at: { x: number; y: number }) => Frame | null;
+  /** Put a window's taskbar button at `index`. */
+  reorderTab: (id: string, index: number) => void;
   /** Minimize every window, or bring them all back when they already are. */
   showDesktop: () => void;
   /** Close windows whose document or folder is gone. */
@@ -71,10 +80,9 @@ export const useDesktopWindows = create<State>((set, get) => ({
   },
   open: (view, options) => {
     const { windows, order, surface } = get();
-    const existing = options?.fresh
-      ? undefined
-      : windows.find((window) => sameTarget(window.view, view));
+    const existing = options?.fresh ? null : windowFor(windows, view);
     if (existing) {
+      if (existing.returns) get().navigate(existing.id, view);
       get().focus(existing.id);
       return existing.id;
     }
@@ -105,6 +113,10 @@ export const useDesktopWindows = create<State>((set, get) => ({
           ? { ...window, view, history: [...window.history, window.view].slice(-20) }
           : window,
       ),
+    })),
+  setView: (id, view) =>
+    set((state) => ({
+      windows: state.windows.map((window) => (window.id === id ? { ...window, view } : window)),
     })),
   back: (id) =>
     set((state) => ({
@@ -156,12 +168,28 @@ export const useDesktopWindows = create<State>((set, get) => ({
         window.id === id ? { ...window, ...clampPosition(frame, state.surface) } : window,
       ),
     })),
-  resize: (id, frame) =>
+  resize: (id, start, edge, dx, dy) =>
     set((state) => ({
       windows: state.windows.map((window) =>
-        window.id === id ? { ...window, ...clampSize(frame, state.surface) } : window,
+        window.id === id
+          ? { ...window, ...resizeFrom(start, edge, dx, dy, state.surface) }
+          : window,
       ),
     })),
+  pullDown: (id, at) => {
+    const { windows, surface } = get();
+    const window = windows.find((item) => item.id === id);
+    if (!window) return null;
+    const { x, y, width, height } = window;
+    const frame = unmaximized({ x, y, width, height }, at, surface);
+    set({
+      windows: windows.map((item) =>
+        item.id === id ? { ...item, ...frame, maximized: false } : item,
+      ),
+    });
+    return frame;
+  },
+  reorderTab: (id, index) => set((state) => ({ windows: reorder(state.windows, id, index) })),
   showDesktop: () =>
     set((state) => {
       const anyShown = state.windows.some((window) => !window.minimized);
@@ -182,16 +210,33 @@ export const useDesktopWindows = create<State>((set, get) => ({
 
 // Keep the windows in this browser, a moment after the last change (a drag changes them often).
 let timer: ReturnType<typeof setTimeout> | null = null;
+
+function store(): void {
+  timer = null;
+  const { owner, windows, order } = useDesktopWindows.getState();
+  try {
+    if (owner) localStorage.setItem(KEY + owner, JSON.stringify({ windows, order }));
+  } catch {
+    // Storage full or refused: the windows still work, they just are not restored.
+  }
+}
+
 useDesktopWindows.subscribe((state, previous) => {
   if (!state.owner || typeof localStorage === "undefined") return;
   if (state.windows === previous.windows && state.order === previous.order) return;
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => {
-    try {
-      const { owner, windows, order } = useDesktopWindows.getState();
-      if (owner) localStorage.setItem(KEY + owner, JSON.stringify({ windows, order }));
-    } catch {
-      // Storage full or refused: the windows still work, they just are not restored.
-    }
-  }, 300);
+  timer = setTimeout(store, 300);
 });
+
+// Leaving the page right after a change keeps it too.
+if (typeof window !== "undefined")
+  window.addEventListener("pagehide", () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    store();
+  });
+
+/** A personal folder, from a link, the graph or a table: its window. */
+export function openFolderWindow(folderId: string): void {
+  useDesktopWindows.getState().open({ kind: "folder", folderId });
+}

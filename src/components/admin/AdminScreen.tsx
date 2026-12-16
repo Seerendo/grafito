@@ -8,7 +8,6 @@ import {
   FolderOpen,
   PieChart,
   Clock,
-  LayoutTemplate,
   Mail,
   Network,
   Shield,
@@ -16,23 +15,21 @@ import {
   Database,
   HardDrive,
   KeyRound,
-  Palette,
   Puzzle,
   RefreshCw,
   ScrollText,
   Users,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { setAccountProfile } from "@/app/account-profile";
 import { readReloadState, useSaveOnReload } from "@/app/reload-state";
 import { leaveApp } from "@/app/leave";
 import { SESSION_PRESETS } from "@/domain/session";
 import { setPluginFlags } from "@/app/plugins";
 import { canSwitch, extensionPhase } from "@/domain/extensions";
-import { applyTheme, currentTheme, THEMES, type ThemeId } from "@/app/theme";
 import { useVault } from "@/app/vault/store";
-import { AppFrame } from "@/components/chrome/AppFrame";
+import { WindowScreen } from "@/components/chrome/WindowScreen";
+import { useWindowInfo, useWindowRefresh } from "@/app/window-context";
 import { Switch } from "@/components/ui/Switch";
 import { UsageMeter } from "@/components/ui/UsageMeter";
 import { OptionGrid } from "@/components/ui/OptionGrid";
@@ -62,7 +59,6 @@ import { OrgsBoard } from "./OrgsBoard";
 import { QuotaBoard } from "./QuotaBoard";
 import { WorkspaceBoard } from "./WorkspaceBoard";
 import { AssignedSpaceBoard } from "./AssignedSpaceBoard";
-import { DesignPanel } from "./DesignPanel";
 import { MailBoard } from "./MailBoard";
 import { SecurityBoard } from "./SecurityBoard";
 import { LdapPanel, OAuthPanel, SsoPanel } from "./AuthBoards";
@@ -70,14 +66,7 @@ import { ExtensionsBoard } from "./ExtensionsBoard";
 import { t } from "@/app/i18n";
 
 type Section =
-  | "usuarios"
-  | "autenticacion"
-  | "correo"
-  | "seguridad"
-  | "plugins"
-  | "apariencia"
-  | "sesion"
-  | "monitor";
+  "usuarios" | "autenticacion" | "correo" | "seguridad" | "plugins" | "sesion" | "monitor";
 type Leaf =
   | "usuarios"
   | "roles"
@@ -95,9 +84,7 @@ type Leaf =
   | "indexacion"
   | "grafo"
   | "espacio"
-  | "fuentes"
-  | "temas"
-  | "diseno";
+  | "fuentes";
 type State = Awaited<ReturnType<typeof adminState>>;
 type StoreSpace = {
   id: string;
@@ -131,7 +118,6 @@ const NAV: { id: Section; label: string; icon: typeof Users; need?: string[] }[]
   { id: "correo", label: "Correo electrónico", icon: Mail, need: ["mail.manage"] },
   { id: "seguridad", label: "Seguridad", icon: Shield, need: ["security.manage"] },
   { id: "plugins", label: "Extensiones", icon: Puzzle, need: ["plugins.manage"] },
-  { id: "apariencia", label: "Apariencia", icon: Palette },
   { id: "sesion", label: "Sesión", icon: Clock, need: ["session.manage"] },
   {
     id: "monitor",
@@ -214,12 +200,6 @@ function leavesOf(
         : []),
     ];
   }
-  if (section === "apariencia") {
-    return [
-      { id: "diseno", label: "Diseño", icon: LayoutTemplate },
-      { id: "temas", label: "Temas", icon: Palette },
-    ];
-  }
   return [];
 }
 
@@ -231,9 +211,9 @@ function visibleNav(view: AdminView) {
   return NAV.filter((item) => !item.need || item.need.some((key) => allowed(view, key)));
 }
 
-/** The administration; `embedded` draws it inside a desktop window, without the app's header. */
-export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
-  const Frame = embedded ? EmbeddedFrame : AppFrame;
+/** The administration, in its window. */
+export function AdminScreen() {
+  const { focused } = useWindowInfo();
   const { user, isPending } = useCurrentUserState();
   const [view, setState] = useState<State | null>(null);
   // Restore position only after reload; normal navigation starts fresh.
@@ -241,6 +221,8 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const [leaf, setLeaf] = useState<Leaf | null>(() => readNav().leaf);
   const [roleId, setRoleId] = useState<string | null>(() => readNav().roleId);
   const autoMenu = useAutoContextMenu();
+  // Each board reads its own data when it opens: drawing it again reads it again.
+  const [round, setRound] = useState(0);
   useSaveOnReload(NAV_KEY, { section, leaf, roleId });
   const [error, setError] = useState("");
   const [probe, setProbe] = useState<{ bucket: string; antivirus: string } | null>(null);
@@ -266,6 +248,11 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
       .catch(() => setError(t("No se pudo leer la administración.")));
   };
 
+  useWindowRefresh(() => {
+    load();
+    setRound((value) => value + 1);
+  });
+
   useEffect(() => {
     if (user?.id) useVault.getState().openVaultFor(user.id);
   }, [user?.id]);
@@ -277,7 +264,9 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
+  // Esc goes back one step, only with this window in front.
   useEffect(() => {
+    if (!focused) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector("[role=menu], [cmdk-root]")) return;
@@ -309,37 +298,30 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [roleId, leaf, section]);
+  }, [roleId, leaf, section, focused]);
 
   if (isPending || (user && !view && !error)) {
     return (
-      <Frame>
+      <WindowScreen>
         <p className="grid flex-1 place-items-center text-sm text-muted">{t("Cargando…")}</p>
-      </Frame>
+      </WindowScreen>
     );
   }
   if (!user) return <RedirectToSignIn />;
   if (error) {
     return (
-      <Frame>
+      <WindowScreen>
         <p className="grid flex-1 place-items-center text-sm text-danger">{t(error)}</p>
-      </Frame>
+      </WindowScreen>
     );
   }
   if (!view?.isAdmin) {
     return (
-      <main className="grid min-h-dvh place-items-center bg-bg px-4 text-fg">
-        <div className="text-center">
-          <h1 className="font-serif text-3xl">{t("Sin permiso")}</h1>
-          <Link to="/" className="mt-4 inline-flex h-11 items-center text-sm text-accent">
-            {t("Volver a la bóveda")}
-          </Link>
-        </div>
-      </main>
+      <WindowScreen>
+        <p className="grid flex-1 place-items-center text-sm text-muted">{t("Sin permiso")}</p>
+      </WindowScreen>
     );
   }
-
-  if (view.mustChangePassword) return <Navigate to="/" />;
 
   const items = visibleNav(view);
   const current = items.find((item) => item.id === section) ?? null;
@@ -384,7 +366,7 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
     : [];
 
   return (
-    <Frame>
+    <WindowScreen>
       <div data-ui="panes" className="flex min-h-0 flex-1">
         <SettingsNav
           title={t("Ajustes")}
@@ -414,7 +396,7 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
             // Within a subsection, the context menu exposes the same actions as its buttons.
             onContextMenu={leaf ? autoMenu.onContextMenu : undefined}
           >
-            <div className="grafito-in w-full px-4 py-6 sm:px-8">
+            <div className="grafito-in w-full px-4 py-6 @2xl:px-8">
               {current ? (
                 <nav
                   data-ui="breadcrumb"
@@ -440,7 +422,7 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
               ) : null}
               <h1 className="font-serif text-3xl tracking-tight">{title}</h1>
               {autoMenu.element}
-              <div className="mt-6">
+              <div key={round} className="mt-6">
                 {!current ? <OptionGrid items={items} onPick={openSection} /> : null}
                 {current?.id === "usuarios" && !leaf ? (
                   allowed(view, "users.create") ||
@@ -511,11 +493,6 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
                     }}
                   />
                 ) : null}
-                {current?.id === "apariencia" && !leaf ? (
-                  <OptionGrid items={leavesOf(view, "apariencia")} onPick={(id) => setLeaf(id)} />
-                ) : null}
-                {current?.id === "apariencia" && leaf === "temas" ? <ThemesPanel /> : null}
-                {current?.id === "apariencia" && leaf === "diseno" ? <DesignPanel /> : null}
                 {current?.id === "correo" ? <MailBoard /> : null}
                 {current?.id === "seguridad" ? (
                   <div className="space-y-8">
@@ -530,7 +507,7 @@ export function AdminScreen({ embedded = false }: { embedded?: boolean } = {}) {
           </div>
         </div>
       </div>
-    </Frame>
+    </WindowScreen>
   );
 }
 
@@ -553,9 +530,6 @@ function heading(
   if (section === "autenticacion" && leaf === "ldap") return "LDAP";
   if (section === "autenticacion" && leaf === "oauth") return t("OAuth");
   if (section === "autenticacion" && leaf === "sso") return "SSO";
-  if (section === "apariencia" && leaf === "temas") return t("Temas");
-  if (section === "apariencia" && leaf === "diseno") return t("Diseño");
-  if (section === "apariencia") return t("Apariencia");
   if (section === "monitor" && leaf === "monitor") return t("Monitor de sistema");
   if (section === "monitor" && leaf === "logs") return t("Logs de sistema");
   if (section === "monitor" && leaf === "auditoria") return t("Auditoría");
@@ -716,41 +690,6 @@ function Plugins({
   );
 }
 
-function ThemesPanel() {
-  const [current, setCurrent] = useState<ThemeId>("grafito");
-  useEffect(() => setCurrent(currentTheme()), []);
-  return (
-    <div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {THEMES.map((theme) => (
-          <button
-            key={theme.id}
-            type="button"
-            aria-pressed={current === theme.id}
-            onClick={() => {
-              applyTheme(theme.id);
-              setCurrent(theme.id);
-            }}
-            className="theme-card"
-          >
-            <span className="theme-stage" data-preview={theme.id}>
-              <b>{t(theme.name)}</b>
-              <span>{t("Aa — nota, vínculo, archivo")}</span>
-            </span>
-            <span className="theme-card-copy">
-              <strong className="text-sm">{t(theme.name)}</strong>
-              {current === theme.id ? (
-                <em className="ml-2 text-xs text-accent not-italic">{t("En uso")}</em>
-              ) : null}
-              <small>{t(theme.blurb)}</small>
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function SessionPanel({ seconds }: { seconds: number }) {
   const [picked, setPicked] = useState(seconds);
   const [busy, setBusy] = useState(false);
@@ -852,7 +791,7 @@ function SpacePanel() {
           {t("Actualizar")}
         </button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {stores.map((store) => {
           const measured = store.total != null && store.available != null && store.total > 0;
           const percent = measured
@@ -911,8 +850,4 @@ function engineLabel(
     return engines.relational === "postgres" ? t("Postgres") : t("Postgres embebido");
   if (id === "documents") return "Grafeno";
   return engines.files === "minio" ? t("MinIO") : t("Postgres");
-}
-
-function EmbeddedFrame({ children }: { children: ReactNode }) {
-  return <div className="flex h-full min-h-0 flex-col bg-bg text-fg">{children}</div>;
 }

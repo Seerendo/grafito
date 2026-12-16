@@ -1,10 +1,11 @@
-import { useState, type MouseEvent } from "react";
+import { useState } from "react";
+import type { MenuEvent } from "@/app/touch";
 import { ContextMenu, type ContextItem, type ContextMenuState } from "./ContextMenu";
 
 /** Viewport-clamped context menu matching RowMenu. Close on Esc, outside click, scrolling or selection. */
 export function useContextMenu() {
   const [menu, setMenu] = useState<ContextMenuState>(null);
-  const open = (event: MouseEvent, items: ContextItem[]) => {
+  const open = (event: MenuEvent, items: ContextItem[]) => {
     event.preventDefault();
     event.stopPropagation();
     if (items.length > 0) setMenu({ x: event.clientX, y: event.clientY, items });

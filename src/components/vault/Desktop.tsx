@@ -21,13 +21,13 @@ import {
   type ReactNode,
 } from "react";
 import { t, intl } from "@/app/i18n";
-import { goToPersonal, goToShares, goToStart, useDesktopView } from "@/app/desktop-view";
+import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopWindows } from "@/app/desktop-windows";
-import { useDirectoryPick } from "@/app/directory-pick";
+import { refreshInbox, useInbox } from "@/app/inbox";
+import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
 import { report, uploadFolderToShared } from "@/app/shared-actions";
-import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
 import { PERMISSION } from "@/domain/permissions";
 import {
@@ -52,8 +52,10 @@ import {
   type StepKey,
 } from "@/domain/vault/desktop-layout";
 import type { SharedTree } from "@/server/share";
+import { useContextMenu } from "@/components/ui/use-context-menu";
+import { sharedMenu } from "@/components/share/shared-menu";
 import { canEditSharedPortfolio, childrenOf, rootParent } from "@/components/share/shared-tree";
-import { FolderCount } from "./HomeBoard";
+import { FolderCount } from "./FolderCount";
 import { useRowMenu } from "./RowMenu";
 import {
   droppedNothing,
@@ -64,9 +66,9 @@ import {
 import { DOC_MIME, MANY_MIME, PORT_MIME, isVaultDrag, readDrag, readMany } from "./drag-keys";
 import { DocumentDetails, FolderDetails, IconList, ViewTools } from "./DesktopExplorer";
 import {
+  backgroundItems,
   ICONS,
   TINT,
-  useInbox,
   usePlaceLayout,
   usePersonalEntries,
   type DesktopIcon,
@@ -79,9 +81,7 @@ const DESKTOP_MIME = "application/x-grafito-desktop";
 
 type Crumb = { label: string; onClick?: () => void };
 
-const START = (): Crumb => ({ label: t("Escritorio"), onClick: goToStart });
-
-/** A desktop shown inside a floating window: its own folder and ways to move on. */
+/** The floating window a folder is shown in: its own folder and ways to move on. */
 export type Windowed = {
   /** Where the window is; for a shared folder, its portfolio. */
   folderId: string | null;
@@ -90,6 +90,8 @@ export type Windowed = {
   back: (() => void) | null;
   /** The window is in front: the details panel describes its folder. */
   focused?: boolean;
+  /** Read it again. */
+  refresh: () => void;
 };
 
 /** An icon from a folder entry, with what the list and the details show of it. */
@@ -118,51 +120,23 @@ function FolderIcons(props: ComponentProps<typeof IconGrid>) {
   return <IconGrid {...props} />;
 }
 
-/** The icons picked: the directory's own selection, or a window's. */
-function useSelection(windowed: Windowed | undefined) {
-  const global = useDirectoryPick();
-  const [picked, setLocalPicked] = useState<string[]>([]);
-  const [anchor, setLocalAnchor] = useState<string | null>(null);
-  if (!windowed) {
-    return {
-      picked: global.picked,
-      anchor: global.anchor,
-      setPicked: global.setPicked,
-      setAnchor: global.setAnchor,
-      add: global.add,
-    };
-  }
-  return {
-    picked,
-    anchor,
-    setPicked: (next: string[] | ((current: string[]) => string[])) => setLocalPicked(next),
-    setAnchor: setLocalAnchor,
-    add: (key: string) =>
-      setLocalPicked((current) => (current.includes(key) ? current : [...current, key])),
-  };
-}
-
 export function PersonalDesktop({
   onOpenNote,
   windowed,
 }: {
   onOpenNote: (id: string) => void;
-  windowed?: Windowed;
+  windowed: Windowed;
 }) {
   const portfolios = useVault((state) => state.portfolios);
-  const globalFolder = useVault((state) =>
-    state.selectedPortfolioId &&
-    state.portfolios.some((portfolio) => portfolio.id === state.selectedPortfolioId)
-      ? state.selectedPortfolioId
-      : null,
-  );
-  const folderId = windowed
-    ? windowed.folderId && portfolios.some((portfolio) => portfolio.id === windowed.folderId)
+  const folderId =
+    windowed.folderId && portfolios.some((portfolio) => portfolio.id === windowed.folderId)
       ? windowed.folderId
-      : null
-    : globalFolder;
-  const { picked, anchor, setPicked, setAnchor, add } = useSelection(windowed);
-  const goFolder = (id: string | null) => (windowed ? windowed.openFolder(id) : goToPersonal(id));
+      : null;
+  const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const add = (key: string) =>
+    setPicked((current) => (current.includes(key) ? current : [...current, key]));
+  const goFolder = windowed.openFolder;
   const can = usePermissions();
   const canManage = can(PERMISSION.portfoliosManage);
   const canUpload = can(PERMISSION.filesUpload) || can(PERMISSION.notesCreate);
@@ -199,7 +173,7 @@ export function PersonalDesktop({
     const here = new Set<string>(entries.map((entry) => entry.key));
     if (picked.some((key) => !here.has(key)))
       setPicked((current) => current.filter((key) => here.has(key)));
-  }, [entries, picked, setPicked]);
+  }, [entries, picked]);
 
   const select = (keys: string[], next: string | null) => {
     setPicked(keys);
@@ -245,11 +219,9 @@ export function PersonalDesktop({
   return (
     <DesktopFrame
       place={place}
-      windowed={Boolean(windowed)}
       explorer="own"
       aside={aside}
       trail={[
-        ...(windowed ? [] : [START()]),
         {
           label: t("Carpeta Personal"),
           onClick: trail.length ? () => goFolder(null) : undefined,
@@ -259,15 +231,7 @@ export function PersonalDesktop({
           onClick: index < trail.length - 1 ? () => goFolder(step.id) : undefined,
         })),
       ]}
-      back={
-        windowed
-          ? (windowed.back ?? undefined)
-          : () => {
-              const parent = portfolios.find((portfolio) => portfolio.id === folderId)?.parentId;
-              if (folderId) goToPersonal(parent ?? null);
-              else goToStart();
-            }
-      }
+      back={windowed.back ?? undefined}
       tools={
         <>
           {can(PERMISSION.notesCreate) ? (
@@ -277,10 +241,10 @@ export function PersonalDesktop({
                 if (useVault.getState().createDocument(folderId))
                   onOpenNote(useVault.getState().activeId ?? "");
               }}
-              className="inline-flex h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg"
+              className="inline-flex h-10 items-center gap-2 rounded-md bg-accent px-3 @2xl:px-4 text-sm font-medium text-accent-fg"
             >
               <Plus className="size-4" />
-              {t("Nueva nota")}
+              <span className="@max-2xl:sr-only">{t("Nueva nota")}</span>
             </button>
           ) : null}
           {canManage ? (
@@ -289,20 +253,20 @@ export function PersonalDesktop({
               onClick={() =>
                 useVault.getState().setDialog({ type: "portfolio", parentId: folderId })
               }
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated"
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-3 @2xl:px-4 text-sm text-fg hover:bg-elevated"
             >
               <FolderPlus className="size-4" />
-              {t("Nuevo portafolio")}
+              <span className="@max-2xl:sr-only">{t("Nuevo portafolio")}</span>
             </button>
           ) : null}
           {canUpload ? (
             <button
               type="button"
               onClick={() => upload.current?.click()}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated"
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-3 @2xl:px-4 text-sm text-fg hover:bg-elevated"
             >
               <Upload className="size-4" />
-              {t("Subir archivo")}
+              <span className="@max-2xl:sr-only">{t("Subir archivo")}</span>
             </button>
           ) : null}
         </>
@@ -333,7 +297,13 @@ export function PersonalDesktop({
         label={trail.at(-1)?.name ?? t("Carpeta Personal")}
         onMenu={(event, key) => {
           if (!key) {
-            openMenu(event, folderId ? { kind: "portfolio", id: folderId } : { kind: "root" });
+            const background = backgroundItems(place, Boolean(arranged.layout), windowed.refresh);
+            openMenu(
+              event,
+              folderId
+                ? { kind: "portfolio", id: folderId, background }
+                : { kind: "root", background },
+            );
             return;
           }
           const many = picked.length > 1 && picked.includes(key) ? { many: picked } : {};
@@ -378,9 +348,6 @@ export function PersonalDesktop({
         }}
         onDropBackground={(data) => {
           if (isExternalFileDrag(data)) {
-            // In the full desktop the workspace's own drop takes them (VaultApp's FileDrop), to
-            // the folder shown; a window may show another folder, so it takes them itself.
-            if (!windowed) return false;
             void readDroppedEntries(data).then((files) => {
               if (!droppedNothing(files)) void ingestExternalFiles(files, folderId);
             });
@@ -428,27 +395,15 @@ function dropIntoShare(
   })();
 }
 
-/** Open a share: a shared folder becomes a desktop, a shared document opens. */
-async function openShare(shareId: string): Promise<boolean> {
-  const tree = await fetchSharedTree(shareId, true).catch(() => null);
-  if (!tree) return false;
-  const view = useSharedView.getState();
-  if (tree.share.kind === "portfolio") view.openSharedPortfolio(tree, null);
-  else view.openShared(tree, tree.documents[0]?.id ?? null);
-  return true;
-}
-
 /** Shares, or workspaces, as icons. */
 export function ShareListDesktop({
   workspaces,
-  onOpenShare = openShare,
-  windowed = false,
+  onOpenShare,
   onChanged,
 }: {
   workspaces: boolean;
   /** Open a share; false when it could not be opened. */
-  onOpenShare?: (shareId: string) => Promise<boolean>;
-  windowed?: boolean;
+  onOpenShare: (shareId: string) => Promise<boolean>;
   /** Files were added to a share: what shows it should read it again. */
   onChanged?: (shareId: string) => void;
 }) {
@@ -459,6 +414,7 @@ export function ShareListDesktop({
   const title = workspaces ? t("Espacios de trabajo") : t("Compartidos conmigo");
   const place = workspaces ? "spaces" : "shared";
   const arranged = usePlaceLayout(place);
+  const menu = useContextMenu();
   const icons: DesktopIcon[] = (items ?? []).map((item) => ({
     key: `share:${item.id}`,
     name: item.title,
@@ -469,12 +425,7 @@ export function ShareListDesktop({
     drop: item.kind === "portfolio",
   }));
   return (
-    <DesktopFrame
-      place={place}
-      windowed={windowed}
-      trail={windowed ? [{ label: title }] : [START(), { label: title }]}
-      back={windowed ? undefined : goToStart}
-    >
+    <DesktopFrame place={place} trail={[{ label: title }]}>
       {items === null ? <p className="text-sm text-faint">{t("Cargando…")}</p> : null}
       {items && items.length === 0 ? (
         <p className="text-sm text-faint">
@@ -499,8 +450,16 @@ export function ShareListDesktop({
           dropIntoShare(data, key.slice(6), null, () => onChanged?.(key.slice(6)))
         }
         label={title}
+        onMenu={(event, key) => {
+          if (!key)
+            menu.open(
+              event,
+              backgroundItems(place, Boolean(arranged.layout), () => void refreshInbox()),
+            );
+        }}
         {...arranged}
       />
+      {menu.element}
     </DesktopFrame>
   );
 }
@@ -513,8 +472,8 @@ export function SharedFolderDesktop({
 }: {
   tree: SharedTree;
   portfolioId: string | null;
-  /** In a window: its folder moves, and documents open in windows of their own. */
-  windowed?: Windowed & { openDocument: (docId: string) => void; refresh?: () => void };
+  /** Documents open in windows of their own. */
+  windowed: Windowed & { openDocument: (docId: string) => void };
 }) {
   const rootId = childrenOf(tree, rootParent(tree))[0]?.id ?? null;
   const here =
@@ -527,52 +486,24 @@ export function SharedFolderDesktop({
     () => sortEntries(folderEntries(tree.portfolios, tree.documents, here, intl()), sort, intl()),
     [tree, here, sort],
   );
-  const view = useSharedView.getState();
-  const workspaces = Boolean(tree.share.workspace);
   const trail = trailTo(tree.portfolios, here);
-  const goFolder = (id: string | null) =>
-    windowed ? windowed.openFolder(id) : view.openSharedPortfolio(tree, id);
+  const goFolder = windowed.openFolder;
+  const menu = useContextMenu();
   const place = `share:${tree.share.id}:${here ?? "root"}`;
   const arranged = usePlaceLayout(place);
-  const refresh = () => {
-    if (windowed?.refresh) windowed.refresh();
-    else
-      void fetchSharedTree(tree.share.id, true)
-        .then((fresh) => {
-          if (fresh) useSharedView.getState().openSharedPortfolio(fresh, here);
-        })
-        .catch(() => undefined);
-  };
+  const refresh = windowed.refresh;
   return (
     <DesktopFrame
       place={place}
-      windowed={Boolean(windowed)}
       explorer="shared"
       trail={[
-        ...(windowed
-          ? []
-          : [
-              START(),
-              {
-                label: workspaces ? t("Espacios de trabajo") : t("Compartidos conmigo"),
-                onClick: () => goToShares(workspaces),
-              },
-            ]),
         ...(trail.length === 0 ? [{ label: tree.share.title }] : []),
         ...trail.map((step, index) => ({
           label: step.name,
           onClick: index < trail.length - 1 ? () => goFolder(step.id) : undefined,
         })),
       ]}
-      back={
-        windowed
-          ? (windowed.back ?? undefined)
-          : () => {
-              const parent = tree.portfolios.find((portfolio) => portfolio.id === here)?.parentId;
-              if (here && here !== rootId && parent) view.openSharedPortfolio(tree, parent);
-              else goToShares(workspaces);
-            }
-      }
+      back={windowed.back ?? undefined}
       count={<p className="mt-1 text-xs text-faint">{t("De {0}", { 0: tree.share.ownerName })}</p>}
     >
       {entries.length === 0 ? (
@@ -594,12 +525,25 @@ export function SharedFolderDesktop({
         onSelect={(keys) => setSelected(keys)}
         onOpen={(key) => {
           if (key.startsWith("port:")) goFolder(key.slice(5));
-          else if (windowed) windowed.openDocument(key.slice(4));
-          else view.openShared(tree, key.slice(4));
+          else windowed.openDocument(key.slice(4));
+        }}
+        onMenu={(event, key) => {
+          const target = key?.startsWith("doc:")
+            ? { kind: "doc" as const, id: key.slice(4) }
+            : { kind: "portfolio" as const, id: key ? key.slice(5) : here };
+          const items = sharedMenu(tree, target, refresh);
+          if (!key)
+            items.splice(
+              items[0]?.items ? 1 : 0,
+              0,
+              ...backgroundItems(place, Boolean(arranged.layout), refresh),
+            );
+          menu.open(event, items);
         }}
         label={trail.at(-1)?.name ?? tree.share.title}
         {...arranged}
       />
+      {menu.element}
     </DesktopFrame>
   );
 }
@@ -607,7 +551,6 @@ export function SharedFolderDesktop({
 /** The path, the back button, the actions and the icons below. */
 function DesktopFrame({
   place,
-  windowed = false,
   trail,
   back,
   tools,
@@ -622,8 +565,6 @@ function DesktopFrame({
   explorer?: "own" | "shared";
   /** The details pane, beside the icons. */
   aside?: ReactNode;
-  /** Inside a floating window: a tighter frame. */
-  windowed?: boolean;
   trail: Crumb[];
   back?: () => void;
   tools?: ReactNode;
@@ -632,11 +573,11 @@ function DesktopFrame({
 }) {
   return (
     <div
-      data-ui={windowed ? "window-content" : "desktop"}
+      data-ui="window-content"
       className="group/desk relative flex h-full min-h-0 flex-col bg-bg bg-cover bg-center"
     >
       {/* Above the icons, so menus from the toolbar open over them. */}
-      <div className={`relative z-20 shrink-0 ${windowed ? "px-3 pt-3" : "px-4 pt-5 sm:px-8"}`}>
+      <div className="@container relative z-20 shrink-0 px-3 pt-3">
         <div className="flex flex-wrap items-center gap-2 rounded-xl">
           {back ? (
             <button
@@ -677,11 +618,7 @@ function DesktopFrame({
         {count ? <div className="w-fit rounded-md px-1">{count}</div> : null}
       </div>
       <div className="@container flex min-h-0 flex-1">
-        <div
-          className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${windowed ? "px-3 pt-3 pb-4" : "px-4 pt-4 pb-8 sm:px-8"}`}
-        >
-          {children}
-        </div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pt-3 pb-4">{children}</div>
         {aside ? (
           <div data-ui="window-details" className="hidden h-full w-72 shrink-0 @3xl:block">
             {aside}
@@ -690,6 +627,32 @@ function DesktopFrame({
       </div>
     </div>
   );
+}
+
+/**
+ * What follows the pointer: the icon alone. The browser's own picture of the button would carry
+ * its selection's frame along.
+ */
+function dragPicture(event: DragEvent<HTMLElement>) {
+  const source = event.currentTarget;
+  const box = source.getBoundingClientRect();
+  const picture = source.cloneNode(true) as HTMLElement;
+  picture.removeAttribute("data-desktop-icon");
+  picture.className =
+    "flex flex-col items-center gap-0.5 overflow-hidden px-1 pt-1.5 pb-1 text-center";
+  Object.assign(picture.style, {
+    position: "fixed",
+    left: "-1000px",
+    top: "0",
+    width: `${box.width}px`,
+    background: "transparent",
+    border: "0",
+    outline: "none",
+    boxShadow: "none",
+  });
+  document.body.append(picture);
+  event.dataTransfer.setDragImage(picture, event.clientX - box.left, event.clientY - box.top);
+  setTimeout(() => picture.remove());
 }
 
 /**
@@ -721,7 +684,7 @@ export function IconGrid({
   onSelect: (keys: string[], anchor: string | null) => void;
   onOpen: (key: string) => void;
   /** Right click on an icon, or on the background with null. */
-  onMenu?: (event: MouseEvent, key: string | null) => void;
+  onMenu?: (event: MenuEvent, key: string | null) => void;
   onDelete?: (keys: string[]) => void;
   onRename?: (key: string) => void;
   onDragStart?: (event: DragEvent, key: string) => void;
@@ -765,6 +728,13 @@ export function IconGrid({
     base: string[];
   } | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const coarse = useCoarsePointer();
+  const ask = (event: MenuEvent, key: string | null) => {
+    if (key && !chosen.has(key)) onSelect([key], key);
+    onMenu?.(event, key);
+  };
+  const finger = useTouchIcons(onMenu ? ask : undefined);
   // Where the arrow keys are, apart from the Shift anchor.
   const cursor = useRef<string | null>(null);
   const cells = useMemo(
@@ -790,6 +760,13 @@ export function IconGrid({
   const click = (event: MouseEvent, key: string) => {
     event.stopPropagation();
     cursor.current = key;
+    if (finger.wasHeld()) return;
+    if (finger.tapped()) {
+      // Fingers have no double click: a tap opens.
+      onSelect([key], key);
+      onOpen(key);
+      return;
+    }
     if (event.shiftKey) {
       const range = rangeOf(order, current, key);
       onSelect(
@@ -855,6 +832,11 @@ export function IconGrid({
   const startMarquee = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest("[data-desktop-icon]")) return;
+    if (event.pointerType === "touch") {
+      // A finger on the background scrolls.
+      onSelect([], null);
+      return;
+    }
     const additive = event.ctrlKey || event.metaKey || event.shiftKey;
     const at = { x: event.clientX, y: event.clientY };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -903,6 +885,7 @@ export function IconGrid({
       aria-multiselectable
       tabIndex={0}
       data-ui="desktop-grid"
+      {...finger.handlers}
       onKeyDown={keyDown}
       onPointerDown={startMarquee}
       onPointerMove={moveMarquee}
@@ -960,7 +943,7 @@ export function IconGrid({
             data-desktop-icon={icon.key}
             data-cell={`${cell.col},${cell.row}`}
             style={{ gridColumn: cell.col + 1, gridRow: cell.row + 1 }}
-            draggable={Boolean(onDragStart || onArrange)}
+            draggable={!coarse && Boolean(onDragStart || onArrange)}
             tabIndex={icon.key === current || (!current && icon.key === order[0]) ? 0 : -1}
             onClick={(event) => click(event, icon.key)}
             onDoubleClick={(event) => {
@@ -968,11 +951,11 @@ export function IconGrid({
               onOpen(icon.key);
             }}
             onContextMenu={(event) => {
-              if (!onMenu) return;
-              if (!chosen.has(icon.key)) onSelect([icon.key], icon.key);
-              onMenu(event, icon.key);
+              if (onMenu) ask(event, icon.key);
             }}
             onDragStart={(event) => {
+              dragPicture(event);
+              setDragging(true);
               const keys = chosen.has(icon.key) ? selected : [icon.key];
               if (!chosen.has(icon.key)) onSelect([icon.key], icon.key);
               if (onArrange) {
@@ -990,6 +973,7 @@ export function IconGrid({
             }}
             onDragEnd={() => {
               moving.current = null;
+              setDragging(false);
             }}
             onDragOver={(event) => {
               if (!icon.drop || !acceptsDrop?.(event.dataTransfer)) return;
@@ -1012,7 +996,9 @@ export function IconGrid({
               over
                 ? "bg-accent/20 ring-1 ring-accent"
                 : on
-                  ? "bg-accent/15 ring-1 ring-accent/50"
+                  ? dragging
+                    ? "opacity-50"
+                    : "bg-accent/15 ring-1 ring-accent/50"
                   : "hover:bg-elevated"
             }`}
           >

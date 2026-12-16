@@ -2,6 +2,7 @@ import { uploadVaultFile } from "@/app/files";
 import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
 import { fetchSharedTree } from "@/app/shared-open";
+import { useShareTrees } from "@/app/share-trees";
 import { addSharedFile, createSharedNote, createSharedPortfolio } from "@/server/space.functions";
 import { deleteSharedDoc, deleteSharedPortfolio } from "@/server/workspace-trash.functions";
 import { t } from "@/app/i18n";
@@ -15,23 +16,14 @@ import { enqueueUpload, type UploadDestination } from "@/app/upload-queue";
  * directory menus. Reload shared content after each change. Return an error or null.
  */
 
-async function refresh(shareId: string, docId: string | null, reveal = true): Promise<void> {
+/** Read the share again for the windows that show it; a new document (`docId`) opens. */
+async function refresh(shareId: string, docId: string | null): Promise<void> {
   const tree = await fetchSharedTree(shareId, true).catch(() => null);
   if (!tree) return;
+  useShareTrees.getState().put(tree);
   const view = useSharedView.getState();
-  const same = view.tree?.share.id === shareId;
-  // Uploading must not open a file or navigate if its shared item is not currently open.
-  if (!reveal) {
-    if (!same) return;
-    const keep = view.docId;
-    if (keep && tree.documents.some((doc) => doc.id === keep)) view.openShared(tree, keep);
-    else view.openSharedPortfolio(tree, view.portfolioId);
-    return;
-  }
-  const keep = docId ?? (same ? view.docId : null);
-  if (keep && tree.documents.some((doc) => doc.id === keep)) view.openShared(tree, keep);
-  // Without a document, keep the current portfolio page or the shared item's root.
-  else view.openSharedPortfolio(tree, same ? view.portfolioId : null);
+  const open = docId ?? (view.tree?.share.id === shareId ? view.docId : null);
+  if (open && tree.documents.some((doc) => doc.id === open)) view.openShared(tree, open);
 }
 
 export async function newSharedNote(
@@ -79,7 +71,7 @@ export async function uploadToShared(
       return error instanceof Error ? error.message : t("No se pudo subir.");
     }
   }
-  if (last) await refresh(shareId, open ? last : null, open);
+  if (last) await refresh(shareId, last);
   return null;
 }
 
@@ -127,7 +119,7 @@ async function sharedDestination(
       });
       if (!result.ok) throw new Error(result.error);
     },
-    checkpoint: () => refresh(shareId, null, false),
+    checkpoint: () => refresh(shareId, null),
   };
 }
 

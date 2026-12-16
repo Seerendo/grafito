@@ -1,3 +1,10 @@
+import {
+  personOf,
+  presenceEntry,
+  type Entry,
+  type Person,
+  type PresenceInput,
+} from "./presence.ts";
 import type { RedisClientType } from "redis";
 
 const PREFIX = "grafito:lease:";
@@ -123,35 +130,34 @@ export async function redisDropNote(id: string): Promise<void> {
 const PRESENCE = "grafito:presence:";
 
 /**
- * Cross-replica editing presence in one hash per note, storing editor names and heartbeat
+ * Cross-replica editing presence in one hash per note, storing editor names, carets and heartbeat
  * timestamps. Return null without Redis; presence.ts provides the local fallback.
  */
 export async function redisTouchPresence(
-  input: { ownerId: string; docId: string; userId: string; name: string; editing: boolean },
+  input: PresenceInput,
   ttlMs: number,
   now = Date.now(),
-): Promise<string[] | null> {
+): Promise<Person[] | null> {
   const redis = await client();
   if (!redis) return null;
   const key = `${PRESENCE}${input.ownerId}:${input.docId}`;
-  if (input.editing)
-    await redis.hSet(key, input.userId, JSON.stringify({ name: input.name, at: now }));
+  if (input.editing) await redis.hSet(key, input.userId, JSON.stringify(presenceEntry(input, now)));
   else await redis.hDel(key, input.userId);
   await redis.pExpire(key, ttlMs * 2);
   const all = await redis.hGetAll(key);
-  const names: string[] = [];
+  const people: Person[] = [];
   const stale: string[] = [];
   for (const [userId, raw] of Object.entries(all)) {
     try {
-      const entry = JSON.parse(raw) as { name: string; at: number };
+      const entry = JSON.parse(raw) as Entry;
       if (now - entry.at > ttlMs) stale.push(userId);
-      else if (userId !== input.userId) names.push(entry.name);
+      else if (userId !== input.userId) people.push(personOf(userId, entry));
     } catch {
       stale.push(userId);
     }
   }
   if (stale.length > 0) await redis.hDel(key, stale);
-  return names;
+  return people;
 }
 
 const TREE = "grafito:tree:";

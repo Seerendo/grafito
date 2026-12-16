@@ -80,6 +80,11 @@ html[data-design="modern"] [data-ui="panes"] {
   padding: 0 var(--m-gap) var(--m-gap);
 }
 
+/* In a window there is no bar on top to keep the panels away from its title. */
+html[data-design="modern"] [data-ui="window-screen"] > [data-ui="panes"] {
+  padding-top: var(--m-gap);
+}
+
 /* Floating directory, workspace, details and navigation panels. */
 html[data-design="modern"] [data-ui="panes"] > [data-ui="sidebar"],
 html[data-design="modern"] [data-ui="panes"] > [data-ui="rail"],
@@ -256,15 +261,6 @@ html[data-design="modern"] [data-ui="chat"] {
 html[data-design="modern"] [data-ui="fab"] {
   background-image: linear-gradient(135deg, var(--color-accent), var(--m-accent-2));
   box-shadow: var(--m-glow);
-}
-
-html[data-design="modern"] [data-ui="tabbar"] {
-  margin: 0 var(--m-gap) var(--m-gap);
-  border: 1px solid var(--m-border);
-  border-radius: 22px;
-  background: var(--m-panel-solid);
-  box-shadow: var(--m-shadow);
-  backdrop-filter: blur(20px);
 }
 
 /* Sign-in. */

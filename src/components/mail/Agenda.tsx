@@ -1,7 +1,6 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Plus, RefreshCw, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { MailSearch } from "@/routes/mail";
+import { useWindowView } from "@/app/window-context";
 import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import {
@@ -287,9 +286,9 @@ export function Agenda({
 }) {
   const [calendars, setCalendars] = useState<Calendars | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
-  // The view and the date shown live in the address (/mail/calendar?view=week&date=…).
-  const search = useSearch({ strict: false }) as MailSearch;
-  const navigate = useNavigate();
+  // The view and the date shown live in the address (the mail window's place).
+  const [place, setPlace] = useWindowView("mail");
+  const search = place ?? { kind: "mail" as const };
   const mode: Mode = MODES.some((item) => item.id === search.view)
     ? (search.view as Mode)
     : "month";
@@ -301,13 +300,11 @@ export function Agenda({
     [search.date],
   );
   const go = (next: { mode?: Mode; anchor?: Date }) =>
-    void navigate({
-      to: "/mail/calendar",
-      search: {
-        view: next.mode ?? mode,
-        date: dateKey(next.anchor ?? anchor),
-      },
-      replace: true,
+    setPlace({
+      ...search,
+      agenda: true,
+      view: next.mode ?? mode,
+      date: dateKey(next.anchor ?? anchor),
     });
   const setMode = (value: Mode) => go({ mode: value });
   const setAnchor = (value: Date | ((current: Date) => Date)) =>
@@ -436,7 +433,7 @@ export function Agenda({
           type="button"
           aria-label={t("Atrás")}
           onClick={onBack}
-          className="grid size-9 place-items-center rounded-md hover:bg-elevated md:hidden"
+          className="grid size-9 place-items-center rounded-md hover:bg-elevated @3xl:hidden"
         >
           <ArrowLeft className="size-4" />
         </button>

@@ -276,7 +276,7 @@ export function Compose({
   };
 
   return (
-    <div data-ui="mail-compose-pane" className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+    <div data-ui="mail-compose-pane" className="min-h-0 flex-1 overflow-y-auto p-3 @2xl:p-4">
       {closing && dirty ? (
         <div
           role="alertdialog"
@@ -334,7 +334,7 @@ export function Compose({
         {/* Send and discard stay on top while the message scrolls (as in Outlook). */}
         <div
           data-ui="mail-compose-bar"
-          className="sticky -top-3 z-10 -mx-3 -mt-3 flex flex-wrap items-center gap-2 border-b border-line bg-surface/95 px-3 py-2 backdrop-blur sm:-top-4 sm:-mx-4 sm:-mt-4 sm:px-4"
+          className="sticky -top-3 z-10 -mx-3 -mt-3 flex flex-wrap items-center gap-2 border-b border-line bg-surface/95 px-3 py-2 backdrop-blur @2xl:-top-4 @2xl:-mx-4 @2xl:-mt-4 @2xl:px-4"
         >
           <button
             type="submit"
@@ -401,7 +401,7 @@ export function Compose({
           </button>
         </div>
         {copies ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @2xl:grid-cols-2">
             <Recipients
               label="CC"
               value={form.cc}

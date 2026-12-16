@@ -31,7 +31,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { readingLabel, unclosedWiki, wordCount } from "@/domain/vault/links";
 import { useActiveDocument, useVault } from "@/app/vault/store";
 import { usePermissions } from "@/app/permissions";
@@ -43,13 +43,15 @@ import { useFullscreen } from "@/app/fullscreen";
 import { isPdfFile } from "@/domain/signature-box";
 import { FileView } from "./FileView";
 import { HistoryDialog } from "./HistoryDialog";
-import { HomeBoard, PortfolioBoard } from "./HomeBoard";
 import { EditingNow } from "./EditingNow";
 import { FullscreenButton } from "./FullscreenButton";
 import { VisibilityMark } from "./visibility";
 import { MarkdownView } from "./MarkdownView";
 import { fileByName } from "@/domain/vault/links";
 import { HighlightLayer } from "./HighlightLayer";
+import { RemoteCarets } from "./RemoteCarets";
+import { useVisibility } from "@/app/visibility";
+import { carryCaret } from "@/domain/vault/live";
 import { emptyHistory, record, redo, undo, type UndoHistory } from "@/domain/vault/undo";
 import { requestNotePdf } from "@/app/note-pdf";
 import { intl, t } from "@/app/i18n";
@@ -113,25 +115,36 @@ export function EditorPane({
   const setTag = useVault((state) => state.setTag);
   const duplicate = useVault((state) => state.duplicate);
   const setDialog = useVault((state) => state.setDialog);
-  const createDocument = useVault((state) => state.createDocument);
   const conflicts = useVault((state) => state.conflicts);
-  const openPortfolio = useVault((state) => state.openPortfolio);
-  const showStart = useVault((state) => state.showStart);
-  const boardPortfolio = useVault((state) =>
-    state.folderPicked &&
-    state.selectedPortfolioId &&
-    state.portfolios.some((item) => item.id === state.selectedPortfolioId)
-      ? state.selectedPortfolioId
-      : null,
-  );
   const can = usePermissions();
   const canEdit = can(PERMISSION.notesEdit);
-  // Show other editors and publish local editing presence in edit/split modes.
-  const editors = useNotePresence(
-    document?.kind === "markdown" ? document.id : null,
-    canEdit && (mode === "edit" || mode === "split"),
-  );
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const docId = document?.id ?? null;
+  const shared = useVisibility(docId ?? "") !== "private";
+  // Who else is in the note and where; a newer version comes through the synchronization.
+  const people = useNotePresence({
+    docId: document?.kind === "markdown" ? document.id : null,
+    editing: canEdit && (mode === "edit" || mode === "split"),
+    shared,
+    area: areaRef,
+    known: document?.base?.updatedAt ?? document?.updatedAt ?? 0,
+    onNewer: () => {
+      const { owner } = useVault.getState();
+      if (owner) void syncVault(owner);
+      return true;
+    },
+  });
+  // With somebody else in it, what is typed goes out sooner.
+  const together = people.length > 0;
+  const content = document?.content;
+  useEffect(() => {
+    if (!together) return;
+    const timer = window.setTimeout(() => {
+      const { owner } = useVault.getState();
+      if (owner) void syncVault(owner);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [together, content]);
   const layerRef = useRef<HTMLPreElement>(null);
   // Per-note custom undo/redo; see domain/vault/undo.ts.
   const undoRef = useRef<{ docId: string; history: UndoHistory; value: string }>({
@@ -141,6 +154,20 @@ export function EditorPane({
   });
   // Caret position before the last keystroke; input events already contain updated text.
   const lastSelection = useRef({ start: 0, end: 0 });
+  // Text that somebody else changed: the caret stays by the same words.
+  useLayoutEffect(() => {
+    const state = undoRef.current;
+    const area = areaRef.current;
+    if (!area || !document || state.docId !== document.id) return;
+    if (state.value === document.content || window.document.activeElement !== area) return;
+    const { start, end } = lastSelection.current;
+    const moved = {
+      start: carryCaret(state.value, document.content, start),
+      end: carryCaret(state.value, document.content, end),
+    };
+    area.setSelectionRange(moved.start, moved.end);
+    lastSelection.current = moved;
+  }, [document]);
   // Reset undo history on document changes or external updates so undo never reverts another person's work.
   useEffect(() => {
     const state = undoRef.current;
@@ -189,26 +216,7 @@ export function EditorPane({
     };
   }, [menu, insertOpen]);
 
-  if (!document && boardPortfolio) {
-    return (
-      <PortfolioBoard
-        portfolioId={boardPortfolio}
-        onCreate={can(PERMISSION.notesCreate) ? () => createDocument() : undefined}
-        onOpenNote={onOpenNote}
-        onOpenPortfolio={openPortfolio}
-        onHome={showStart}
-      />
-    );
-  }
-
-  if (!document) {
-    return (
-      <HomeBoard
-        onCreate={can(PERMISSION.notesCreate) ? () => createDocument() : undefined}
-        onOpenNote={onOpenNote}
-      />
-    );
-  }
+  if (!document) return null;
 
   const portfolioName =
     portfolios.find((item) => item.id === document.portfolioId)?.name ?? t("Carpeta Personal");
@@ -551,7 +559,7 @@ export function EditorPane({
         </div>
       </div>
 
-      <EditingNow names={editors} />
+      <EditingNow people={people} />
 
       {/* Concurrent edits conflict; choose the version to keep. See sync.ts. */}
       {conflicts[document.id] ? (
@@ -800,6 +808,12 @@ export function EditorPane({
                 spellCheck
                 aria-label={t("Contenido de la nota")}
                 className={`absolute inset-0 h-full w-full resize-none overflow-y-auto bg-transparent text-transparent caret-fg outline-none selection:bg-accent/30 selection:text-transparent ${EDITOR_TEXT}`}
+              />
+              <RemoteCarets
+                people={people}
+                text={document.content}
+                area={areaRef}
+                className={EDITOR_TEXT}
               />
             </div>
             {wiki ? (

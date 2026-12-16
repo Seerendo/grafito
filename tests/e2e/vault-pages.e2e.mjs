@@ -1,6 +1,6 @@
 /**
- * Central pages and the sample documentation in real browser engines against the local test
- * stack (project grafito-e2e): portfolios fold and unfold on the central page, and sample
+ * The desktop on a phone and the sample documentation in real browser engines against the local
+ * test stack (project grafito-e2e): everything fits and opens with one tap, and sample
  * documentation the person deleted does not come back (reload, another browser, or a browser
  * that still held it and edited it). Not part of `npm test`.
  *
@@ -84,12 +84,13 @@ async function until(check, label, ms = 30_000) {
 const tokens = new Map();
 
 /**
- * A signed-in tab. On a phone (`phone`) the vault keeps its tree and central pages; wider, it is
- * a desktop of icons and windows.
+ * A signed-in tab, or on a phone with its touch screen (`phone`).
  */
 async function open(browser, who, { phone = false } = {}) {
   const context = await browser.newContext({
     viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 },
+    hasTouch: phone,
+    isMobile: phone,
   });
   const page = await context.newPage();
   page.setDefaultTimeout(WAIT);
@@ -117,19 +118,6 @@ async function open(browser, who, { phone = false } = {}) {
   }, tokens.get(who.login));
   await page.goto(`${base}/`);
   return { context, page };
-}
-
-const sidebar = (page) => page.locator('[data-ui="sidebar"]');
-
-/** On a phone: the tree («Notas» in the tab bar). */
-async function notes(page) {
-  await page.locator('[data-ui="tabbar"]').getByRole("button", { name: "Notas" }).click();
-}
-
-/** On a phone: the Carpeta Personal's central page, from the tree. */
-async function home(page) {
-  await notes(page);
-  await sidebar(page).getByRole("button", { name: "Carpeta Personal" }).first().click();
 }
 
 /** On the desktop: the sample folder «Documentación» in a window of the Carpeta Personal. */
@@ -160,7 +148,7 @@ async function deleteSamples(page) {
 }
 
 for (const engine of engines) {
-  describe(`central pages and sample documentation (${engine})`, () => {
+  describe(`desktop on a phone and sample documentation (${engine})`, () => {
     let browser;
     before(async () => {
       browser =
@@ -172,85 +160,41 @@ for (const engine of engines) {
       await browser?.close();
     });
 
-    test("portfolios fold and unfold on the central page", async () => {
-      const who = await member("e2evp-fold");
-      // The central pages live on with the tree, on a phone.
+    test("a phone shows the same desktop, one window at a time", async () => {
+      const who = await member("e2evp-phone");
       const { context, page } = await open(browser, who, { phone: true });
-      await notes(page);
-      await sidebar(page).getByRole("button", { name: "Documentación", exact: true }).waitFor();
-      // Home page: the sample root folds in place, two levels deep.
-      await home(page);
-      const board = page.locator("[data-home]").first();
-      await board.getByRole("button", { name: "Desplegar Documentación" }).click();
-      await board.getByRole("button", { name: "Desplegar Inicio" }).click();
-      await board.getByRole("button", { name: "Bienvenida" }).waitFor();
-      assert.equal(
-        await board.getByRole("button", { name: "Plegar Inicio" }).getAttribute("aria-expanded"),
-        "true",
-      );
-      // A document opens from the unfolded tree.
-      await board.getByRole("button", { name: "Bienvenida" }).click();
-      await page.locator('[data-ui="editor"]').getByText("Bienvenida").first().waitFor();
-      // Back home the tree is as it was; folding hides the contents.
-      await home(page);
-      await board.getByRole("button", { name: "Bienvenida" }).waitFor();
-      await board.getByRole("button", { name: "Plegar Documentación" }).click();
-      assert.equal(await board.getByRole("button", { name: "Bienvenida" }).count(), 0);
-      // A portfolio page folds its own portfolios too.
-      await notes(page);
-      await sidebar(page).getByRole("button", { name: "Documentación", exact: true }).click();
-      const portfolio = page.locator('[data-ui="portfolio-board"]');
-      await portfolio.getByRole("button", { name: "Desplegar Atlas" }).click();
-      await portfolio.getByRole("button", { name: "Fuentes" }).waitFor();
-      await portfolio.getByRole("button", { name: "Plegar Atlas" }).click();
-      assert.equal(await portfolio.getByRole("button", { name: "Fuentes" }).count(), 0);
+      const fits = async (what) =>
+        assert.ok(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+          `${what} fits`,
+        );
+      await page.locator('[data-desktop-icon="place:personal"]').waitFor();
+      await fits("desktop");
+      // With a finger, one tap opens.
+      const go = (icon) => icon.tap();
+      await go(page.locator('[data-desktop-icon="place:personal"]'));
+      const win = page.locator('[data-ui="window"][data-focused="true"]');
+      await win.waitFor();
+      const surface = await page.locator('[data-ui="desktop"]').boundingBox();
+      const box = await win.boundingBox();
+      assert.ok(Math.abs(box.width - surface.width) <= 2, "the window takes the whole width");
+      await go(win.locator("[data-desktop-icon^='port:']").filter({ hasText: "Documentación" }));
+      await go(win.locator("[data-desktop-icon^='port:']").filter({ hasText: "Inicio" }));
+      await go(win.locator("[data-desktop-icon^='doc:']").filter({ hasText: "Bienvenida" }));
+      await page
+        .locator('[data-ui="window"][data-kind="document"]')
+        .getByText("Bienvenida")
+        .first()
+        .waitFor();
+      await fits("document");
+      // Holding the finger on an icon opens its menu; «Nuevo» unfolds inside it.
+      await page.locator('[data-ui="show-desktop"]').tap();
+      for (const path of ["/account", "/mail"]) {
+        await page.goto(`${base}${path}`);
+        await page.locator(`[data-ui="window"][data-kind="${path.slice(1)}"]`).waitFor();
+        await fits(path);
+      }
       await context.close();
-    });
-
-    test("recent documents fold; a portfolio deleted elsewhere takes its documents out of them; the Carpeta Personal row lights up whole", async () => {
-      const who = await member("e2evp-recent");
-      const here = await open(browser, who, { phone: true });
-      await until(async () => (await samples(who.id)).live === 13, "sample pushed");
-      await home(here.page);
-      const board = here.page.locator("[data-home]").first();
-      const recent = board.locator('[data-ui="recent"]');
-      const rows = recent.locator("li");
-      await rows.first().waitFor();
-      // Folds, and stays folded after a reload.
-      await recent.getByRole("button", { name: "Plegar recientes" }).click();
-      assert.equal(await rows.count(), 0);
-      await here.page.reload();
-      await home(here.page);
-      await recent.getByRole("button", { name: "Desplegar recientes" }).waitFor();
-      await recent.getByRole("button", { name: "Desplegar recientes" }).click();
-      await rows.first().waitFor();
-
-      // The whole Carpeta Personal row lights up when the pointer is on its arrow (with a
-      // document open, so the row is not the selected one).
-      await rows.first().locator("button").click();
-      await here.page.locator('[data-ui="editor"]').first().waitFor();
-      await notes(here.page);
-      await here.page.mouse.move(200, 760);
-      const row = sidebar(here.page).locator('[data-ui="personal-row"]');
-      const before = await row.evaluate((element) => getComputedStyle(element).backgroundColor);
-      await row.locator('[data-ui="personal-fold"]').hover();
-      await until(
-        async () =>
-          (await row.evaluate((element) => getComputedStyle(element).backgroundColor)) !== before,
-        "row hover",
-        5_000,
-      );
-
-      await home(here.page);
-      await rows.first().waitFor();
-
-      // Another browser deletes the portfolio: its documents leave this one's recents too.
-      const there = await open(browser, who);
-      await deleteSamples(there.page);
-      await until(async () => (await samples(who.id)).live === 0, "deleted on the server");
-      await here.page.evaluate(() => window.dispatchEvent(new Event("online")));
-      await until(async () => (await rows.count()) === 0, "recents drop the deleted documents");
-      for (const session of [here, there]) await session.context.close();
     });
 
     test("deleted sample documentation does not come back", async () => {

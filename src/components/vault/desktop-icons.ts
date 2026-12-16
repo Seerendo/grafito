@@ -19,12 +19,14 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { intl, t } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayout } from "@/app/desktop-layout";
 import { useAccountProfile } from "@/app/account-profile";
 import { useMailAvailable } from "@/app/mail/available";
+import { usePermissions } from "@/app/permissions";
+import { PERMISSION } from "@/domain/permissions";
 import { useVault } from "@/app/vault/store";
 import {
   extensionOfName,
@@ -34,7 +36,6 @@ import {
   type IconKind,
 } from "@/domain/vault/desktop";
 import type { Layout } from "@/domain/vault/desktop-layout";
-import { sharedWithMe } from "@/server/share.functions";
 
 /**
  * What the desktop's components share (Desktop.tsx, DesktopWindows.tsx): the icon and colour
@@ -95,59 +96,32 @@ export function usePlaceLayout(place: string) {
   };
 }
 
+const VAULT_PLACES = (): DesktopIcon[] => [
+  { key: "place:personal", name: t("Carpeta Personal"), kind: "folder", icon: House },
+  { key: "place:shared", name: t("Compartidos conmigo"), kind: "folder", icon: Users },
+  { key: "place:spaces", name: t("Espacios de trabajo"), kind: "folder", icon: Briefcase },
+];
+
 /** The places of the vault as the start desktop shows them. */
 export function useStartIcons(): DesktopIcon[] {
   const mail = useMailAvailable();
   const profile = useAccountProfile();
   const admin = profile.isAdmin || Boolean(profile.canAdmin);
-  const inbox = useInbox();
-  const hasSpaces = Boolean(inbox?.some((item) => item.workspace));
+  const can = usePermissions();
+  // Without reading the vault there is still the mail and the administration.
+  const reads = can(PERMISSION.notesRead);
   return [
-    { key: "place:personal", name: t("Carpeta Personal"), kind: "folder", icon: House },
-    { key: "place:shared", name: t("Compartidos conmigo"), kind: "folder", icon: Users },
-    ...(hasSpaces
-      ? [
-          {
-            key: "place:spaces",
-            name: t("Espacios de trabajo"),
-            kind: "folder" as const,
-            icon: Briefcase,
-          },
-        ]
-      : []),
+    ...(reads ? VAULT_PLACES() : []),
     ...(mail
       ? [{ key: "place:mail", name: t("Correo electrónico"), kind: "mail" as const, icon: Mail }]
       : []),
-    { key: "place:trash", name: t("Papelera"), kind: "file", icon: Trash2 },
+    ...(reads
+      ? [{ key: "place:trash", name: t("Papelera"), kind: "file" as const, icon: Trash2 }]
+      : []),
     ...(admin
       ? [{ key: "place:admin", name: t("Administración"), kind: "file" as const, icon: Shield }]
       : []),
   ];
-}
-
-/** A personal folder (or the Carpeta Personal) as icons, with the directory's menus. */
-type Inbox = Awaited<ReturnType<typeof sharedWithMe>>;
-let lastInbox: { owner: string | null; items: Inbox } | null = null;
-
-/** What others shared with this person, kept between desktops and asked again on each visit. */
-export function useInbox(): Inbox | null {
-  const owner = useVault((state) => state.owner);
-  const [items, setItems] = useState<Inbox | null>(() =>
-    lastInbox && lastInbox.owner === owner ? lastInbox.items : null,
-  );
-  useEffect(() => {
-    let live = true;
-    void sharedWithMe()
-      .then((next) => {
-        lastInbox = { owner, items: next };
-        if (live) setItems(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [owner]);
-  return items;
 }
 
 /** A kind of item as a file explorer names it. */
@@ -199,4 +173,19 @@ export function usePersonalEntries(folderId: string | null) {
     () => sortEntries(folderEntries(portfolios, documents, folderId, intl()), sort, intl()),
     [portfolios, documents, folderId, sort],
   );
+}
+
+/** The background's own items in a folder's menu. */
+export function backgroundItems(place: string, arranged: boolean, refresh: () => void) {
+  return [
+    { label: t("Actualizar"), onClick: refresh },
+    ...(arranged
+      ? [
+          {
+            label: t("Ordenar iconos"),
+            onClick: () => useDesktopLayout.getState().setLayout(place, null),
+          },
+        ]
+      : []),
+  ];
 }

@@ -2,8 +2,8 @@
 
 Each person connects their own mail accounts (Zimbra or any IMAP server, Gmail,
 Microsoft 365 / Outlook.com). Grafito copies them in the background and shows
-them in **Correo electrónico**, an entry of the vault's sidebar beside the
-Papelera; the accounts themselves are set up in **Cuenta → Cuentas de correo**. Messages and attachments can be
+them in **Correo electrónico**, an icon of the desktop beside the
+Papelera, in its own window; the accounts themselves are set up in **Cuenta → Cuentas de correo**. Messages and attachments can be
 searched, read and archived into portfolios as ordinary documents, and people
 write and answer mail with documents taken straight from their vault. Grafito
 never moves or deletes mail on the server.
@@ -112,7 +112,7 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
 
 ## Using it
 
-- **Where:** the sidebar's **Correo electrónico** entry shows to everyone with
+- **Where:** the desktop's **Correo electrónico** icon shows to everyone with
   `mailbox.use` (Miembro by default) while the extension is on, also before
   any account is connected; it then opens an empty screen. Accounts are
   connected and managed in **Cuenta → Cuentas de correo** (the gear in the mail

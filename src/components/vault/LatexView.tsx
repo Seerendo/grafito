@@ -1,5 +1,6 @@
 import { Download, Play, Save } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { onBeforeRestore } from "@/app/office";
 import { t } from "@/app/i18n";
 import { usePluginEnabled } from "@/app/plugins";
 import { compileLatexDoc, readLatex, saveLatex } from "@/server/latex.functions";
@@ -114,6 +115,27 @@ export function LatexView({
     }
     if (latexOn) void compile(source);
   };
+
+  // Unsaved text is saved when the view goes (its window closed, refreshed or left for another)
+  // and before a version is restored.
+  const unsaved = useRef<string | null>(null);
+  unsaved.current = canEdit && source !== null && source !== saved ? source : null;
+  useEffect(() => {
+    const flush = async () => {
+      const content = unsaved.current;
+      if (content === null) return;
+      const result = await saveLatex({ data: { docId, content, ...scope } });
+      if (!result.ok) throw new Error(result.error);
+      setSaved(content);
+    };
+    const stop = onBeforeRestore(docId, flush);
+    return () => {
+      stop();
+      void flush().catch(() => undefined);
+    };
+    // scope is derived from shareId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId, shareId]);
 
   if (loadError) return <p className="p-6 text-sm text-danger">{t(loadError)}</p>;
   if (source === null) return <p className="p-6 text-sm text-faint">{t("Cargando…")}</p>;

@@ -10,6 +10,7 @@ import { useVault } from "@/app/vault/store";
 import { PERMISSION, deletePermission, exportPermission } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
 import { useOfficeEnabled } from "@/app/office";
+import { MenuItems, type MenuItem } from "@/components/ui/MenuItems";
 import {
   createDrawing,
   createLatex,
@@ -23,6 +24,8 @@ export type RowMenuTarget = (
 ) & {
   /** Right-clicking a selected row applies to the whole Ctrl/Shift selection. */
   many?: string[];
+  /** A right click on the background of a folder or the desktop: what it can do itself. */
+  background?: MenuItem[];
 };
 
 export type RowMenu = RowMenuTarget & { x: number; y: number };
@@ -109,69 +112,53 @@ export function RowContextMenu({
     run();
   };
   const vault = useVault.getState;
-  const items: { label: string; onClick: () => void; danger?: boolean }[] = [];
-  if (onOpenWindow && menu.kind === "portfolio" && !(menu.many && menu.many.length > 1)) {
+  const items: MenuItem[] = [];
+  if (
+    onOpenWindow &&
+    !menu.background &&
+    menu.kind === "portfolio" &&
+    !(menu.many && menu.many.length > 1)
+  ) {
     const id = menu.id;
     items.push({ label: t("Abrir en una ventana nueva"), onClick: act(() => onOpenWindow(id)) });
   }
-  if (onSelect && (menu.kind === "document" || menu.kind === "portfolio")) {
+  if (onSelect && !menu.background && (menu.kind === "document" || menu.kind === "portfolio")) {
     const target =
       menu.kind === "document"
         ? { kind: "document" as const, id: menu.id }
         : { kind: "portfolio" as const, id: menu.id };
     items.push({ label: t("Seleccionar"), onClick: act(() => onSelect(target)) });
   }
+  // Everything that can be created, in one submenu.
+  const fresh: MenuItem[] = [];
+  /** Create it, then open it. */
+  const create = (run: () => Promise<void>) =>
+    act(() => void run().then(() => onOpenNote(useVault.getState().activeId ?? "")));
   if (can(PERMISSION.notesCreate)) {
-    items.push({
-      label: t("Nueva nota"),
+    fresh.push({
+      label: t("Nota"),
       onClick: act(() => onOpenNote(vault().createDocument(portfolioId))),
     });
   }
   if (can(PERMISSION.portfoliosManage)) {
-    const parentId = menu.kind === "portfolio" ? menu.id : null;
-    items.push({
-      label: t("Nuevo portafolio"),
+    const parentId =
+      menu.kind === "portfolio" ? menu.id : menu.kind === "document" ? portfolioId : null;
+    fresh.push({
+      label: t("Portafolio"),
       onClick: act(() => vault().setDialog({ type: "portfolio", parentId })),
     });
   }
   if (can(PERMISSION.filesUpload)) {
-    items.push({
-      label: t("Nuevo dibujo"),
-      onClick: act(
-        () =>
-          void createDrawing(portfolioId).then(() =>
-            onOpenNote(useVault.getState().activeId ?? ""),
-          ),
-      ),
-    });
+    fresh.push({ label: t("Dibujo"), onClick: create(() => createDrawing(portfolioId)) });
     if (latexOn)
-      items.push({
-        label: t("Nuevo documento LaTeX"),
-        onClick: act(
-          () =>
-            void createLatex(portfolioId).then(() =>
-              onOpenNote(useVault.getState().activeId ?? ""),
-            ),
-        ),
-      });
-    items.push({
-      label: t("Nueva tabla"),
-      onClick: act(
-        () =>
-          void createTable(portfolioId).then(() => onOpenNote(useVault.getState().activeId ?? "")),
-      ),
-    });
+      fresh.push({ label: t("Documento LaTeX"), onClick: create(() => createLatex(portfolioId)) });
+    fresh.push({ label: t("Tabla"), onClick: create(() => createTable(portfolioId)) });
     if (officeOn)
-      for (const { kind, menu: label } of NEW_OFFICE_ITEMS)
-        items.push({
-          label: t(label),
-          onClick: act(
-            () =>
-              void createOffice(kind, portfolioId).then(() =>
-                onOpenNote(useVault.getState().activeId ?? ""),
-              ),
-          ),
-        });
+      for (const { kind, label } of NEW_OFFICE_ITEMS)
+        fresh.push({ label: t(label), onClick: create(() => createOffice(kind, portfolioId)) });
+  }
+  if (fresh.length > 0) items.push({ label: t("Nuevo"), items: fresh });
+  if (can(PERMISSION.filesUpload)) {
     items.push({ label: t("Subir archivo"), onClick: () => onUpload(portfolioId, false) });
     items.push({ label: t("Subir carpeta"), onClick: () => onUpload(portfolioId, true) });
   }
@@ -286,6 +273,13 @@ export function RowContextMenu({
       onClick: act(() => vault().setDialog({ type: "delete-many", keys })),
     });
   }
+  // The background's own actions: refresh, arrange.
+  if (menu.background)
+    items.splice(
+      fresh.length > 0 ? 1 : 0,
+      0,
+      ...menu.background.map((item) => ({ ...item, onClick: act(item.onClick ?? (() => {})) })),
+    );
   if (items.length === 0) return null;
   // Portal into body so backdrop-filter panels cannot clip fixed-position menus.
   return createPortal(
@@ -303,19 +297,7 @@ export function RowContextMenu({
       onMouseDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {items.map((item) => (
-        <button
-          key={item.label + (item.danger ? "-danger" : "")}
-          type="button"
-          role="menuitem"
-          onClick={item.onClick}
-          className={`flex h-11 w-full items-center rounded-md px-3 md:h-9 text-left text-sm hover:bg-elevated ${
-            item.danger ? "text-danger" : "text-fg"
-          }`}
-        >
-          {item.label}
-        </button>
-      ))}
+      <MenuItems items={items} />
     </div>,
     window.document.body,
   );

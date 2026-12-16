@@ -29,10 +29,12 @@ import {
   FolderInput,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import type { MailSearch } from "@/routes/mail";
+import { createPortal } from "react-dom";
+import { useDesktopWindows } from "@/app/desktop-windows";
+import { useWindowRefresh, useWindowView } from "@/app/window-context";
+import type { MailPlace } from "@/domain/vault/windows";
 import { intl, t } from "@/app/i18n";
-import { AppFrame } from "@/components/chrome/AppFrame";
+import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
 import {
   mailDelete,
@@ -107,8 +109,8 @@ const ROLE_LABEL: Record<string, string> = {
 
 const ROLES_IN_URL = ["inbox", "sent", "drafts", "archive", "junk", "trash"] as const;
 
-/** The mailbox shown, from the address (/mail?box=sent, ?folder=…&account=…). */
-function viewOf(search: MailSearch): View {
+/** The mailbox shown, from the window's place. */
+function viewOf(search: MailPlace): View {
   const accountId = search.account || undefined;
   if (search.folder && accountId) return { kind: "folder", folderId: search.folder, accountId };
   if (search.box === "flagged") return { kind: "flagged", accountId };
@@ -116,7 +118,7 @@ function viewOf(search: MailSearch): View {
   return { kind: "role", role, accountId };
 }
 
-function searchOf(view: View): MailSearch {
+function searchOf(view: View): MailPlace {
   if (view.kind === "folder") return { folder: view.folderId, account: view.accountId };
   if (view.kind === "flagged") return { box: "flagged", account: view.accountId };
   return { box: view.role === "inbox" ? undefined : view.role, account: view.accountId };
@@ -129,24 +131,25 @@ function sameView(a: View, b: View): boolean {
 export function MailScreen() {
   const [state, setState] = useState<State | null>(null);
   const [problem, setProblem] = useState<"permission" | "off" | null>(null);
-  // Where the person is lives in the address: /mail (a mailbox) or /mail/calendar (the Agenda),
-  // so a reload or a link opens the same place.
-  const navigate = useNavigate();
-  const location = useLocation();
-  const search = useSearch({ strict: false }) as MailSearch;
-  const agenda = location.pathname.replace(/\/+$/, "") === "/mail/calendar";
+  // Where the person is lives in the window (a mailbox, or the Agenda), so a reload or a link
+  // opens the same place.
+  const [place, setPlace] = useWindowView("mail");
+  const search: MailPlace = place ?? {};
+  const agenda = search.agenda === true;
   const view = useMemo(
     () => viewOf(search),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [search.box, search.folder, search.account],
   );
-  const setView = (next: View) => void navigate({ to: "/mail", search: searchOf(next) });
-  const setAgenda = (on: boolean) =>
-    void navigate(
-      on
-        ? { to: "/mail/calendar", search: { view: search.view, date: search.date } }
-        : { to: "/mail", search: searchOf(view) },
-    );
+  const setView = (next: View) => setPlace({ kind: "mail", ...searchOf(next) });
+  const setAgenda = (on: boolean) => {
+    if (on !== agenda)
+      setPlace(
+        on
+          ? { kind: "mail", ...searchOf(view), agenda: true, view: search.view, date: search.date }
+          : { kind: "mail", ...searchOf(view) },
+      );
+  };
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({
     unread: false,
@@ -208,6 +211,10 @@ export function MailScreen() {
   useEffect(() => {
     void refreshFolders();
   }, [refreshFolders]);
+  useWindowRefresh(() => {
+    void loadPage(null);
+    void refreshFolders();
+  });
 
   const filter = useMemo(() => {
     const base = {
@@ -529,34 +536,34 @@ export function MailScreen() {
 
   if (problem === "permission")
     return (
-      <AppFrame>
+      <WindowScreen>
         <p className="grid flex-1 place-items-center text-sm text-muted">
           {t("Tu rol no incluye el correo electrónico.")}
         </p>
-      </AppFrame>
+      </WindowScreen>
     );
   if (problem === "off")
     return (
-      <AppFrame>
+      <WindowScreen>
         <p className="grid flex-1 place-items-center px-6 text-center text-sm text-muted">
           {t(
             "El correo electrónico no está activo. Un administrador lo enciende en Administración → Extensiones.",
           )}
         </p>
-      </AppFrame>
+      </WindowScreen>
     );
   if (!state)
     return (
-      <AppFrame>
+      <WindowScreen>
         <p className="grid flex-1 place-items-center text-sm text-faint">{t("Cargando…")}</p>
-      </AppFrame>
+      </WindowScreen>
     );
   // No account connected: nothing to show.
   if (accounts.length === 0)
     return (
-      <AppFrame>
+      <WindowScreen>
         <div data-ui="mail" data-empty className="flex-1" />
-      </AppFrame>
+      </WindowScreen>
     );
 
   const first = Math.max(0, Math.floor(scroll / ROW) - 5);
@@ -609,11 +616,11 @@ export function MailScreen() {
       .reduce((sum, item) => sum + item.unread, 0);
 
   return (
-    <AppFrame>
+    <WindowScreen>
       <div data-ui="mail" className="flex min-h-0 flex-1">
         <nav
           aria-label={t("Correo electrónico")}
-          className={`${pane === "nav" ? "flex" : "hidden"} w-full shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-surface p-3 md:flex md:w-64`}
+          className={`${pane === "nav" ? "flex" : "hidden"} w-full shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-surface p-3 @3xl:flex @3xl:w-64`}
         >
           <div className="flex items-center gap-2 px-2 py-2">
             <Mail className="size-4 text-accent" />
@@ -639,34 +646,42 @@ export function MailScreen() {
               >
                 <Settings className="size-4" />
               </button>
-              {settings === "menu" ? (
-                <>
-                  <div className="fixed inset-0 z-30" onMouseDown={() => setSettings(null)} />
-                  <div
-                    role="menu"
-                    data-ui="mail-settings-menu"
-                    style={{ top: settingsAt.top, left: settingsAt.left }}
-                    className="fixed z-40 w-60 rounded-lg border border-line bg-surface p-1.5 shadow-2xl"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => setSettings("preferences")}
-                      className="flex h-10 w-full items-center rounded-md px-3 text-left text-sm hover:bg-elevated"
-                    >
-                      {t("Preferencias")}
-                    </button>
-                    <Link
-                      to="/account"
-                      search={{ section: "mailboxes" }}
-                      role="menuitem"
-                      className="flex h-10 w-full items-center rounded-md px-3 text-left text-sm hover:bg-elevated"
-                    >
-                      {t("Cuentas de correo")}
-                    </Link>
-                  </div>
-                </>
-              ) : null}
+              {settings === "menu"
+                ? createPortal(
+                    <>
+                      <div className="fixed inset-0 z-[60]" onMouseDown={() => setSettings(null)} />
+                      <div
+                        role="menu"
+                        data-ui="mail-settings-menu"
+                        style={{ top: settingsAt.top, left: settingsAt.left }}
+                        className="fixed z-[61] w-60 rounded-lg border border-line bg-surface p-1.5 shadow-2xl"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => setSettings("preferences")}
+                          className="flex h-10 w-full items-center rounded-md px-3 text-left text-sm hover:bg-elevated"
+                        >
+                          {t("Preferencias")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettings(null);
+                            const windows = useDesktopWindows.getState();
+                            const view = { kind: "account", section: "mailboxes" } as const;
+                            windows.setView(windows.open(view), view);
+                          }}
+                          role="menuitem"
+                          className="flex h-10 w-full items-center rounded-md px-3 text-left text-sm hover:bg-elevated"
+                        >
+                          {t("Cuentas de correo")}
+                        </button>
+                      </div>
+                    </>,
+                    document.body,
+                  )
+                : null}
             </div>
           </div>
           <button
@@ -812,18 +827,18 @@ export function MailScreen() {
         {agenda ? (
           <Agenda
             accounts={accounts}
-            className={`${pane === "list" ? "flex" : "hidden"} min-w-0 flex-1 md:flex`}
+            className={`${pane === "list" ? "flex" : "hidden"} min-w-0 flex-1 @3xl:flex`}
             onBack={() => setPane("nav")}
           />
         ) : null}
         <section
-          className={`${agenda ? "hidden" : `${pane === "list" ? "flex" : "hidden"} ${selected ? "md:hidden lg:flex" : "md:flex"}`} min-w-0 flex-1 flex-col border-r border-line lg:max-w-md`}
+          className={`${agenda ? "hidden" : `${pane === "list" ? "flex" : "hidden"} ${selected ? "@3xl:hidden @5xl:flex" : "@3xl:flex"}`} min-w-0 flex-1 flex-col border-r border-line @5xl:max-w-md`}
         >
           <div className="flex flex-col gap-2 border-b border-line p-2">
             <button
               type="button"
               onClick={() => setPane("nav")}
-              className="flex h-9 items-center gap-2 text-sm text-accent md:hidden"
+              className="flex h-9 items-center gap-2 text-sm text-accent @3xl:hidden"
             >
               <ArrowLeft className="size-4" />
               {t("Carpetas")}
@@ -1112,7 +1127,7 @@ export function MailScreen() {
           </div>
         </section>
         <section
-          className={`${pane === "message" && !agenda ? "flex" : "hidden"} ${agenda ? "md:hidden" : selected || tabs.length ? "md:flex" : "md:hidden lg:flex"} min-w-0 flex-[1.4] flex-col`}
+          className={`${pane === "message" && !agenda ? "flex" : "hidden"} ${agenda ? "@3xl:hidden" : selected || tabs.length ? "@3xl:flex" : "@3xl:hidden @5xl:flex"} min-w-0 flex-[1.4] flex-col`}
         >
           {selected || tabs.length ? (
             <div
@@ -1124,7 +1139,7 @@ export function MailScreen() {
                 type="button"
                 aria-label={t("Volver a la lista")}
                 onClick={() => setPane("list")}
-                className="grid size-8 shrink-0 place-items-center rounded-md text-accent lg:hidden"
+                className="grid size-8 shrink-0 place-items-center rounded-md text-accent @5xl:hidden"
               >
                 <ArrowLeft className="size-4" />
               </button>
@@ -1366,7 +1381,7 @@ export function MailScreen() {
         />
       ) : null}
       <Toaster />
-    </AppFrame>
+    </WindowScreen>
   );
 }
 
@@ -1421,7 +1436,7 @@ function RowMenu({
   );
   const width = 240;
   const height = 416;
-  return (
+  return createPortal(
     <>
       <div
         className="fixed inset-0 z-40"
@@ -1478,7 +1493,8 @@ function RowMenu({
         {item("Mover a…", <FolderInput className="size-4 text-faint" />, onMove)}
         {item("Eliminar", <Trash2 className="size-4 text-danger" />, onDelete)}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
@@ -1505,7 +1521,7 @@ function MovePicker({
   }, [onClose]);
   const width = 260;
   const height = Math.min(420, 44 + items.length * 36);
-  return (
+  return createPortal(
     <>
       <div className="fixed inset-0 z-40" onMouseDown={onClose} />
       <div
@@ -1545,7 +1561,8 @@ function MovePicker({
           </button>
         ))}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 

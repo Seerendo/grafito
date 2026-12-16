@@ -19,7 +19,8 @@ import {
   Users,
   Waypoints,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { FileView } from "@/components/vault/FileView";
 import { HistoryDialog } from "@/components/vault/HistoryDialog";
 import { MarkdownView } from "@/components/vault/MarkdownView";
@@ -38,6 +39,8 @@ import {
 import { intl, t } from "@/app/i18n";
 import { useNotePresence } from "@/app/presence";
 import { EditingNow } from "@/components/vault/EditingNow";
+import { RemoteCarets } from "@/components/vault/RemoteCarets";
+import { carryCaret, mergeLive } from "@/domain/vault/live";
 import { FullscreenButton } from "@/components/vault/FullscreenButton";
 import { Comments } from "@/components/vault/Comments";
 import { GraphView } from "@/components/vault/GraphView";
@@ -55,6 +58,10 @@ import { useVault } from "@/app/vault/store";
 import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { treeVersion, useGraphAvailable, usePublicGraph } from "@/app/graph";
+
+/** The editor and the carets drawn over it share font, margins and wrapping. */
+const SHARED_TEXT =
+  "overflow-y-auto px-4 py-4 font-mono text-sm leading-6 whitespace-pre-wrap break-words [scrollbar-gutter:stable] sm:px-8";
 
 /**
  * Shared viewer with an index and selected document. Embedded mode uses the vault directory via
@@ -150,16 +157,24 @@ export function SharedViewer({
     updatedBy: string;
   } | null>(null);
   const [history, setHistory] = useState(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const dirty = editing && active !== null && draft !== active.content;
   // Signed-in vault users can comment even with read-only access.
   const [commentsOpen, setCommentsOpen] = useState(true);
   const [commentCount, setCommentCount] = useState(0);
   const canComment = Boolean(onChange) && active !== null;
-  const editors = useNotePresence(
-    active && !active.file ? active.id : null,
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const people = useNotePresence({
+    docId: active && !active.file && !loading && !tree.share.token ? active.id : null,
     editing,
-    tree.share.id,
-  );
+    shareId: tree.share.id,
+    shared: true,
+    area: areaRef,
+    known: active ? Date.parse(active.updatedAt) : 0,
+    onNewer: (newer) =>
+      newer.text === null || receive({ ...newer.text, updatedAt: newer.updatedAt }),
+  });
   const documents = useMemo(() => asDocuments(ordered), [ordered]);
   const [view, setView] = useState<"doc" | "graph">("doc");
   const [contextOpen, setContextOpen] = useState(true);
@@ -305,8 +320,45 @@ export function SharedViewer({
     });
   };
 
+  /** Change the text without moving the caret away from the words it was by. */
+  const replaceDraft = (next: string) => {
+    // A save in progress calls this later: what is typed by then counts.
+    const before = draftRef.current;
+    const area = areaRef.current;
+    const at = area && document.activeElement === area ? area : null;
+    const caret = at
+      ? [at.selectionStart, at.selectionEnd].map((x) => carryCaret(before, next, x))
+      : null;
+    flushSync(() => setDraft(next));
+    if (at && caret) at.setSelectionRange(caret[0]!, caret[1]!);
+  };
+
+  /** Somebody else's version: it shows at once, joined with what is typed here. */
+  const receive = (theirs: {
+    title: string;
+    content: string;
+    updatedAt: number;
+    updatedBy: string;
+  }): boolean => {
+    if (!active || saving) return false;
+    if (editing && dirty) {
+      const merged = mergeLive(active.content, draft, theirs.content);
+      // Both changed the same words: saving asks which one stays.
+      if (!merged.ok) return false;
+      replaceDraft(merged.text);
+    } else if (editing) replaceDraft(theirs.content);
+    patchDoc(active.id, {
+      title: theirs.title,
+      content: theirs.content,
+      updatedAt: new Date(theirs.updatedAt).toISOString(),
+      updatedBy: theirs.updatedBy,
+    });
+    return true;
+  };
+
   const save = async (base?: number) => {
     if (!active) return;
+    const sent = draft;
     setSaving(true);
     setMessage("");
     try {
@@ -314,7 +366,7 @@ export function SharedViewer({
         data: {
           shareId: tree.share.id,
           docId: active.id,
-          content: draft,
+          content: sent,
           baseUpdatedAt: base ?? Date.parse(active.updatedAt),
           // Keep the initial version as the server's concurrent-merge base.
           ...(base === undefined ? { baseContent: active.content } : {}),
@@ -329,12 +381,28 @@ export function SharedViewer({
           updatedBy: result.updatedBy,
         });
         // Continue from the version merged with another person's intervening save.
-        if (result.merged) setDraft(result.content);
+        const now = draftRef.current;
+        if (result.content !== sent || now !== sent) {
+          const joined = mergeLive(sent, now, result.content);
+          if (joined.ok && joined.text !== now) replaceDraft(joined.text);
+        }
         setMessage(
           result.merged ? t("Guardado junto con los cambios de otra persona") : t("Guardado"),
         );
       } else if ("conflict" in result && result.conflict) {
-        setConflict(result.current);
+        const { current } = result;
+        const joined =
+          people.length > 0 && mergeLive(active.content, draftRef.current, current.content);
+        if (joined && joined.ok) {
+          // Typing together: keep both, on top of theirs; the next save sends it.
+          replaceDraft(joined.text);
+          patchDoc(active.id, {
+            title: current.title,
+            content: current.content,
+            updatedAt: new Date(current.updatedAt).toISOString(),
+            updatedBy: current.updatedBy,
+          });
+        } else setConflict(current);
       } else {
         setMessage(result.error);
       }
@@ -344,6 +412,47 @@ export function SharedViewer({
       setSaving(false);
     }
   };
+
+  // What is typed saves by itself after a pause; sooner with somebody else in the note.
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  // Leaving before that pause (closing the window, another document) saves it too.
+  const unsaved = useRef<{
+    shareId: string;
+    docId: string;
+    content: string;
+    baseUpdatedAt: number;
+    baseContent: string;
+  } | null>(null);
+  const openId = active?.id;
+  const openText = active?.content;
+  const openSaved = active?.updatedAt;
+  useEffect(
+    () => () => {
+      const data = unsaved.current;
+      unsaved.current = null;
+      if (data) void editSharedDoc({ data }).catch(() => undefined);
+    },
+    [openId],
+  );
+  useEffect(() => {
+    unsaved.current =
+      dirty && !conflict && openId && openSaved && openText !== undefined
+        ? {
+            shareId: tree.share.id,
+            docId: openId,
+            content: draft,
+            baseUpdatedAt: Date.parse(openSaved),
+            baseContent: openText,
+          }
+        : null;
+  }, [dirty, conflict, draft, openId, openText, openSaved, tree.share.id]);
+  const together = people.length > 0;
+  useEffect(() => {
+    if (!dirty || saving || conflict) return;
+    const timer = window.setTimeout(() => void saveRef.current(), together ? 500 : 1500);
+    return () => window.clearTimeout(timer);
+  }, [dirty, draft, saving, conflict, together]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -647,7 +756,7 @@ export function SharedViewer({
             </form>
           </Modal>
         ) : null}
-        <EditingNow names={editors} />
+        <EditingNow people={people} />
         {conflict && active ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-danger/40 bg-danger/10 px-4 py-2 text-sm sm:px-5">
             <span className="min-w-0 flex-1">
@@ -758,19 +867,23 @@ export function SharedViewer({
         ) : loading ? (
           <p className="grid flex-1 place-items-center px-6 text-sm text-muted">{t("Cargando…")}</p>
         ) : editing ? (
-          <textarea
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-                event.preventDefault();
-                if (dirty && !saving) void save();
-              }
-            }}
-            aria-label={t("Editar {0}", { 0: active.title })}
-            spellCheck
-            className="min-h-0 w-full flex-1 resize-none bg-bg px-4 py-4 font-mono text-sm leading-6 text-fg outline-none sm:px-8"
-          />
+          <div className="relative min-h-0 flex-1">
+            <textarea
+              ref={areaRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+                  event.preventDefault();
+                  if (dirty && !saving) void save();
+                }
+              }}
+              aria-label={t("Editar {0}", { 0: active.title })}
+              spellCheck
+              className={`absolute inset-0 h-full w-full resize-none bg-bg text-fg outline-none ${SHARED_TEXT}`}
+            />
+            <RemoteCarets people={people} text={draft} area={areaRef} className={SHARED_TEXT} />
+          </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <MarkdownView

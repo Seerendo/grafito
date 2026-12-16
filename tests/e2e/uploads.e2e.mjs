@@ -330,9 +330,9 @@ for (const engine of engines) {
       assert.equal(await heading.isVisible(), true);
 
       // Elsewhere in the app the job is still there and resumes.
-      await page.getByRole("button", { name: "Cuenta", exact: true }).click();
+      await page.locator('button[aria-label="Cuenta"][aria-haspopup="menu"]').click();
       await page.getByRole("menuitem", { name: "Cuenta" }).click();
-      await page.waitForURL(/\/account/);
+      await page.locator('[data-ui="window"][data-kind="account"]').waitFor();
       await page.locator('article[data-job="paused"]').waitFor();
       await page
         .locator('[data-ui="upload-queue"]')

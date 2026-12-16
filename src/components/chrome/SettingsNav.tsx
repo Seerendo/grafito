@@ -54,7 +54,7 @@ export function SettingsNav<T extends string, S extends string = string>({
       <nav
         data-ui="rail"
         aria-label={title}
-        className="hidden w-12 shrink-0 flex-col items-center gap-0.5 border-r border-line bg-surface pt-2 md:flex"
+        className="hidden w-12 shrink-0 flex-col items-center gap-0.5 border-r border-line bg-surface pt-2 @3xl:flex"
       >
         <button
           type="button"
@@ -90,7 +90,7 @@ export function SettingsNav<T extends string, S extends string = string>({
     <nav
       data-ui="sidebar"
       aria-label={title}
-      className="hidden min-h-0 w-56 shrink-0 flex-col border-r border-line bg-surface md:flex"
+      className="hidden min-h-0 w-56 shrink-0 flex-col border-r border-line bg-surface @3xl:flex"
     >
       <div className="flex items-center gap-2 pt-3 pr-2 pb-2 pl-4">
         <p className="flex-1 text-xs font-medium tracking-widest text-faint uppercase">{title}</p>

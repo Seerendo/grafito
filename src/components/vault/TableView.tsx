@@ -1,3 +1,4 @@
+import { openFolderWindow } from "@/app/desktop-windows";
 import { uuid } from "@/lib/uuid";
 import {
   ArrowDown,
@@ -215,7 +216,7 @@ function useTargets(
       else useSharedView.getState().openShared(tree, ref.id);
       return;
     }
-    if (ref.kind === "portfolio") useVault.getState().openPortfolio(ref.id);
+    if (ref.kind === "portfolio") openFolderWindow(ref.id);
     else if (onOpenNote) onOpenNote(ref.id);
     else useVault.getState().setActive(ref.id);
   };

@@ -1,5 +1,6 @@
 import { Building2, ChevronRight, Plus, Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { refreshInbox } from "@/app/inbox";
 import { SearchField } from "@/components/ui/SearchField";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { TextAction } from "@/components/ui/TextAction";
@@ -12,7 +13,7 @@ import {
   setOrgMembersFn,
 } from "@/server/orgs.functions";
 import type { AdminView } from "./Boards";
-import { t } from "@/app/i18n";
+import { intl, t } from "@/app/i18n";
 
 type OrgRow = Extract<Awaited<ReturnType<typeof orgsState>>, { ok: true }>["orgs"][number];
 
@@ -67,7 +68,7 @@ export function OrgsBoard({ view }: { view: AdminView }) {
   if (!orgs) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[18rem_1fr]">
+    <div className="grid items-start gap-4 @5xl:grid-cols-[18rem_1fr]">
       <div
         data-ui="orgs-tree"
         className="max-h-[calc(100dvh-9rem)] self-start overflow-y-auto rounded-lg border border-line bg-surface p-2"
@@ -284,32 +285,56 @@ function OrgDetail({
     // Run only when a new action request arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.at]);
-  const members = new Set(org.memberIds);
+  // Who is in, as ticked here: shown at once, saved one change after another.
+  const [members, setMembers] = useState(() => new Set(org.memberIds));
+  const saved = useRef(org.memberIds);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  // Members first as they were on opening. Ticking never moves a row from under the pointer.
+  const [first] = useState(() => new Set(org.memberIds));
   const subtree = orgSubtree(orgs, org.id);
-  const reach = new Set(
-    orgs.filter((item) => subtree.has(item.id)).flatMap((item) => item.memberIds),
-  );
-  const name = (userId: string) =>
-    view.users.find((person) => person.id === userId)?.name ?? t("Usuario borrado");
+  const reach = new Set([
+    ...members,
+    ...orgs
+      .filter((item) => subtree.has(item.id) && item.id !== org.id)
+      .flatMap((item) => item.memberIds),
+  ]);
 
-  const candidates = useMemo(() => {
+  const people = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return view.users
-      .filter((person) => !members.has(person.id))
+    const gone = [...first]
+      .filter((id) => !view.users.some((person) => person.id === id))
+      .map((id) => ({ id, name: t("Usuario borrado"), loginName: "" }));
+    return [...view.users, ...gone]
       .filter(
         (person) =>
           !needle ||
           person.name.toLowerCase().includes(needle) ||
           (person.loginName ?? "").toLowerCase().includes(needle),
+      )
+      .sort(
+        (a, b) =>
+          Number(first.has(b.id)) - Number(first.has(a.id)) || a.name.localeCompare(b.name, intl()),
       );
-    // members is derived from org.memberIds.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, view.users, org.memberIds]);
+  }, [query, view.users, first]);
 
-  const saveMembers = async (next: string[]) => {
-    const result = await setOrgMembersFn({ data: { id: org.id, userIds: next } });
-    if (!result.ok) onError(result.error);
-    await reload();
+  const toggle = (userId: string, on: boolean) => {
+    const next = new Set(members);
+    if (on) next.add(userId);
+    else next.delete(userId);
+    setMembers(next);
+    saving.current = saving.current.then(async () => {
+      const result = await setOrgMembersFn({ data: { id: org.id, userIds: [...next] } }).catch(
+        () => ({ ok: false as const, error: "No se pudo guardar." }),
+      );
+      if (result.ok) saved.current = [...next];
+      else {
+        onError(result.error);
+        setMembers(new Set(saved.current));
+      }
+      await reload();
+      // Being in an organization may open its workspace.
+      refreshInbox();
+    });
   };
 
   return (
@@ -355,8 +380,7 @@ function OrgDetail({
           <h2 className="mt-1 font-serif text-2xl">{org.name}</h2>
         )}
         <p className="mt-2 text-sm text-muted">
-          {org.memberIds.length} {t("miembros directos ·")} {reach.size}{" "}
-          {t("con sus sub-organizaciones")}
+          {members.size} {t("miembros directos ·")} {reach.size} {t("con sus sub-organizaciones")}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <TextAction onClick={onCreateChild}>{t("Nueva sub-organización")}</TextAction>
@@ -401,54 +425,23 @@ function OrgDetail({
             {t("Miembros")}
           </span>
           <span className="rounded-full bg-elevated px-1.5 text-[11px] leading-5 text-muted tabular-nums">
-            {org.memberIds.length}
+            {members.size}
           </span>
         </div>
-        {org.memberIds.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-muted">{t("Sin miembros todavía.")}</p>
-        ) : null}
-        <ul>
-          {org.memberIds
-            .map((userId) => ({ userId, name: name(userId) }))
-            .sort((a, b) => a.name.localeCompare(b.name, "es"))
-            .map((member) => (
-              <li
-                key={member.userId}
-                className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-sm last:border-b-0"
-              >
-                <span className="min-w-0 flex-1 truncate">{member.name}</span>
-                <TextAction
-                  onClick={() =>
-                    void saveMembers(org.memberIds.filter((item) => item !== member.userId))
-                  }
-                >
-                  {t("Quitar")}
-                </TextAction>
-              </li>
-            ))}
-        </ul>
-        <div className="border-t border-line p-3">
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            placeholder={t("Añadir miembros: buscar usuario")}
-          />
-          <ul className="mt-2 max-h-60 overflow-y-auto">
-            {candidates.length === 0 ? (
-              <li className="px-1 py-2 text-sm text-muted">
-                {query.trim()
-                  ? t("Ningún usuario coincide.")
-                  : t("Todos los usuarios ya son miembros.")}
-              </li>
+        <div className="p-3">
+          <SearchField value={query} onChange={setQuery} placeholder={t("Buscar usuario")} />
+          <ul data-ui="org-people" className="mt-2 h-80 overflow-y-auto">
+            {people.length === 0 ? (
+              <li className="px-1 py-2 text-sm text-muted">{t("Ningún usuario coincide.")}</li>
             ) : null}
-            {candidates.map((person) => (
+            {people.map((person) => (
               <li key={person.id}>
-                <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-1 text-sm hover:bg-elevated">
+                <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-elevated">
                   <input
                     type="checkbox"
-                    checked={false}
+                    checked={members.has(person.id)}
                     aria-label={person.name}
-                    onChange={() => void saveMembers([...new Set([...org.memberIds, person.id])])}
+                    onChange={(event) => toggle(person.id, event.target.checked)}
                   />
                   <span className="min-w-0 flex-1 truncate">{person.name}</span>
                   {person.loginName ? (

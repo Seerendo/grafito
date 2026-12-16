@@ -15,6 +15,7 @@ import { newFileKey } from "@/server/files";
 import { logEvent, since } from "@/server/telemetry";
 import { recordFileCopy } from "@/server/signature";
 import {
+  docSavedAt,
   getDoc,
   listTrash,
   MAX_CONTENT,
@@ -206,19 +207,30 @@ export const editSharedDoc = createServerFn({ method: "POST" })
   });
 
 /**
- * Read other editors and publish or withdraw local editing presence while the editor polls; see
- * app/presence.ts.
+ * Read the other editors and where they are, publish or withdraw this person's own presence, and
+ * hear of a newer version than the one they have; see app/presence.ts.
  */
 export const notePresence = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => target.extend({ editing: z.boolean() }).parse(input))
+  .validator((input: unknown) =>
+    target
+      .extend({
+        editing: z.boolean(),
+        /** The caret or selection in this person's text. */
+        start: z.number().int().min(0).optional(),
+        end: z.number().int().min(0).optional(),
+        /** When the version they have was saved: a newer one comes back. */
+        known: z.number().optional(),
+      })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const ownerId = data.shareId
       ? ((await editableTarget(sql, context.userId, data.shareId, data.docId))?.ownerId ??
         (await grantedDocOwner(sql, context.userId, data.shareId, data.docId)))
       : context.userId;
-    if (!ownerId) return { ok: false as const, editors: [] };
+    if (!ownerId) return { ok: false as const };
     const { actor } = await actorFor(sql, context.userId);
     const input = {
       ownerId,
@@ -226,11 +238,31 @@ export const notePresence = createServerFn({ method: "POST" })
       userId: context.userId,
       name: actor,
       editing: data.editing,
+      start: data.start,
+      end: data.end,
     };
     // Redis shares presence across replicas; otherwise it is process-local.
-    const editors =
+    const people =
       (await redisTouchPresence(input, PRESENCE_TTL_MS).catch(() => null)) ?? touchPresence(input);
-    return { ok: true as const, editors };
+    let newer: {
+      updatedAt: number;
+      text: { title: string; content: string; updatedBy: string } | null;
+    } | null = null;
+    if (data.known !== undefined) {
+      const saved = await docSavedAt(sql, ownerId, data.docId);
+      if (saved !== null && saved !== data.known) {
+        // The owner's own copy comes through the vault's synchronization.
+        const doc = data.shareId ? await getDoc(sql, ownerId, data.docId) : null;
+        newer = {
+          updatedAt: doc?.updatedAt ?? saved,
+          text:
+            doc?.kind === "markdown"
+              ? { title: doc.title, content: doc.content, updatedBy: doc.updatedBy }
+              : null,
+        };
+      }
+    }
+    return { ok: true as const, people, newer };
   });
 
 // Trash.

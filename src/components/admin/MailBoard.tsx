@@ -265,7 +265,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <legend className="mb-2 text-xs font-medium tracking-widest text-faint uppercase">
         {title}
       </legend>
-      <div className="grid gap-3 md:grid-cols-2">{children}</div>
+      <div className="grid gap-3 @3xl:grid-cols-2">{children}</div>
     </fieldset>
   );
 }

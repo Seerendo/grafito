@@ -66,13 +66,19 @@ async function load(owner: string) {
   }
 }
 
+/** Read the layouts again now. */
+export function readDesktopLayouts(): Promise<void> {
+  const { owner } = useDesktopLayout.getState();
+  return owner ? load(owner) : Promise.resolve();
+}
+
 /**
  * Keep the desktop's layouts for `owner`: read them once, follow the other tabs, and read them
  * again when the window comes back after a while (another device may have changed them).
  */
-export function useDesktopLayoutSync(owner: string | null, active: boolean) {
+export function useDesktopLayoutSync(owner: string | null) {
   useEffect(() => {
-    if (!owner || !active) return;
+    if (!owner) return;
     if (useDesktopLayout.getState().owner !== owner) {
       useDesktopLayout.setState({
         owner,
@@ -112,5 +118,5 @@ export function useDesktopLayoutSync(owner: string | null, active: boolean) {
       if (channel === listen) channel = null;
       listen?.close();
     };
-  }, [owner, active]);
+  }, [owner]);
 }

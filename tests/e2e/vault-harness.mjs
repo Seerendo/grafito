@@ -191,9 +191,20 @@ export async function openPlace(page, name) {
 export async function folderMenu(page, win) {
   const target = win ?? (await openPlace(page, "Carpeta Personal"));
   const grid = target.locator('[data-ui="desktop-grid"], [data-ui="desktop-list"]').first();
+  // A window coming back from the taskbar is still growing.
+  await target.evaluate((win) => Promise.all(win.getAnimations().map((move) => move.finished)));
   const box = await grid.boundingBox();
   await grid.click({ button: "right", position: { x: box.width - 40, y: box.height - 40 } });
   await page.getByRole("menuitem").first().waitFor();
+}
+
+/** «Nuevo ▸ …» in the menu that is open: "Nota", "Portafolio", "Dibujo", "Documento LaTeX"… */
+export async function pickNew(page, item, group = "Nuevo") {
+  await page.getByRole("menuitem", { name: group, exact: true }).click();
+  await page
+    .getByRole("menu", { name: group, exact: true })
+    .getByRole("menuitem", { name: item, exact: true })
+    .click();
 }
 
 /** The ancestors of a personal folder, from the top down, and the folder itself last. */

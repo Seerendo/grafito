@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  expandTo,
-  landingAfterDelete,
-  portfolioPath,
-  sharedExpandKeys,
-} from "../../../src/domain/vault/nav.ts";
+import { expandTo, landingAfterDelete, portfolioPath } from "../../../src/domain/vault/nav.ts";
 
 const folders = [
   { id: "a", parentId: null },
@@ -90,15 +85,4 @@ test("si la carpeta del documento también se borra, se abre el padre que queda"
     portfolios: folders,
   });
   assert.equal(landed?.selectedPortfolioId, "a");
-});
-
-test("lo compartido despliega el elemento y las carpetas de dentro, no la raíz otra vez", () => {
-  assert.deepEqual(
-    sharedExpandKeys({ shareId: "s", portfolios: folders, rootId: "a", portfolioId: "c" }),
-    ["s", "s:c", "s:b"],
-  );
-  assert.deepEqual(
-    sharedExpandKeys({ shareId: "s", portfolios: folders, rootId: "a", portfolioId: "a" }),
-    ["s"],
-  );
 });

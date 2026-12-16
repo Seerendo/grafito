@@ -1,10 +1,8 @@
-import { FileText, Folder, Link2, Network, Plus, Search } from "lucide-react";
+import { PanelRight } from "lucide-react";
 import { clearStrayCaret, releaseFocus } from "@/app/blank-click";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Mark } from "@/components/brand/Mark";
 import { Modal } from "@/components/ui/Modal";
-import { AccountMenu } from "@/components/chrome/ChromeHeader";
 import { listPlugins } from "@/server/admin.functions";
 import { pluginFlagsFresh, setPluginFlags } from "@/app/plugins";
 import { useCan } from "@/app/permissions";
@@ -14,10 +12,8 @@ import { TableIndexSync } from "./TableIndexSync";
 import { VaultMirror } from "./VaultMirror";
 import { VaultSync } from "./VaultSync";
 import { useSharedView } from "@/app/shared-view";
-import { useTrashView } from "@/app/trash-view";
 import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayoutSync } from "@/app/desktop-layout";
-import { useDirectoryPick } from "@/app/directory-pick";
 import { WindowDesktop } from "./DesktopWindows";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { SharedViewer } from "@/components/share/SharedViewer";
@@ -28,7 +24,6 @@ import {
   rootParent,
 } from "@/components/share/shared-tree";
 import { SignatureDialog } from "./SignatureDialog";
-import { TrashBoard } from "./TrashBoard";
 import { ShareDialog } from "./ShareDialog";
 import { GitDialog } from "./GitDialog";
 import { SpaceDialog } from "./SpaceDialog";
@@ -48,7 +43,6 @@ import { ContextPane, ContextRail } from "./ContextPane";
 import { PropertiesDialog } from "./DesktopExplorer";
 import { EditorPane } from "./EditorPane";
 import { GraphView } from "./GraphView";
-import { Sidebar } from "./Sidebar";
 import { NotePdfHost } from "./NotePdf";
 import {
   droppedNothing,
@@ -59,8 +53,6 @@ import {
 import { t } from "@/app/i18n";
 import { useFullscreen, watchFullscreen } from "@/app/fullscreen";
 import { treeVersion, useGraphAvailable } from "@/app/graph";
-
-type Pane = "files" | "note" | "graph" | "links";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(false);
@@ -95,41 +87,37 @@ export function VaultApp() {
   return <VaultWorkspace />;
 }
 
+/** Without reading the vault the desktop still has the mail, the account and the administration. */
 function NoReadAccess() {
+  const phone = useIsMobile();
   return (
     <div data-ui="shell" className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
-      <header
-        data-ui="topbar"
-        className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-3"
-      >
-        <span className="flex items-center gap-0.5">
-          <Mark />
-          <span className="select-none font-semibold tracking-tight">{t("Grafito")}</span>
-        </span>
-        <span className="flex-1" />
-        <AccountMenu />
-      </header>
-      <p className="grid flex-1 place-items-center px-6 text-center text-sm text-muted">
+      <p className="shrink-0 border-b border-line px-6 py-3 text-center text-sm text-muted">
         {t("Tu rol no tiene permiso para leer notas.")}
       </p>
+      <div data-ui="panes" className="flex min-h-0 flex-1">
+        <div data-ui="workspace" className="min-h-0 min-w-0 flex-1">
+          <WindowDesktop
+            onOpenNote={() => undefined}
+            renderEditor={() => null}
+            renderShared={() => null}
+            phone={phone}
+          />
+        </div>
+      </div>
     </div>
   );
 }
 
 function VaultWorkspace() {
   const owner = useVault((state) => state.owner);
-  const mobile = useIsMobile();
-  const [pane, setPane] = useState<Pane>("note");
+  const phone = useIsMobile();
   const graph = useVault((state) => state.graph);
-  const activeId = useVault((state) => state.activeId);
   const sharedTree = useSharedView((state) => state.tree);
   const sharedDoc = useSharedView((state) => state.docId);
   const sharedPortfolio = useSharedView((state) => state.portfolioId);
-  const trashOpen = useTrashView((state) => state.open);
   const setGraph = useVault((state) => state.setGraph);
   const setPalette = useVault((state) => state.setPalette);
-  const createDocument = useVault((state) => state.createDocument);
-  const selectedPortfolioId = useVault((state) => state.selectedPortfolioId);
   // The graph needs the permission, the Grafo plugin and Grafeno answering.
   const canGraph = useGraphAvailable();
   const graphOnRef = useRef(canGraph);
@@ -139,27 +127,16 @@ function VaultWorkspace() {
   }, [canGraph, setGraph]);
   const canCreate = useCan(PERMISSION.notesCreate);
   const canAddFiles = useCan(PERMISSION.filesUpload) || canCreate;
-
-  const holdGraph = graph && !mobile;
-  // Wider than a phone, the vault is a desktop of icons and windows (components/vault/Desktop.tsx,
-  // DesktopWindows.tsx); phones keep the tree.
-  const desktopOn = !mobile;
-  // The desktop is always one of floating windows (DesktopWindows.tsx), each with its details.
-  const windowsOn = desktopOn;
-  useDesktopLayoutSync(
-    useVault((state) => state.owner),
-    desktopOn,
-  );
+  useDesktopLayoutSync(owner);
 
   const openNote = (id: string) => {
     if (id) {
       useVault.getState().setActive(id);
       // DesktopWindows.tsx follows changes of the active document; one that already was active
       // (open when the vault loaded, or minimized) changes nothing, so its window is asked for.
-      if (windowsOn) useDesktopWindows.getState().open({ kind: "document", docId: id });
+      useDesktopWindows.getState().open({ kind: "document", docId: id });
     }
     setGraph(false);
-    setPane("note");
   };
 
   // Graph the current shared/workspace view, otherwise the personal vault.
@@ -185,35 +162,9 @@ function VaultWorkspace() {
 
   const inspect = (id: string) => {
     if (id) useVault.getState().selectInGraph(id);
-    setPane("graph");
   };
 
-  const showFiles = () => setPane("files");
-
-  // Shared documents or trash occupy the main area until personal content or the root is opened.
-  const openSharedDoc = () => {
-    useTrashView.getState().setOpen(false);
-    useVault.getState().closeActive();
-    setPane("note");
-  };
-
-  const openTrash = () => {
-    useSharedView.getState().closeShared();
-    useVault.getState().closeActive();
-    useTrashView.getState().setOpen(true);
-    setPane("note");
-  };
-
-  useEffect(() => {
-    // With windows a shared document keeps its own window beside the personal ones.
-    if (!activeId || windowsOn) return;
-    useSharedView.getState().closeShared();
-    useTrashView.getState().setOpen(false);
-  }, [activeId, windowsOn]);
-
-  const sharedPane = trashOpen ? (
-    <TrashBoard />
-  ) : sharedTree ? (
+  const sharedPane = sharedTree ? (
     <div className="flex h-full min-h-0 flex-col">
       <SharedViewer
         tree={sharedTree}
@@ -230,11 +181,6 @@ function VaultWorkspace() {
       />
     </div>
   ) : null;
-
-  const closeNote = () => {
-    useVault.getState().closeActive();
-    setPane("files");
-  };
 
   // Clear stray filter carets when returning from account or administration.
   useEffect(() => {
@@ -288,27 +234,9 @@ function VaultWorkspace() {
           target.blur();
           return;
         }
-        const desktop = useDesktopView.getState();
-        const onDesktop = !window.matchMedia("(max-width: 767px)").matches;
-        if (onDesktop && state.graph) {
-          // With windows the graph covers them: Esc only closes the graph.
-          state.setGraph(false);
-          releaseFocus();
-          return;
-        }
-        if (onDesktop && !state.graph) {
-          // The desktop stays in its folder: Esc only drops the selection.
-          useDirectoryPick.getState().clear();
-          desktop.setFocus(null);
-          releaseFocus();
-          return;
-        }
-        const hadChrome =
-          state.graph || state.activeId || state.selectedPortfolioId || state.rootPicked;
-        state.clearSelection();
-        // Release row focus with selection so pressing Esc does not leave a focus ring.
+        // Over the desktop, Esc only closes the graph; the windows stay.
+        if (state.graph) state.setGraph(false);
         releaseFocus();
-        if (hadChrome) setPane("files");
         return;
       }
       const meta = event.metaKey || event.ctrlKey;
@@ -320,7 +248,7 @@ function VaultWorkspace() {
         state.setPalette(!state.palette);
       } else if (key === "n") {
         event.preventDefault();
-        if (useVault.getState().createDocument()) setPane("note");
+        useVault.getState().createDocument();
       } else if (key === "e" && !event.shiftKey) {
         event.preventDefault();
         const mode = useVault.getState().mode;
@@ -332,7 +260,6 @@ function VaultWorkspace() {
         event.preventDefault();
         if (!graphOnRef.current) return;
         useVault.getState().toggleGraph();
-        setPane(useVault.getState().graph ? "graph" : "note");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -360,203 +287,61 @@ function VaultWorkspace() {
     if (fullscreen && nothingOpen) useFullscreen.getState().exit();
   }, [fullscreen, nothingOpen]);
 
-  const showPortfolio = (id: string) => {
-    useSharedView.getState().closeShared();
-    useTrashView.getState().setOpen(false);
-    useVault.getState().openPortfolio(id);
-    setPane("note");
-  };
-
-  const showHome = () => {
-    useSharedView.getState().closeShared();
-    useTrashView.getState().setOpen(false);
-    const state = useVault.getState();
-    state.setPalette(false);
-    state.setDialog(null);
-    state.closeActive();
-    state.setGraph(false);
-    state.setSelectedPortfolio(null);
-    setPane("note");
-  };
-
-  const goHome = () => {
-    if (windowsOn) {
-      // The logo shows the desktop: the windows go to the taskbar, nothing closes.
-      setGraph(false);
-      const windows = useDesktopWindows.getState();
-      if (windows.windows.some((window) => !window.minimized)) windows.showDesktop();
-      return;
-    }
-    useSharedView.getState().closeShared();
-    useTrashView.getState().setOpen(false);
-    useVault.getState().showStart();
-    setPane("note");
-  };
-
-  const detailProps = { onOpenNote: openNote, onInspect: inspect, holdGraph, onFilter: showFiles };
-  // With windows everything opens over the desktop; the graph still takes the whole area.
-  const windowMain = graph ? (
-    graphView
-  ) : (
-    <WindowDesktop
-      onOpenNote={openNote}
-      onSearch={() => setPalette(true)}
-      renderEditor={(onClose) => (
-        <WindowDetails subject="own" {...detailProps}>
-          <EditorPane mobile={false} onOpenNote={openNote} onFilter={showFiles} onClose={onClose} />
-        </WindowDetails>
-      )}
-      renderShared={() =>
-        trashOpen || !sharedPane ? null : (
-          <WindowDetails subject="shared" {...detailProps}>
-            {sharedPane}
-          </WindowDetails>
-        )
-      }
-    />
-  );
-
-  const desktopMain = windowMain;
+  const onFilter = () => setPalette(true);
+  const detailProps = { onOpenNote: openNote, onInspect: inspect, holdGraph: graph, onFilter };
 
   return (
     <VisibilityProvider>
       <div data-ui="shell" className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
-        {/* Phones only: the desktop has its own taskbar at the bottom instead. */}
-        {fullscreen || desktopOn ? null : (
-          <header
-            data-ui="topbar"
-            className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-3"
-          >
-            <button
-              type="button"
-              aria-label={t("Inicio")}
-              onClick={goHome}
-              onContextMenu={(event) => event.preventDefault()}
-              className="flex h-11 shrink-0 items-center gap-0.5 rounded-md pr-1 text-fg transition-opacity hover:opacity-80"
-            >
-              <Mark />
-              <span className="select-none font-semibold tracking-tight">{t("Grafito")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPalette(true)}
-              className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md bg-inset px-3 text-left text-sm text-muted"
-            >
-              <Search className="size-4 shrink-0" />
-              <span className="truncate">{t("Buscar")}</span>
-              <span className="ml-auto hidden text-xs text-faint lg:inline">{t("Ctrl K")}</span>
-            </button>
-            <AccountMenu />
-            {canCreate ? (
-              <button
-                type="button"
-                aria-label={t("Nueva nota")}
-                onClick={() => {
-                  createDocument(selectedPortfolioId);
-                  setPane("note");
-                }}
-                className="ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-md bg-accent text-accent-fg"
-              >
-                <Plus className="size-4" />
-              </button>
-            ) : null}
-          </header>
-        )}
-
         <div data-ui="panes" className="flex min-h-0 flex-1">
-          {fullscreen ? (
-            // Fullscreen shows only the open document; see app/fullscreen.ts.
-            <div data-ui="workspace" className="min-h-0 min-w-0 flex-1">
-              <FileDrop enabled={canAddFiles}>
-                {sharedPane ?? (
+          <div data-ui="workspace" className="relative min-h-0 min-w-0 flex-1">
+            <FileDrop enabled={canAddFiles}>
+              {fullscreen ? (
+                // Fullscreen shows only the open document; see app/fullscreen.ts.
+                (sharedPane ?? (
                   <EditorPane
-                    mobile={mobile}
+                    mobile={phone}
                     onOpenNote={openNote}
-                    onFilter={showFiles}
-                    onClose={closeNote}
+                    onFilter={onFilter}
+                    onClose={() => useVault.getState().closeActive()}
                   />
-                )}
-              </FileDrop>
-            </div>
-          ) : mobile ? (
-            pane === "files" ? (
-              <Sidebar
-                onOpenNote={openNote}
-                onInspect={inspect}
-                onHome={showHome}
-                onOpenPortfolio={showPortfolio}
-                onOpenShared={openSharedDoc}
-                onOpenTrash={openTrash}
-                holdGraph={holdGraph}
-              />
-            ) : pane === "graph" ? (
-              <FileDrop enabled={canAddFiles}>{graphView}</FileDrop>
-            ) : pane === "links" ? (
-              <ContextPane
-                onOpenNote={openNote}
-                onInspect={inspect}
-                holdGraph={holdGraph}
-                onFilter={showFiles}
-              />
-            ) : sharedPane ? (
-              <FileDrop enabled={canAddFiles}>{sharedPane}</FileDrop>
-            ) : (
-              <FileDrop enabled={canAddFiles}>
-                <EditorPane mobile onOpenNote={openNote} onFilter={showFiles} onClose={closeNote} />
-              </FileDrop>
-            )
-          ) : (
-            <div data-ui="workspace" className="min-h-0 min-w-0 flex-1">
-              <FileDrop enabled={canAddFiles}>{desktopMain}</FileDrop>
-            </div>
-          )}
+                ))
+              ) : (
+                <>
+                  {/* The graph covers the desktop, which keeps its windows and their drafts. */}
+                  <div className={`h-full ${graph ? "invisible" : ""}`} inert={graph}>
+                    <WindowDesktop
+                      onOpenNote={openNote}
+                      onSearch={() => setPalette(true)}
+                      onGraph={canGraph ? () => setGraph(true) : undefined}
+                      phone={phone}
+                      renderEditor={(onClose) => (
+                        <WindowDetails subject="own" {...detailProps}>
+                          <EditorPane
+                            mobile={phone}
+                            onOpenNote={openNote}
+                            onFilter={onFilter}
+                            onClose={onClose}
+                          />
+                        </WindowDetails>
+                      )}
+                      renderShared={() =>
+                        sharedPane ? (
+                          <WindowDetails subject="shared" {...detailProps}>
+                            {sharedPane}
+                          </WindowDetails>
+                        ) : null
+                      }
+                    />
+                  </div>
+                  {graph ? <div className="absolute inset-0 z-20">{graphView}</div> : null}
+                </>
+              )}
+            </FileDrop>
+          </div>
         </div>
 
-        {mobile && !fullscreen ? (
-          <nav
-            data-ui="tabbar"
-            className={`grid h-16 shrink-0 border-t border-line bg-surface ${canGraph ? "grid-cols-4" : "grid-cols-3"}`}
-          >
-            <NavButton
-              active={pane === "files"}
-              label={t("Notas")}
-              onClick={() => setPane("files")}
-            >
-              <Folder className="size-5" />
-            </NavButton>
-            <NavButton
-              active={pane === "note"}
-              label={t("Nota")}
-              onClick={() => {
-                setGraph(false);
-                setPane("note");
-              }}
-            >
-              <FileText className="size-5" />
-            </NavButton>
-            {canGraph ? (
-              <NavButton
-                active={pane === "graph"}
-                label={t("Grafo")}
-                onClick={() => {
-                  setGraph(true);
-                  setPane("graph");
-                }}
-              >
-                <Network className="size-5" />
-              </NavButton>
-            ) : null}
-            <NavButton
-              active={pane === "links"}
-              label={t("Vínculos")}
-              onClick={() => setPane("links")}
-            >
-              <Link2 className="size-5" />
-            </NavButton>
-          </nav>
-        ) : null}
-
-        <CommandPalette onOpenNote={openNote} onInspect={inspect} holdGraph={holdGraph} />
+        <CommandPalette onOpenNote={openNote} onInspect={inspect} holdGraph={graph} />
         <VaultDialogs />
         <VaultMirror />
         <TableIndexSync ownerId={owner} />
@@ -708,7 +493,7 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
         hit instanceof Element &&
         Boolean(
           hit.closest("[data-ui='sidebar']") ||
-          hit.closest("[data-ui='desktop-grid'], [data-ui='desktop-list']") ||
+          hit.closest(OWN_DROPS) ||
           (hit.closest("[data-ui='rail']") && !hit.closest("[data-ui='context-slot']")),
         );
       if (tree) {
@@ -853,9 +638,37 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
   );
 }
 
+/** Folders, the desktop and a message being written show where files land themselves. */
+const OWN_DROPS = "[data-ui='desktop-grid'], [data-ui='desktop-list'], [data-ui='mail-compose']";
+
 function FileDrop({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [over, setOver] = useState(false);
   const place = dropDestination;
+  const idle = useRef(0);
+
+  // A drop taken by a folder, or by the page, never reaches this element, and a drag that leaves
+  // the browser over another window may say nothing: the notice goes with either, and by itself
+  // when no drag moves over the page any more.
+  useEffect(() => {
+    if (!over) return;
+    const hide = () => setOver(false);
+    const wait = () => {
+      window.clearTimeout(idle.current);
+      idle.current = window.setTimeout(hide, 400);
+    };
+    wait();
+    window.addEventListener("dragover", wait, true);
+    window.addEventListener("drop", hide, true);
+    window.addEventListener("dragend", hide, true);
+    return () => {
+      window.clearTimeout(idle.current);
+      window.removeEventListener("dragover", wait, true);
+      window.removeEventListener("drop", hide, true);
+      window.removeEventListener("dragend", hide, true);
+    };
+  }, [over]);
+
+  const own = (event: React.DragEvent) => Boolean((event.target as HTMLElement).closest(OWN_DROPS));
 
   return (
     <div
@@ -863,13 +676,13 @@ function FileDrop({ enabled, children }: { enabled: boolean; children: ReactNode
       onDragEnter={(event) => {
         if (!enabled || !isExternalFileDrag(event.dataTransfer)) return;
         event.preventDefault();
-        setOver(true);
+        setOver(!own(event));
       }}
       onDragOver={(event) => {
         if (!enabled || !isExternalFileDrag(event.dataTransfer)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "copy";
-        setOver(true);
+        setOver(!own(event));
       }}
       onDragLeave={(event) => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
@@ -896,29 +709,6 @@ function FileDrop({ enabled, children }: { enabled: boolean; children: ReactNode
         </div>
       ) : null}
     </div>
-  );
-}
-
-function NavButton({
-  active,
-  label,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex flex-col items-center justify-center gap-1 text-xs ${active ? "text-accent" : "text-muted"}`}
-    >
-      {children}
-      {label}
-    </button>
   );
 }
 
@@ -1148,7 +938,7 @@ function VaultDialogs() {
               setName(current ?? "");
               return;
             }
-            setRenameError("");
+            setDialog(null);
           }}
         >
           <input
@@ -1452,9 +1242,37 @@ function WindowDetails({
   onFilter: () => void;
 }) {
   const details = useDesktopView((state) => state.details);
+  // A narrow window has no room beside the document: its details open over it.
+  const [over, setOver] = useState(false);
   return (
-    <div className="@container flex h-full min-h-0">
+    <div className="@container relative flex h-full min-h-0">
       <div className="min-h-0 min-w-0 flex-1">{children}</div>
+      {over ? (
+        <div
+          data-ui="window-details-over"
+          className="absolute inset-y-0 right-0 z-30 w-80 max-w-full border-l border-line bg-surface shadow-2xl @3xl:hidden"
+        >
+          <ContextPane
+            subject={subject}
+            onOpenNote={onOpenNote}
+            onInspect={onInspect}
+            holdGraph={holdGraph}
+            onFilter={onFilter}
+            onCollapse={() => setOver(false)}
+          />
+        </div>
+      ) : (
+        <button
+          type="button"
+          data-ui="window-details-open"
+          aria-label={t("Detalles")}
+          title={t("Detalles")}
+          onClick={() => setOver(true)}
+          className="absolute right-3 bottom-3 z-20 grid size-10 place-items-center rounded-full border border-line bg-surface text-muted shadow-lg hover:text-fg @3xl:hidden"
+        >
+          <PanelRight className="size-4" />
+        </button>
+      )}
       <div data-ui="window-details" className="hidden h-full @3xl:block">
         {details ? (
           <ContextPane

@@ -31,7 +31,7 @@ export function AssignedSpaceBoard() {
   const total = report.disk?.total ?? null;
   return (
     <div data-ui="assigned-space" className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 @2xl:grid-cols-3">
         <Stat
           label={t("Espacio total del entorno")}
           value={total === null ? t("Desconocido") : formatBytes(total)}
