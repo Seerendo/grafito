@@ -73,6 +73,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gzip -c "${{ matrix.name }}.sarif" | base64 -w0 > sarif.b64
+          # Its own category, or each image would replace the list of the one before.
+          jq -c '.runs[].automationDetails.id = "image/${{ matrix.name }}/"' "${{ matrix.name }}.sarif" |
+            gzip -c | base64 -w0 > sarif.b64
           jq -n --rawfile sarif sarif.b64 '{commit_sha: env.GITHUB_SHA, ref: env.GITHUB_REF, sarif: $sarif}' |
             gh api "repos/$GITHUB_REPOSITORY/code-scanning/sarifs" --input - > /dev/null
