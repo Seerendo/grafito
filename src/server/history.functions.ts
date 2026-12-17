@@ -5,6 +5,7 @@ import { PERMISSION } from "@/domain/permissions";
 import { merge3 } from "@/domain/vault/merge";
 import type { Sql } from "@/lib/db";
 import { requireLease } from "@/server/lease";
+import { notePurge } from "@/server/purge-audit";
 import { allows, readUserProfile } from "@/server/profile";
 import { listVersions, readVersion } from "@/server/history";
 import { editableTarget, grantedDocOwner } from "@/server/share";
@@ -313,7 +314,13 @@ export const trashPurge = createServerFn({ method: "POST" })
       return { ok: false as const, error: "Tu rol no puede borrar." };
     }
     const started = performance.now();
-    await purgeTrash(sql, context.userId, data.ids);
+    const gone = await purgeTrash(sql, context.userId, data.ids);
+    await notePurge(sql, {
+      actorId: context.userId,
+      ownerId: context.userId,
+      all: !data.ids,
+      gone,
+    });
     logEvent("trash.purge", { items: data.ids?.length ?? -1, ms: since(started) });
     return { ok: true as const };
   });

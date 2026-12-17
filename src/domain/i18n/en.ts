@@ -2142,4 +2142,5 @@ export const en: Record<string, string> = {
   "Su clasificación no permite descargarlo.": "Its classification does not allow downloading it.",
   "Ahí quedaría con una clasificación menos estricta.":
     "It would be less strictly classified there.",
+  "Borrado definitivo": "Deleted for good",
 };

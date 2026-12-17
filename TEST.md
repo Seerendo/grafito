@@ -2443,6 +2443,16 @@ In Chrome against the rebuilt test stack: classification (9, new) and the same 2
 | **Descargar todos mis datos**: account, documents, trash and activity, without secrets nor anyone else's data; its link can't be altered          | ✅     |
 | The Office editor can edit a document of a **Restringido** folder, but not export nor print it                                                    | ✅     |
 
+## Round 115: where a visitor comes from, and what leaves the trash
+
+In Chrome against the rebuilt test stack: access (13, two new), security, webdav, auth-providers, trash, office-reopen, live-editing and mail.
+
+| Check                                                                                               | Result |
+| --------------------------------------------------------------------------------------------------- | ------ |
+| Without `GRAFITO_TRUSTED_PROXY`, an address written by the browser is not believed                  | ✅     |
+| With it, the audit and the session keep the one the proxy saw, not the one the browser added before | ✅     |
+| Emptying the trash is in the audit: who, from where, how many documents and folders                 | ✅     |
+
 ## Useful commands
 
 ```bash

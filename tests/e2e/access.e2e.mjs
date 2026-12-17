@@ -118,19 +118,19 @@ const audited = (actor, action, more = "", values = []) =>
     ...values,
   ]);
 
-function signIn(login, password) {
+function signIn(login, password, headers = {}) {
   return fetch(`${base}/api/auth/sign-in/email`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: base },
+    headers: { "content-type": "application/json", ...headers, origin: base },
     body: JSON.stringify({ email: `${login}@grafito.app`, password }),
   });
 }
 
 /** Sign-in is rate limited: wait for its window instead of failing. */
-async function session(person) {
+async function session(person, headers = {}) {
   return until(
     async () => {
-      const response = await signIn(person.login, PASSWORD);
+      const response = await signIn(person.login, PASSWORD, headers);
       if (response.status === 429) await pause(3000);
       return response.headers.get("set-auth-token");
     },
@@ -270,6 +270,49 @@ describe("access and its trail", () => {
     assert.equal((await change.json()).code, "PASSWORD_TOO_SHORT");
   });
 
+  test(
+    "the visitor's address is believed only from the proxy that was named",
+    { skip: !compose && "E2E_COMPOSE not set", timeout: 180_000 },
+    async () => {
+      const gateway = async (trusted) => {
+        execSync(`${compose} up -d --no-deps gateway`, {
+          stdio: "ignore",
+          env: { ...process.env, GRAFITO_TRUSTED_PROXY: trusted },
+        });
+        await until(
+          async () => (await fetch(`${base}/api/health`).catch(() => null))?.ok,
+          "the gateway",
+          60_000,
+        );
+      };
+      // What the browser wrote first, then what the proxy saw.
+      const refused = async (mark) => {
+        await fetch(`${base}/api/v1/notes?${mark}`, {
+          headers: { authorization: `Bearer gft_${mark}`, "x-forwarded-for": `6.6.6.6, ${mark}` },
+        });
+        await pause(1500);
+        return (
+          await query(`select ip from audit_event where action = 'denied' order by at desc limit 1`)
+        )[0].ip;
+      };
+      const direct = await refused("203.0.113.8");
+      assert.ok(!["6.6.6.6", "203.0.113.8"].includes(direct), direct);
+      try {
+        await gateway("172.16.0.0/12");
+        assert.equal(await refused("203.0.113.9"), "203.0.113.9");
+        const value = await session(owner, { "x-forwarded-for": "6.6.6.6, 203.0.113.10" });
+        assert.ok(value);
+        const [row] = await query(
+          `select "ipAddress" from session where "userId" = $1 order by "createdAt" desc limit 1`,
+          [owner.id],
+        );
+        assert.equal(row.ipAddress, "203.0.113.10");
+      } finally {
+        await gateway("127.0.0.1");
+      }
+    },
+  );
+
   test("what others wrote reaches an assistant marked; the person's own does not", async () => {
     const folder = await tool(full, "create_portfolio", { name: `Compartida ${stamp}` });
     const note = await tool(full, "create_note", {
@@ -386,6 +429,41 @@ describe("access and its trail", () => {
         async () => (await audited(owner.id, "token", "and target = 'Limitado'")).length === 1,
         "the creation",
       );
+    });
+
+    test("emptying the trash is written down, with who, how much and from where", async () => {
+      const ids = [];
+      for (const name of ["Uno", "Dos"])
+        ids.push((await tool(full, "create_note", { title: `${name} ${stamp}`, content: "x" })).id);
+      const folder = await tool(full, "create_portfolio", { name: `Fuera ${stamp}` });
+      await query(
+        `update vault_doc set deleted = true, deleted_at = $2, portfolio_id = case when id = $3 then $4 end
+         where id = any($1)`,
+        [ids, Date.now(), ids[1], folder.id],
+      );
+      await query(`update vault_portfolio set deleted = true, deleted_at = $2 where id = $1`, [
+        folder.id,
+        Date.now() - 1000,
+      ]);
+      const before = await query(
+        `select count(*)::int as n from vault_doc where user_id = $1 and deleted and deleted_at is not null`,
+        [owner.id],
+      );
+      await page.goto(`${base}/`);
+      await page.locator('[data-ui="start"]').click();
+      await page
+        .locator('[data-ui="start-menu"]')
+        .getByRole("menuitem", { name: "Papelera", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Vaciar papelera" }).click();
+      await page.getByRole("button", { name: "Vaciar", exact: true }).click();
+      const [row] = await until(async () => {
+        const found = await audited(owner.id, "purge");
+        return found.length && found;
+      }, "the purge");
+      assert.equal(row.detail, `Vacía la papelera: ${before[0].n} documentos y 1 carpetas`);
+      assert.equal(row.actor_name, owner.login);
+      assert.match(row.ip, /^[0-9a-f.:]+$/);
     });
 
     test("signing out and forgetting the device leaves no copy of the vault", async () => {

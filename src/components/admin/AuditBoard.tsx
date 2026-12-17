@@ -33,6 +33,7 @@ const ACTIONS: Record<string, string> = {
   webdav: "WebDAV",
   password: "Contraseña",
   download: "Descarga",
+  purge: "Borrado definitivo",
   denied: "Acceso denegado",
   token: "Token personal",
   mcp: "MCP",

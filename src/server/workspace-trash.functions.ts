@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import { requireLease } from "@/server/lease";
+import { notePurge } from "@/server/purge-audit";
 import { allows, readUserProfile } from "@/server/profile";
 import { mayWriteInPortfolio, sharedWith, shareForUser } from "@/server/share";
 import { subtree } from "@/server/space";
@@ -117,7 +118,13 @@ export const workspaceTrashPurge = createServerFn({ method: "POST" })
         ok: false as const,
         error: "Solo los administradores del espacio de trabajo pueden vaciar su papelera.",
       };
-    await purgeTrash(ctx.sql, ctx.ownerId, data.ids);
+    const gone = await purgeTrash(ctx.sql, ctx.ownerId, data.ids);
+    await notePurge(ctx.sql, {
+      actorId: auth.userId,
+      ownerId: ctx.ownerId,
+      all: !data.ids,
+      gone,
+    });
     return { ok: true as const };
   });
 

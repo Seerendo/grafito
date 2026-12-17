@@ -203,12 +203,27 @@ location / {
   proxy_http_version 1.1;
   proxy_set_header Host $host;
   proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header Upgrade $http_upgrade;
   proxy_set_header Connection "upgrade";
   proxy_read_timeout 1h;
   client_max_body_size 0;
 }
 ```
+
+**Behind a proxy or a tunnel (Cloudflare…), tell Grafito its address.** Otherwise the audit
+keeps the proxy's address instead of each visitor's, and the limits on failed sign-ins are
+shared by everyone:
+
+1. Open Grafito through the proxy, and look at the first column of
+   `docker compose logs --tail 20 gateway` (not `127.0.0.1`). With the proxy on the
+   same machine it is usually like `172.20.0.1`.
+2. In `.env`: `GRAFITO_TRUSTED_PROXY=172.20.0.1`. A network works too (`172.16.0.0/12`).
+3. `docker compose up -d`. The same column now shows the visitors' addresses.
+
+Only name an address from which nobody but the proxy arrives: whoever does can
+write any other. With Docker Desktop or Podman without root every visitor may
+arrive from the same one; there, also close port `8080` to the network.
 
 Both ways can be used at once. Grafito accepts sign-ins from the address each
 request was sent to, and the editor follows the page's address, `ws://` on
@@ -1437,14 +1452,15 @@ Use letters and digits: some go inside an address.
 
 Nothing to set for the usual installation. See [docs/OFFICE.md](docs/OFFICE.md).
 
-| Variable                    | What it is                                                                                           | Default                 |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------- |
-| `COLLABORA_URL`             | Collabora's address as the browser sees it. Empty turns the editor off                               | `same-origin`           |
-| `COLLABORA_INTERNAL_URL`    | Collabora's address as Grafito sees it                                                               | `http://collabora:9980` |
-| `GRAFITO_WOPI_URL`          | Grafito's address as Collabora sees it                                                               | `http://app:8080`       |
-| `GRAFITO_WOPI_PUBLIC`       | `true` only for a Collabora outside this stack that reads documents through Grafito's public address | `false`                 |
-| `GRAFITO_PUBLIC_ORIGIN`     | Only with Collabora on an address of its own: the address that may embed it                          | `localhost:*`           |
-| `COLLABORA_SSL_TERMINATION` | Only with Collabora on an address of its own: `true` when a proxy serves it over HTTPS               | `false`                 |
+| Variable                    | What it is                                                                                                           | Default                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `COLLABORA_URL`             | Collabora's address as the browser sees it. Empty turns the editor off                                               | `same-origin`           |
+| `COLLABORA_INTERNAL_URL`    | Collabora's address as Grafito sees it                                                                               | `http://collabora:9980` |
+| `GRAFITO_WOPI_URL`          | Grafito's address as Collabora sees it                                                                               | `http://app:8080`       |
+| `GRAFITO_WOPI_PUBLIC`       | `true` only for a Collabora outside this stack that reads documents through Grafito's public address                 | `false`                 |
+| `GRAFITO_TRUSTED_PROXY`     | Address or network of the reverse proxy in front, to know each [visitor's address](#reaching-it-from-other-machines) | None                    |
+| `GRAFITO_PUBLIC_ORIGIN`     | Only with Collabora on an address of its own: the address that may embed it                                          | `localhost:*`           |
+| `COLLABORA_SSL_TERMINATION` | Only with Collabora on an address of its own: `true` when a proxy serves it over HTTPS                               | `false`                 |
 
 ### Email accounts
 

@@ -1382,9 +1382,10 @@ export async function restoreTrashItem(
   return { id: doc.id, kind: "document" };
 }
 
-async function purgeDoc(sql: Sql, userId: string, id: string): Promise<void> {
-  const keys = await sql<{ file_key: string | null }>`
-    select file_key from vault_doc where user_id = ${userId} and id = ${id} and deleted
+/** False when it was not in the trash, or had already gone. */
+async function purgeDoc(sql: Sql, userId: string, id: string): Promise<boolean> {
+  const keys = await sql<{ file_key: string | null; deleted_at: unknown }>`
+    select file_key, deleted_at from vault_doc where user_id = ${userId} and id = ${id} and deleted
   `;
   const versions = await versionKeys(sql, userId, id);
   for (const key of new Set([keys[0]?.file_key, ...versions])) await removeFile(sql, key);
@@ -1403,19 +1404,25 @@ async function purgeDoc(sql: Sql, userId: string, id: string): Promise<void> {
   await sql`delete from data_row where owner_id = ${userId} and doc_id = ${id}`;
   await sql`delete from data_row_history where owner_id = ${userId} and doc_id = ${id}`;
   await sql`delete from data_field where owner_id = ${userId} and doc_id = ${id}`;
+  return Boolean(keys[0]?.deleted_at);
 }
 
 /**
  * Permanently purge selected trash or all entries when IDs are omitted, including portfolio
- * descendants.
+ * descendants. Returns how many documents and folders went.
  */
-export async function purgeTrash(sql: Sql, userId: string, ids?: string[]): Promise<void> {
+export async function purgeTrash(
+  sql: Sql,
+  userId: string,
+  ids?: string[],
+): Promise<{ documents: number; folders: number }> {
+  const gone = { documents: 0, folders: 0 };
   const targets = ids ?? (await listTrash(sql, userId)).map((item) => item.id);
   const trashed = await trashedPortfolios(sql, userId);
   for (const id of targets) {
     const portfolio = trashed.find((item) => item.id === id);
     if (!portfolio) {
-      await purgeDoc(sql, userId, id);
+      if (await purgeDoc(sql, userId, id)) gone.documents += 1;
       continue;
     }
     // The same items listTrash shows inside it; those deleted earlier keep their own entries.
@@ -1427,11 +1434,13 @@ export async function purgeTrash(sql: Sql, userId: string, ids?: string[]): Prom
         where user_id = ${userId} and deleted and deleted_at is not null and portfolio_id = ${folder}
           and deleted_at >= ${cutoff}
       `;
-      for (const doc of docs) await purgeDoc(sql, userId, doc.id);
+      for (const doc of docs) if (await purgeDoc(sql, userId, doc.id)) gone.documents += 1;
+      gone.folders += 1;
       await sql`update vault_portfolio set deleted_at = null where user_id = ${userId} and id = ${folder}`;
       await dropKeptLinks(sql, userId, folder);
     }
   }
+  return gone;
 }
 
 /** Purge content older than TRASH_DAYS. */

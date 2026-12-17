@@ -425,9 +425,11 @@ services:
       # The DNS server of the container network, read from /etc/resolv.conf
       # (Docker and Podman use different ones). See docker/gateway.conf.template.
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
-      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC)$$"
+      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC|GRAFITO_TRUSTED_PROXY)$$"
       # true only for a Collabora outside this stack that reads documents through this address.
       GRAFITO_WOPI_PUBLIC: ${GRAFITO_WOPI_PUBLIC:-false}
+      # The reverse proxy whose X-Forwarded-For says who is asking; by default, none.
+      GRAFITO_TRUSTED_PROXY: ${GRAFITO_TRUSTED_PROXY:-127.0.0.1}
     volumes:
       # :z relabels the file for SELinux hosts (Fedora, RHEL); elsewhere it does nothing.
       - ./docker/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro,z

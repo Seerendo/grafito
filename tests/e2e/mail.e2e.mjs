@@ -549,7 +549,7 @@ describe("email module", () => {
       async () =>
         (
           await query(
-            `select content, links_json from vault_doc where user_id = $1 and kind = 'markdown' and title = 'Informe con adjuntos'`,
+            `select content from vault_doc where user_id = $1 and kind = 'markdown' and title = 'Informe con adjuntos'`,
             [ana.id],
           )
         )[0],
@@ -559,7 +559,17 @@ describe("email module", () => {
     assert.match(note.content, /\| Message-ID \| \\<seed-/);
     assert.match(note.content, /\| Cuenta \| ana@prueba\.test \|/);
     assert.match(note.content, /informe trimestral/);
-    assert.ok(JSON.parse(note.links_json).length >= 1, "linked to the saved attachments");
+    // The note is there first; its attachments are saved and linked right after.
+    await until(
+      async () =>
+        (
+          await query(
+            `select 1 from vault_doc where user_id = $1 and kind = 'markdown' and title = 'Informe con adjuntos' and links_json <> '[]'`,
+            [ana.id],
+          )
+        )[0],
+      "the links to the saved attachments",
+    );
   });
 
   test("T29: the original message as .eml keeps its source", async () => {

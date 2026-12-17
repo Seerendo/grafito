@@ -326,8 +326,12 @@ WebDAV client.
 
 **Administración → Monitorización y logs → Auditoría** lists sign-ins (also
 the refused ones), password changes, administration changes, uploads,
-downloads, WebDAV changes, personal tokens, MCP calls, refused requests and
-files the antivirus rejected. Filter it, then export CSV or JSON (up to 5000 rows).
+downloads, WebDAV changes, personal tokens, MCP calls, refused requests,
+files the antivirus rejected, and what is deleted from the trash for good. Filter it, then export CSV or JSON (up to 5000 rows).
+
+Behind a reverse proxy or a tunnel, set `GRAFITO_TRUSTED_PROXY`, or every row
+keeps the proxy's address
+([README](../README.md#reaching-it-from-other-machines)).
 
 Retention is 365 days unless you set another value there (7 to 3650). Rows
 older than that are deleted about every ten minutes, the next time something
