@@ -2413,6 +2413,20 @@ In Chrome against the rebuilt test stack, with encryption on: encryption (7, new
 | Upgrading from 0.0.3 and 0.1.0, going back, and moving to another installation: 4 files up to 20 MB, the same byte by byte           | ✅       |
 | `npm run typecheck`, `npm run lint`, `npm test` (462 + 5), prettier                                                                  | ✅       |
 
+## Round 113: the files from before, encrypted
+
+In Chrome against the rebuilt test stack: encryption (7), encryption-existing (5, new) and the same 20 suites as round 109.
+
+| Check                                                                                                                                                                                         | Result   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Nothing from before is touched until **Cifrar los anteriores** is pressed                                                                                                                     | ✅       |
+| 4,280 old files encrypted in one go: each one compared with its SHA-256 from before                                                                                                           | ✅       |
+| The app killed half way goes on where it was; meanwhile plain and encrypted files open alike                                                                                                  | ✅       |
+| Versions and trash too, with the same storage keys, so signatures hold                                                                                                                        | ✅       |
+| The plain original stays 7 days, and then goes only if the encrypted file opens                                                                                                               | ✅       |
+| A restored copy does not leave plain originals behind                                                                                                                                         | ✅       |
+| Found and fixed: a file read some time after asking the storage for it could come back empty, when Node collected the response. One in a thousand here; the check before the change caught it | ✅ fixed |
+
 ## Useful commands
 
 ```bash

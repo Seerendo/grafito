@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
 import {
+  encryptExistingFiles,
   enterRecoveryCode,
   fileEncryptionAdminState,
   showRecoveryCode,
@@ -8,8 +9,10 @@ import {
 
 type State = Extract<Awaited<ReturnType<typeof fileEncryptionAdminState>>, { ok: true }>;
 
+const WATCH_MS = 3000;
+
 /**
- * Turns on the encryption of new files. The recovery code has to be typed back first: without it,
+ * Turns on the encryption of new files, and then of the ones from before. The recovery code has to be typed back first: without it,
  * losing the server's secrets means losing the files. The same box puts a lost key back.
  */
 export function FileEncryptionForm() {
@@ -29,6 +32,14 @@ export function FileEncryptionForm() {
     [],
   );
   useEffect(() => void load(), [load]);
+
+  const left = state?.state === "on" ? state.total - state.encrypted : 0;
+  const working = Boolean(state?.existing) && left > (state?.failed ?? 0);
+  useEffect(() => {
+    if (!working) return;
+    const timer = window.setInterval(() => void load(), WATCH_MS);
+    return () => window.clearInterval(timer);
+  }, [working, load]);
 
   const run = async (action: () => Promise<{ ok: boolean; error?: string }>) => {
     setBusy(true);
@@ -63,6 +74,13 @@ export function FileEncryptionForm() {
     });
   };
 
+  const encryptRest = () =>
+    run(async () => {
+      const result = await encryptExistingFiles();
+      if (result.ok) await load();
+      return result;
+    });
+
   if (!state) return null;
   const asking = state.state === "missing" || Boolean(code);
   return (
@@ -85,6 +103,19 @@ export function FileEncryptionForm() {
               ? t("Falta la clave maestra: no se pueden abrir ni guardar archivos.")
               : t("Desactivado.")}
         </p>
+        {working ? (
+          <p className="mt-1 text-sm text-muted">{t("Cifrando los anteriores…")}</p>
+        ) : null}
+        {state.failed ? (
+          <p className="mt-1 text-sm text-danger">
+            {t("No se pudieron cifrar: {0}.", { 0: state.failed })}
+          </p>
+        ) : null}
+        {state.originals ? (
+          <p className="mt-1 text-sm text-muted">
+            {t("Originales sin cifrar por borrar: {0}.", { 0: state.originals })}
+          </p>
+        ) : null}
       </div>
       {code ? (
         <div className="space-y-2">
@@ -119,7 +150,20 @@ export function FileEncryptionForm() {
           {error}
         </p>
       ) : null}
-      {state.state === "on" ? null : (
+      {state.state === "on" ? (
+        (left > 0 && !state.existing) || state.failed ? (
+          <div className="border-t border-line pt-4">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void encryptRest()}
+              className="h-11 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50"
+            >
+              {state.existing ? t("Reintentar") : t("Cifrar los anteriores")}
+            </button>
+          </div>
+        ) : null
+      ) : (
         <div className="border-t border-line pt-4">
           <button
             type={asking ? "submit" : "button"}

@@ -2,11 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { logActivity } from "@/server/audit";
+import { tendFiles } from "@/server/blob-migration";
 import { InvalidRecoveryCode } from "@/server/file-crypto/master-key-file";
 import {
   confirmRecoveryCode,
   fileEncryptionState,
   offerRecoveryCode,
+  startExisting,
 } from "@/server/file-encryption";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -64,5 +66,19 @@ export const enterRecoveryCode = createServerFn({ method: "POST" })
         ? "Activa el cifrado de los archivos."
         : "Recupera la clave maestra de los archivos.",
     );
+    return { ok: true as const };
+  });
+
+export const encryptExistingFiles = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { sql, allowed, note } = await manager(context.userId);
+    if (!allowed) return { ok: false as const, error: "Sin permiso." };
+    const before = await fileEncryptionState(sql);
+    if (before.state !== "on" || !(await startExisting(sql)))
+      return { ok: false as const, error: "No se pudo guardar." };
+    if (!before.existing) await note("Empieza a cifrar los archivos anteriores.");
+    // It goes on by itself, and every minute if it is cut.
+    void tendFiles(sql).catch((error: unknown) => console.error("[blobs]", error));
     return { ok: true as const };
   });

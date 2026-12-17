@@ -617,6 +617,10 @@ export const en: Record<string, string> = {
   "Activar el cifrado": "Turn encryption on",
   "Activar…": "Turn on…",
   "El cifrado ya está activado.": "Encryption is already on.",
+  "Cifrar los anteriores": "Encrypt the earlier ones",
+  "Cifrando los anteriores…": "Encrypting the earlier ones…",
+  "No se pudieron cifrar: {0}.": "Could not be encrypted: {0}.",
+  "Originales sin cifrar por borrar: {0}.": "Unencrypted originals to be deleted: {0}.",
   "Ese código es de otra clave.": "That code belongs to another key.",
   "El código de recuperación no es válido: revisa que esté completo.":
     "The recovery code is not valid: check that it is complete.",

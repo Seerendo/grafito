@@ -11,6 +11,10 @@ import type { Sql } from "@/lib/db";
 export type Eraser = (key: string) => Promise<boolean>;
 
 const BATCH = 200;
+/** How long one call goes on with a long queue, as after restoring a copy. */
+const PASS_MS = 3 * 60_000;
+/** So many failures in a row mean the storage is down: each one can take over a minute. */
+const GIVE_UP = 3;
 
 export async function eraseBlob(sql: Sql, key: string, erase: Eraser): Promise<boolean> {
   await sql`
@@ -51,12 +55,22 @@ export async function retryDeletions(
       )
     )
   `;
-  const rows = await sql<{ key: string }>`
-    select key from blob_deletion where done_at is null and next_at <= now()
-    order by next_at limit ${BATCH}
-  `;
+  const started = Date.now();
   let deleted = 0;
-  for (const row of rows) if (await attempt(sql, row.key, erase)) deleted += 1;
+  let failures = 0;
+  for (;;) {
+    const rows = await sql<{ key: string }>`
+      select key from blob_deletion where done_at is null and next_at <= now()
+      order by next_at limit ${BATCH}
+    `;
+    for (const row of rows) {
+      const gone = await attempt(sql, row.key, erase);
+      if (gone) deleted += 1;
+      failures = gone ? 0 : failures + 1;
+      if (failures === GIVE_UP) break;
+    }
+    if (rows.length < BATCH || failures === GIVE_UP || Date.now() - started > PASS_MS) break;
+  }
   await sql`delete from blob_deletion where done_at < now() - interval '1 year'`;
   const left = await sql<{ n: number }>`
     select count(*)::int as n from blob_deletion where done_at is null

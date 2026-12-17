@@ -307,7 +307,7 @@ describe("access and its trail", () => {
 
   test(
     "a file the storage could not delete goes when it is back",
-    { skip: !compose && "E2E_COMPOSE not set", timeout: 300_000 },
+    { skip: !compose && "E2E_COMPOSE not set", timeout: 720_000 },
     async () => {
       const key = `vault/${owner.id}/${randomUUID()}`;
       await s3.fetch(`${S3}/${key}`, { method: "PUT", body: "borrar" });
@@ -318,8 +318,10 @@ describe("access and its trail", () => {
           async () =>
             (await query(`select attempts from blob_deletion where key = $1`, [key]))[0].attempts >
             0,
+          // Each request to a stopped storage takes over a minute to give up, and a file being
+          // encrypted at that moment goes first.
           "a failed attempt",
-          150_000,
+          420_000,
         );
       } finally {
         execSync(`${compose} start minio`, { stdio: "ignore" });

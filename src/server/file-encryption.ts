@@ -23,6 +23,14 @@ import { secretsDir } from "./install-secrets.ts";
  */
 
 const SETTING = "file_encryption_key_id";
+/** Set once an administrator asks to encrypt the files from before too. */
+const EXISTING = "file_encryption_existing";
+
+/** Every storage key something names: documents, trash included, versions and mail. */
+export const namedFiles = `
+  select file_key as key from vault_doc where file_key is not null
+  union select file_key from vault_doc_version where file_key is not null
+  union select storage_key from mail_attachment where storage_key is not null`;
 
 function keyFile(): string {
   return join(secretsDir(), "files-master-key");
@@ -61,19 +69,25 @@ export type FileEncryptionState = {
   state: "off" | "on" | "missing";
   encrypted: number;
   total: number;
+  /** The files from before are being encrypted too. */
+  existing: boolean;
+  /** Of those, the ones that could not be encrypted yet. */
+  failed: number;
+  /** Already encrypted, with the plain original still in the storage. */
+  originals: number;
 };
 
 export async function fileEncryptionState(sql: Sql): Promise<FileEncryptionState> {
   const id = await activeKeyId(sql);
-  const rows = await sql<{ encrypted: number; total: number }>`
-    with files as (
-      select file_key as key from vault_doc where file_key is not null
-      union select file_key from vault_doc_version where file_key is not null
-      union select storage_key from mail_attachment where storage_key is not null
-    )
-    select count(*)::int as total, count(c.storage_key)::int as encrypted
-    from files f left join blob_crypto c on c.storage_key = f.key
-  `;
+  const rows = await sql.query<Record<"encrypted" | "total" | "failed" | "originals", number>>(
+    `with files as (${namedFiles})
+     select count(*)::int as total, count(c.storage_key)::int as encrypted,
+       count(m.storage_key) filter (where c.storage_key is null)::int as failed,
+       (select count(*)::int from blob_deletion b join blob_crypto o on o.storage_key = b.key
+         where b.done_at is null) as originals
+     from files f left join blob_crypto c on c.storage_key = f.key
+       left join blob_migration_failure m on m.storage_key = f.key`,
+  );
   let held: MasterKey[] | null = null;
   try {
     held = heldKeys();
@@ -84,7 +98,26 @@ export async function fileEncryptionState(sql: Sql): Promise<FileEncryptionState
     state: !id ? "off" : held?.some((key) => key.id === id) ? "on" : "missing",
     encrypted: Number(rows[0]?.encrypted ?? 0),
     total: Number(rows[0]?.total ?? 0),
+    existing: await encryptingExisting(sql),
+    failed: Number(rows[0]?.failed ?? 0),
+    originals: Number(rows[0]?.originals ?? 0),
   };
+}
+
+export async function encryptingExisting(sql: Sql): Promise<boolean> {
+  if (!(await activeKeyId(sql))) return false;
+  const rows = await sql`select 1 from app_setting where key = ${EXISTING}`;
+  return rows.length > 0;
+}
+
+/** Start with the files from before, or try at once the ones that failed. False while it is off. */
+export async function startExisting(sql: Sql): Promise<boolean> {
+  if (!(await writingKeys(sql))) return false;
+  await sql`
+    insert into app_setting (key, value) values (${EXISTING}, 'on') on conflict (key) do nothing
+  `;
+  await sql`update blob_migration_failure set next_at = now()`;
+  return true;
 }
 
 /** The code to write down, creating the master key the first time. Null once encryption is on. */

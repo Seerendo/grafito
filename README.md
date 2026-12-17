@@ -1510,7 +1510,8 @@ Before turning it on:
 1. Set `BACKUP_PASSWORD` and check that `grafito-backup check` ends in `check OK`.
 2. Keep the recovery code Grafito shows outside the server. If the server and the
    code are lost, so are the files.
-3. Type it back. Files stored before stay as they were and open as always.
+3. Type it back. Files stored before stay as they were and open as always, until you press
+   **Cifrar los anteriores**. That needs free space for a second copy of them during 7 days.
 
 More in [docs/OPERATIONS.md](docs/OPERATIONS.md#encrypted-files) and
 [how it is done](docs/adr/0001-file-encryption.md).

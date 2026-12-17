@@ -64,3 +64,19 @@ test("un archivo que un documento vuelve a nombrar no se borra", async () => {
     pending: 0,
   });
 });
+
+test("una cola larga se vacía de una vez, y con el almacén caído no se recorre entera", async () => {
+  await db.exec(`
+    delete from blob_deletion;
+    insert into blob_deletion (key) select 'vault/b/' || n from generate_series(1, 650) n;
+  `);
+  let asked = 0;
+  const failing = async () => {
+    asked += 1;
+    return false;
+  };
+  assert.deepEqual(await retryDeletions(sql, failing), { deleted: 0, pending: 650 });
+  assert.equal(asked, 3);
+  await due();
+  assert.deepEqual(await retryDeletions(sql, async () => true), { deleted: 650, pending: 0 });
+});

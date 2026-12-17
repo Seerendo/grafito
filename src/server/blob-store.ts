@@ -157,6 +157,12 @@ export async function putRaw(
   );
 }
 
+/**
+ * Node cancels a body nobody has started to read once its response is garbage collected, and it
+ * then reads as empty, without an error. The response has to live as long as its body.
+ */
+const held = new WeakMap<ReadableStream, Response>();
+
 /** Read a file, forwarding Range to S3 for partial PDF/video access. */
 export async function getRaw(
   sql: Sql,
@@ -193,6 +199,7 @@ export async function getRaw(
     const value = response.headers.get(name);
     if (value) headers[name] = value;
   }
+  if (response.body) held.set(response.body, response);
   return { body: response.body ?? new Uint8Array(), status: response.status, headers };
 }
 

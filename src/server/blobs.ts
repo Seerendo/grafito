@@ -340,8 +340,133 @@ export async function blobSize(sql: Sql, key: string): Promise<number | null> {
   return row ? Number(row.size) : sizeRaw(sql, key);
 }
 
-/** Delete a file and, if it is encrypted, its key: from then on the bytes cannot be opened. */
-export async function deleteBlob(sql: Sql, key: string): Promise<void> {
+/** Something names a file the storage does not have. */
+export class LostFile extends Error {
+  constructor() {
+    super("No está en el almacenamiento.");
+  }
+}
+
+/** Days a plain original waits once its file is encrypted: a database restored from before needs it. */
+const ORIGINAL_DAYS = 7;
+
+/** Read the whole encrypted file, which must be the one its SHA-256 says. */
+async function checkSealed(sql: Sql, row: Sealed, key: string): Promise<void> {
+  const manifest = {
+    storageKey: key,
+    parts: JSON.parse(row.parts) as number[],
+    sha256: row.sha256,
+  };
+  const { fileKey } = await unwrapFileKey(readingKeys(), row.sealed_key, manifest);
+  const hash = createHash("sha256");
+  const read = (from: number, to: number) => readRaw(sql, row.location, from, to);
+  for await (const piece of openRange(fileKey, manifest, read)) hash.update(piece);
+  if (hash.digest("hex") !== row.sha256) throw new DamagedFile();
+}
+
+/** The contents in parts of PART_SIZE; a single empty one when there is nothing. */
+async function* inParts(body: ReadableStream<Uint8Array> | Uint8Array): AsyncGenerator<Buffer> {
+  let held: Uint8Array[] = [];
+  let size = 0;
+  let any = false;
+  const source =
+    body instanceof Uint8Array ? [body] : (body as unknown as AsyncIterable<Uint8Array>);
+  for await (let piece of source) {
+    while (size + piece.byteLength >= PART_SIZE) {
+      const cut = PART_SIZE - size;
+      yield Buffer.concat([...held, piece.subarray(0, cut)]);
+      any = true;
+      piece = piece.subarray(cut);
+      held = [];
+      size = 0;
+    }
+    if (piece.byteLength) held.push(piece);
+    size += piece.byteLength;
+  }
+  if (size || !any) yield Buffer.concat(held);
+}
+
+/**
+ * Encrypt a file stored plain. The encrypted one is written apart and read back whole before
+ * anything points at it, and the original stays some days more. The storage key does not change.
+ * False when there was nothing to do: it was encrypted or deleted meanwhile.
+ */
+export async function encryptStored(sql: Sql, key: string): Promise<boolean> {
+  const keys = await writingKeys(sql);
+  if (!keys || (await sealedRow(sql, key))) return false;
+  const began = await sql<{ at: string }>`select now()::text as at`;
+  const size = await sizeRaw(sql, key);
+  const plain = size === null ? null : await getRaw(sql, key);
+  if (!plain) throw new LostFile();
+  const location = newLocation(key);
+  // Written down first: if this is cut, what it leaves is deleted.
+  await sql`
+    insert into blob_deletion (key, next_at) values (${location}, now() + interval '1 day')
+  `;
+  const fileKey = newFileKey();
+  try {
+    const uploadId = await startRaw(sql, location, "application/octet-stream");
+    const parts: number[] = [];
+    const sent: { part: number; etag: string }[] = [];
+    const hash = createHash("sha256");
+    try {
+      for await (const piece of inParts(plain.body)) {
+        hash.update(piece);
+        const sealed = sealPart(fileKey, key, parts.length, piece);
+        parts.push(piece.byteLength);
+        const etag = await partRaw(sql, location, uploadId, parts.length, sealed);
+        sent.push({ part: parts.length, etag });
+      }
+    } catch (error) {
+      await abortRaw(sql, location, uploadId);
+      throw error;
+    }
+    const manifest = { storageKey: key, parts, sha256: hash.digest("hex") };
+    const stored = await finishRaw(sql, location, uploadId, sent);
+    if (plainSize(manifest) !== size || stored !== storedSize(manifest)) throw new DamagedFile();
+    const sealed_key = await wrapFileKey(keys, fileKey, manifest);
+    const row = {
+      location,
+      sealed_key,
+      parts: JSON.stringify(parts),
+      size,
+      sha256: manifest.sha256,
+    };
+    await checkSealed(sql, row, key);
+    // Not if it was replaced, deleted or left without a document while this worked.
+    const saved = await sql`
+      with saved as (
+        insert into blob_crypto (storage_key, location, format, sealed_key, parts, size, sha256)
+        select ${key}, ${location}, ${FORMAT}::int, ${sealed_key}, ${row.parts}, ${size}::bigint,
+          ${row.sha256}
+        where not exists (
+            select 1 from blob_deletion where key = ${key} and requested_at >= ${began[0]!.at}::timestamptz
+          ) and (
+            exists (select 1 from vault_doc where file_key = ${key})
+            or exists (select 1 from vault_doc_version where file_key = ${key})
+            or exists (select 1 from mail_attachment where storage_key = ${key})
+          )
+        on conflict (storage_key) do nothing
+        returning storage_key
+      )
+      insert into blob_deletion (key, next_at)
+      select storage_key, now() + ${ORIGINAL_DAYS}::int * interval '1 day' from saved
+      on conflict (key) do update set requested_at = now(), next_at = excluded.next_at, attempts = 0,
+        done_at = null
+      returning key
+    `;
+    if (!saved.length) await discard(sql, location);
+    return saved.length > 0;
+  } catch (error) {
+    await discard(sql, location);
+    throw error;
+  } finally {
+    fileKey.fill(0);
+  }
+}
+
+/** Drop an encrypted file and its key; false when the file is not encrypted. */
+async function dropSealed(sql: Sql, key: string): Promise<boolean> {
   const gone = await sql<{ key: string }>`
     with gone as (delete from blob_crypto where storage_key = ${key} returning location)
     insert into blob_deletion (key) select location from gone
@@ -349,9 +474,21 @@ export async function deleteBlob(sql: Sql, key: string): Promise<void> {
     returning key
   `;
   for (const row of gone) await attempt(sql, row.key, (item) => eraseRaw(sql, item));
-  if (gone.length) return;
+  return gone.length > 0;
+}
+
+/** Delete a file and, if it is encrypted, its key: from then on the bytes cannot be opened. */
+export async function deleteBlob(sql: Sql, key: string): Promise<void> {
+  if (await dropSealed(sql, key)) {
+    // Its plain original does not wait any longer.
+    const original = await sql`select 1 from blob_deletion where key = ${key} and done_at is null`;
+    if (original.length) await attempt(sql, key, (item) => eraseRaw(sql, item));
+    return;
+  }
   if (blobBackend() === "postgres") await eraseRaw(sql, key);
   else await eraseBlob(sql, key, (item) => eraseRaw(sql, item));
+  // It may have been encrypted just now.
+  await dropSealed(sql, key);
 }
 
 /** Ask again for the deletions the storage did not confirm, and forget abandoned uploads. */
@@ -360,6 +497,11 @@ export async function retryBlobDeletions(sql: Sql): Promise<void> {
     select storage_key, upload_id from blob_upload where created_at < now() - interval '7 days' limit 50
   `;
   for (const row of stale) await abortUpload(sql, row.storage_key, row.upload_id);
-  const { deleted, pending } = await retryDeletions(sql, (item) => eraseRaw(sql, item));
+  const { deleted, pending } = await retryDeletions(sql, async (item) => {
+    // A plain original only goes while its encrypted file opens.
+    const row = await sealedRow(sql, item);
+    if (row) await checkSealed(sql, row, item);
+    return eraseRaw(sql, item);
+  });
   if (deleted) console.log(`[blobs] ${deleted} pending deletions done, ${pending} left`);
 }

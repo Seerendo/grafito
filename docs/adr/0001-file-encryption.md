@@ -1,7 +1,7 @@
 # 1. How Grafito will encrypt files
 
 Status: accepted, 2026-12-16. Off until an administrator turns it on (docs/OPERATIONS.md), and then
-for new files. The cryptography is in `src/server/file-crypto/`; `src/server/blobs.ts` is the only
+for new files; the ones from before are encrypted when asked. The cryptography is in `src/server/file-crypto/`; `src/server/blobs.ts` is the only
 door to the storage and `src/server/file-encryption.ts` holds the setting and the keys.
 
 ## What it is for
@@ -80,9 +80,23 @@ Against MinIO, three parts of different sizes, at once and one of them twice, ca
   backups of the database keep it until they expire.
 - The setting lives in the database and names the master key. No variable turns it off.
 
+## Files from before
+
+An administrator asks for it apart (`blob-migration.ts`). One file at a time, resting as long as it
+took:
+
+1. The new location is written down as something to delete, so a cut leaves nothing behind.
+2. The plain object is read and encrypted in parts of 8 MB, then read back whole and its SHA-256
+   compared.
+3. One statement adds the `blob_crypto` row and schedules the original's deletion for 7 days later,
+   unless the file was deleted meanwhile. The storage key does not change, so signatures hold.
+4. When its time comes, the original is deleted only if the encrypted file opens. A database
+   restored from before still names the original, which then stays.
+
+There is no state to resume from: a file without a row in `blob_crypto` is a file to do.
+`blob_migration_failure` only spaces out the attempts of the ones that failed.
+
 ## Not yet
 
-- Encrypting the files stored before. The internal signature depends on the storage key
-  (`signature.ts`), which stays the same.
 - Rotating the master key: the code adds a key and reads with the old ones, but nothing seals the
   file keys again.

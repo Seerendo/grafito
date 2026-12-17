@@ -14,7 +14,7 @@ process.env.GRAFITO_SECRETS_DIR = dir;
 for (const name of ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"])
   delete process.env[name];
 const blobs = await import("../../src/server/blobs.ts");
-const { confirmRecoveryCode, fileEncryptionState, offerRecoveryCode } =
+const { confirmRecoveryCode, fileEncryptionState, offerRecoveryCode, startExisting } =
   await import("../../src/server/file-encryption.ts");
 const { MasterKeyMissing } = await import("../../src/server/file-crypto/file-keys.ts");
 const { InvalidRecoveryCode, recoveryCode } =
@@ -28,6 +28,8 @@ const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
   if (failing && text.includes(failing)) throw new Error("sin conexión");
   return (await db.query(text, values)).rows;
 }) as unknown as Sql;
+sql.query = (async (text: string, values: unknown[] = []) =>
+  (await db.query(text, values)).rows) as Sql["query"];
 
 const migration = (name: string) =>
   readFileSync(new URL(`../../migrations/${name}`, import.meta.url), "utf8");
@@ -42,6 +44,7 @@ await db.exec(`
 `);
 await db.exec(migration("0060_access_and_deletions.sql"));
 await db.exec(migration("0061_file_encryption.sql"));
+await db.exec(migration("0062_encrypt_existing_files.sql"));
 after(async () => {
   await db.close();
   rmSync(dir, { recursive: true, force: true });
@@ -242,4 +245,93 @@ test("sin la clave maestra no se abre ni se guarda nada, y el código la devuelv
   assert.equal(await confirmRecoveryCode(sql, code), true);
   assert.equal((await fileEncryptionState(sql)).state, "on");
   assert.equal((await blobs.readBlob(sql, key))!.byteLength, 73_012);
+});
+
+test("los de antes se cifran al pedirlo, con la misma clave y el original unos días más", async () => {
+  const { encryptExisting } = await import("../../src/server/blob-migration.ts");
+  const raw = await import("../../src/server/blob-store.ts");
+  const sizes = { "vault/eva/a": 0, "vault/eva/b": 10, "vault/eva/c": blobs.PART_SIZE };
+  const plain = new Map<string, Buffer>();
+  for (const [key, size] of Object.entries({ ...sizes, "vault/eva/d": blobs.PART_SIZE + 3 })) {
+    plain.set(key, marked(size));
+    await raw.putRaw(sql, key, plain.get(key)!, "text/plain");
+  }
+  await db.exec(`insert into vault_doc values ('vault/eva/a'), ('vault/eva/b'), ('vault/eva/perdido');
+    insert into vault_doc_version values ('vault/eva/c'), ('vault/eva/b');
+    insert into mail_attachment values ('vault/eva/d')`);
+  // Nothing until it is asked for.
+  assert.equal(await encryptExisting(sql), 0);
+  assert.equal(await row("vault/eva/b"), undefined);
+  assert.equal(await startExisting(sql), true);
+  assert.equal(await encryptExisting(sql), 4);
+  for (const [key, bytes] of plain) {
+    const saved = (await row(key))!;
+    assert.equal(saved.sha256, sha(bytes));
+    assert.ok(Buffer.from((await blobs.readBlob(sql, key))!).equals(bytes), key);
+    const objects = await stored();
+    assert.ok(objects.some((item) => item.key === key && Buffer.from(item.data).equals(bytes)));
+    assert.ok(
+      !objects.some(
+        (i) => i.key === saved.location && bytes.length > 0 && Buffer.from(i.data).equals(bytes),
+      ),
+    );
+  }
+  const state = await fileEncryptionState(sql);
+  assert.deepEqual([state.existing, state.failed, state.originals], [true, 1, 4]);
+  // The lost one waits before it is tried again, and does not stop the others.
+  assert.equal(await encryptExisting(sql), 0);
+  await blobs.retryBlobDeletions(sql);
+  assert.equal((await fileEncryptionState(sql)).originals, 4);
+});
+
+test("el original solo se borra pasado el plazo y si el cifrado se abre", async () => {
+  const past = (key: string) =>
+    db.query("update blob_deletion set next_at = now() where key = $1", [key]);
+  const has = async (key: string) => (await stored()).some((item) => item.key === key);
+  const { location } = (await row("vault/eva/b"))!;
+  const good = (await stored()).find((item) => item.key === location)!.data;
+  const put = (data: Uint8Array) =>
+    db.query("update file_blob set data = $1 where key = $2", [data, location]);
+  await put(Buffer.alloc(good.byteLength));
+  await past("vault/eva/b");
+  await blobs.retryBlobDeletions(sql);
+  assert.ok(await has("vault/eva/b"));
+  await put(good);
+  await past("vault/eva/b");
+  await blobs.retryBlobDeletions(sql);
+  assert.ok(!(await has("vault/eva/b")));
+  assert.equal((await blobs.readBlob(sql, "vault/eva/b"))!.byteLength, 10);
+  // Deleting the document does not leave its original waiting.
+  await blobs.deleteBlob(sql, "vault/eva/d");
+  assert.ok(!(await stored()).some((item) => item.key.startsWith("vault/eva/d")));
+  // A database restored from before encryption keeps the plain original.
+  await db.exec("delete from blob_crypto where storage_key = 'vault/eva/a'");
+  await past("vault/eva/a");
+  await blobs.retryBlobDeletions(sql);
+  assert.ok(await has("vault/eva/a"));
+});
+
+test("cortada o con el archivo borrado a mitad, no queda nada a medias", async () => {
+  const raw = await import("../../src/server/blob-store.ts");
+  const key = "vault/eva/corte";
+  const plain = marked(70_000);
+  await raw.putRaw(sql, key, plain, "text/plain");
+  await db.query("insert into vault_doc values ($1)", [key]);
+  failing = "with saved as";
+  await assert.rejects(blobs.encryptStored(sql, key));
+  failing = "";
+  const of = async () => (await stored()).filter((item) => item.key.startsWith(key));
+  assert.deepEqual(
+    (await of()).map((item) => item.key),
+    [key],
+  );
+  assert.ok(Buffer.from((await blobs.readBlob(sql, key))!).equals(plain));
+  // Deleted while it was being encrypted: it must not come back.
+  await db.query("delete from vault_doc where file_key = $1", [key]);
+  assert.equal(await blobs.encryptStored(sql, key), false);
+  assert.equal(await row(key), undefined);
+  assert.deepEqual(
+    (await of()).map((item) => item.key),
+    [key],
+  );
 });

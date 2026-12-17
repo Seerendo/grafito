@@ -169,8 +169,21 @@ Grafito can't open what is already encrypted. Before turning it on:
    password manager or paper. Whoever has it and the storage can read the files.
 3. Type it back. Only then are files encrypted.
 
-Files stored before stay as they were and open as always; the screen says how
-many are encrypted. They are encrypted when they are replaced.
+Files stored before stay as they were and open as always until you press
+**Cifrar los anteriores** in the same screen, which says how many are encrypted.
+Versions, the trash and mail attachments are included.
+
+- Each file is encrypted apart, read back and compared before it takes the place
+  of the original. People keep working; stopping Grafito at any point is safe,
+  and it goes on by itself.
+- **It needs room for a second copy of the files**, in MinIO and in `./backups`:
+  the original is deleted 7 days later, and only if the encrypted one opens; its
+  backup goes when no kept dump needs it (`BACKUP_KEEP_DAYS` more). Check the free
+  space first.
+- A file that can't be encrypted stays as it was and is tried again. The usual
+  reason is that it was already missing from the storage; the log of `app` names it.
+- Backups made before hold the readable files until they expire
+  (`BACKUP_KEEP_DAYS`), or until you delete them.
 
 The key is in the `grafito_secrets` volume, in `files-master-key`. If it is
 lost, files neither open nor can be stored, and Grafito never creates another in

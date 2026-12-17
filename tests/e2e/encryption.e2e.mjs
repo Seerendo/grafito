@@ -109,7 +109,7 @@ describe("encrypted files", () => {
       [randomUUID(), userId, token.slice(0, 10), createHash("sha256").update(token).digest("hex")],
     );
     // The test stack may have it on from another run: start from the question again.
-    await query(`delete from app_setting where key = 'file_encryption_key_id'`);
+    await query(`delete from app_setting where key like 'file_encryption_%'`);
     browser = await playwright.chromium.launch({ channel: "chrome" });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     page = await context.newPage();
@@ -157,7 +157,7 @@ describe("encrypted files", () => {
     await confirm.click();
     await form.getByText(/^Activado: /).waitFor();
     assert.equal(await form.locator('[data-ui="recovery-code"]').count(), 0);
-    assert.equal(await form.getByRole("button").count(), 0);
+    assert.equal(await form.getByRole("button", { name: /Activar/ }).count(), 0);
     const notes = await query(
       `select message from app_log where actor = $1 and area = 'Seguridad' order by at`,
       [login],

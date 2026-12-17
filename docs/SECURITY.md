@@ -199,7 +199,7 @@ without the fixes. It failed there, so it catches each flaw.
   person removed from a share with several people keeps a link they already
   have for up to an hour.
 - Uploaded files are stored as they are until an administrator turns on their
-  encryption, and it covers the files stored from then on. Notes, extracted
+  encryption, and the ones from before until it is asked for too. Notes, extracted
   text and the graph are always readable in Postgres and Grafeno. Encrypt the
   disk too (LUKS, BitLocker), and the backups' destination.
 - Encrypted files don't protect from whoever controls the running app, or has
