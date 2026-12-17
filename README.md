@@ -13,11 +13,17 @@ usuario**, "Account → User preferences"). This guide quotes the Spanish labels
 with the English ones in quotes (for example **Compartir…**, "Share…").
 
 - [Installation](#installation)
+  - [Quick installation](#quick-installation)
+  - [Installation on a server](#installation-on-a-server)
+  - [Installation options](#installation-options)
+  - [Where your data is](#where-your-data-is)
+  - [Updating and migrating](#updating-and-migrating)
+  - [Moving to another machine](#moving-to-another-machine)
 - [First run](#first-run)
 - [Using the vault](#using-the-vault)
 - [Sharing](#sharing)
 - [History and trash](#history-and-trash)
-- [Signature trail](#signature-trail)
+- [Signatures on a PDF](#signatures-on-a-pdf)
 - [Office documents](#office-documents)
 - [WebDAV](#webdav)
 - [Account](#account)
@@ -31,6 +37,15 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 
 ## Installation
 
+| You want to…                                        | Go to                                                   |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| Try Grafito on your own computer                    | [Quick installation](#quick-installation)               |
+| Install it for other people                         | [Installation on a server](#installation-on-a-server)   |
+| Keep the data of an older version                   | [Updating and migrating](#updating-and-migrating)       |
+| Move an installation to another machine             | [Moving to another machine](#moving-to-another-machine) |
+| Know what a variable does                           | [Configuration](#configuration)                         |
+| Back up, restore, rotate passwords or fix a service | [docs/OPERATIONS.md](docs/OPERATIONS.md)                |
+
 ### Requirements
 
 - **Software:** Docker with Docker Compose v2 (Docker Desktop on Windows and
@@ -38,74 +53,128 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
   (see [With Podman](#with-podman-linux-macos-windows)). Git, to download the code.
 - **Memory:** about 1.7 GB when idle; plan for 4 GB or more. Each document
   open in the Office editor adds some. The antivirus service starts with the
-  rest and needs about 1 GB more. Its first start is slow while it loads signatures.
-- **Disk:** about 5 GB for the images, plus your data and backups.
+  rest and needs about 1 GB more. With less, see [With less memory](#with-less-memory).
+- **Disk:** about 5 GB for the images, plus your data and backups. The files are
+  copied to `./backups`, so count them twice.
 - **Ports:** `8080` (Grafito and the Office editor) and, on the machine itself
-  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001` and `9980`. Any of
-  them can be moved in `.env` (`GRAFITO_PORT`, `POSTGRES_HOST_PORT`…, see
-  `.env.example`) when another program already uses it.
-- **Internet:** needed only for the first download. After that, everything
-  runs locally (see [Offline installation](#offline-installation)).
+  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001` and `9980`. When another
+  program uses one, [move it](#address-and-ports).
+- **Internet:** needed for the installation. Afterwards Grafito works without it
+  (see [Offline installation](#offline-installation)); the antivirus needs it to
+  renew its signatures.
 
-### Default installation
+### Quick installation
 
-```bash
-git clone https://github.com/Seerendo/grafito.git
-cd grafito
-docker compose up -d --build
-```
+For your own computer. It works without configuring anything.
 
-Open <http://127.0.0.1:8080> and follow [First run](#first-run). The first
-start takes a few minutes while the images download and the app builds.
+1. Download it and start it:
+
+   ```bash
+   git clone https://github.com/Seerendo/grafito.git
+   cd grafito
+   docker compose up -d --build
+   ```
+
+   `main` has the latest changes. For a released version, run
+   `git checkout v0.1.1` before the last command
+   ([releases](https://github.com/Seerendo/grafito/releases)). To download
+   the images instead of building them, see [Ready-made images](#ready-made-images).
+
+2. Wait until `app` and `gateway` are `healthy`. The first start takes several
+   minutes: the images download, the app is built and the antivirus loads its
+   signatures.
+
+   ```bash
+   docker compose ps
+   ```
+
+3. Read the installation code:
+
+   ```bash
+   docker compose logs app
+   ```
+
+   Open <http://127.0.0.1:8080> first if the line «Código de instalación…» is not
+   there yet: it is written on the first visit.
+
+4. Create the administrator with that code (see [First run](#first-run)).
 
 This starts:
 
-| Service                  | What it does                                                     | Reachable at                                  |
-| ------------------------ | ---------------------------------------------------------------- | --------------------------------------------- |
-| `gateway`                | One port for Grafito and the Office editor (nginx)               | `http://127.0.0.1:8080`                       |
-| `app`                    | Grafito (production build)                                       | through `gateway`                             |
-| `postgres`               | Accounts, vaults, sharing, versions                              | this machine only                             |
-| `redis`                  | Session deadlines                                                | this machine only                             |
-| `minio`                  | Uploaded files                                                   | this machine only                             |
-| `collabora`              | Office editor (Collabora Online)                                 | through `gateway`                             |
-| `clamav`                 | Antivirus. Scans uploaded files (on by default at `clamav:3310`) | this machine only; port 3310 is not published |
-| `backup`, `backup-files` | Daily copies of the database and the files in `./backups`        | —                                             |
+| Service                  | What it does                                              | Reachable at            |
+| ------------------------ | --------------------------------------------------------- | ----------------------- |
+| `gateway`                | One port for Grafito and the Office editor (nginx)        | `http://127.0.0.1:8080` |
+| `app`                    | Grafito (production build)                                | through `gateway`       |
+| `mail-sync`              | Copies people's mail accounts in the background           | —                       |
+| `postgres`               | Accounts, notes, sharing, versions                        | this machine only       |
+| `minio`                  | Uploaded files (`minio-init` creates the bucket and ends) | this machine only       |
+| `redis`                  | Session deadlines                                         | this machine only       |
+| `grafeno`                | Search and the graph                                      | inside the stack        |
+| `collabora`              | Office editor (Collabora Online)                          | through `gateway`       |
+| `latex`                  | Compiles `.tex` documents                                 | inside the stack        |
+| `clamav`                 | Antivirus. Scans uploaded files                           | inside the stack        |
+| `backup`, `backup-files` | Daily copies of the database and the files in `./backups` | —                       |
 
-Migrations run automatically when the app starts. This setup works as is on
-your own computer.
+### Installation on a server
 
-### Configuration with `.env`
+The default passwords are public, because they are in this repository. Set your
+own **before the first start**.
 
-Docker Compose reads a file named `.env` next to `docker-compose.yml`, if one
-exists. Without it, the defaults written in `docker-compose.yml` are used.
-They are fine for trying Grafito on your own computer, but they are public (they
-are in this repository).
+1. Download it. The folder's name matters: it becomes part of the name of the
+   volumes that hold your data (see [Where your data is](#where-your-data-is)).
 
-`.env` is listed in `.gitignore`, so your secrets never reach Git. To create it
-from the template:
+   ```bash
+   git clone https://github.com/Seerendo/grafito.git
+   cd grafito
+   ```
 
-```bash
-cp .env.example .env
-```
+2. Create a file named `.env` in that folder, next to `docker-compose.yml`. Git
+   ignores it, so your passwords never reach a repository.
 
-Uncomment and fill in what you need, then apply it with
-`docker compose up -d`. Generate secrets with `openssl rand -base64 32`.
+   ```dotenv
+   # The address people will use. It goes in emails and external sign-in.
+   BETTER_AUTH_URL=https://notes.example.com
 
-| Variable                                                    | Set it when                       | Notes                                                                                                                                                                                                                            |
-| ----------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET`                                        | Optional                          | Signs sessions, file links and Office editor tokens. Empty: Grafito creates one for this installation (in the `grafito_secrets` volume). Changing it later only signs everyone out.                                              |
-| `GRAFITO_ENCRYPTION_KEY`                                    | Optional                          | Encrypts Git tokens and the SMTP password (32+ characters). Empty: Grafito creates one, like the secret above. Losing or changing it makes them unreadable, unless you rotate it (see [docs/OPERATIONS.md](docs/OPERATIONS.md)). |
-| `POSTGRES_PASSWORD`, `S3_SECRET_KEY`                        | **Before the first start**        | Only applied when the volumes are created. Changing them later needs the steps in [docs/OPERATIONS.md](docs/OPERATIONS.md).                                                                                                      |
-| `REDIS_PASSWORD`                                            | Always, outside your own computer | Password of Redis. Letters and digits; can be changed at any time.                                                                                                                                                               |
-| `COLLABORA_ADMIN_PASSWORD`                                  | Always, outside your own computer | Password of Collabora's own admin console (user `admin`), reachable only on the server at port 9980.                                                                                                                             |
-| `BETTER_AUTH_URL`, `GRAFITO_PUBLIC_ORIGIN`, `COLLABORA_URL` | When other machines use Grafito   | See [On a server or a network](#on-a-server-or-a-network).                                                                                                                                                                       |
-| `GRAFITO_MAX_UPLOAD_MB`                                     | To change the upload limit        | 100 MB by default.                                                                                                                                                                                                               |
-| `BACKUP_PASSWORD`                                           | Recommended                       | Encrypts the backups and adds the secrets to them. Keep a copy outside the server. See [docs/OPERATIONS.md](docs/OPERATIONS.md).                                                                                                 |
-| `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEEP_DAYS`               | To change the backup schedule     | Daily, keeping 14 days.                                                                                                                                                                                                          |
+   # A different password in each one, letters and digits only.
+   POSTGRES_PASSWORD=
+   S3_SECRET_KEY=
+   REDIS_PASSWORD=
+   GRAFENO_TOKEN=
+   COLLABORA_ADMIN_PASSWORD=
 
-### Installation options
+   # Encrypts the backups. At least 16 characters.
+   BACKUP_PASSWORD=
 
-#### On a server or a network
+   # Dates in emails.
+   TZ=America/Lima
+   ```
+
+   `openssl rand -hex 32` writes a good one for each.
+
+3. Keep a copy of `.env` outside the server, such as in a password manager.
+   **Without `BACKUP_PASSWORD` nobody can open the backups.**
+
+4. Start it, and follow from step 2 of the [quick installation](#quick-installation):
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+5. Make a first backup and check that it can be restored. It must end in
+   `check OK`:
+
+   ```bash
+   docker compose exec backup grafito-backup now
+   docker compose exec backup grafito-backup check
+   ```
+
+6. Copy `./backups` to another machine regularly. A copy on the same disk is lost
+   with it.
+
+`BETTER_AUTH_SECRET` and `GRAFITO_ENCRYPTION_KEY` are not in that list on purpose:
+Grafito creates them by itself and keeps them in the `grafito_secrets` volume.
+
+#### Reaching it from other machines
 
 Everything is served on one port, `8080`: the `gateway` service passes the
 Office editor's paths to Collabora and the rest to Grafito. So the same setup
@@ -113,54 +182,71 @@ works in both ways people usually run it:
 
 - **Directly by IP:** open `http://192.168.1.20:8080` (the server's IP) from
   any machine. Open port `8080` in the server's firewall.
-- **Behind a reverse proxy with HTTPS** (nginx, Caddy, Traefik, Apache…):
-  point it at port `8080`, for example `https://notes.example.com` →
-  `http://127.0.0.1:8080`. The proxy must pass WebSocket upgrades, which the
-  editor uses. Caddy and Traefik do it by default. For nginx:
+- **Behind a reverse proxy with HTTPS** (nginx, Caddy, Traefik, Apache…),
+  recommended outside a trusted network: point it at port `8080`, for example
+  `https://notes.example.com` → `http://127.0.0.1:8080`. The proxy must pass
+  WebSocket upgrades, which the editor uses. Caddy and Traefik do it by default.
 
-  ```nginx
-  location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_read_timeout 1h;
-    client_max_body_size 0;
-  }
-  ```
+With Caddy, HTTPS certificates included:
 
-Both can be used at once. Grafito accepts sign-ins from the address each
-request was sent to, and the editor follows the page's address, `ws://` on
-http and `wss://` on https. Neither needs extra variables.
-
-Set your own secrets in `.env`, and `BETTER_AUTH_URL` to the main address
-(links in emails and external sign-in use it):
-
-```dotenv
-BETTER_AUTH_URL=https://notes.example.com
-BETTER_AUTH_SECRET=...
-GRAFITO_ENCRYPTION_KEY=...
-POSTGRES_PASSWORD=...
-S3_SECRET_KEY=...
-REDIS_PASSWORD=...
-COLLABORA_ADMIN_PASSWORD=...
+```
+notes.example.com {
+  reverse_proxy 127.0.0.1:8080
+}
 ```
 
-- **Plain http on a network:** works. The session then travels as a token
-  instead of a cookie, since browsers only keep secure cookies on `https://`
-  and `localhost`.
-- **Upgrading from a version with Collabora on port 9980:** remove
-  `COLLABORA_URL`, `GRAFITO_PUBLIC_ORIGIN` and `COLLABORA_SSL_TERMINATION`
-  from `.env`, and the proxy rule for the editor's own domain. Port `9980` now
-  only listens on the server itself.
+With nginx:
+
+```nginx
+location / {
+  proxy_pass http://127.0.0.1:8080;
+  proxy_http_version 1.1;
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_read_timeout 1h;
+  client_max_body_size 0;
+}
+```
+
+Both ways can be used at once. Grafito accepts sign-ins from the address each
+request was sent to, and the editor follows the page's address, `ws://` on
+http and `wss://` on https.
+
+Plain http on a network works too. The session then travels as a token instead
+of a cookie, since browsers only keep secure cookies on `https://` and
+`localhost`.
+
+### Installation options
+
+#### Ready-made images
+
+Each release is published as images for x86_64 and arm64 (Apple silicon
+included) on GitHub Container Registry, so nothing has to be built. The folder
+is still needed, at the same version as the images:
+
+```bash
+git checkout v0.1.1
+docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
+```
+
+Set `GRAFITO_VERSION=0.1.1` in `.env` (without the `v`). Empty means the latest
+release, which would change on its own the next time you start it. Images exist
+from 0.1.0 on.
+
+To avoid repeating the two `-f`, add this to `.env` (on Windows the separator is
+`;` instead of `:`):
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.images.yml
+```
 
 #### With less memory
 
-`docker-compose.lite.yml` leaves out the Office editor and the LaTeX compiler. The rest works as usual, in about 1.3 GB
-(1 GB of it is the antivirus). For a laptop, or a Podman machine on macOS or
-Windows:
+`docker-compose.lite.yml` leaves out the Office editor and the LaTeX compiler.
+The rest works as usual, in about 1.3 GB (1 GB of it is the antivirus). For a
+laptop, or a Podman machine on macOS or Windows:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d --build
@@ -173,16 +259,14 @@ out; Compose does not stop them by itself:
 docker compose stop collabora latex
 ```
 
-Run `docker compose up -d` without it to bring everything back. Search runs on
-Grafeno in both, so nothing needs reindexing. The file explains how to drop
-the antivirus as well.
+Run `docker compose up -d` without it to bring everything back. To drop the
+antivirus as well, turn scanning off first in **Administración → Seguridad** and
+then run `docker compose stop clamav`: while scanning is on, uploads are refused
+if the antivirus does not answer.
 
 #### Without the Office editor
 
-```bash
-# in .env
-COLLABORA_URL=
-```
+Put `COLLABORA_URL=` (empty) in `.env`, then:
 
 ```bash
 docker compose up -d --scale collabora=0
@@ -254,26 +338,15 @@ What differs from Docker:
 Grafito needs no internet connection while it runs. To install it on a machine
 without internet:
 
-1. On a machine with internet, run `docker compose pull` and
+1. On a machine with internet, run `docker compose pull --ignore-buildable` and
    `docker compose build` (or the same with `podman compose`).
 2. Save the images with `docker save` and copy them along with this folder.
 3. On the target machine, load them with `docker load` and run
    `docker compose up -d`.
 
-#### Ready-made images
-
-Each release is also published as images for x86_64 and arm64 (Apple silicon
-included) on GitHub Container Registry, so nothing has to be built:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
-```
-
-`GRAFITO_VERSION` in `.env` picks a release (for example `0.0.4`, without the
-`v`); empty means the latest. To update, run the same command again: it pulls
-the images first. Images exist from the first release tagged after
-`.github/workflows/images.yml` was added; the repository owner makes the
-packages public once (GitHub → Packages → Package settings → visibility).
+The antivirus downloads its signatures on its first start. Without them it
+does not answer and uploads are refused: turn scanning off in **Administración →
+Seguridad**, or copy the `grafito_clamav` volume from a machine that has them.
 
 #### Test services
 
@@ -286,37 +359,252 @@ of the repository.
 
 See [Development](#development).
 
-### Updating
+### Where your data is
+
+| What                                                        | Where                                                        | If it is lost                                             |
+| ----------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------- |
+| Accounts, notes, portfolios, sharing, versions, settings    | Volume `grafito_pg`                                          | Everything is                                             |
+| Uploaded files, their versions and mail attachments         | Volume `grafito_s3`                                          | Notes stay, files don't                                   |
+| Keys Grafito created                                        | Volume `grafito_secrets`                                     | Saved mail, Git, SMTP and sign-in passwords can't be read |
+| Your settings                                               | `.env` (and `docker-compose.override.yml`, if you made one)  | Grafito may not be able to open the database              |
+| Backups                                                     | `./backups`                                                  | —                                                         |
+| Search index and graph, session deadlines, virus signatures | Volumes `grafito_grafeno`, `grafito_redis`, `grafito_clamav` | Nothing: they are made again                              |
+
+The code, the images and the containers hold no data: they can be deleted and
+made again.
+
+**Compose puts the folder's name before each volume's:** in a folder called
+`grafito`, `grafito_pg` is really `grafito_grafito_pg`. So a copy of Grafito
+started from a folder with another name looks empty. The data is not lost, it is
+in the volumes of the first name. See them with `docker volume ls`. To use another
+folder with the same data, put the first folder's name in its `.env`:
+`COMPOSE_PROJECT_NAME=grafito`.
+
+**These erase data. Never use them to update or to fix something:**
+`docker compose down -v`, `docker volume rm`, `docker volume prune`,
+`docker system prune --volumes`, and "Clean / Purge data" in Docker Desktop.
+
+### Updating and migrating
+
+It is the same for any earlier version, and versions can be skipped: the first
+start applies in order every change the database is missing. Uploaded files stay
+where they are and are not rewritten. The steps have been rehearsed from 0.0.3
+and from 0.1.0, comparing the files byte by byte before and after.
+
+It takes a few minutes, with Grafito stopped. Run everything in Grafito's folder,
+**the same one as always**. The commands are the same in a Linux or macOS
+terminal and in PowerShell.
+
+#### 1. Write down what there is
 
 ```bash
-git pull
-docker compose pull --ignore-buildable   # newer Postgres, Redis, ClamAV
+git describe --tags
+docker compose exec postgres psql -U grafito -c "select (select count(*) from public.user) as people, (select count(*) from vault_doc) as documents, (select count(*) from vault_doc where kind = 'file') as files"
+```
+
+Check that `git status` shows no changes in `docker-compose.yml`. If you edited it,
+move your changes to `docker-compose.override.yml`
+([how](#variables-docker-compose-does-not-pass)): otherwise the update will
+refuse to overwrite them.
+
+#### 2. Copy everything
+
+With Grafito stopped, copy the three volumes that hold data. If your folder is
+not called `grafito`, change the first `grafito_` of each name.
+
+```bash
+docker compose stop
+docker run --rm -v grafito_grafito_pg:/pg:ro -v grafito_grafito_s3:/s3:ro -v grafito_grafito_secrets:/secrets:ro -v "${PWD}/backups/before-update:/out:z" docker.io/library/alpine tar czf /out/volumes.tgz pg s3 secrets
+```
+
+In 0.0.1 and 0.0.2 there was no `grafito_secrets` yet: leave out its `-v` and the
+word `secrets`.
+
+Check the copy before going on. It must list files under `pg/` and, if anyone has
+uploaded something, under `s3/grafito/`:
+
+```bash
+docker run --rm -v "${PWD}/backups/before-update:/out:z" docker.io/library/alpine tar tzf /out/volumes.tgz
+```
+
+Copy `.env` too, and take both out of the machine. This copy is not encrypted, and
+it holds your keys.
+
+#### 3. Review `.env`
+
+Keep the passwords you have. `POSTGRES_PASSWORD` in particular is only applied
+when the volume is created: with another value Grafito can't reach its database
+([how to change it](docs/OPERATIONS.md#database-and-minio-passwords)). Don't copy
+`.env.example` over your `.env`.
+
+If they are missing, these can be added now: `REDIS_PASSWORD`, `GRAFENO_TOKEN`,
+`COLLABORA_ADMIN_PASSWORD` and `BACKUP_PASSWORD`. Then look at the
+[changes of each version](#what-changes-from-each-version).
+
+#### 4. Get the new version
+
+A released one:
+
+```bash
+git fetch --tags
+git checkout v0.1.1
+```
+
+Or the latest changes, not released yet:
+
+```bash
+git checkout main
+git pull --ff-only
+```
+
+#### 5. Start it
+
+Building the images here:
+
+```bash
+docker compose pull --ignore-buildable
 docker compose build --pull
-docker compose up -d
+docker compose up -d --remove-orphans
 ```
 
-Migrations run by themselves. Take a backup first (see
-[docs/OPERATIONS.md](docs/OPERATIONS.md)).
-
-### Stopping and uninstalling
+Or with the [ready-made images](#ready-made-images), after changing
+`GRAFITO_VERSION` in `.env`:
 
 ```bash
-docker compose ps
-docker compose logs -f app
-docker compose down
+docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build --remove-orphans
 ```
 
-`docker compose down` stops everything and keeps your data. `docker compose down -v`
-also **deletes the volumes**, erasing all accounts, notes and files. The
-`./backups` folder is kept.
+`--remove-orphans` removes the containers of services that no longer exist. It
+does not touch volumes.
+
+#### 6. Check it
+
+1. `docker compose ps`: `app` and `gateway` must be `healthy`.
+2. Repeat the count of step 1. The numbers must be the same.
+3. Sign in, open a note, and open or download some files, old ones included.
+4. Make a backup and check that it can be restored. It must end in `check OK`,
+   with `0 missing`:
+
+   ```bash
+   docker compose exec backup grafito-backup now
+   docker compose exec backup grafito-backup check
+   ```
+
+Keep the copy of step 2 for some days before deleting it.
+
+#### If something goes wrong
+
+Don't delete anything. Read `docker compose logs app` first; most problems are in
+[docs/OPERATIONS.md](docs/OPERATIONS.md#when-something-is-down).
+
+To go back to the version you had, its data must go back with it: an older
+version doesn't understand a database that a newer one has changed. **What was
+written after the copy is lost.** With `v0.1.0` as the version of step 1:
+
+```bash
+docker compose down
+docker run --rm -v grafito_grafito_pg:/pg -v grafito_grafito_s3:/s3 -v grafito_grafito_secrets:/secrets -v grafito_grafito_redis:/redis -v "${PWD}/backups/before-update:/out:ro,z" docker.io/library/alpine sh -c "tar tzf /out/volumes.tgz > /dev/null && find /pg /s3 /secrets /redis -mindepth 1 -delete && tar xzf /out/volumes.tgz -C /"
+git checkout v0.1.0
+docker compose up -d --build
+```
+
+The second command empties those volumes before filling them with the copy, and
+does nothing if the copy can't be read. Put back the `.env` of then as well.
+
+#### What changes from each version
+
+Each row adds to the ones above it: coming from 0.0.3, read the first two.
+
+| From           | What to know                                                                                                                                                                                                                                                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1.0          | Each service is on its own networks: one of yours that uses Postgres, Redis or MinIO must join `data`. A Collabora outside this stack that reads documents through Grafito's public address needs `GRAFITO_WOPI_PUBLIC=true`. Each LaTeX compilation is limited to 2 GB. With `BACKUP_PASSWORD`, new copies go to `backups/encrypted`; the old ones stay as they were |
+| 0.0.3          | The AI assistant is gone, and its conversations, profiles and provider keys are **deleted**. So is the text that OCR read from scanned documents; the documents stay. Search moves from Elasticsearch to Grafeno and fills in again by itself. The antivirus is new and needs about 1 GB                                                                              |
+| 0.0.1 or 0.0.2 | Remove `COLLABORA_URL`, `GRAFITO_PUBLIC_ORIGIN` and `COLLABORA_SSL_TERMINATION` from `.env` (the editor is now on Grafito's own port) and, in your proxy, the rule of the editor's domain. If `.env` had no keys, Grafito creates its own: everyone signs in once more, and saved passwords keep working                                                              |
+
+Once everything has been checked, the volumes only older versions used can be
+deleted. They hold a search index and AI models, none of your data:
+
+```bash
+docker volume rm grafito_grafito_es grafito_grafito_ollama
+```
+
+### Moving to another machine
+
+With backups encrypted with `BACKUP_PASSWORD`, which carry everything needed. The
+two machines can have different systems or processors.
+
+1. On the old one, make the last copy and stop it, so nobody writes afterwards:
+
+   ```bash
+   docker compose exec backup grafito-backup now
+   docker compose exec backup grafito-backup check
+   docker compose stop app mail-sync
+   ```
+
+2. On the new one, download the **same version** (`git clone`, then
+   `git checkout`), and copy into its folder the old `.env` and `backups` folder.
+3. Start only the storage:
+
+   ```bash
+   docker compose up -d backup minio-init
+   ```
+
+4. Copy into `.env` what this prints, so the saved passwords can be read:
+
+   ```bash
+   docker compose exec backup grafito-backup secrets
+   ```
+
+5. Restore the database and the files, then start the rest:
+
+   ```bash
+   docker compose exec backup grafito-backup restore-db
+   docker compose exec backup grafito-backup restore-files
+   docker compose up -d --build
+   ```
+
+6. [Check it](#6-check-it), and point the domain at the new machine. Change
+   `BETTER_AUTH_URL` if the address is another one.
+
+Don't delete the old one until the new one has been checked.
+
+Without `BACKUP_PASSWORD` the copies leave the keys out: copy also the
+`grafito_secrets` volume. Between machines with the same processor type, the
+copy of [step 2](#2-copy-everything) works too. Create the empty volumes with
+`docker compose up --no-start`, and fill them with the second command of
+[If something goes wrong](#if-something-goes-wrong).
+
+### Daily operation
+
+```bash
+docker compose ps                  # what is running
+docker compose logs -f app         # what Grafito says
+docker compose restart app         # restart one service
+docker compose up -d               # apply changes in .env
+docker compose stop                # stop, keeping everything
+docker compose down                # stop and remove the containers; the data stays
+```
+
+Backups, restores, password rotation and common problems are in
+[docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+### Uninstalling
+
+Take a backup out of the machine if you may want anything later. Then:
+
+```bash
+docker compose down -v
+```
+
+`-v` **deletes the volumes**: all accounts, notes and files. The `./backups`
+folder and `.env` stay until you delete them.
 
 ## First run
 
 1. The first visit shows **Primera vez** (first time). It asks for the
-   installation code, which the app writes to its log
-   (`docker compose logs app`, the line «Código de instalación…»), or the one
-   you set in `GRAFITO_SETUP_CODE`. Then choose the administrator username and
-   password (8 characters or more).
+   installation code, which the app writes to its log on that visit
+   (`docker compose logs app`, the line «Código de instalación…»). Then choose
+   the administrator username and password (8 characters or more).
 2. A new vault starts with sample notes under the **Documentación** portfolio.
    They show the main features, and you can delete them. Once deleted they
    stay deleted: an emptied vault, another browser or a browser that still
@@ -1065,29 +1353,146 @@ status 400, 401, 403, 404 or 409.
 
 ## Configuration
 
-This is the full list of variables the Grafito server reads, for running it
-outside the provided Docker Compose setup. With Docker Compose, set them in
-`.env` as described in [Configuration with `.env`](#configuration-with-env).
-`.env.example` documents them all.
+Settings live in two places:
 
-| Variable                                                      | Purpose                                                                                                       | If missing                                                                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                | Postgres for accounts, vaults and sharing                                                                     | Embedded PGLite: on disk in development, in memory (lost on restart) in a production build        |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`  | MinIO or S3 for uploaded files                                                                                | Files stored in Postgres (20 MB limit by default)                                                 |
-| `GRAFITO_MAX_UPLOAD_MB`                                       | Per-file upload limit                                                                                         | 100 with S3, 20 without                                                                           |
-| `REDIS_URL`                                                   | Session deadlines, who is editing a note and the built trees of shared items (shared by all app instances)    | Stored in Postgres; editing indicator and trees per instance                                      |
-| `GRAFITO_DB_POOL`                                             | Database connections per app instance (plus 5 for sign-ins)                                                   | 15                                                                                                |
-| `GRAFITO_DB_PREPARE`                                          | `0` turns off prepared statements (only for an old pgbouncer in transaction mode)                             | On                                                                                                |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                       | Session, file link and editor token signing; public URL                                                       | A secret created for the installation in `GRAFITO_SECRETS_DIR`; the URL is required in production |
-| `GRAFITO_ENCRYPTION_KEY`                                      | Encrypts Git tokens and the SMTP password (32+ characters)                                                    | A key created for the installation in `GRAFITO_SECRETS_DIR`                                       |
-| `GRAFITO_SECRETS_DIR`                                         | Where those generated secrets are kept                                                                        | `.data/secrets` (`/app/.data/secrets`, the `grafito_secrets` volume, in Docker)                   |
-| `GRAFITO_ENCRYPTION_KEY_PREVIOUS`                             | Previous key during a rotation                                                                                | —                                                                                                 |
-| `BETTER_AUTH_TRUSTED_ORIGINS`                                 | Other sites allowed to send sign-ins, comma-separated                                                         | The address each request was sent to, `BETTER_AUTH_URL` and localhost                             |
-| `COLLABORA_URL`, `COLLABORA_INTERNAL_URL`, `GRAFITO_WOPI_URL` | Office editor (see [docs/OFFICE.md](docs/OFFICE.md))                                                          | Editor off                                                                                        |
-| `GRAFENO_URL`, `GRAFENO_TOKEN`                                | Graph engine (see [docs/GRAPH.md](docs/GRAPH.md))                                                             | `http://grafeno:7810` with Docker Compose; graph off without it                                   |
-| `GRAFITO_GIT_HOSTS`, `GRAFITO_GIT_SYNC_MINUTES`               | Git servers allowed besides github.com and gitlab.com; minutes between syncs (see [docs/GIT.md](docs/GIT.md)) | Only github.com and gitlab.com; 2                                                                 |
-| `NODE_EXTRA_CA_CERTS`                                         | CA file for a Git server with a certificate from your own authority                                           | Public authorities only                                                                           |
-| `GRAFITO_PUBLIC_ORIGIN`, `COLLABORA_SSL_TERMINATION`          | Only for a `COLLABORA_URL` on an address of its own (see [docs/OFFICE.md](docs/OFFICE.md#servers-and-https))  | `localhost:*`; `false`                                                                            |
+- **In `.env`**, next to `docker-compose.yml`: passwords, addresses, ports, backups.
+  Apply a change with `docker compose up -d`, which restarts only what changed.
+- **In Administración**, from the browser: users, sign-in providers, SMTP, antivirus,
+  extensions, file types, quotas, retention, session length
+  ([Administration](#administration)). They are kept in the database.
+
+Every variable is optional: without `.env` Grafito starts with the values below.
+They are fine on your own computer, but the passwords are public.
+[`.env.example`](.env.example) lists them too; copy from it only what you need.
+
+`docker compose config` shows the result, **passwords included**.
+
+### Passwords and keys
+
+Use letters and digits: some go inside an address.
+
+| Variable                          | What it protects                                                                                        | Default                                          | Can it be changed later?                                                                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POSTGRES_PASSWORD`               | The database                                                                                            | Public example                                   | Not just here: it is applied when the volume is created. See [docs/OPERATIONS.md](docs/OPERATIONS.md#database-and-minio-passwords)               |
+| `S3_SECRET_KEY`                   | MinIO, where the files are                                                                              | Public example                                   | Yes                                                                                                                                              |
+| `REDIS_PASSWORD`                  | Redis                                                                                                   | Public example                                   | Yes                                                                                                                                              |
+| `GRAFENO_TOKEN`                   | Grafeno (search and graph)                                                                              | Public example                                   | Yes                                                                                                                                              |
+| `COLLABORA_ADMIN_PASSWORD`        | Collabora's own console (user `admin`), reachable only on the server at port 9980                       | Public example                                   | Yes                                                                                                                                              |
+| `BACKUP_PASSWORD`                 | The backups. 16 characters or more. **Without it they can't be opened:** keep it outside the server too | Empty: not encrypted, and without the keys below | It starts a set of copies the old one can't open. See [docs/OPERATIONS.md](docs/OPERATIONS.md#encrypted-copies)                                  |
+| `BETTER_AUTH_SECRET`              | Sessions, file links and Office editor tokens                                                           | Grafito creates it in `grafito_secrets`          | Yes: everyone signs in again                                                                                                                     |
+| `GRAFITO_ENCRYPTION_KEY`          | Saved passwords: mail, Git, SMTP and sign-in providers. 32 characters or more                           | Grafito creates it in `grafito_secrets`          | Only with the previous one in the next variable; otherwise what was saved is lost. See [docs/OPERATIONS.md](docs/OPERATIONS.md#rotating-secrets) |
+| `GRAFITO_ENCRYPTION_KEY_PREVIOUS` | The previous key, only while changing it                                                                | Empty                                            | Remove it when the log says so                                                                                                                   |
+
+### Address and ports
+
+| Variable                                     | What it is                                                                                                                                   | Default                 |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `BETTER_AUTH_URL`                            | The main address people use. It goes in emails and external sign-in                                                                          | `http://127.0.0.1:8080` |
+| `GRAFITO_PORT`                               | The port people open. `127.0.0.1:8080` listens only on the machine itself, for a proxy on it. If you change it, change `BETTER_AUTH_URL` too | `8080`                  |
+| `BETTER_AUTH_TRUSTED_ORIGINS`                | Other sites allowed to send sign-ins, comma-separated. Only for a proxy that changes `Host` without `X-Forwarded-Host`                       | Empty                   |
+| `POSTGRES_HOST_PORT`                         | Postgres on this machine                                                                                                                     | `5432`                  |
+| `REDIS_HOST_PORT`                            | Redis on this machine                                                                                                                        | `6379`                  |
+| `MINIO_HOST_PORT`, `MINIO_CONSOLE_HOST_PORT` | MinIO and its console on this machine                                                                                                        | `9000`, `9001`          |
+| `COLLABORA_HOST_PORT`                        | Collabora on this machine                                                                                                                    | `9980`                  |
+| `TZ`                                         | Time zone for dates in emails, such as `America/Lima`                                                                                        | `UTC`                   |
+
+### Files, backups and capacity
+
+| Variable                  | What it is                                                                                                                                                                            | Default         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `GRAFITO_MAX_UPLOAD_MB`   | Largest file, in MB                                                                                                                                                                   | `100`           |
+| `BACKUP_INTERVAL_SECONDS` | Time between backups                                                                                                                                                                  | `86400` (a day) |
+| `BACKUP_KEEP_DAYS`        | Days each database copy is kept                                                                                                                                                       | `14`            |
+| `GRAFITO_DB_POOL`         | Database connections per app instance, plus 5 for sign-ins. With several instances they must add up to less than 100. See [docs/OPERATIONS.md](docs/OPERATIONS.md#many-users-at-once) | `15`            |
+
+### Office editor
+
+Nothing to set for the usual installation. See [docs/OFFICE.md](docs/OFFICE.md).
+
+| Variable                    | What it is                                                                                           | Default                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------- |
+| `COLLABORA_URL`             | Collabora's address as the browser sees it. Empty turns the editor off                               | `same-origin`           |
+| `COLLABORA_INTERNAL_URL`    | Collabora's address as Grafito sees it                                                               | `http://collabora:9980` |
+| `GRAFITO_WOPI_URL`          | Grafito's address as Collabora sees it                                                               | `http://app:8080`       |
+| `GRAFITO_WOPI_PUBLIC`       | `true` only for a Collabora outside this stack that reads documents through Grafito's public address | `false`                 |
+| `GRAFITO_PUBLIC_ORIGIN`     | Only with Collabora on an address of its own: the address that may embed it                          | `localhost:*`           |
+| `COLLABORA_SSL_TERMINATION` | Only with Collabora on an address of its own: `true` when a proxy serves it over HTTPS               | `false`                 |
+
+### Email accounts
+
+For people's own mailboxes ([docs/MAILBOX.md](docs/MAILBOX.md)). The SMTP server
+Grafito sends its own emails with is set in **Administración → Correo electrónico**
+([docs/MAIL.md](docs/MAIL.md)).
+
+| Variable                                                                            | What it is                                                                                     | Default                             |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `MAIL_SYNC_ENABLED`                                                                 | `false` stops the synchronization                                                              | `true`                              |
+| `MAIL_SYNC_CONCURRENCY`                                                             | Jobs at once                                                                                   | `4`                                 |
+| `MAIL_SYNC_MEMORY`, `MAIL_SYNC_DB_POOL`                                             | Memory limit and database connections of `mail-sync`                                           | `512m`, `6`                         |
+| `MAIL_TRUSTED_HOSTS`                                                                | Mail servers on a private network people may connect to (names or `*.suffix`, comma-separated) | Empty: only public ones             |
+| `MAIL_GMAIL_CLIENT_ID`, `MAIL_GMAIL_CLIENT_SECRET`                                  | Google OAuth application. Its redirect address is `<BETTER_AUTH_URL>/api/mail/oauth/callback`  | Empty: Gmail is not offered         |
+| `MAIL_MICROSOFT_CLIENT_ID`, `MAIL_MICROSOFT_CLIENT_SECRET`, `MAIL_MICROSOFT_TENANT` | Microsoft 365 application, with the same redirect address                                      | Empty: not offered; tenant `common` |
+
+### Graph, search and Git
+
+| Variable                   | What it is                                                                                                 | Default                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `GRAFENO_URL`              | Address of Grafeno. Empty turns off **the graph and the search**. See [docs/GRAPH.md](docs/GRAPH.md)       | `http://grafeno:7810`          |
+| `GRAFITO_GIT_HOSTS`        | Git servers allowed besides github.com and gitlab.com, comma-separated. See [docs/GIT.md](docs/GIT.md)     | Empty                          |
+| `GRAFITO_GIT_SYNC_MINUTES` | Minutes between Git syncs                                                                                  | `2`                            |
+| `NODE_EXTRA_CA_CERTS`      | File, inside the container, with the certificate authority of your Git or mail server, when it is your own | Empty: public authorities only |
+
+### Compose
+
+| Variable               | What it is                                                                                                                | Default                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `COMPOSE_PROJECT_NAME` | First part of the names of containers and volumes. **Changing it makes Grafito start empty** ([why](#where-your-data-is)) | The folder's name                                      |
+| `COMPOSE_FILE`         | The compose files to use, instead of repeating `-f`                                                                       | `docker-compose.yml` and `docker-compose.override.yml` |
+| `GRAFITO_VERSION`      | Release of the [ready-made images](#ready-made-images), without the `v`                                                   | `latest`                                               |
+| `GRAFITO_IMAGES`       | Another registry or owner for those images                                                                                | `ghcr.io/seerendo`                                     |
+
+### Variables Docker Compose does not pass
+
+These are read by Grafito, but `docker-compose.yml` does not hand them over, so
+writing them in `.env` does nothing. Put them in a file named
+`docker-compose.override.yml`, next to the other one. Compose reads it by itself,
+and updating Grafito doesn't touch it. The same file is the place for any other
+change to the services:
+
+```yaml
+services:
+  app:
+    environment:
+      GRAFITO_SETUP_CODE: "a-code-you-choose"
+    volumes:
+      - ./certs:/app/certs:ro
+```
+
+With `-f` or `COMPOSE_FILE`, add it to the list as well.
+
+| Variable                     | What it is                                                                       | Default             |
+| ---------------------------- | -------------------------------------------------------------------------------- | ------------------- |
+| `GRAFITO_SETUP_CODE`         | The installation code, instead of the one in the log                             | A random one        |
+| `GRAFITO_LOCAL_PROVIDERS`    | `true` allows a sign-in server (LDAP, OAuth, SSO) that runs on this same machine | Off                 |
+| `GRAFITO_DB_PREPARE`         | `0` turns off prepared statements, only for an old pgbouncer in transaction mode | On                  |
+| `LATEX_URL`                  | Address of the LaTeX compiler. Empty turns it off                                | `http://latex:8080` |
+| `CLAMAV_HOST`, `CLAMAV_PORT` | The antivirus, until it is set in **Administración → Seguridad**                 | `clamav`, `3310`    |
+| `GRAFENO_NAMESPACE_PREFIX`   | Start of the names in Grafeno, to share one between several Grafitos             | `grafito-`          |
+| `SERVER_SHUTDOWN_TIMEOUT`    | Seconds to finish open requests when stopping                                    | `5`                 |
+
+### Without Docker Compose
+
+To run the server in another way, give it also the addresses Compose fills in:
+
+| Variable                                                                  | What it is                                                                      | If missing                                                                             |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                            | Postgres 16                                                                     | Embedded PGLite: on disk in development, **in memory (lost on restart)** in production |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | MinIO or any S3 storage for the files                                           | Files are kept in Postgres, up to 20 MB each by default. Region: `us-east-1`           |
+| `REDIS_URL`                                                               | Session deadlines, who is editing and shared trees, common to all the instances | Kept in Postgres; editing indicator and trees per instance                             |
+| `GRAFITO_SECRETS_DIR`                                                     | Where Grafito keeps the keys it creates. **It must survive restarts**           | `.data/secrets`                                                                        |
+
+Files already uploaded are not moved when `S3_*` is added, removed or pointed at
+another storage: copy them first.
 
 ### Testing external sign-in locally
 

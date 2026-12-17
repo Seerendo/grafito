@@ -8,3 +8,5 @@ dist-release
 .env.local
 *.log
 dev
+backups
+backups-test
