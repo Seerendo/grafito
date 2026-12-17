@@ -2426,6 +2426,22 @@ In Chrome against the rebuilt test stack: encryption (7), encryption-existing (5
 | The plain original stays 7 days, and then goes only if the encrypted file opens                                                                                                               | ✅       |
 | A restored copy does not leave plain originals behind                                                                                                                                         | ✅       |
 | Found and fixed: a file read some time after asking the storage for it could come back empty, when Node collected the response. One in a thousand here; the check before the change caught it | ✅ fixed |
+| Found and fixed: after restoring a copy, the deletions asked for again went 200 a minute; now 1,670 go in one pass, and it stops early when the storage is down                               | ✅ fixed |
+
+## Round 114: classified folders and one's own data
+
+In Chrome against the rebuilt test stack: classification (9, new) and the same 22 suites as round 113.
+
+| Check                                                                                                                                             | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Until something is classified, everything works as before                                                                                         | ✅     |
+| A folder takes the strictest level of itself and the ones above; a laxer one inside opens nothing                                                 | ✅     |
+| **Restringido**: no download by the app, the API, a link or WebDAV, and nothing of it for agents (lists, search, reading, versions, trash, graph) | ✅     |
+| A public link stops showing what is classified after it was given                                                                                 | ✅     |
+| Who only edits a shared folder can't take things out to a laxer one; who administers it can                                                       | ✅     |
+| An administrator changes what a level allows, at once; what is not to be searched leaves the index                                                | ✅     |
+| **Descargar todos mis datos**: account, documents, trash and activity, without secrets nor anyone else's data; its link can't be altered          | ✅     |
+| The Office editor can edit a document of a **Restringido** folder, but not export nor print it                                                    | ✅     |
 
 ## Useful commands
 

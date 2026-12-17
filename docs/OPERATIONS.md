@@ -391,6 +391,15 @@ Pick from the common extensions or type others, separated by commas. Only the
 last extension counts (`backup.tar.gz` is `gz`). The lists are
 `upload_blocked_ext` and `index_blocked_ext` in `app_setting`.
 
+## Folder classification
+
+**Administración → Seguridad → Clasificación de carpetas** (permission
+`security.manage`) says what each level allows in the whole system; how folders
+get a level is in the [README](../README.md#classifying-folders). It is
+`classification_policy` in `app_setting`, and the levels are in `folder_class`.
+Turning off **Buscar en el contenido** takes the documents out of the index and
+the search service in the next minutes; turning it on indexes them again.
+
 ## File cleanup
 
 **Administración → Seguridad → Limpieza de archivos** (permission

@@ -16,6 +16,7 @@ import {
 } from "@/domain/vault/office-blank";
 import { safeFileName } from "@/domain/mail/message";
 import { deleteBlob, putBlob } from "@/server/blobs";
+import { BLOCKED, classesOf, refuseLowering, type Classes } from "@/server/classification";
 import { newFileKey } from "@/server/files";
 import { checkSpace } from "@/server/space";
 import { documentPdfPages, fileText } from "@/server/files";
@@ -189,6 +190,30 @@ function ownInput(doc: {
   };
 }
 
+/** What each owner's classification lets agents reach. */
+type Reach = { open: (ownerId: string, portfolioId: string | null) => Promise<boolean> };
+
+function reachOf(sql: Sql): Reach {
+  const owners = new Map<string, Promise<Classes>>();
+  return {
+    async open(ownerId, portfolioId) {
+      let classes = owners.get(ownerId);
+      if (!classes) owners.set(ownerId, (classes = classesOf(sql, ownerId)));
+      return (await classes).allows(portfolioId, "mcp");
+    },
+  };
+}
+
+/** Only what agents may reach: the rest is as if it were not there. */
+async function reachable(view: Assembled, reach: Reach): Promise<Assembled> {
+  const folders: CorpusFolder[] = [];
+  for (const folder of view.folders)
+    if (await reach.open(folder.ownerId, folder.id)) folders.push(folder);
+  const docs: CorpusDoc[] = [];
+  for (const doc of view.docs) if (await reach.open(doc.ownerId, doc.portfolioId)) docs.push(doc);
+  return { docs, folders };
+}
+
 async function load(sql: Sql, userId: string, caps: VaultCaps): Promise<Assembled> {
   const [ownPortfolios, ownDocs, shares] = await Promise.all([
     listPortfolios(sql, userId),
@@ -251,6 +276,7 @@ async function searchDocs(
   view: Assembled,
   caps: VaultCaps,
   query: string,
+  reach: Reach,
 ): Promise<Found[] | null> {
   const found = new Map<string, Found>();
   const owners = new Set<string>([userId]);
@@ -262,7 +288,7 @@ async function searchDocs(
     for (const hit of hits) {
       const known = view.docs.find((doc) => doc.ownerId === ownerId && doc.id === hit.id);
       if (known) remember(found, known, hit.snippet);
-      else if (ownerId === userId) {
+      else if (ownerId === userId && (await reach.open(userId, hit.portfolioId))) {
         remember(
           found,
           describeOwnDoc(userId, caps, view.folders, {
@@ -289,14 +315,17 @@ async function searchDocs(
  * revocation takes effect.
  */
 async function openReadable(sql: Sql, userId: string, doc: CorpusDoc): Promise<Opened | null> {
+  const reach = reachOf(sql);
   if (!doc.shareId) {
     const document = await getDoc(sql, userId, doc.id);
-    return document ? { ownerId: userId, document } : null;
+    if (!document || !(await reach.open(userId, document.portfolioId))) return null;
+    return { ownerId: userId, document };
   }
   const ownerId = await grantedDocOwner(sql, userId, doc.shareId, doc.id);
   if (!ownerId || ownerId !== doc.ownerId) return null;
   const document = await getDoc(sql, ownerId, doc.id);
-  return document ? { ownerId, document } : null;
+  if (!document || !(await reach.open(ownerId, document.portfolioId))) return null;
+  return { ownerId, document };
 }
 
 /** The token owner's interface language (Cuenta → Preferencias), Spanish when unset. */
@@ -317,19 +346,30 @@ async function writableOwner(sql: Sql, userId: string, doc: CorpusDoc): Promise<
 
 export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: string) {
   let current: Assembled | null = null;
+  let reach = reachOf(sql);
   const view = async (): Promise<Assembled> => {
-    if (!current) current = await load(sql, userId, caps);
+    if (!current) {
+      reach = reachOf(sql);
+      current = await reachable(await load(sql, userId, caps), reach);
+    }
     return current;
   };
   const invalidate = () => {
     current = null;
+  };
+  /** A folder holding something agents may not reach is not theirs to move or delete. */
+  const holdsClosed = async (ownerId: string, folderId: string): Promise<boolean> => {
+    for (const id of await subtree(sql, ownerId, folderId))
+      if (!(await reach.open(ownerId, id))) return true;
+    return false;
   };
 
   const resolveDoc = async (seen: Assembled, ref: string) => {
     const key = cleanRef(ref);
     if (!key) return { status: "none" as const };
     const byId = seen.docs.filter((doc) => doc.id === key);
-    const own = await getDoc(sql, userId, key);
+    const saved = await getDoc(sql, userId, key);
+    const own = saved && (await reach.open(userId, saved.portfolioId)) ? saved : null;
     if (own && !byId.some((doc) => doc.shareId === null && doc.id === own.id)) {
       byId.push(
         describeOwnDoc(userId, caps, seen.folders, {
@@ -361,6 +401,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     `;
     for (const row of exact) {
       if (pool.some((doc) => doc.ownerId === userId && !doc.shareId && doc.id === row.id)) continue;
+      if (!(await reach.open(userId, row.portfolio_id))) continue;
       pool.push(
         describeOwnDoc(userId, caps, seen.folders, {
           id: row.id,
@@ -375,6 +416,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     const ownHits = await listDocs(sql, userId, { query: key, limit: 500 });
     for (const hit of ownHits) {
       if (pool.some((doc) => doc.ownerId === userId && !doc.shareId && doc.id === hit.id)) continue;
+      if (!(await reach.open(userId, hit.portfolioId))) continue;
       pool.push(
         seen.docs.find((doc) => doc.ownerId === userId && doc.id === hit.id) ??
           describeOwnDoc(userId, caps, seen.folders, ownInput(hit)),
@@ -452,7 +494,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         !scope || (doc.ownerId === scope.ownerId && doc.portfolioId === scope.portfolioId);
       const query = input.query?.trim() ?? "";
       // Text search also reaches owned notes beyond the 500-item preload and indexed file contents. Without a query, list the access-filtered snapshot.
-      const searched = query ? await searchDocs(sql, userId, seen, caps, query) : null;
+      const searched = query ? await searchDocs(sql, userId, seen, caps, query, reach) : null;
       if (query && searched === null)
         return fail("Búsqueda no disponible", {
           error: "La búsqueda no está disponible: Grafeno no responde. Inténtalo más tarde.",
@@ -478,7 +520,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       const text = query.trim();
       if (!text) return fail("Faltó el texto", { error: "Escribe qué buscar." });
       const seen = await view();
-      const found = await searchDocs(sql, userId, seen, caps, text);
+      const found = await searchDocs(sql, userId, seen, caps, text, reach);
       if (found === null)
         return fail("Búsqueda no disponible", {
           error: "La búsqueda no está disponible: Grafeno no responde. Inténtalo más tarde.",
@@ -957,6 +999,8 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       if (!("folder" in picked)) return picked;
       const folder = picked.folder;
       if (!folder.id) return fail("No eliminó", { error: "La Carpeta Personal no se elimina." });
+      if (await holdsClosed(folder.ownerId, folder.id))
+        return fail("No eliminó", { error: BLOCKED.mcp });
       if (!confirmsName(question, folder.name)) return unconfirmed(folder.name);
       let ownerId = userId;
       if (folder.shareId) {
@@ -1145,7 +1189,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       const rows = await relatedDocs(
         scope.ownerId,
         { kind: "doc", id: picked.doc.id },
-        picked.doc.shareId ? scope.ids : undefined,
+        picked.doc.shareId || (await classesOf(sql, scope.ownerId)).any ? scope.ids : undefined,
       );
       return {
         result: {
@@ -1332,6 +1376,8 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         const refused = createRefusal(folder);
         if (refused) return fail("No lo movió", { error: refused });
       }
+      // An agent never lowers a document's level, not even for its owner.
+      await refuseLowering(sql, ownerId, doc.portfolioId, portfolioId);
       const saved = await updateNote(sql, ownerId, doc.id, { portfolioId, actor, actorId: userId });
       invalidate();
       return {
@@ -1366,6 +1412,11 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
           parentId = parent.folder.id;
         }
       }
+      if (parentId !== undefined) {
+        if (await holdsClosed(userId, folder.id))
+          return fail("No lo movió", { error: BLOCKED.mcp });
+        await refuseLowering(sql, userId, folder.id, parentId);
+      }
       const saved = await updatePortfolio(sql, userId, folder.id, {
         name: input.name?.trim() || undefined,
         parentId,
@@ -1377,7 +1428,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       };
     },
     async listTrashItems(): Promise<ToolResult> {
-      const items = await listTrash(sql, userId);
+      const items = await openTrash();
       return {
         result: {
           items: items.slice(0, LIST_CAP).map((item) => ({
@@ -1395,7 +1446,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     },
     async restoreItem(id: string): Promise<ToolResult> {
       const key = id.trim();
-      const item = (await listTrash(sql, userId)).find((entry) => entry.id === key);
+      const item = (await openTrash()).find((entry) => entry.id === key);
       if (!item)
         return fail("No encontró el elemento", {
           error: "Eso no está en tu papelera. Usa list_trash para ver los ids.",
@@ -1663,10 +1714,12 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     const docIds = new Set<string>();
     if (!shareId) {
       for (const item of index?.documents ?? []) {
+        if (!(await reach.open(ownerId, item.portfolioId))) continue;
         titles.set(item.id, item.title);
         docIds.add(item.id);
       }
-      for (const folder of index?.portfolios ?? []) titles.set(folder.id, folder.name);
+      for (const folder of index?.portfolios ?? [])
+        if (await reach.open(ownerId, folder.id)) titles.set(folder.id, folder.name);
     } else {
       for (const item of seen.docs) {
         if (item.shareId !== shareId) continue;
@@ -1694,6 +1747,16 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       isDoc: (id) => docIds.has(id),
       name: (id) => ({ id, title: titles.get(id) ?? id }),
     };
+  }
+
+  /** The trash without what agents may not reach. */
+  async function openTrash() {
+    await view();
+    const items = [];
+    for (const item of await listTrash(sql, userId))
+      if (await reach.open(userId, item.kind === "portfolio" ? item.id : item.portfolioId))
+        items.push(item);
+    return items;
   }
 
   /** How one link reads from a document's side: who links to whom, and how. */

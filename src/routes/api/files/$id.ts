@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
 import { apiCaller, apiError, failure, noteDenied, requirePermission } from "@/server/api";
+import { BLOCKED, docAllows } from "@/server/classification";
 import { noteDownload } from "@/server/download-audit";
 import { verifyFileUrl } from "@/server/file-links";
 import { fileResponse } from "@/server/files";
@@ -61,6 +62,10 @@ export const Route = createFileRoute("/api/files/$id")({
             actorId = caller.userId;
           }
           stage = "metadata";
+          if (ownerId && download && !(await docAllows(sql, ownerId, params.id, "download"))) {
+            noteDenied(sql, request, BLOCKED.download, {}, "Archivos");
+            return apiError(403, BLOCKED.download);
+          }
           const doc = ownerId ? await getDoc(sql, ownerId, params.id) : null;
           stage = "storage";
           const response = doc?.file

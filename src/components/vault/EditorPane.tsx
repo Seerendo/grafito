@@ -53,7 +53,7 @@ import { RemoteCarets } from "./RemoteCarets";
 import { useVisibility } from "@/app/visibility";
 import { carryCaret } from "@/domain/vault/live";
 import { emptyHistory, record, redo, undo, type UndoHistory } from "@/domain/vault/undo";
-import { requestNotePdf } from "@/app/note-pdf";
+import { exportNote } from "@/app/export";
 import { intl, t } from "@/app/i18n";
 
 function wrapSelection(value: string, start: number, end: number, before: string, after: string) {
@@ -380,19 +380,13 @@ export function EditorPane({
     });
   };
 
-  const exportNote = () => {
+  const exportDocument = () => {
     if (isFile && document.file) {
       void downloadFile(document);
       setMenu(false);
       return;
     }
-    const blob = new Blob([document.content], { type: "text/markdown" });
-    const url = URL.createObjectURL(blob);
-    const link = window.document.createElement("a");
-    link.href = url;
-    link.download = `${document.title}.md`;
-    link.click();
-    URL.revokeObjectURL(url);
+    void exportNote(document, "md");
     setMenu(false);
   };
 
@@ -526,7 +520,7 @@ export function EditorPane({
                   <MenuButton
                     icon={<Download className="size-4" />}
                     label={isFile ? t("Descargar archivo") : t("Exportar .md")}
-                    onClick={exportNote}
+                    onClick={exportDocument}
                   />
                 ) : null}
                 {!isFile && can(PERMISSION.notesExport) ? (
@@ -535,7 +529,7 @@ export function EditorPane({
                     label={t("Descargar PDF")}
                     onClick={() => {
                       setMenu(false);
-                      requestNotePdf({ title: document.title, content: document.content });
+                      void exportNote(document, "pdf");
                     }}
                   />
                 ) : null}

@@ -32,6 +32,7 @@ import { Route as MailCalendarRouteImport } from './routes/mail.calendar'
 import { Route as PTokenRouteImport } from './routes/p/$token'
 import { Route as SharedIndexRouteImport } from './routes/shared/index'
 import { Route as SharedShareIdRouteImport } from './routes/shared/$shareId'
+import { Route as ApiAccountDataRouteImport } from './routes/api/account/data'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDrawingsIdRouteImport } from './routes/api/drawings/$id'
 import { Route as ApiFilesIdRouteImport } from './routes/api/files/$id'
@@ -171,6 +172,11 @@ const SharedIndexRoute = SharedIndexRouteImport.update({
 const SharedShareIdRoute = SharedShareIdRouteImport.update({
   id: '/shared/$shareId',
   path: '/shared/$shareId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAccountDataRoute = ApiAccountDataRouteImport.update({
+  id: '/api/account/data',
+  path: '/api/account/data',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -324,6 +330,7 @@ export interface FileRoutesByFullPath {
   '/dav/': typeof DavIndexRoute
   '/mail/': typeof MailIndexRoute
   '/shared/': typeof SharedIndexRoute
+  '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -373,6 +380,7 @@ export interface FileRoutesByTo {
   '/dav': typeof DavIndexRoute
   '/mail': typeof MailIndexRoute
   '/shared': typeof SharedIndexRoute
+  '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -424,6 +432,7 @@ export interface FileRoutesById {
   '/dav/': typeof DavIndexRoute
   '/mail/': typeof MailIndexRoute
   '/shared/': typeof SharedIndexRoute
+  '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -476,6 +485,7 @@ export interface FileRouteTypes {
     | '/dav/'
     | '/mail/'
     | '/shared/'
+    | '/api/account/data'
     | '/api/auth/$'
     | '/api/drawings/$id'
     | '/api/files/$id'
@@ -525,6 +535,7 @@ export interface FileRouteTypes {
     | '/dav'
     | '/mail'
     | '/shared'
+    | '/api/account/data'
     | '/api/auth/$'
     | '/api/drawings/$id'
     | '/api/files/$id'
@@ -575,6 +586,7 @@ export interface FileRouteTypes {
     | '/dav/'
     | '/mail/'
     | '/shared/'
+    | '/api/account/data'
     | '/api/auth/$'
     | '/api/drawings/$id'
     | '/api/files/$id'
@@ -624,6 +636,7 @@ export interface RootRouteChildren {
   CompartidosIndexRoute: typeof CompartidosIndexRoute
   DavIndexRoute: typeof DavIndexRoute
   SharedIndexRoute: typeof SharedIndexRoute
+  ApiAccountDataRoute: typeof ApiAccountDataRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiDrawingsIdRoute: typeof ApiDrawingsIdRoute
   ApiFilesIdRoute: typeof ApiFilesIdRoute
@@ -802,6 +815,13 @@ declare module '@tanstack/react-router' {
       path: '/shared/$shareId'
       fullPath: '/shared/$shareId'
       preLoaderRoute: typeof SharedShareIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/account/data': {
+      id: '/api/account/data'
+      path: '/api/account/data'
+      fullPath: '/api/account/data'
+      preLoaderRoute: typeof ApiAccountDataRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -1117,6 +1137,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompartidosIndexRoute: CompartidosIndexRoute,
   DavIndexRoute: DavIndexRoute,
   SharedIndexRoute: SharedIndexRoute,
+  ApiAccountDataRoute: ApiAccountDataRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDrawingsIdRoute: ApiDrawingsIdRoute,
   ApiFilesIdRoute: ApiFilesIdRoute,

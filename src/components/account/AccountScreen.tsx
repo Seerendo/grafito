@@ -17,6 +17,7 @@ import { PasswordForm } from "./PasswordForm";
 import { PreferencesForm } from "./PreferencesForm";
 import { MailAccounts } from "@/components/mail/MailAccounts";
 import { MailForm } from "./MailForm";
+import { PersonalData } from "./PersonalData";
 import { ProfileForm } from "./ProfileForm";
 import { t } from "@/app/i18n";
 
@@ -128,15 +129,18 @@ export function AccountScreen() {
               <div className="mt-6">
                 {!current ? <OptionGrid items={items} onPick={setSection} /> : null}
                 {current?.id === "profile" ? (
-                  <ProfileForm
-                    userId={user.id}
-                    initial={{ name: profile.displayName }}
-                    identity={{
-                      loginName: profile.loginName,
-                      isAdmin: profile.isAdmin,
-                      canAdmin: profile.canAdmin,
-                    }}
-                  />
+                  <>
+                    <ProfileForm
+                      userId={user.id}
+                      initial={{ name: profile.displayName }}
+                      identity={{
+                        loginName: profile.loginName,
+                        isAdmin: profile.isAdmin,
+                        canAdmin: profile.canAdmin,
+                      }}
+                    />
+                    <PersonalData />
+                  </>
                 ) : null}
                 {current?.id === "email" ? <MailForm /> : null}
                 {current?.id === "mailboxes" ? <MailAccounts /> : null}

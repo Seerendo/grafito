@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { docAllows } from "@/server/classification";
 import { officeTokenStillGranted, readOfficeToken } from "@/server/office";
 import { getDoc } from "@/server/vault";
 
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/wopi/files/$id")({
           return new Response("Access revoked", { status: 403 });
         const doc = await getDoc(sql, token.o, params.id);
         if (!doc?.file) return new Response("Not found", { status: 404 });
+        const mayLeave = await docAllows(sql, token.o, params.id, "download");
         return Response.json(
           {
             BaseFileName: doc.file.name,
@@ -30,8 +32,8 @@ export const Route = createFileRoute("/wopi/files/$id")({
             SupportsLocks: false,
             UserCanNotWriteRelative: true,
             UserCanRename: false,
-            DisableExport: false,
-            DisablePrint: false,
+            DisableExport: !mayLeave,
+            DisablePrint: !mayLeave,
             PostMessageOrigin: token.p,
           },
           { headers: { "cache-control": "no-store" } },

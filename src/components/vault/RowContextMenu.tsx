@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { downloadPortfolio } from "@/app/export";
+import { downloadPortfolio, exportNote } from "@/app/export";
 import { downloadFile } from "@/app/files";
 import { t } from "@/app/i18n";
-import { requestNotePdf } from "@/app/note-pdf";
 import { usePermissions } from "@/app/permissions";
 import { usePluginEnabled } from "@/app/plugins";
 import { useVault } from "@/app/vault/store";
@@ -38,13 +37,7 @@ function downloadDocument(document: Document) {
     void downloadFile(document);
     return;
   }
-  const blob = new Blob([document.content], { type: "text/markdown" });
-  const url = URL.createObjectURL(blob);
-  const link = window.document.createElement("a");
-  link.href = url;
-  link.download = `${document.title}.md`;
-  link.click();
-  URL.revokeObjectURL(url);
+  void exportNote(document, "md");
 }
 
 export function RowContextMenu({
@@ -200,7 +193,7 @@ export function RowContextMenu({
     if (document.kind === "markdown" && can(PERMISSION.notesExport)) {
       items.push({
         label: t("Descargar PDF"),
-        onClick: act(() => requestNotePdf({ title: document.title, content: document.content })),
+        onClick: act(() => void exportNote(document, "pdf")),
       });
     }
     items.push({

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
+import { docAllows } from "@/server/classification";
 import { signedFileUrl } from "@/server/file-links";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -32,9 +33,11 @@ export const fileLink = createServerFn({ method: "GET" })
     return {
       ok: true as const,
       url: signedFileUrl(doc.id, context.userId),
-      downloadUrl: allows(profile, PERMISSION.filesDownload)
-        ? signedFileUrl(doc.id, context.userId, true)
-        : null,
+      downloadUrl:
+        allows(profile, PERMISSION.filesDownload) &&
+        (await docAllows(sql, context.userId, doc.id, "download"))
+          ? signedFileUrl(doc.id, context.userId, true)
+          : null,
     };
   });
 

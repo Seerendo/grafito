@@ -1,0 +1,213 @@
+import type { Sql } from "@/lib/db";
+import { getBlob } from "./blobs";
+import { classesOf } from "./classification";
+import { ALL, planExport } from "./export";
+import { VaultError } from "./vault";
+import { safeName, uniqueName, ZIP_LIMIT, ZIP_MAX_ENTRIES, type ZipEntry } from "./zip";
+
+/**
+ * Everything Grafito keeps about a person, for them to take: one JSON file per subject, their
+ * documents, trash and versions, and their mail. docs/PRIVACY.md lists what each table holds.
+ * Columns are named one by one: passwords, tokens and keys are never among them, nor other
+ * people's data beyond what they did here with this person.
+ */
+
+/** What the person's role lets them take out of the vault. The rest of their data is theirs. */
+export type Allow = { notes: boolean; files: boolean };
+
+type Subject = { file: string; query: string };
+
+/** `$1` is the person. */
+const SUBJECTS: Subject[] = [
+  {
+    file: "cuenta",
+    query: `select u.id, u.name, u.email, u."createdAt", u."updatedAt", p.contact_email, p.locale,
+        p.first_login_at, p.last_seen_at, p.notify_changes, p.theme, p.design, r.role_id, r.login_name,
+        (select json_agg(a."providerId") from account a where a."userId" = u.id) as sign_in_methods
+      from "user" u left join app_profile p on p.user_id = u.id
+        left join app_user_role r on r.user_id = u.id where u.id = $1`,
+  },
+  {
+    file: "sesiones",
+    query: `select "createdAt", "updatedAt", "expiresAt", "ipAddress", "userAgent" from session
+      where "userId" = $1 order by "createdAt"`,
+  },
+  {
+    file: "tokens",
+    query: `select name, prefix, created_at, last_used_at, expires_at, read_only, surfaces
+      from api_token where user_id = $1 order by created_at`,
+  },
+  {
+    file: "organizaciones",
+    query: `select o.id, o.name from app_org_member m join app_org o on o.id = m.org_id
+      where m.user_id = $1 order by o.name`,
+  },
+  {
+    file: "carpetas",
+    query: `select p.id, p.name, p.parent_id, p.deleted, c.level as classification
+      from vault_portfolio p left join folder_class c on c.owner_id = p.user_id and c.portfolio_id = p.id
+      where p.user_id = $1 order by p.name`,
+  },
+  {
+    file: "documentos",
+    query: `select id, title, kind, portfolio_id, file_name, file_mime, file_size, pinned, created_at,
+        updated_at, created_by, updated_by, deleted from vault_doc where user_id = $1 order by title`,
+  },
+  {
+    file: "compartido-por-ti",
+    query: `select s.kind, s.target_id, s.title, s.visibility, s.access, s.updated_at,
+        (select json_agg(json_build_object('name', u.name, 'access', g.access, 'granted_at', g.granted_at,
+          'expires_at', g.expires_at)) from share_grant g join "user" u on u.id = g.user_id
+          where g.share_id = s.id) as people
+      from share_item s where s.owner_id = $1 order by s.title`,
+  },
+  {
+    file: "compartido-contigo",
+    query: `select s.kind, s.title, u.name as owner, coalesce(g.access, s.access) as access, g.granted_at,
+        g.expires_at
+      from share_grant g join share_item s on s.id = g.share_id join "user" u on u.id = s.owner_id
+      where g.user_id = $1 order by s.title`,
+  },
+  {
+    file: "comentarios",
+    query: `select doc_id, body, created_at from doc_comment where author_id = $1 order by created_at`,
+  },
+  {
+    file: "firmas",
+    query: `select doc_id, signer_name, status, requested_by_name, requested_at, decided_at, note, page
+      from doc_signature where signer_id = $1 order by requested_at`,
+  },
+  {
+    file: "actividad",
+    query: `select at, action, outcome, area, target, detail, ip from audit_event
+      where actor_id = $1 order by at`,
+  },
+  {
+    file: "aperturas",
+    query: `select channel, share_id, form_doc_id, at from access_event where actor_id = $1 order by at`,
+  },
+  {
+    file: "git",
+    query: `select provider, base_url, repo, branch, folder, direction, last_sync_at, created_at
+      from git_link where user_id = $1 order by repo`,
+  },
+  {
+    file: "correo/cuentas",
+    query: `select id, provider, email, display_name, username, host, port, smtp_host, smtp_port,
+        signature, history_days, mcp_access, caldav_url, last_sync_at, created_at
+      from mail_account where user_id = $1 order by email`,
+  },
+  {
+    file: "correo/carpetas",
+    query: `select id, account_id, path, special_use, message_count from mail_folder
+      where user_id = $1 and not removed order by path`,
+  },
+  {
+    file: "correo/contactos",
+    query: `select address, name, uses, last_at from mail_contact where user_id = $1 order by address`,
+  },
+  {
+    file: "correo/calendarios",
+    query: `select account_id, name, color, writable from mail_calendar where user_id = $1 order by name`,
+  },
+];
+
+/** Too many, or too big, to read at once: pages by id, one JSON object per line. */
+const LONG: Subject[] = [
+  {
+    file: "correo/mensajes",
+    query: `select id, account_id, thread_id, subject, from_name, from_address, to_json, cc_json, bcc_json,
+        sent_at, received_at, body_text, body_html from mail_message
+      where user_id = $1 and id > $2 order by id limit 100`,
+  },
+  {
+    file: "tablas",
+    query: `select doc_id || '/' || id as id, cells, created_at, updated_at, updated_by from data_row
+      where owner_id = $1 and doc_id || '/' || id > $2 and not deleted
+      order by doc_id || '/' || id limit 1000`,
+  },
+];
+
+const encode = (text: string) => new TextEncoder().encode(text);
+
+function lines(sql: Sql, query: string, userId: string): ReadableStream<Uint8Array> {
+  let after = "";
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const rows = await sql.query<{ id: string }>(query, [userId, after]);
+      if (!rows.length) return controller.close();
+      after = String(rows.at(-1)!.id);
+      controller.enqueue(encode(rows.map((row) => `${JSON.stringify(row)}\n`).join("")));
+    },
+  });
+}
+
+type Stored = { name: string; folder: string; key: string | null; text: string; size: unknown };
+
+export async function planPersonalData(
+  sql: Sql,
+  userId: string,
+  allow: Allow,
+): Promise<ZipEntry[]> {
+  const now = Date.now();
+  const entries: ZipEntry[] = [
+    ...SUBJECTS.map(({ file, query }) => ({
+      path: `datos/${file}.json`,
+      modified: now,
+      read: async () => encode(JSON.stringify(await sql.query(query, [userId]), null, 2)),
+    })),
+    ...LONG.map(({ file, query }) => ({
+      path: `datos/${file}.jsonl`,
+      modified: now,
+      read: async () => lines(sql, query, userId),
+    })),
+  ];
+
+  const vault = await planExport(sql, userId, ALL, allow);
+  for (const entry of vault.entries) entries.push({ ...entry, path: `documentos/${entry.path}` });
+
+  // The same limits as any download: the role's, and the classification of each folder.
+  const classes = await classesOf(sql, userId);
+  const stored = await sql<Stored & { kind: string; portfolio_id: string | null; at: unknown }>`
+    select 'papelera' as folder, kind, portfolio_id, coalesce(file_name, title || '.md') as name,
+      file_key as key, case when kind = 'markdown' then content else '' end as text, file_size as size,
+      updated_at as at
+    from vault_doc where user_id = ${userId} and deleted and deleted_at is not null
+    union all
+    select 'versiones', d.kind, d.portfolio_id, coalesce(d.file_name, v.title || '.md'), v.file_key,
+      case when d.kind = 'markdown' then v.content else '' end, v.file_size, d.updated_at
+    from vault_doc_version v join vault_doc d on d.user_id = v.user_id and d.id = v.doc_id
+    where v.user_id = ${userId}
+  `;
+  let total = vault.total;
+  const names = new Set<string>();
+  for (const item of stored) {
+    if (item.kind === "markdown" ? !allow.notes : !allow.files || !item.key) continue;
+    if (!classes.allows(item.portfolio_id, "download")) continue;
+    total += Number(item.size ?? item.text.length);
+    entries.push({
+      path: uniqueName(`${item.folder}/${safeName(item.name, "archivo")}`, names),
+      modified: Number(item.at) || now,
+      read: async () =>
+        item.key ? ((await getBlob(sql, item.key))?.body ?? null) : encode(item.text),
+    });
+  }
+  const attachments = await sql<{ filename: string; storage_key: string; size: unknown }>`
+    select filename, storage_key, size from mail_attachment
+    where user_id = ${userId} and storage_key is not null order by id
+  `;
+  for (const item of attachments) {
+    total += Number(item.size ?? 0);
+    entries.push({
+      path: uniqueName(`datos/correo/adjuntos/${safeName(item.filename, "adjunto")}`, names),
+      modified: now,
+      read: async () => (await getBlob(sql, item.storage_key))?.body ?? null,
+    });
+  }
+  if (entries.length > ZIP_MAX_ENTRIES || total > ZIP_LIMIT * 0.98)
+    throw new VaultError(
+      "Es demasiado grande para un solo .zip (más de 4 GB o de 65.535 documentos).",
+      413,
+    );
+  return entries;
+}

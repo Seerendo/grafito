@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { getBlob } from "./blobs";
+import { BLOCKED, classesOf } from "./classification";
 import { decodeDataUrl } from "./files";
 import { safeName, uniqueName, ZIP_LIMIT, ZIP_MAX_ENTRIES, type ZipEntry } from "./zip";
 import { VaultError } from "./vault";
@@ -24,7 +25,7 @@ type Row = {
   updated_at: unknown;
 };
 
-export type ExportPlan = { name: string; entries: ZipEntry[] };
+export type ExportPlan = { name: string; entries: ZipEntry[]; total: number };
 
 export async function planExport(
   sql: Sql,
@@ -39,6 +40,8 @@ export async function planExport(
   const whole = portfolioId === ALL;
   const root = whole ? null : byId.get(portfolioId);
   if (!whole && !root) throw new VaultError("Ese portafolio no existe.", 404);
+  const classes = await classesOf(sql, userId);
+  if (root && !classes.allows(root.id, "download")) throw new VaultError(BLOCKED.download, 403);
 
   // Each portfolio's path relative to the exported root.
   const folders = new Map<string | null, string>([[whole ? null : portfolioId, ""]]);
@@ -72,7 +75,7 @@ export async function planExport(
   let total = 0;
   for (const doc of docs) {
     const folder = folderOf(doc.portfolio_id);
-    if (folder === null) continue;
+    if (folder === null || !classes.allows(doc.portfolio_id, "download")) continue;
     const modified = Number(doc.updated_at);
     if (doc.kind === "markdown") {
       if (!allow.notes) continue;
@@ -105,5 +108,5 @@ export async function planExport(
       413,
     );
   }
-  return { name: whole ? "Grafito" : safeName(root!.name, "Portafolio"), entries };
+  return { name: whole ? "Grafito" : safeName(root!.name, "Portafolio"), entries, total };
 }

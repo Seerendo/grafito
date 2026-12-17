@@ -204,6 +204,10 @@ without the fixes. It failed there, so it catches each flaw.
   disk too (LUKS, BitLocker), and the backups' destination.
 - Encrypted files don't protect from whoever controls the running app, or has
   both the storage and the `grafito_secrets` volume.
+- A folder's [classification](../README.md#classifying-folders) closes public
+  links, MCP, downloads and search, not reading: who can open a document can
+  copy it, the REST API still gives a note's text to its owner, and a folder
+  linked with Git is still sent to its repository.
 - WebDAV locks live in one process. Several app instances do not share them,
   and a restart drops them.
 - There is no second factor yet. With LDAP or SSO, use the provider's.

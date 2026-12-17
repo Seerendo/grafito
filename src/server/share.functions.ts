@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import { personName } from "@/server/access-trace";
+import { BLOCKED, linkAllowed } from "@/server/classification";
 import { requireLease } from "@/server/lease";
 import { deliverNotice } from "@/server/notify";
 import { allows, readUserProfile } from "@/server/profile";
@@ -104,6 +105,11 @@ export const setShare = createServerFn({ method: "POST" })
     if (data.visibility === "shared" && data.userIds.length === 0 && data.orgIds.length === 0) {
       return { ok: false as const, error: "Elige al menos un usuario u organización." };
     }
+    if (
+      data.visibility === "public" &&
+      !(await linkAllowed(sql, context.userId, data.kind, data.targetId))
+    )
+      return { ok: false as const, error: BLOCKED.publicLink };
     const written = await writeShare(sql, context.userId, data);
     const notice =
       written.shareId && (written.addedUserIds.length > 0 || written.addedOrgIds.length > 0)

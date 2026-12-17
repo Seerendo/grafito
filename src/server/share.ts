@@ -19,6 +19,7 @@ import {
   type ShareKind,
   type ShareTarget,
 } from "@/domain/share";
+import { type Classes, classesOf, docAllows, linkAllowed } from "./classification";
 import { signedFileUrl } from "./file-links";
 import { portfolioLineage } from "./space";
 import {
@@ -604,7 +605,8 @@ async function packedEntry(
     visibility: item.visibility,
     access: accessOf(item),
   };
-  const key = `${item.id}:${variant}`;
+  const classes = await classesOf(sql, item.owner_id);
+  const key = `${item.id}:${variant}:${classes.stamp}`;
   const now = Date.now();
   const local = packedTrees.get(key);
   const alive = (entry: { at: number } | null | undefined) =>
@@ -644,11 +646,12 @@ async function packedEntry(
   // Build a new tree.
   let body: string;
   if (index) {
-    const covered = coveredBy(
+    let covered = coveredBy(
       { kind: item.kind, targetId: item.target_id },
       index.portfolios,
       index.documents,
     );
+    if (item.visibility === "public") covered = withoutClosed(classes, covered, index.documents);
     const docs: string[] = [];
     for (const document of index.documents) {
       if (!covered.documentIds.has(document.id)) continue;
@@ -664,11 +667,13 @@ async function packedEntry(
         continue;
       }
       const shown = indexDocument(document);
+      const own = links(document.id);
+      if (!classes.allows(document.portfolioId, "download")) own.downloadUrl = null;
       docs.push(
         packDoc({
           ...shown,
           links: shown.links?.filter((link) => linkKept(link, covered)),
-          file: shown.file ? { ...shown.file, ...links(document.id) } : null,
+          file: shown.file ? { ...shown.file, ...own } : null,
         }),
       );
     }
@@ -680,7 +685,8 @@ async function packedEntry(
     // Without a server vault, fall back to published content including text.
     const portfolios = await readPortfolios(sql, item.owner_id);
     const documents = await readDocs(sql, item.owner_id, true);
-    const covered = coveredBy({ kind: item.kind, targetId: item.target_id }, portfolios, documents);
+    let covered = coveredBy({ kind: item.kind, targetId: item.target_id }, portfolios, documents);
+    if (item.visibility === "public") covered = withoutClosed(classes, covered, documents);
     body = packBody(
       portfolios.filter((portfolio) => covered.portfolioIds.has(portfolio.id)),
       documents
@@ -849,8 +855,30 @@ export async function publicTreeFor(
   return treeResponse({ ...share, token }, entry, key);
 }
 
+type Covered = ReturnType<typeof coveredBy>;
+
+/** Without the classified folders inside that a public link may not show. */
+function withoutClosed(
+  classes: Classes,
+  covered: Covered,
+  documents: readonly { id: string; portfolioId: string | null }[],
+): Covered {
+  const open = (id: string | null) => classes.allows(id, "publicLink");
+  return {
+    ...covered,
+    portfolioIds: new Set([...covered.portfolioIds].filter(open)),
+    documentIds: new Set(
+      documents
+        .filter((document) => covered.documentIds.has(document.id) && open(document.portfolioId))
+        .map((document) => document.id),
+    ),
+  };
+}
+
 /** Check document inclusion without building the whole tree. */
 async function covers(sql: Sql, item: ItemRecord, docId: string): Promise<boolean> {
+  if (item.visibility === "public" && !(await docAllows(sql, item.owner_id, docId, "publicLink")))
+    return false;
   const index = await vaultIndex(sql, item.owner_id);
   if (!index) {
     const portfolios = await readPortfolios(sql, item.owner_id);
@@ -1100,6 +1128,8 @@ async function publicItem(sql: Sql, token: string): Promise<ItemRecord | null> {
     limit 1
   `;
   const item = rows[0] ?? null;
+  // Classified after the link was given.
+  if (item && !(await linkAllowed(sql, item.owner_id, item.kind, item.target_id))) return null;
   if (item) {
     await noteAccess(sql, {
       ownerId: item.owner_id,

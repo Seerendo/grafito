@@ -1,3 +1,4 @@
+import { BLOCKED, classesOf, docAllows } from "@/server/classification";
 import { PERMISSION } from "@/domain/permissions";
 import { readSlice } from "@/domain/read-slice";
 import type { ToolResult } from "../corpus.ts";
@@ -149,7 +150,9 @@ async function portfolioOf(context: ToolContext, ref: string): Promise<string | 
   const found =
     portfolios.find((item) => item.id === key) ??
     portfolios.filter((item) => item.name.toLowerCase() === key.toLowerCase())[0];
-  return found ? found.id : false;
+  if (!found || !(await classesOf(context.sql, context.userId)).allows(found.id, "mcp"))
+    return false;
+  return found.id;
 }
 
 export const mailTools: Tool[] = [
@@ -898,6 +901,11 @@ export const mailMoreTools: Tool[] = [
         docId: id,
         shareId: view.docs.find((doc) => doc.id === id)?.shareId ?? null,
       }));
+      for (const { docId, shareId } of attachments) {
+        const owner = view.docs.find((doc) => doc.id === docId && doc.shareId === shareId)?.ownerId;
+        if (!(await docAllows(context.sql, owner ?? context.userId, docId, "mcp")))
+          return fail("No guardó el borrador", BLOCKED.mcp);
+      }
       const profile = await readUserProfile(context.sql, context.userId);
       try {
         await sendMessage(

@@ -1058,6 +1058,29 @@ Public links are always read-only.
 - **Revoking:** setting an item back to private, or deleting it, revokes access
   immediately.
 
+### Classifying folders
+
+Right-click a folder → **Espacio y permisos…** → **Clasificación**. The level
+covers everything inside; between a folder and the ones above it, the strictest
+one applies. What nobody classified is **Interno** and works as always.
+
+| Level        | Public links | Agents (MCP) | Downloading | Search in the contents |
+| ------------ | ------------ | ------------ | ----------- | ---------------------- |
+| Público      | Yes          | Yes          | Yes         | Yes                    |
+| Interno      | Yes          | Yes          | Yes         | Yes                    |
+| Confidencial | No           | Yes          | Yes         | Yes                    |
+| Restringido  | No           | No           | No          | Yes                    |
+
+- An administrator changes this table in **Administración → Seguridad**.
+- Only the owner of the folder, or who administers it, changes its level. Who
+  can only edit a shared folder cannot move things from it to a laxer one.
+- Without downloading, the Office editor does not export nor print either.
+- It applies at once, also to links already given. Every change is in the
+  activity log.
+- These levels are Grafito's own, not those of any official standard. Who can
+  open a document can always copy what they see: they close Grafito's doors,
+  not the screen.
+
 ## History and trash
 
 - **History:** every note keeps its versions: who changed it, when, and what
@@ -1174,7 +1197,9 @@ The same vault is a WebDAV folder at `/dav` (for example
 
 Open the avatar menu → **Cuenta**. Settings are split into sections:
 
-- **Datos de la cuenta:** display name.
+- **Datos de la cuenta:** display name, and **Descargar todos mis datos**: a
+  `.zip` with everything Grafito keeps about you
+  ([docs/PRIVACY.md](docs/PRIVACY.md)).
 - **Correo:** your email address, and whether to get an email when something
   you share, or that was shared with you, changes. Accounts that sign in with
   LDAP, OAuth or SSO get the provider's address on every sign-in and can't
@@ -1552,6 +1577,8 @@ docker run --rm -v "$PWD:/app" -w /app node:26.15.0-bookworm-slim npm install --
 
 - [docs/SECURITY.md](docs/SECURITY.md): the security model and the last
   security test (XSS, SQL injection, access control, CSRF, uploads, secrets).
+- [docs/PRIVACY.md](docs/PRIVACY.md): what personal data Grafito keeps, for how
+  long, and how a person takes it.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): backups, restore, secret rotation
   and what to do when something is down.
 - [docs/OFFICE.md](docs/OFFICE.md): the Office editor (Collabora), offline use

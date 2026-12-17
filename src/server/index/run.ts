@@ -2,6 +2,7 @@ import { indexBlocked, type ExtensionRules } from "@/domain/file-extensions";
 import { indexBody } from "@/domain/search-text";
 import type { Sql } from "@/lib/db";
 import { fileText } from "@/server/files";
+import { classesOf, type Classes } from "@/server/classification";
 import { readExtensionRules } from "@/server/file-rules";
 import { claimJob } from "@/server/jobs";
 import { grafeno } from "@/server/graph/grafeno";
@@ -306,8 +307,17 @@ async function handle(
     done.add(row);
   }
   const live = rows.filter((row) => !done.has(row));
+  // Folders classified so that their contents are not searched.
+  const classes = new Map<string, Classes>();
+  for (const row of live)
+    if (!classes.has(row.user_id)) classes.set(row.user_id, await classesOf(sql, row.user_id));
+  for (const row of live) {
+    if (classes.get(row.user_id)!.allows(row.portfolio_id, "index")) continue;
+    await skip(sql, row);
+    done.add(row);
+  }
   const notes = live.filter(
-    (row) => row.kind === "markdown" && !indexBlocked(ruleName(row), rules),
+    (row) => !done.has(row) && row.kind === "markdown" && !indexBlocked(ruleName(row), rules),
   );
   await indexNotes(sql, notes);
   for (const row of notes) done.add(row);
@@ -326,6 +336,11 @@ const OWNERS_PER_PASS = 20;
 /** How often every document is checked against the index, for what the revisions missed. */
 const RECONCILE_MS = 30 * 60_000;
 let reconciledAt = 0;
+
+/** Do the slow check in the next pass, after something that changes no document's revision. */
+export function reconcileSoon(): void {
+  reconciledAt = 0;
+}
 
 /**
  * The slow check: documents whose indexed revision differs, across every vault, and index

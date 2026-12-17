@@ -20,6 +20,10 @@ how to add it to each client. What the tools do is in the README
   reading (the tools that write are then not offered) and to a number of days.
 - Keep the token out of files you share or commit: most clients read it from
   an environment variable, as the examples below do with `GRAFITO_TOKEN`.
+- Folders whose [classification](../README.md#classifying-folders) does not
+  allow agents (by default, **Restringido**) don't exist for them: not listed,
+  found, opened, attached nor restored from the trash. Nor can an agent move a
+  document to a less strict folder.
 - Mail and calendar tools only see accounts where you turned on **Permitir
   acceso por MCP** (Cuenta → Cuentas de correo). Mail text reaches the
   assistant marked as untrusted content, as does what others wrote in shared

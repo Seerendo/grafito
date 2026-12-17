@@ -57,7 +57,7 @@ type Context = {
   sysadmin: boolean;
 };
 
-async function portfolioContext(
+export async function portfolioContext(
   userId: string,
   input: { portfolioId: string; shareId?: string },
 ): Promise<Context | null> {

@@ -35,6 +35,7 @@ import { recordAudit, requestIp, startsDownload } from "@/server/audit";
 import { blockUnsafeBlob } from "@/server/clamav";
 import { readExtensionRules } from "@/server/file-rules";
 import { deleteBlob, maxUploadBytes, putBlob } from "@/server/blobs";
+import { BLOCKED, classesOf, refuseLowering } from "@/server/classification";
 import { fileResponse, migrateLegacyFiles, newFileKey } from "@/server/files";
 import {
   mayReadInPortfolio,
@@ -281,6 +282,9 @@ async function readOne(
   const op: DavOp = place.doc.kind === "markdown" ? "read-note" : "read-file";
   const share = await shareGate(bag, place.share, place.doc.portfolioId, false);
   if (!allows(bag, op, share)) return deny(bag, request, "Tu rol no puede leer eso.");
+  const classes = await classesOf(bag.sql, place.ownerId);
+  if (!classes.allows(place.doc.portfolioId, "download"))
+    return deny(bag, request, BLOCKED.download);
   if (place.doc.kind === "markdown") {
     const text = await noteContent(bag.sql, place.ownerId, place.doc.id);
     if (text === null) return plain(404, "No está.");
@@ -599,6 +603,16 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
         : "upload-file";
   if (!allows(bag, op, fromGate) || !allows(bag, op, toGate))
     return deny(bag, request, "No puedes mover eso.");
+  // In someone else's folder, only who administers it may take things out to a laxer one.
+  if (!parent.virtualDoc && source.share && source.share.access !== "admin") {
+    const from = source.kind === "folder" ? source.portfolioId : source.doc.portfolioId;
+    try {
+      await refuseLowering(bag.sql, source.ownerId, from, parent.portfolioId);
+    } catch (error) {
+      if (error instanceof VaultError) return deny(bag, request, error.message);
+      throw error;
+    }
+  }
   if (occupied?.kind === "file") await deleteDoc(bag.sql, occupied.ownerId, occupied.doc.id);
   if (source.kind === "folder" && source.portfolioId) {
     const name = sanitizeBase(tail.name);

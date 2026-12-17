@@ -285,7 +285,15 @@ export async function pushChanges(
   if (empty) return { revision: await currentRevision(sql, userId), merged: [], conflicts: [] };
   const rev = await nextRevision(sql, userId);
   const now = Date.now();
+  let moved = false;
   for (const portfolio of changes.portfolios) {
+    moved ||= !!(
+      await sql`
+        select 1 from vault_portfolio where user_id = ${userId} and id = ${portfolio.id}
+          and parent_id is distinct from ${portfolio.parentId}
+          and exists (select 1 from folder_class where owner_id = ${userId})
+      `
+    ).length;
     // Update links only when supplied; API and Git callers omit them.
     const links = portfolio.links ? JSON.stringify(portfolio.links) : null;
     await sql`
@@ -301,6 +309,11 @@ export async function pushChanges(
       update vault_portfolio set deleted = true, deleted_at = ${now}, rev = ${rev}
       where user_id = ${userId} and id = ${id} and not deleted
     `;
+  }
+  if (moved) {
+    // Its documents may have another level now, without having changed.
+    const { reindexOwner } = await import("./classification");
+    await reindexOwner(sql, userId);
   }
   const converted: string[] = [];
   const merged: string[] = [];
@@ -1146,6 +1159,7 @@ export type TrashItem = {
   id: string;
   title: string;
   kind: "markdown" | "file" | "portfolio";
+  portfolioId: string | null;
   portfolioName: string | null;
   deletedAt: number;
   /** Number of documents restored with a portfolio. */
@@ -1210,6 +1224,7 @@ export async function listTrash(sql: Sql, userId: string): Promise<TrashItem[]> 
       id: row.id,
       title: row.title,
       kind: row.kind,
+      portfolioId: row.portfolio_id,
       portfolioName: row.portfolio_name,
       deletedAt: Number(row.deleted_at),
     }));
@@ -1226,6 +1241,7 @@ export async function listTrash(sql: Sql, userId: string): Promise<TrashItem[]> 
         id: portfolio.id,
         title: portfolio.name,
         kind: "portfolio" as const,
+        portfolioId: portfolio.parent_id,
         portfolioName: nameOf(portfolio.parent_id),
         deletedAt: cutoff,
         count: rows.filter(

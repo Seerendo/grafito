@@ -2121,4 +2121,25 @@ export const en: Record<string, string> = {
   "Descarga un portafolio": "Downloads a portfolio",
   "Descarga un adjunto": "Downloads an attachment",
   "Enlace de archivo no válido o caducado.": "Invalid or expired file link.",
+  Público: "Public",
+  Interno: "Internal",
+  Confidencial: "Confidential",
+  Restringido: "Restricted",
+  "Enlaces públicos": "Public links",
+  "Agentes (MCP)": "Agents (MCP)",
+  "Buscar en el contenido": "Search in the contents",
+  "Clasificación de carpetas": "Folder classification",
+  Nivel: "Level",
+  Clasificación: "Classification",
+  "Sin clasificar": "Not classified",
+  "Se aplica: {0}": "Applies: {0}",
+  "Descargar todos mis datos": "Download all my data",
+  "Descarga sus datos personales": "Downloads their personal data",
+  "Su clasificación no permite enlaces públicos.":
+    "Its classification does not allow public links.",
+  "Su clasificación no permite el acceso por MCP.":
+    "Its classification does not allow access through MCP.",
+  "Su clasificación no permite descargarlo.": "Its classification does not allow downloading it.",
+  "Ahí quedaría con una clasificación menos estricta.":
+    "It would be less strictly classified there.",
 };

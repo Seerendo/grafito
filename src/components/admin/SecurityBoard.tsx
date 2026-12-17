@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { ClassificationForm } from "./ClassificationForm";
 import { FileEncryptionForm } from "./FileEncryptionForm";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
@@ -38,6 +39,7 @@ export function SecurityBoard() {
     <div className="space-y-6">
       <AntivirusForm state={state} onSaved={setState} />
       <FileEncryptionForm />
+      <ClassificationForm />
       <RetentionForm />
     </div>
   );

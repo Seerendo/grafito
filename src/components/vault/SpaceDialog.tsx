@@ -12,6 +12,7 @@ import {
   type SpaceMember,
 } from "@/server/space.functions";
 import { t } from "@/app/i18n";
+import { FolderClass } from "./FolderClass";
 
 type State = {
   name: string;
@@ -106,6 +107,8 @@ export function SpaceDialog({
               <UsageMeter percent={(state.used / state.limit) * 100} label={t("Espacio usado")} />
             ) : null}
           </section>
+
+          <FolderClass scope={scope} />
 
           {state.workspace && !state.canManage ? null : (
             <section>

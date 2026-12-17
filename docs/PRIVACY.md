@@ -1,0 +1,68 @@
+# Personal data
+
+What Grafito keeps about a person, where, for how long, and how they take it or
+it is deleted. It describes what the software does. Whoever runs an
+installation decides why the data is used and answers for the law that applies
+to it (in Ecuador, the LOPDP); this page is not legal advice nor a statement of
+compliance.
+
+Everything stays in your installation. Grafito sends nothing to its authors.
+
+## What is kept
+
+| Data                                                             | Where (tables)                                                                   | Until                                                                           |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Name, email, language, preferences, first sign-in, last activity | `user`, `app_profile`, `app_user_role`, `desktop_layout`                         | The account is deleted                                                          |
+| Password (hashed), external sign-in tokens (encrypted)           | `account`                                                                        | The account is deleted                                                          |
+| Sessions: IP address and browser                                 | `session`                                                                        | They expire, or are closed                                                      |
+| Personal tokens (only their hash)                                | `api_token`                                                                      | Revoked, or the account is deleted                                              |
+| Organizations, roles                                             | `app_org_member`, `app_user_role`                                                | Removed from them                                                               |
+| Folders, notes, files, versions, trash, tables                   | `vault_*`, `data_*`, `doc_index`, `folder_class`, the object storage and Grafeno | Deleted and out of the trash, or [file cleanup](OPERATIONS.md#file-cleanup)     |
+| What was shared, with whom, and who opened it                    | `share_*`, `access_event`, `access_grant_log`                                    | The share or the document is deleted                                            |
+| Comments and signatures                                          | `doc_comment`, `doc_signature*`                                                  | The document is deleted                                                         |
+| Email accounts (password encrypted), messages, contacts          | `mail_*`, and the attachments in the object storage                              | The account is removed; `history_days` limits how far back messages are brought |
+| Git links (token encrypted)                                      | `git_link*`                                                                      | The link is removed                                                             |
+| Who did what, from which IP address                              | `audit_event`, `app_log`                                                         | The retention of **Auditoría**, 7 to 3650 days                                  |
+| Forms: what people without an account answered                   | `data_row`, in the table of whoever made the form                                | The row or the table is deleted                                                 |
+| All of it, in the backups                                        | `./backups` and the remote copy                                                  | `BACKUP_KEEP_DAYS`                                                              |
+
+Passwords, tokens and keys are never shown nor exported. See
+[SECURITY.md](SECURITY.md).
+
+## Taking one's data
+
+**Cuenta → Datos de la cuenta → Descargar todos mis datos** gives a `.zip`:
+
+- `datos/`: one JSON file per subject (account, sessions, tokens without their
+  value, folders, documents, shares in both directions, comments, signatures,
+  activity, email accounts without their password, contacts…), and the email
+  messages and table rows with one JSON object per line. Attachments go in
+  `datos/correo/adjuntos`.
+- `documentos/`, `papelera/` and `versiones/`: the files themselves, notes as
+  `.md`.
+
+Only the person can ask for it, for their own account; an administrator has no
+such button for someone else. It takes what their role lets them download, and
+leaves out the contents of folders whose
+[classification](../README.md#classifying-folders) does not allow downloading
+(their names are still listed). The limit is 4 GB or 65,535 files: past that,
+download the folders one by one. Each download is in **Auditoría**.
+
+## Correcting and deleting
+
+- The person corrects their name and email in **Cuenta**. With LDAP, OAuth or
+  SSO, they are corrected at the provider.
+- Emptying the trash deletes a document, its versions, its bytes and its text in
+  the index. Backups keep it until they expire.
+- An administrator deletes accounts in **Usuarios y permisos**.
+- The activity log keeps the name of who acted until its retention ends, also
+  when the account is gone: it is what the log is for.
+
+## Less data
+
+- Set the audit's retention to what you need, and `history_days` of each email
+  account.
+- Classify the folders with other people's personal data as **Confidencial** or
+  **Restringido**.
+- Encrypt [the files](OPERATIONS.md#encrypted-files), [the
+  backups](OPERATIONS.md#encrypted-copies) and the disk.
