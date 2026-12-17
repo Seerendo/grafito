@@ -11,6 +11,7 @@ import {
   createVaultUser,
   deleteRole,
   deleteVaultUser,
+  removeSecondFactor,
   resendVaultAccess,
   renameRole,
   setRolePermission,
@@ -180,6 +181,13 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
             reload();
             return "";
           }}
+          onRemoveSecondFactor={async () => {
+            const result = await removeSecondFactor({ data: { userId: open.id } });
+            if (!result.ok) return result.error;
+            setOpen(null);
+            reload();
+            return "";
+          }}
         />
       ) : null}
     </div>
@@ -307,6 +315,7 @@ function UserForm({
   onClose,
   onSubmit,
   onResend,
+  onRemoveSecondFactor,
 }: {
   roles: AdminView["roles"];
   title: string;
@@ -320,6 +329,8 @@ function UserForm({
   }) => Promise<string>;
   /** Resend access email when editing a local account. */
   onResend?: () => Promise<string>;
+  /** For whoever lost the app and the recovery codes. */
+  onRemoveSecondFactor?: () => Promise<string>;
 }) {
   const [name, setName] = useState(person?.name ?? "");
   const [username, setUsername] = useState(person?.loginName ?? "");
@@ -438,6 +449,23 @@ function UserForm({
               className="h-11 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated disabled:opacity-50"
             >
               {t("Reenviar acceso")}
+            </button>
+          ) : null}
+          {onRemoveSecondFactor && person?.secondFactor && !person.owner ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                setError("");
+                void onRemoveSecondFactor().then((message) => {
+                  setBusy(false);
+                  if (message) setError(message);
+                });
+              }}
+              className="h-11 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated disabled:opacity-50"
+            >
+              {t("Quitar segundo factor")}
             </button>
           ) : null}
           <button

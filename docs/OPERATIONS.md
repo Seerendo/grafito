@@ -246,11 +246,25 @@ the sign-in providers' secrets again. Notes and accounts are unaffected.
 
 ### `BETTER_AUTH_SECRET` (signs sessions)
 
-Changing it invalidates every session, so everyone has to sign in again.
-Nothing else is lost.
+Changing it invalidates every session, so everyone has to sign in again. It also
+encrypts the second factors: whoever has one can't sign in until it is removed
+([below](#someone-lost-their-second-factor)). Nothing else is lost.
 
 1. Generate a new secret: `openssl rand -base64 32`.
 2. Put it in `.env` and run `docker compose up -d app`.
+
+### Someone lost their second factor
+
+With a recovery code they sign in as usual. Without one, an administrator opens
+the person in **Administración → Usuarios** and presses **Quitar segundo factor**.
+For the initial administrator, on the server (with their user name):
+
+```bash
+docker compose exec -T postgres psql -U grafito -v login=admin <<'SQL'
+delete from "twoFactor" where "userId" = (select user_id from app_user_role where login_name = :'login');
+update "user" set "twoFactorEnabled" = false where id = (select user_id from app_user_role where login_name = :'login');
+SQL
+```
 
 ### Database and MinIO passwords
 

@@ -19,6 +19,7 @@ import { MailAccounts } from "@/components/mail/MailAccounts";
 import { MailForm } from "./MailForm";
 import { PersonalData } from "./PersonalData";
 import { ProfileForm } from "./ProfileForm";
+import { SecondFactor } from "./SecondFactor";
 import { t } from "@/app/i18n";
 
 /**
@@ -146,7 +147,12 @@ export function AccountScreen() {
                 {current?.id === "mailboxes" ? <MailAccounts /> : null}
                 {current?.id === "preferences" ? <PreferencesForm /> : null}
                 {current?.id === "appearance" ? <AppearanceForm /> : null}
-                {current?.id === "password" ? <PasswordForm loginEmail={profile.email} /> : null}
+                {current?.id === "password" ? (
+                  <>
+                    <PasswordForm />
+                    {profile.localPassword ? <SecondFactor /> : null}
+                  </>
+                ) : null}
                 {current?.id === "api" ? <ApiTokens /> : null}
               </div>
             </div>

@@ -2143,4 +2143,26 @@ export const en: Record<string, string> = {
   "Ahí quedaría con una clasificación menos estricta.":
     "It would be less strictly classified there.",
   "Borrado definitivo": "Deleted for good",
+  "Segundo factor": "Second factor",
+  "Código de la app o de recuperación": "App or recovery code",
+  "El código no es correcto.": "The code is not right.",
+  "Demasiados intentos. Espera un momento.": "Too many attempts. Wait a moment.",
+  "El ingreso venció. Entra otra vez.": "The sign-in expired. Sign in again.",
+  "Código QR para la app de autenticación": "QR code for the authenticator app",
+  "Códigos de recuperación": "Recovery codes",
+  "Código de la app": "App code",
+  "Generar códigos nuevos": "Generate new codes",
+  Desactivar: "Turn off",
+  Activar: "Turn on",
+  Confirmar: "Confirm",
+  "La contraseña no es correcta.": "The password is not right.",
+  "No se pudo cambiar el segundo factor.": "The second factor could not be changed.",
+  "Quitar segundo factor": "Remove second factor",
+  "El administrador inicial quita su segundo factor desde su cuenta.":
+    "The initial administrator removes their second factor from their account.",
+  "Código del segundo factor rechazado": "Second factor code refused",
+  "Activa el segundo factor": "Turns on the second factor",
+  "Desactiva el segundo factor": "Turns off the second factor",
+  "Contraseña sin segundo factor: hace falta un token personal":
+    "Password without second factor: a personal token is needed",
 };

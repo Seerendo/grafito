@@ -1,13 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { TextField } from "@/components/ui/TextField";
-import { changePassword, signInWithPassword } from "@/lib/auth/password";
+import { changePassword } from "@/lib/auth/password";
 import { t } from "@/app/i18n";
 
-/**
- * After changing a local password, sign in again to renew the session. LDAP, OAuth and SSO
- * users change passwords at their provider.
- */
-export function PasswordForm({ loginEmail }: { loginEmail: string }) {
+/** LDAP, OAuth and SSO users change their password at their provider. */
+export function PasswordForm() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [error, setError] = useState("");
@@ -36,7 +33,6 @@ export function PasswordForm({ loginEmail }: { loginEmail: string }) {
         );
         return;
       }
-      if (loginEmail) await signInWithPassword(loginEmail, next);
       setCurrent("");
       setNext("");
       setSaved(true);

@@ -2453,6 +2453,20 @@ In Chrome against the rebuilt test stack: access (13, two new), security, webdav
 | With it, the audit and the session keep the one the proxy saw, not the one the browser added before | ✅     |
 | Emptying the trash is in the audit: who, from where, how many documents and folders                 | ✅     |
 
+## Round 116: the second factor
+
+In Chrome against the rebuilt test stack: two-factor (11, new), access, security, webdav, auth-providers, admin-tools, mcp, uploads, vault-pages, extensions and encryption.
+
+| Check                                                                                                                         | Result |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------ |
+| It is turned on with a code read from the QR's secret; the other sessions close; secret and recovery codes are not kept plain | ✅     |
+| The password alone gives no session nor token, and is not written down as a sign-in                                           | ✅     |
+| The code completes it, also without cookies (plain http); a changed or used pending sign-in is refused                        | ✅     |
+| Five wrong codes end that sign-in; a recovery code gets in once                                                               | ✅     |
+| WebDAV refuses the password and takes a personal token                                                                        | ✅     |
+| A temporary password works with it, once; changing the password keeps the session                                             | ✅     |
+| An administrator removes it, and it is in the audit                                                                           | ✅     |
+
 ## Useful commands
 
 ```bash

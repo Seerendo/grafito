@@ -6,7 +6,7 @@
  */
 import { betterAuth, type GenericEndpointContext } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { bearer, genericOAuth } from "better-auth/plugins";
+import { bearer, genericOAuth, twoFactor } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
@@ -24,6 +24,12 @@ import {
   type SsoConfig,
 } from "./providers.server";
 import { provisionExternalUser, syncExternalEmail } from "./provision.server";
+import {
+  hasSecondFactor,
+  pendingUser,
+  secondFactorChanged,
+  twoFactorBridge,
+} from "./two-factor.server";
 
 // Start and share PGLite initialization when this module loads.
 void ensureDbReady();
@@ -134,24 +140,29 @@ function buildAuth(providers: ProviderRow[]) {
         const failed = ctx.context.returned instanceof APIError;
         const signIn = ctx.path === "/sign-in/email" || ctx.path === "/ldap/sign-in";
         const change = ctx.path === "/change-password";
-        if (!(signIn && failed) && !change) return;
+        const code = ctx.path.startsWith("/two-factor/verify-");
+        if (!((signIn || code) && failed) && !change) return;
         const { noteAccess, requestIp } = await import("@/server/audit");
         const body = (ctx.body ?? {}) as { email?: unknown; username?: unknown };
         const login = String(body.username ?? body.email ?? "").split("@")[0] ?? "";
         const actorId = change
           ? (ctx.context.newSession ?? ctx.context.session)?.user.id
-          : undefined;
+          : code
+            ? (ctx.context.session?.user.id ?? (await pendingUser(ctx))) || undefined
+            : undefined;
         noteAccess(await getSql(), {
           actorId,
           actorName: actorId ? "" : login,
-          action: signIn ? "sign_in" : "password",
+          action: change ? "password" : "sign_in",
           outcome: failed ? "denied" : "ok",
           area: "Sesión",
-          detail: signIn
-            ? "Ingreso rechazado"
-            : failed
-              ? "Cambio de contraseña rechazado"
-              : "Cambia la contraseña",
+          detail: code
+            ? "Código del segundo factor rechazado"
+            : signIn
+              ? "Ingreso rechazado"
+              : failed
+                ? "Cambio de contraseña rechazado"
+                : "Cambia la contraseña",
           ip: ctx.request ? requestIp(ctx.request) : "",
         });
       }),
@@ -182,7 +193,9 @@ function buildAuth(providers: ProviderRow[]) {
       // After password verification, reject temporary email access that expired or was already used; see server/temp-access.ts.
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, context) => {
+            // The password step already used the temporary access; the code only completes it.
+            if (context?.path.startsWith("/two-factor/")) return;
             const { claimTempAccess } = await import("@/server/temp-access");
             const state = await claimTempAccess(await getSql(), session.userId);
             if (state === "expired")
@@ -190,8 +203,13 @@ function buildAuth(providers: ProviderRow[]) {
             if (state === "used") throw new APIError("FORBIDDEN", { message: "TEMP_ACCESS_USED" });
           },
           // Refresh provider-controlled email and audit successful sign-in. Missing audit schema or audit failures must not prevent the session from opening.
-          after: async (session) => {
+          after: async (session, context) => {
             const sql = await getSql();
+            // Only a complete sign-in is written down: not the password step when a code is
+            // still missing, nor the session renewed when the second factor is turned on or off.
+            const path = context?.path ?? "";
+            if (path === "/sign-in/email" && (await hasSecondFactor(sql, session.userId))) return;
+            if (path.startsWith("/two-factor/") && context?.context.session) return;
             await syncExternalEmail(sql, session.userId).catch(() => undefined);
             try {
               const { recordAudit } = await import("@/server/audit");
@@ -222,6 +240,15 @@ function buildAuth(providers: ProviderRow[]) {
         },
       },
       user: {
+        update: {
+          after: async (user, context) => {
+            const on = (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled;
+            if (context?.path === "/two-factor/verify-totp" && on)
+              await secondFactorChanged(user.id, true, context);
+            if (context?.path === "/two-factor/disable")
+              await secondFactorChanged(user.id, false, context);
+          },
+        },
         create: {
           // Provider email-domain filter; empty permits any domain.
           before: async (user, context) => {
@@ -275,6 +302,10 @@ function buildAuth(providers: ProviderRow[]) {
             }),
           ]
         : []),
+      // An authenticator app after the password, for whoever turns it on. Only local accounts have
+      // a password here: the others set theirs at their provider.
+      twoFactor({ issuer: "Grafito" }),
+      twoFactorBridge(),
       // Bearer authentication supports browsers unable to retain Secure cookies; see bearer.ts.
       bearer(),
       // Forward Better Auth Set-Cookie headers to TanStack Start; this plugin must be last.

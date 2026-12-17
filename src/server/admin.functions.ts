@@ -251,8 +251,9 @@ export const adminState = createServerFn({ method: "GET" })
       contact_email: string | null;
       access_expires: unknown;
       access_used: unknown;
+      second_factor: unknown;
     }>`
-      select u.id, u.name, m.login_name, m.role_id, r.name as role_name, m.source,
+      select u.id, u.name, u."twoFactorEnabled" as second_factor, m.login_name, m.role_id, r.name as role_name, m.source,
         exists(select 1 from app_admin a where a.user_id = u.id) as owner,
         p.first_login_at, p.last_seen_at, p.contact_email,
         t.expires_at as access_expires, t.used_at as access_used
@@ -297,6 +298,7 @@ export const adminState = createServerFn({ method: "GET" })
         roleName: person.role_name ?? "Sin rol",
         owner: flag(person.owner),
         source: person.source ?? "local",
+        secondFactor: flag(person.second_factor),
         firstLoginAt: epoch(person.first_login_at),
         lastSeenAt: epoch(person.last_seen_at),
         email: person.contact_email ?? "",
@@ -650,6 +652,39 @@ export const resendVaultAccess = createServerFn({ method: "POST" })
       context.userId,
     );
     return { ok: true as const, access: outcome(access) };
+  });
+
+/** For whoever lost the app and the recovery codes: the password alone is enough again. */
+export const removeSecondFactor = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ userId: z.string().min(1).max(80) }).parse(input))
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    const actor = await readUserProfile(sql, context.userId);
+    if (!allows(actor, "users.update"))
+      return { ok: false as const, error: "Sin permiso para actualizar usuarios." };
+    const rows = await sql<{ login_name: string | null; owner: unknown }>`
+      select m.login_name, exists(select 1 from app_admin a where a.user_id = u.id) as owner
+      from "user" u left join app_user_role m on m.user_id = u.id
+      where u.id = ${data.userId} limit 1
+    `;
+    const row = rows[0];
+    if (!row) return { ok: false as const, error: "Ese usuario no está." };
+    if (flag(row.owner))
+      return {
+        ok: false as const,
+        error: "El administrador inicial quita su segundo factor desde su cuenta.",
+      };
+    await sql`update "user" set "twoFactorEnabled" = false where id = ${data.userId}`;
+    await sql`delete from "twoFactor" where "userId" = ${data.userId}`;
+    await writeLog(
+      sql,
+      actor.loginName || actor.displayName,
+      "Usuarios",
+      `Quita el segundo factor de ${row.login_name ?? data.userId}`,
+      context.userId,
+    );
+    return { ok: true as const };
   });
 
 export const updateVaultUser = createServerFn({ method: "POST" })

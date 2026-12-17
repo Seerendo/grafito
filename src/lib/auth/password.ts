@@ -1,5 +1,6 @@
 import { authClient } from "./client";
 import { bearerHeader, rememberBearerFrom } from "./bearer";
+import { pendingSecondFactor } from "./two-factor";
 
 /** Shared username/password calls to /api/auth for sign-in and account screens. */
 
@@ -18,12 +19,12 @@ export async function signInWithPassword(email: string, password: string): Promi
 
 /**
  * Password sign-in with server-provided rejection details such as TEMP_ACCESS_EXPIRED; see
- * server/temp-access.ts.
+ * server/temp-access.ts. `pending` means the password was right and a code is missing.
  */
 export async function signInDetailed(
   email: string,
   password: string,
-): Promise<{ ok: true } | { ok: false; code: string }> {
+): Promise<{ ok: true; pending?: string } | { ok: false; code: string }> {
   const response = await fetch("/api/auth/sign-in/email", {
     method: "POST",
     credentials: "include",
@@ -31,6 +32,8 @@ export async function signInDetailed(
     body: JSON.stringify({ email, password }),
   });
   if (response.ok) {
+    const pending = await pendingSecondFactor(response);
+    if (pending !== null) return { ok: true, pending };
     rememberBearerFrom(response);
     refreshSessionStore();
     return { ok: true };
@@ -39,7 +42,7 @@ export async function signInDetailed(
   return { ok: false, code: body?.message ?? "" };
 }
 
-/** Change the current session's password and report acceptance. */
+/** Change the password: closes the other sessions and renews this one. */
 export async function changePassword(
   currentPassword: string,
   newPassword: string,

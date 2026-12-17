@@ -115,7 +115,15 @@ without the fixes. It failed there, so it catches each flaw.
 - **Headers:** a Content Security Policy on every page
   (`lib/security-headers.ts`), `X-Frame-Options: DENY`, `nosniff` and a strict
   referrer policy.
-- **WebDAV** (`/dav`, `server/dav/`): HTTP Basic with the local password, or
+- **Second factor** (optional, local accounts): Better Auth's two-factor plugin,
+  with codes from an authenticator app (TOTP) and ten recovery codes of one use.
+  The secret and the codes are encrypted with `BETTER_AUTH_SECRET`. The right
+  password alone opens no session. Five wrong codes end that sign-in, and ten in
+  a row lock the codes for fifteen minutes. LDAP, OAuth and SSO accounts use
+  their provider's. Personal tokens don't ask for it
+  (`lib/auth/two-factor.server.ts`).
+- **WebDAV** (`/dav`, `server/dav/`): HTTP Basic with the local password (not
+  for whoever has a second factor), or
   a personal API token (`gft_…`). A wrong password is a generic 401: the
   answer does not say whether that account uses LDAP or has no local
   password. Twenty failures from one address in ten minutes get 429. A

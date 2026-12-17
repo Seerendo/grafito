@@ -50,7 +50,11 @@ export const accountState = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
-    return profile;
+    const local = await sql<{ id: string }>`
+      select id from "account"
+      where "userId" = ${context.userId} and "providerId" = 'credential' and password is not null limit 1
+    `;
+    return { ...profile, localPassword: local.length > 0 };
   });
 
 /** Account interface-language preference. */

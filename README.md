@@ -1227,6 +1227,12 @@ Open the avatar menu → **Cuenta**. Settings are split into sections:
   other browsers.
 - **Contraseña:** change your password. Accounts that sign in with LDAP, OAuth
   or SSO change it at their provider.
+  **Segundo factor** asks for a code after the password, from an authenticator
+  app (Aegis, Google Authenticator…). Keep the ten recovery codes apart: each one
+  gets in once without the app. Turning it on closes your other sessions, and
+  WebDAV then takes a personal token (**API**) instead of the password. An
+  administrator can remove it for whoever lost both
+  ([how](docs/OPERATIONS.md#someone-lost-their-second-factor)).
 - **API:** the [MCP server](#mcp-server)'s address, and personal tokens for
   it and the [REST API](#rest-api). A token can be limited to one use, to
   reading, and to 30, 90 or 365 days. Only appears if your role allows it.

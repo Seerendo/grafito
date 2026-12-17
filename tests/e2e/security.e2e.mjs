@@ -402,8 +402,7 @@ describe("security fixes", () => {
     await page.getByLabel("Contraseña actual").fill(PASSWORD);
     await page.getByLabel("Nueva contraseña").fill("Prueba-Seguridad-2027");
     await page.getByRole("button", { name: "Cambiar contraseña" }).click();
-    await page.waitForFunction(() => !document.querySelector("form button[disabled]"));
-    await page.waitForTimeout(1500);
+    await page.getByText("Contraseña actualizada").waitFor();
     assert.equal(await alive(second), false, "the other session is gone");
     // The device that changed it keeps a live session (the token it holds now).
     const held = await page.evaluate(() => localStorage.getItem("grafito-auth.bearer-token"));

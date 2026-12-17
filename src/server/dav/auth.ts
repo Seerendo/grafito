@@ -5,6 +5,7 @@ import { apiCaller, noteDenied, type ApiCaller } from "@/server/api";
 import { tokenRefusal } from "@/domain/token-scope";
 import { TOKEN_PREFIX, resolveToken } from "@/server/api-tokens";
 import { recordAudit, requestIp } from "@/server/audit";
+import { hasSecondFactor } from "@/lib/auth/two-factor.server";
 import { readUserProfile } from "@/server/profile";
 
 /**
@@ -100,14 +101,14 @@ async function basicCaller(request: Request, header: string): Promise<ApiCaller 
   const decoded = decodeBasic(header);
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
-  const fail = async (login: string) => {
+  const fail = async (login: string, detail = "Credenciales rechazadas") => {
     noteFailure(ip);
     await recordAudit(sql, {
       actorName: login.slice(0, 80),
       action: "webdav",
       outcome: "denied",
       area: "WebDAV",
-      detail: "Credenciales rechazadas",
+      detail,
       ip,
     }).catch(() => undefined);
     return unauthorized();
@@ -133,6 +134,9 @@ async function basicCaller(request: Request, header: string): Promise<ApiCaller 
   }
   const userId = await userByLogin(sql, decoded.user);
   if (!userId || !(await passwordMatches(sql, userId, decoded.password))) return fail(decoded.user);
+  // WebDAV cannot ask for the code: with a second factor, only a personal token gets in.
+  if (await hasSecondFactor(sql, userId))
+    return fail(decoded.user, "Contraseña sin segundo factor: hace falta un token personal");
   failures.delete(ip);
   const caller = await callerFor(sql, userId);
   return caller instanceof Response ? caller : { ...caller, via: "token" };

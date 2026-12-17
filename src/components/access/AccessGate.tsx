@@ -4,6 +4,7 @@ import {
   signInDetailed,
   signInWithPassword as passwordSignIn,
 } from "@/lib/auth/password";
+import { completeSignIn } from "@/lib/auth/two-factor";
 import { ldapSignIn, providerErrorMessage, signInWithProvider } from "@/lib/auth/external";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { authMethods } from "@/server/auth.functions";
@@ -282,6 +283,9 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [methods, setMethods] = useState<Methods | null>(null);
   const [mode, setMode] = useState<"local" | "ldap">("local");
+  /** The password was right and the second factor is missing. */
+  const [pending, setPending] = useState<string | null>(null);
+  const [code, setCode] = useState("");
 
   useEffect(() => {
     void authMethods()
@@ -323,12 +327,72 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
         return;
       }
       onSignedIn(password);
+      if (result.pending !== undefined) setPending(result.pending);
     } catch {
       setError(t("Usuario o contraseña incorrectos."));
     } finally {
       setBusy(false);
     }
   };
+
+  const submitCode = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending === null) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await completeSignIn(pending, code);
+      if (result.ok) return;
+      setCode("");
+      if (["INVALID_CODE", "INVALID_BACKUP_CODE"].includes(result.code))
+        return setError(t("El código no es correcto."));
+      if (["TOO_MANY_REQUESTS", "ACCOUNT_TEMPORARILY_LOCKED"].includes(result.code))
+        return setError(t("Demasiados intentos. Espera un momento."));
+      // Ten minutes went by, or too many wrong codes: the password again.
+      setPending(null);
+      setError(t("El ingreso venció. Entra otra vez."));
+    } catch {
+      setError(t("No se pudo entrar."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (pending !== null)
+    return (
+      <Shell>
+        <p className="text-xs font-medium tracking-widest text-faint uppercase">{t("Grafito")}</p>
+        <h1 className="mt-2 font-serif text-3xl">{t("Segundo factor")}</h1>
+        <form onSubmit={submitCode} className="mt-5 space-y-3">
+          <TextField
+            label={t("Código de la app o de recuperación")}
+            value={code}
+            onChange={setCode}
+            autoComplete="one-time-code"
+            autoFocus
+          />
+          {error ? <p className="text-sm text-danger">{t(error)}</p> : null}
+          <button
+            type="submit"
+            disabled={busy}
+            className="h-11 w-full rounded-md bg-accent text-sm font-medium text-accent-fg disabled:opacity-60"
+          >
+            {busy ? t("Entrando…") : t("Entrar")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setPending(null);
+              setError("");
+            }}
+            className="h-11 w-full rounded-md text-sm text-muted hover:bg-elevated"
+          >
+            {t("Volver")}
+          </button>
+        </form>
+      </Shell>
+    );
 
   const external = [
     ...(methods?.oauth ?? []),
@@ -463,16 +527,6 @@ function ChangePassword({
       if (!marked.ok) {
         setError(t("La clave cambió, pero no se pudo cerrar el primer ingreso."));
         return;
-      }
-      const email = emailForUsername(loginName);
-      if (!email) {
-        setError(t("No se pudo entrar."));
-        return;
-      }
-      try {
-        await signInWithPassword(email, nextPassword);
-      } catch {
-        /* The session created by the password change may still be valid. */
       }
       if (isAdmin) rememberAdmin(userId);
       onChanged();
