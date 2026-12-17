@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { FileEncryptionForm } from "./FileEncryptionForm";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
 import { clamavAdminState, probeClamav, saveClamavSettings } from "@/server/clamav.functions";
@@ -36,6 +37,7 @@ export function SecurityBoard() {
   return (
     <div className="space-y-6">
       <AntivirusForm state={state} onSaved={setState} />
+      <FileEncryptionForm />
       <RetentionForm />
     </div>
   );
@@ -178,9 +180,7 @@ function RetentionForm() {
         </label>
       </div>
       <p className="text-xs text-faint">
-        {t(
-          "Las copias de seguridad (backups) guardan lo eliminado hasta que caducan; los archivos de backups/files no se borran solos.",
-        )}
+        {t("Las copias de seguridad (backups) guardan lo eliminado hasta que caducan.")}
       </p>
       {confirming ? (
         <div

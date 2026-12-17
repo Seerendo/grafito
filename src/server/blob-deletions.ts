@@ -20,7 +20,8 @@ export async function eraseBlob(sql: Sql, key: string, erase: Eraser): Promise<b
   return attempt(sql, key, erase);
 }
 
-async function attempt(sql: Sql, key: string, erase: Eraser): Promise<boolean> {
+/** Try once a deletion already written down; on failure it waits its turn again. */
+export async function attempt(sql: Sql, key: string, erase: Eraser): Promise<boolean> {
   const gone = await erase(key).catch(() => false);
   if (gone) await sql`update blob_deletion set done_at = now() where key = ${key}`;
   else
@@ -41,9 +42,13 @@ export async function retryDeletions(
   // A document that names the file again (a database restored from a copy) keeps it.
   await sql`
     delete from blob_deletion b where b.done_at is null and (
-      exists (select 1 from vault_doc d where d.file_key = b.key)
-      or exists (select 1 from vault_doc_version v where v.file_key = b.key)
-      or exists (select 1 from mail_attachment m where m.storage_key = b.key)
+      exists (select 1 from blob_crypto c where c.location = b.key)
+      -- Where the file is encrypted, its bytes are elsewhere and these are the old plain ones.
+      or not exists (select 1 from blob_crypto c where c.storage_key = b.key) and (
+        exists (select 1 from vault_doc d where d.file_key = b.key)
+        or exists (select 1 from vault_doc_version v where v.file_key = b.key)
+        or exists (select 1 from mail_attachment m where m.storage_key = b.key)
+      )
     )
   `;
   const rows = await sql<{ key: string }>`

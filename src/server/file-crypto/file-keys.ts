@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { type Manifest, manifestContext } from "./file-format.ts";
+import { manifestContext, type SealedManifest } from "./file-format.ts";
 
 /**
  * Each file has its own random key, stored only sealed with the master key. A provider seals and
@@ -90,7 +90,7 @@ export function newFileKey(): Buffer {
 export function wrapFileKey(
   provider: KeyProvider,
   fileKey: Uint8Array,
-  manifest: Manifest,
+  manifest: SealedManifest,
 ): Promise<string> {
   return provider.wrap(fileKey, manifestContext(manifest));
 }
@@ -98,7 +98,7 @@ export function wrapFileKey(
 export function unwrapFileKey(
   provider: KeyProvider,
   sealed: string,
-  manifest: Manifest,
+  manifest: SealedManifest,
 ): Promise<{ fileKey: Buffer; stale: boolean }> {
   return provider.unwrap(sealed, manifestContext(manifest));
 }

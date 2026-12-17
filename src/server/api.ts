@@ -1,3 +1,5 @@
+import { MasterKeyMissing } from "./file-crypto/file-keys";
+import { DamagedFile } from "./file-crypto/tink-stream";
 import type { Sql } from "@/lib/db";
 import { assertLease } from "@/server/lease";
 import { readUserProfile, type UserProfile } from "@/server/profile";
@@ -34,6 +36,8 @@ export function failure(error: unknown): Response {
   if (error instanceof Response) return error;
   if (error instanceof VaultError) return apiError(error.status, error.message);
   console.error("[api]", error);
+  if (error instanceof MasterKeyMissing || error instanceof DamagedFile)
+    return apiError(503, error.message);
   return apiError(500, "Error interno.");
 }
 

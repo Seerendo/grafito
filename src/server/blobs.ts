@@ -1,11 +1,41 @@
-import { AwsClient } from "aws4fetch";
+import { createHash, randomBytes } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import { eraseBlob, retryDeletions } from "./blob-deletions";
-import { objectStorageEnv } from "./platform";
+import { attempt, eraseBlob, retryDeletions } from "./blob-deletions.ts";
+import {
+  abortRaw,
+  eraseRaw,
+  finishRaw,
+  getRaw,
+  partRaw,
+  putRaw,
+  readRaw,
+  sizeRaw,
+  startRaw,
+} from "./blob-store.ts";
+import {
+  FORMAT,
+  type Manifest,
+  openRange,
+  plainSize,
+  sealPart,
+  type SealedManifest,
+  storedSize,
+  uploadContext,
+} from "./file-crypto/file-format.ts";
+import {
+  type KeyProvider,
+  newFileKey,
+  unwrapFileKey,
+  wrapFileKey,
+} from "./file-crypto/file-keys.ts";
+import { DamagedFile } from "./file-crypto/tink-stream.ts";
+import { readingKeys, writingKeys } from "./file-encryption.ts";
+import { objectStorageEnv } from "./platform.ts";
 
 /**
- * Server file bytes use MinIO/S3 when configured, otherwise file_blob in Postgres. Upload
- * sequential PART_SIZE chunks through S3 multipart or row append; see migration 0011.
+ * The only door to the bytes of files, for the app and for mail-sync. Once encryption is on
+ * (file-encryption.ts) everything new is stored encrypted, and both kinds are read the same way:
+ * sizes, ranges and bytes are always those of the original.
  */
 
 /** Part size; S3 requires at least five MiB except for the final part. */
@@ -23,54 +53,94 @@ export function blobBackend(): "s3" | "postgres" {
   return objectStorageEnv() ? "s3" : "postgres";
 }
 
-type S3 = { client: AwsClient; base: string };
-
-function s3(): S3 | null {
-  const env = objectStorageEnv();
-  if (!env) return null;
-  return {
-    client: new AwsClient({
-      accessKeyId: env.accessKey,
-      secretAccessKey: env.secretKey,
-      service: "s3",
-      region: env.region,
-    }),
-    base: `${env.endpoint}/${encodeURIComponent(env.bucket)}`,
-  };
+/**
+ * A new place for each encrypted object, so replacing a file is the change of one row: until
+ * then the previous one stays whole. It keeps the prefix of the storage key.
+ */
+function newLocation(key: string): string {
+  return `${key}.${randomBytes(8).toString("hex")}`;
 }
 
-function objectUrl(store: S3, key: string, query = ""): string {
-  const path = key.split("/").map(encodeURIComponent).join("/");
-  return `${store.base}/${path}${query ? `?${query}` : ""}`;
+type Sealed = {
+  location: string;
+  sealed_key: string;
+  parts: string;
+  size: unknown;
+  sha256: string;
+};
+
+async function sealedRow(sql: Sql, key: string): Promise<Sealed | null> {
+  const rows = await sql<Sealed>`
+    select location, sealed_key, parts, size, sha256 from blob_crypto where storage_key = ${key}
+  `;
+  return rows[0] ?? null;
 }
 
-async function expectOk(response: Response, action: string): Promise<Response> {
-  if (response.ok) return response;
-  const detail = await response.text().catch(() => "");
-  throw new Error(
-    `Almacenamiento de archivos: ${action} respondió ${response.status}. ${detail.slice(0, 200)}`,
-  );
+/** Point the storage key at an object that is already stored, and drop what it had before. */
+async function publish(
+  sql: Sql,
+  keys: KeyProvider,
+  fileKey: Uint8Array,
+  manifest: SealedManifest,
+  location: string,
+): Promise<void> {
+  const key = manifest.storageKey;
+  const sealed = await wrapFileKey(keys, fileKey, manifest);
+  const old = await sql<{ key: string }>`
+    with old as (select location from blob_crypto where storage_key = ${key}),
+    saved as (
+      insert into blob_crypto (storage_key, location, format, sealed_key, parts, size, sha256)
+      values (${key}, ${location}, ${FORMAT}, ${sealed}, ${JSON.stringify(manifest.parts)},
+        ${plainSize(manifest)}, ${manifest.sha256})
+      on conflict (storage_key) do update set location = excluded.location, format = excluded.format,
+        sealed_key = excluded.sealed_key, parts = excluded.parts, size = excluded.size,
+        sha256 = excluded.sha256, created_at = now()
+    )
+    insert into blob_deletion (key) select location from old
+    on conflict (key) do update set requested_at = now(), next_at = now(), attempts = 0, done_at = null
+    returning key
+  `;
+  for (const row of old) await attempt(sql, row.key, (item) => eraseRaw(sql, item));
+  // Replacing a file from before encryption was turned on. If the storage does not say whether
+  // there is one, its deletion is tried again later.
+  if (!old.length && (await sizeRaw(sql, key).catch(() => 0)) !== null)
+    await eraseBlob(sql, key, (item) => eraseRaw(sql, item));
+}
+
+/** Drop what was stored for a write that failed, unless it got as far as being published. */
+async function discard(sql: Sql, location: string): Promise<void> {
+  const live = await sql`select 1 from blob_crypto where location = ${location}`.catch(() => null);
+  if (!live || live.length) return;
+  await eraseBlob(sql, location, (item) => eraseRaw(sql, item)).catch(() => undefined);
 }
 
 /** Start an upload and return its multipart identifier. */
 export async function startUpload(sql: Sql, key: string, mime: string): Promise<string> {
-  const store = s3();
-  if (!store) {
-    await sql`insert into file_blob (key, data) values (${key}, ''::bytea) on conflict (key) do update set data = ''::bytea`;
-    return key;
-  }
-  const response = await expectOk(
-    await store.client.fetch(objectUrl(store, key, "uploads="), {
-      method: "POST",
-      headers: { "content-type": mime },
-    }),
-    "iniciar la subida",
-  );
-  const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(await response.text())?.[1];
-  if (!uploadId)
-    throw new Error("Almacenamiento de archivos: no devolvió el identificador de la subida.");
+  const keys = await writingKeys(sql);
+  if (!keys) return startRaw(sql, key, mime);
+  const location = newLocation(key);
+  const uploadId = await startRaw(sql, location, "application/octet-stream");
+  const fileKey = newFileKey();
+  const sealed = await keys.wrap(fileKey, uploadContext(key));
+  fileKey.fill(0);
+  await sql`
+    insert into blob_upload (storage_key, upload_id, location, sealed_key)
+    values (${key}, ${uploadId}, ${location}, ${sealed})
+  `;
   return uploadId;
 }
+
+type Upload = { location: string; sealed_key: string };
+
+/** Null for an upload that started before encryption was turned on: it ends as it began. */
+async function uploadRow(sql: Sql, key: string, uploadId: string): Promise<Upload | null> {
+  const rows = await sql<Upload>`
+    select location, sealed_key from blob_upload where storage_key = ${key} and upload_id = ${uploadId}
+  `;
+  return rows[0] ?? null;
+}
+
+const bare = (etag: string) => etag.replaceAll('"', "");
 
 /** Upload a one-based part and return its ETag, empty for Postgres. */
 export async function uploadPart(
@@ -80,20 +150,19 @@ export async function uploadPart(
   part: number,
   bytes: Uint8Array,
 ): Promise<string> {
-  const store = s3();
-  if (!store) {
-    await sql`update file_blob set data = data || ${bytes} where key = ${key}`;
-    return "";
-  }
-  const query = `partNumber=${part}&uploadId=${encodeURIComponent(uploadId)}`;
-  const response = await expectOk(
-    await store.client.fetch(objectUrl(store, key, query), {
-      method: "PUT",
-      body: bytes as Uint8Array<ArrayBuffer>,
-    }),
-    "subir una parte",
-  );
-  return response.headers.get("etag") ?? "";
+  const upload = await uploadRow(sql, key, uploadId);
+  if (!upload) return partRaw(sql, key, uploadId, part, bytes);
+  const { fileKey } = await readingKeys().unwrap(upload.sealed_key, uploadContext(key));
+  const sealed = sealPart(fileKey, key, part - 1, bytes);
+  fileKey.fill(0);
+  const etag = await partRaw(sql, upload.location, uploadId, part, sealed);
+  // A part sent again has another ETag, because each time it is encrypted differently.
+  await sql`
+    insert into blob_upload_part (storage_key, upload_id, part, etag, size)
+    values (${key}, ${uploadId}, ${part}, ${bare(etag)}, ${bytes.byteLength})
+    on conflict (storage_key, upload_id, part, etag) do update set size = excluded.size
+  `;
+  return etag;
 }
 
 /** Finish upload and return final size. */
@@ -103,52 +172,49 @@ export async function finishUpload(
   uploadId: string,
   parts: { part: number; etag: string }[],
 ): Promise<number> {
-  const store = s3();
-  if (!store) {
-    const rows = await sql<{
-      size: number;
-    }>`select length(data) as size from file_blob where key = ${key}`;
-    if (!rows[0]) throw new Error("La subida no existe.");
-    return Number(rows[0].size);
-  }
-  const body =
-    "<CompleteMultipartUpload>" +
-    parts
-      .sort((a, b) => a.part - b.part)
-      .map(
-        (item) =>
-          `<Part><PartNumber>${item.part}</PartNumber><ETag>${escapeXml(item.etag)}</ETag></Part>`,
-      )
-      .join("") +
-    "</CompleteMultipartUpload>";
-  const response = await expectOk(
-    await store.client.fetch(objectUrl(store, key, `uploadId=${encodeURIComponent(uploadId)}`), {
-      method: "POST",
-      body,
-      headers: { "content-type": "application/xml" },
+  const upload = await uploadRow(sql, key, uploadId);
+  if (!upload) return finishRaw(sql, key, uploadId, parts);
+  const keys = await writingKeys(sql);
+  if (!keys) throw new Error("Cifrado de archivos: falta la configuración.");
+  const rows = await sql<{ part: number; etag: string; size: unknown }>`
+    select part, etag, size from blob_upload_part where storage_key = ${key} and upload_id = ${uploadId}
+  `;
+  const sizes = new Map(rows.map((row) => [`${row.part}:${row.etag}`, Number(row.size)]));
+  const ordered = [...parts].sort((a, b) => a.part - b.part);
+  const manifest: Manifest = {
+    storageKey: key,
+    parts: ordered.map((item, index) => {
+      const size = sizes.get(`${item.part}:${bare(item.etag)}`);
+      if (item.part !== index + 1 || size === undefined)
+        throw new Error("Almacenamiento de archivos: falta una parte de la subida.");
+      return size;
     }),
-    "cerrar la subida",
-  );
-  const text = await response.text();
-  if (text.includes("<Error>"))
-    throw new Error("Almacenamiento de archivos: no se pudo cerrar la subida.");
-  const head = await expectOk(
-    await store.client.fetch(objectUrl(store, key), { method: "HEAD" }),
-    "leer el tamaño",
-  );
-  return Number(head.headers.get("content-length") ?? 0);
+  };
+  const stored = await finishRaw(sql, upload.location, uploadId, ordered);
+  const { fileKey } = await readingKeys().unwrap(upload.sealed_key, uploadContext(key));
+  try {
+    if (stored !== storedSize(manifest)) throw new DamagedFile();
+    // Read back whole before any document names it.
+    const hash = createHash("sha256");
+    const read = (from: number, to: number) => readRaw(sql, upload.location, from, to);
+    for await (const piece of openRange(fileKey, manifest, read)) hash.update(piece);
+    await publish(sql, keys, fileKey, { ...manifest, sha256: hash.digest("hex") }, upload.location);
+  } catch (error) {
+    await discard(sql, upload.location);
+    throw error;
+  } finally {
+    fileKey.fill(0);
+  }
+  await sql`delete from blob_upload where storage_key = ${key} and upload_id = ${uploadId}`;
+  return plainSize(manifest);
 }
 
 /** Abort an incomplete upload. */
 export async function abortUpload(sql: Sql, key: string, uploadId: string): Promise<void> {
-  const store = s3();
-  if (!store) {
-    await sql`delete from file_blob where key = ${key}`;
-    return;
-  }
-  await store.client
-    .fetch(objectUrl(store, key, `uploadId=${encodeURIComponent(uploadId)}`), { method: "DELETE" })
-    .catch(() => undefined);
+  const upload = await uploadRow(sql, key, uploadId);
+  await abortRaw(sql, upload?.location ?? key, uploadId);
+  if (upload)
+    await sql`delete from blob_upload where storage_key = ${key} and upload_id = ${uploadId}`;
 }
 
 /** Store bytes at once for small files and legacy migration. */
@@ -158,22 +224,64 @@ export async function putBlob(
   bytes: Uint8Array,
   mime: string,
 ): Promise<void> {
-  const store = s3();
-  if (!store) {
-    await sql`insert into file_blob (key, data) values (${key}, ${bytes}) on conflict (key) do update set data = excluded.data`;
-    return;
+  const keys = await writingKeys(sql);
+  if (!keys) return putRaw(sql, key, bytes, mime);
+  const fileKey = newFileKey();
+  const parts: number[] = [];
+  const sealed: Buffer[] = [];
+  for (let at = 0; at === 0 || at < bytes.byteLength; at += PART_SIZE) {
+    const piece = bytes.subarray(at, at + PART_SIZE);
+    sealed.push(sealPart(fileKey, key, parts.length, piece));
+    parts.push(piece.byteLength);
   }
-  await expectOk(
-    await store.client.fetch(objectUrl(store, key), {
-      method: "PUT",
-      body: bytes as Uint8Array<ArrayBuffer>,
-      headers: { "content-type": mime },
-    }),
-    "guardar el archivo",
+  const location = newLocation(key);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  try {
+    await putRaw(sql, location, Buffer.concat(sealed), "application/octet-stream");
+    await publish(sql, keys, fileKey, { storageKey: key, parts, sha256 }, location);
+  } catch (error) {
+    await discard(sql, location);
+    throw error;
+  } finally {
+    fileKey.fill(0);
+  }
+}
+
+/** What an HTTP Range asks of a file: null for all of it, "none" when nothing is in reach. */
+function wanted(range: string | null | undefined, size: number): [number, number] | "none" | null {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range?.trim() ?? "");
+  // Several ranges at once, or anything odd: the whole file, as HTTP allows.
+  if (!match || (!match[1] && !match[2])) return null;
+  if (!match[1]) {
+    const last = Math.min(Number(match[2]), size);
+    return last ? [size - last, size] : "none";
+  }
+  const start = Number(match[1]);
+  const end = match[2] ? Number(match[2]) + 1 : size;
+  if (match[2] && end <= start) return null;
+  return start >= size ? "none" : [start, Math.min(end, size)];
+}
+
+/** The first piece is checked before anything is answered; a later failure cuts the body. */
+async function streamOf(source: AsyncGenerator<Uint8Array>): Promise<ReadableStream<Uint8Array>> {
+  let next = await source.next();
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (next.done) return controller.close();
+        controller.enqueue(next.value);
+        next = await source.next();
+        if (next.done) controller.close();
+      },
+      async cancel() {
+        await source.return(undefined);
+      },
+    },
+    { highWaterMark: 0 },
   );
 }
 
-/** Read a file, forwarding Range to S3 for partial PDF/video access. */
+/** Read a file, whole or the part a Range asks for (PDF and video). */
 export async function getBlob(
   sql: Sql,
   key: string,
@@ -183,33 +291,39 @@ export async function getBlob(
   status: number;
   headers: Record<string, string>;
 } | null> {
-  const store = s3();
-  if (!store) {
-    const rows = await sql<{
-      data: Uint8Array;
-    }>`select data from file_blob where key = ${key} limit 1`;
-    if (!rows[0]) return null;
-    const data = new Uint8Array(rows[0].data);
-    return { body: data, status: 200, headers: { "content-length": String(data.byteLength) } };
-  }
-  const response = await store.client.fetch(objectUrl(store, key), {
-    method: "GET",
-    headers: range ? { range } : {},
-  });
-  if (response.status === 404) return null;
-  await expectOk(response, "leer el archivo");
-  const headers: Record<string, string> = {};
-  for (const name of [
-    "content-length",
-    "content-range",
-    "accept-ranges",
-    "etag",
-    "last-modified",
-  ]) {
-    const value = response.headers.get(name);
-    if (value) headers[name] = value;
-  }
-  return { body: response.body ?? new Uint8Array(), status: response.status, headers };
+  const row = await sealedRow(sql, key);
+  if (!row) return getRaw(sql, key, range);
+  const manifest = {
+    storageKey: key,
+    parts: JSON.parse(row.parts) as number[],
+    sha256: row.sha256,
+  };
+  const { fileKey } = await unwrapFileKey(readingKeys(), row.sealed_key, manifest);
+  const size = plainSize(manifest);
+  const headers: Record<string, string> = {
+    "accept-ranges": "bytes",
+    etag: `"${row.sha256.slice(0, 32)}"`,
+  };
+  const asked = wanted(range, size);
+  if (asked === "none")
+    return {
+      body: new Uint8Array(),
+      status: 416,
+      headers: { ...headers, "content-range": `bytes */${size}`, "content-length": "0" },
+    };
+  const [start, end] = asked ?? [0, size];
+  const body = await streamOf(
+    openRange(fileKey, manifest, (from, to) => readRaw(sql, row.location, from, to), start, end),
+  );
+  return {
+    body,
+    status: asked ? 206 : 200,
+    headers: {
+      ...headers,
+      "content-length": String(end - start),
+      ...(asked ? { "content-range": `bytes ${start}-${end - 1}/${size}` } : {}),
+    },
+  };
 }
 
 /** Read the entire file into memory for MCP tools or text extraction. */
@@ -220,47 +334,32 @@ export async function readBlob(sql: Sql, key: string): Promise<Uint8Array | null
   return new Uint8Array(await new Response(blob.body).arrayBuffer());
 }
 
-/** Stored file size, or null when absent. */
+/** Size of the original, or null when absent. */
 export async function blobSize(sql: Sql, key: string): Promise<number | null> {
-  const store = s3();
-  if (!store) {
-    const rows = await sql<{
-      size: unknown;
-    }>`select octet_length(data) as size from file_blob where key = ${key} limit 1`;
-    return rows[0] ? Number(rows[0].size) : null;
-  }
-  const response = await store.client.fetch(objectUrl(store, key), { method: "HEAD" });
-  if (!response.ok) return null;
-  const size = Number(response.headers.get("content-length"));
-  return Number.isFinite(size) ? size : null;
+  const row = await sealedRow(sql, key);
+  return row ? Number(row.size) : sizeRaw(sql, key);
 }
 
+/** Delete a file and, if it is encrypted, its key: from then on the bytes cannot be opened. */
 export async function deleteBlob(sql: Sql, key: string): Promise<void> {
-  const store = s3();
-  if (!store) {
-    await sql`delete from file_blob where key = ${key}`;
-    return;
-  }
-  await eraseBlob(sql, key, (item) => erase(store, item));
+  const gone = await sql<{ key: string }>`
+    with gone as (delete from blob_crypto where storage_key = ${key} returning location)
+    insert into blob_deletion (key) select location from gone
+    on conflict (key) do update set requested_at = now(), next_at = now(), attempts = 0, done_at = null
+    returning key
+  `;
+  for (const row of gone) await attempt(sql, row.key, (item) => eraseRaw(sql, item));
+  if (gone.length) return;
+  if (blobBackend() === "postgres") await eraseRaw(sql, key);
+  else await eraseBlob(sql, key, (item) => eraseRaw(sql, item));
 }
 
-async function erase(store: S3, key: string): Promise<boolean> {
-  const response = await store.client.fetch(objectUrl(store, key), { method: "DELETE" });
-  return response.ok || response.status === 404;
-}
-
-/** Ask again for the deletions the object storage did not confirm. */
+/** Ask again for the deletions the storage did not confirm, and forget abandoned uploads. */
 export async function retryBlobDeletions(sql: Sql): Promise<void> {
-  const store = s3();
-  if (!store) return;
-  const { deleted, pending } = await retryDeletions(sql, (item) => erase(store, item));
+  const stale = await sql<{ storage_key: string; upload_id: string }>`
+    select storage_key, upload_id from blob_upload where created_at < now() - interval '7 days' limit 50
+  `;
+  for (const row of stale) await abortUpload(sql, row.storage_key, row.upload_id);
+  const { deleted, pending } = await retryDeletions(sql, (item) => eraseRaw(sql, item));
   if (deleted) console.log(`[blobs] ${deleted} pending deletions done, ${pending} left`);
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }

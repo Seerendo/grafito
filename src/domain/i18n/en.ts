@@ -603,8 +603,23 @@ export const en: Record<string, string> = {
   Cantidad: "Amount",
   "Qué se limpia": "What is cleaned",
   "Archivos y notas": "Files and notes",
-  "Las copias de seguridad (backups) guardan lo eliminado hasta que caducan; los archivos de backups/files no se borran solos.":
-    "Backups keep what is deleted until they expire; files in backups/files are not removed by themselves.",
+  "Las copias de seguridad (backups) guardan lo eliminado hasta que caducan.":
+    "Backups keep what is deleted until they expire.",
+  "Cifrado de archivos": "File encryption",
+  "Activado: {0} de {1} archivos cifrados.": "On: {0} of {1} files encrypted.",
+  "Falta la clave maestra: no se pueden abrir ni guardar archivos.":
+    "The master key is missing: files can't be opened or saved.",
+  "Desactivado.": "Off.",
+  "Guarda este código fuera del servidor. Sin él, si se pierde el servidor, los archivos no se pueden recuperar. Al activarlo ya no se puede desactivar ni volver a una versión anterior de Grafito.":
+    "Keep this code outside the server. Without it, if the server is lost, the files can't be recovered. Once it is on it can't be turned off, nor can you go back to an earlier version of Grafito.",
+  "Escribe el código de recuperación": "Type the recovery code",
+  "Recuperar la clave": "Recover the key",
+  "Activar el cifrado": "Turn encryption on",
+  "Activar…": "Turn on…",
+  "El cifrado ya está activado.": "Encryption is already on.",
+  "Ese código es de otra clave.": "That code belongs to another key.",
+  "El código de recuperación no es válido: revisa que esté completo.":
+    "The recovery code is not valid: check that it is complete.",
   "Ahora mismo se eliminarían definitivamente {0} documentos ({1}). ¿Guardar la política?":
     "Right now {0} documents ({1}) would be deleted for good. Save the policy?",
   "Ahora mismo no se eliminaría ningún documento. ¿Guardar la política?":

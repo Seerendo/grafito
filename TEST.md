@@ -2394,6 +2394,25 @@ No browser suites: the app does not call this code.
 | Nothing in the app imports it: files are stored as before                                                    | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test` (452 + 5), `npm run build`, prettier                         | ✅     |
 
+## Round 112: files encrypted, off until turned on
+
+In Chrome against the rebuilt test stack, with encryption on: encryption (7, new) and the same 20 suites as round 109, 164 tests.
+
+| Check                                                                                                                                | Result   |
+| ------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| Off, everything is stored and read as before; 8 suites repeated that way                                                             | ✅       |
+| It turns on only with the recovery code typed back; a wrong one, or another key's, is refused                                        | ✅       |
+| Three parts at once, out of order and one sent twice: stored encrypted, with the SHA-256 of the original                             | ✅       |
+| Downloads, ranges past the end included, WebDAV, Office, PDF signatures, mail attachments, MCP and the antivirus, on encrypted files | ✅       |
+| An object changed, cut or swapped in MinIO does not open; damage near the end cuts the download                                      | ✅       |
+| A failure while saving leaves the previous file whole                                                                                | ✅       |
+| Backups hold the files and their master key; an object deleted from MinIO comes back with `restore-files`                            | ✅       |
+| Without the master key nothing opens and nothing is stored plain; typing the code puts it back                                       | ✅       |
+| Files from before are still read, and become encrypted when replaced                                                                 | ✅       |
+| Found and fixed: a range starting right after the end answered the whole file instead of 416                                         | ✅ fixed |
+| Upgrading from 0.0.3 and 0.1.0, going back, and moving to another installation: 4 files up to 20 MB, the same byte by byte           | ✅       |
+| `npm run typecheck`, `npm run lint`, `npm test` (462 + 5), prettier                                                                  | ✅       |
+
 ## Useful commands
 
 ```bash

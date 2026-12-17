@@ -24,6 +24,7 @@ await db.exec(`
   create table vault_doc (file_key text);
   create table vault_doc_version (file_key text);
   create table mail_attachment (storage_key text);
+  create table blob_crypto (storage_key text, location text);
 `);
 after(() => db.close());
 

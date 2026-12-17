@@ -25,7 +25,7 @@ const PUBLIC_DEFAULTS: Record<string, string[]> = {
 
 let done = false;
 
-function secretsDir(): string {
+export function secretsDir(): string {
   return process.env.GRAFITO_SECRETS_DIR?.trim() || join(process.cwd(), ".data", "secrets");
 }
 

@@ -14,10 +14,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { deflateSync, crc32 } from "node:zlib";
-import { AwsClient } from "aws4fetch";
 import { PDFDocument, PDFName, decodePDFRawStream } from "pdf-lib";
 import pg from "pg";
 import { PASSWORD, seed } from "./signature-seed.mjs";
+import { storedFile } from "./stored-file.mjs";
 import { openDocument, openPlace, until } from "./vault-harness.mjs";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:3200").replace(/\/+$/, "");
@@ -114,16 +114,9 @@ function paperSignaturePng() {
 
 /** An object of the test stack's bucket. */
 async function objectBytes(key) {
-  const s3 = new AwsClient({
-    accessKeyId: process.env.S3_ACCESS_KEY ?? "grafito",
-    secretAccessKey: process.env.S3_SECRET_KEY ?? "grafito-secret",
-    service: "s3",
-    region: process.env.S3_REGION ?? "us-east-1",
-  });
-  const endpoint = process.env.S3_ENDPOINT ?? "http://127.0.0.1:19000";
-  const response = await s3.fetch(`${endpoint}/${process.env.S3_BUCKET ?? "grafito"}/${key}`);
-  assert.equal(response.status, 200, `object ${key}`);
-  return new Uint8Array(await response.arrayBuffer());
+  const bytes = await storedFile(async (text, values) => [await row(text, values)], key);
+  assert.ok(bytes, `object ${key}`);
+  return new Uint8Array(bytes);
 }
 
 /**

@@ -18,7 +18,7 @@ import { after, before, describe, test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
 import { ImapFlow } from "imapflow";
-import { AwsClient } from "aws4fetch";
+import { storedFile } from "./stored-file.mjs";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -1239,14 +1239,6 @@ describe("email module", () => {
     }
   }
 
-  const s3 = new AwsClient({
-    accessKeyId: "grafito",
-    secretAccessKey: process.env.E2E_S3_SECRET ?? "grafito-secret",
-    service: "s3",
-    region: "us-east-1",
-  });
-  const S3 = (process.env.E2E_S3 ?? "http://127.0.0.1:19000/grafito").replace(/\/+$/, "");
-
   test("T60: a red flag on every message, «Fichados», and the right-click menu with tabs", async () => {
     await page.goto(`${base}/mail`);
     const row = page
@@ -1381,15 +1373,12 @@ describe("email module", () => {
     await chip.waitFor();
     const key = await chip.getAttribute("data-key");
     assert.ok(key);
-    assert.equal((await s3.fetch(`${S3}/${key}`, { method: "HEAD" })).status, 200);
+    assert.equal(String(await storedFile(query, key)), "no debe quedar");
     tab = page.locator('[data-ui="mail-tab"]').filter({ hasText: `Descartado ${stamp}` });
     await tab.getByRole("button", { name: /^Cerrar/ }).click();
     await ask.getByRole("button", { name: "No" }).click();
     await tab.waitFor({ state: "detached" });
-    await until(
-      async () => (await s3.fetch(`${S3}/${key}`, { method: "HEAD" })).status === 404,
-      "the upload removed",
-    );
+    await until(async () => (await storedFile(query, key)) === null, "the upload removed");
     assert.equal(await serverDraft(`Descartado ${stamp}`), null);
   });
 
@@ -2462,7 +2451,7 @@ describe("email module", () => {
         `${title} as PDF`,
       );
       assert.equal(doc.file_mime, "application/pdf");
-      const bytes = Buffer.from(await (await s3.fetch(`${S3}/${doc.file_key}`)).arrayBuffer());
+      const bytes = await storedFile(query, doc.file_key);
       assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
       return { doc, bytes };
     };

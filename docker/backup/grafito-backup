@@ -64,6 +64,26 @@ secret() {
   printf '%s' "$value"
 }
 
+# The master keys of the encrypted files (server/file-encryption.ts), as the recovery codes that
+# are typed back in Administración → Seguridad.
+MASTER=files-master-key
+
+# The ids of the master keys in what comes in, one recovery code per line.
+master_ids() {
+  while read -r code; do
+    digits=$(printf '%s' "${code#grafito-mk1}" | tr -cd '0-9a-f' | cut -c1-64)
+    { printf 'grafito-master-key-id' && printf '%s' "$digits" | xxd -r -p; } | sha256sum | cut -c1-16
+  done
+}
+
+# Keep a secret in the encrypted copy, and the one it replaces for the older dumps.
+copy_secret() {
+  before=$(rclone cat "safe:secrets/$1" 2>/dev/null || true)
+  [ "$2" = "$before" ] && return 0
+  [ -z "$before" ] || rclone moveto "safe:secrets/$1" "safe:secrets/$1.until-${name%.dump}" || return 1
+  printf '%s\n' "$2" | rclone rcat "safe:secrets/$1"
+}
+
 # An installation that has not started yet, or a new server waiting for its restore: a copy of
 # nothing would pass for the newest one.
 installed() {
@@ -85,12 +105,14 @@ dump_db() {
         fail "$item is not available: this copy cannot open the stored passwords"
         continue
       fi
-      before=$(rclone cat "safe:secrets/$item" 2>/dev/null || true)
-      [ "$value" = "$before" ] && continue
-      # Older copies of the database still need the key they were made with.
-      [ -z "$before" ] || rclone moveto "safe:secrets/$item" "safe:secrets/$item.until-${name%.dump}" || return 1
-      printf '%s\n' "$value" | rclone rcat "safe:secrets/$item" || return 1
+      copy_secret "$item" "$value" || return 1
     done
+    value=$(cat "$SECRETS_DIR/$MASTER" 2>/dev/null || true)
+    if [ -n "$value" ]; then
+      copy_secret "$MASTER" "$value" || return 1
+    elif [ -n "$(psql -Atc "select value from app_setting where key = 'file_encryption_key_id'")" ]; then
+      fail "the files' master key is not available: without its recovery code this copy cannot open them"
+    fi
     if [ -n "$(find "$ROOT" -maxdepth 1 -name 'grafito-*.dump' -print -quit)" ] || [ -d "$ROOT/files" ]; then
       say "older copies in $ROOT are not encrypted (grafito-*.dump, files/)"
     fi
@@ -110,14 +132,16 @@ dump_db() {
 # Files Grafito deleted longer ago than any kept dump: only the ones it wrote down as deleted
 # (blob_deletion), so a lost or emptied bucket never empties the copy.
 drop_deleted() {
-  [ "$(psql -Atc "select to_regclass('public.blob_deletion') is not null" 2>/dev/null)" = t ] || return 0
+  [ "$(psql -Atc "select to_regclass('public.blob_crypto') is not null" 2>/dev/null)" = t ] || return 0
   list=$(mktemp)
   if psql -v ON_ERROR_STOP=1 -Atc "
     select key from blob_deletion b
     where done_at < now() - make_interval(days => $KEEP_DAYS + 1)
-      and not exists (select 1 from vault_doc where file_key = b.key)
-      and not exists (select 1 from vault_doc_version where file_key = b.key)
-      and not exists (select 1 from mail_attachment where storage_key = b.key)" >"$list" &&
+      and not exists (select 1 from blob_crypto where location = b.key)
+      and (exists (select 1 from blob_crypto where storage_key = b.key) or
+        not exists (select 1 from vault_doc where file_key = b.key)
+        and not exists (select 1 from vault_doc_version where file_key = b.key)
+        and not exists (select 1 from mail_attachment where storage_key = b.key))" >"$list" &&
     [ -s "$list" ] && rclone lsf "$FILES" --max-depth 1 >/dev/null 2>&1; then
     rclone delete "$FILES" --files-from-raw "$list" || fail "deleted files could not be dropped from the copy"
   fi
@@ -169,10 +193,14 @@ check() {
     "select (select count(*) from \"user\") || ' people, ' || (select count(*) from vault_doc where not deleted) || ' documents'")"
   status=0
 
+  # A dump from before migration 0061 has no encrypted files.
+  run psql -qc "create table if not exists blob_crypto (storage_key text, location text, sealed_key text)" 2>/dev/null
   run psql -Atc "
-    select file_key from vault_doc where file_key is not null and not deleted
-    union select file_key from vault_doc_version where file_key is not null
-    union select storage_key from mail_attachment where storage_key is not null" |
+    select coalesce(c.location, f.key) from (
+      select file_key as key from vault_doc where file_key is not null and not deleted
+      union select file_key from vault_doc_version where file_key is not null
+      union select storage_key from mail_attachment where storage_key is not null
+    ) f left join blob_crypto c on c.storage_key = f.key" |
     LC_ALL=C sort -u >"$work/wanted"
   # Without MinIO the bytes are in the database itself.
   if [ "$(run psql -Atc 'select count(*) from file_blob')" = 0 ] && [ -s "$work/wanted" ]; then
@@ -203,6 +231,24 @@ check() {
       say "key: matches ($found)"
     else
       fail "key: NOT the one this database was sealed with"
+      status=1
+    fi
+  fi
+
+  # Every master key some file was encrypted with, and the one new files use.
+  run psql -Atc "
+    select split_part(sealed_key, ':', 2) from blob_crypto
+    union select value from app_setting where key = 'file_encryption_key_id'" | sort -u >"$work/masters"
+  if [ -s "$work/masters" ] && [ -z "$ENCRYPTED" ]; then
+    say "files: encrypted, and their master key is not in the copies; keep the recovery code of $(paste -sd ' ' "$work/masters")"
+  elif [ -s "$work/masters" ]; then
+    for item in $(rclone lsf safe:secrets --files-only --include "$MASTER*"); do
+      rclone cat "safe:secrets/$item" | master_ids
+    done | sort -u >"$work/held"
+    if [ -z "$(comm -23 "$work/masters" "$work/held")" ]; then
+      say "files: their master key is in the copy"
+    else
+      fail "files: their master key is NOT in the copy: $(comm -23 "$work/masters" "$work/held" | paste -sd ' ')"
       status=1
     fi
   fi

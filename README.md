@@ -549,7 +549,8 @@ two machines can have different systems or processors.
    docker compose up -d backup minio-init
    ```
 
-4. Copy into `.env` what this prints, so the saved passwords can be read:
+4. Copy into `.env` what this prints, so the saved passwords can be read. If there
+   is a `files-master-key`, leave it out of `.env` and keep it for step 6:
 
    ```bash
    docker compose exec backup grafito-backup secrets
@@ -563,7 +564,9 @@ two machines can have different systems or processors.
    docker compose up -d --build
    ```
 
-6. [Check it](#6-check-it), and point the domain at the new machine. Change
+6. If the files were [encrypted](#encrypting-the-files), type that
+   `files-master-key` in **Administración → Seguridad**: they open from then on.
+   [Check it](#6-check-it), and point the domain at the new machine. Change
    `BETTER_AUTH_URL` if the address is another one.
 
 Don't delete the old one until the new one has been checked.
@@ -1493,6 +1496,24 @@ To run the server in another way, give it also the addresses Compose fills in:
 
 Files already uploaded are not moved when `S3_*` is added, removed or pointed at
 another storage: copy them first.
+
+### Encrypting the files
+
+Optional, and off by default. It is not a variable: an administrator turns it on
+in **Administración → Seguridad → Cifrado de archivos**. From then on, whoever
+reads MinIO, its disk or a copy of it can't open the files stored since. Notes
+stay readable in the database.
+
+**It can't be undone**, nor can you go back afterwards to a version without it.
+Before turning it on:
+
+1. Set `BACKUP_PASSWORD` and check that `grafito-backup check` ends in `check OK`.
+2. Keep the recovery code Grafito shows outside the server. If the server and the
+   code are lost, so are the files.
+3. Type it back. Files stored before stay as they were and open as always.
+
+More in [docs/OPERATIONS.md](docs/OPERATIONS.md#encrypted-files) and
+[how it is done](docs/adr/0001-file-encryption.md).
 
 ### Testing external sign-in locally
 

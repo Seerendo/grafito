@@ -198,15 +198,20 @@ test("partes cambiadas, quitadas, añadidas o de otro archivo se detectan", asyn
   await assert.rejects(all(newFileKey(), manifest, object), DamagedFile);
   // The sizes are sealed with the file's key: pretending that a part never existed fails there.
   const provider = localProvider([readRecoveryCode(recoveryCode(randomBytes(32)))]);
-  const wrapped = await wrapFileKey(provider, key, manifest);
+  const sealedWith = { ...manifest, sha256: "ab".repeat(32) };
+  const wrapped = await wrapFileKey(provider, key, sealedWith);
   for (const forged of [
-    { ...manifest, parts: [1000, 1000] },
-    { ...manifest, parts: [1000, 1000, 1000, 0] },
-    { ...manifest, parts: [1000, 2000] },
-    elsewhere,
+    { sha256: "cd".repeat(32) },
+    { parts: [1000, 1000] },
+    { parts: [1000, 1000, 1000, 0] },
+    { parts: [1000, 2000] },
+    { storageKey: elsewhere.storageKey },
   ])
-    await assert.rejects(unwrapFileKey(provider, wrapped, forged), WrongContext);
-  assert.deepEqual((await unwrapFileKey(provider, wrapped, manifest)).fileKey, key);
+    await assert.rejects(
+      unwrapFileKey(provider, wrapped, { ...sealedWith, ...forged }),
+      WrongContext,
+    );
+  assert.deepEqual((await unwrapFileKey(provider, wrapped, sealedWith)).fileKey, key);
 });
 
 test("nada sale de un segmento dañado, y lo anterior sí", async () => {
@@ -248,7 +253,7 @@ test("repetir una parte nunca repite la sal", () => {
 test("la clave maestra: rotar conserva lo anterior y quitarla no abre nada", async () => {
   const file = join(dir, "rotate", "keys");
   const first = createMasterKeys(file);
-  const manifest: Manifest = { storageKey, parts: [10] };
+  const manifest = { storageKey, parts: [10], sha256: "ab".repeat(32) };
   const fileKey = newFileKey();
   const old = await wrapFileKey(localProvider(first), fileKey, manifest);
   const both = rotateMasterKeys(file);

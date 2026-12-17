@@ -17,8 +17,10 @@ import {
 
 export const FORMAT = 1;
 
-/** What a file key is sealed together with. */
 export type Manifest = { storageKey: string; parts: number[] };
+
+/** What a file key is sealed together with; sha256 is the plain contents', in hexadecimal. */
+export type SealedManifest = Manifest & { sha256: string };
 
 /** Reads encrypted bytes [from, to) of the stored object. */
 export type ReadSealed = (
@@ -50,14 +52,20 @@ function partContext(storageKey: string, index: number): Buffer {
 }
 
 /** Unambiguous: every field has its size before it or a fixed one. */
-export function manifestContext(manifest: Manifest): Buffer {
+export function manifestContext(manifest: SealedManifest): Buffer {
   return Buffer.concat([
     sized("grafito-file-key"),
     Buffer.from([FORMAT]),
     sized(manifest.storageKey),
     number(manifest.parts.length),
     ...manifest.parts.map(number),
+    sized(manifest.sha256),
   ]);
+}
+
+/** For a file key while its upload is in progress: never accepted as a finished file. */
+export function uploadContext(storageKey: string): Buffer {
+  return Buffer.concat([sized("grafito-file-upload"), Buffer.from([FORMAT]), sized(storageKey)]);
 }
 
 export function plainSize(manifest: Manifest): number {

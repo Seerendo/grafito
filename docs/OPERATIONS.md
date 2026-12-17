@@ -27,13 +27,13 @@ The internal services (Postgres, Redis, MinIO) only listen on
 
 ## What holds data
 
-| Service                     | Holds                                                                                                                                                  | Needs a backup?                                                                                                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Postgres (`grafito_pg`)     | Accounts, roles, every vault (notes, file metadata), sharing, versions, trash, API tokens, encrypted Git tokens; file bytes too when there is no MinIO | **Yes**: it is the source of truth                                                                                                                                               |
-| MinIO (`grafito_s3`)        | The bytes of uploaded files                                                                                                                            | **Yes**                                                                                                                                                                          |
-| Grafeno (`grafito_grafeno`) | The graph and the search index of the vaults                                                                                                           | No: the graph is copied again from Postgres and search is indexed again by itself (Grafo → **Reconstruir**, Indexación → **Reindexar**)                                          |
-| Redis (`grafito_redis`)     | Session deadlines                                                                                                                                      | No: users only have to sign in again                                                                                                                                             |
-| Secrets (`grafito_secrets`) | `BETTER_AUTH_SECRET` and `GRAFITO_ENCRYPTION_KEY` when Grafito created them (not set in `.env`)                                                        | **Yes, apart from the database:** without the key, saved Git tokens and the SMTP password can't be read. Copy `/app/.data/secrets` somewhere safe, or set both secrets in `.env` |
+| Service                     | Holds                                                                                                                                                  | Needs a backup?                                                                                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres (`grafito_pg`)     | Accounts, roles, every vault (notes, file metadata), sharing, versions, trash, API tokens, encrypted Git tokens; file bytes too when there is no MinIO | **Yes**: it is the source of truth                                                                                                                                                                                                                  |
+| MinIO (`grafito_s3`)        | The bytes of uploaded files                                                                                                                            | **Yes**                                                                                                                                                                                                                                             |
+| Grafeno (`grafito_grafeno`) | The graph and the search index of the vaults                                                                                                           | No: the graph is copied again from Postgres and search is indexed again by itself (Grafo → **Reconstruir**, Indexación → **Reindexar**)                                                                                                             |
+| Redis (`grafito_redis`)     | Session deadlines                                                                                                                                      | No: users only have to sign in again                                                                                                                                                                                                                |
+| Secrets (`grafito_secrets`) | `BETTER_AUTH_SECRET` and `GRAFITO_ENCRYPTION_KEY` when Grafito created them (not set in `.env`)                                                        | **Yes, apart from the database:** without the key, saved Git tokens and the SMTP password can't be read. Copy `/app/.data/secrets` somewhere safe, or set both secrets in `.env`. With encrypted files, also their master key (see Encrypted files) |
 
 ## Scheduled backups
 
@@ -71,6 +71,8 @@ manager. Without it nobody can open the copies.
   `GRAFITO_ENCRYPTION_KEY.until-…`, for the copies made before it. Plain copies
   leave them out: there, copy the `grafito_secrets` volume
   apart.
+- With encrypted files, their master key is copied too, as `files-master-key`.
+  In plain copies the files stay encrypted and the key is left out.
 - Copies made before are not touched: the old dumps expire on their own, and
   `./backups/files` stays until you delete it.
 - Changing the password starts a set that the old one cannot open. Move
@@ -86,7 +88,9 @@ docker compose exec backup grafito-backup check
 
 `check` restores the newest copy into a throwaway database inside its own
 container, and checks that the files it names were copied and that the copied
-encryption key is the one that sealed its passwords. It touches nothing that is
+encryption key is the one that sealed its passwords. With encrypted files it
+also checks that their master key is in the copy; in plain copies it says which
+one is needed. It touches nothing that is
 running, and ends with an error when something is missing. Run it from time to
 time: a copy that was never restored is not known to work.
 
@@ -122,7 +126,10 @@ docker compose start app mail-sync
 On a new server, with `./backups` and the same `BACKUP_PASSWORD` in `.env`,
 start only the storage first (`docker compose up -d backup minio-init`), write
 what `docker compose exec backup grafito-backup secrets` prints into `.env`,
-then follow steps 2 and 3 and run `docker compose up -d`.
+except `files-master-key`, then follow steps 2 and 3 and run
+`docker compose up -d`. If the files were encrypted, they open once an
+administrator types that `files-master-key`, or the recovery code kept apart, in
+Administración → Seguridad.
 
 A plain copy is found only without `BACKUP_PASSWORD`:
 `docker compose exec -e BACKUP_PASSWORD= backup grafito-backup list`.
@@ -145,6 +152,35 @@ The app writes it to its log on the first visit
 `GRAFITO_SECRETS_DIR/SETUP_CODE`. Set `GRAFITO_SETUP_CODE` to choose it
 yourself. Only one administrator is created even if two forms are sent at
 once.
+
+## Encrypted files
+
+Administración → Seguridad → **Cifrado de archivos** encrypts every file stored
+from then on: uploads, saved versions and mail attachments, in MinIO or in
+Postgres. How, and what it does and doesn't protect from:
+[adr/0001-file-encryption.md](adr/0001-file-encryption.md). Notes, extracted
+text and the graph stay readable in the database.
+
+**There is no way back.** It can't be turned off, and an earlier version of
+Grafito can't open what is already encrypted. Before turning it on:
+
+1. Set `BACKUP_PASSWORD` and check the copies (`grafito-backup check`).
+2. Keep the recovery code Grafito shows somewhere outside the server, such as a
+   password manager or paper. Whoever has it and the storage can read the files.
+3. Type it back. Only then are files encrypted.
+
+Files stored before stay as they were and open as always; the screen says how
+many are encrypted. They are encrypted when they are replaced.
+
+The key is in the `grafito_secrets` volume, in `files-master-key`. If it is
+lost, files neither open nor can be stored, and Grafito never creates another in
+its place: type the recovery code in the same screen. To read the code again:
+
+```bash
+docker compose exec app cat /app/.data/secrets/files-master-key
+```
+
+Rotating the master key isn't available yet.
 
 ## Rotating secrets
 
@@ -468,16 +504,9 @@ once its signatures are loaded, which takes minutes on the first start.
 
 ## Upgrading
 
-```bash
-git fetch --tags
-git checkout v0.0.2          # or: git pull
-docker compose pull --ignore-buildable
-docker compose build --pull
-docker compose up -d
-```
-
-Migrations run automatically when the app starts. Take a manual backup first
-(see above).
+The steps, the copy to make first and how to go back are in the README:
+[Updating and migrating](../README.md#updating-and-migrating). With encrypted
+files, never go back to a version without them.
 
 Since Better Auth 1.7 the SSO provider returns to `/api/auth/callback/sso`
 (Administración → Autenticación → SSO shows it). Providers registered with the

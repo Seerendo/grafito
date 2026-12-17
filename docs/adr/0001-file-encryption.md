@@ -1,7 +1,8 @@
 # 1. How Grafito will encrypt files
 
-Status: accepted as the base, 2026-12-16. **Not in use:** files are still stored as they are. The
-code is in `src/server/file-crypto/`, and nothing in the app calls it yet.
+Status: accepted, 2026-12-16. Off until an administrator turns it on (docs/OPERATIONS.md), and then
+for new files. The cryptography is in `src/server/file-crypto/`; `src/server/blobs.ts` is the only
+door to the storage and `src/server/file-encryption.ts` holds the setting and the keys.
 
 ## What it is for
 
@@ -31,7 +32,8 @@ searching needs them: encrypt the server's disk for those.
   random salt.
 - **Bound to its place:** each part authenticates the format, the file's storage key and its
   number. The storage key does not change when a document is moved, renamed or shared.
-- **Nothing missing:** the sizes of all the parts are authenticated with the file's key. A part
+- **Nothing missing:** the sizes of all the parts, and the SHA-256 of the original contents, are
+  authenticated with the file's key. A part
   removed, added, repeated or taken from another file does not open.
 - A range reads only the segments it touches and the part's header. Nothing is handed over before
   its segment is checked. A read that fails half way has already handed over what came before, all
@@ -64,16 +66,23 @@ searching needs them: encrypt the server's disk for those.
 
 Against MinIO, three parts of different sizes, at once and one of them twice, came back identical.
 
-## Before using it
+## In use
 
-1. The master key in the encrypted copies, and a restore that proves it. Today
-   `grafito-backup` copies only `GRAFITO_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`.
-2. The administrator has the recovery code outside the server, and has typed it back.
-3. A table with, for each storage key: format, sealed file key, sizes of the parts, SHA-256 of the
-   contents and state.
-4. `blobs.ts` as the only door, for the app and for `mail-sync`: sizes, `ETag` and `Range` of the
-   original. Part numbers must have no gaps. `file_blob` in Postgres included.
-5. A version that reads both formats, published before the first file is encrypted. After that there
-   is no going back to an older one.
-6. The internal signature depends on the storage key (`signature.ts`), so encrypting what already
-   exists must keep it.
+- `blob_crypto` has a row for each encrypted file: where its bytes are, the sealed key, the sizes of
+  its parts and the SHA-256. A storage key without a row is a plain file, read as always.
+- Each write goes to a new object, and changing the row is what replaces the file. Until then the
+  previous one stays whole; afterwards its object is deleted, and asked for again if the storage
+  does not answer. The storage key never changes, so signatures, versions and links hold.
+- A finished upload is read back whole before any document names it.
+- Sizes, `Range` and `ETag` are those of the original. Damage in the first piece is an error before
+  anything is answered; further in, the response is cut.
+- Deleting a file deletes its key at once, so a copy of its bytes left behind cannot be opened. The
+  backups of the database keep it until they expire.
+- The setting lives in the database and names the master key. No variable turns it off.
+
+## Not yet
+
+- Encrypting the files stored before. The internal signature depends on the storage key
+  (`signature.ts`), which stays the same.
+- Rotating the master key: the code adds a key and reads with the old ones, but nothing seals the
+  file keys again.

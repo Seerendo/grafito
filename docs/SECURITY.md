@@ -84,6 +84,11 @@ without the fixes. It failed there, so it catches each flaw.
   sealed with, stops new secrets from being saved instead of sealing them with
   a key that would be lost (`server/install-secrets.ts`,
   `server/secret-rotation.ts`).
+- **Encrypted files** (off until Administración → Seguridad turns it on): each
+  file has its own key, sealed with a master key that is kept out of the
+  database and of the storage. An object changed, cut or swapped in the storage
+  doesn't open. Without the master key nothing is stored plain instead
+  ([docs/adr/0001-file-encryption.md](adr/0001-file-encryption.md)).
 - **Networks:** the services that open other people's files (`latex`,
   `collabora`) cannot reach the database, Redis or MinIO. Containers run
   without extra capabilities and can't gain privileges. `/wopi/` answers only
@@ -193,15 +198,12 @@ without the fixes. It failed there, so it catches each flaw.
 - A signed file link reaches anyone who holds it while the share lasts; one
   person removed from a share with several people keeps a link they already
   have for up to an hour.
-- Uploaded files are not encrypted at rest by Grafito: MinIO stores them as
-  they are, and Postgres stores notes as text. They are reachable only inside
-  the Docker network, through MinIO's credentials or a signed link that expires;
-  secrets (mail passwords, Git and OAuth tokens, the SMTP password, the sign-in
-  providers' secrets) are encrypted
-  with AES-256-GCM. Someone with the server's disk or its backups can read the
-  files: encrypt the disk (LUKS, BitLocker) and the backups' destination. How
-  files will be encrypted is decided and tested, not in use:
-  [docs/adr/0001-file-encryption.md](adr/0001-file-encryption.md).
+- Uploaded files are stored as they are until an administrator turns on their
+  encryption, and it covers the files stored from then on. Notes, extracted
+  text and the graph are always readable in Postgres and Grafeno. Encrypt the
+  disk too (LUKS, BitLocker), and the backups' destination.
+- Encrypted files don't protect from whoever controls the running app, or has
+  both the storage and the `grafito_secrets` volume.
 - WebDAV locks live in one process. Several app instances do not share them,
   and a restart drops them.
 - There is no second factor yet. With LDAP or SSO, use the provider's.

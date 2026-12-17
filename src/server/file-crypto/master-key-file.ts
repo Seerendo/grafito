@@ -107,3 +107,19 @@ export function rotateMasterKeys(file: string): MasterKey[] {
   renameSync(draft, file);
   return readMasterKeys(file);
 }
+
+/** Puts back a master key this installation lost. The newest one stays the newest. */
+export function restoreMasterKey(file: string, key: MasterKey): MasterKey[] {
+  let held: MasterKey[] = [];
+  if (existsSync(file))
+    try {
+      held = readMasterKeys(file);
+    } catch {
+      // Unusable: kept aside, in case something can still be read from it by hand.
+      renameSync(file, `${file}.damaged-${Date.now()}`);
+    }
+  if (held.some((item) => item.id === key.id)) return held;
+  mkdirSync(dirname(file), { recursive: true });
+  renameSync(writeDraft(file, [key, ...held]), file);
+  return readMasterKeys(file);
+}

@@ -111,6 +111,11 @@ export async function removeUserFiles(sql: Sql, userId: string): Promise<void> {
     select file_key from vault_doc_version where user_id = ${userId} and file_key is not null
   `;
   for (const row of rows) await deleteBlob(sql, row.file_key);
+  // Encrypted files no document names, such as an upload that was never used.
+  const left = await sql<{ storage_key: string }>`
+    select storage_key from blob_crypto where storage_key like ${`vault/${userId}/%`}
+  `;
+  for (const row of left) await deleteBlob(sql, row.storage_key);
   await sql`delete from file_blob where key like ${`vault/${userId}/%`}`;
 }
 
