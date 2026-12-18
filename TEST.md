@@ -2493,6 +2493,20 @@ In Chrome against the rebuilt test stack: bulk-import (11, T08c new) and admin-t
 | The largest file set to 1 MB in Seguridad refuses 2 MB (413) and takes 512 KB                   | ✅     |
 | Emptied, the server's default comes back                                                        | ✅     |
 
+## Round 119: the graph in a window, PDFs in older browsers, mail tabs and the directory
+
+In Chrome against the rebuilt test stack: extensions (4, one new), pdf-viewer (3, one new), mail (T60b new), auth-providers (one new); unit tests 487/487.
+
+| Check                                                                                                             | Result |
+| ----------------------------------------------------------------------------------------------------------------- | ------ |
+| The graph opens as a window with its taskbar button; another window comes in front and the graph stays            | ✅     |
+| The start menu brings the same graph window back; Esc closes only it                                              | ✅     |
+| Without `Map.getOrInsertComputed`, `Math.sumPrecise` and `Promise.try`, the legacy PDF.js loads and the PDF shows | ✅     |
+| A mail tab dragged before another takes its place; a middle click closes it                                       | ✅     |
+| «Cerrar las demás» and «Cerrar todas» close the mail tabs, a new message with nothing written at once             | ✅     |
+| Searched in the directory, carla is added with the role chosen and diego's domain is refused                      | ✅     |
+| Carla's first LDAP sign-in uses the account made for her and keeps that role                                      | ✅     |
+
 ## Useful commands
 
 ```bash

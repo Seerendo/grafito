@@ -116,6 +116,72 @@ describe("external sign-in after the Better Auth upgrade", () => {
     return page;
   }
 
+  test("LDAP: an administrator adds people from the directory before they sign in", async () => {
+    const ROLE = "e2eauth-lector";
+    await query(
+      `insert into app_role (id, name, fixed) values ($1, $1, false) on conflict (id) do nothing`,
+      [ROLE],
+    );
+    const admin = await member("e2eauth");
+    await query(
+      `insert into app_admin (user_id, must_change_password, login_name) values ($1, false, $1)`,
+      [admin.userId],
+    );
+    const { context, page } = await signIn(browser, admin);
+    try {
+      await page.goto(`${base}/admin`);
+      await page.getByRole("button", { name: "Usuarios y permisos" }).first().click();
+      await page.getByRole("button", { name: "Usuarios", exact: true }).first().click();
+      await page.getByRole("button", { name: "Desde el directorio" }).click();
+      const dialog = page.locator('[data-ui="directory-dialog"]');
+      await dialog.getByPlaceholder("Nombre, usuario o correo").fill("test");
+      await dialog.getByRole("button", { name: "Buscar" }).click();
+      // Both are in the directory; only carla's domain is allowed.
+      await dialog.locator('[data-directory-person="carla"]').click();
+      await dialog.locator('[data-directory-person="diego"]').click();
+      await dialog.locator("select").selectOption(ROLE);
+      await dialog.getByRole("button", { name: "Dar de alta a 2" }).click();
+      const result = dialog.locator('[data-ui="directory-result"]');
+      await result.getByText("Dados de alta: Carla Directorio").waitFor();
+      await result.getByText("diego: Su dominio de correo no tiene acceso.").waitFor();
+      await dialog
+        .locator('[data-directory-person="carla"]')
+        .getByText("Ya tiene cuenta")
+        .waitFor();
+    } finally {
+      await context.close();
+      await query(`delete from "user" where id = $1`, [admin.userId]);
+    }
+    const account = async () =>
+      (
+        await query(
+          `select r.source, r.role_id, r.login_name, a."accountId" as dn
+           from "user" u join app_user_role r on r.user_id = u.id
+           join account a on a."userId" = u.id and a."providerId" = 'ldap'
+           where u.email = $1`,
+          ["carla@empresa.test"],
+        )
+      )[0];
+    assert.deepEqual(await account(), {
+      source: "ldap",
+      role_id: ROLE,
+      login_name: "carla",
+      dn: "uid=carla,ou=people,dc=grafito,dc=test",
+    });
+    assert.equal((await query(`select 1 from "user" where email = 'diego@otro.test'`)).length, 0);
+    // Her first sign-in finds the account made for her, with the role given.
+    const login = await loginPage();
+    await login.getByRole("tab", { name: "Directorio (LDAP)" }).click();
+    await login.getByLabel("Usuario").fill("carla");
+    await login.getByLabel("Contraseña").fill("Carla-Ldap-2026");
+    await login.locator("form button[type=submit]").click();
+    await login.waitForURL((url) => !url.pathname.startsWith("/login"));
+    await login.context().close();
+    assert.equal((await account()).role_id, ROLE);
+    await forgetAccounts();
+    await query(`delete from app_role where id = $1`, [ROLE]);
+  });
+
   test("LDAP: carla signs in from the directory tab", async () => {
     const page = await loginPage();
     await page.getByRole("tab", { name: "Directorio (LDAP)" }).click();

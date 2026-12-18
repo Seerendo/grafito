@@ -4,6 +4,7 @@ import { announceSetupCode, sameSetupCode, setupCode } from "@/server/setup-code
 import { filterInstant, likePattern } from "@/domain/log-filter";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { providerReady, readProvider } from "@/lib/auth/providers.server";
 import { removeUserFiles } from "@/server/files";
 import { requireLease, readTtl } from "@/server/lease";
 import {
@@ -212,6 +213,7 @@ export const adminState = createServerFn({ method: "GET" })
       owner: profile.isAdmin,
       actorPermissions: [] as string[],
       engines: { relational: relationalEngine(), documents: documentEngine(), files: fileEngine() },
+      directory: false,
     };
     if (!profile.canAdmin) return { isAdmin: false as const, ...empty };
     await ensureAdminGrants(sql);
@@ -326,6 +328,8 @@ export const adminState = createServerFn({ method: "GET" })
       plugins,
       indexed: Number(count[0]?.n ?? 0),
       engines: empty.engines,
+      // People can be added from the directory before they sign in (directory.functions.ts).
+      directory: providerReady(await readProvider(sql, "ldap")),
     };
   });
 

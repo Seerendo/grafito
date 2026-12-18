@@ -1165,6 +1165,18 @@ export const en: Record<string, string> = {
   "Con los archivos guardados en Postgres el tope es 1 GB.":
     "With files kept in Postgres the limit is 1 GB.",
   "Grafo de «{0}»": "Graph of “{0}”",
+  "Desde el directorio": "From the directory",
+  "Añadir desde el directorio": "Add from the directory",
+  "Nombre, usuario o correo": "Name, username or email",
+  "Nadie en el directorio coincide.": "No one in the directory matches.",
+  "Ya tiene cuenta": "Has an account",
+  "Hay más resultados: afina la búsqueda.": "There are more results: narrow the search.",
+  "Dar de alta": "Add",
+  "Dar de alta a {0}": "Add {0}",
+  "Dados de alta: {0}": "Added: {0}",
+  "No está en el directorio.": "Not in the directory.",
+  "Su dominio de correo no tiene acceso.": "Their email domain has no access.",
+  "Ya tiene una cuenta.": "Already has an account.",
   "Sin tope (administrador)": "No limit (administrator)",
   "Un administrador del sistema no tiene tope de espacio por persona.":
     "A system administrator has no per-person space limit.",

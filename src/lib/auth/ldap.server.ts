@@ -99,3 +99,67 @@ export async function testConnection(config: LdapConfig, probeUser: string): Pro
     return `Conexión correcta, pero «${probeUser.trim()}» no aparece con ese filtro (o aparece más de una vez).`;
   return `Conexión correcta. Encontrado: ${person.name} (${person.email ?? "sin correo"}) · ${person.dn}`;
 }
+
+/** Fallback domain for LDAP accounts without email attributes. */
+export const LDAP_MAIL_DOMAIN = "ldap.grafito.app";
+
+/** The email a directory person's account has: theirs, or one made from their username. */
+export function ldapEmail(person: LdapPerson): string {
+  return person.email ?? `${person.uid.toLowerCase()}@${LDAP_MAIL_DOMAIN}`;
+}
+
+/** How many people a directory search returns at most. */
+export const DIRECTORY_PAGE = 25;
+
+/**
+ * The filter of a directory search: the provider's user filter with the text as part of the
+ * username, or with any username and the text in the name or the email. The text is escaped.
+ */
+export function directoryFilter(
+  config: Pick<LdapConfig, "userFilter" | "nameAttr" | "emailAttr">,
+  text: string,
+): string {
+  const needle = `*${escapeFilter(text.trim())}*`;
+  const anyone = config.userFilter.split("{{username}}").join("*");
+  const named = config.userFilter.split("{{username}}").join(needle);
+  return `(|${named}(&${anyone}(${config.nameAttr}=${needle}))(&${anyone}(${config.emailAttr}=${needle})))`;
+}
+
+/**
+ * Search the directory for people whose username, name or email contains text, with the
+ * service account: the provider's user filter with any username, narrowed to the text. more
+ * says the directory had more than DIRECTORY_PAGE.
+ */
+export async function searchPeople(
+  config: LdapConfig,
+  text: string,
+): Promise<{ people: LdapPerson[]; more: boolean }> {
+  const filter = directoryFilter(config, text);
+  const connection = await open(config);
+  try {
+    if (config.bindDn) await connection.bind(config.bindDn, config.bindPassword);
+    // Past the limit the directory answers with what it found and a size error, kept as more.
+    const { searchEntries } = await connection.search(config.baseDn, {
+      scope: "sub",
+      filter,
+      sizeLimit: DIRECTORY_PAGE + 1,
+      attributes: ["dn", config.nameAttr, config.emailAttr, "uid", "sAMAccountName"],
+    });
+    const people = searchEntries.flatMap((entry) => {
+      const uid = first(entry, "uid") || first(entry, "sAMAccountName");
+      if (!uid) return [];
+      return [
+        {
+          dn: entry.dn,
+          uid,
+          name: first(entry, config.nameAttr) || uid,
+          email: first(entry, config.emailAttr).toLowerCase() || null,
+        },
+      ];
+    });
+    people.sort((a, b) => a.name.localeCompare(b.name));
+    return { people: people.slice(0, DIRECTORY_PAGE), more: searchEntries.length > DIRECTORY_PAGE };
+  } finally {
+    await connection.unbind().catch(() => undefined);
+  }
+}

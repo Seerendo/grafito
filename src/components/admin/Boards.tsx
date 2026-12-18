@@ -5,6 +5,7 @@ import { Select } from "@/components/ui/Select";
 import { TextAction } from "@/components/ui/TextAction";
 import { Modal } from "@/components/ui/Modal";
 import { UsageMeter } from "@/components/ui/UsageMeter";
+import { DirectoryDialog } from "./DirectoryDialog";
 import type { adminState, systemLogs, systemSnapshot } from "@/server/admin.functions";
 import {
   createRole,
@@ -30,7 +31,7 @@ function can(view: AdminView, key: string) {
 }
 
 export function UsersBoard({ view, reload }: { view: AdminView; reload: () => void }) {
-  const [open, setOpen] = useState<"new" | { id: string } | null>(null);
+  const [open, setOpen] = useState<"new" | "directory" | { id: string } | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -60,6 +61,18 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
             className="h-11 shrink-0 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg"
           >
             {t("Nuevo usuario")}
+          </button>
+        ) : null}
+        {can(view, "users.create") && view.directory ? (
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setOpen("directory");
+            }}
+            className="h-11 shrink-0 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated"
+          >
+            {t("Desde el directorio")}
           </button>
         ) : null}
       </div>
@@ -152,7 +165,10 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
           }}
         />
       ) : null}
-      {open && open !== "new" ? (
+      {open === "directory" ? (
+        <DirectoryDialog roles={view.roles} onClose={() => setOpen(null)} onAdded={reload} />
+      ) : null}
+      {open && open !== "new" && open !== "directory" ? (
         <UserForm
           roles={view.roles}
           title={t("Actualizar usuario")}

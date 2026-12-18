@@ -3,12 +3,9 @@ import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
 import { getSql } from "../db";
-import { authenticate } from "./ldap.server";
+import { authenticate, ldapEmail } from "./ldap.server";
 import { domainAllowed, providerReady, readProvider, type LdapConfig } from "./providers.server";
 import { provisionExternalUser } from "./provision.server";
-
-/** Fallback domain for LDAP accounts without email attributes. */
-const LDAP_MAIL_DOMAIN = "ldap.grafito.app";
 
 /**
  * POST /api/auth/ldap/sign-in verifies username/password against the directory, provisions an
@@ -49,7 +46,7 @@ export function ldapPlugin(): BetterAuthPlugin {
           if (!person)
             throw new APIError("UNAUTHORIZED", { message: "Usuario o contraseña incorrectos." });
 
-          const email = person.email ?? `${person.uid.toLowerCase()}@${LDAP_MAIL_DOMAIN}`;
+          const email = ldapEmail(person);
           if (!domainAllowed(provider, email)) {
             throw new APIError("FORBIDDEN", { message: "Tu dominio de correo no tiene acceso." });
           }
