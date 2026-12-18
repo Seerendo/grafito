@@ -1,4 +1,4 @@
-/** A note to print as PDF. NotePdfHost renders it and opens the print dialog. */
+/** A note to save as PDF. NotePdfHost renders it off screen and downloads the PDF. */
 export type PdfJob = { title: string; content: string };
 
 type Handler = (job: PdfJob) => void;

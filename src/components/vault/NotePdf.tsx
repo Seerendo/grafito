@@ -159,7 +159,7 @@ export function NotePdfHost() {
         if (document.fonts?.ready) await document.fonts.ready;
         await rasterizeSvgs(sheetRef.current);
         bakeStyles(sheetRef.current);
-        const html2canvas = (await import("html2canvas")).default;
+        const html2canvas = (await import("html2canvas-pro")).default;
         const canvas = await html2canvas(sheetRef.current, {
           backgroundColor: "#ffffff",
           scale: 2,
