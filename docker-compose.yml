@@ -349,6 +349,13 @@ services:
     environment:
       # A file clamd stopped reading at one of its limits is reported, not called clean.
       CLAMD_CONF_AlertExceedsMax: "yes"
+      # As large as clamd can check (it stops short of 2 GB). Its own limits are 100 MB, less
+      # than the upload limit an administrator may set in Seguridad. MaxScanSize also counts
+      # what an archive holds. The time is the longest wait Seguridad allows.
+      CLAMD_CONF_StreamMaxLength: 2000M
+      CLAMD_CONF_MaxFileSize: 2000M
+      CLAMD_CONF_MaxScanSize: 4000M
+      CLAMD_CONF_MaxScanTime: "900000"
     volumes:
       - grafito_clamav:/var/lib/clamav
     # clamdcheck.sh (shipped in the image) pings clamd. The first start downloads

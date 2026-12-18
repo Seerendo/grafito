@@ -5,6 +5,15 @@
 
 export type ScanVerdict = "clean" | "infected" | "error";
 
+/** clamd cannot check a file of 2 GB or more whatever its settings; docker-compose.yml sets it to this. */
+export const SCAN_LIMIT_BYTES = 2000 * 1024 * 1024;
+
+export function scanTooLarge(name?: string): string {
+  return name
+    ? `«${name}» pasa de 2000 MB, lo máximo que puede analizar el antivirus.`
+    : "El archivo pasa de 2000 MB, lo máximo que puede analizar el antivirus. No se guardó.";
+}
+
 const NUL = String.fromCharCode(0);
 
 /** stream: OK means clean; stream: <signature> FOUND means infected; anything else is a failure. */

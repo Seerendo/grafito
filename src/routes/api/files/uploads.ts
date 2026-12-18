@@ -5,6 +5,8 @@ import { MAX_FILE_NAME } from "@/domain/vault/upload-names";
 import { PERMISSION } from "@/domain/permissions";
 import { apiCaller, apiError, failure, json, readJson, requirePermission } from "@/server/api";
 import { maxUploadBytes, PART_SIZE, startUpload } from "@/server/blobs";
+import { scanTooLarge } from "@/domain/clamav";
+import { tooLargeToScan } from "@/server/clamav";
 import { readExtensionRules } from "@/server/file-rules";
 import { newFileKey } from "@/server/files";
 import { checkSpace } from "@/server/space";
@@ -53,6 +55,8 @@ export const Route = createFileRoute("/api/files/uploads")({
           const max = await maxUploadBytes(sql);
           if (body.data.size > max)
             return apiError(413, `«${body.data.name}» supera el límite de ${megabytes(max)}.`);
+          if (await tooLargeToScan(sql, body.data.size))
+            return apiError(413, scanTooLarge(body.data.name));
           const target = await uploadTarget(sql, userId, body.data);
           if (typeof target === "string") return apiError(403, target);
           const full = await checkSpace(sql, {

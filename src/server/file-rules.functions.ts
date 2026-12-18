@@ -9,6 +9,7 @@ import {
   defaultUploadBytes,
   setConfiguredUploadBytes,
 } from "@/server/blobs";
+import { tooLargeToScan } from "@/server/clamav";
 import { readExtensionRules, writeExtensionRules } from "@/server/file-rules";
 import { requestReindex } from "@/server/index/run";
 import { requireLease } from "@/server/lease";
@@ -88,6 +89,11 @@ export const saveUploadLimit = createServerFn({ method: "POST" })
       return {
         ok: false as const,
         error: "Con los archivos guardados en Postgres el tope es 1 GB.",
+      };
+    if (data.bytes !== null && (await tooLargeToScan(sql, data.bytes)))
+      return {
+        ok: false as const,
+        error: "El antivirus puede analizar archivos de hasta 2000 MB.",
       };
     await setConfiguredUploadBytes(sql, data.bytes);
     const bytes = data.bytes ?? defaultUploadBytes();

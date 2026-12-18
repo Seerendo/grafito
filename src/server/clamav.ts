@@ -4,11 +4,13 @@ import {
   parseClamavConfig,
   type ClamavConfig,
   infectedMessage,
+  SCAN_LIMIT_BYTES,
   scanFailure,
+  scanTooLarge,
   type ScanVerdict,
 } from "@/domain/clamav";
 import type { Sql } from "@/lib/db";
-import { deleteBlob, readBlob } from "./blobs";
+import { blobSize, deleteBlob, getBlob } from "./blobs";
 import { clamCommand, scanBytes, type ClamdEndpoint } from "./clamd-socket";
 
 export { scanBytes, type ClamdEndpoint };
@@ -68,6 +70,13 @@ export async function writeClamavSettings(sql: Sql, config: ClamavConfig): Promi
 
 export type ScanBlock = { status: number; message: string; signature: string; detail: string };
 
+/** Whether a file of this size could not be checked: said before it is uploaded. */
+export async function tooLargeToScan(sql: Sql, bytes: number): Promise<boolean> {
+  return bytes > SCAN_LIMIT_BYTES && clamavEndpoint(await readClamavSettings(sql)) !== null;
+}
+
+const UNREADABLE = "El antivirus no pudo leer el archivo. La subida se canceló.";
+
 /**
  * null means the object may remain because scanning is disabled or clean. Otherwise return the
  * reason after deleting it.
@@ -76,19 +85,40 @@ export async function blockUnsafeBlob(sql: Sql, key: string): Promise<ScanBlock 
   const settings = await readClamavSettings(sql);
   const endpoint = clamavEndpoint(settings);
   if (!endpoint) return null;
-  const bytes = await readBlob(sql, key);
-  if (!bytes) {
+  const size = await blobSize(sql, key);
+  if (size !== null && size > SCAN_LIMIT_BYTES) {
+    await deleteBlob(sql, key).catch(() => undefined);
+    return { status: 413, message: scanTooLarge(), signature: "", detail: `${size} bytes` };
+  }
+  const blob = await getBlob(sql, key);
+  if (!blob) {
     await deleteBlob(sql, key).catch(() => undefined);
     return {
       status: 503,
-      message: "El antivirus no pudo leer el archivo. La subida se canceló.",
+      message: UNREADABLE,
       signature: "",
       detail: "no se pudo leer el archivo",
     };
   }
+  // Read as it is sent: a large file is never whole in memory. One that cannot be read to the
+  // end is not a clean one.
+  let unread = false;
+  const { body } = blob;
+  const contents = async function* () {
+    try {
+      yield* body as unknown as AsyncIterable<Uint8Array>;
+    } catch (error) {
+      unread = true;
+      throw error;
+    }
+  };
   let reply: { verdict: ScanVerdict; signature: string; detail: string };
   try {
-    reply = await scanBytes(bytes, endpoint, settings.timeoutSeconds * 1000);
+    reply = await scanBytes(
+      body instanceof Uint8Array ? body : contents(),
+      endpoint,
+      settings.timeoutSeconds * 1000,
+    );
   } catch (error) {
     reply = {
       verdict: "error",
@@ -106,6 +136,7 @@ export async function blockUnsafeBlob(sql: Sql, key: string): Promise<ScanBlock 
       detail: reply.detail,
     };
   }
+  if (unread) return { status: 503, message: UNREADABLE, signature: "", detail: reply.detail };
   return { ...scanFailure(reply.detail), signature: "", detail: reply.detail };
 }
 
