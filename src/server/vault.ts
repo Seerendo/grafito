@@ -7,10 +7,8 @@ import { merge3 } from "@/domain/vault/merge";
 import { descendantIds } from "@/domain/vault/portfolios";
 import type { Document, ManualLink, Portfolio, SyncBase } from "@/domain/vault/types";
 import { migrateLegacyFiles, removeFile, storeIncomingFile } from "./files";
-import { ensureFileBaseline, recordFileVersion, recordVersion, versionKeys } from "./history";
+import { ensureFileBaseline, recordFileVersion, recordVersion } from "./history";
 import { noteChange } from "./notify";
-import { purgeComments } from "./comments";
-import { purgeSignatures } from "./signature";
 import { nudgeGraph } from "./graph/nudge";
 import { grafenoQuery } from "@/domain/search-text";
 import { findDocs } from "./index/query";
@@ -1150,11 +1148,6 @@ async function reattachLinks(
   }
 }
 
-/** Kept links of something purged for good: neither end can come back for them. */
-async function dropKeptLinks(sql: Sql, userId: string, id: string): Promise<void> {
-  await sql`delete from trash_link where user_id = ${userId} and (target_id = ${id} or source_id = ${id})`;
-}
-
 export type TrashItem = {
   id: string;
   title: string;
@@ -1228,15 +1221,39 @@ export async function listTrash(sql: Sql, userId: string): Promise<TrashItem[]> 
       portfolioName: row.portfolio_name,
       deletedAt: Number(row.deleted_at),
     }));
+  // Deletion times of the trashed documents of each folder, and each trashed folder's trashed
+  // subfolders: counting is then a walk of each entry's own subtree, not a scan per entry.
+  const docTimes = new Map<string, number[]>();
+  for (const row of rows) {
+    if (!row.portfolio_id) continue;
+    const list = docTimes.get(row.portfolio_id) ?? [];
+    list.push(Number(row.deleted_at));
+    docTimes.set(row.portfolio_id, list);
+  }
+  const childrenOf = new Map<string, TrashedPortfolio[]>();
+  for (const portfolio of trashed) {
+    if (!portfolio.parent_id) continue;
+    const list = childrenOf.get(portfolio.parent_id) ?? [];
+    list.push(portfolio);
+    childrenOf.set(portfolio.parent_id, list);
+  }
   const portfolios: TrashItem[] = trashed
     .filter((portfolio) => ownEntry(portfolio.parent_id, portfolio.deleted_at))
     .map((portfolio) => {
-      // What restoring it brings back; see restorePortfolio.
+      // What restoring it brings back; see restorePortfolio: the folders deleted with it or
+      // after it, and their documents deleted with it or after it.
       const cutoff = Number(portfolio.deleted_at);
-      const inside = trashedSubtree(
-        trashed.filter((item) => item.id === portfolio.id || Number(item.deleted_at) >= cutoff),
-        portfolio.id,
-      );
+      let count = 0;
+      const seen = new Set<string>();
+      const stack = [portfolio.id];
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const at of docTimes.get(id) ?? []) if (at >= cutoff) count += 1;
+        for (const child of childrenOf.get(id) ?? [])
+          if (Number(child.deleted_at) >= cutoff) stack.push(child.id);
+      }
       return {
         id: portfolio.id,
         title: portfolio.name,
@@ -1244,10 +1261,7 @@ export async function listTrash(sql: Sql, userId: string): Promise<TrashItem[]> 
         portfolioId: portfolio.parent_id,
         portfolioName: nameOf(portfolio.parent_id),
         deletedAt: cutoff,
-        count: rows.filter(
-          (row) =>
-            row.portfolio_id && inside.has(row.portfolio_id) && Number(row.deleted_at) >= cutoff,
-        ).length,
+        count,
       };
     });
   return [...portfolios, ...docs].sort((a, b) => b.deletedAt - a.deletedAt);
@@ -1383,28 +1397,71 @@ export async function restoreTrashItem(
 }
 
 /** False when it was not in the trash, or had already gone. */
-async function purgeDoc(sql: Sql, userId: string, id: string): Promise<boolean> {
-  const keys = await sql<{ file_key: string | null; deleted_at: unknown }>`
-    select file_key, deleted_at from vault_doc where user_id = ${userId} and id = ${id} and deleted
-  `;
-  const versions = await versionKeys(sql, userId, id);
-  for (const key of new Set([keys[0]?.file_key, ...versions])) await removeFile(sql, key);
-  await sql`
-    update vault_doc set content = '', file_data = null, file_key = null, file_size = null, links_json = '[]',
-      deleted_at = null
-    where user_id = ${userId} and id = ${id} and deleted
-  `;
-  await sql`delete from vault_doc_version where user_id = ${userId} and doc_id = ${id}`;
-  await dropKeptLinks(sql, userId, id);
-  await purgeComments(sql, userId, id);
-  await purgeSignatures(sql, userId, id);
-  // Also remove table columns and rows; see table.ts.
-  await sql`delete from data_meta where owner_id = ${userId} and doc_id = ${id}`;
-  await sql`delete from data_form where owner_id = ${userId} and doc_id = ${id}`;
-  await sql`delete from data_row where owner_id = ${userId} and doc_id = ${id}`;
-  await sql`delete from data_row_history where owner_id = ${userId} and doc_id = ${id}`;
-  await sql`delete from data_field where owner_id = ${userId} and doc_id = ${id}`;
-  return Boolean(keys[0]?.deleted_at);
+/** Ids as one text parameter, for `= any(string_to_array(…))`: every driver passes a string. */
+const idList = (ids: readonly string[]) => ids.join("\n");
+
+/** Files deleted from the storage at once while purging. */
+const PURGE_FILE_LANES = 8;
+
+/**
+ * Purge trashed documents for good, in batches: each step is one statement for the whole batch
+ * instead of a dozen per document. Their rows are emptied first; then their files and the
+ * files of their versions leave the storage, a few at a time (a deletion the storage does not
+ * confirm is asked again later, see blob-deletions.ts). Returns how many were in the trash.
+ */
+async function purgeDocs(sql: Sql, userId: string, ids: readonly string[]): Promise<number> {
+  let gone = 0;
+  const keys = new Set<string>();
+  for (let at = 0; at < ids.length; at += 500) {
+    const batch = idList(ids.slice(at, at + 500));
+    const rows = await sql<{ file_key: string | null; trashed: unknown }>`
+      select file_key, deleted_at is not null as trashed from vault_doc
+      where user_id = ${userId} and deleted
+        and id = any(string_to_array(${batch}, E'\\n'))
+      union all
+      select file_key, false as trashed from vault_doc_version
+      where user_id = ${userId} and file_key is not null
+        and doc_id = any(string_to_array(${batch}, E'\\n'))
+    `;
+    for (const row of rows) {
+      if (row.file_key) keys.add(row.file_key);
+      if (row.trashed === true || row.trashed === "t" || row.trashed === 1) gone += 1;
+    }
+    await sql`
+      update vault_doc set content = '', file_data = null, file_key = null, file_size = null,
+        links_json = '[]', deleted_at = null
+      where user_id = ${userId} and deleted and id = any(string_to_array(${batch}, E'\\n'))
+    `;
+    await sql`delete from vault_doc_version where user_id = ${userId} and doc_id = any(string_to_array(${batch}, E'\\n'))`;
+    await sql`
+      delete from trash_link where user_id = ${userId}
+        and (target_id = any(string_to_array(${batch}, E'\\n'))
+          or source_id = any(string_to_array(${batch}, E'\\n')))
+    `;
+    await sql`delete from doc_comment where owner_id = ${userId} and doc_id = any(string_to_array(${batch}, E'\\n'))`;
+    for (const table of [
+      "doc_signature",
+      "doc_signature_file",
+      "doc_signature_stamp",
+      "doc_signature_copy",
+      // Also table columns and rows; see table.ts.
+      "data_meta",
+      "data_form",
+      "data_row",
+      "data_row_history",
+      "data_field",
+    ])
+      await sql.query(
+        `delete from ${table} where owner_id = $1 and doc_id = any(string_to_array($2, E'\\n'))`,
+        [userId, batch],
+      );
+  }
+  const pending = [...keys];
+  const lane = async () => {
+    for (let key = pending.pop(); key; key = pending.pop()) await removeFile(sql, key);
+  };
+  await Promise.all(Array.from({ length: PURGE_FILE_LANES }, lane));
+  return gone;
 }
 
 /**
@@ -1419,27 +1476,51 @@ export async function purgeTrash(
   const gone = { documents: 0, folders: 0 };
   const targets = ids ?? (await listTrash(sql, userId)).map((item) => item.id);
   const trashed = await trashedPortfolios(sql, userId);
+  const byId = new Map(trashed.map((item) => [item.id, item]));
+  const docIds: string[] = [];
+  const folderIds = new Set<string>();
+  // Documents of the folders, with their deletion time, read once.
+  const inFolders = new Map<string, { id: string; at: number }[]>();
+  if (targets.some((id) => byId.has(id))) {
+    const rows = await sql<{ id: string; portfolio_id: string; deleted_at: unknown }>`
+      select id, portfolio_id, deleted_at from vault_doc
+      where user_id = ${userId} and deleted and deleted_at is not null and portfolio_id is not null
+    `;
+    for (const row of rows) {
+      const list = inFolders.get(row.portfolio_id) ?? [];
+      list.push({ id: row.id, at: Number(row.deleted_at) });
+      inFolders.set(row.portfolio_id, list);
+    }
+  }
   for (const id of targets) {
-    const portfolio = trashed.find((item) => item.id === id);
+    const portfolio = byId.get(id);
     if (!portfolio) {
-      if (await purgeDoc(sql, userId, id)) gone.documents += 1;
+      docIds.push(id);
       continue;
     }
     // The same items listTrash shows inside it; those deleted earlier keep their own entries.
     const cutoff = Number(portfolio.deleted_at);
     const withIt = trashed.filter((item) => item.id === id || Number(item.deleted_at) >= cutoff);
     for (const folder of trashedSubtree(withIt, id)) {
-      const docs = await sql<{ id: string }>`
-        select id from vault_doc
-        where user_id = ${userId} and deleted and deleted_at is not null and portfolio_id = ${folder}
-          and deleted_at >= ${cutoff}
-      `;
-      for (const doc of docs) if (await purgeDoc(sql, userId, doc.id)) gone.documents += 1;
-      gone.folders += 1;
-      await sql`update vault_portfolio set deleted_at = null where user_id = ${userId} and id = ${folder}`;
-      await dropKeptLinks(sql, userId, folder);
+      folderIds.add(folder);
+      for (const doc of inFolders.get(folder) ?? []) if (doc.at >= cutoff) docIds.push(doc.id);
     }
   }
+  gone.documents = await purgeDocs(sql, userId, [...new Set(docIds)]);
+  const folders = [...folderIds];
+  for (let at = 0; at < folders.length; at += 500) {
+    const batch = idList(folders.slice(at, at + 500));
+    await sql`
+      update vault_portfolio set deleted_at = null
+      where user_id = ${userId} and id = any(string_to_array(${batch}, E'\\n'))
+    `;
+    await sql`
+      delete from trash_link where user_id = ${userId}
+        and (target_id = any(string_to_array(${batch}, E'\\n'))
+          or source_id = any(string_to_array(${batch}, E'\\n')))
+    `;
+  }
+  gone.folders = folders.length;
   return gone;
 }
 

@@ -97,18 +97,25 @@ export async function signIn(browser, who, options = {}) {
   let token = options.fresh ? "" : (tokens.get(who.email) ?? "");
   if (!token) {
     await page.goto(`${base}/login`);
-    const result = await page.evaluate(
-      async ({ email, password }) => {
-        const response = await fetch("/api/auth/sign-in/email", {
-          method: "POST",
-          credentials: "omit",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        });
-        return { status: response.status, token: response.headers.get("set-auth-token") ?? "" };
-      },
-      { email: who.email, password: PASSWORD },
-    );
+    const attempt = () =>
+      page.evaluate(
+        async ({ email, password }) => {
+          const response = await fetch("/api/auth/sign-in/email", {
+            method: "POST",
+            credentials: "omit",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+          return { status: response.status, token: response.headers.get("set-auth-token") ?? "" };
+        },
+        { email: who.email, password: PASSWORD },
+      );
+    // Sign-in is rate limited (three every ten seconds): wait for the window and try again.
+    let result = await attempt();
+    for (let left = 3; result.status === 429 && left > 0; left--) {
+      await new Promise((resolve) => setTimeout(resolve, 11_000));
+      result = await attempt();
+    }
     assert.equal(result.status, 200, "sign-in");
     token = result.token;
     if (!options.fresh) tokens.set(who.email, token);

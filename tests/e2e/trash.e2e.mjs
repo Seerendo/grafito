@@ -1,5 +1,5 @@
 /**
- * The trash (T13–T21) in a real browser against the local test stack (project grafito-e2e):
+ * The trash (T13–T21c) in a real browser against the local test stack (project grafito-e2e):
  * deleting one or several documents and a nested portfolio, a reload, restoring a document and
  * a portfolio, deleting while a synchronization is held, two sessions of the same person, and
  * restarting the app container. Not part of `npm test`.
@@ -353,6 +353,76 @@ for (const engine of engines) {
       await other.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       assert.equal(await deletedOnServer(who.userId, [ids.a2]), 1, "still deleted");
       await other.context.close();
+      await context.close();
+    });
+
+    test("T21c a full trash lists and empties quickly", async () => {
+      const who = await member("e2etrbig");
+      const [state] = await query(
+        `update vault_state set revision = revision + 1 where user_id = $1 returning revision`,
+        [who.userId],
+      );
+      const rev = Number(state.revision);
+      const at = Date.now() - 60_000;
+      const FOLDERS = 60;
+      const INSIDE = 50;
+      const LOOSE = 500;
+      // Trashed folders with their notes, and loose trashed notes in a live folder.
+      await query(
+        `insert into vault_portfolio (user_id, id, name, parent_id, rev, deleted, deleted_at)
+         select $1, 'e2etrbig-f' || g, 'Carpeta ' || g, $2, $3, true, $4
+         from generate_series(1, $5) g`,
+        [who.userId, who.dest, rev, at, FOLDERS],
+      );
+      await query(
+        `insert into vault_doc (user_id, id, title, kind, portfolio_id, content, created_at,
+           updated_at, rev, deleted, deleted_at)
+         select $1, 'e2etrbig-d' || f || '-' || n, 'Nota ' || f || '-' || n, 'markdown',
+           'e2etrbig-f' || f, 'texto', $2, $2, $3, true, $2
+         from generate_series(1, $4) f, generate_series(1, $5) n`,
+        [who.userId, at, rev, FOLDERS, INSIDE],
+      );
+      await query(
+        `insert into vault_doc (user_id, id, title, kind, portfolio_id, content, created_at,
+           updated_at, rev, deleted, deleted_at)
+         select $1, 'e2etrbig-l' || n, 'Suelta ' || n, 'markdown', $2, 'texto', $3, $3, $4,
+           true, $3
+         from generate_series(1, $5) n`,
+        [who.userId, who.dest, at, rev, LOOSE],
+      );
+      const { page, context } = await signIn(browser, who);
+      let started = Date.now();
+      await openTrash(page);
+      await until(
+        async () => (await trashRows(page).count()) === FOLDERS + LOOSE,
+        "todas las entradas",
+        30_000,
+      );
+      const listed = Date.now() - started;
+      assert.equal(await row(page, "e2etrbig-l1").count(), 1, "loose notes listed one by one");
+      assert.equal(await row(page, "e2etrbig-d1-1").count(), 0, "a folder's notes go with it");
+      await page.getByRole("button", { name: "Vaciar papelera" }).first().click();
+      started = Date.now();
+      await page.getByRole("button", { name: "Vaciar", exact: true }).click();
+      await until(
+        async () =>
+          (
+            await query(
+              `select 1 from vault_doc where user_id = $1 and deleted and deleted_at is not null
+               limit 1`,
+              [who.userId],
+            )
+          ).length === 0,
+        "papelera vacía",
+        60_000,
+      );
+      await until(async () => (await trashRows(page).count()) === 0, "lista vacía", 30_000);
+      const emptied = Date.now() - started;
+      console.log(
+        `[T21c] listed ${FOLDERS + LOOSE} entries in ${listed} ms, emptied in ${emptied} ms`,
+      );
+      assert.ok(listed < 10_000, `listing took ${listed} ms`);
+      assert.ok(emptied < 30_000, `emptying took ${emptied} ms`);
       await context.close();
     });
 
