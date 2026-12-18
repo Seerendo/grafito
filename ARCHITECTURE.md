@@ -1087,7 +1087,8 @@ portfolio at that moment, and the note's text as the merge base).
   one namespace per vault, `text~grafito-doc-<owner>`, with a full-text index
   (`simple` analyzer) and node ids equal to the documents' ids
   (`server/index/grafeno-text.ts`). Each vault keeps a mark, `index_state.rev`, so a pass reads only
-  what changed above it; a full check against `content_index` runs every half
+  what changed above it; the mark follows a minute behind (`server/index/mark.ts`), since a
+  revision is reserved before its document is written; a full check against `content_index` runs every half
   hour. The text is the note, the cells, or the
   file itself: PDF, Word (`.docx`), Excel, PowerPoint and OpenDocument. Only
   what the panel allows is indexed (Fuentes → Notas y referencias, Seguridad → Subir sin indexar); a file with no text Grafito reads (a photo, a scan, the

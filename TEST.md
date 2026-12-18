@@ -2519,6 +2519,16 @@ Against the rebuilt test stack: mcp (14, one new) and classification (9); unit t
 | `list_notes` with text and a portfolio loses no match either                                                                   | ✅     |
 | A guest filters within a shared portfolio; one not shared with them cannot be named                                            | ✅     |
 
+## Round 121: notes saved at the same moment are indexed at once
+
+A revision is reserved before its document is written, and the indexing mark could pass a note still being saved: search did not find it until the half-hour check. The mark now follows a minute behind (migration 0066). Against the rebuilt test stack: mcp (15, one new, run twice), no-ocr, vault-pages, workspaces and classification; unit tests 493 passed, none failed.
+
+| Check                                                                             | Result |
+| --------------------------------------------------------------------------------- | ------ |
+| 120 notes created ten at a time are all indexed within seconds                    | ✅     |
+| A note written after a later revision was already indexed is found within seconds | ✅     |
+| The mark still reaches the vault's revision once nothing changes                  | ✅     |
+
 ## Useful commands
 
 ```bash

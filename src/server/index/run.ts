@@ -15,6 +15,7 @@ import {
   grafenoSearchUp,
   putTexts,
 } from "@/server/index/grafeno-text";
+import { nextMark, type IndexMark } from "@/server/index/mark";
 import { getDoc } from "@/server/vault";
 
 /**
@@ -345,7 +346,7 @@ export function reconcileSoon(): void {
 /**
  * The slow check: documents whose indexed revision differs, across every vault, and index
  * entries of documents that are gone. It reads whole tables, so it runs every few minutes, not
- * every pass; it catches a write that committed after the vault's mark had moved past it.
+ * every pass; it catches a write that took longer than the mark waits (SETTLE_MS).
  */
 async function reconcile(sql: Sql, rules: ExtensionRules, started: number): Promise<void> {
   if (Date.now() - reconciledAt < RECONCILE_MS) return;
@@ -370,11 +371,20 @@ async function reconcile(sql: Sql, rules: ExtensionRules, started: number): Prom
  * handled. Throws GrafenoUnavailable.
  */
 async function advance(sql: Sql, rules: ExtensionRules, started: number): Promise<number> {
-  const owners = await sql<{ user_id: string; revision: unknown; since: unknown }>`
-    select s.user_id, s.revision, coalesce(i.rev, -1) as since
+  // New changes first; then the vaults whose last revisions are still settling (nextMark).
+  const owners = await sql<{
+    user_id: string;
+    revision: unknown;
+    rev: unknown;
+    settle_rev: unknown;
+    settle_at: unknown;
+    read_rev: unknown;
+  }>`
+    select s.user_id, s.revision, coalesce(i.rev, -1) as rev, i.settle_rev,
+      coalesce(i.settle_at, 0) as settle_at, coalesce(i.read_rev, -1) as read_rev
     from vault_state s left join index_state i on i.user_id = s.user_id
     where i.user_id is null or s.revision > i.rev
-    order by i.user_id is not null, s.user_id
+    order by i.user_id is not null, s.revision <= i.read_rev, i.settle_at, s.user_id
     limit ${OWNERS_PER_PASS}
   `;
   if (owners.length === 0) return 0;
@@ -382,7 +392,13 @@ async function advance(sql: Sql, rules: ExtensionRules, started: number): Promis
   let handled = 0;
   for (const owner of owners) {
     if (budget <= 0 || Date.now() - started > PASS_MS) break;
-    const since = Number(owner.since);
+    const mark: IndexMark = {
+      rev: Number(owner.rev),
+      settleRev: owner.settle_rev === null ? null : Number(owner.settle_rev),
+      settleAt: Number(owner.settle_at),
+      readRev: Number(owner.read_rev),
+    };
+    const askedAt = Date.now();
     const limit = budget;
     // Only what needs work: changed since it was indexed, or deleted and still indexed.
     const rows = await sql<Candidate>`
@@ -390,7 +406,7 @@ async function advance(sql: Sql, rules: ExtensionRules, started: number): Promis
         d.file_name, d.deleted, c.rev as indexed_rev
       from vault_doc d
       left join content_index c on c.user_id = d.user_id and c.doc_id = d.id
-      where d.user_id = ${owner.user_id} and d.rev > ${since}
+      where d.user_id = ${owner.user_id} and d.rev > ${mark.rev}
         and case when d.deleted then c.doc_id is not null
           else c.doc_id is null or c.rev <> d.rev end
       order by d.rev
@@ -399,17 +415,25 @@ async function advance(sql: Sql, rules: ExtensionRules, started: number): Promis
     budget -= rows.length;
     const done = await handle(sql, rows, rules, started);
     handled += done.size;
-    // The mark moves past what was handled, in revision order. Several documents may share a
-    // revision, so a cut batch stops just below its last one.
+    // Handled in revision order up to here. Several documents may share a revision, so a cut
+    // batch stops just below its last one.
     const pending = rows.find((row) => !done.has(row));
-    let mark: number;
-    if (pending) mark = Number(pending.rev) - 1;
-    else if (rows.length === limit) mark = Number(rows[rows.length - 1]!.rev) - 1;
-    else mark = Number(owner.revision);
-    if (mark > since) {
+    let reached: number;
+    if (pending) reached = Number(pending.rev) - 1;
+    else if (rows.length === limit) reached = Number(rows[rows.length - 1]!.rev) - 1;
+    else reached = Number(owner.revision);
+    const next = nextMark(mark, reached, askedAt);
+    if (
+      next.rev !== mark.rev ||
+      next.settleRev !== mark.settleRev ||
+      next.readRev !== mark.readRev
+    ) {
       await sql`
-        insert into index_state (user_id, rev) values (${owner.user_id}, ${mark})
-        on conflict (user_id) do update set rev = greatest(index_state.rev, excluded.rev)
+        insert into index_state (user_id, rev, settle_rev, settle_at, read_rev)
+        values (${owner.user_id}, ${next.rev}, ${next.settleRev}, ${next.settleAt}, ${next.readRev})
+        on conflict (user_id) do update set rev = greatest(index_state.rev, excluded.rev),
+          settle_rev = excluded.settle_rev, settle_at = excluded.settle_at,
+          read_rev = excluded.read_rev
       `;
     }
   }
@@ -419,7 +443,8 @@ async function advance(sql: Sql, rules: ExtensionRules, started: number): Promis
 /**
  * One pass. Each vault keeps a mark, `index_state.rev`: every document at or below that revision
  * is indexed. A pass looks only at vaults whose revision moved past their mark, and in each only
- * at documents above it that need work, through the (user_id, rev) index: an idle pass reads a
+ * at documents above it that need work, through the (user_id, rev) index. The mark follows a
+ * minute behind the last revision (nextMark), for documents saved at the same moment. An idle pass reads a
  * few rows however large the vaults grow, instead of comparing every document with the index.
  */
 export async function indexStep(sql: Sql): Promise<void> {

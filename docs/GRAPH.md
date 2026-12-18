@@ -278,8 +278,11 @@ and is read by id, never searched as text: it holds no text index on them
   that revision is indexed. A pass looks only at vaults whose revision moved
   past their mark, and in each only at what changed above it, through the
   `(user_id, rev)` index; an idle pass reads a few rows however large the
-  vaults are. Every half hour a slower check compares every document with
-  the index, for a write that committed after its vault's mark moved on.
+  vaults are. A revision is reserved before its document is written, so of
+  several documents saved at once one may appear below a revision already
+  read: the mark follows a minute behind (`server/index/mark.ts`) and every
+  pass looks again above it. Every half hour a slower check compares every
+  document with the index, for a write that took longer than that.
 - Only what the administration panel allows is indexed: **Fuentes → Notas y referencias** on, and an extension not listed under **Seguridad → Subir sin indexar**. A file with no text Grafito reads (a photo,
   a scan, an old `.doc`, a damaged file) is skipped, not counted as an error:
   the board shows it under **Omitidos**, and search does not find it by its

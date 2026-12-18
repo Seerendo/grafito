@@ -322,9 +322,17 @@ describe("MCP server", () => {
       portfolio_id: inner.id,
     });
     const loose = await make("create_note", { title: "Suelta", content: `${filler} ${word}` });
-    // One at a time: the index may take up to half an hour to see notes saved at the same moment.
-    for (let i = 0; i < 120; i++)
-      await make("create_note", { title: `Ruido ${i}`, content: word, portfolio_id: noise.id });
+    // Ten at a time: a note saved at the same moment as others is indexed with them.
+    for (let start = 0; start < 120; start += 10)
+      await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          make("create_note", {
+            title: `Ruido ${start + i}`,
+            content: word,
+            portfolio_id: noise.id,
+          }),
+        ),
+      );
     const search = (args) => tool(who.token, "search_notes", { query: word, ...args });
     const ids = (answer) => answer.data.documents.map((item) => item.id).sort();
     // Indexing runs in the background: wait until it holds every note.
@@ -378,6 +386,39 @@ describe("MCP server", () => {
     assert.deepEqual(ids(await theirs(inner.id)), [deep.id]);
     assert.deepEqual(ids(await theirs("root")), [], "the guest's own vault holds none");
     assert.equal((await theirs(noise.id)).error, true, "what is not shared cannot be named");
+  });
+
+  test("a note written after a later revision was indexed is found within seconds", async () => {
+    const who = await member("tarde");
+    const word = `tucan${stamp}`;
+    await tool(who.token, "create_note", { title: "Primera", content: word });
+    const bump = async () =>
+      (
+        await query(
+          `update vault_state set revision = revision + 1 where user_id = $1 returning revision`,
+          [who.id],
+        )
+      )[0].revision;
+    // A slow save: its revision is reserved, and others are saved and indexed before it is written.
+    const slow = await bump();
+    await tool(who.token, "create_note", { title: "Segunda", content: word });
+    const found = async () =>
+      (await tool(who.token, "search_notes", { query: word })).data.documents.length;
+    const reaches = async (count, ms) => {
+      const deadline = Date.now() + ms;
+      while ((await found()) < count) {
+        assert.ok(Date.now() < deadline, `${count} notes found`);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    };
+    await reaches(2, 30_000);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await query(
+      `insert into vault_doc (user_id, id, title, kind, content, links_json, created_at, updated_at, created_by, updated_by, rev)
+       values ($1, $2, 'Tardía', 'markdown', $3, '[]', $4, $4, 'e2e', 'e2e', $5)`,
+      [who.id, randomUUID(), word, Date.now(), slow],
+    );
+    await reaches(3, 15_000);
   });
 
   test("the server speaks the owner's language: English descriptions and messages", async () => {
