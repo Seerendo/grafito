@@ -14,7 +14,9 @@ export type WindowView =
   | { kind: "trash" }
   | { kind: "admin" }
   | ({ kind: "mail" } & MailPlace)
-  | { kind: "account"; section: string | null };
+  | { kind: "account"; section: string | null }
+  /** The graph of the personal vault, or of a shared portfolio or workspace. */
+  | { kind: "graph"; shareId: string | null };
 
 /** Where the mail window is: a mailbox or a folder, or the Agenda with its view and date. */
 export type MailPlace = {
@@ -56,6 +58,7 @@ export function sameTarget(a: WindowView, b: WindowView): boolean {
   if (a.kind === "shared-doc" && b.kind === "shared-doc")
     return a.shareId === b.shareId && a.docId === b.docId;
   if (a.kind === "folder" && b.kind === "folder") return a.folderId === b.folderId;
+  if (a.kind === "graph" && b.kind === "graph") return a.shareId === b.shareId;
   if (a.kind === "shares" && b.kind === "shares") return a.workspaces === b.workspaces;
   if (a.kind === "share" && b.kind === "share")
     return a.shareId === b.shareId && a.portfolioId === b.portfolioId;
@@ -87,7 +90,7 @@ export function reorder<T extends { id: string }>(items: readonly T[], id: strin
 
 /** Where a new window opens: cascading from the top left, sized to the surface. */
 export function nextFrame(count: number, surface: Surface, view: WindowView): Frame {
-  const wide = view.kind === "document" || view.kind === "shared-doc";
+  const wide = view.kind === "document" || view.kind === "shared-doc" || view.kind === "graph";
   const width = Math.max(
     Math.min(MIN_WIDTH, surface.width),
     Math.round(surface.width * (wide ? 0.72 : 0.6)),
@@ -244,6 +247,10 @@ function parseView(raw: unknown): WindowView | null {
       return { kind: "mail", ...parseMailPlace(view) };
     case "account":
       return { kind: "account", section: ok(view.section) ? view.section : null };
+    case "graph":
+      return optional(view.shareId)
+        ? { kind: "graph", shareId: (view.shareId as string | null) ?? null }
+        : null;
     default:
       return null;
   }

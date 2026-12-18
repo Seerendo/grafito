@@ -12,6 +12,7 @@ import { Marked, PassageLines } from "./SearchPhrase";
 import { useContentSearch } from "./use-content-search";
 import { useGraphAvailable } from "@/app/graph";
 import { useDesktopWindows } from "@/app/desktop-windows";
+import { toggleGraphWindow } from "./window-label";
 
 export function CommandPalette({
   onOpenNote,
@@ -28,7 +29,6 @@ export function CommandPalette({
   const portfolios = useVault((state) => state.portfolios);
   const setActive = useVault((state) => state.setActive);
   const createDocument = useVault((state) => state.createDocument);
-  const toggleGraph = useVault((state) => state.toggleGraph);
   const graphOn = useGraphAvailable();
   const setMode = useVault((state) => state.setMode);
   const mode = useVault((state) => state.mode);
@@ -148,7 +148,7 @@ export function CommandPalette({
               <Command.Item
                 value="abrir grafo"
                 onSelect={() => {
-                  toggleGraph();
+                  toggleGraphWindow();
                   close();
                 }}
               >

@@ -1164,6 +1164,7 @@ export const en: Record<string, string> = {
   "Tamaño máximo por archivo": "Largest file",
   "Con los archivos guardados en Postgres el tope es 1 GB.":
     "With files kept in Postgres the limit is 1 GB.",
+  "Grafo de «{0}»": "Graph of “{0}”",
   "Sin tope (administrador)": "No limit (administrator)",
   "Un administrador del sistema no tiene tope de espacio por persona.":
     "A system administrator has no per-person space limit.",

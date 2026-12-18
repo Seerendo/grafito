@@ -3,6 +3,7 @@ import {
   FileText,
   Folder,
   Mail,
+  Network,
   Shield,
   Trash2,
   UserRound,
@@ -10,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { t } from "@/app/i18n";
-import { useDesktopWindows } from "@/app/desktop-windows";
+import { frontGraph, useDesktopWindows } from "@/app/desktop-windows";
 import { useShareTrees } from "@/app/share-trees";
 import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
@@ -31,6 +32,13 @@ export function closeWindow(window: DesktopWindow) {
   useDesktopWindows.getState().close(window.id);
 }
 
+/** Close the graph's window when it is in front, or open it (Ctrl G, the search's command). */
+export function toggleGraphWindow(): void {
+  const front = frontGraph();
+  if (front) useDesktopWindows.getState().close(front.id);
+  else useVault.getState().setGraph(true);
+}
+
 /** A window's title and icon, from what it shows. */
 export function useWindowLabel(view: WindowView): {
   title: string;
@@ -48,7 +56,9 @@ export function useWindowLabel(view: WindowView): {
       : null,
   );
   const tree = useShareTrees((state) =>
-    view.kind === "share" || view.kind === "shared-doc" ? state.trees[view.shareId] : undefined,
+    view.kind === "share" || view.kind === "shared-doc" || (view.kind === "graph" && view.shareId)
+      ? state.trees[view.shareId as string]
+      : undefined,
   );
   const shared = tree && tree !== "missing" ? tree : null;
   switch (view.kind) {
@@ -92,5 +102,11 @@ export function useWindowLabel(view: WindowView): {
       return { title: t("Correo electrónico"), icon: Mail, tint: "text-muted" };
     case "account":
       return { title: t("Cuenta"), icon: UserRound, tint: "text-muted" };
+    case "graph":
+      return {
+        title: shared ? t("Grafo de «{0}»", { 0: shared.share.title }) : t("Grafo"),
+        icon: Network,
+        tint: "text-muted",
+      };
   }
 }

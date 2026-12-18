@@ -247,4 +247,34 @@ describe("extensions", () => {
       120_000,
     );
   });
+
+  test("Grafo: opens in its own window, beside the others, and Esc closes only it", async () => {
+    await page.goto(`${base}/`);
+    await page.locator('[data-ui="taskbar"]').waitFor();
+    const graphWindow = page.locator('[data-ui="window"][data-kind="graph"]');
+    // From the search, once the graph is known to be available.
+    await page.keyboard.press("Control+k");
+    await page.getByRole("option", { name: /Mostrar u ocultar grafo/ }).click();
+    await graphWindow.waitFor();
+    // A window with its taskbar button, not a layer over the desktop.
+    await page.locator('[data-ui="taskbar"]').getByRole("button", { name: "Grafo" }).waitFor();
+    await graphWindow.locator("canvas").first().waitFor();
+    // Another window comes in front, and the graph stays open behind it.
+    await page.locator('[data-ui="taskbar"]').getByRole("button", { name: "Inicio" }).click();
+    await page.getByRole("menuitem", { name: "Carpeta Personal" }).click();
+    const folder = page.locator('[data-ui="window"][data-kind="folder"]');
+    await folder.waitFor();
+    const front = async (locator) => (await locator.getAttribute("data-focused")) !== null;
+    await until(() => front(folder), "the folder in front of the graph");
+    assert.equal(await front(graphWindow), false);
+    assert.equal(await graphWindow.count(), 1);
+    // The start menu brings the same graph window back to the front.
+    await page.locator('[data-ui="taskbar"]').getByRole("button", { name: "Inicio" }).click();
+    await page.getByRole("menuitem", { name: "Grafo" }).click();
+    await until(() => front(graphWindow), "graph in front again");
+    assert.equal(await graphWindow.count(), 1);
+    await page.keyboard.press("Escape");
+    await graphWindow.waitFor({ state: "detached" });
+    assert.equal(await folder.count(), 1, "the folder window stays");
+  });
 });

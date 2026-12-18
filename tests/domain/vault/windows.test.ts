@@ -183,3 +183,22 @@ test("a mail place keeps only short plain values", () => {
     { box: "sent", agenda: true },
   );
 });
+
+test("the graph is one window per vault or share, and comes back after a reload", () => {
+  const own = { kind: "graph", shareId: null } as const;
+  const shared = { kind: "graph", shareId: "share-1" } as const;
+  assert.ok(sameTarget(own, { kind: "graph", shareId: null }));
+  assert.ok(!sameTarget(own, shared));
+  const { windows } = parseWindows({
+    windows: [
+      { id: "g1", view: own },
+      { id: "g2", view: shared },
+      { id: "g3", view: { kind: "graph", shareId: "<x>" } },
+    ],
+    order: ["g1", "g2"],
+  });
+  assert.deepEqual(
+    windows.map((item) => item.view),
+    [own, shared],
+  );
+});

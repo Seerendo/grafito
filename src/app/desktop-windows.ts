@@ -236,6 +236,24 @@ if (typeof window !== "undefined")
     store();
   });
 
+/** The focused window, when it shows a graph and is not minimized. */
+export function frontGraph(): DesktopWindow | null {
+  const { windows, focused } = useDesktopWindows.getState();
+  const window = windows.find((item) => item.id === focused);
+  return window?.view.kind === "graph" && !window.minimized ? window : null;
+}
+
+/**
+ * Open the graph in its window: that of the share the focused window shows, or the personal
+ * vault's.
+ */
+export function openGraphWindow(): void {
+  const { windows, focused, open } = useDesktopWindows.getState();
+  const view = windows.find((item) => item.id === focused)?.view;
+  const shareId = view?.kind === "share" || view?.kind === "shared-doc" ? view.shareId : null;
+  open({ kind: "graph", shareId });
+}
+
 /** A personal folder, from a link, the graph or a table: its window. */
 export function openFolderWindow(folderId: string): void {
   useDesktopWindows.getState().open({ kind: "folder", folderId });

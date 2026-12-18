@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@/app/i18n";
 import { keepOAuthReturn, launchView, type Launch } from "@/app/desktop-launch";
-import { useDesktopWindows } from "@/app/desktop-windows";
+import { frontGraph, openGraphWindow, useDesktopWindows } from "@/app/desktop-windows";
 import { useShareTree, useShareTrees } from "@/app/share-trees";
 import { useSharedView } from "@/app/shared-view";
 import { useTrashView } from "@/app/trash-view";
@@ -53,6 +53,7 @@ export function WindowDesktop({
   onOpenNote,
   renderEditor,
   renderShared,
+  renderGraph,
   onSearch,
   onGraph,
   phone = false,
@@ -68,6 +69,8 @@ export function WindowDesktop({
   renderEditor: (onClose: () => void) => ReactNode;
   /** The viewer of the shared document open in the shared view. */
   renderShared: () => ReactNode;
+  /** The graph of the personal vault (null) or of a share. */
+  renderGraph: (shareId: string | null) => ReactNode;
 }) {
   const owner = useVault((state) => state.owner);
   const can = usePermissions();
@@ -116,6 +119,19 @@ export function WindowDesktop({
     if (!activeId || useVault.getState().graph) return;
     useDesktopWindows.getState().open({ kind: "document", docId: activeId });
   }, [activeId, owner]);
+
+  // The graph opens in its window; while that window is in front, picking a node only selects it.
+  const graph = useVault((state) => state.graph);
+  useEffect(() => {
+    if (graph && !frontGraph()) openGraphWindow();
+  }, [graph]);
+  const graphFront = useDesktopWindows((state) => {
+    const window = state.windows.find((item) => item.id === state.focused);
+    return window?.view.kind === "graph" && !window.minimized;
+  });
+  useEffect(() => {
+    if (useVault.getState().graph !== graphFront) useVault.setState({ graph: graphFront });
+  }, [graphFront]);
 
   // The focused window decides which document is edited.
   useEffect(() => {
@@ -287,6 +303,7 @@ export function WindowDesktop({
                 onOpenNote={onOpenNote}
                 renderEditor={renderEditor}
                 renderShared={renderShared}
+                renderGraph={renderGraph}
               />
             </WindowFrame>
           );
@@ -365,12 +382,14 @@ function WindowBody({
   onOpenNote,
   renderEditor,
   renderShared,
+  renderGraph,
 }: {
   window: DesktopWindow;
   focused: boolean;
   onOpenNote: (id: string) => void;
   renderEditor: (onClose: () => void) => ReactNode;
   renderShared: () => ReactNode;
+  renderGraph: (shareId: string | null) => ReactNode;
 }) {
   const view = window.view;
   const { refreshed } = useWindowInfo();
@@ -456,6 +475,8 @@ function WindowBody({
       return <MailScreen />;
     case "account":
       return <AccountScreen key={refreshed} />;
+    case "graph":
+      return <Fragment key={refreshed}>{renderGraph(view.shareId)}</Fragment>;
   }
 }
 

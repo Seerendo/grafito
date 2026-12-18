@@ -15,7 +15,9 @@ import { useSharedView } from "@/app/shared-view";
 import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayoutSync } from "@/app/desktop-layout";
 import { WindowDesktop } from "./DesktopWindows";
-import { useDesktopWindows } from "@/app/desktop-windows";
+import { toggleGraphWindow } from "./window-label";
+import { frontGraph, useDesktopWindows } from "@/app/desktop-windows";
+import { useShareTree } from "@/app/share-trees";
 import { SharedViewer } from "@/components/share/SharedViewer";
 import {
   asDocuments,
@@ -101,6 +103,7 @@ function NoReadAccess() {
             onOpenNote={() => undefined}
             renderEditor={() => null}
             renderShared={() => null}
+            renderGraph={() => null}
             phone={phone}
           />
         </div>
@@ -123,7 +126,9 @@ function VaultWorkspace() {
   const graphOnRef = useRef(canGraph);
   graphOnRef.current = canGraph;
   useEffect(() => {
-    if (!canGraph && useVault.getState().graph) setGraph(false);
+    if (canGraph) return;
+    if (useVault.getState().graph) setGraph(false);
+    useDesktopWindows.getState().closeWhere((view) => view.kind === "graph");
   }, [canGraph, setGraph]);
   const canCreate = useCan(PERMISSION.notesCreate);
   const canAddFiles = useCan(PERMISSION.filesUpload) || canCreate;
@@ -139,26 +144,9 @@ function VaultWorkspace() {
     setGraph(false);
   };
 
-  // Graph the current shared/workspace view, otherwise the personal vault.
-  const graphView = sharedTree ? (
-    <GraphView
-      onOpenNote={(id) => {
-        setGraph(false);
-        useSharedView.getState().openShared(sharedTree, id);
-      }}
-      source={{
-        name: sharedTree.share.title,
-        documents: asDocuments(orderDocuments(sharedTree)),
-        portfolios: sharedTree.portfolios,
-        activeId: sharedDoc,
-        onSelect: (id) => useSharedView.getState().openShared(sharedTree, id),
-        scope: { shareId: sharedTree.share.id },
-        version: treeVersion(sharedTree),
-      }}
-    />
-  ) : (
-    <GraphView onOpenNote={openNote} />
-  );
+  // The graph of a shared portfolio or workspace, or of the personal vault, in its window.
+  const renderGraph = (shareId: string | null) =>
+    shareId ? <SharedGraph shareId={shareId} /> : <GraphView onOpenNote={openNote} />;
 
   const inspect = (id: string) => {
     if (id) useVault.getState().selectInGraph(id);
@@ -234,8 +222,9 @@ function VaultWorkspace() {
           target.blur();
           return;
         }
-        // Over the desktop, Esc only closes the graph; the windows stay.
-        if (state.graph) state.setGraph(false);
+        // Over the desktop, Esc only closes the graph's window; the others stay.
+        const graphWindow = frontGraph();
+        if (graphWindow) useDesktopWindows.getState().close(graphWindow.id);
         releaseFocus();
         return;
       }
@@ -259,7 +248,7 @@ function VaultWorkspace() {
       } else if (key === "g") {
         event.preventDefault();
         if (!graphOnRef.current) return;
-        useVault.getState().toggleGraph();
+        toggleGraphWindow();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -308,8 +297,7 @@ function VaultWorkspace() {
                 ))
               ) : (
                 <>
-                  {/* The graph covers the desktop, which keeps its windows and their drafts. */}
-                  <div className={`h-full ${graph ? "invisible" : ""}`} inert={graph}>
+                  <div className="h-full">
                     <WindowDesktop
                       onOpenNote={openNote}
                       onSearch={() => setPalette(true)}
@@ -325,6 +313,7 @@ function VaultWorkspace() {
                           />
                         </WindowDetails>
                       )}
+                      renderGraph={renderGraph}
                       renderShared={() =>
                         sharedPane ? (
                           <WindowDetails subject="shared" {...detailProps}>
@@ -334,7 +323,6 @@ function VaultWorkspace() {
                       }
                     />
                   </div>
-                  {graph ? <div className="absolute inset-0 z-20">{graphView}</div> : null}
                 </>
               )}
             </FileDrop>
@@ -1288,5 +1276,34 @@ function WindowDetails({
         )}
       </div>
     </div>
+  );
+}
+
+/** The graph of a shared portfolio or workspace: picking a node opens its document in a window. */
+function SharedGraph({ shareId }: { shareId: string }) {
+  const tree = useShareTree(shareId);
+  const sharedDoc = useSharedView((state) =>
+    state.tree?.share.id === shareId ? state.docId : null,
+  );
+  if (tree === "missing")
+    return (
+      <p className="p-6 text-center text-sm text-faint">{t("No se pudo abrir lo compartido.")}</p>
+    );
+  if (!tree) return <p className="p-6 text-center text-sm text-faint">{t("Cargando…")}</p>;
+  const openDoc = (id: string) =>
+    useDesktopWindows.getState().open({ kind: "shared-doc", shareId, docId: id });
+  return (
+    <GraphView
+      onOpenNote={openDoc}
+      source={{
+        name: tree.share.title,
+        documents: asDocuments(orderDocuments(tree)),
+        portfolios: tree.portfolios,
+        activeId: sharedDoc,
+        onSelect: () => undefined,
+        scope: { shareId },
+        version: treeVersion(tree),
+      }}
+    />
   );
 }

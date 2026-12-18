@@ -870,7 +870,7 @@ The vault is a desktop, on a computer and on a phone.
   - What is deleted in a workspace goes to its own trash. **Papelera** has a
     tab per workspace you administer, where you restore or delete for good;
     other members don't see it.
-  - The graph (**Grafo**, in the start menu) is the one of what is open: the workspace (or
+  - The graph (**Grafo**, in the start menu) is the one of the window in front: the workspace (or
     anything shared with you) or, otherwise, your Carpeta Personal. Saving changes to an existing file (Office, drawings) is never cut
     off, so no work is lost.
 - **Git (optional):** a portfolio, or the whole vault, can be kept in sync
@@ -969,8 +969,10 @@ found.
 
 ### Graph
 
-The graph button in the header, or **Ctrl+G**, shows notes and files as nodes
-and links as edges. Click a node to see it, double-click to open it. The
+**Grafo** in the start menu, or **Ctrl+G**, opens a window with notes and files
+as nodes and links as edges, beside the other windows; **Esc** or **Ctrl+G**
+again closes it while it is in front. Click a node to see it, double-click to
+open it in its own window. The
 graph is drawn on the GPU (WebGL2), so tens of thousands of documents stay
 fluid; a browser without WebGL2 gets a simpler drawing.
 
