@@ -1290,6 +1290,9 @@ keeps answering while mailboxes sync.
   accept or decline invitations (also from the message that brings them).
 - Messages open and are written in tabs of the reading pane, as in Outlook;
   closing one being written offers to keep it as a draft on the mail server.
+  Like the taskbar's buttons, a tab is dragged to another place, a middle
+  click closes it and its right click has **Cerrar pestaña**, **Cerrar las
+  demás** and **Cerrar todas**.
   A red flag marks messages; the right click has their actions.
 - Grafito never moves or deletes mail on the server. Read, starred and hidden
   are kept in Grafito.

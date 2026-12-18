@@ -1318,6 +1318,54 @@ describe("email module", () => {
     assert.ok((await page.locator('[data-ui="mail-tab"][data-compose]').count()) >= 1);
   });
 
+  test("T60b: the reading pane's tabs move by dragging, close with a middle click and have a menu", async () => {
+    await page.goto(`${base}/mail`);
+    const menu = page.locator('[data-ui="mail-row-menu"]');
+    const rows = page.locator('[data-ui="mail-list"] [data-message]');
+    const tabs = page.locator('[data-ui="mail-tab"]');
+    for (const subject of ["Informe con adjuntos", "HTML peligroso con imagen embebida"]) {
+      await rows.filter({ hasText: subject }).first().click({ button: "right" });
+      await menu.getByRole("menuitem", { name: "Abrir en una nueva pestaña" }).click();
+      await tabs.filter({ hasText: subject }).waitFor();
+    }
+    await page.getByRole("button", { name: "Redactar" }).click();
+    await tabs.and(page.locator("[data-compose]")).waitFor();
+    const titles = async () =>
+      (await tabs.allTextContents()).map((text) => text.replace(/\s+/g, " ").trim());
+    assert.deepEqual(await titles(), [
+      "Informe con adjuntos",
+      "HTML peligroso con imagen embebida",
+      "Nuevo mensaje",
+    ]);
+    // Dragged to the left of the first one, the second tab goes first.
+    const from = await tabs.nth(1).boundingBox();
+    const to = await tabs.nth(0).boundingBox();
+    await page.mouse.move(from.x + 20, from.y + from.height / 2);
+    await page.mouse.down();
+    for (let step = 1; step <= 10; step += 1)
+      await page.mouse.move(
+        from.x + 20 - ((from.x - to.x + 10) * step) / 10,
+        from.y + from.height / 2,
+      );
+    await page.mouse.up();
+    await until(
+      async () => (await titles())[0] === "HTML peligroso con imagen embebida",
+      "tab moved by dragging",
+    );
+    // A middle click closes a tab.
+    await tabs.filter({ hasText: "Informe con adjuntos" }).click({ button: "middle" });
+    await tabs.filter({ hasText: "Informe con adjuntos" }).waitFor({ state: "detached" });
+    // «Cerrar las demás» leaves only that one; a new message with nothing written goes at once.
+    await tabs.filter({ hasText: "HTML peligroso" }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Cerrar las demás" }).click();
+    await until(async () => (await tabs.count()) === 1, "only one tab left");
+    assert.deepEqual(await titles(), ["HTML peligroso con imagen embebida"]);
+    // «Cerrar todas» closes the last one too.
+    await tabs.first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Cerrar todas" }).click();
+    await until(async () => (await tabs.count()) === 0, "no tabs left");
+  });
+
   test("T61: closing a message being written asks; «Sí» keeps it in Drafts on the server, «No» throws it away", async () => {
     await page.goto(`${base}/mail`);
     // Without changes it closes without asking.

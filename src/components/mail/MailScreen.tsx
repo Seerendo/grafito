@@ -36,6 +36,8 @@ import type { MailPlace } from "@/domain/vault/windows";
 import { intl, t } from "@/app/i18n";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
+import { useContextMenu } from "@/components/ui/use-context-menu";
+import { useTabDrag } from "@/components/ui/use-tab-drag";
 import {
   mailDelete,
   mailMark,
@@ -338,10 +340,53 @@ export function MailScreen() {
     setTabs((current) => {
       const index = current.findIndex((item) => item.id === id);
       const next = current.filter((item) => item.id !== id);
-      if (active === id) setActive(next[Math.max(0, index - 1)]?.id ?? "read");
+      // Closing several new messages at once: the next one waiting to close asks now.
+      const waiting = next.find((item) => item.kind === "compose" && item.closing);
+      if (waiting) setActive(waiting.id);
+      else if (active === id) setActive(next[Math.max(0, index - 1)]?.id ?? "read");
       return next;
     });
   };
+  /**
+   * Close tabs as their close buttons do: the message being read, messages at once, and each new
+   * message asking first, from the first one, when it has something written.
+   */
+  const closeTabs = (ids: string[]) => {
+    const gone = new Set(ids);
+    if (gone.has("read")) setSelected(null);
+    const compose = tabs.filter((tab) => gone.has(tab.id) && tab.kind === "compose");
+    const kept = tabs.filter((tab) => !gone.has(tab.id) || tab.kind === "compose");
+    setTabs(
+      kept.map((tab) =>
+        gone.has(tab.id) && tab.kind === "compose" ? { ...tab, closing: true } : tab,
+      ),
+    );
+    const stays = (id: string) =>
+      id === "read" ? Boolean(selected) && !gone.has("read") : kept.some((tab) => tab.id === id);
+    if (compose[0]) setActive(compose[0].id);
+    else if (!stays(active)) setActive(kept[0]?.id ?? "read");
+  };
+  const tabMenu = useContextMenu();
+  const openTabMenu = (event: React.MouseEvent, id: string) => {
+    const all = [...(selected ? ["read"] : []), ...tabs.map((tab) => tab.id)];
+    const others = all.filter((item) => item !== id);
+    tabMenu.open(event, [
+      { label: t("Cerrar pestaña"), onClick: () => closeTabs([id]) },
+      ...(others.length > 0
+        ? [{ label: t("Cerrar las demás"), onClick: () => closeTabs(others) }]
+        : []),
+      { label: t("Cerrar todas"), onClick: () => closeTabs(all) },
+    ]);
+  };
+  /** Put a tab at `index` among the tabs that move (the message being read stays first). */
+  const moveTab = (id: string, index: number) =>
+    setTabs((current) => {
+      const tab = current.find((item) => item.id === id);
+      if (!tab) return current;
+      const rest = current.filter((item) => item.id !== id);
+      rest.splice(Math.max(0, Math.min(index, rest.length)), 0, tab);
+      return rest;
+    });
   const patchTab = (id: string, change: Partial<Extract<Tab, { kind: "compose" }>>) =>
     setTabs((current) =>
       current.map((item) =>
@@ -1148,10 +1193,8 @@ export function MailScreen() {
                   active={active === "read"}
                   title={rows.find((item) => item.id === selected)?.subject || t("Mensaje")}
                   onSelect={() => setActive("read")}
-                  onClose={() => {
-                    setSelected(null);
-                    if (active === "read") setActive(tabs[0]?.id ?? "read");
-                  }}
+                  onClose={() => closeTabs(["read"])}
+                  onMenu={(event) => openTabMenu(event, "read")}
                 />
               ) : null}
               {tabs.map((tab) => (
@@ -1165,14 +1208,12 @@ export function MailScreen() {
                       : rows.find((item) => item.id === tab.messageId)?.subject || t("Mensaje")
                   }
                   onSelect={() => setActive(tab.id)}
-                  onClose={() => {
-                    if (tab.kind === "compose") {
-                      setActive(tab.id);
-                      patchTab(tab.id, { closing: true });
-                    } else closeTab(tab.id);
-                  }}
+                  onClose={() => closeTabs([tab.id])}
+                  onMenu={(event) => openTabMenu(event, tab.id)}
+                  onMove={(index) => moveTab(tab.id, index)}
                 />
               ))}
+              {tabMenu.element}
             </div>
           ) : null}
           {selected ? (
@@ -1589,26 +1630,41 @@ function BulkButton({
   );
 }
 
+/**
+ * A tab of the reading pane. Like the taskbar's buttons: dragged it moves among the others
+ * (onMove), a middle click closes it and a right click opens its menu.
+ */
 function TabButton({
   active,
   title,
   compose = false,
   onSelect,
   onClose,
+  onMenu,
+  onMove,
 }: {
   active: boolean;
   title: string;
   compose?: boolean;
   onSelect: () => void;
   onClose: () => void;
+  onMenu: (event: React.MouseEvent) => void;
+  /** Absent for the message being read, which stays first. */
+  onMove?: (index: number) => void;
 }) {
+  const drag = useTabDrag((index) => onMove?.(index));
   return (
     <div
       role="tab"
       aria-selected={active}
       data-ui="mail-tab"
       data-compose={compose ? "" : undefined}
-      className={`flex h-9 max-w-56 shrink-0 items-center gap-1 rounded-t-md border border-b-0 pl-3 text-sm ${active ? "border-line bg-elevated text-fg" : "border-transparent text-muted hover:bg-elevated"}`}
+      {...(onMove ? drag.handlers : {})}
+      onAuxClick={(event) => {
+        if (event.button === 1) onClose();
+      }}
+      onContextMenu={onMenu}
+      className={`relative flex h-9 max-w-56 shrink-0 items-center gap-1 rounded-t-md border border-b-0 pl-3 text-sm ${drag.moving ? "z-10 shadow-lg" : ""} ${active ? "border-line bg-elevated text-fg" : "border-transparent text-muted hover:bg-elevated"}`}
     >
       <button type="button" onClick={onSelect} className="min-w-0 flex-1 truncate text-left">
         {compose ? <PenSquare className="mr-1.5 inline size-3.5 align-[-2px] text-accent" /> : null}
@@ -1617,6 +1673,7 @@ function TabButton({
       <button
         type="button"
         aria-label={t("Cerrar {0}", { 0: title })}
+        data-tab-close=""
         onClick={onClose}
         className="grid size-7 shrink-0 place-items-center rounded text-faint"
       >
