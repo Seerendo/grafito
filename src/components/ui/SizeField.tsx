@@ -1,24 +1,12 @@
 import { useEffect, useState } from "react";
 import { t } from "@/app/i18n";
-
-const MB = 1024 ** 2;
-const GB = 1024 ** 3;
-const TB = 1024 ** 4;
-const UNIT = { MB, GB, TB } as const;
-type Unit = keyof typeof UNIT;
-
-function split(bytes: number | null): { amount: string; unit: Unit } {
-  if (bytes === null) return { amount: "", unit: "GB" };
-  if (bytes >= TB && bytes % (TB / 10) === 0)
-    return { amount: String(Math.round((bytes / TB) * 10) / 10), unit: "TB" };
-  if (bytes >= GB && bytes % (GB / 10) === 0)
-    return { amount: String(Math.round((bytes / GB) * 10) / 10), unit: "GB" };
-  return { amount: String(Math.round(bytes / MB)), unit: "MB" };
-}
+import { convertSize, sizeBytes, splitSize as split, type SizeUnit as Unit } from "@/domain/space";
 
 /**
  * Storage limit amount and unit (MB, GB or TB). Empty means unlimited. Save changed values on
- * Enter or blur; onSave returns an error or null. Align at the cell end.
+ * Enter or blur; onSave returns an error or null. Changing the unit of the saved limit rewrites
+ * the same size in it; changing it after typing a number saves that number in the new unit.
+ * Align at the cell end.
  */
 export function SizeField({
   value,
@@ -36,21 +24,23 @@ export function SizeField({
   const [unit, setUnit] = useState<Unit>(initial.unit);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // A number typed since the saved limit was shown; until then only its unit changes.
+  const [typed, setTyped] = useState(false);
 
   useEffect(() => {
     const next = split(value);
     setAmount(next.amount);
     setUnit(next.unit);
+    setTyped(false);
   }, [value]);
 
   const save = async (nextUnit = unit) => {
-    const clean = amount.trim().replace(",", ".");
-    const number = Number(clean);
-    if (clean && (!Number.isFinite(number) || number < 0)) {
+    if (!typed) return;
+    const bytes = sizeBytes(amount, nextUnit);
+    if (Number.isNaN(bytes)) {
       setError(t("Escribe un número."));
       return;
     }
-    const bytes = clean ? Math.round(number * UNIT[nextUnit]) : null;
     if (bytes === value) return;
     setSaving(true);
     setError("");
@@ -66,7 +56,10 @@ export function SizeField({
           inputMode="decimal"
           value={amount}
           disabled={disabled || saving}
-          onChange={(event) => setAmount(event.target.value)}
+          onChange={(event) => {
+            setAmount(event.target.value);
+            setTyped(true);
+          }}
           onBlur={() => void save()}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -84,7 +77,9 @@ export function SizeField({
           onChange={(event) => {
             const next = event.target.value as Unit;
             setUnit(next);
-            if (amount.trim()) void save(next);
+            // The saved limit is only written in another unit; a number just typed takes it.
+            if (!typed) setAmount(convertSize(value, next));
+            else if (amount.trim()) void save(next);
           }}
           aria-label={t("Unidad")}
           className="h-9 rounded-md border border-line bg-inset px-1.5 text-sm text-fg disabled:opacity-60"
