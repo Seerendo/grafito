@@ -176,3 +176,35 @@ test("planificar y recorrer miles de entradas no crece de forma cuadrática", ()
   const ms = performance.now() - started;
   assert.ok(ms < 5000, `${Math.round(ms)} ms`);
 });
+
+test("una carga que llega por partes no repite carpetas y espera a la suya", () => {
+  const first = planBatch([{ relativePath: "A/a.pdf", size: 1 }], [], NO_RULES);
+  const batch = new BatchProgress(first);
+  batch.set(batch.nextFolder(), "done");
+  const more = planBatch(
+    [
+      { relativePath: "A/b.pdf", size: 2 },
+      { relativePath: "A/C/c.pdf", size: 3 },
+    ],
+    [],
+    NO_RULES,
+  ).map((entry) => (entry.source >= 0 ? { ...entry, source: entry.source + 1 } : entry));
+  batch.append(more);
+  // "A" came in both pieces and is in the batch once.
+  assert.equal(batch.entries.filter((entry) => entry.path === "A").length, 1);
+  assert.equal(batch.counts.folders.total, 2);
+  assert.equal(batch.counts.files.total, 3);
+  assert.equal(batch.counts.bytes.total, 6);
+  // The file in "A/C" waits until that folder exists; the others go.
+  const flight = new Set<number>();
+  for (let index = batch.claimFile(flight); index !== -1; index = batch.claimFile(flight))
+    flight.add(index);
+  assert.deepEqual(
+    [...flight].map((index) => batch.entries[index]!.path),
+    ["A/a.pdf", "A/b.pdf"],
+  );
+  batch.set(batch.nextFolder(), "done");
+  const last = batch.claimFile(flight);
+  assert.equal(batch.entries[last]!.path, "A/C/c.pdf");
+  assert.equal(batch.entries[last]!.source, 2);
+});

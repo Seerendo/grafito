@@ -146,9 +146,15 @@ export async function uploadFolderToShared(
     (item) => !ignoredUpload(item.relativePath) && !ignoredUpload(item.file.name),
   );
   const unreadable = dropped.unreadable ?? [];
-  if (files.length === 0 && dropped.folders.length === 0 && unreadable.length === 0) return null;
+  if (
+    files.length === 0 &&
+    dropped.folders.length === 0 &&
+    unreadable.length === 0 &&
+    !dropped.more
+  )
+    return null;
   await enqueueUpload(
-    { files, folders: dropped.folders, unreadable },
+    { files, folders: dropped.folders, unreadable, more: dropped.more },
     await sharedDestination(shareId, portfolioId),
   );
   return null;

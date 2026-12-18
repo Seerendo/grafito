@@ -234,6 +234,37 @@ for (const engine of engines) {
       await context.close();
     });
 
+    test("T08c a big folder starts uploading while the rest of it is still being read", async () => {
+      const who = await fresh();
+      const { context, page } = await signIn(browser, who);
+      const bytes = await pdf("parte");
+      const first = {};
+      for (let file = 0; file < 120; file += 1)
+        first[`a${file}.pdf`] = { file: [0, bytes, PDF_MIME] };
+      const later = {};
+      for (let file = 0; file < 30; file += 1)
+        later[`z${file}.pdf`] = { file: [0, bytes, PDF_MIME] };
+      await dropTree(
+        page,
+        who.dest,
+        { Lote: { folder: { a: { folder: first }, z: { folder: later } } } },
+        { hold: "z" },
+      );
+      // The folder "z" is not listed yet, and what was read before it is already on the server.
+      await page.locator('[data-ui="upload-reading"]').waitFor();
+      await until(
+        async () => (await serverTree(who.userId, who.dest)).files.length >= 100,
+        "the first piece uploaded while reading",
+      );
+      assert.equal(await page.locator('[data-ui="upload-reading"]').count(), 1);
+      await page.evaluate(() => window.__releaseDrop());
+      assert.match(await jobEnds(page), /Archivos subidos\s*150/);
+      const server = await serverTree(who.userId, who.dest);
+      assert.equal(server.files.length, 150);
+      assert.equal(new Set(server.files).size, 150, "no duplicates");
+      await context.close();
+    });
+
     test("T09/T10 cancel, then drop again: what arrived is skipped, nothing twice", async () => {
       const who = await fresh();
       const { context, page } = await signIn(browser, who);

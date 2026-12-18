@@ -186,13 +186,14 @@ export async function ingestExternalFiles(
     (item) => !ignoredUpload(item.relativePath) && !ignoredUpload(item.file.name),
   );
   const unreadable = dropped.unreadable ?? [];
-  if (list.length === 0 && dropped.folders.length === 0 && unreadable.length === 0) return;
+  if (list.length === 0 && dropped.folders.length === 0 && unreadable.length === 0 && !dropped.more)
+    return;
   if (options?.open && list[0]) {
     await uploadAndOpen(list[0].file, portfolioId);
     return;
   }
   await enqueueUpload(
-    { files: list, folders: dropped.folders, unreadable },
+    { files: list, folders: dropped.folders, unreadable, more: dropped.more },
     personalDestination(portfolioId),
   );
 }

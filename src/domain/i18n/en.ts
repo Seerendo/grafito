@@ -1160,6 +1160,7 @@ export const en: Record<string, string> = {
   "Permiso de {0}": "{0}'s permission",
   "Espacio de {0} aquí": "{0}'s space here",
   "Sin tope": "No limit",
+  "Leyendo la carpeta; llegan más archivos…": "Reading the folder; more files are coming…",
   "Sin tope (administrador)": "No limit (administrator)",
   "Un administrador del sistema no tiene tope de espacio por persona.":
     "A system administrator has no per-person space limit.",

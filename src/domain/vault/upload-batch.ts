@@ -197,14 +197,32 @@ export class BatchProgress {
   private fileCursor = 0;
 
   constructor(entries: BatchEntry[]) {
-    this.entries = entries;
-    this.counts = countBatch(entries);
-    entries.forEach((entry, index) => {
+    this.entries = [];
+    this.counts = countBatch([]);
+    this.append(entries);
+  }
+
+  /**
+   * Add the entries of the next piece of a drop still being read. A folder already in the batch
+   * (the parent of files in several pieces) is not added twice.
+   */
+  append(entries: readonly BatchEntry[]): void {
+    for (const entry of entries) {
+      if (entry.kind === "folder" && this.folderAt.has(entry.path)) continue;
+      const index = this.entries.push(entry) - 1;
+      const one = countBatch([entry]);
+      this.counts.folders.total += one.folders.total;
+      this.counts.folders.done += one.folders.done;
+      this.counts.folders.failed += one.folders.failed;
+      for (const key of Object.keys(one.files) as (keyof BatchCounts["files"])[])
+        this.counts.files[key] += one.files[key];
+      this.counts.bytes.total += one.bytes.total;
+      this.counts.bytes.done += one.bytes.done;
       if (entry.kind === "folder") this.folderAt.set(entry.path, index);
-      if (entry.kind === "folder" && entry.state !== "failed") return;
+      if (entry.kind === "folder" && entry.state !== "failed") continue;
       if (entry.state !== "done" && entry.state !== "pending")
         this.problems.push({ path: entry.path, state: entry.state, reason: entry.reason });
-    });
+    }
   }
 
   /** The folder entry for a path, or undefined for the destination itself. */
@@ -230,7 +248,10 @@ export class BatchProgress {
     return -1;
   }
 
-  /** Claim the next pending file that is not in flight, or -1. */
+  /**
+   * Claim the next pending file that is not in flight, or -1. A file whose folder came in a later
+   * piece and is not created yet waits for it.
+   */
   claimFile(inFlight: ReadonlySet<number>): number {
     for (let index = this.fileCursor; index < this.entries.length; index += 1) {
       const entry = this.entries[index]!;
@@ -238,6 +259,7 @@ export class BatchProgress {
         if (index === this.fileCursor) this.fileCursor += 1;
         continue;
       }
+      if (this.folder(entry.folder)?.state === "pending") continue;
       if (!inFlight.has(index)) return index;
     }
     return -1;

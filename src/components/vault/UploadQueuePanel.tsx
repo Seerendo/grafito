@@ -70,6 +70,11 @@ function JobCard({ job }: { job: JobView }) {
             })
           : t("{0} de {1} archivos", { 0: files.done + files.existing, 1: files.total })}
       </p>
+      {job.reading && active ? (
+        <p data-ui="upload-reading" className="text-xs text-faint">
+          {t("Leyendo la carpeta; llegan más archivos…")}
+        </p>
+      ) : null}
       {active ? (
         <>
           <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-inset">

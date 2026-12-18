@@ -35,7 +35,7 @@ Keycloak (`auth-test` profile) and restores the provider settings it changes.
 LaTeX document. `office-new.e2e.mjs` needs the `collabora` service: a Spanish member creates a blank .docx, .xlsx and .pptx from the folder button and an English one from the right-click menu; each file opens in the editor with its language's defaults, takes typing, saves with Ctrl+S and gets a new version and indexed text (fresh `e2eof-` members). `extensions.e2e.mjs` stops and starts the test stack's
 `grafeno` and `latex` containers (`E2E_COMPOSE` says how): an extension cannot
 be turned on without its service, pauses while it is down and resumes with it,
-catching up. `bulk-import.e2e.mjs` (T01–T12), `trash.e2e.mjs` (T13–T21c, T21c times listing and emptying a trash of 3,500 documents) and
+catching up. `bulk-import.e2e.mjs` (T01–T12, T08c holds the reading of a subfolder and sees the first files on the server meanwhile), `trash.e2e.mjs` (T13–T21c, T21c times listing and emptying a trash of 3,500 documents) and
 `no-ocr.e2e.mjs` (T22–T27) share `vault-harness.mjs`: one fresh member per file
 and a new destination portfolio per test, and the order in which answers
 arrive is controlled by holding them (`gate`), never by sleeping. `trash.e2e.mjs`

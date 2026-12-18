@@ -268,16 +268,18 @@ export async function openDocument(page, docId) {
 /**
  * Drop a folder tree on a personal folder's desktop icon the way a browser hands it over (filesystem entries).
  * tree: { name: { file: [size, base64?, mime?] } | { folder: tree } }; several roots = several
- * folders dropped together.
+ * folders dropped together. hold: the name of a folder whose listing waits until
+ * window.__releaseDrop() is called, as a slow disk would.
  */
-export async function dropTree(page, portfolioId, tree) {
+export async function dropTree(page, portfolioId, tree, { hold = null } = {}) {
   // On the folder's icon in a window of the folder above it, as a person drops it.
   const icon = await iconOf(page, `port:${portfolioId}`);
   const selector = `[data-ui="window"][data-window="${await icon
     .locator("xpath=ancestor::*[@data-window][1]")
     .getAttribute("data-window")}"] [data-desktop-icon="port:${portfolioId}"]`;
   await page.evaluate(
-    ({ selector, tree }) => {
+    ({ selector, tree, hold }) => {
+      const held = new Promise((resolve) => (window.__releaseDrop = resolve));
       const makeFile = (name, [size, b64, type]) =>
         new File(
           [b64 ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) : new Uint8Array(size)],
@@ -298,7 +300,8 @@ export async function dropTree(page, portfolioId, tree) {
                       ? []
                       : Object.entries(node.folder).map(([child, value]) => entry(child, value));
                     done = true;
-                    setTimeout(() => ok(list));
+                    if (name === hold) void held.then(() => ok(list));
+                    else setTimeout(() => ok(list));
                   },
                 };
               },
@@ -320,7 +323,7 @@ export async function dropTree(page, portfolioId, tree) {
         target.dispatchEvent(event);
       }
     },
-    { selector, tree },
+    { selector, tree, hold },
   );
 }
 

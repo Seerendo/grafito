@@ -10,6 +10,7 @@ import {
   type BatchEntry,
 } from "@/domain/vault/upload-batch";
 import type { Unreadable } from "@/domain/vault/dropped-entries";
+import { ignoredUpload } from "@/domain/vault/folders";
 import { uuid } from "@/lib/uuid";
 import { extensionRules } from "@/server/file-rules.functions";
 
@@ -70,6 +71,8 @@ export type JobView = {
   /** Entries that did not upload, with the reason. */
   problems: { path: string; state: BatchEntry["state"]; reason: string }[];
   error: string;
+  /** The drop is still being read; more files may come. */
+  reading: boolean;
 };
 
 /** Measured for one job; see reportImport. */
@@ -107,6 +110,10 @@ type Job = {
   lanes: number;
   /** Entries already sent again after a 503. */
   retried: Set<number>;
+  /** The drop is still being read: more pieces come (see streamEntries). */
+  reading: boolean;
+  /** Wakes the job waiting for the next piece. */
+  wake: (() => void) | null;
 };
 
 const jobs = new Map<string, Job>();
@@ -128,6 +135,7 @@ function view(job: Job): JobView {
     current: job.current,
     problems: [...job.batch.problems],
     error: job.error,
+    reading: job.reading,
   };
 }
 
@@ -264,6 +272,28 @@ async function runJob(job: Job): Promise<void> {
     job.error = "La sesión cambió; la carga se detuvo.";
     return false;
   };
+  // Pieces of a drop still being read are taken as they come: each round settles their folders
+  // and then their files.
+  for (;;) {
+    await settle(job, valid);
+    if (job.status !== "running" || !job.reading) break;
+    if (job.batch.nextFolder() !== -1 || job.batch.counts.files.pending > job.flight.size) continue;
+    await new Promise<void>((resolve) => (job.wake = resolve));
+    job.wake = null;
+  }
+  if (job.status === "running") job.status = "done";
+  job.current = "";
+  // Shown once the views caught up and the counts are final (see reconcile).
+  await job.destination.checkpoint().catch((error: unknown) => {
+    console.warn("[upload] the views could not catch up after the job", messageOf(error));
+  });
+  reconcile(job);
+  publish();
+  if (job.status === "done" || job.status === "cancelled") finish(job);
+}
+
+/** Create the pending folders, then send the pending files, a few at a time. */
+async function settle(job: Job, valid: () => boolean): Promise<void> {
   // Folders, in order: each one's parent is created before it.
   while (job.status === "running" && valid()) {
     const index = job.batch.nextFolder();
@@ -287,15 +317,6 @@ async function runJob(job: Job): Promise<void> {
     }
   };
   await Promise.all(Array.from({ length: FILE_CONCURRENCY }, (_, number) => lane(number)));
-  if (job.status === "running") job.status = "done";
-  job.current = "";
-  // Shown once the views caught up and the counts are final (see reconcile).
-  await job.destination.checkpoint().catch((error: unknown) => {
-    console.warn("[upload] the views could not catch up after the job", messageOf(error));
-  });
-  reconcile(job);
-  publish();
-  if (job.status === "done" || job.status === "cancelled") finish(job);
 }
 
 /**
@@ -365,26 +386,17 @@ async function pump(): Promise<void> {
  * finished or was cancelled, with its id.
  */
 export async function enqueueUpload(
-  input: {
-    files: { file: File; relativePath: string }[];
-    folders?: string[];
-    unreadable?: Unreadable[];
-  },
+  input: UploadPiece & { more?: AsyncIterable<UploadPiece> },
   destination: UploadDestination,
 ): Promise<string> {
   const rules: ExtensionRules = await extensionRules().catch(() => NO_RULES);
-  const entries = planBatch(
-    input.files.map((item) => ({ relativePath: item.relativePath, size: item.file.size })),
-    input.folders ?? [],
-    rules,
-    input.unreadable ?? [],
-  );
-  if (entries.length === 0) return "";
+  const first = plan(input, rules, 0);
+  if (first.entries.length === 0 && !input.more) return "";
   const job: Job = {
     id: uuid(),
     destination,
-    batch: new BatchProgress(entries),
-    files: input.files.map((item) => item.file),
+    batch: new BatchProgress(first.entries),
+    files: first.files,
     ids: new Map([["", destination.rootId]]),
     status: "running",
     flight: new Map(),
@@ -395,13 +407,57 @@ export async function enqueueUpload(
     errors: {},
     lanes: FILE_CONCURRENCY,
     retried: new Set(),
+    reading: Boolean(input.more),
+    wake: null,
   };
   jobs.set(job.id, job);
   publish();
   const finished = new Promise<void>((resolve) => job.waiters.push(resolve));
+  if (input.more) void readRest(job, input.more, rules);
   void pump();
   await finished;
   return job.id;
+}
+
+/** One piece of what is uploaded: files with their paths, empty folders, unreadable parts. */
+export type UploadPiece = {
+  files: { file: File; relativePath: string }[];
+  folders?: string[];
+  unreadable?: Unreadable[];
+};
+
+/** A piece's entries, its files numbered from offset (the files already in the job). */
+function plan(piece: UploadPiece, rules: ExtensionRules, offset: number) {
+  const files = piece.files.filter(
+    (item) => !ignoredUpload(item.relativePath) && !ignoredUpload(item.file.name),
+  );
+  const entries = planBatch(
+    files.map((item) => ({ relativePath: item.relativePath, size: item.file.size })),
+    piece.folders ?? [],
+    rules,
+    piece.unreadable ?? [],
+  ).map((entry) => (entry.source >= 0 ? { ...entry, source: entry.source + offset } : entry));
+  return { entries, files: files.map((item) => item.file) };
+}
+
+/** Take the pieces of a drop still being read into the job, and wake it for each one. */
+async function readRest(job: Job, more: AsyncIterable<UploadPiece>, rules: ExtensionRules) {
+  try {
+    for await (const piece of more) {
+      if (job.status === "cancelled") break;
+      const next = plan(piece, rules, job.files.length);
+      job.files.push(...next.files);
+      job.batch.append(next.entries);
+      publish();
+      job.wake?.();
+    }
+  } catch (error) {
+    job.error = messageOf(error);
+  } finally {
+    job.reading = false;
+    publish();
+    job.wake?.();
+  }
 }
 
 function abortFlight(job: Job): void {
@@ -430,6 +486,8 @@ export function cancelUpload(id: string): void {
   const wasPaused = job.status === "paused";
   job.status = "cancelled";
   abortFlight(job);
+  // A job waiting for the next piece of its drop ends now.
+  job.wake?.();
   publish();
   // A paused job has no loop to finish it.
   if (wasPaused) {

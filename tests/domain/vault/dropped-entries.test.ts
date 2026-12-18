@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   droppedNothing,
+  streamEntries,
   walkEntries,
   type DroppedEntry,
 } from "../../../src/domain/vault/dropped-entries.ts";
@@ -72,4 +73,44 @@ test("un archivo ilegible llamado «…» y un listado fallido de su carpeta se 
       /^No se pudo leer todo el contenido de la carpeta «Obra»/.test(entry.reason),
     ),
   );
+});
+
+test("una carpeta grande se entrega por partes mientras se sigue leyendo", async () => {
+  const names = ["a", "b", "c", "d", "e"].map((name) => `${name}.pdf`);
+  let listed = false;
+  const folder: DroppedEntry = {
+    isFile: false,
+    isDirectory: true,
+    name: "Obra",
+    createReader: () => ({
+      readEntries: (ok) => {
+        const batch = listed ? [] : names.map((name) => file(name));
+        listed = true;
+        ok(batch);
+      },
+    }),
+  };
+  const first = await streamEntries([folder], 2);
+  assert.deepEqual(
+    first.files.map((item) => item.relativePath),
+    ["Obra/a.pdf", "Obra/b.pdf"],
+  );
+  assert.deepEqual(first.folders, ["Obra"]);
+  assert.ok(first.more);
+  const rest: string[] = [];
+  for await (const piece of first.more) {
+    assert.deepEqual(piece.folders, []);
+    rest.push(...piece.files.map((item) => item.relativePath));
+  }
+  assert.deepEqual(rest, ["Obra/c.pdf", "Obra/d.pdf", "Obra/e.pdf"]);
+  assert.equal(droppedNothing(first), false);
+});
+
+test("una carpeta pequeña llega entera, sin partes", async () => {
+  const out = await streamEntries([file("x.pdf")], 2);
+  assert.deepEqual(
+    out.files.map((item) => item.relativePath),
+    ["x.pdf"],
+  );
+  assert.equal(out.more, undefined);
 });
