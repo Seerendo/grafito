@@ -730,7 +730,8 @@ The vault is a desktop, on a computer and on a phone.
   - Anything else is uploaded to the server in parts, with progress at the
     bottom of the directory. The limit is 100 MB per file by default
     (`GRAFITO_MAX_UPLOAD_MB`); an administrator changes it in **Administración
-    → Seguridad → Tamaño máximo por archivo**. When ClamAV is on, a file the scanner rejects
+    → Seguridad → Tamaño máximo por archivo**, up to 2000 MB while the
+    antivirus is on (ClamAV cannot check a larger file). When ClamAV is on, a file the scanner rejects
     is not kept.
   - The file is stored and shows up in that folder. It does not open.
     **Nueva nota**, **Nuevo dibujo** and **Nueva tabla** still open, because
@@ -755,7 +756,10 @@ The vault is a desktop, on a computer and on a phone.
   - If you cannot add anything there (a read-only portfolio, or a single
     shared document), Grafito says so and does not put the file in the
     Carpeta Personal.
-  - Images, PDFs, video and audio are previewed when you open them.
+  - Images, PDFs, video and audio are previewed when you open them. With an
+    image open, the arrows at its sides, the arrow keys or a swipe go to the
+    previous and next images of the folder, in the same window and in the
+    folder's order.
     Everything else can be downloaded.
 - **LaTeX documents:** **Nuevo documento LaTeX** (on a portfolio's page or in
   the right-click menu) creates a `.tex` file from a Spanish article template.
@@ -844,8 +848,18 @@ The vault is a desktop, on a computer and on a phone.
     organization see the workspace, not its contents, until an administrator
     grants **Solo lectura** or **Puede editar** on a portfolio in **Espacio y
     permisos**. **Replicar en subportafolios** applies that grant, or its
-    removal, to the portfolios inside. The administrators (and the system
+    removal, to the portfolios inside, at any depth, and to those created or
+    moved there later. With permissions already given, **Aplicar estos
+    permisos a los {n} portafolios de dentro** leaves every one of them with
+    exactly the permissions of this one. The administrators (and the system
     administrator) also share out its space per person.
+  - A grant to the whole organization with **Replicar en subportafolios**
+    reaches everyone in every portfolio inside: a different permission that
+    somebody had only in one of those gives way. Whoever has their own
+    permission in the portfolio itself keeps it inside too, and whoever was
+    left out (**Sin acceso**) stays out.
+  - The files and notes of a portfolio have its permissions. There are none
+    for a single file.
   - What is uploaded to a workspace counts in the workspace, not in anyone's
     personal space.
   - Members of a sub-organization also see the workspaces above it (MSP's,
@@ -859,7 +873,7 @@ The vault is a desktop, on a computer and on a phone.
     it there when you can edit that portfolio. The same is true under
     **Compartidos conmigo**. The new file is not opened.
   - Right-click a workspace, one of its portfolios or a document (or an empty
-    spot of its window): **Nuevo**, upload a file, upload a folder, or delete, where you can edit that portfolio. **Espacio y
+    spot of its window): **Nuevo**, upload a file, upload a folder, or delete, where you can edit that portfolio. **Propiedades** shows the name, type, place, size and dates to anyone who can see it. **Espacio y
     permisos** is only for an administrator of the workspace. A portfolio
     inside it is deleted with everything it contains only if you can edit
     every portfolio inside it; the workspace itself can't be deleted.
@@ -1135,6 +1149,18 @@ contains it) and the owner. In a workspace it is the organization members
 who were given access to that document's folder, plus the administrators.
 The owner can assign a rectangle to themselves and sign it. Grafito does
 not share the document in order to ask.
+
+Signing happens on a copy, and the original stays as it was. The first
+rectangle creates «Contrato (firmas)» in the same folder, shared with the
+same people as the original, and opens it. The requests, the signatures and
+the rejections are on that copy. From then on the original has a button that
+opens it, and more rectangles drawn on the original go to that same copy. If
+the original's PDF changes, or the copy is deleted, the next request makes a
+new one. The copy is a document of its own: stopping sharing the original
+does not stop sharing the copy. A request still pending on an original from
+an earlier version goes to a copy when someone signs it. A PDF that already
+had signatures keeps them and goes on being signed where it is; the PDF from
+before them is in its history.
 
 Each person signs **once**, from their rectangle. They can upload a PNG or
 JPEG, which Grafito stamps into the PDF and does not keep. Or they can

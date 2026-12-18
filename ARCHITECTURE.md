@@ -717,7 +717,14 @@ image, the `.p12` and the password are used once and are not stored. Public
 `/p/` and `/f/` viewers stay a plain `PdfView` (there is no session).
 
 - The owner, or someone who can edit the PDF, draws one rectangle per person
-  (`placeSignatureBox`). The picker is `signatureAudience`
+  (`placeSignatureBox`). The rectangle goes on a copy of the PDF
+  (`signature-copy.ts`, migration 0068): `signedOn` answers the document
+  itself when it is such a copy or already carries a stamp, else the current
+  copy of that same file, made and shared like the original if there is none
+  (a partial unique index keeps two simultaneous requests on one). `signPdfBox`
+  does the same for a request left on an original by an earlier version, so a
+  stamp never replaces an original's file. `signatureState` names the copy, and
+  the viewer opens it. The picker is `signatureAudience`
   (`domain/signature-people.ts` keeps the owner and the caller, and drops
   workspace accounts). It is not every user in the system. In a personal
   folder it is the people who can already open that document — a direct share
@@ -837,7 +844,20 @@ organization one permission on a portfolio (`setWorkspaceOrgAccess`, the
 A replicated grant is stored with `inherit`, and the trigger
 `workspace_inherit_access` copies those rows onto every portfolio created
 later below it, so documents still uploading into new subfolders are born
-with that access. A system administrator (`isSystemAdmin` in
+with that access. Migration 0067 does the same when a portfolio is moved
+(`workspace_inherit_moved`), without touching what it already had.
+
+`server/workspace-access.ts` writes it, each change to a whole tree in one
+statement. `setWorkspaceDefault` over a tree also removes the `read` and `edit`
+rows that people had only inside it (rows from before 0065 among them), so the
+organization's permission is what everyone gets; a row in the top portfolio
+wins inside too, and `none` rows stay. `copyWorkspaceAccess` leaves every
+portfolio inside with exactly the rows of the top one
+(`replicateWorkspaceAccess`, the button of `SpaceDialog`): permissions given
+before without `inherit` are never widened by a migration, because nothing
+says whether whoever gave them meant the subfolders. `grantFolderCreator`
+writes no row for a creator who already edits. Documents have no access of
+their own: every reader asks for their portfolio's. A system administrator (`isSystemAdmin` in
 `server/profile.ts`: `app_admin` or the `admin` role) is an administrator of
 every workspace without being a member (`grantedItem`, `sharedWith`,
 `portfolioAccess`), and no per-person limit applies to them (`userLimit`,

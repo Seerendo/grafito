@@ -11,7 +11,9 @@ import {
 import { intl, t } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
 import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
+import { useShareTree } from "@/app/share-trees";
 import { useVault } from "@/app/vault/store";
+import { sharedProperties } from "@/server/properties.functions";
 import type { Document } from "@/domain/vault/types";
 import { Modal } from "@/components/ui/Modal";
 import {
@@ -610,6 +612,99 @@ export function PropertiesDialog({
   );
 }
 
+/** The same of something in a shared folder or a workspace, as far as the caller can see it. */
+export function SharedPropertiesDialog({
+  shareId,
+  kind,
+  id,
+  onClose,
+}: {
+  shareId: string;
+  kind: "document" | "portfolio";
+  id: string;
+  onClose: () => void;
+}) {
+  const tree = useShareTree(shareId);
+  const [extra, setExtra] = useState<Awaited<ReturnType<typeof sharedProperties>>>(null);
+  useEffect(() => {
+    let alive = true;
+    void sharedProperties({ data: { shareId, kind, id } })
+      .then((next) => {
+        if (alive) setExtra(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [shareId, kind, id]);
+  if (!tree)
+    return (
+      <Modal title={t("Propiedades")} onClose={onClose}>
+        <p className="text-sm text-muted">{t("Cargando…")}</p>
+      </Modal>
+    );
+  const shared = tree === "missing" ? null : tree;
+  const document = kind === "document" && shared?.documents.find((item) => item.id === id);
+  const portfolio = kind === "portfolio" && shared?.portfolios.find((item) => item.id === id);
+  const size = extra?.bytes == null ? "" : sizeOf(extra.bytes);
+  const place = (folderId: string | null) =>
+    trailTo(shared?.portfolios ?? [], folderId)
+      .map((step) => step.name)
+      .join(" / ") ||
+    (shared?.share.title ?? "");
+  if (document) {
+    const fullName = document.file ? document.file.name : `${document.title}.md`;
+    const extension = extensionOfName(fullName);
+    return (
+      <Modal title={t("Propiedades de {0}", { 0: document.title })} onClose={onClose}>
+        <dl data-ui="properties">
+          <Fact label={t("Nombre")} value={fullName} />
+          <Fact
+            label={t("Tipo")}
+            value={`${typeLabel(iconKind(document), document.file?.name)}${extension ? ` (.${extension})` : ""}`}
+          />
+          <Fact label={t("Formato")} value={document.file?.mime ?? ""} />
+          <Fact label={t("Ubicación")} value={place(document.portfolioId)} />
+          <Fact label={t("Tamaño")} value={size} />
+          <Fact label={t("Creado")} value={extra?.createdAt ? formatWhen(extra.createdAt) : ""} />
+          <Fact label={t("Modificado")} value={formatWhen(Date.parse(document.updatedAt))} />
+          <Fact label={t("Modificado por")} value={document.updatedBy} />
+        </dl>
+      </Modal>
+    );
+  }
+  if (portfolio && shared) {
+    const below = descendantsOf(shared.portfolios, shared.documents, portfolio.id);
+    const files = below.documents.filter((item) => item.kind === "file").length;
+    return (
+      <Modal title={t("Propiedades de {0}", { 0: portfolio.name })} onClose={onClose}>
+        <dl data-ui="properties">
+          <Fact label={t("Nombre")} value={portfolio.name} />
+          <Fact label={t("Tipo")} value={t("Carpeta")} />
+          <Fact label={t("Ubicación")} value={place(portfolio.parentId)} />
+          <Fact
+            label={t("Contiene")}
+            value={t("{0} carpetas, {1} notas, {2} archivos", {
+              0: below.portfolios.length,
+              1: below.documents.length - files,
+              2: files,
+            })}
+          />
+          <Fact label={t("Tamaño")} value={size} />
+        </dl>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title={t("Propiedades")} onClose={onClose}>
+      <p className="text-sm text-muted">{t("Este documento ya no está.")}</p>
+    </Modal>
+  );
+}
+
+const sizeOf = (bytes: number) =>
+  `${formatBytes(bytes, intl())} (${bytes.toLocaleString(intl())} bytes)`;
+
 /** What a document is: its full name with the extension, type, place, size and dates. */
 function DocumentFacts({ document: item }: { document: Document }) {
   const icon = iconKind(item);
@@ -626,14 +721,7 @@ function DocumentFacts({ document: item }: { document: Document }) {
       />
       {item.file?.mime ? <Fact label={t("Formato")} value={item.file.mime} /> : null}
       <Fact label={t("Ubicación")} value={locationOf(item.portfolioId)} />
-      <Fact
-        label={t("Tamaño")}
-        value={
-          bytes !== undefined
-            ? `${formatBytes(bytes, intl())} (${bytes.toLocaleString(intl())} bytes)`
-            : ""
-        }
-      />
+      <Fact label={t("Tamaño")} value={bytes !== undefined ? sizeOf(bytes) : ""} />
       <Fact label={t("Creado")} value={formatWhen(item.createdAt)} />
       <Fact label={t("Modificado")} value={formatWhen(item.updatedAt)} />
     </dl>

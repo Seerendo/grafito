@@ -375,9 +375,20 @@ ClamAV answers.
 
 If scanning is on, a file that is not clean is refused and the object is
 deleted: 422 when a signature matches (the message names it), 413 when the
-file is larger than clamd's `StreamMaxLength` (100 MB by default, the same as
-the upload limit), 503 when the scanner times out or cannot be reached. In a
+file is larger than the scanner accepts, 503 when the scanner times out or cannot be reached. In a
 multi-file upload only that file is left out; the summary lists it.
+
+Nothing is kept that was not checked whole, so the scanner's limits are also
+limits for uploads. clamd's own are 100 MB per file, less than an upload limit
+raised in **Seguridad**, and its files were refused with «más grande de lo que
+el antivirus puede analizar». Compose raises them as far as clamd goes, just
+under 2 GB: `StreamMaxLength` and `MaxFileSize` 2000 MB, `MaxScanSize` (with
+what an archive holds) 4000 MB, `MaxScanTime` 15 minutes. In a clamd of your
+own, set the same in `clamd.conf`. While scanning is on, **Seguridad** does not
+accept an upload limit over 2000 MB, and a larger file is refused before it is
+uploaded. The app reads the file from storage as it sends it, so a large one
+does not fill its memory; clamd keeps it in its temporary folder while it
+checks it.
 
 Scan time grows with the number of pages, not the size: on the test machine a
 1000-page PDF took about 14 s and a 12 000-page one about 70 s. A screen saved

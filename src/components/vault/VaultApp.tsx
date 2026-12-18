@@ -42,7 +42,7 @@ import { useVault } from "@/app/vault/store";
 import type { ManualKind, ViewMode } from "@/domain/vault/types";
 import { CommandPalette } from "./CommandPalette";
 import { ContextPane, ContextRail } from "./ContextPane";
-import { PropertiesDialog } from "./DesktopExplorer";
+import { PropertiesDialog, SharedPropertiesDialog } from "./DesktopExplorer";
 import { EditorPane } from "./EditorPane";
 import { GraphView } from "./GraphView";
 import { NotePdfHost } from "./NotePdf";
@@ -900,7 +900,17 @@ function VaultDialogs() {
   }
 
   if (dialog.type === "properties") {
-    return <PropertiesDialog kind={dialog.kind} id={dialog.id} onClose={() => setDialog(null)} />;
+    const close = () => setDialog(null);
+    return dialog.shareId ? (
+      <SharedPropertiesDialog
+        shareId={dialog.shareId}
+        kind={dialog.kind}
+        id={dialog.id}
+        onClose={close}
+      />
+    ) : (
+      <PropertiesDialog kind={dialog.kind} id={dialog.id} onClose={close} />
+    );
   }
 
   if (dialog.type === "rename-document" || dialog.type === "rename-portfolio") {

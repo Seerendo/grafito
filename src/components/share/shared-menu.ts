@@ -18,7 +18,7 @@ import {
 
 /**
  * The right-click menu of a shared folder or of one of its items: whoever may edit adds to it and
- * deletes from it. What is deleted goes to the owner's trash, or to the workspace's.
+ * deletes from it, and everyone sees its properties. What is deleted goes to the owner's trash, or to the workspace's.
  */
 export function sharedMenu(
   tree: SharedTree,
@@ -31,22 +31,32 @@ export function sharedMenu(
     if (error) report(error);
     onChange();
   };
+  const dialog = useVault.getState().setDialog;
+  const properties = (kind: "document" | "portfolio", id: string): MenuItem => ({
+    label: t("Propiedades"),
+    onClick: () => dialog({ type: "properties", kind, id, shareId }),
+  });
   if (target.kind === "doc") {
     const docId = target.id;
     const folder = tree.documents.find((document) => document.id === docId)?.portfolioId ?? null;
-    if (!docId || !canEditSharedPortfolio(tree, folder)) return [];
+    if (!docId) return [];
     return [
-      {
-        label: t("Eliminar"),
-        danger: true,
-        onClick: () => void deleteFromShared(shareId, docId).then(done),
-      },
+      properties("document", docId),
+      ...(canEditSharedPortfolio(tree, folder)
+        ? [
+            {
+              label: t("Eliminar"),
+              danger: true,
+              onClick: () => void deleteFromShared(shareId, docId).then(done),
+            },
+          ]
+        : []),
     ];
   }
   const here = target.id;
   const rootId = childrenOf(tree, rootParent(tree))[0]?.id ?? null;
   const writable = canEditSharedPortfolio(tree, here);
-  const dialog = useVault.getState().setDialog;
+  const folder = here ?? (tree.share.kind === "portfolio" ? rootId : null);
   return [
     ...(writable
       ? [
@@ -94,5 +104,6 @@ export function sharedMenu(
           },
         ]
       : []),
+    ...(folder ? [properties("portfolio", folder)] : []),
   ];
 }
