@@ -588,6 +588,7 @@ export const en: Record<string, string> = {
   "Buscar notas": "Search notes",
   "Buscar por título o contenido": "Search by title or content",
   "En el contenido": "In the content",
+  "En espacios de trabajo y compartidos": "In workspaces and shared with me",
   "y {n} coincidencias más": "{n} more matches",
   "Sin resultados": "No results",
   "Desplegar {0}": "Expand {0}",
@@ -1159,6 +1160,9 @@ export const en: Record<string, string> = {
   "Permiso de {0}": "{0}'s permission",
   "Espacio de {0} aquí": "{0}'s space here",
   "Sin tope": "No limit",
+  "Sin tope (administrador)": "No limit (administrator)",
+  "Un administrador del sistema no tiene tope de espacio por persona.":
+    "A system administrator has no per-person space limit.",
   Dueño: "Owner",
   "Escribe un número.": "Write a number.",
   Unidad: "Unit",
@@ -1464,6 +1468,10 @@ export const en: Record<string, string> = {
   "Subir carpeta a {0}": "Upload a folder to {0}",
   "Sin acceso": "No access",
   "Replicar en subportafolios": "Apply to portfolios inside",
+  "Toda la organización": "Whole organization",
+  "Permiso de toda la organización": "Whole organization's permission",
+  "Persona por persona": "Person by person",
+  "Como la organización ({0})": "As the organization ({0})",
   "Al dar o quitar el acceso, aplicarlo también a los portafolios de dentro.":
     "When you grant or remove access, apply it to the portfolios inside as well.",
   "Sin acceso, ve el espacio pero no lo que hay en esta carpeta.":

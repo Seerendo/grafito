@@ -3,6 +3,7 @@ import { formatBytes } from "@/domain/space";
 import { descendantIds } from "@/domain/vault/portfolios";
 import { vaultIndex, type IndexPortfolio } from "./vault-index";
 import { workspaceByOwner, workspaceOwnLimit } from "./workspace";
+import { isSystemAdmin } from "./profile";
 
 export { checkShares, formatBytes } from "@/domain/space";
 
@@ -111,11 +112,12 @@ export async function defaultUserLimit(sql: Sql): Promise<number | null> {
   return rows[0] && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-/** User-specific or default quota; null means unlimited. */
+/** User-specific or default quota; null means unlimited, as for a system administrator. */
 export async function userLimit(
   sql: Sql,
   userId: string,
 ): Promise<{ bytes: number | null; own: boolean }> {
+  if (await isSystemAdmin(sql, userId)) return { bytes: null, own: false };
   const rows = await sql<{
     bytes: unknown;
   }>`select bytes from space_user where user_id = ${userId} limit 1`;
@@ -158,10 +160,13 @@ export async function checkSpace(
   sql: Sql,
   input: { ownerId: string; portfolioId: string | null; uploaderId: string; bytes: number },
 ): Promise<string | null> {
-  // Workspace uploads do not consume personal quotas.
-  const mine = (await workspaceByOwner(sql, input.ownerId))
-    ? { bytes: null }
-    : await userLimit(sql, input.uploaderId);
+  // Workspace uploads do not consume personal quotas, and no per-person limit binds a system
+  // administrator; the space of the folder still does.
+  const admin = await isSystemAdmin(sql, input.uploaderId);
+  const mine =
+    admin || (await workspaceByOwner(sql, input.ownerId))
+      ? { bytes: null }
+      : await userLimit(sql, input.uploaderId);
   if (mine.bytes !== null) {
     const used = await userUsage(sql, input.uploaderId);
     if (used + input.bytes > mine.bytes) {
@@ -193,11 +198,13 @@ export async function checkSpace(
     if (own !== null) limits.set(workspace.root_portfolio_id, own);
   }
   const members = new Map(
-    (
-      await sql<{ portfolio_id: string; bytes: unknown }>`
-        select portfolio_id, bytes from space_member where owner_id = ${input.ownerId} and user_id = ${input.uploaderId}
-      `
-    ).map((row) => [row.portfolio_id, Number(row.bytes)]),
+    admin
+      ? []
+      : (
+          await sql<{ portfolio_id: string; bytes: unknown }>`
+            select portfolio_id, bytes from space_member where owner_id = ${input.ownerId} and user_id = ${input.uploaderId}
+          `
+        ).map((row) => [row.portfolio_id, Number(row.bytes)]),
   );
   let sums: Awaited<ReturnType<typeof fileSums>> | null = null;
   for (const id of lineage) {

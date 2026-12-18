@@ -9,6 +9,8 @@ export type ContentHit = {
   snippet: string;
   passages: Passage[];
   more: number;
+  /** Someone else's document, read through this share or workspace. */
+  shareId?: string;
 };
 
 /**

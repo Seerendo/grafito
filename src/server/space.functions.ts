@@ -6,7 +6,7 @@ import type { Document } from "@/domain/vault/types";
 import { MAX_FILE_NAME, MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import type { Sql } from "@/lib/db";
 import { requireLease } from "@/server/lease";
-import { allows, readUserProfile } from "@/server/profile";
+import { allows, isSystemAdmin, readUserProfile, systemAdminIds } from "@/server/profile";
 import { blobSize } from "@/server/blobs";
 import {
   portfolioAccess,
@@ -30,6 +30,9 @@ import { mayUpload, uploadTarget } from "@/server/upload-target";
 import {
   checkWorkspaceBytes,
   grantWorkspaceFolders,
+  liveSubtree,
+  setWorkspaceDefault,
+  workspaceDefault,
   workspaceAudience,
   workspaceByOwner,
 } from "@/server/workspace";
@@ -97,9 +100,27 @@ export type SpaceMember = {
   shareId: string | null;
   used: number;
   limit: number | null;
+  /** A system administrator: no per-person space applies (see isSystemAdmin). */
+  exempt?: boolean;
+  /**
+   * In a workspace folder, their own access: "none" leaves them out of what the organization
+   * sees, null follows the organization's default.
+   */
+  own?: "read" | "edit" | "none" | null;
 };
 
 async function describePortfolio(context: Context, userId: string) {
+  const described = await describeMembers(context, userId);
+  const admins = await systemAdminIds(context.sql);
+  return {
+    ...described,
+    members: described.members.map((member) =>
+      admins.has(member.userId) ? { ...member, exempt: true, limit: null } : member,
+    ),
+  };
+}
+
+async function describeMembers(context: Context, userId: string) {
   const { sql, ownerId, portfolioId } = context;
   const names = await sql<{
     name: string;
@@ -115,6 +136,8 @@ async function describePortfolio(context: Context, userId: string) {
     canManage: context.canManage,
     canSetLimit: context.sysadmin,
     workspace: Boolean(workspace),
+    /** What everyone in the workspace's organization has here, unless set per person. */
+    orgAccess: workspace ? await workspaceDefault(sql, ownerId, portfolioId) : null,
   };
   // Non-admin workspace members cannot inspect the access roster.
   if (workspace && !context.canManage) return { ...base, members: [] as SpaceMember[] };
@@ -125,6 +148,7 @@ async function describePortfolio(context: Context, userId: string) {
       name: person.name,
       loginName: person.loginName,
       access: person.admin ? "admin" : (person.access ?? "none"),
+      own: person.own,
       orgName: null,
       accessEditable: !person.admin,
       shareId: null,
@@ -216,6 +240,8 @@ export const setMemberSpace = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const ctx = await portfolioContext(context.userId, data);
     if (!ctx?.canManage) return { ok: false as const, error: "No administras este portafolio." };
+    if (data.bytes !== null && (await isSystemAdmin(ctx.sql, data.userId)))
+      return { ok: false as const, error: ADMIN_NO_LIMIT };
     const limits = await memberLimits(ctx.sql, ctx.ownerId, ctx.portfolioId);
     if (data.bytes === null) limits.delete(data.userId);
     else limits.set(data.userId, data.bytes);
@@ -281,7 +307,8 @@ export const setWorkspaceAccess = createServerFn({ method: "POST" })
     where
       .extend({
         userId: id,
-        access: z.enum(["read", "edit"]).nullable(),
+        // null: their own access goes and they follow the organization (or see nothing).
+        access: z.enum(["none", "read", "edit"]).nullable(),
         replicate: z.boolean(),
       })
       .parse(input),
@@ -302,10 +329,42 @@ export const setWorkspaceAccess = createServerFn({ method: "POST" })
     if (!person) return { ok: false as const, error: "Esa persona no es de la organización." };
     if (person.admin)
       return { ok: false as const, error: "Los administradores ya ven todo el espacio." };
+    // Read from the table: folders an upload made a moment ago are already there, and those it
+    // makes afterwards inherit the access (migration 0065).
     const ids = data.replicate
-      ? await subtree(ctx.sql, ctx.ownerId, ctx.portfolioId)
+      ? await liveSubtree(ctx.sql, ctx.ownerId, ctx.portfolioId)
       : [ctx.portfolioId];
-    await grantWorkspaceFolders(ctx.sql, ctx.ownerId, ids, data.userId, data.access);
+    await grantWorkspaceFolders(
+      ctx.sql,
+      ctx.ownerId,
+      ids,
+      data.userId,
+      data.access,
+      data.replicate,
+    );
+    return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
+  });
+
+/**
+ * Give everyone in the workspace's organization (and its sub-organizations) one access to a
+ * folder, instead of person by person; null removes it. Whoever has their own access keeps it.
+ */
+export const setWorkspaceOrgAccess = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    where
+      .extend({ access: z.enum(["read", "edit"]).nullable(), replicate: z.boolean() })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await portfolioContext(context.userId, data);
+    if (!ctx?.canManage) return { ok: false as const, error: "No administras este portafolio." };
+    if (!(await workspaceByOwner(ctx.sql, ctx.ownerId)))
+      return { ok: false as const, error: "Este portafolio no es de un espacio de trabajo." };
+    const ids = data.replicate
+      ? await liveSubtree(ctx.sql, ctx.ownerId, ctx.portfolioId)
+      : [ctx.portfolioId];
+    await setWorkspaceDefault(ctx.sql, ctx.ownerId, ids, data.access, data.replicate);
     return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
   });
 
@@ -356,6 +415,8 @@ async function sysadmin(userId: string): Promise<Sql | null> {
   const profile = await readUserProfile(sql, userId);
   return allows(profile, SPACE_MANAGE) ? sql : null;
 }
+
+const ADMIN_NO_LIMIT = "Un administrador del sistema no tiene tope de espacio por persona.";
 
 export const spaceOverview = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -424,6 +485,7 @@ export const spaceOverview = createServerFn({ method: "GET" })
       }
       return parts.join(" / ");
     };
+    const admins = await systemAdminIds(sql);
     return {
       ok: true as const,
       defaultLimit: await defaultUserLimit(sql),
@@ -432,7 +494,11 @@ export const spaceOverview = createServerFn({ method: "GET" })
         name: row.name?.trim() || row.login || "",
         loginName: row.login ?? "",
         used: Number(row.used),
-        limit: row.limit === null || row.limit === undefined ? null : Number(row.limit),
+        exempt: admins.has(row.id),
+        limit:
+          admins.has(row.id) || row.limit === null || row.limit === undefined
+            ? null
+            : Number(row.limit),
       })),
       portfolios: portfolios
         .map((row) => ({
@@ -458,6 +524,8 @@ export const setUserSpace = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const sql = await sysadmin(context.userId);
     if (!sql) return { ok: false as const };
+    if (data.bytes !== null && (await isSystemAdmin(sql, data.userId)))
+      return { ok: false as const, error: ADMIN_NO_LIMIT };
     if (data.bytes === null) await sql`delete from space_user where user_id = ${data.userId}`;
     else {
       await sql`

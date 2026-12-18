@@ -170,7 +170,10 @@ export async function orgMemberIds(sql: Sql, orgId: string): Promise<Set<string>
 
 export type FolderLevel = "read" | "edit";
 
-/** User access to a workspace portfolio; null hides its contents. */
+/**
+ * User access to a workspace portfolio; null hides its contents. Their own grant, else the
+ * default of the workspace's organization for that folder (see migration 0065).
+ */
 export async function workspaceFolderLevel(
   sql: Sql,
   ownerId: string,
@@ -178,7 +181,7 @@ export async function workspaceFolderLevel(
   userId: string,
 ): Promise<FolderLevel | null> {
   const rows = await sql<{ access: string }>`
-    select access from workspace_access
+    select access from workspace_effective_access
     where owner_id = ${ownerId} and portfolio_id = ${portfolioId} and user_id = ${userId}
     limit 1
   `;
@@ -186,14 +189,15 @@ export async function workspaceFolderLevel(
   return access === "read" || access === "edit" ? access : null;
 }
 
-/** User workspace grants used to filter the tree. */
+/** User workspace grants used to filter the tree: their own and the organization's default. */
 export async function workspaceGrants(
   sql: Sql,
   ownerId: string,
   userId: string,
 ): Promise<[string, FolderLevel][]> {
   const rows = await sql<{ portfolio_id: string; access: string }>`
-    select portfolio_id, access from workspace_access where owner_id = ${ownerId} and user_id = ${userId}
+    select portfolio_id, access from workspace_effective_access
+    where owner_id = ${ownerId} and user_id = ${userId}
   `;
   return rows.flatMap((row) =>
     row.access === "read" || row.access === "edit"
@@ -202,13 +206,39 @@ export async function workspaceGrants(
   );
 }
 
-/** Grant, change or remove user access for these portfolios. */
+/**
+ * A folder and every folder under it, read from the table rather than the vault index: a folder
+ * an upload created a moment ago is already there.
+ */
+export async function liveSubtree(
+  sql: Sql,
+  ownerId: string,
+  portfolioId: string,
+): Promise<string[]> {
+  const rows = await sql<{ id: string }>`
+    with recursive tree(id) as (
+      select id from vault_portfolio where user_id = ${ownerId} and id = ${portfolioId}
+      union
+      select p.id from vault_portfolio p join tree t on p.parent_id = t.id
+      where p.user_id = ${ownerId} and not p.deleted
+    )
+    select id from tree
+  `;
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Grant, change or remove a user's own access to these portfolios. "none" leaves them out of a
+ * folder their organization sees; null removes their own row (they follow the organization).
+ * inherit: the access also goes to subfolders created later.
+ */
 export async function grantWorkspaceFolders(
   sql: Sql,
   ownerId: string,
   portfolioIds: readonly string[],
   userId: string,
-  access: FolderLevel | null,
+  access: FolderLevel | "none" | null,
+  inherit = false,
 ): Promise<void> {
   for (const portfolioId of portfolioIds) {
     if (access === null) {
@@ -218,20 +248,66 @@ export async function grantWorkspaceFolders(
       `;
     } else {
       await sql`
-        insert into workspace_access (owner_id, portfolio_id, user_id, access)
-        values (${ownerId}, ${portfolioId}, ${userId}, ${access})
-        on conflict (owner_id, portfolio_id, user_id) do update set access = excluded.access
+        insert into workspace_access (owner_id, portfolio_id, user_id, access, inherit)
+        values (${ownerId}, ${portfolioId}, ${userId}, ${access}, ${inherit})
+        on conflict (owner_id, portfolio_id, user_id)
+          do update set access = excluded.access, inherit = excluded.inherit
       `;
     }
   }
+}
+
+/**
+ * What everyone in the workspace's organization has in these portfolios, unless they have their
+ * own access; null removes the default. inherit: subfolders created later get it too.
+ */
+export async function setWorkspaceDefault(
+  sql: Sql,
+  ownerId: string,
+  portfolioIds: readonly string[],
+  access: FolderLevel | null,
+  inherit = false,
+): Promise<void> {
+  for (const portfolioId of portfolioIds) {
+    if (access === null) {
+      await sql`
+        delete from workspace_default_access
+        where owner_id = ${ownerId} and portfolio_id = ${portfolioId}
+      `;
+    } else {
+      await sql`
+        insert into workspace_default_access (owner_id, portfolio_id, access, inherit)
+        values (${ownerId}, ${portfolioId}, ${access}, ${inherit})
+        on conflict (owner_id, portfolio_id)
+          do update set access = excluded.access, inherit = excluded.inherit
+      `;
+    }
+  }
+}
+
+/** The organization's default access to a workspace portfolio; null when there is none. */
+export async function workspaceDefault(
+  sql: Sql,
+  ownerId: string,
+  portfolioId: string,
+): Promise<FolderLevel | null> {
+  const rows = await sql<{ access: string }>`
+    select access from workspace_default_access
+    where owner_id = ${ownerId} and portfolio_id = ${portfolioId}
+    limit 1
+  `;
+  const access = rows[0]?.access;
+  return access === "read" || access === "edit" ? access : null;
 }
 
 export type WorkspacePerson = {
   userId: string;
   name: string;
   loginName: string;
-  /** null allows workspace visibility but not this folder's contents. */
+  /** What they have in this folder; null allows workspace visibility but not its contents. */
   access: FolderLevel | null;
+  /** Their own row: "none" leaves them out of what the organization sees; null follows it. */
+  own: FolderLevel | "none" | null;
   admin: boolean;
 };
 
@@ -247,6 +323,7 @@ export async function workspaceAudience(
     name: string;
     login: string | null;
     folder_access: string | null;
+    own_access: string | null;
     admin: unknown;
   }>`
     with recursive tree(id) as (
@@ -255,12 +332,17 @@ export async function workspaceAudience(
       select c.id from app_org c join tree t on c.parent_id = t.id
     )
     select distinct u.id, u.name, coalesce(r.login_name, a.login_name) as login,
-      g.access as folder_access,
-      exists (
-        select 1 from share_grant sg
-        join workspace w on w.share_id = sg.share_id
-        where w.owner_id = ${ownerId} and sg.user_id = u.id and sg.access = 'admin'
-          and (sg.expires_at is null or sg.expires_at > ${Date.now()})
+      e.access as folder_access, g.access as own_access,
+      (
+        exists (
+          select 1 from share_grant sg
+          join workspace w on w.share_id = sg.share_id
+          where w.owner_id = ${ownerId} and sg.user_id = u.id and sg.access = 'admin'
+            and (sg.expires_at is null or sg.expires_at > ${Date.now()})
+        )
+        -- A system administrator runs every workspace (see isSystemAdmin).
+        or exists (select 1 from app_admin x where x.user_id = u.id)
+        or exists (select 1 from app_user_role x where x.user_id = u.id and x.role_id = 'admin')
       ) as admin
     from app_org_member m
     join tree t on t.id = m.org_id
@@ -269,6 +351,8 @@ export async function workspaceAudience(
     left join app_admin a on a.user_id = u.id
     left join workspace_access g
       on g.owner_id = ${ownerId} and g.portfolio_id = ${portfolioId} and g.user_id = u.id
+    left join workspace_effective_access e
+      on e.owner_id = ${ownerId} and e.portfolio_id = ${portfolioId} and e.user_id = u.id
     order by u.name
   `;
   return rows.map((row) => ({
@@ -276,6 +360,10 @@ export async function workspaceAudience(
     name: row.name?.trim() || row.login || "",
     loginName: row.login ?? "",
     access: row.folder_access === "read" || row.folder_access === "edit" ? row.folder_access : null,
+    own:
+      row.own_access === "read" || row.own_access === "edit" || row.own_access === "none"
+        ? row.own_access
+        : null,
     admin: row.admin === true || row.admin === "t" || row.admin === 1,
   }));
 }

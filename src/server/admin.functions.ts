@@ -16,6 +16,7 @@ import {
 } from "@/server/platform";
 import { allows, forgetRoleGrants, readUserProfile } from "@/server/profile";
 import { queryContent } from "@/server/index/query";
+import { readableShared } from "@/server/share";
 import { logActivity } from "@/server/audit";
 import { probeClamd } from "@/server/clamav";
 import { probeBucket } from "@/server/storage";
@@ -483,10 +484,7 @@ export const syncDocuments = createServerFn({ method: "POST" })
 
 export const searchDocuments = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) =>
-    // Only the caller's own vault: a share grants its items, not a search over the owner's vault.
-    z.object({ q: z.string().max(80) }).parse(input),
-  )
+  .validator((input: unknown) => z.object({ q: z.string().max(80) }).parse(input))
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const q = data.q.trim();
@@ -498,6 +496,8 @@ export const searchDocuments = createServerFn({ method: "POST" })
         snippet: string;
         passages: { before: string; match: string; after: string }[];
         more: number;
+        /** Set when the document is someone else's, read through this share or workspace. */
+        shareId?: string;
       }[],
       engine: documentEngine(),
       unavailable: false,
@@ -506,18 +506,34 @@ export const searchDocuments = createServerFn({ method: "POST" })
     const hits = await queryContent(sql, context.userId, q);
     // Grafeno is the search engine: without it there is no search, never a scan of the text.
     if (hits === null) return { ...empty, unavailable: true };
-    return {
-      hits: hits.map((hit) => ({
-        id: hit.id,
-        title: hit.title,
-        kind: hit.kind,
-        snippet: hit.snippet,
-        passages: hit.passages,
-        more: hit.more,
-      })),
-      engine: documentEngine(),
-      unavailable: false,
-    };
+    const found = hits.map((hit) => ({
+      id: hit.id,
+      title: hit.title,
+      kind: hit.kind,
+      snippet: hit.snippet,
+      passages: hit.passages,
+      more: hit.more,
+    }));
+    // Then what others share with the caller and the workspaces they are in: each owner's vault
+    // is searched, and only what the caller may read there is kept (see readableShared).
+    const shared: typeof empty.hits = [];
+    for (const [ownerId, readable] of await readableShared(sql, context.userId)) {
+      const theirs = await queryContent(sql, ownerId, q).catch(() => null);
+      for (const hit of theirs ?? []) {
+        const shareId = readable(hit.id);
+        if (!shareId) continue;
+        shared.push({
+          id: hit.id,
+          title: hit.title,
+          kind: hit.kind,
+          snippet: hit.snippet,
+          passages: hit.passages,
+          more: hit.more,
+          shareId,
+        });
+      }
+    }
+    return { hits: [...found, ...shared], engine: documentEngine(), unavailable: false };
   });
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

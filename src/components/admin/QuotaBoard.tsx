@@ -103,13 +103,19 @@ export function QuotaBoard({ view }: { view: "users" | "portfolios" }) {
                       {formatBytes(user.used)}
                     </td>
                     <td className="px-3 py-2">
-                      <SizeField
-                        value={user.limit}
-                        label={t("Espacio de {0}", { 0: user.name || user.loginName })}
-                        onSave={async (bytes) =>
-                          saved(await setUserSpace({ data: { userId: user.id, bytes } }))
-                        }
-                      />
+                      {user.exempt ? (
+                        <span data-ui="space-exempt" className="block text-right text-muted">
+                          {t("Sin tope (administrador)")}
+                        </span>
+                      ) : (
+                        <SizeField
+                          value={user.limit}
+                          label={t("Espacio de {0}", { 0: user.name || user.loginName })}
+                          onSave={async (bytes) =>
+                            saved(await setUserSpace({ data: { userId: user.id, bytes } }))
+                          }
+                        />
+                      )}
                     </td>
                   </tr>
                 ))}

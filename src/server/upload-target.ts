@@ -82,7 +82,7 @@ export async function mayUpload(
   const workspace = await workspaceByOwner(sql, share.ownerId);
   if (!workspace) return false;
   const rows = await sql<{ user_id: string }>`
-    select user_id from workspace_access
+    select user_id from workspace_effective_access
     where owner_id = ${share.ownerId} and user_id = ${userId} and access = 'edit'
     limit 1
   `;

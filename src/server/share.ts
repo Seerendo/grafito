@@ -21,6 +21,7 @@ import {
 } from "@/domain/share";
 import { type Classes, classesOf, docAllows, linkAllowed } from "./classification";
 import { signedFileUrl } from "./file-links";
+import { isSystemAdmin } from "./profile";
 import { portfolioLineage } from "./space";
 import {
   redisPutTree,
@@ -911,6 +912,53 @@ export async function sharedDocText(
   return owner ? docContent(sql, owner, docId) : null;
 }
 
+/**
+ * For search: for each owner who shares something with userId, which of their documents the
+ * caller may read and through which share, with the same rules as the shared tree (the share's
+ * target; in a workspace, only folders the person has access to unless they run it). Nothing is
+ * recorded as an access: a search result is not an opening.
+ */
+export async function readableShared(
+  sql: Sql,
+  userId: string,
+): Promise<Map<string, (docId: string) => string | null>> {
+  const checks = new Map<string, ((docId: string) => string | null)[]>();
+  for (const share of await sharedWith(sql, userId)) {
+    const target = await sql<{ target_id: string }>`
+      select target_id from share_item where id = ${share.id} limit 1
+    `;
+    const index = await vaultIndex(sql, share.ownerId);
+    if (!target[0] || !index) continue;
+    const targetId = target[0].target_id;
+    const inside = share.kind === "document" ? null : descendantIds(index.portfolios, targetId);
+    const granted =
+      share.workspace && share.access !== "admin" && share.access !== "edit"
+        ? new Set((await workspaceGrants(sql, share.ownerId, userId)).map(([id]) => id))
+        : null;
+    const check = (docId: string): string | null => {
+      const document = index.docById.get(docId);
+      if (!document) return null;
+      if (inside === null ? docId !== targetId : !inside.has(document.portfolioId ?? ""))
+        return null;
+      if (granted && !granted.has(document.portfolioId ?? "")) return null;
+      return share.id;
+    };
+    checks.set(share.ownerId, [...(checks.get(share.ownerId) ?? []), check]);
+  }
+  return new Map(
+    [...checks].map(([ownerId, list]) => [
+      ownerId,
+      (docId: string) => {
+        for (const check of list) {
+          const shareId = check(docId);
+          if (shareId) return shareId;
+        }
+        return null;
+      },
+    ]),
+  );
+}
+
 /** Items explicitly shared with userId, excluding public-link-only visibility. */
 export async function sharedWith(
   sql: Sql,
@@ -927,6 +975,7 @@ export async function sharedWith(
   }[]
 > {
   await retireExpired(sql);
+  const admin = await isSystemAdmin(sql, userId);
   const rows = await sql<{
     id: string;
     owner_id: string;
@@ -943,7 +992,7 @@ export async function sharedWith(
     )
     select s.id, s.owner_id, s.kind, s.title, u.name as owner_name,
       exists (select 1 from workspace w where w.owner_id = s.owner_id) as workspace,
-      coalesce(
+      case when ${admin} and exists (select 1 from workspace w where w.share_id = s.id) then 3 else coalesce(
         (
           select case coalesce(g.access, s.access) when 'admin' then 3 when 'edit' then 2 else 1 end
           from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()})
@@ -952,13 +1001,14 @@ export async function sharedWith(
           select max(case coalesce(x.access, s.access) when 'admin' then 3 when 'edit' then 2 else 1 end)
           from (select g.access from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()})) x
         )
-      ) as rank
+      ) end as rank
     from share_item s
     join "user" u on u.id = s.owner_id
     where s.visibility = 'shared'
       and s.owner_id <> ${userId}
       and (
-        exists (select 1 from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()}))
+        (${admin} and exists (select 1 from workspace w where w.share_id = s.id))
+        or exists (select 1 from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()}))
         or exists (select 1 from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()}))
       )
     order by u.name, s.title
@@ -1078,6 +1128,8 @@ async function docPortfolioId(sql: Sql, ownerId: string, docId: string): Promise
 /** Return the item for its owner or a direct/organization recipient. */
 async function grantedItem(sql: Sql, userId: string, shareId: string): Promise<ItemRecord | null> {
   await retireExpired(sql);
+  // A system administrator runs every workspace, with or without a grant.
+  const admin = await isSystemAdmin(sql, userId);
   const rows = await sql<ItemRecord>`
     with recursive mine(id) as (
       select org_id from app_org_member where user_id = ${userId}
@@ -1085,7 +1137,9 @@ async function grantedItem(sql: Sql, userId: string, shareId: string): Promise<I
       select o.parent_id from app_org o join mine m on o.id = m.id where o.parent_id is not null
     )
     select s.id, s.owner_id, s.kind, s.target_id, s.title, s.visibility, s.public_token,
-      case when s.owner_id = ${userId} then 'admin' else coalesce(
+      case when s.owner_id = ${userId} then 'admin'
+        when ${admin} and exists (select 1 from workspace w where w.share_id = s.id) then 'admin'
+        else coalesce(
         -- Lo puesto a la persona manda sobre lo de sus organizaciones.
         (select coalesce(g.access, s.access) from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()})),
         (
@@ -1098,6 +1152,7 @@ async function grantedItem(sql: Sql, userId: string, shareId: string): Promise<I
     where s.id = ${shareId}
       and (
         s.owner_id = ${userId}
+        or (${admin} and exists (select 1 from workspace w where w.share_id = s.id))
         or (s.visibility = 'shared' and (
           exists (select 1 from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()}))
           or exists (select 1 from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()}))
@@ -1293,6 +1348,7 @@ export async function portfolioAccess(
   userId: string,
 ): Promise<ShareAccess | null> {
   if (userId === ownerId) return "admin";
+  if ((await isSystemAdmin(sql, userId)) && (await workspaceByOwner(sql, ownerId))) return "admin";
   await retireExpired(sql);
   const lineage = await portfolioLineage(sql, ownerId, portfolioId);
   if (lineage.length === 0) return null;

@@ -828,6 +828,23 @@ refused. Uploads (`uploadFile`, `uploadToShared`, `uploadFolderToShared`)
 are stored and listed without opening the new document. Creating a note,
 a drawing or a table still opens it.
 
+Migration 0065 adds two things. `workspace_default_access` gives the whole
+organization one permission on a portfolio (`setWorkspaceOrgAccess`, the
+"Toda la organización" field of `SpaceDialog`); a person's own row in
+`workspace_access` still wins, and `none` keeps one person out. The view
+`workspace_effective_access` joins both, and every reader of folder access
+(`workspaceGrants`, `workspaceFolderLevel`, uploads, signatures) reads it.
+A replicated grant is stored with `inherit`, and the trigger
+`workspace_inherit_access` copies those rows onto every portfolio created
+later below it, so documents still uploading into new subfolders are born
+with that access. A system administrator (`isSystemAdmin` in
+`server/profile.ts`: `app_admin` or the `admin` role) is an administrator of
+every workspace without being a member (`grantedItem`, `sharedWith`,
+`portfolioAccess`), and no per-person limit applies to them (`userLimit`,
+`checkSpace`, `setMemberSpace`); folder and workspace limits still do.
+Search (`searchDocuments`) also looks in the vaults of workspaces and shares
+the caller can read and keeps only the hits `readableShared` allows.
+
 ### Right-click from a page's own buttons
 
 `components/ui/use-auto-context-menu.tsx` builds a context menu from the

@@ -1,5 +1,5 @@
 import { Command } from "cmdk";
-import { FilePlus, FileText, Link2, Network, RotateCcw, Search } from "lucide-react";
+import { FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { exactPhraseFilter, findPassages } from "@/domain/search-text";
 import { extractTags } from "@/domain/vault/links";
@@ -11,6 +11,7 @@ import { t } from "@/app/i18n";
 import { Marked, PassageLines } from "./SearchPhrase";
 import { useContentSearch } from "./use-content-search";
 import { useGraphAvailable } from "@/app/graph";
+import { useDesktopWindows } from "@/app/desktop-windows";
 
 export function CommandPalette({
   onOpenNote,
@@ -73,8 +74,15 @@ export function CommandPalette({
     }),
   );
   const beyond = indexed.filter(
-    (hit) => hit.passages.length > 0 && known.has(hit.id) && !localPassages.has(hit.id),
+    (hit) =>
+      !hit.shareId && hit.passages.length > 0 && known.has(hit.id) && !localPassages.has(hit.id),
   );
+  // Found in workspaces and in what others share: the server kept only what this person reads.
+  const sharedHits = indexed.filter((hit) => hit.shareId);
+  const openShared = (shareId: string, docId: string) => {
+    useDesktopWindows.getState().open({ kind: "shared-doc", shareId, docId });
+    close();
+  };
 
   return (
     <div
@@ -227,6 +235,32 @@ export function CommandPalette({
                   <span className="flex flex-col px-2 py-1.5 text-sm">
                     <span className="flex h-8 items-center gap-2">
                       <FileText className="size-4 shrink-0 text-muted" />
+                      <span className="truncate">
+                        <Marked text={hit.title} query={query} />
+                      </span>
+                    </span>
+                    <PassageLines
+                      passages={hit.passages}
+                      more={hit.more}
+                      moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                    />
+                  </span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          ) : null}
+          {sharedHits.length > 0 ? (
+            <Command.Group heading={t("En espacios de trabajo y compartidos")}>
+              {sharedHits.map((hit) => (
+                <Command.Item
+                  key={`shared-${hit.shareId}-${hit.id}`}
+                  data-ui="search-shared-hit"
+                  value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")} ${query}`}
+                  onSelect={() => openShared(hit.shareId!, hit.id)}
+                >
+                  <span className="flex flex-col px-2 py-1.5 text-sm">
+                    <span className="flex h-8 items-center gap-2">
+                      <Users className="size-4 shrink-0 text-muted" />
                       <span className="truncate">
                         <Marked text={hit.title} query={query} />
                       </span>

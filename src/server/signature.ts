@@ -13,6 +13,7 @@ import {
 import { deleteBlob, readBlob, putBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { editableTarget, grantedDocOwner, portfolioMembers, sharedWith } from "@/server/share";
+import { isSystemAdmin } from "@/server/profile";
 import { orgMemberIds, workspaceByOwner } from "@/server/workspace";
 import {
   decodeCertificate,
@@ -105,7 +106,8 @@ async function readableBy(
     select s.id from share_item s
     where s.owner_id = ${ownerId} and s.visibility = 'shared'
       and (
-        exists (
+        (${await isSystemAdmin(sql, userId)} and exists (select 1 from workspace w where w.share_id = s.id))
+        or exists (
           select 1 from share_grant g
           where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()})
         )
@@ -167,7 +169,7 @@ export async function signatureAudience(
     if (doc.portfolioId) {
       const folder = await sql<{ id: string; name: string; login_name: string | null }>`
         select u.id, u.name, coalesce(r.login_name, a.login_name) as login_name
-        from workspace_access x
+        from workspace_effective_access x
         join "user" u on u.id = x.user_id
         left join app_user_role r on r.user_id = u.id
         left join app_admin a on a.user_id = u.id

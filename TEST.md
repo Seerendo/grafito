@@ -2467,6 +2467,21 @@ In Chrome against the rebuilt test stack: two-factor (11, new), access, security
 | A temporary password works with it, once; changing the password keeps the session                                             | ✅     |
 | An administrator removes it, and it is in the audit                                                                           | ✅     |
 
+## Round 117: workspaces for administrators, sizes, PDF and the trash
+
+In Chrome against the rebuilt test stack: workspaces (8, six new), trash (with T21c) and note-pdf (new); unit tests 481/481.
+
+| Check                                                                                                      | Result |
+| ---------------------------------------------------------------------------------------------------------- | ------ |
+| A workspace limit typed in GB stays in GB after Enter, Save or changing the unit, and does not multiply    | ✅     |
+| A note with a table, code, math and a diagram downloads as a PDF (the colour function no longer breaks it) | ✅     |
+| The system administrator enters a workspace and creates in it without being a member                       | ✅     |
+| No per-person limit applies to the administrator; the panel shows them with no limit                       | ✅     |
+| A folder created after access was given to the subfolders is born with that access                         | ✅     |
+| The whole organization gets one permission at once, and one person can be left out                         | ✅     |
+| Search finds what the reader can read in a workspace, and not another person's private notes               | ✅     |
+| A trash of 560 entries (3,500 documents) lists in 0.3 s and empties in 0.6 s                               | ✅     |
+
 ## Useful commands
 
 ```bash

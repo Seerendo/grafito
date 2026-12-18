@@ -31,11 +31,11 @@ fixes of the November 2026 security review (one test per finding; GRAF-01 needs
 a throwaway instance on an empty database, see its header).
 `auth-providers.e2e.mjs` signs in through the test stack's OpenLDAP and
 Keycloak (`auth-test` profile) and restores the provider settings it changes.
-`latex.e2e.mjs` needs the `latex` service: it creates, edits and compiles a
+`note-pdf.e2e.mjs` downloads a note with a table, code, math and a Mermaid diagram as PDF. `latex.e2e.mjs` needs the `latex` service: it creates, edits and compiles a
 LaTeX document. `office-new.e2e.mjs` needs the `collabora` service: a Spanish member creates a blank .docx, .xlsx and .pptx from the folder button and an English one from the right-click menu; each file opens in the editor with its language's defaults, takes typing, saves with Ctrl+S and gets a new version and indexed text (fresh `e2eof-` members). `extensions.e2e.mjs` stops and starts the test stack's
 `grafeno` and `latex` containers (`E2E_COMPOSE` says how): an extension cannot
 be turned on without its service, pauses while it is down and resumes with it,
-catching up. `bulk-import.e2e.mjs` (T01–T12), `trash.e2e.mjs` (T13–T21) and
+catching up. `bulk-import.e2e.mjs` (T01–T12), `trash.e2e.mjs` (T13–T21c, T21c times listing and emptying a trash of 3,500 documents) and
 `no-ocr.e2e.mjs` (T22–T27) share `vault-harness.mjs`: one fresh member per file
 and a new destination portfolio per test, and the order in which answers
 arrive is controlled by holding them (`gate`), never by sleeping. `trash.e2e.mjs`

@@ -9,6 +9,7 @@ import {
   setMemberSpace,
   setPortfolioSpace,
   setWorkspaceAccess,
+  setWorkspaceOrgAccess,
   type SpaceMember,
 } from "@/server/space.functions";
 import { t } from "@/app/i18n";
@@ -21,6 +22,7 @@ type State = {
   canManage: boolean;
   canSetLimit: boolean;
   workspace: boolean;
+  orgAccess: "read" | "edit" | null;
   members: SpaceMember[];
 };
 
@@ -138,6 +140,31 @@ export function SpaceDialog({
                   </span>
                 </label>
               ) : null}
+              {state.workspace && state.canManage ? (
+                <label className="mb-3 flex items-center justify-between gap-3 text-sm text-fg">
+                  <span>{t("Toda la organización")}</span>
+                  <select
+                    data-ui="org-access"
+                    value={state.orgAccess ?? "none"}
+                    aria-label={t("Permiso de toda la organización")}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      const access = value === "read" || value === "edit" ? value : null;
+                      void setWorkspaceOrgAccess({ data: { ...scope, access, replicate } }).then(
+                        (result) => {
+                          const failed = apply(result);
+                          if (failed) setError(failed);
+                        },
+                      );
+                    }}
+                    className="h-9 w-48 rounded-md border border-line bg-inset px-2 text-sm text-fg"
+                  >
+                    <option value="none">{t("Persona por persona")}</option>
+                    <option value="read">{t("Solo lectura")}</option>
+                    <option value="edit">{t("Puede editar")}</option>
+                  </select>
+                </label>
+              ) : null}
               <div className="overflow-x-auto rounded-md border border-line">
                 <table className="w-full min-w-[44rem] table-fixed text-sm">
                   <colgroup>
@@ -174,17 +201,19 @@ export function SpaceDialog({
                         <td className="px-3 py-2">
                           {state.workspace && state.canManage && member.accessEditable ? (
                             <select
-                              value={
-                                member.access === "read" || member.access === "edit"
-                                  ? member.access
-                                  : "none"
-                              }
+                              value={member.own ?? (state.orgAccess ? "org" : "none")}
                               aria-label={t("Permiso de {0}", {
                                 0: member.name || member.loginName,
                               })}
                               onChange={(event) => {
                                 const value = event.target.value;
-                                const access = value === "read" || value === "edit" ? value : null;
+                                // Without an organization default, no access is no row at all.
+                                const access =
+                                  value === "read" || value === "edit"
+                                    ? value
+                                    : value === "none" && state.orgAccess
+                                      ? "none"
+                                      : null;
                                 void setWorkspaceAccess({
                                   data: { ...scope, userId: member.userId, access, replicate },
                                 }).then((result) => {
@@ -194,6 +223,13 @@ export function SpaceDialog({
                               }}
                               className="h-9 w-full rounded-md border border-line bg-inset px-2 text-sm text-fg"
                             >
+                              {state.orgAccess ? (
+                                <option value="org">
+                                  {t("Como la organización ({0})", {
+                                    0: t(ACCESS_LABEL[state.orgAccess]),
+                                  })}
+                                </option>
+                              ) : null}
                               <option value="none">{t("Sin acceso")}</option>
                               <option value="read">{t("Solo lectura")}</option>
                               <option value="edit">{t("Puede editar")}</option>
@@ -235,7 +271,11 @@ export function SpaceDialog({
                             : ""}
                         </td>
                         <td className="px-3 py-2">
-                          {state.canManage ? (
+                          {member.exempt ? (
+                            <span data-ui="space-exempt" className="block text-right text-muted">
+                              {t("Sin tope (administrador)")}
+                            </span>
+                          ) : state.canManage ? (
                             <SizeField
                               value={member.limit}
                               label={t("Espacio de {0} aquí", {
