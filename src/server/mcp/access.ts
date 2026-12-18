@@ -184,6 +184,20 @@ export function matchFolders(folders: readonly CorpusFolder[], ref: string): Fol
   return { status: "none" };
 }
 
+/** A portfolio and every visible one inside it; for the personal root, the whole own vault. */
+export function folderBranch(
+  folders: readonly CorpusFolder[],
+  top: Pick<CorpusFolder, "id" | "ownerId">,
+): (string | null)[] {
+  const same = folders.filter((folder) => folder.ownerId === top.ownerId);
+  if (top.id === null) return [...new Set([null, ...same.map((folder) => folder.id)])];
+  const branch = new Set<string | null>([top.id]);
+  // A Set visits what is added while it is walked, so every level is reached.
+  for (const id of branch)
+    for (const folder of same) if (folder.parentId === id) branch.add(folder.id);
+  return [...branch];
+}
+
 /**
  * Filter another vault's search results to documents the caller may open before exposing
  * anything to the model.

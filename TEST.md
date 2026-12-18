@@ -2507,6 +2507,18 @@ In Chrome against the rebuilt test stack: extensions (4, one new), pdf-viewer (3
 | Searched in the directory, carla is added with the role chosen and diego's domain is refused                      | ✅     |
 | Carla's first LDAP sign-in uses the account made for her and keeps that role                                      | ✅     |
 
+## Round 120: `search_notes` limited to a portfolio
+
+Against the rebuilt test stack: mcp (14, one new) and classification (9); unit tests 490 passed, none failed.
+
+| Check                                                                                                                          | Result |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| With 120 better matches elsewhere, `portfolio_id` still finds the notes of that portfolio and of those inside it, and no other | ✅     |
+| By id, by name and by path; `root` is the whole own vault                                                                      | ✅     |
+| An unknown portfolio is an error, not a search of everything                                                                   | ✅     |
+| `list_notes` with text and a portfolio loses no match either                                                                   | ✅     |
+| A guest filters within a shared portfolio; one not shared with them cannot be named                                            | ✅     |
+
 ## Useful commands
 
 ```bash

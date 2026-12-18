@@ -1352,6 +1352,9 @@ Spanish or English. Titles, notes and mail are never translated.
 | Graph      | `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` (with the graph on)                                                                                                                                                                                                                                                                                                                                                                                           |
 | Email      | `list_mail_accounts`, `list_mail_folders`, `search_mail`, `read_mail`, `read_mail_thread`, `mark_mail`, `create_mail_folder`, `move_mail` (to a folder by id or path; the trash with confirmation), `archive_mail` (Markdown, text or PDF), `save_mail_attachment`, `wait_for_mail` (new mail), `find_recipients`, `save_mail_draft` (never sends), `list_calendar_events`, `create_calendar_event` (accounts whose owner allows MCP; mail text comes back as untrusted content) |
 
+`search_notes` searches everything the person can open, or only one portfolio
+and those inside it with `portfolio_id` (an id, a name or a path).
+
 Deleting is marked as destructive, so clients ask before calling it, and the
 tool itself refuses unless `confirm` repeats the exact name (for a table row,
 its id). Notes, files and portfolios go to the trash, and `restore_from_trash`

@@ -6,6 +6,7 @@ import {
   canWriteOwn,
   canWriteShare,
   createRefusal,
+  folderBranch,
   matchDocs,
   matchFolders,
   takeVisible,
@@ -298,5 +299,44 @@ test("la búsqueda en la bóveda de otra persona solo devuelve lo visible", () =
   assert.deepEqual(
     hits.map((item) => item.id),
     ["visible"],
+  );
+});
+
+test("buscar en un portafolio alcanza sus subcarpetas y nada de otro dueño", () => {
+  const { folders } = assembleView({
+    userId: "me",
+    caps: FULL,
+    ownPortfolios: [
+      { id: "nieto", name: "Nieto", parentId: "hijo" },
+      { id: "padre", name: "Padre", parentId: null },
+      { id: "hijo", name: "Hijo", parentId: "padre" },
+      { id: "otro", name: "Otro", parentId: null },
+    ],
+    ownDocs: [],
+    shares: [
+      {
+        shareId: "s1",
+        ownerId: "ana",
+        ownerName: "Ana",
+        title: "Suyo",
+        access: "read",
+        workspace: false,
+        portfolios: [
+          { id: "suyo", name: "Suyo", parentId: null },
+          { id: "ajeno", name: "Ajeno", parentId: "padre" },
+        ],
+        documents: [],
+      },
+    ],
+  });
+  assert.deepEqual(folderBranch(folders, { id: "padre", ownerId: "me" }), [
+    "padre",
+    "hijo",
+    "nieto",
+  ]);
+  assert.deepEqual(folderBranch(folders, { id: "suyo", ownerId: "ana" }), ["suyo"]);
+  assert.deepEqual(
+    new Set(folderBranch(folders, { id: null, ownerId: "me" })),
+    new Set([null, "padre", "hijo", "nieto", "otro"]),
   );
 });

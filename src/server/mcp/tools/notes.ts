@@ -63,14 +63,22 @@ export const noteTools: Tool[] = [
     spec: {
       name: "search_notes",
       description:
-        "Busca la frase exacta en notas, tablas y archivos (PDF, Word .docx, Excel, PowerPoint y OpenDocument) que esta persona puede abrir. Solo devuelve un documento si la frase está entera, y un fragmento por cada vez que aparece. No devuelve documentos ajenos ni carpetas de un espacio que no le concedieron. El .doc antiguo no tiene texto indexado.",
+        "Busca la frase exacta en notas, tablas y archivos (PDF, Word .docx, Excel, PowerPoint y OpenDocument) que esta persona puede abrir. Con portfolio_id busca solo en ese portafolio y en los que tiene dentro; úsalo cuando la pregunta sea sobre uno. Solo devuelve un documento si la frase está entera, y un fragmento por cada vez que aparece. No devuelve documentos ajenos ni carpetas de un espacio que no le concedieron. El .doc antiguo no tiene texto indexado.",
       parameters: {
         type: "object",
-        properties: { query: { type: "string", description: "Texto a buscar" } },
+        properties: {
+          query: { type: "string", description: "Texto a buscar" },
+          portfolio_id: {
+            type: "string",
+            description:
+              "Id, nombre o ruta del portafolio donde buscar, con sus subcarpetas; 'root' para toda la Carpeta Personal; vacío para buscar en todo",
+          },
+        },
         required: ["query"],
       },
     },
-    run: (vault, args) => vault.searchNotes(text(args, "query")),
+    run: (vault, args) =>
+      vault.searchNotes({ query: text(args, "query"), portfolio: text(args, "portfolio_id") }),
   },
   {
     permission: PERMISSION.notesRead,

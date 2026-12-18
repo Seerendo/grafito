@@ -1544,6 +1544,13 @@ assistants through MCP.
   title that matches only one document; portfolios by id, name or path
   («Proyectos › Atlas»). On a miss, the answer lists close matches; two
   documents with the same title are not collapsed to the first one.
+- **Searching one portfolio:** `search_notes` takes `portfolio_id` (id, name or
+  path) and looks in that portfolio and those inside it; `root` is the whole
+  own vault. `list_notes` lists one level. Grafeno does not know where a
+  document is, so `queryContent` asks for every match (up to 5,000) when its
+  best ones fill the limit, and keeps those of the portfolio before cutting.
+  The answer says where it looked (`searched_in`); a portfolio that is not
+  found is an error, never a search of everything.
 - **How much text comes back:** `search_notes` and a `list_notes` query read
   the index (`doc_index.body`, or `data_meta.search_text` for a table) and
   return at most four short passages. `read_note` and `read_version` return at

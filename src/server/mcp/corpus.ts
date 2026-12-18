@@ -70,6 +70,7 @@ import {
   confirmsName,
   createRefusal,
   describeOwnDoc,
+  folderBranch,
   matchDocs,
   matchFolders,
   writeRefusal,
@@ -266,6 +267,13 @@ function remember(found: Map<string, Found>, doc: CorpusDoc, snippet = ""): void
   else if (!current.snippet && snippet) current.snippet = snippet;
 }
 
+/** Portfolios of one vault a search or a list is limited to (null: the root). */
+type Scope = { ownerId: string; portfolios: ReadonlySet<string | null> };
+
+function inScope(scope: Scope | null, doc: Pick<CorpusDoc, "ownerId" | "portfolioId">): boolean {
+  return !scope || (doc.ownerId === scope.ownerId && scope.portfolios.has(doc.portfolioId));
+}
+
 /**
  * Search titles and indexed note/cell/file text. Expose only visible documents, plus owned
  * notes omitted by the preload limit.
@@ -277,13 +285,20 @@ async function searchDocs(
   caps: VaultCaps,
   query: string,
   reach: Reach,
+  scope: Scope | null = null,
 ): Promise<Found[] | null> {
   const found = new Map<string, Found>();
-  const owners = new Set<string>([userId]);
-  for (const doc of view.docs) owners.add(doc.ownerId);
+  const owners = new Set<string>(scope ? [scope.ownerId] : [userId]);
+  if (!scope) for (const doc of view.docs) owners.add(doc.ownerId);
   for (const ownerId of owners) {
     // Grafeno finds titles and text alike; null: it does not answer, so there is no search.
-    const hits = await queryContent(sql, ownerId, query, MCP_SEARCH_LIMIT);
+    const hits = await queryContent(
+      sql,
+      ownerId,
+      query,
+      MCP_SEARCH_LIMIT,
+      scope ? [...scope.portfolios] : undefined,
+    );
     if (hits === null) return null;
     for (const hit of hits) {
       const known = view.docs.find((doc) => doc.ownerId === ownerId && doc.id === hit.id);
@@ -305,7 +320,8 @@ async function searchDocs(
   }
   const lower = query.trim().toLowerCase();
   for (const doc of view.docs) {
-    if (doc.shareId && doc.title.toLowerCase().includes(lower)) remember(found, doc);
+    if (doc.shareId && inScope(scope, doc) && doc.title.toLowerCase().includes(lower))
+      remember(found, doc);
   }
   return [...found.values()];
 }
@@ -484,23 +500,22 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     async listNotes(input: { portfolio?: string; query?: string }): Promise<ToolResult> {
       const seen = await view();
       const portfolio = input.portfolio?.trim() ?? "";
-      let scope: { ownerId: string; portfolioId: string | null } | null = null;
+      let scope: Scope | null = null;
       if (portfolio) {
         const picked = await pickFolder(portfolio, "No encontró el portafolio");
         if (!("folder" in picked)) return picked;
-        scope = { ownerId: picked.folder.ownerId, portfolioId: picked.folder.id };
+        scope = { ownerId: picked.folder.ownerId, portfolios: new Set([picked.folder.id]) };
       }
-      const inScope = (doc: CorpusDoc) =>
-        !scope || (doc.ownerId === scope.ownerId && doc.portfolioId === scope.portfolioId);
       const query = input.query?.trim() ?? "";
       // Text search also reaches owned notes beyond the 500-item preload and indexed file contents. Without a query, list the access-filtered snapshot.
-      const searched = query ? await searchDocs(sql, userId, seen, caps, query, reach) : null;
-      if (query && searched === null)
+      const found = query ? await searchDocs(sql, userId, seen, caps, query, reach, scope) : null;
+      if (query && found === null)
         return fail("Búsqueda no disponible", {
           error: "La búsqueda no está disponible: Grafeno no responde. Inténtalo más tarde.",
         });
-      const found = searched ? searched.filter((item) => inScope(item.doc)) : null;
-      const docs = found ? found.map((item) => item.doc) : seen.docs.filter(inScope);
+      const docs = found
+        ? found.map((item) => item.doc)
+        : seen.docs.filter((doc) => inScope(scope, doc));
       const snippets = new Map(
         (found ?? []).map((item) => [`${item.doc.ownerId}:${item.doc.id}`, item.snippet]),
       );
@@ -516,11 +531,24 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         event: { label: `Listó ${shown.length} documentos`, ok: true },
       };
     },
-    async searchNotes(query: string): Promise<ToolResult> {
-      const text = query.trim();
+    async searchNotes(input: { query: string; portfolio?: string }): Promise<ToolResult> {
+      const text = input.query.trim();
       if (!text) return fail("Faltó el texto", { error: "Escribe qué buscar." });
       const seen = await view();
-      const found = await searchDocs(sql, userId, seen, caps, text, reach);
+      const portfolio = input.portfolio?.trim() ?? "";
+      let scope: Scope | null = null;
+      let place = "";
+      if (portfolio) {
+        const picked = await pickFolder(portfolio, "No encontró el portafolio");
+        if (!("folder" in picked)) return picked;
+        const { folder } = picked;
+        scope = {
+          ownerId: folder.ownerId,
+          portfolios: new Set(folderBranch(seen.folders, folder)),
+        };
+        place = folder.place;
+      }
+      const found = await searchDocs(sql, userId, seen, caps, text, reach, scope);
       if (found === null)
         return fail("Búsqueda no disponible", {
           error: "La búsqueda no está disponible: Grafeno no responde. Inténtalo más tarde.",
@@ -528,6 +556,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       const shown = found.slice(0, SEARCH_CAP);
       return {
         result: {
+          ...(place ? { searched_in: place } : {}),
           documents: shown.map((item) => showDoc(item.doc, item.snippet)),
           ...(found.length > SEARCH_CAP ? { truncated: true, total: found.length } : {}),
         },

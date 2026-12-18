@@ -298,6 +298,88 @@ describe("MCP server", () => {
     assert.equal(overview.error, false, JSON.stringify(overview.data));
   });
 
+  test("search_notes limited to a portfolio: its subfolders, and nothing lost or added", async () => {
+    const who = await member("ambito");
+    const word = `colibri${stamp}`;
+    const make = async (name, args) => {
+      const made = await tool(who.token, name, args);
+      assert.equal(made.error, false, JSON.stringify(made.data));
+      return made.data;
+    };
+    const atlas = await make("create_portfolio", { name: "Atlas" });
+    const inner = await make("create_portfolio", { name: "Interior", parent_id: atlas.id });
+    const noise = await make("create_portfolio", { name: "Ruido" });
+    // 120 short notes elsewhere rank above the long ones in Atlas, past the 100 best matches.
+    const filler = "relleno sin nada que ver ".repeat(400);
+    const top = await make("create_note", {
+      title: "Plan",
+      content: `${filler} ${word}`,
+      portfolio_id: atlas.id,
+    });
+    const deep = await make("create_note", {
+      title: "Detalle",
+      content: `${filler} ${word}`,
+      portfolio_id: inner.id,
+    });
+    const loose = await make("create_note", { title: "Suelta", content: `${filler} ${word}` });
+    // One at a time: the index may take up to half an hour to see notes saved at the same moment.
+    for (let i = 0; i < 120; i++)
+      await make("create_note", { title: `Ruido ${i}`, content: word, portfolio_id: noise.id });
+    const search = (args) => tool(who.token, "search_notes", { query: word, ...args });
+    const ids = (answer) => answer.data.documents.map((item) => item.id).sort();
+    // Indexing runs in the background: wait until it holds every note.
+    const deadline = Date.now() + 120_000;
+    for (;;) {
+      const [{ n }] = await query(
+        `select count(*)::int as n from content_index where user_id = $1`,
+        [who.id],
+      );
+      if (n >= 123) break;
+      assert.ok(Date.now() < deadline, `indexed ${n} of 123`);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    const everything = await search({});
+    assert.equal(everything.data.truncated, true);
+    assert.ok(!ids(everything).includes(top.id), "the noise hides it without the filter");
+    for (const ref of [atlas.id, "Atlas"]) {
+      const scoped = await search({ portfolio_id: ref });
+      assert.equal(scoped.error, false, JSON.stringify(scoped.data));
+      assert.deepEqual(ids(scoped), [top.id, deep.id].sort());
+      assert.equal(scoped.data.searched_in, "Atlas");
+      assert.match(scoped.data.documents[0].snippet, new RegExp(word));
+    }
+    assert.deepEqual(ids(await search({ portfolio_id: "Atlas › Interior" })), [deep.id]);
+    assert.equal((await search({ portfolio_id: "root" })).data.total, 100);
+    // An unknown portfolio is an error, never a search of everything.
+    const unknown = await search({ portfolio_id: "No existe" });
+    assert.equal(unknown.error, true);
+    assert.equal(unknown.data.documents, undefined);
+    // list_notes lists one level, and does not lose matches either.
+    const list = (portfolio_id) => tool(who.token, "list_notes", { query: word, portfolio_id });
+    assert.deepEqual(ids(await list("Atlas")), [top.id]);
+    assert.deepEqual(ids(await list("root")), [loose.id]);
+
+    // A shared portfolio: the same filter, within what was shared.
+    const guest = await member("invitado");
+    const share = randomUUID();
+    await query(
+      `insert into share_item (id, owner_id, kind, target_id, title, visibility, access)
+       values ($1, $2, 'portfolio', $3, 'Atlas', 'shared', 'read')`,
+      [share, who.id, atlas.id],
+    );
+    await query(`insert into share_grant (share_id, user_id, granted_at) values ($1, $2, $3)`, [
+      share,
+      guest.id,
+      Date.now(),
+    ]);
+    const theirs = (portfolio_id) =>
+      tool(guest.token, "search_notes", { query: word, portfolio_id });
+    assert.deepEqual(ids(await theirs(atlas.id)), [top.id, deep.id].sort());
+    assert.deepEqual(ids(await theirs(inner.id)), [deep.id]);
+    assert.deepEqual(ids(await theirs("root")), [], "the guest's own vault holds none");
+    assert.equal((await theirs(noise.id)).error, true, "what is not shared cannot be named");
+  });
+
   test("the server speaks the owner's language: English descriptions and messages", async () => {
     const who = await member("english");
     await query(
