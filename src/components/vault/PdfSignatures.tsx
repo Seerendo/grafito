@@ -97,6 +97,24 @@ export function PdfSignatures({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, mark]);
 
+  /** Signing happens on a copy of the PDF: open it when it is not this one. */
+  const openCopy = async (copy: { docId: string; shareId: string | null }) => {
+    if (!copy.shareId) {
+      const owner = useVault.getState().owner;
+      if (owner) await syncVault(owner);
+      pdf.onOpen?.(copy.docId);
+      return;
+    }
+    const view = useSharedView.getState();
+    if (!view.tree) {
+      // The page of a shared document, outside the desktop.
+      window.location.assign(`/shared/${encodeURIComponent(copy.shareId)}`);
+      return;
+    }
+    const tree = await fetchSharedTree(copy.shareId, true).catch(() => null);
+    if (tree) view.openShared(tree, copy.docId);
+  };
+
   const assign = async () => {
     if (!draft || !picked) {
       setError(t("Elige quién firma en este espacio"));
@@ -115,6 +133,7 @@ export function PdfSignatures({
       setPlacing(false);
       setPicked("");
       setVersion((value) => value + 1);
+      if (result.docId !== docId) await openCopy(result);
     } catch {
       setError(t("No se pudieron pedir las firmas."));
     } finally {
@@ -131,13 +150,18 @@ export function PdfSignatures({
     setError("");
     setBusy(true);
     try {
-      const result = await signPdf({ data: payload });
+      const result = await signPdf({ data: { ...payload, shareId } });
       if (!result.ok) {
         setError(t(result.error));
         return;
       }
       setCertificate(null);
       setPassword("");
+      if (result.docId !== docId) {
+        setVersion((value) => value + 1);
+        await openCopy(result);
+        return;
+      }
       expectMark(payload.id, true);
       setVersion((value) => value + 1);
       await refreshFile();
@@ -233,6 +257,7 @@ export function PdfSignatures({
         load={load}
         placing={placing}
         onPlace={() => setPlacing((value) => !value)}
+        onOpenCopy={(copy) => void openCopy(copy)}
         actions={{
           onReject: (id) => {
             setError("");

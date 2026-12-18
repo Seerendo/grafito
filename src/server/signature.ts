@@ -21,6 +21,7 @@ import {
   stampCertificate,
 } from "@/server/signature-p12";
 import { decodeSignatureImage, pdfPageCount, stampSignature } from "@/server/signature-stamp";
+import { isSigningCopy, signingCopy } from "@/server/signature-copy";
 import { getDoc, replaceFile, VaultError } from "@/server/vault";
 import type { Document } from "@/domain/vault/types";
 
@@ -28,7 +29,8 @@ import type { Document } from "@/domain/vault/types";
  * PDF signatures from migrations 0030/0033. Editors assign rectangles; recipients sign once
  * with an image or .p12. Discard supplied signing material and report later unrelated PDF
  * changes. Each stamp records the PDF before and after it (migration 0057) so the file owner can
- * reject a signature and take its stamp out again; see src/domain/signature-rules.ts.
+ * reject a signature and take its stamp out again; see src/domain/signature-rules.ts. All of it
+ * happens on a copy of the PDF made for signing (signature-copy.ts): the original stays as it was.
  */
 
 export type SignatureStatus = "pending" | "signed" | "declined";
@@ -313,7 +315,46 @@ export async function listSignatures(
   }));
 }
 
-/** Editors assign rectangles only to users who can already read the PDF. */
+/**
+ * The document this PDF is signed on: itself when it is already a copy made for that, or when
+ * somebody signed it before there were copies (those signatures are in its pages); otherwise its
+ * copy, made now if there is none.
+ */
+async function signedOn(
+  sql: Sql,
+  input: {
+    ownerId: string;
+    doc: Document;
+    requesterId: string;
+    actor: string;
+    signerId: string;
+  },
+): Promise<{ ok: true; docId: string } | { ok: false; error: string }> {
+  const { ownerId, doc } = input;
+  if (await isSigningCopy(sql, ownerId, doc.id)) return { ok: true, docId: doc.id };
+  const signed = await sql<{ status: string; file_after: string | null }>`
+    select status, file_after from doc_signature
+    where owner_id = ${ownerId} and doc_id = ${doc.id} and status = 'signed' and page is not null
+  `;
+  if (signed.length > 0) {
+    const state = await stampState(sql, ownerId, doc.id, doc.file?.key ?? "");
+    if (signed.some((row) => !staleIn(state, row))) return { ok: true, docId: doc.id };
+  }
+  return signingCopy(sql, {
+    ownerId,
+    doc,
+    requesterId: input.requesterId,
+    actor: input.actor,
+    reach: async (copyId) =>
+      (await readableBy(sql, input.signerId, ownerId, copyId)) &&
+      (await readableBy(sql, input.requesterId, ownerId, copyId)),
+  });
+}
+
+/**
+ * Editors assign rectangles only to users who can already read the PDF. docId in the answer is
+ * the document the rectangle is on: the copy for signing.
+ */
 export async function placeSignatureBox(
   sql: Sql,
   input: {
@@ -324,7 +365,7 @@ export async function placeSignatureBox(
     signerId: string;
     box: SignatureBox;
   },
-): Promise<{ ok: true } | { ok: false; error: string; who?: string }> {
+): Promise<{ ok: true; docId: string } | { ok: false; error: string; who?: string }> {
   const doc = await getDoc(sql, input.ownerId, input.docId);
   if (!doc?.file?.key || !isPdfFile(doc.file.name, doc.file.mime))
     return { ok: false, error: "Solo se puede firmar un PDF." };
@@ -351,14 +392,23 @@ export async function placeSignatureBox(
       who: name,
     };
   }
+  const on = await signedOn(sql, {
+    ownerId: input.ownerId,
+    doc,
+    requesterId: input.requesterId,
+    actor: input.requesterName,
+    signerId: input.signerId,
+  });
+  if (!on.ok) return on;
+  const { docId } = on;
   // A signature whose stamp is no longer in the current PDF (a restored version, say) does not
   // block a new rectangle for the same person.
   const signerRows = async () => {
-    const current = (await getDoc(sql, input.ownerId, input.docId))?.file?.key ?? "";
-    const state = await stampState(sql, input.ownerId, input.docId, current);
+    const current = (await getDoc(sql, input.ownerId, docId))?.file?.key ?? "";
+    const state = await stampState(sql, input.ownerId, docId, current);
     const rows = await sql<{ id: string; status: string; file_after: string | null }>`
       select id, status, file_after from doc_signature
-      where owner_id = ${input.ownerId} and doc_id = ${input.docId} and signer_id = ${input.signerId} and page is not null
+      where owner_id = ${input.ownerId} and doc_id = ${docId} and signer_id = ${input.signerId} and page is not null
       order by requested_at desc
     `;
     return rows.map((row) => ({ ...row, stale: staleIn(state, row) }));
@@ -377,7 +427,7 @@ export async function placeSignatureBox(
       where id = ${pending.id} and status = 'pending'
       returning id
     `;
-    return moved[0] ? { ok: true } : signed;
+    return moved[0] ? { ok: true, docId } : signed;
   }
   const id = randomUUID();
   await sql`
@@ -385,7 +435,7 @@ export async function placeSignatureBox(
       id, owner_id, doc_id, signer_id, signer_name, status, requested_by, requested_by_name, requested_at,
       fingerprint, note, page, box_x, box_y, box_w, box_h
     ) values (
-      ${id}, ${input.ownerId}, ${input.docId}, ${input.signerId}, ${name}, 'pending',
+      ${id}, ${input.ownerId}, ${docId}, ${input.signerId}, ${name}, 'pending',
       ${input.requesterId}, ${input.requesterName}, ${now}, '', '',
       ${input.box.page}, ${input.box.x}, ${input.box.y}, ${input.box.w}, ${input.box.h}
     )
@@ -396,7 +446,7 @@ export async function placeSignatureBox(
     await sql`delete from doc_signature where id = ${id} and status = 'pending'`;
     return signed;
   }
-  return { ok: true };
+  return { ok: true, docId };
 }
 
 type StampState = {
@@ -640,7 +690,7 @@ export async function signPdfBox(
     p12?: string;
     password?: string;
   },
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; ownerId: string; docId: string } | { ok: false; error: string }> {
   const rows = await sql<{
     owner_id: string;
     doc_id: string;
@@ -651,8 +701,9 @@ export async function signPdfBox(
     box_y: unknown;
     box_w: unknown;
     box_h: unknown;
+    requested_by: string;
   }>`
-    select owner_id, doc_id, signer_id, status, page, box_x, box_y, box_w, box_h
+    select owner_id, doc_id, signer_id, status, page, box_x, box_y, box_w, box_h, requested_by
     from doc_signature where id = ${input.id} limit 1
   `;
   const row = rows[0];
@@ -669,10 +720,25 @@ export async function signPdfBox(
     w: Number(row.box_w),
     h: Number(row.box_h),
   };
-  const doc = await getDoc(sql, row.owner_id, row.doc_id);
+  let doc = await getDoc(sql, row.owner_id, row.doc_id);
   if (!doc?.file?.key || !isPdfFile(doc.file.name, doc.file.mime))
     return { ok: false, error: "Solo se puede firmar un PDF." };
-  const pdfBytes = await readBlob(sql, doc.file.key);
+  // Asked on the original, before copies were made for signing: it is signed on one too.
+  const on = await signedOn(sql, {
+    ownerId: row.owner_id,
+    doc,
+    requesterId: row.requested_by,
+    actor: input.userName || "Alguien",
+    signerId: input.userId,
+  });
+  if (!on.ok) return on;
+  if (on.docId !== doc.id) {
+    doc = await getDoc(sql, row.owner_id, on.docId);
+    if (!doc?.file?.key) return { ok: false, error: "Ese archivo no existe." };
+  }
+  const docId = doc.id;
+  const fileBefore = doc.file.key;
+  const pdfBytes = await readBlob(sql, fileBefore);
   if (!pdfBytes) return { ok: false, error: "Ese archivo no existe." };
   let stamped: Uint8Array;
   try {
@@ -705,14 +771,14 @@ export async function signPdfBox(
   const key = newFileKey(row.owner_id);
   await putBlob(sql, key, stamped, "application/pdf");
   try {
-    await replaceFile(sql, row.owner_id, row.doc_id, {
+    await replaceFile(sql, row.owner_id, docId, {
       key,
       size: stamped.byteLength,
       actor: input.userName || "Alguien",
       actorId: input.userId,
       separateVersion: true,
       // Stamped on these bytes: never over a PDF that changed meanwhile.
-      expectedKey: doc.file.key,
+      expectedKey: fileBefore,
     });
   } catch (error) {
     if (error instanceof VaultError) {
@@ -723,7 +789,7 @@ export async function signPdfBox(
   }
   await sql`
     insert into doc_signature_stamp (owner_id, doc_id, file_after, file_before, signature_id)
-    values (${row.owner_id}, ${row.doc_id}, ${key}, ${doc.file.key}, ${input.id})
+    values (${row.owner_id}, ${docId}, ${key}, ${fileBefore}, ${input.id})
     on conflict (owner_id, doc_id, file_after) do nothing
   `;
   const fingerprint = createHash("sha256")
@@ -732,14 +798,14 @@ export async function signPdfBox(
   const now = Date.now();
   await sql`
     update doc_signature set status = 'signed', decided_at = ${now}, fingerprint = ${fingerprint}, note = '',
-      file_before = ${doc.file.key}, file_after = ${key}
+      file_before = ${fileBefore}, file_after = ${key}
     where id = ${input.id} and status = 'pending'
   `;
   await sql`
-    insert into doc_signature_file (owner_id, doc_id, file_key) values (${row.owner_id}, ${row.doc_id}, ${key})
+    insert into doc_signature_file (owner_id, doc_id, file_key) values (${row.owner_id}, ${docId}, ${key})
     on conflict (owner_id, doc_id) do update set file_key = ${key}
   `;
-  return { ok: true };
+  return { ok: true, ownerId: row.owner_id, docId };
 }
 
 /** Request signatures and return inaccessible recipients in blocked. */
@@ -877,4 +943,5 @@ export async function purgeSignatures(sql: Sql, ownerId: string, docId: string):
   await sql`delete from doc_signature_file where owner_id = ${ownerId} and doc_id = ${docId}`;
   await sql`delete from doc_signature_stamp where owner_id = ${ownerId} and doc_id = ${docId}`;
   await sql`delete from doc_signature_copy where owner_id = ${ownerId} and doc_id = ${docId}`;
+  await sql`delete from doc_signature_document where owner_id = ${ownerId} and doc_id = ${docId}`;
 }

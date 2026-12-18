@@ -18,6 +18,7 @@ import {
   signatureAudience,
   signatureOwner,
 } from "@/server/signature";
+import { signingCopyOf, signingShare } from "@/server/signature-copy";
 
 /**
  * Readers see signature tracking; editors request signatures; only requested recipients may
@@ -44,13 +45,22 @@ export const signatureState = createServerFn({ method: "GET" })
   .validator((input: unknown) => target.parse(input))
   .handler(async ({ context: auth, data }) => {
     const { sql, ownerId, canRequest } = await context(auth.userId, data.docId, data.shareId);
-    if (!ownerId) return { ok: false as const, canRequest: false, isOwner: false, rows: [] };
+    if (!ownerId)
+      return { ok: false as const, canRequest: false, isOwner: false, rows: [], copy: null };
     const rows = await listSignatures(sql, ownerId, data.docId);
+    // The original says where its signatures are, to whoever can open that copy.
+    const made = await signingCopyOf(sql, ownerId, data.docId);
+    const through = made ? await signingShare(sql, ownerId, data.shareId, made.docId) : undefined;
+    const copy =
+      made && (await signatureOwner(sql, auth.userId, made.docId, through)) === ownerId
+        ? { docId: made.docId, title: made.title, shareId: through ?? null }
+        : null;
     return {
       ok: true as const,
       canRequest,
       isOwner: ownerId === auth.userId,
       rows: rows.map((row) => ({ ...row, mine: row.signerId === auth.userId })),
+      copy,
     };
   });
 
@@ -116,7 +126,7 @@ const box = z.object({
   h: z.number().min(0).max(1),
 });
 
-/** Owner or PDF editor places a recipient's rectangle. */
+/** Owner or PDF editor places a recipient's rectangle; the answer says on which document. */
 export const placeSignature = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => target.extend({ userId: id, box }).parse(input))
@@ -128,7 +138,7 @@ export const placeSignature = createServerFn({ method: "POST" })
     );
     if (!ownerId || !canRequest)
       return { ok: false as const, error: "No puedes pedir firmas en este documento." };
-    return placeSignatureBox(sql, {
+    const result = await placeSignatureBox(sql, {
       ownerId,
       docId: data.docId,
       requesterId: auth.userId,
@@ -136,6 +146,9 @@ export const placeSignature = createServerFn({ method: "POST" })
       signerId: data.userId,
       box: data.box,
     });
+    if (!result.ok) return result;
+    const shareId = await signingShare(sql, ownerId, data.shareId, result.docId);
+    return { ok: true as const, docId: result.docId, shareId: shareId ?? null };
   });
 
 /**
@@ -222,6 +235,7 @@ export const signPdf = createServerFn({ method: "POST" })
     z
       .object({
         id,
+        shareId: id.optional(),
         image: z.string().min(32).max(700_000).optional(),
         p12: z.string().min(32).max(4_000_000).optional(),
         password: z.string().max(500).optional(),
@@ -234,7 +248,7 @@ export const signPdf = createServerFn({ method: "POST" })
     const profile = await readUserProfile(sql, auth.userId);
     if (!allows(profile, PERMISSION.notesRead))
       return { ok: false as const, error: "Ya no tienes acceso a este documento." };
-    return signPdfBox(sql, {
+    const result = await signPdfBox(sql, {
       userId: auth.userId,
       userName: profile.displayName || profile.loginName || "Alguien",
       id: data.id,
@@ -242,6 +256,9 @@ export const signPdf = createServerFn({ method: "POST" })
       p12: data.p12,
       password: data.password,
     });
+    if (!result.ok) return result;
+    const shareId = await signingShare(sql, result.ownerId, data.shareId, result.docId);
+    return { ok: true as const, docId: result.docId, shareId: shareId ?? null };
   });
 
 export const myPendingSignatures = createServerFn({ method: "GET" })

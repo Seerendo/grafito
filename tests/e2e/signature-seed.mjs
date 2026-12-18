@@ -83,6 +83,7 @@ export async function seed() {
     const signer = ids["e2esig-signer"];
     await client.query(`delete from doc_signature where doc_id like 'e2esig-%'`);
     await client.query(`delete from doc_signature_file where doc_id like 'e2esig-%'`);
+    await client.query(`delete from doc_signature_document where doc_id like 'e2esig-%'`);
     await client.query(`delete from share_item where id like 'e2esig-%'`);
     await client.query(`delete from vault_doc where id like 'e2esig-%'`);
 
@@ -118,6 +119,12 @@ export async function seed() {
          $4, $5, $5, $1, $1, $7),
               ($1, $6, 'Otra nota e2e', 'markdown', 'Texto', null, null, null, null, $5, $5, $1, $1, $7)`,
       [owner, docId, key, bytes.length, now, otherId, rev],
+    );
+    // The contract is already the copy to be signed (signature-copy.e2e.mjs tests making one).
+    await client.query(
+      `insert into doc_signature_document (owner_id, doc_id, source_doc_id, source_key, created_at)
+       values ($1, $2, 'e2esig-original', 'e2esig-original', $3)`,
+      [owner, docId, now],
     );
     const shareId = "e2esig-share";
     const otherShare = "e2esig-share-other";

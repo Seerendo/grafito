@@ -28,10 +28,20 @@ export type SignatureLoad = {
   canRequest: boolean;
   /** The caller owns the file: may remove any rectangle and reject signatures. */
   isOwner: boolean;
+  /** Where this PDF is signed: the copy made from it, when the caller can open it. */
+  copy?: SigningCopy | null;
 };
 
+export type SigningCopy = { docId: string; title: string; shareId: string | null };
+
 export type SignatureAnswer =
-  | { ok: true; canRequest: boolean; isOwner?: boolean; rows: SignatureViewRow[] }
+  | {
+      ok: true;
+      canRequest: boolean;
+      isOwner?: boolean;
+      rows: SignatureViewRow[];
+      copy?: SigningCopy | null;
+    }
   | { ok: false; canRequest: boolean; isOwner?: boolean; rows: unknown[] };
 
 export const SIGNATURES_LOADING: SignatureLoad = {
@@ -54,6 +64,7 @@ export function settleSignatures(answer: SignatureAnswer): SignatureLoad {
     rows: answer.rows,
     canRequest: answer.canRequest,
     isOwner: answer.isOwner === true,
+    ...(answer.copy ? { copy: answer.copy } : {}),
   };
 }
 

@@ -5,7 +5,7 @@ import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { loadSignatures, useSignatures } from "@/app/signatures";
 import { boxActions } from "@/domain/signature-rules";
-import type { SignatureLoad } from "@/domain/signature-view";
+import type { SignatureLoad, SigningCopy } from "@/domain/signature-view";
 import { myPendingSignatures } from "@/server/signature.functions";
 
 /**
@@ -100,6 +100,7 @@ export function SignatureBar({
   load,
   placing = false,
   onPlace,
+  onOpenCopy,
   actions,
 }: {
   docId: string;
@@ -107,6 +108,7 @@ export function SignatureBar({
   load: SignatureLoad;
   placing?: boolean;
   onPlace?: () => void;
+  onOpenCopy?: (copy: SigningCopy) => void;
   actions?: SignatureListActions;
 }) {
   // Opened here rather than through the vault's dialogs: the bar also shows outside the vault.
@@ -155,6 +157,16 @@ export function SignatureBar({
         <span className="text-muted">
           {t("Sube una imagen o un certificado .p12 en el recuadro.")}
         </span>
+      ) : null}
+      {load.copy && onOpenCopy ? (
+        <button
+          type="button"
+          data-ui="signing-copy"
+          onClick={() => load.copy && onOpenCopy(load.copy)}
+          className="h-8 min-w-0 truncate rounded-md px-2 text-xs text-accent hover:bg-elevated"
+        >
+          {t("Abrir «{0}»", { 0: load.copy.title })}
+        </button>
       ) : null}
       {load.canRequest && onPlace ? (
         <button
