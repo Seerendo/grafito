@@ -50,7 +50,7 @@ export const Route = createFileRoute("/api/files/uploads")({
           }
           if (uploadBlocked(body.data.name, await readExtensionRules(sql)))
             return apiError(415, blockedMessage(body.data.name));
-          const max = maxUploadBytes();
+          const max = await maxUploadBytes(sql);
           if (body.data.size > max)
             return apiError(413, `«${body.data.name}» supera el límite de ${megabytes(max)}.`);
           const target = await uploadTarget(sql, userId, body.data);

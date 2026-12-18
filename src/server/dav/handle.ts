@@ -335,7 +335,7 @@ async function putOne(bag: Bag, request: Request, where: DavWhere): Promise<Resp
     return deny(bag, request, "Ahí solo está el documento compartido.");
   const href = davHref([...parent.prefix, tail.name], false);
   if (lockBlocks(href, presented(request))) return plain(423, "Bloqueado.");
-  const bytes = await readLimited(request);
+  const bytes = await readLimited(bag.sql, request);
   if (bytes instanceof Response) return bytes;
   if (existing && existing.kind === "folder") return plain(409, "Ahí hay una carpeta.");
   if (existing && existing.kind !== "file") return plain(409, "Ahí no se puede guardar.");
@@ -724,8 +724,8 @@ async function deny(bag: Bag, request: Request, detail: string): Promise<Respons
   return plain(403, detail);
 }
 
-async function readLimited(request: Request): Promise<Uint8Array | Response> {
-  const max = maxUploadBytes();
+async function readLimited(sql: Sql, request: Request): Promise<Uint8Array | Response> {
+  const max = await maxUploadBytes(sql);
   const declared = Number(request.headers.get("content-length"));
   const message = `El archivo supera el límite de ${Math.round(max / (1024 * 1024))} MB.`;
   if (Number.isFinite(declared) && declared > max) return plain(413, message);

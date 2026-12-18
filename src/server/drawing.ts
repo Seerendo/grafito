@@ -34,7 +34,7 @@ export async function storeDrawing(
     return { ok: false, error: "El dibujo no es válido." };
   }
   const bytes = new TextEncoder().encode(input.content);
-  if (bytes.byteLength > maxUploadBytes())
+  if (bytes.byteLength > (await maxUploadBytes(sql)))
     return { ok: false, error: "El dibujo es demasiado grande." };
   const key = newFileKey(ownerId);
   await putBlob(sql, key, bytes, doc.file.mime || "application/vnd.excalidraw+json");

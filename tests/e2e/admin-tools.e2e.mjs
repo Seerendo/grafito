@@ -1,7 +1,7 @@
 /**
  * Administration tools in real browser engines against the local test stack (project
  * grafito-e2e): the user modal (LDAP accounts keep name and email), system log filters, and
- * extensions blocked from upload or from indexing. Not part of `npm test`.
+ * extensions blocked from upload or from indexing, and the largest file. Not part of `npm test`.
  *
  *   E2E_BASE_URL=http://127.0.0.1:18080 \
  *   E2E_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
-import { openPlace } from "./vault-harness.mjs";
+import { openPlace, until } from "./vault-harness.mjs";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -24,7 +24,7 @@ const engines = (process.env.E2E_BROWSERS ?? "chromium,firefox").split(",");
 const PASSWORD = process.env.E2E_PASSWORD ?? "Prueba-Admin-2026";
 const ADMIN = "e2eadm-admin";
 const WAIT = 60_000;
-const RULE_KEYS = ["upload_blocked_ext", "index_blocked_ext"];
+const RULE_KEYS = ["upload_blocked_ext", "index_blocked_ext", "max_upload_bytes"];
 
 function database() {
   return new pg.Client({
@@ -234,6 +234,49 @@ for (const engine of engines) {
       );
       assert.deepEqual(await filter({ actor: "nadie-e2eadm" }), []);
       await page.getByText("Ningún registro coincide.").waitFor();
+      await context.close();
+    });
+
+    test("the largest file is set in Seguridad and the server applies it", async () => {
+      const { context, page } = await signIn(browser, ADMIN);
+      await openAdmin(page, "Seguridad");
+      const field = page.locator('[data-ui="upload-limit"]');
+      const amount = field.getByLabel("Tamaño máximo por archivo");
+      const start = (size) =>
+        page.evaluate(async (bytes) => {
+          const token = localStorage.getItem("grafito-auth.bearer-token") ?? "";
+          const headers = { "content-type": "application/json", authorization: `Bearer ${token}` };
+          const response = await fetch("/api/files/uploads", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              name: "e2eadm-grande.bin",
+              mime: "application/octet-stream",
+              size: bytes,
+            }),
+          });
+          const body = await response.json().catch(() => ({}));
+          if (response.ok)
+            await fetch("/api/files/uploads/complete", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ key: body.key, uploadId: body.uploadId, abort: true }),
+            });
+          return { status: response.status, body };
+        }, size);
+      await amount.fill("1");
+      await field.getByLabel("Unidad").selectOption("MB");
+      await amount.press("Enter");
+      await until(async () => (await start(2 * 1024 * 1024)).status === 413, "1 MB applied");
+      assert.match(JSON.stringify((await start(2 * 1024 * 1024)).body), /supera el límite de 1 MB/);
+      assert.equal((await start(512 * 1024)).status, 200);
+      // Reloaded, the field shows what was saved; emptied, the default comes back.
+      await openAdmin(page, "Seguridad");
+      assert.equal(await amount.inputValue(), "1");
+      assert.equal(await field.getByLabel("Unidad").inputValue(), "MB");
+      await amount.fill("");
+      await amount.press("Enter");
+      await until(async () => (await start(2 * 1024 * 1024)).status === 200, "default back");
       await context.close();
     });
 

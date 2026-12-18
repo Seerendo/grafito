@@ -65,7 +65,7 @@ async function completeUpload(request: Request): Promise<Response> {
     }
     stage = "storage";
     const size = await finishUpload(sql, body.data.key, body.data.uploadId, body.data.parts);
-    const max = maxUploadBytes();
+    const max = await maxUploadBytes(sql);
     if (size > max) {
       await deleteBlob(sql, body.data.key);
       return apiError(413, `El archivo supera el límite de ${megabytes(max)}.`);

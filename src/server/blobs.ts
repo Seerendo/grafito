@@ -41,12 +41,42 @@ import { objectStorageEnv } from "./platform.ts";
 /** Part size; S3 requires at least five MiB except for the final part. */
 export const PART_SIZE = 8 * 1024 * 1024;
 
-/** Per-file limit from GRAFITO_MAX_UPLOAD_MB, defaulting to 100 MB with S3 or 20 MB with Postgres. */
-export function maxUploadBytes(): number {
+/** Default per-file limit: GRAFITO_MAX_UPLOAD_MB, or 100 MB with S3 and 20 MB with Postgres. */
+export function defaultUploadBytes(): number {
   const configured = Number(process.env.GRAFITO_MAX_UPLOAD_MB);
   const megabytes =
     Number.isFinite(configured) && configured > 0 ? configured : objectStorageEnv() ? 100 : 20;
   return Math.floor(megabytes * 1024 * 1024);
+}
+
+/** The administrator's per-file limit in app_setting, read at most every few seconds. */
+const UPLOAD_LIMIT_KEY = "max_upload_bytes";
+let limitCache: { at: number; bytes: number | null } | null = null;
+
+/** The limit set in the administration panel, or null for the default. */
+export async function configuredUploadBytes(sql: Sql): Promise<number | null> {
+  if (limitCache && Date.now() - limitCache.at < 10_000) return limitCache.bytes;
+  const rows = await sql<{ value: string }>`
+    select value from app_setting where key = ${UPLOAD_LIMIT_KEY}
+  `;
+  const bytes = Number(rows[0]?.value);
+  limitCache = { at: Date.now(), bytes: Number.isFinite(bytes) && bytes > 0 ? bytes : null };
+  return limitCache.bytes;
+}
+
+export async function setConfiguredUploadBytes(sql: Sql, bytes: number | null): Promise<void> {
+  if (bytes === null) await sql`delete from app_setting where key = ${UPLOAD_LIMIT_KEY}`;
+  else
+    await sql`
+      insert into app_setting (key, value) values (${UPLOAD_LIMIT_KEY}, ${String(bytes)})
+      on conflict (key) do update set value = excluded.value
+    `;
+  limitCache = null;
+}
+
+/** Per-file limit: the administrator's, or the default. */
+export async function maxUploadBytes(sql: Sql): Promise<number> {
+  return (await configuredUploadBytes(sql)) ?? defaultUploadBytes();
 }
 
 export function blobBackend(): "s3" | "postgres" {

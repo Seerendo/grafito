@@ -37,10 +37,11 @@ export const Route = createFileRoute("/wopi/files/$id/contents")({
         if (!token.w) return new Response("Read only", { status: 403 });
         const override = request.headers.get("x-wopi-override")?.toUpperCase();
         if (override && override !== "PUT") return new Response("Not implemented", { status: 501 });
-        const bytes = new Uint8Array(await request.arrayBuffer());
-        if (bytes.byteLength > maxUploadBytes()) return new Response("Too large", { status: 413 });
         const { getSql } = await import("@/lib/db");
         const sql = await getSql();
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        if (bytes.byteLength > (await maxUploadBytes(sql)))
+          return new Response("Too large", { status: 413 });
         // Recheck shared edit permission on every save.
         if (token.s && !(await editableTarget(sql, token.u, token.s, params.id))) {
           return new Response("Access revoked", { status: 403 });

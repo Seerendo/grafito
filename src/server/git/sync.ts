@@ -383,7 +383,7 @@ export async function syncLink(sql: Sql, link: LinkRow): Promise<SyncSummary> {
         actor: ACTOR,
       });
     }
-    if (bytes.length > maxUploadBytes()) {
+    if (bytes.length > (await maxUploadBytes(sql))) {
       summary.skipped.push(path);
       return null;
     }
@@ -425,7 +425,7 @@ export async function syncLink(sql: Sql, link: LinkRow): Promise<SyncSummary> {
       if (content.length > MAX_CONTENT) return null;
       return updateNote(sql, userId, doc.id, { content, actor: ACTOR, separateVersion: true });
     }
-    if (bytes.length > maxUploadBytes()) return null;
+    if (bytes.length > (await maxUploadBytes(sql))) return null;
     const key = newFileKey(userId);
     await putBlob(sql, key, bytes, doc.file_mime ?? mimeOf(doc.file_name ?? ""));
     if (await blockUnsafeBlob(sql, key)) return null;

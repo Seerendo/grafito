@@ -729,7 +729,8 @@ The vault is a desktop, on a computer and on a phone.
   - A `.md` file becomes a note.
   - Anything else is uploaded to the server in parts, with progress at the
     bottom of the directory. The limit is 100 MB per file by default
-    (`GRAFITO_MAX_UPLOAD_MB`). When ClamAV is on, a file the scanner rejects
+    (`GRAFITO_MAX_UPLOAD_MB`); an administrator changes it in **Administración
+    → Seguridad → Tamaño máximo por archivo**. When ClamAV is on, a file the scanner rejects
     is not kept.
   - The file is stored and shows up in that folder. It does not open.
     **Nueva nota**, **Nuevo dibujo** and **Nueva tabla** still open, because
@@ -1449,7 +1450,7 @@ Use letters and digits: some go inside an address.
 
 | Variable                  | What it is                                                                                                                                                                            | Default         |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `GRAFITO_MAX_UPLOAD_MB`   | Largest file, in MB                                                                                                                                                                   | `100`           |
+| `GRAFITO_MAX_UPLOAD_MB`   | Largest file, in MB, until an administrator sets it in Seguridad                                                                                                                      | `100`           |
 | `BACKUP_INTERVAL_SECONDS` | Time between backups                                                                                                                                                                  | `86400` (a day) |
 | `BACKUP_KEEP_DAYS`        | Days each database copy is kept                                                                                                                                                       | `14`            |
 | `GRAFITO_DB_POOL`         | Database connections per app instance, plus 5 for sign-ins. With several instances they must add up to less than 100. See [docs/OPERATIONS.md](docs/OPERATIONS.md#many-users-at-once) | `15`            |

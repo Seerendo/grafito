@@ -5,7 +5,13 @@ import {
   normalizeExtensions,
   type ExtensionRules,
 } from "@/domain/file-extensions";
-import { extensionRules, saveExtensionRules } from "@/server/file-rules.functions";
+import { SizeField } from "@/components/ui/SizeField";
+import {
+  extensionRules,
+  saveExtensionRules,
+  saveUploadLimit,
+  uploadLimit,
+} from "@/server/file-rules.functions";
 
 const KNOWN = new Set(EXTENSION_GROUPS.flatMap((group) => group.extensions));
 
@@ -28,7 +34,48 @@ export function ExtensionsBoard() {
   }, []);
   if (error) return <p className="text-sm text-danger">{error}</p>;
   if (!rules) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
-  return <ExtensionsForm initial={rules} onSaved={setRules} />;
+  return (
+    <div className="space-y-5">
+      <UploadLimit />
+      <ExtensionsForm initial={rules} onSaved={setRules} />
+    </div>
+  );
+}
+
+/** The largest file that can be uploaded; emptying the field goes back to the default. */
+function UploadLimit() {
+  const [bytes, setBytes] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void uploadLimit()
+      .then((next) => {
+        if (alive) setBytes(next.bytes);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (bytes === null) return null;
+  return (
+    <fieldset
+      data-ui="upload-limit"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-4"
+    >
+      <legend className="px-1 font-serif text-xl">{t("Tamaño máximo por archivo")}</legend>
+      <SizeField
+        value={bytes}
+        label={t("Tamaño máximo por archivo")}
+        onSave={async (next) => {
+          const result = await saveUploadLimit({ data: { bytes: next } }).catch(() => null);
+          if (!result) return t("No se pudo guardar.");
+          if (!result.ok) return t(result.error);
+          setBytes(result.bytes);
+          return null;
+        }}
+      />
+    </fieldset>
+  );
 }
 
 function ExtensionsForm({

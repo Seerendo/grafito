@@ -2482,6 +2482,17 @@ In Chrome against the rebuilt test stack: workspaces (8, six new), trash (with T
 | Search finds what the reader can read in a workspace, and not another person's private notes               | ✅     |
 | A trash of 560 entries (3,500 documents) lists in 0.3 s and empties in 0.6 s                               | ✅     |
 
+## Round 118: a big folder uploads while it is read, and the largest file
+
+In Chrome against the rebuilt test stack: bulk-import (11, T08c new) and admin-tools (5, one new).
+
+| Check                                                                                           | Result |
+| ----------------------------------------------------------------------------------------------- | ------ |
+| A folder whose last subfolder is still being read already has its first 100 files on the server | ✅     |
+| When the reading ends, all 150 files are there once                                             | ✅     |
+| The largest file set to 1 MB in Seguridad refuses 2 MB (413) and takes 512 KB                   | ✅     |
+| Emptied, the server's default comes back                                                        | ✅     |
+
 ## Useful commands
 
 ```bash
