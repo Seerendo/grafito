@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PageViewport, PDFDocumentProxy } from "pdfjs-dist";
+import { modernPdfJs } from "@/domain/pdf-support";
 import { boxActions } from "@/domain/signature-rules";
 import { stampBox } from "@/domain/signature-layout";
 import { anchorAt, linkKey, locate, type TextAnchor } from "@/domain/vault/anchor";
@@ -124,10 +125,15 @@ let loader: Promise<PdfJs> | null = null;
 function loadPdfJs(): Promise<PdfJs> {
   // Browser-only, excluded from server builds; see DrawingView.
   if (import.meta.env.SSR) return Promise.reject(new Error("PDF.js solo en el navegador"));
-  loader ??= Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-  ]).then(([lib, worker]) => {
+  // A browser without the built-ins the modern build calls gets the legacy one (pdf-support.ts).
+  loader ??= (
+    modernPdfJs()
+      ? Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")])
+      : Promise.all([
+          import("pdfjs-dist/legacy/build/pdf.mjs") as Promise<PdfJs>,
+          import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
+        ])
+  ).then(([lib, worker]) => {
     lib.GlobalWorkerOptions.workerSrc = worker.default;
     return lib;
   });

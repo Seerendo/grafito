@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from "pdf-lib";
-import { dropTree, engines, jobEnds, member, playwright, signIn } from "./vault-harness.mjs";
+import { base, dropTree, engines, jobEnds, member, playwright, signIn } from "./vault-harness.mjs";
 
 const WIDTH = 400;
 const HEIGHT = 600;
@@ -156,12 +156,13 @@ for (const engine of engines) {
     let browser;
     let context;
     let page;
+    let who;
     before(async () => {
       browser =
         engine === "chrome"
           ? await playwright.chromium.launch({ channel: "chrome" })
           : await playwright[engine].launch();
-      const who = await member("e2epdf");
+      who = await member("e2epdf");
       ({ context, page } = await signIn(browser, who));
       await dropTree(page, who.dest, {
         "indice-enlazado.pdf": { file: [0, await linkedPdf(), "application/pdf"] },
@@ -302,6 +303,33 @@ for (const engine of engines) {
         Math.abs(reset.width - before.width) <= 1,
         `fit width again: ${before.width} → ${reset.width}`,
       );
+    });
+    test("a browser without the newest built-ins gets the legacy PDF.js and still shows the PDF", async () => {
+      const workerOf = async (target) => {
+        const seen = [];
+        target.context().on("request", (request) => {
+          if (/pdf\.worker/.test(request.url())) seen.push(request.url());
+        });
+        await target.goto(`${base}/`);
+        await target.locator('[data-ui="taskbar"]').waitFor();
+        await openByTitle(target, "indice-enlazado");
+        await target.locator('[data-pdf-page="1"] canvas').waitFor();
+        await target.locator('[data-pdf-page="2"]').waitFor();
+        assert.equal(await target.locator('[data-ui="pdf-error"]').count(), 0);
+        return seen;
+      };
+      const modern = await workerOf(page);
+      const old = await signIn(browser, who);
+      // As an Edge or Chrome a few versions behind: none of these built-ins.
+      await old.context.addInitScript(() => {
+        delete Map.prototype.getOrInsertComputed;
+        delete Math.sumPrecise;
+        delete Promise.try;
+      });
+      const legacy = await workerOf(old.page);
+      assert.ok(modern.length > 0 && legacy.length > 0, "both loaded a PDF.js worker");
+      assert.notEqual(legacy[0], modern[0], "the legacy build's worker, not the modern one");
+      await old.context.close();
     });
   });
 }

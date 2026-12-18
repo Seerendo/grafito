@@ -1232,6 +1232,9 @@ portfolio at that moment, and the note's text as the merge base).
 
 - PDFs are shown with PDF.js (`pdfjs-dist`, loaded only when a PDF opens) in
   `components/vault/PdfView.tsx`.
+  - Its modern build calls recent built-ins without fallbacks; a browser that lacks one of
+    them (`modernPdfJs` in `domain/pdf-support.ts`: an Edge or Chrome a few versions behind,
+    an older Safari) loads the legacy build and its worker instead.
   - Each page gets a canvas plus PDF.js's text layer, so text can be selected.
   - **Nota** and **Vincular** are on the right-click menu of that selection.
   - Ctrl+F searches the text of the PDF. The find bar and the right-click menu are described under [Comments](#comments).
