@@ -58,7 +58,7 @@ import {
   updateNote,
   updatePortfolio,
 } from "@/server/vault";
-import { grantWorkspaceFolders, workspaceByOwner } from "@/server/workspace";
+import { grantFolderCreator, workspaceByOwner } from "@/server/workspace";
 import { neighbourhood, shortestPath } from "@/domain/vault/graph";
 import { readAnalysis } from "@/server/graph/analysis";
 import { edgesWithin, graphOnline, relatedDocs, vaultEdges } from "@/server/graph/read";
@@ -781,8 +781,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
             const share = await shareForUser(sql, userId, picked.folder.shareId ?? "");
             if (share && share.access !== "admin" && share.access !== "edit") {
               const workspace = await workspaceByOwner(sql, ownerId);
-              if (workspace)
-                await grantWorkspaceFolders(sql, ownerId, [portfolio.id], userId, "edit");
+              if (workspace) await grantFolderCreator(sql, ownerId, portfolio.id, userId);
             }
             return portfolio;
           })

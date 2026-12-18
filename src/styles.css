@@ -809,6 +809,9 @@ html[data-tone="dark"] .theme-moon {
   select {
     display: flex;
     align-items: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Select renders its own arrow. */

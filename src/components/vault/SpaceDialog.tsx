@@ -5,6 +5,7 @@ import { UsageMeter } from "@/components/ui/UsageMeter";
 import { formatBytes } from "@/domain/space";
 import {
   portfolioSpace,
+  replicateWorkspaceAccess,
   setMemberAccess,
   setMemberSpace,
   setPortfolioSpace,
@@ -23,6 +24,8 @@ type State = {
   canSetLimit: boolean;
   workspace: boolean;
   orgAccess: "read" | "edit" | null;
+  replicated: boolean;
+  subfolders: number;
   members: SpaceMember[];
 };
 
@@ -51,12 +54,16 @@ export function SpaceDialog({
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState("");
   const [replicate, setReplicate] = useState(false);
+  const [replicating, setReplicating] = useState<"" | "busy" | "done">("");
   const scope = { portfolioId, ...(shareId ? { shareId } : {}) };
 
   const load = async () => {
     const result = await portfolioSpace({ data: scope }).catch(() => null);
     if (!result?.ok) setError("No tienes acceso a este portafolio.");
-    else setState(result);
+    else {
+      setState(result);
+      setReplicate(result.replicated);
+    }
   };
 
   useEffect(() => {
@@ -66,6 +73,7 @@ export function SpaceDialog({
 
   const apply = (result: ({ ok: true } & State) | { ok: false; error: string }): string | null => {
     if (!result.ok) return result.error;
+    setReplicating("");
     setState(result);
     return null;
   };
@@ -140,6 +148,38 @@ export function SpaceDialog({
                   </span>
                 </label>
               ) : null}
+              {state.workspace && state.canManage && replicate && state.subfolders > 0 ? (
+                <div className="mb-3 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    data-ui="replicate-access"
+                    disabled={replicating === "busy"}
+                    onClick={() => {
+                      setReplicating("busy");
+                      void replicateWorkspaceAccess({ data: scope })
+                        .catch(() => ({
+                          ok: false as const,
+                          error: "No se pudieron aplicar los permisos.",
+                        }))
+                        .then((result) => {
+                          const failed = apply(result);
+                          if (failed) setError(failed);
+                          else setReplicating("done");
+                        });
+                    }}
+                    className="h-9 rounded-md border border-line px-3 text-sm text-fg hover:bg-elevated disabled:opacity-50"
+                  >
+                    {t("Aplicar estos permisos a los {0} portafolios de dentro", {
+                      0: state.subfolders,
+                    })}
+                  </button>
+                  {replicating === "done" ? (
+                    <span role="status" className="text-sm text-muted">
+                      {t("Aplicados")}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               {state.workspace && state.canManage ? (
                 <label className="mb-3 flex items-center justify-between gap-3 text-sm text-fg">
                   <span>{t("Toda la organización")}</span>
@@ -166,14 +206,14 @@ export function SpaceDialog({
                 </label>
               ) : null}
               <div className="overflow-x-auto rounded-md border border-line">
-                <table className="w-full min-w-[44rem] table-fixed text-sm">
-                  <colgroup>
+                <table className="w-full table-fixed text-sm max-sm:block sm:min-w-[44rem]">
+                  <colgroup className="max-sm:hidden">
                     <col />
-                    <col className="w-40" />
-                    <col className="w-32" />
+                    <col className="w-72" />
+                    <col className="w-28" />
                     <col className="w-56" />
                   </colgroup>
-                  <thead className="bg-inset text-left text-xs text-faint">
+                  <thead className="bg-inset text-left text-xs text-faint max-sm:hidden">
                     <tr>
                       <th className="px-3 py-2 font-medium">{t("Usuario")}</th>
                       <th className="px-3 py-2 font-medium">{t("Permiso")}</th>
@@ -181,10 +221,13 @@ export function SpaceDialog({
                       <th className="px-3 py-2 text-right font-medium">{t("Su espacio aquí")}</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-sm:block">
                     {state.members.map((member) => (
-                      <tr key={member.userId} className="border-t border-line align-middle">
-                        <td className="min-w-0 px-3 py-2">
+                      <tr
+                        key={member.userId}
+                        className="border-t border-line align-middle max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:first:border-t-0"
+                      >
+                        <td className="min-w-0 px-3 py-2 max-sm:w-full max-sm:pb-0">
                           <span className="block truncate text-fg">
                             {member.name || member.loginName}
                           </span>
@@ -198,7 +241,7 @@ export function SpaceDialog({
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 max-sm:w-full">
                           {state.workspace && state.canManage && member.accessEditable ? (
                             <select
                               value={member.own ?? (state.orgAccess ? "org" : "none")}
@@ -207,13 +250,10 @@ export function SpaceDialog({
                               })}
                               onChange={(event) => {
                                 const value = event.target.value;
-                                // Without an organization default, no access is no row at all.
                                 const access =
-                                  value === "read" || value === "edit"
+                                  value === "read" || value === "edit" || value === "none"
                                     ? value
-                                    : value === "none" && state.orgAccess
-                                      ? "none"
-                                      : null;
+                                    : null;
                                 void setWorkspaceAccess({
                                   data: { ...scope, userId: member.userId, access, replicate },
                                 }).then((result) => {
@@ -261,16 +301,22 @@ export function SpaceDialog({
                               <option value="admin">{t("Administrador")}</option>
                             </select>
                           ) : (
-                            <span className="text-muted">{t(ACCESS_LABEL[member.access])}</span>
+                            <span className="text-muted">
+                              {t(
+                                ACCESS_LABEL[
+                                  state.workspace && member.exempt ? "admin" : member.access
+                                ],
+                              )}
+                            </span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right text-muted tabular-nums">
+                        <td className="px-3 py-2 text-right text-muted tabular-nums max-sm:flex-1 max-sm:pt-0 max-sm:text-left">
                           {formatBytes(member.used)}
                           {member.limit
                             ? ` · ${Math.min(100, Math.round((member.used / member.limit) * 100))} %`
                             : ""}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 max-sm:pt-0">
                           {member.exempt ? (
                             <span data-ui="space-exempt" className="block text-right text-muted">
                               {t("Sin tope (administrador)")}

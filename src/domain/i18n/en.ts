@@ -2191,4 +2191,19 @@ export const en: Record<string, string> = {
   "Desactiva el segundo factor": "Turns off the second factor",
   "Contraseña sin segundo factor: hace falta un token personal":
     "Password without second factor: a personal token is needed",
+  "Aplicar estos permisos a los {0} portafolios de dentro":
+    "Apply these permissions to the {0} folders inside",
+  Aplicados: "Applied",
+  "No se pudieron aplicar los permisos.": "The permissions could not be applied.",
+  "Imagen anterior": "Previous image",
+  "Imagen siguiente": "Next image",
+  "{0} de {1}": "{0} of {1}",
+  "Abrir «{0}»": "Open “{0}”",
+  "Modificado por": "Modified by",
+  "El antivirus puede analizar archivos de hasta 2000 MB.":
+    "The antivirus can check files of up to 2000 MB.",
+  "«{0}» pasa de 2000 MB, lo máximo que puede analizar el antivirus.":
+    "“{0}” is over 2000 MB, the most the antivirus can check.",
+  "El archivo pasa de 2000 MB, lo máximo que puede analizar el antivirus. No se guardó.":
+    "The file is over 2000 MB, the most the antivirus can check. It was not saved.",
 };

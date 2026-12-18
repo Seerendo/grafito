@@ -29,12 +29,15 @@ import {
 import { mayUpload, uploadTarget } from "@/server/upload-target";
 import {
   checkWorkspaceBytes,
+  copyWorkspaceAccess,
+  grantFolderCreator,
   grantWorkspaceFolders,
   liveSubtree,
   setWorkspaceDefault,
   workspaceDefault,
   workspaceAudience,
   workspaceByOwner,
+  workspaceReach,
 } from "@/server/workspace";
 import { createNote, createPortfolio, getDoc, pushChanges, VaultError } from "@/server/vault";
 
@@ -138,6 +141,10 @@ async function describeMembers(context: Context, userId: string) {
     workspace: Boolean(workspace),
     /** What everyone in the workspace's organization has here, unless set per person. */
     orgAccess: workspace ? await workspaceDefault(sql, ownerId, portfolioId) : null,
+    /** Whether this folder's access also goes to its subfolders, and how many there are. */
+    ...(workspace && context.canManage
+      ? await workspaceReach(sql, ownerId, portfolioId)
+      : { replicated: false, subfolders: 0 }),
   };
   // Non-admin workspace members cannot inspect the access roster.
   if (workspace && !context.canManage) return { ...base, members: [] as SpaceMember[] };
@@ -307,7 +314,8 @@ export const setWorkspaceAccess = createServerFn({ method: "POST" })
     where
       .extend({
         userId: id,
-        // null: their own access goes and they follow the organization (or see nothing).
+        // null: their own access goes and they follow the organization (or see nothing);
+        // "none": without access here, whatever the organization has.
         access: z.enum(["none", "read", "edit"]).nullable(),
         replicate: z.boolean(),
       })
@@ -347,7 +355,8 @@ export const setWorkspaceAccess = createServerFn({ method: "POST" })
 
 /**
  * Give everyone in the workspace's organization (and its sub-organizations) one access to a
- * folder, instead of person by person; null removes it. Whoever has their own access keeps it.
+ * folder, instead of person by person; null removes it. See setWorkspaceDefault for what each
+ * person's own access does.
  */
 export const setWorkspaceOrgAccess = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -365,6 +374,23 @@ export const setWorkspaceOrgAccess = createServerFn({ method: "POST" })
       ? await liveSubtree(ctx.sql, ctx.ownerId, ctx.portfolioId)
       : [ctx.portfolioId];
     await setWorkspaceDefault(ctx.sql, ctx.ownerId, ids, data.access, data.replicate);
+    return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
+  });
+
+/** Give every folder inside this one exactly its permissions, also those created before. */
+export const replicateWorkspaceAccess = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => where.parse(input))
+  .handler(async ({ context, data }) => {
+    const ctx = await portfolioContext(context.userId, data);
+    if (!ctx?.canManage) return { ok: false as const, error: "No administras este portafolio." };
+    if (!(await workspaceByOwner(ctx.sql, ctx.ownerId)))
+      return { ok: false as const, error: "Este portafolio no es de un espacio de trabajo." };
+    await copyWorkspaceAccess(
+      ctx.sql,
+      ctx.ownerId,
+      await liveSubtree(ctx.sql, ctx.ownerId, ctx.portfolioId),
+    );
     return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
   });
 
@@ -685,13 +711,7 @@ export const createSharedPortfolio = createServerFn({ method: "POST" })
       if (ctx.share.access !== "admin" && ctx.share.access !== "edit") {
         const workspace = await workspaceByOwner(ctx.sql, ctx.target.ownerId);
         if (workspace)
-          await grantWorkspaceFolders(
-            ctx.sql,
-            ctx.target.ownerId,
-            [portfolio.id],
-            context.userId,
-            "edit",
-          );
+          await grantFolderCreator(ctx.sql, ctx.target.ownerId, portfolio.id, context.userId);
       }
       return { ok: true as const, id: portfolio.id };
     } catch (error) {

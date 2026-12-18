@@ -57,7 +57,7 @@ import {
   replaceFile,
   updateNote,
 } from "@/server/vault";
-import { grantWorkspaceFolders, workspaceByOwner, workspaceGrants } from "@/server/workspace";
+import { grantFolderCreator, workspaceByOwner, workspaceGrants } from "@/server/workspace";
 import { visibleWorkspace } from "@/domain/workspace-view";
 import { davCaller } from "./auth";
 import { dropLock, lockBlocks, takeLock } from "./locks";
@@ -539,8 +539,7 @@ async function mkcol(bag: Bag, request: Request, where: DavWhere): Promise<Respo
   });
   if (parent.share && parent.share.access !== "admin" && parent.share.access !== "edit") {
     const workspace = await workspaceByOwner(bag.sql, parent.ownerId);
-    if (workspace)
-      await grantWorkspaceFolders(bag.sql, parent.ownerId, [portfolio.id], bag.userId, "edit");
+    if (workspace) await grantFolderCreator(bag.sql, parent.ownerId, portfolio.id, bag.userId);
   }
   bag.portfolios.delete(parent.ownerId);
   await audit(bag, request, "ok", "Crea una carpeta");
