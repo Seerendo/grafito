@@ -11,8 +11,8 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { AwsClient } from "aws4fetch";
 import {
+  base,
   engines,
   folderMenu,
   pickNew,
@@ -23,22 +23,16 @@ import {
   until,
 } from "./vault-harness.mjs";
 
-const s3 = new AwsClient({
-  accessKeyId: process.env.S3_ACCESS_KEY ?? "grafito",
-  secretAccessKey: process.env.S3_SECRET_KEY ?? "grafito-secret",
-  service: "s3",
-  region: process.env.S3_REGION ?? "us-east-1",
-});
-
-/** The number of elements in the stored drawing the document points to now. */
-async function storedElements(docId) {
-  const [doc] = await query(`select file_key from vault_doc where id = $1`, [docId]);
-  const endpoint = process.env.S3_ENDPOINT ?? "http://127.0.0.1:19000";
-  const response = await s3.fetch(
-    `${endpoint}/${process.env.S3_BUCKET ?? "grafito"}/${doc.file_key}`,
-  );
-  assert.ok(response.ok, `read ${doc.file_key}: ${response.status}`);
-  const scene = JSON.parse(await response.text());
+/**
+ * The number of elements in the drawing the document points to now, read through the app: the
+ * stored object may be encrypted and kept under another name.
+ */
+async function storedElements(token, docId) {
+  const response = await fetch(`${base}/api/files/${docId}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.ok(response.ok, `read drawing ${docId}: ${response.status}`);
+  const scene = await response.json();
   return (scene.elements ?? []).filter((element) => !element.isDeleted).length;
 }
 
@@ -176,7 +170,7 @@ for (const engine of engines) {
     test("restaurar una versión del dibujo muestra ese dibujo y no vuelve el anterior", async () => {
       const session = await signIn(browser, who);
       opened.push(session.context);
-      const { page } = session;
+      const { page, token } = session;
       await folderMenu(page);
       await pickNew(page, "Dibujo");
       const canvas = page.locator('[data-ui="drawing"] canvas.interactive');
@@ -194,7 +188,7 @@ for (const engine of engines) {
       });
       await page.mouse.up();
       await page.keyboard.press("Escape");
-      await until(async () => (await storedElements(doc.id)) === 1, "the rectangle saved");
+      await until(async () => (await storedElements(token, doc.id)) === 1, "the rectangle saved");
       assert.ok((await ink(page)) > 50, "the rectangle shows");
 
       // Restore the original, empty version.
@@ -210,11 +204,11 @@ for (const engine of engines) {
       // The canvas shows the restored drawing at once, without reopening it.
       await page.locator('[data-ui="drawing"] canvas.static').waitFor();
       await until(async () => (await ink(page)) === 0, "the restored, empty drawing shows", 15_000);
-      assert.equal(await storedElements(doc.id), 0, "the restored file is current");
+      assert.equal(await storedElements(token, doc.id), 0, "the restored file is current");
 
       // No autosave of the old scene lands afterwards, and a new edit is saved on the restored one.
       await page.waitForTimeout(5_000);
-      assert.equal(await storedElements(doc.id), 0, "no old scene saved after the restore");
+      assert.equal(await storedElements(token, doc.id), 0, "no old scene saved after the restore");
       assert.equal(await ink(page), 0);
       const after = await canvas.boundingBox();
       await page.locator('label:has([data-testid="toolbar-ellipse"])').click();
@@ -225,7 +219,10 @@ for (const engine of engines) {
       });
       await page.mouse.up();
       await page.keyboard.press("Escape");
-      await until(async () => (await storedElements(doc.id)) === 1, "the new ellipse saved alone");
+      await until(
+        async () => (await storedElements(token, doc.id)) === 1,
+        "the new ellipse saved alone",
+      );
     });
   });
 }
