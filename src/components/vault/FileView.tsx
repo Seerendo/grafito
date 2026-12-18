@@ -11,7 +11,10 @@ import { PdfSignatures } from "./PdfSignatures";
 import { DrawingView } from "./DrawingView";
 import { isDrawingName } from "@/domain/vault/drawing";
 import { isLatexName } from "@/domain/vault/latex";
+import { isPicture } from "@/domain/vault/gallery";
 import { EmlView } from "./EmlView";
+import { PictureFrame } from "./PictureFrame";
+import { useFolderPictures, type Pictures } from "./use-folder-pictures";
 import { LatexView } from "./LatexView";
 import { isTableName } from "@/domain/vault/table";
 import { TableView } from "./TableView";
@@ -26,7 +29,7 @@ type Kind = "image" | "pdf" | "drawing" | "latex" | "video" | "audio" | "email" 
 function kindOf(mime: string, name: string): Kind {
   if (isDrawingName(name)) return "drawing";
   if (isLatexName(name)) return "latex";
-  if (mime.startsWith("image/") || /\.(svg|png|jpe?g|gif|webp|avif)$/i.test(name)) return "image";
+  if (isPicture(mime, name)) return "image";
   if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
   if (mime.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(name)) return "video";
   if (mime.startsWith("audio/") || /\.(mp3|ogg|wav|m4a)$/i.test(name)) return "audio";
@@ -54,6 +57,7 @@ export function FileView({
   onOpenNote,
   canEdit = false,
   manual,
+  pictures,
 }: {
   title: string;
   file: VaultFile;
@@ -65,6 +69,8 @@ export function FileView({
   canEdit?: boolean;
   /** Shared PDF phrase links and optional link creation. */
   manual?: Omit<PdfLinking, "focus" | "onFocused">;
+  /** The other pictures of its shared folder; those of an owned one are in the vault. */
+  pictures?: Pictures;
 }) {
   const can = usePermissions();
   // Table rows live on the server, not in the file object.
@@ -97,6 +103,7 @@ export function FileView({
         shareId={shareId}
         canEdit={canEdit}
         manual={manual}
+        pictures={pictures}
       />
     ) : (
       <FileBody
@@ -105,6 +112,7 @@ export function FileView({
         links={links}
         office={shareId ? { docId, shareId } : null}
         drawing={{ docId, shareId, canEdit: canEdit && Boolean(shareId) }}
+        pictures={pictures}
       />
     )
   ) : (
@@ -134,6 +142,7 @@ function OwnFile({
   onOpenNote?: (id: string) => void;
 }) {
   const own = useFileLinks(docId, file);
+  const pictures = useFolderPictures(docId);
   const documents = useVault((state) => state.documents);
   const setDialog = useVault((state) => state.setDialog);
   const focus = useVault((state) =>
@@ -162,6 +171,7 @@ function OwnFile({
       office={{ docId }}
       pdf={pdf}
       drawing={{ docId, canEdit: can(PERMISSION.notesEdit), onOpenNote }}
+      pictures={pictures}
     />
   );
 }
@@ -175,6 +185,7 @@ function ManualFile({
   shareId,
   canEdit,
   manual,
+  pictures,
 }: {
   title: string;
   file: VaultFile;
@@ -183,6 +194,7 @@ function ManualFile({
   shareId?: string;
   canEdit: boolean;
   manual: Omit<PdfLinking, "focus" | "onFocused">;
+  pictures?: Pictures;
 }) {
   const focus = useVault((state) =>
     state.focusAnchor?.docId === docId ? state.focusAnchor.anchor : null,
@@ -197,6 +209,7 @@ function ManualFile({
       office={shareId ? { docId, shareId } : null}
       pdf={{ ...manual, focus, onFocused }}
       drawing={{ docId, shareId, canEdit: canEdit && Boolean(shareId) }}
+      pictures={pictures}
     />
   );
 }
@@ -223,6 +236,7 @@ function FileBody({
   office,
   pdf,
   drawing,
+  pictures,
 }: {
   title: string;
   file: VaultFile;
@@ -233,6 +247,7 @@ function FileBody({
   office: { docId: string; shareId?: string } | null;
   pdf?: PdfLinking;
   drawing: { docId: string; shareId?: string; canEdit: boolean; onOpenNote?: (id: string) => void };
+  pictures?: Pictures;
 }) {
   const kind = kindOf(file.mime, file.name);
   const [failures, setFailures] = useState(0);
@@ -259,6 +274,8 @@ function FileBody({
     setFailures((value) => value + 1);
     onBroken();
   };
+  // The window goes from one picture to the next: each starts its own retries.
+  useEffect(() => setFailures(0), [drawing.docId]);
   const waiting = status && status.state !== "ready" ? status.state : "loading";
 
   return (
@@ -302,7 +319,7 @@ function FileBody({
           }}
         />
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto p-5 sm:p-6">
+        <PictureFrame docId={drawing.docId} pictures={kind === "image" ? pictures : undefined}>
           {!links ? (
             <p
               data-ui="file-status"
@@ -375,7 +392,7 @@ function FileBody({
           ) : (
             <p className="text-sm text-faint">{file.name}</p>
           )}
-        </div>
+        </PictureFrame>
       )}
     </div>
   );

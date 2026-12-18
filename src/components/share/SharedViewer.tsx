@@ -56,6 +56,10 @@ import { uploadVaultFile } from "@/app/files";
 import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
 import { useCan } from "@/app/permissions";
+import { useDesktopView } from "@/app/desktop-view";
+import { useDesktopWindows } from "@/app/desktop-windows";
+import { useWindowInfo } from "@/app/window-context";
+import { folderPictures } from "@/domain/vault/gallery";
 import { PERMISSION } from "@/domain/permissions";
 import { treeVersion, useGraphAvailable, usePublicGraph } from "@/app/graph";
 
@@ -187,6 +191,21 @@ export function SharedViewer({
   const openDoc = (id: string) => {
     setActiveId(id);
     setView("doc");
+  };
+  // The other pictures of its folder; on the desktop, the next takes its place in the window.
+  const sort = useDesktopView((state) => state.sort);
+  const windowId = useWindowInfo().id;
+  const shownId = shown?.id ?? "";
+  const pictureIds = useMemo(
+    () => folderPictures(tree.documents, shownId, sort, intl()),
+    [tree, shownId, sort],
+  );
+  const showPicture = (id: string) => {
+    if (windowId)
+      useDesktopWindows
+        .getState()
+        .setView(windowId, { kind: "shared-doc", shareId: tree.share.id, docId: id });
+    openDoc(id);
   };
   // Create only in the current portfolio when the caller can edit it.
   const sharedRoot =
@@ -840,6 +859,7 @@ export function SharedViewer({
             links={active.file}
             shareId={signedIn ? tree.share.id : undefined}
             canEdit={writable && Boolean(onChange)}
+            pictures={{ ids: pictureIds, show: showPicture }}
             manual={{
               links: active.links ?? [],
               targetTitle: (id) =>

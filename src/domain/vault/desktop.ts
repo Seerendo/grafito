@@ -83,7 +83,7 @@ export type DesktopEntry = EntryFacts &
     | { key: `doc:${string}`; kind: IconKind; id: string; name: string }
   );
 
-type EntryDocument = {
+export type EntryDocument = {
   id: string;
   title: string;
   portfolioId: string | null;
