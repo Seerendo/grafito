@@ -334,6 +334,8 @@ async function handle(
 
 /** Vaults looked at per pass. */
 const OWNERS_PER_PASS = 20;
+/** The last vault looked at again while its revisions settle: the next pass goes on after it. */
+let settlingAfter = "";
 /** How often every document is checked against the index, for what the revisions missed. */
 const RECONCILE_MS = 30 * 60_000;
 let reconciledAt = 0;
@@ -371,7 +373,8 @@ async function reconcile(sql: Sql, rules: ExtensionRules, started: number): Prom
  * handled. Throws GrafenoUnavailable.
  */
 async function advance(sql: Sql, rules: ExtensionRules, started: number): Promise<number> {
-  // New changes first; then the vaults whose last revisions are still settling (nextMark).
+  // New changes first; then the vaults whose last revisions are still settling (nextMark), in
+  // turns: with many of them, a document saved late in any is found within a few passes.
   const owners = await sql<{
     user_id: string;
     revision: unknown;
@@ -384,7 +387,8 @@ async function advance(sql: Sql, rules: ExtensionRules, started: number): Promis
       coalesce(i.settle_at, 0) as settle_at, coalesce(i.read_rev, -1) as read_rev
     from vault_state s left join index_state i on i.user_id = s.user_id
     where i.user_id is null or s.revision > i.rev
-    order by i.user_id is not null, s.revision <= i.read_rev, i.settle_at, s.user_id
+    order by i.user_id is not null, s.revision <= i.read_rev,
+      s.revision <= i.read_rev and s.user_id <= ${settlingAfter}, s.user_id
     limit ${OWNERS_PER_PASS}
   `;
   if (owners.length === 0) return 0;
@@ -392,6 +396,7 @@ async function advance(sql: Sql, rules: ExtensionRules, started: number): Promis
   let handled = 0;
   for (const owner of owners) {
     if (budget <= 0 || Date.now() - started > PASS_MS) break;
+    if (Number(owner.revision) <= Number(owner.read_rev)) settlingAfter = owner.user_id;
     const mark: IndexMark = {
       rev: Number(owner.rev),
       settleRev: owner.settle_rev === null ? null : Number(owner.settle_rev),

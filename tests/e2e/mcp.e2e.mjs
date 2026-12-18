@@ -389,6 +389,22 @@ describe("MCP server", () => {
   });
 
   test("a note written after a later revision was indexed is found within seconds", async () => {
+    // Many other vaults changed just before: each pass looks at a few, and this one gets its turn.
+    // Another suite may have had everything indexed again, which takes a few minutes: not measured.
+    await query(
+      `update vault_state set revision = revision + 1
+       where user_id in (select user_id from vault_state order by user_id limit 60)`,
+    );
+    for (let tries = 0; ; tries += 1) {
+      const [{ unread }] = await query(
+        `select count(*)::int as unread from vault_state s
+         left join index_state i on i.user_id = s.user_id
+         where i.user_id is null or s.revision > i.rev and s.revision > i.read_rev`,
+      );
+      if (unread === 0) break;
+      assert.ok(tries < 900, `${unread} vaults unread`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
     const who = await member("tarde");
     const word = `tucan${stamp}`;
     await tool(who.token, "create_note", { title: "Primera", content: word });
