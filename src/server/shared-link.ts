@@ -3,7 +3,7 @@ import { coveredBy, linkKept } from "@/domain/share";
 import type { TextAnchor } from "@/domain/vault/anchor";
 import { withManualLink, withoutManualLink } from "@/domain/vault/manual-link";
 import type { ManualLink } from "@/domain/vault/types";
-import { editableTarget, mayReadInPortfolio, shareForUser } from "@/server/share";
+import { editableTarget, mayReadDocument, mayReadInPortfolio, shareForUser } from "@/server/share";
 import { getDoc, nextRevision } from "@/server/vault";
 import { vaultIndex } from "@/server/vault-index";
 
@@ -44,18 +44,9 @@ export async function changeSharedLink(
     }
     if (!linkKept(input.add, covered))
       return { ok: false, error: "Ese destino no está en este espacio." };
-    const portfolioId =
-      input.add.target === "portfolio"
-        ? input.add.targetId
-        : (index.docById.get(input.add.targetId)?.portfolioId ?? null);
-    if (
-      !(await mayReadInPortfolio(
-        sql,
-        { ownerId: editable.ownerId, access: share.access },
-        input.userId,
-        portfolioId,
-      ))
-    ) {
+    const mayRead = input.add.target === "portfolio" ? mayReadInPortfolio : mayReadDocument;
+    const through = { ownerId: editable.ownerId, access: share.access };
+    if (!(await mayRead(sql, through, input.userId, input.add.targetId))) {
       return { ok: false, error: "Ese destino no está en este espacio." };
     }
     const next = withManualLink(links, input.add);

@@ -28,6 +28,7 @@ import { editSharedDoc } from "@/server/history.functions";
 import type { PublishedDoc, SharedTree } from "@/server/share";
 import {
   asDocuments,
+  canEditSharedDocument,
   canEditSharedPortfolio,
   canManageSharedSpace,
   childrenOf,
@@ -178,6 +179,21 @@ export function SharedViewer({
     known: active ? Date.parse(active.updatedAt) : 0,
     onNewer: (newer) =>
       newer.text === null || receive({ ...newer.text, updatedAt: newer.updatedAt }),
+    // Their access changed with the note open: it closes, or stops being edited.
+    onAccess: (access) => {
+      if (!active) return;
+      const id = active.id;
+      if (access !== null && gone.has(id))
+        setGone((current) => new Set([...current].filter((other) => other !== id)));
+      if (access === null) {
+        setEditing(false);
+        setGone((current) => new Set([...current, id]));
+        setTexts(({ [id]: _closed, ...rest }) => rest);
+      } else if (editing && access === "read") {
+        setEditing(false);
+        void reload().then(() => setMessage("Ya no puedes editar esta nota."));
+      }
+    },
   });
   const documents = useMemo(() => asDocuments(ordered), [ordered]);
   const [view, setView] = useState<"doc" | "graph">("doc");
@@ -220,12 +236,15 @@ export function SharedViewer({
       : sharedRoot;
   const hereName =
     tree.portfolios.find((portfolio) => portfolio.id === here)?.name ?? tree.share.title;
-  const level = sharedPortfolioLevel(tree, here);
   const writable = canEditSharedPortfolio(tree, here);
+  // The open document may have an access of its own.
+  const docWritable = active ? canEditSharedDocument(tree, active) : writable;
+  const folderLevel = sharedPortfolioLevel(tree, here);
+  const level = !active || folderLevel === "admin" ? folderLevel : docWritable ? "edit" : "read";
   const canEdit =
-    writable && Boolean(onChange) && active?.kind === "markdown" && !loading && !missing;
+    docWritable && Boolean(onChange) && active?.kind === "markdown" && !loading && !missing;
   const canAdd = writable && Boolean(onChange) && tree.share.kind === "portfolio";
-  const linkAllowed = writable && Boolean(onChange) && canLink && Boolean(active);
+  const linkAllowed = docWritable && Boolean(onChange) && canLink && Boolean(active);
   const showSpace =
     Boolean(onChange) &&
     canManageSharedSpace(tree) &&
@@ -602,7 +621,7 @@ export function SharedViewer({
               <Link2 className="size-4" />
             </button>
           ) : null}
-          {canAdd && active ? (
+          {docWritable && onChange && tree.share.kind === "portfolio" && active ? (
             <button
               type="button"
               aria-label={t("Eliminar")}
@@ -858,7 +877,7 @@ export function SharedViewer({
             docId={active.id}
             links={active.file}
             shareId={signedIn ? tree.share.id : undefined}
-            canEdit={writable && Boolean(onChange)}
+            canEdit={docWritable && Boolean(onChange)}
             pictures={{ ids: pictureIds, show: showPicture }}
             manual={{
               links: active.links ?? [],

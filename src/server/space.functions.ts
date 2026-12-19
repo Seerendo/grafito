@@ -141,10 +141,11 @@ async function describeMembers(context: Context, userId: string) {
     workspace: Boolean(workspace),
     /** What everyone in the workspace's organization has here, unless set per person. */
     orgAccess: workspace ? await workspaceDefault(sql, ownerId, portfolioId) : null,
-    /** Whether this folder's access also goes to its subfolders, and how many there are. */
+    /** Whether this folder's access also goes to its subfolders, how many there are, and how many
+     * documents inside have an access of their own. */
     ...(workspace && context.canManage
       ? await workspaceReach(sql, ownerId, portfolioId)
-      : { replicated: false, subfolders: 0 }),
+      : { replicated: false, subfolders: 0, ownDocuments: 0 }),
   };
   // Non-admin workspace members cannot inspect the access roster.
   if (workspace && !context.canManage) return { ...base, members: [] as SpaceMember[] };
@@ -307,7 +308,7 @@ export const setMemberAccess = createServerFn({ method: "POST" })
     return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
   });
 
-/** Set a user's workspace portfolio access, optionally propagating to descendants. */
+/** Set a user's workspace portfolio access, optionally propagating to everything inside. */
 export const setWorkspaceAccess = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
@@ -377,7 +378,10 @@ export const setWorkspaceOrgAccess = createServerFn({ method: "POST" })
     return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
   });
 
-/** Give every folder inside this one exactly its permissions, also those created before. */
+/**
+ * Give every folder inside this one exactly its permissions, also those created before, and
+ * every document in them and in this one their folder's.
+ */
 export const replicateWorkspaceAccess = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.parse(input))

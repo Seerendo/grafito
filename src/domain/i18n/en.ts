@@ -1489,8 +1489,8 @@ export const en: Record<string, string> = {
   "Permiso de toda la organización": "Whole organization's permission",
   "Persona por persona": "Person by person",
   "Como la organización ({0})": "As the organization ({0})",
-  "Al dar o quitar el acceso, aplicarlo también a los portafolios de dentro.":
-    "When you grant or remove access, apply it to the portfolios inside as well.",
+  "Al dar o quitar el acceso, aplicarlo también a los portafolios y documentos de dentro.":
+    "When you grant or remove access, apply it to the portfolios and documents inside as well.",
   "Sin acceso, ve el espacio pero no lo que hay en esta carpeta.":
     "With no access, they see the workspace but not what is in this folder.",
   "Esa persona no es de la organización.": "That person is not in the organization.",
@@ -2193,6 +2193,21 @@ export const en: Record<string, string> = {
     "Password without second factor: a personal token is needed",
   "Aplicar estos permisos a los {0} portafolios de dentro":
     "Apply these permissions to the {0} folders inside",
+  "Aplicar estos permisos a los documentos de dentro":
+    "Apply these permissions to the documents inside",
+  "1 documento de dentro perderá sus permisos propios":
+    "1 document inside will lose its own permissions",
+  "{0} documentos de dentro perderán sus permisos propios":
+    "{0} documents inside will lose their own permissions",
+  "Permisos propios": "Its own permissions",
+  "Permisos de la carpeta «{0}»": "Permissions of the folder “{0}”",
+  "Volver a los permisos de la carpeta": "Go back to the folder's permissions",
+  "Como la carpeta ({0})": "As the folder ({0})",
+  "Viene de": "Comes from",
+  "La carpeta": "The folder",
+  "El espacio de trabajo": "The workspace",
+  "Solo los administradores del espacio de trabajo cambian los permisos.":
+    "Only the workspace's administrators change the permissions.",
   Aplicados: "Applied",
   "No se pudieron aplicar los permisos.": "The permissions could not be applied.",
   "Imagen anterior": "Previous image",

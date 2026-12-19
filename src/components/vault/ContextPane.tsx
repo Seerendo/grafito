@@ -30,7 +30,7 @@ import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { t } from "@/app/i18n";
 import { linkKey, type TextAnchor } from "@/domain/vault/anchor";
-import { asDocuments, canEditSharedPortfolio } from "@/components/share/shared-tree";
+import { asDocuments, canEditSharedDocument } from "@/components/share/shared-tree";
 import { SharedContext } from "@/components/share/SharedContext";
 import { Comments } from "./Comments";
 import { treeVersion, useGraphAvailable, useIncomingLinks, vaultVersion } from "@/app/graph";
@@ -144,7 +144,7 @@ export function ContextPane({
     );
     const opened = sharedDocuments.find((item) => item.id === sharedDoc.id);
     if (opened) {
-      const canLinkShared = canLink && canEditSharedPortfolio(sharedTree, opened.portfolioId);
+      const canLinkShared = canLink && canEditSharedDocument(sharedTree, opened);
       const openSharedTarget = (id: string, anchor?: TextAnchor) => {
         if (anchor) setFocusAnchor({ docId: id, anchor });
         const tree = useSharedView.getState().tree;

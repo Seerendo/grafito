@@ -858,8 +858,26 @@ The vault is a desktop, on a computer and on a phone.
     somebody had only in one of those gives way. Whoever has their own
     permission in the portfolio itself keeps it inside too, and whoever was
     left out (**Sin acceso**) stays out.
-  - The files and notes of a portfolio have its permissions. There are none
-    for a single file.
+  - Files, notes, drawings and tables have the permissions of their portfolio,
+    unless they are given their own: right-click one → **Espacio y
+    permisos…** (only its administrators have it). There, the whole
+    organization or one person gets **Sin acceso**, **Solo lectura** or
+    **Puede editar** in that document, whatever the portfolio says. The window
+    tells what comes from the portfolio from what was given in the document,
+    and **Volver a los permisos de la carpeta** removes the latter.
+  - Whoever can only open a document, not its portfolio, finds it in the
+    nearest portfolio they do see, with no mention of the one it is in nor of
+    what else there is there.
+  - **Replicar en subportafolios** also reaches documents with their own
+    permissions: a grant to a person replaces theirs, and one to the
+    organization replaces what was given in single documents, except **Sin
+    acceso**, which stays. **Aplicar estos permisos…** removes every one of
+    them, and the window says first how many documents will lose theirs.
+  - Moving a document to another portfolio does not open it to anyone who
+    could not open it before: where the new portfolio would give more, the
+    document keeps what it had as its own permissions, until an administrator
+    chooses **Volver a los permisos de la carpeta**. Deleted and restored, it
+    keeps its own; the copy for signing has those of the original.
   - What is uploaded to a workspace counts in the workspace, not in anyone's
     personal space.
   - Members of a sub-organization also see the workspaces above it (MSP's,

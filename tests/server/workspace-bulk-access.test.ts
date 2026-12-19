@@ -36,12 +36,15 @@ await db.exec(`
   create table vault_portfolio (user_id text not null, id text not null, name text not null,
     parent_id text, rev bigint not null default 1, deleted boolean not null default false,
     primary key (user_id, id));
+  create table vault_doc (user_id text not null, id text not null, portfolio_id text,
+    deleted boolean not null default false, primary key (user_id, id));
 `);
 const here = new URL("../../migrations/", import.meta.url);
 for (const name of [
   "0032_workspace_access.sql",
   "0065_workspace_inherited_access.sql",
   "0067_workspace_moved_access.sql",
+  "0069_workspace_document_access.sql",
 ])
   await db.exec(
     (await readFile(new URL(name, here), "utf8")).replace(/update share_item[\s\S]*$/, ""),
@@ -156,7 +159,11 @@ test("aplicar los permisos de la carpeta deja iguales todas las de dentro", asyn
   for (const folder of ["a", "b", "c", "d", "bin"])
     assert.deepEqual(await effective(folder), ["ana:edit", "luis:read"], folder);
   assert.deepEqual(await effective("x"), []);
-  assert.deepEqual(await workspaceReach(sql, "ws", "a"), { replicated: true, subfolders: 3 });
+  assert.deepEqual(await workspaceReach(sql, "ws", "a"), {
+    replicated: true,
+    subfolders: 3,
+    ownDocuments: 0,
+  });
   await db.exec(`insert into vault_portfolio (user_id, id, name, parent_id)
     values ('ws', 'e', 'E', 'd')`);
   assert.deepEqual(await effective("e"), ["ana:edit", "luis:read"], "and those created later");

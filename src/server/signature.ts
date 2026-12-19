@@ -14,7 +14,7 @@ import { deleteBlob, readBlob, putBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { editableTarget, grantedDocOwner, portfolioMembers, sharedWith } from "@/server/share";
 import { isSystemAdmin } from "@/server/profile";
-import { orgMemberIds, workspaceByOwner } from "@/server/workspace";
+import { orgMemberIds, workspaceByOwner, workspaceDocumentReaders } from "@/server/workspace";
 import {
   decodeCertificate,
   hasCertificateSignature,
@@ -168,16 +168,16 @@ export async function signatureAudience(
     `;
     for (const row of admins)
       if (org.has(row.id)) add(row.id, row.name ?? "", row.login_name ?? "");
-    if (doc.portfolioId) {
-      const folder = await sql<{ id: string; name: string; login_name: string | null }>`
+    {
+      const readers = await sql<{ id: string; name: string; login_name: string | null }>`
         select u.id, u.name, coalesce(r.login_name, a.login_name) as login_name
-        from workspace_effective_access x
-        join "user" u on u.id = x.user_id
+        from "user" u
         left join app_user_role r on r.user_id = u.id
         left join app_admin a on a.user_id = u.id
-        where x.owner_id = ${ownerId} and x.portfolio_id = ${doc.portfolioId}
+        where u.id = any(string_to_array(
+          ${(await workspaceDocumentReaders(sql, ownerId, docId)).join("\n")}, E'\\n'))
       `;
-      for (const row of folder)
+      for (const row of readers)
         if (org.has(row.id)) add(row.id, row.name ?? "", row.login_name ?? "");
     }
   } else {

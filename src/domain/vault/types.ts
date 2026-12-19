@@ -90,6 +90,8 @@ export type DialogState =
   | { type: "git"; portfolioId: string }
   /** Storage and permissions for an owned or shareId-scoped portfolio. */
   | { type: "space"; portfolioId: string; shareId?: string }
+  /** Permissions of one document of a workspace. */
+  | { type: "document-access"; docId: string; shareId: string }
   /** Create a portfolio beneath a shared parentId. */
   | { type: "shared-portfolio"; shareId: string; parentId: string | null }
   | { type: "upload-error"; message: string; title?: string }

@@ -39,7 +39,24 @@ async function sharedReaders(sql: Sql, ownerId: string, docId: string): Promise<
     union
     select user_id from app_org_member where org_id in (select id from orgs)
   `;
-  return rows.map((row) => row.user_id);
+  const readers = rows.map((row) => row.user_id);
+  // A workspace is shared whole, but each person reads only what they were given in it.
+  const { workspaceByOwner, workspaceDocumentReaders } = await import("./workspace");
+  const workspace = await workspaceByOwner(sql, ownerId);
+  if (!workspace) return readers;
+  const { systemAdminIds } = await import("./profile");
+  const given = new Set([
+    ...(await systemAdminIds(sql)),
+    ...(await workspaceDocumentReaders(sql, ownerId, docId)),
+    ...(
+      await sql<{ user_id: string }>`
+        select user_id from share_grant
+        where share_id = ${workspace.share_id} and access in ('admin', 'edit')
+          and (expires_at is null or expires_at > ${Date.now()})
+      `
+    ).map((row) => row.user_id),
+  ]);
+  return readers.filter((id) => given.has(id));
 }
 
 /**

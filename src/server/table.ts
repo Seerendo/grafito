@@ -37,6 +37,7 @@ import {
 } from "@/server/access-trace";
 import type { Document, ManualLink } from "@/domain/vault/types";
 import { VaultError, nextRevision, pushChanges } from "./vault";
+import { copyDocumentAccess } from "./workspace-access";
 
 /**
  * Table persistence is scoped by vault owner and document. table.functions.ts enforces access;
@@ -125,6 +126,7 @@ export async function readTable(
   ownerId: string,
   docId: string,
   _canCreate: boolean,
+  reads?: TableReader,
 ): Promise<{
   fields: TableField[];
   rows: TableRow[];
@@ -146,7 +148,7 @@ export async function readTable(
     fields,
     rows: mapped,
     at,
-    labels: await relationLabels(sql, ownerId, fields, mapped),
+    labels: await relationLabels(sql, ownerId, fields, mapped, reads),
     form: await readForm(sql, ownerId, docId),
     layout: await readLayout(sql, ownerId, docId),
   };
@@ -158,6 +160,7 @@ export async function rowsSince(
   ownerId: string,
   docId: string,
   since: number,
+  reads?: TableReader,
 ): Promise<{
   rows: TableRow[];
   deleted: string[];
@@ -177,7 +180,7 @@ export async function rowsSince(
     rows,
     deleted: changed.filter((row) => flag(row.deleted)).map((row) => row.id),
     fields,
-    labels: await relationLabels(sql, ownerId, fields, rows),
+    labels: await relationLabels(sql, ownerId, fields, rows, reads),
     at,
   };
 }
@@ -554,12 +557,16 @@ function rowKey(ref: RowRef): string {
   return `${ref.tableId}:${ref.rowId}`;
 }
 
+/** Whether whoever asks can open another table: they see nothing of one they cannot. */
+export type TableReader = (tableId: string) => Promise<boolean>;
+
 /** Labels for related rows come from the first text column. */
 export async function relationLabels(
   sql: Sql,
   ownerId: string,
   fields: TableField[],
   rows: TableRow[],
+  reads?: TableReader,
 ): Promise<Record<string, string>> {
   const wanted = new Map<string, Set<string>>();
   for (const field of fields) {
@@ -577,6 +584,7 @@ export async function relationLabels(
   }
   const labels: Record<string, string> = {};
   for (const [tableId, ids] of wanted) {
+    if (reads && !(await reads(tableId))) continue;
     const targetFields = await readFields(sql, ownerId, tableId);
     const labelField =
       targetFields.find((field) => field.type === "text" || field.type === "select") ??
@@ -1077,6 +1085,8 @@ export async function attachFile(
     createdBy: input.actor,
     updatedBy: input.actor,
   };
+  // What a table keeps closed, its attachments keep too.
+  await copyDocumentAccess(sql, ownerId, docId, file.id);
   await pushChanges(sql, ownerId, {
     docs: [file],
     deletedDocs: [],

@@ -33,6 +33,7 @@ export function useNotePresence({
   area,
   known,
   onNewer,
+  onAccess,
 }: {
   docId: string | null;
   editing: boolean;
@@ -44,10 +45,12 @@ export function useNotePresence({
   known: number;
   /** False when it cannot be taken yet: it is offered again. */
   onNewer: (newer: Newer) => boolean;
+  /** What they may do with it now, asked again each time; null: it is not theirs to open. */
+  onAccess?: (access: "read" | "edit" | null) => void;
 }): Person[] {
   const [people, setPeople] = useState<Person[]>([]);
-  const latest = useRef({ known, onNewer });
-  latest.current = { known, onNewer };
+  const latest = useRef({ known, onNewer, onAccess });
+  latest.current = { known, onNewer, onAccess };
 
   useEffect(() => {
     setPeople([]);
@@ -73,6 +76,7 @@ export function useNotePresence({
         },
       }).catch(() => null);
       if (cancelled) return;
+      if (answer) latest.current.onAccess?.(answer.ok ? answer.access : null);
       if (answer?.ok) {
         setPeople((now) =>
           JSON.stringify(now) === JSON.stringify(answer.people) ? now : answer.people,

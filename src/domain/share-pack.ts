@@ -56,17 +56,32 @@ export function packBody(portfolios: PublishedPortfolio[], documents: PublishedD
   return packBodyFrom(portfolios, documents.map(packDoc));
 }
 
+/** Add what the caller was given, for trees limited to it: folders, then documents apart. */
+export function withAccess(
+  body: string,
+  folders: [string, "read" | "edit"][],
+  documents: [string, "read" | "edit"][],
+): string {
+  if (folders.length === 0 && documents.length === 0) return body;
+  const extra = [folders, ...(documents.length > 0 ? [documents] : [])];
+  return `${body.slice(0, -1)},${extra.map((list) => JSON.stringify(list)).join(",")}]`;
+}
+
 export function unpackTree(packed: PackedTree): SharedTree {
   const parsed = JSON.parse(packed.body) as [
     PortfolioTuple[],
     DocTuple[],
     [string, "read" | "edit"][]?,
+    [string, "read" | "edit"][]?,
   ];
-  const [folders, docs, access] = parsed;
+  const [folders, docs, access, docAccess] = parsed;
   return {
     share: {
       ...packed.share,
       ...(access && access.length > 0 ? { folderAccess: Object.fromEntries(access) } : {}),
+      ...(docAccess && docAccess.length > 0
+        ? { documentAccess: Object.fromEntries(docAccess) }
+        : {}),
     },
     portfolios: folders.map(([id, name, parentId]) => ({ id, name, parentId })),
     documents: docs.map(

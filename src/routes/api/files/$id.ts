@@ -5,7 +5,7 @@ import { BLOCKED, docAllows } from "@/server/classification";
 import { noteDownload } from "@/server/download-audit";
 import { verifyFileUrl } from "@/server/file-links";
 import { fileResponse } from "@/server/files";
-import { liveShareCovers, publicDocOwner } from "@/server/share";
+import { grantedDocOwner, liveShareCovers, publicDocOwner } from "@/server/share";
 import { logEvent, since } from "@/server/telemetry";
 import { getDoc } from "@/server/vault";
 
@@ -39,7 +39,10 @@ export const Route = createFileRoute("/api/files/$id")({
             }
             if (
               signed.shareId &&
-              !(await liveShareCovers(sql, signed.shareId, signed.ownerId, params.id))
+              !(signed.userId
+                ? (await grantedDocOwner(sql, signed.userId, signed.shareId, params.id)) ===
+                  signed.ownerId
+                : await liveShareCovers(sql, signed.shareId, signed.ownerId, params.id))
             ) {
               noteDenied(sql, request, "Ya no tienes acceso a este archivo.", {}, "Archivos");
               return apiError(403, "Ya no tienes acceso a este archivo.");

@@ -24,7 +24,8 @@ import { indexedBody, queryContent } from "@/server/index/query";
 import {
   editableTarget,
   grantedDocOwner,
-  mayWriteInPortfolio,
+  mayWriteBranch,
+  mayWriteDocument,
   sharedTreeForUser,
   sharedWith,
   shareForUser,
@@ -205,13 +206,17 @@ function reachOf(sql: Sql): Reach {
   };
 }
 
+/** The folder a document is really in (see CorpusDoc.homeId). */
+const homeOf = (doc: CorpusDoc): string | null =>
+  doc.homeId === undefined ? doc.portfolioId : doc.homeId;
+
 /** Only what agents may reach: the rest is as if it were not there. */
 async function reachable(view: Assembled, reach: Reach): Promise<Assembled> {
   const folders: CorpusFolder[] = [];
   for (const folder of view.folders)
     if (await reach.open(folder.ownerId, folder.id)) folders.push(folder);
   const docs: CorpusDoc[] = [];
-  for (const doc of view.docs) if (await reach.open(doc.ownerId, doc.portfolioId)) docs.push(doc);
+  for (const doc of view.docs) if (await reach.open(doc.ownerId, homeOf(doc))) docs.push(doc);
   return { docs, folders };
 }
 
@@ -231,6 +236,12 @@ async function load(sql: Sql, userId: string, caps: VaultCaps): Promise<Assemble
     } catch {
       continue;
     }
+    // Those given on their own may hang from another folder than theirs.
+    const index = tree.share.documentAccess ? await vaultIndex(sql, share.ownerId) : null;
+    const home = (id: string, shown: string | null) => {
+      const real = index?.docById.get(id)?.portfolioId;
+      return real === undefined || real === shown ? {} : { homeId: real };
+    };
     slices.push({
       shareId: share.id,
       ownerId: share.ownerId,
@@ -239,12 +250,14 @@ async function load(sql: Sql, userId: string, caps: VaultCaps): Promise<Assemble
       access: tree.share.access,
       workspace: Boolean(tree.share.workspace),
       ...(tree.share.folderAccess ? { folderAccess: tree.share.folderAccess } : {}),
+      ...(tree.share.documentAccess ? { documentAccess: tree.share.documentAccess } : {}),
       portfolios: tree.portfolios,
       documents: tree.documents.map((doc) => ({
         id: doc.id,
         title: doc.title,
         kind: doc.kind,
         portfolioId: doc.portfolioId,
+        ...home(doc.id, doc.portfolioId),
         fileName: doc.file?.name ?? null,
       })),
     });
@@ -292,18 +305,22 @@ async function searchDocs(
   if (!scope) for (const doc of view.docs) owners.add(doc.ownerId);
   for (const ownerId of owners) {
     // Grafeno finds titles and text alike; null: it does not answer, so there is no search.
+    const strays = view.docs.filter(
+      (doc) => doc.ownerId === ownerId && doc.homeId !== undefined && inScope(scope, doc),
+    );
     const hits = await queryContent(
       sql,
       ownerId,
       query,
       MCP_SEARCH_LIMIT,
-      scope ? [...scope.portfolios] : undefined,
+      scope ? [...new Set([...scope.portfolios, ...strays.map(homeOf)])] : undefined,
     );
     if (hits === null) return null;
     for (const hit of hits) {
       const known = view.docs.find((doc) => doc.ownerId === ownerId && doc.id === hit.id);
-      if (known) remember(found, known, hit.snippet);
-      else if (ownerId === userId && (await reach.open(userId, hit.portfolioId))) {
+      if (known) {
+        if (inScope(scope, known)) remember(found, known, hit.snippet);
+      } else if (ownerId === userId && (await reach.open(userId, hit.portfolioId))) {
         remember(
           found,
           describeOwnDoc(userId, caps, view.folders, {
@@ -997,7 +1014,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         ) {
           return fail("No eliminó", { error: "Ese documento no es parte de lo compartido." });
         }
-        if (!(await mayWriteInPortfolio(sql, share, userId, doc.portfolioId)))
+        if (!(await mayWriteDocument(sql, share, userId, doc.id)))
           return fail("No eliminó", { error: "No puedes eliminar aquí." });
         await deleteDoc(sql, share.ownerId, doc.id);
       } else {
@@ -1045,10 +1062,8 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
           });
         }
         const folders = await subtree(sql, share.ownerId, folder.id);
-        for (const id of folders) {
-          if (!(await mayWriteInPortfolio(sql, share, userId, id)))
-            return fail("No eliminó", { error: "No puedes eliminar aquí." });
-        }
+        if (!(await mayWriteBranch(sql, share, userId, folders)))
+          return fail("No eliminó", { error: "No puedes eliminar aquí." });
         ownerId = share.ownerId;
       }
       const trashed = await trashPortfolio(sql, ownerId, folder.id);
@@ -1405,7 +1420,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         if (refused) return fail("No lo movió", { error: refused });
       }
       // An agent never lowers a document's level, not even for its owner.
-      await refuseLowering(sql, ownerId, doc.portfolioId, portfolioId);
+      await refuseLowering(sql, ownerId, homeOf(doc), portfolioId);
       const saved = await updateNote(sql, ownerId, doc.id, { portfolioId, actor, actorId: userId });
       invalidate();
       return {

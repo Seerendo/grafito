@@ -20,6 +20,8 @@ export type ShareFacts = {
    * navigation-only folders.
    */
   folderAccess?: Readonly<Record<string, FolderLevel>>;
+  /** Documents with an access of their own for this person, instead of their folder's. */
+  documentAccess?: Readonly<Record<string, FolderLevel>>;
 };
 
 /** Resolved role capabilities plus the read-only persona flag. */
@@ -38,6 +40,11 @@ export type CorpusDoc = {
   title: string;
   kind: "markdown" | "file";
   portfolioId: string | null;
+  /**
+   * The folder it is really in, when the person cannot see it and portfolioId is where they find
+   * the document. Classification goes by this one; it is never told.
+   */
+  homeId?: string | null;
   place: string;
   source: CorpusSource;
   access: CorpusAccess;
@@ -65,6 +72,7 @@ type DocInput = {
   title: string;
   kind: "markdown" | "file";
   portfolioId: string | null;
+  homeId?: string | null;
   fileName: string | null;
 };
 
@@ -76,15 +84,24 @@ export type ShareSlice = {
   access: ShareLevel;
   workspace: boolean;
   folderAccess?: Readonly<Record<string, FolderLevel>>;
+  documentAccess?: Readonly<Record<string, FolderLevel>>;
   portfolios: Node[];
   documents: DocInput[];
 };
 
 const CHOICES = 8;
 
-/** Whether documents in this portfolio are readable; ordinary shares require only share access. */
-export function canReadShare(facts: ShareFacts, portfolioId: string | null): boolean {
+/**
+ * Whether this portfolio is readable, or a document of it, whose own access counts first;
+ * ordinary shares require only share access.
+ */
+export function canReadShare(
+  facts: ShareFacts,
+  portfolioId: string | null,
+  docId?: string,
+): boolean {
   if (facts.access === "admin" || facts.access === "edit") return true;
+  if (docId !== undefined && facts.documentAccess?.[docId]) return true;
   if (facts.folderAccess) {
     const level = portfolioId ? facts.folderAccess[portfolioId] : undefined;
     return level === "read" || level === "edit";
@@ -93,9 +110,15 @@ export function canReadShare(facts: ShareFacts, portfolioId: string | null): boo
   return true;
 }
 
-/** Portfolio write/create access, excluding role and persona checks. */
-export function canWriteShare(facts: ShareFacts, portfolioId: string | null): boolean {
+/** Write access to a portfolio or to a document of it, excluding role and persona checks. */
+export function canWriteShare(
+  facts: ShareFacts,
+  portfolioId: string | null,
+  docId?: string,
+): boolean {
   if (facts.access === "admin") return true;
+  const own = docId === undefined ? undefined : facts.documentAccess?.[docId];
+  if (own) return own === "edit" || facts.access === "edit";
   if (facts.folderAccess) return Boolean(portfolioId && facts.folderAccess[portfolioId] === "edit");
   if (facts.workspace && facts.access !== "edit") return false;
   return facts.access === "edit";
@@ -240,6 +263,7 @@ function factsOf(share: ShareSlice): ShareFacts {
     access: share.access,
     workspace: share.workspace,
     ...(share.folderAccess ? { folderAccess: share.folderAccess } : {}),
+    ...(share.documentAccess ? { documentAccess: share.documentAccess } : {}),
   };
 }
 
@@ -295,9 +319,10 @@ function sharedDocAccess(
   caps: VaultCaps,
   facts: ShareFacts,
   portfolioId: string | null,
+  docId: string,
 ): CorpusAccess {
   if (!canWriteOwn(caps.editNotes, caps.readOnly)) return "lectura";
-  return canWriteShare(facts, portfolioId) ? "edición" : "lectura";
+  return canWriteShare(facts, portfolioId, docId) ? "edición" : "lectura";
 }
 
 /**
@@ -364,7 +389,7 @@ export function assembleView(input: {
       });
     }
     for (const doc of share.documents) {
-      if (!canReadShare(facts, doc.portfolioId)) continue;
+      if (!canReadShare(facts, doc.portfolioId, doc.id)) continue;
       const path = folderPath(share.portfolios, doc.portfolioId);
       const next: CorpusDoc = {
         id: doc.id,
@@ -373,9 +398,10 @@ export function assembleView(input: {
         title: doc.title,
         kind: doc.kind,
         portfolioId: doc.portfolioId,
+        ...(doc.homeId !== undefined ? { homeId: doc.homeId } : {}),
         place: path ? `${label} · ${path}` : label,
         source,
-        access: sharedDocAccess(input.caps, facts, doc.portfolioId),
+        access: sharedDocAccess(input.caps, facts, doc.portfolioId, doc.id),
         fileName: doc.fileName,
       };
       const key = `${next.ownerId}:${next.id}`;

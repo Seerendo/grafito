@@ -26,6 +26,7 @@ type State = {
   orgAccess: "read" | "edit" | null;
   replicated: boolean;
   subfolders: number;
+  ownDocuments: number;
   members: SpaceMember[];
 };
 
@@ -142,13 +143,16 @@ export function SpaceDialog({
                     <span className="block">{t("Replicar en subportafolios")}</span>
                     <span className="block text-xs text-muted">
                       {t(
-                        "Al dar o quitar el acceso, aplicarlo también a los portafolios de dentro.",
+                        "Al dar o quitar el acceso, aplicarlo también a los portafolios y documentos de dentro.",
                       )}
                     </span>
                   </span>
                 </label>
               ) : null}
-              {state.workspace && state.canManage && replicate && state.subfolders > 0 ? (
+              {state.workspace &&
+              state.canManage &&
+              replicate &&
+              (state.subfolders > 0 || state.ownDocuments > 0) ? (
                 <div className="mb-3 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
@@ -169,10 +173,21 @@ export function SpaceDialog({
                     }}
                     className="h-9 rounded-md border border-line px-3 text-sm text-fg hover:bg-elevated disabled:opacity-50"
                   >
-                    {t("Aplicar estos permisos a los {0} portafolios de dentro", {
-                      0: state.subfolders,
-                    })}
+                    {state.subfolders > 0
+                      ? t("Aplicar estos permisos a los {0} portafolios de dentro", {
+                          0: state.subfolders,
+                        })
+                      : t("Aplicar estos permisos a los documentos de dentro")}
                   </button>
+                  {state.ownDocuments > 0 ? (
+                    <span data-ui="own-documents" className="text-sm text-muted">
+                      {state.ownDocuments === 1
+                        ? t("1 documento de dentro perderá sus permisos propios")
+                        : t("{0} documentos de dentro perderán sus permisos propios", {
+                            0: state.ownDocuments,
+                          })}
+                    </span>
+                  ) : null}
                   {replicating === "done" ? (
                     <span role="status" className="text-sm text-muted">
                       {t("Aplicados")}

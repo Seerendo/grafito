@@ -10,11 +10,24 @@ import { useVault } from "@/app/vault/store";
 import type { MenuItem } from "@/components/ui/MenuItems";
 import type { SharedTree } from "@/server/share";
 import {
+  canEditSharedDocument,
   canEditSharedPortfolio,
   canManageSharedSpace,
   childrenOf,
   rootParent,
 } from "./shared-tree";
+
+/** "Espacio y permisos" of a document: only for whoever runs the workspace it is in. */
+export function documentPermissions(tree: SharedTree, docId: string): MenuItem[] {
+  if (!tree.share.workspace || !canManageSharedSpace(tree)) return [];
+  return [
+    {
+      label: t("Espacio y permisos…"),
+      onClick: () =>
+        useVault.getState().setDialog({ type: "document-access", docId, shareId: tree.share.id }),
+    },
+  ];
+}
 
 /**
  * The right-click menu of a shared folder or of one of its items: whoever may edit adds to it and
@@ -38,11 +51,12 @@ export function sharedMenu(
   });
   if (target.kind === "doc") {
     const docId = target.id;
-    const folder = tree.documents.find((document) => document.id === docId)?.portfolioId ?? null;
+    const document = tree.documents.find((item) => item.id === docId);
     if (!docId) return [];
     return [
+      ...documentPermissions(tree, docId),
       properties("document", docId),
-      ...(canEditSharedPortfolio(tree, folder)
+      ...(document && canEditSharedDocument(tree, document)
         ? [
             {
               label: t("Eliminar"),

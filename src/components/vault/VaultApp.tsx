@@ -28,6 +28,7 @@ import {
 import { SignatureDialog } from "./SignatureDialog";
 import { ShareDialog } from "./ShareDialog";
 import { GitDialog } from "./GitDialog";
+import { DocumentAccessDialog } from "./DocumentAccessDialog";
 import { SpaceDialog } from "./SpaceDialog";
 import { commitSharedLink, sharedCandidates, useSharedLinkCheck } from "@/app/shared-links";
 import {
@@ -863,6 +864,16 @@ function VaultDialogs() {
     return (
       <SpaceDialog
         portfolioId={dialog.portfolioId}
+        shareId={dialog.shareId}
+        onClose={() => setDialog(null)}
+      />
+    );
+  }
+
+  if (dialog.type === "document-access") {
+    return (
+      <DocumentAccessDialog
+        docId={dialog.docId}
         shareId={dialog.shareId}
         onClose={() => setDialog(null)}
       />

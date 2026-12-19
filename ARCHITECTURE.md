@@ -730,8 +730,8 @@ image, the `.p12` and the password are used once and are not stored. Public
   folder it is the people who can already open that document — a direct share
   of the file, or a portfolio share that covers it, including members of an
   invited organization — plus the owner, who can be given a rectangle and
-  sign it. In a workspace it is the organization members with
-  `workspace_access` on that document's portfolio, plus administrators and
+  sign it. In a workspace it is the organization members who can open that
+  document (`workspaceDocumentReaders`), plus administrators and
   whole-share editors (`share_grant` `admin` or `edit`). It is not the whole
   organization: a grant on the workspace root would otherwise list everyone.
   The person placing the rectangle is included, so they can sign their own
@@ -856,8 +856,31 @@ portfolio inside with exactly the rows of the top one
 (`replicateWorkspaceAccess`, the button of `SpaceDialog`): permissions given
 before without `inherit` are never widened by a migration, because nothing
 says whether whoever gave them meant the subfolders. `grantFolderCreator`
-writes no row for a creator who already edits. Documents have no access of
-their own: every reader asks for their portfolio's. A system administrator (`isSystemAdmin` in
+writes no row for a creator who already edits.
+
+A document can have an access of its own (migration 0069): `workspace_doc_access`
+per person and `workspace_doc_default` for everyone. There is one rule, in this
+order: the person's row in the document, the document's default, the portfolio's
+(the person's, then the organization's), nothing. It is written twice, once for
+questions about one document and once for whole trees, and a unit test keeps both
+in step: `workspace_document_level` in SQL and `documentLevel` in
+`domain/workspace-view.ts`, over the rows `workspaceGrants` reads. Without rows
+of its own a document has exactly its portfolio's access. Everything that opens
+a workspace document goes through it: the limited tree, `grantedDocOwner` and
+`editableTarget` (`share.ts`: opening, files, history, comments, drawings,
+tables, Office), `readableShared` (search), WebDAV, MCP, signatures, properties,
+the trash and change notices. `visibleWorkspace` shows a document whose
+portfolio is hidden in the nearest visible one; classification still uses the
+real one, which never leaves the server. A file link given through a share
+carries the person it was given to (`u`, signed) and asks again on every use, so
+withdrawing access also ends links already given; an open note learns it from
+`notePresence`. The trigger `workspace_document_moved` keeps a move from
+widening anyone's access, whichever code moves the document. A grant with
+`inherit` and the apply button also reach documents (`grantWorkspaceFolders`,
+`setWorkspaceDefault`, `copyWorkspaceAccess`); the signing copies follow their
+original (`withSigningCopies`).
+
+A system administrator (`isSystemAdmin` in
 `server/profile.ts`: `app_admin` or the `admin` role) is an administrator of
 every workspace without being a member (`grantedItem`, `sharedWith`,
 `portfolioAccess`), and no per-person limit applies to them (`userLimit`,

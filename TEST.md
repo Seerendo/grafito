@@ -2551,6 +2551,25 @@ Reported: permissions not reaching the portfolios inside when they existed befor
 
 The regression (22 suites, 160 tests) had one failure: that note, measured while the index was being built again for every vault, which another suite had asked for. The test now waits for that first. It also showed that the indexing pass looked at the vaults that had waited longest, 20 at a time, so with many changing at once the newest waited up to a minute; they now take turns.
 
+## Round 123: permissions of one document
+
+Asked: permissions for a single file of a workspace, apart from its portfolio's. One rule decides everywhere (ARCHITECTURE). `document-permissions.e2e.mjs` gives a document in its dialog and then tries what each person can really do. Real Chrome against the rebuilt test stack.
+
+| Check                                                                                                                                                                                                                        | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| The dialog tells what comes from the portfolio from what was given in the document, and goes back to the portfolio's; nothing sticks out at 1280 and 390 px                                                                  | ✅     |
+| Somebody with one document finds it in the nearest portfolio they see and opens it; the tree, search, graph, list, **Propiedades**, WebDAV and MCP never name its portfolio or what is next to it                            | ✅     |
+| No access, read and edit, for somebody without the portfolio and for somebody who edits it: tree, files, history, comments, graph, search, tables, WebDAV and MCP, on a note, a text file, a PDF, an Office file and a table | ✅     |
+| Links to a file given before, and an Office file already open, stop working when access is withdrawn; a link changed to another person is refused                                                                            | ✅     |
+| A note open in the browser stops being edited, and closes, when access is withdrawn; what was saved stays                                                                                                                    | ✅     |
+| The portfolio's dialog says how many documents will lose their own permissions, and applying leaves none; a grant that reaches what is inside reaches documents too                                                          | ✅     |
+| Moved, copied, deleted and restored, a document does not open to anyone new                                                                                                                                                  | ✅     |
+| The copy for signing follows the original; who cannot open it is not offered as a signer                                                                                                                                     | ✅     |
+| Permissions from before, without any of a document: same access for 602,000 pairs of document and person                                                                                                                     | ✅     |
+| 20,000 documents, 401 portfolios and 302 people: the limited tree in 56 ms, 69 ms with 7,858 permissions of documents; MCP search in 112 and 143 ms; moving a document 10 ms                                                 | ✅     |
+
+The regression (25 suites, 213 tests) and the unit tests (525, none failed) passed. A note given back after being withdrawn stayed closed until the page was reloaded; found while rereading, fixed and added to the suite.
+
 ## Useful commands
 
 ```bash

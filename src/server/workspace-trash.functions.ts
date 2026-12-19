@@ -5,7 +5,7 @@ import { PERMISSION } from "@/domain/permissions";
 import { requireLease } from "@/server/lease";
 import { notePurge } from "@/server/purge-audit";
 import { allows, readUserProfile } from "@/server/profile";
-import { mayWriteInPortfolio, sharedWith, shareForUser } from "@/server/share";
+import { mayWriteBranch, mayWriteDocument, sharedWith, shareForUser } from "@/server/share";
 import { subtree } from "@/server/space";
 import {
   deleteDoc,
@@ -144,8 +144,8 @@ export const deleteSharedDoc = createServerFn({ method: "POST" })
     ) {
       return { ok: false as const, error: "Ese documento no es parte de lo compartido." };
     }
-    // Workspace deletion requires edit access to the document's folder, or workspace administration.
-    if (!(await mayWriteInPortfolio(sql, share, auth.userId, doc.portfolioId))) {
+    // Workspace deletion requires edit access to the document, or workspace administration.
+    if (!(await mayWriteDocument(sql, share, auth.userId, doc.id))) {
       return { ok: false as const, error: "No puedes eliminar aquí." };
     }
     const needed = doc.kind === "file" ? PERMISSION.filesDelete : PERMISSION.notesDelete;
@@ -173,12 +173,9 @@ export const deleteSharedPortfolio = createServerFn({ method: "POST" })
     if (!allows(profile, PERMISSION.portfoliosManage))
       return { ok: false as const, error: "Tu rol no puede eliminar portafolios." };
     const folders = await subtree(sql, share.ownerId, data.portfolioId);
-    // Require access to every descendant portfolio to avoid deleting hidden content.
-    for (const folder of folders) {
-      if (!(await mayWriteInPortfolio(sql, share, auth.userId, folder))) {
-        return { ok: false as const, error: "No puedes eliminar aquí." };
-      }
-    }
+    // Require access to everything inside to avoid deleting hidden content.
+    if (!(await mayWriteBranch(sql, share, auth.userId, folders)))
+      return { ok: false as const, error: "No puedes eliminar aquí." };
     const docs: string[] = [];
     for (const folder of folders) {
       const rows = await sql<{ id: string }>`

@@ -6,6 +6,7 @@ import { deleteBlob, putBlob, readBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { checkSpace } from "@/server/space";
 import { deleteDoc, purgeTrash, registerImportedDoc } from "@/server/vault";
+import { copyDocumentAccess } from "@/server/workspace-access";
 
 /**
  * Signatures go on a copy of the PDF, never on the original: the first request on a document
@@ -39,10 +40,24 @@ export async function signingCopyOf(
   return rows[0] ? { docId: rows[0].id, title: rows[0].title } : null;
 }
 
+/** A workspace document and its copies for signing: what opens one opens the others. */
+export async function withSigningCopies(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+): Promise<string[]> {
+  const rows = await sql<{ doc_id: string }>`
+    select s.doc_id from doc_signature_document s
+    join vault_doc d on d.user_id = s.owner_id and d.id = s.doc_id and not d.deleted
+    where s.owner_id = ${ownerId} and s.source_doc_id = ${docId}
+  `;
+  return [docId, ...rows.map((row) => row.doc_id).filter((id) => id !== docId)];
+}
+
 /**
  * Share the copy with whoever the original itself was shared with. What reaches the original
- * through its folder already reaches the copy, which is in the same folder. A public link stays
- * the original's alone.
+ * through its folder already reaches the copy, which is in the same folder; what the original has
+ * of its own in a workspace, the copy has too. A public link stays the original's alone.
  */
 async function shareCopy(
   sql: Sql,
@@ -51,6 +66,7 @@ async function shareCopy(
   copyId: string,
   title: string,
 ): Promise<void> {
+  await copyDocumentAccess(sql, ownerId, sourceId, copyId);
   const source = await sql<{ id: string }>`
     select id from share_item
     where owner_id = ${ownerId} and kind = 'document' and target_id = ${sourceId}
@@ -165,6 +181,7 @@ async function makeCopy(
   await putBlob(sql, key, bytes, file.mime || "application/pdf");
   const id = randomUUID();
   const now = Date.now();
+  await copyDocumentAccess(sql, ownerId, doc.id, id);
   try {
     await registerImportedDoc(sql, ownerId, {
       id,

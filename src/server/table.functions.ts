@@ -52,12 +52,17 @@ async function access(userId: string, input: { docId: string; shareId?: string }
   const mayRead = allows(profile, PERMISSION.notesRead);
   const mayEdit = allows(profile, PERMISSION.notesEdit);
   if (!mayRead || (write && !mayEdit)) return null;
-  if (!input.shareId) return { sql, ownerId: userId, canEdit: mayEdit, actor };
+  if (!input.shareId) return { sql, ownerId: userId, canEdit: mayEdit, actor, reads: undefined };
+  const { shareId } = input;
+  // Another table its relations point to: only what this person can open through the same share.
+  const reads = async (tableId: string) =>
+    tableId === input.docId || (await grantedDocOwner(sql, userId, shareId, tableId)) !== null;
   const editable = mayEdit ? await editableTarget(sql, userId, input.shareId, input.docId) : null;
-  if (write) return editable ? { sql, ownerId: editable.ownerId, canEdit: true, actor } : null;
+  if (write)
+    return editable ? { sql, ownerId: editable.ownerId, canEdit: true, actor, reads } : null;
   const ownerId =
     editable?.ownerId ?? (await grantedDocOwner(sql, userId, input.shareId, input.docId));
-  return ownerId ? { sql, ownerId, canEdit: Boolean(editable), actor } : null;
+  return ownerId ? { sql, ownerId, canEdit: Boolean(editable), actor, reads } : null;
 }
 
 const denied = { ok: false as const, error: "No puedes cambiar esta tabla." };
@@ -68,7 +73,7 @@ export const tableOpen = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const ctx = await access(context.userId, data, false);
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
-    const table = await readTable(ctx.sql, ctx.ownerId, data.docId, ctx.canEdit);
+    const table = await readTable(ctx.sql, ctx.ownerId, data.docId, ctx.canEdit, ctx.reads);
     return { ok: true as const, canEdit: ctx.canEdit, ...table };
   });
 
@@ -81,7 +86,7 @@ export const tableChanges = createServerFn({ method: "GET" })
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
     return {
       ok: true as const,
-      ...(await rowsSince(ctx.sql, ctx.ownerId, data.docId, data.since)),
+      ...(await rowsSince(ctx.sql, ctx.ownerId, data.docId, data.since, ctx.reads)),
     };
   });
 
@@ -272,7 +277,8 @@ export const tableRowChoices = createServerFn({ method: "GET" })
   )
   .handler(async ({ context, data }) => {
     const ctx = await access(context.userId, data, false);
-    if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
+    if (!ctx || (ctx.reads && !(await ctx.reads(data.tableId))))
+      return { ok: false as const, error: "No puedes ver esta tabla." };
     return {
       ok: true as const,
       rows: await rowChoices(ctx.sql, ctx.ownerId, data.tableId, data.query ?? ""),

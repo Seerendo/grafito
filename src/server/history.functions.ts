@@ -233,10 +233,12 @@ export const notePresence = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
-    const ownerId = data.shareId
-      ? ((await editableTarget(sql, context.userId, data.shareId, data.docId))?.ownerId ??
-        (await grantedDocOwner(sql, context.userId, data.shareId, data.docId)))
+    const editable = data.shareId
+      ? ((await editableTarget(sql, context.userId, data.shareId, data.docId))?.ownerId ?? null)
       : context.userId;
+    const ownerId =
+      editable ??
+      (data.shareId ? await grantedDocOwner(sql, context.userId, data.shareId, data.docId) : null);
     if (!ownerId) return { ok: false as const };
     const { actor } = await actorFor(sql, context.userId);
     const input = {
@@ -244,7 +246,7 @@ export const notePresence = createServerFn({ method: "POST" })
       docId: data.docId,
       userId: context.userId,
       name: actor,
-      editing: data.editing,
+      editing: data.editing && editable !== null,
       start: data.start,
       end: data.end,
     };
@@ -269,7 +271,12 @@ export const notePresence = createServerFn({ method: "POST" })
         };
       }
     }
-    return { ok: true as const, people, newer };
+    return {
+      ok: true as const,
+      people,
+      newer,
+      access: editable ? ("edit" as const) : ("read" as const),
+    };
   });
 
 // Trash.

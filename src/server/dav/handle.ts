@@ -38,7 +38,9 @@ import { deleteBlob, maxUploadBytes, putBlob } from "@/server/blobs";
 import { BLOCKED, classesOf, refuseLowering } from "@/server/classification";
 import { fileResponse, migrateLegacyFiles, newFileKey } from "@/server/files";
 import {
-  mayReadInPortfolio,
+  mayReadDocument,
+  mayWriteBranch,
+  mayWriteDocument,
   mayWriteInPortfolio,
   shareForUser,
   sharedWith,
@@ -58,7 +60,12 @@ import {
   updateNote,
 } from "@/server/vault";
 import { grantFolderCreator, workspaceByOwner, workspaceGrants } from "@/server/workspace";
-import { visibleWorkspace } from "@/domain/workspace-view";
+import {
+  documentLevel,
+  shownIn,
+  visibleFolders,
+  type WorkspaceGrants,
+} from "@/domain/workspace-view";
 import { davCaller } from "./auth";
 import { dropLock, lockBlocks, takeLock } from "./locks";
 
@@ -90,7 +97,9 @@ type ShareCtx = {
   onlyDocId: string | null;
 };
 
-type Visible = "all" | { folders: Set<string>; docsIn: Set<string> };
+/** strays: documents shown in a folder that is not theirs, which is hidden (see shownIn). */
+type Visible =
+  "all" | { folders: Set<string>; grants: WorkspaceGrants; strays: Map<string, string[]> };
 
 type FolderPlace = {
   kind: "folder";
@@ -280,8 +289,8 @@ async function readOne(
   if (!place) return plain(404, "No está.");
   if (place.kind !== "file") return plain(405, "Es una carpeta.", { Allow: "PROPFIND, OPTIONS" });
   const op: DavOp = place.doc.kind === "markdown" ? "read-note" : "read-file";
-  const share = await shareGate(bag, place.share, place.doc.portfolioId, false);
-  if (!allows(bag, op, share)) return deny(bag, request, "Tu rol no puede leer eso.");
+  if (!allows(bag, op, place.share ? { read: true, write: false } : null))
+    return deny(bag, request, "Tu rol no puede leer eso.");
   const classes = await classesOf(bag.sql, place.ownerId);
   if (!classes.allows(place.doc.portfolioId, "download"))
     return deny(bag, request, BLOCKED.download);
@@ -367,7 +376,9 @@ async function writeNote(
   const portfolioId = folder ? folder.portfolioId : current!.doc.portfolioId;
   const share = target.share;
   const op: DavOp = creating ? "create-note" : "edit-note";
-  const gate = await shareGate(bag, share, portfolioId, true);
+  const gate = current
+    ? await docGate(bag, share, current.doc.id)
+    : await shareGate(bag, share, portfolioId);
   if (!allows(bag, op, gate)) return deny(bag, request, "No puedes modificar esa nota.");
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   if (text.length > MAX_CONTENT) return plain(413, "La nota es demasiado larga.");
@@ -405,7 +416,9 @@ async function writeFile(
   const portfolioId = existing ? existing.doc.portfolioId : parent.portfolioId;
   const ownerId = existing ? existing.ownerId : parent.ownerId;
   const share = existing ? existing.share : parent.share;
-  const gate = await shareGate(bag, share, portfolioId, true);
+  const gate = existing
+    ? await docGate(bag, share, existing.doc.id)
+    : await shareGate(bag, share, portfolioId);
   if (!allows(bag, "upload-file", gate)) return deny(bag, request, "No puedes subir ahí.");
   const extra = existing ? Math.max(0, bytes.byteLength - existing.doc.fileSize) : bytes.byteLength;
   const full = await checkSpace(bag.sql, {
@@ -499,17 +512,21 @@ async function deleteOne(bag: Bag, request: Request, where: DavWhere): Promise<R
   if (lockBlocks(href, presented(request))) return plain(423, "Bloqueado.");
   if (place.kind === "file") {
     const op: DavOp = place.doc.kind === "markdown" ? "delete-note" : "delete-file";
-    const gate = await shareGate(bag, place.share, place.doc.portfolioId, true);
+    const gate = await docGate(bag, place.share, place.doc.id);
     if (!allows(bag, op, gate)) return deny(bag, request, "No puedes borrar eso.");
     await deleteDoc(bag.sql, place.ownerId, place.doc.id);
     await audit(bag, request, "ok", "Borra un documento");
     return plain(204, "");
   }
-  const gate = await shareGate(bag, place.share, place.portfolioId, true);
-  if (!allows(bag, "manage", gate)) return deny(bag, request, "No puedes borrar esa carpeta.");
   if (!place.portfolioId) return plain(403, "Esa carpeta no se puede borrar desde aquí.");
   const portfolios = await portfoliosOf(bag, place.ownerId);
   const ids = descendantIds(portfolios, place.portfolioId);
+  // With everything in it: what they cannot see or only read is not theirs to delete.
+  const gate = place.share && {
+    read: true,
+    write: await mayWriteBranch(bag.sql, place.share, bag.userId, [...ids]),
+  };
+  if (!allows(bag, "manage", gate)) return deny(bag, request, "No puedes borrar esa carpeta.");
   const docIds = await docIdsIn(bag.sql, place.ownerId, ids);
   await pushChanges(bag.sql, place.ownerId, {
     docs: [],
@@ -531,7 +548,7 @@ async function mkcol(bag: Bag, request: Request, where: DavWhere): Promise<Respo
     return plain(409, "La carpeta padre no existe.");
   const href = davHref([...parent.prefix, tail.name], true);
   if (lockBlocks(href, presented(request))) return plain(423, "Bloqueado.");
-  const gate = await shareGate(bag, parent.share, parent.portfolioId, true);
+  const gate = await shareGate(bag, parent.share, parent.portfolioId);
   if (!allows(bag, "manage", gate)) return deny(bag, request, "No puedes crear carpetas ahí.");
   const portfolio = await createPortfolio(bag.sql, parent.ownerId, {
     name: tail.name,
@@ -587,13 +604,19 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
       return plain(409, "No se puede mover una carpeta dentro de sí misma.");
     }
   }
-  const fromGate = await shareGate(
-    bag,
-    source.share,
-    source.kind === "file" ? source.doc.portfolioId : source.portfolioId,
-    true,
-  );
-  const toGate = await shareGate(bag, parent.share, parent.portfolioId, true);
+  const fromGate =
+    source.kind === "file"
+      ? await docGate(bag, source.share, source.doc.id)
+      : await shareGate(bag, source.share, source.portfolioId);
+  // Only a new name: it stays in its folder, also when it is shown in another (see shownIn).
+  const renaming =
+    parent.virtualDoc ||
+    (source.kind === "file" &&
+      JSON.stringify(source.prefix.slice(0, -1)) === JSON.stringify(parent.prefix));
+  const toGate =
+    renaming && source.kind === "file"
+      ? fromGate
+      : await shareGate(bag, parent.share, parent.portfolioId);
   const op: DavOp =
     source.kind === "folder"
       ? "manage"
@@ -602,8 +625,13 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
         : "upload-file";
   if (!allows(bag, op, fromGate) || !allows(bag, op, toGate))
     return deny(bag, request, "No puedes mover eso.");
+  if (
+    occupied?.kind === "file" &&
+    !allows(bag, op, await docGate(bag, occupied.share, occupied.doc.id))
+  )
+    return deny(bag, request, "No puedes sustituir ese documento.");
   // In someone else's folder, only who administers it may take things out to a laxer one.
-  if (!parent.virtualDoc && source.share && source.share.access !== "admin") {
+  if (!renaming && source.share && source.share.access !== "admin") {
     const from = source.kind === "folder" ? source.portfolioId : source.doc.portfolioId;
     try {
       await refuseLowering(bag.sql, source.ownerId, from, parent.portfolioId);
@@ -628,7 +656,7 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
       return plain(409, "Ya hay una nota con ese título.");
     await updateNote(bag.sql, source.ownerId, source.doc.id, {
       title,
-      ...(parent.virtualDoc ? {} : { portfolioId: parent.portfolioId }),
+      ...(renaming ? {} : { portfolioId: parent.portfolioId }),
       actor: bag.actor,
       actorId: bag.userId,
     });
@@ -639,7 +667,7 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
       source.doc.id,
       tail.name,
       bag.actor,
-      parent.virtualDoc ? undefined : parent.portfolioId,
+      renaming ? undefined : parent.portfolioId,
     );
   }
   await audit(bag, request, "ok", "Mueve");
@@ -655,7 +683,7 @@ async function lockOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
     if (!tail || !parent || parent.kind !== "folder" || parent.virtualDoc)
       return plain(404, "No está.");
     const op: DavOp = isMarkdownName(tail.name) ? "create-note" : "upload-file";
-    const gate = await shareGate(bag, parent.share, parent.portfolioId, true);
+    const gate = await shareGate(bag, parent.share, parent.portfolioId);
     if (!allows(bag, op, gate)) return deny(bag, request, "No puedes crear ahí.");
     place = {
       kind: "file",
@@ -733,23 +761,23 @@ async function readLimited(sql: Sql, request: Request): Promise<Uint8Array | Res
   return bytes;
 }
 
-/** null means owned vault; otherwise check shared portfolio read/write access. */
+/** null means owned vault; otherwise whether something may be added to a shared folder. */
 async function shareGate(
   bag: Bag,
   share: ShareCtx | null,
   portfolioId: string | null,
-  writing: boolean,
 ): Promise<DavShareGate> {
   if (!share) return null;
-  const write = writing
-    ? await mayWriteInPortfolio(
-        bag.sql,
-        { ownerId: share.ownerId, access: share.access },
-        bag.userId,
-        portfolioId,
-      )
-    : false;
-  return { read: true, write };
+  return {
+    read: true,
+    write: await mayWriteInPortfolio(bag.sql, share, bag.userId, portfolioId),
+  };
+}
+
+/** The same for a document that is already there: its own access counts, not its folder's. */
+async function docGate(bag: Bag, share: ShareCtx | null, docId: string): Promise<DavShareGate> {
+  if (!share) return null;
+  return { read: true, write: await mayWriteDocument(bag.sql, share, bag.userId, docId) };
 }
 
 async function locate(bag: Bag, where: DavWhere): Promise<Place | null> {
@@ -845,16 +873,7 @@ async function walkDoc(
   if (!share.onlyDocId || segments.length !== 1) return null;
   const doc = await oneDoc(bag.sql, share.ownerId, share.onlyDocId);
   if (!doc || !davShows(profileOf(bag), doc.kind)) return null;
-  if (
-    !(await mayReadInPortfolio(
-      bag.sql,
-      { ownerId: share.ownerId, access: share.access },
-      bag.userId,
-      doc.portfolioId,
-    ))
-  ) {
-    return null;
-  }
+  if (!(await mayReadDocument(bag.sql, share, bag.userId, doc.id))) return null;
   const named = assignSegments([{ id: doc.id, base: baseOf(doc.kind, doc.title, doc.fileName) }]);
   if (matchSegment(named, segments[0] ?? "") !== doc.id) return null;
   return {
@@ -943,15 +962,7 @@ async function virtualChildren(bag: Bag, share: ShareCtx): Promise<Listed[]> {
   if (!share.onlyDocId) return [];
   const doc = await oneDoc(bag.sql, share.ownerId, share.onlyDocId);
   if (!doc || !davShows(profileOf(bag), doc.kind)) return [];
-  if (
-    !(await mayReadInPortfolio(
-      bag.sql,
-      { ownerId: share.ownerId, access: share.access },
-      bag.userId,
-      doc.portfolioId,
-    ))
-  )
-    return [];
+  if (!(await mayReadDocument(bag.sql, share, bag.userId, doc.id))) return [];
   return [{ id: doc.id, kind: doc.kind, base: baseOf(doc.kind, doc.title, doc.fileName), doc }];
 }
 
@@ -969,11 +980,12 @@ async function folderChildren(
     portfolioId !== share?.rootId
   )
     return [];
-  const showDocs = visible === "all" || (portfolioId !== null && visible.docsIn.has(portfolioId));
   const portfolios = (await portfoliosOf(bag, ownerId)).filter(
     (item) => item.parentId === portfolioId,
   );
-  const docs = showDocs ? await docsIn(bag.sql, ownerId, portfolioId) : [];
+  const docs = await docsIn(bag.sql, ownerId, portfolioId);
+  if (visible !== "all" && portfolioId)
+    docs.push(...(await docsById(bag.sql, ownerId, visible.strays.get(portfolioId) ?? [])));
   const listed: Listed[] = [];
   for (const portfolio of portfolios) {
     if (visible !== "all" && !visible.folders.has(portfolio.id)) continue;
@@ -986,6 +998,7 @@ async function folderChildren(
     });
   }
   for (const doc of docs) {
+    if (visible !== "all" && !documentLevel(visible.grants, doc)) continue;
     if (!davShows(profileOf(bag), doc.kind)) continue;
     listed.push({
       id: doc.id,
@@ -1006,10 +1019,17 @@ async function visibility(bag: Bag, share: ShareCtx | null): Promise<Visible> {
     const workspace = await workspaceByOwner(bag.sql, share.ownerId);
     if (workspace) {
       const grants = await workspaceGrants(bag.sql, share.ownerId, bag.userId);
-      const granted = new Set(grants.map(([id]) => id));
       const portfolios = await portfoliosOf(bag, share.ownerId);
-      const visible = visibleWorkspace(workspace.root_portfolio_id, portfolios, [], granted);
-      result = { folders: new Set(visible.portfolios.map((item) => item.id)), docsIn: granted };
+      const root = workspace.root_portfolio_id;
+      const folders = visibleFolders(root, portfolios, grants);
+      const byId = new Map(portfolios.map((item) => [item.id, item]));
+      const strays = new Map<string, string[]>();
+      const own = Object.keys(grants.docs).filter((id) => grants.docs[id] !== "none");
+      for (const doc of await docsById(bag.sql, share.ownerId, own)) {
+        const place = shownIn(root, byId, folders, doc.portfolioId);
+        if (place !== doc.portfolioId) strays.set(place, [...(strays.get(place) ?? []), doc.id]);
+      }
+      result = { folders, grants, strays };
     }
   }
   bag.visible.set(share.shareId, result);
@@ -1062,51 +1082,7 @@ async function portfoliosOf(bag: Bag, ownerId: string): Promise<Portfolio[]> {
   return portfolios;
 }
 
-async function docsIn(sql: Sql, ownerId: string, portfolioId: string | null): Promise<DocHit[]> {
-  const rows = await sql<{
-    id: string;
-    title: string;
-    kind: "markdown" | "file";
-    portfolio_id: string | null;
-    file_name: string | null;
-    file_mime: string | null;
-    file_key: string | null;
-    file_size: unknown;
-    updated_at: unknown;
-    bytes: unknown;
-  }>`
-    select id, title, kind, portfolio_id, file_name, file_mime, file_key, file_size, updated_at,
-      octet_length(coalesce(content, '')) as bytes
-    from vault_doc
-    where user_id = ${ownerId} and not deleted
-      and coalesce(portfolio_id, '') = coalesce(${portfolioId}, '')
-  `;
-  return rows.map(toHit);
-}
-
-async function oneDoc(sql: Sql, ownerId: string, id: string): Promise<DocHit | null> {
-  const rows = await sql<{
-    id: string;
-    title: string;
-    kind: "markdown" | "file";
-    portfolio_id: string | null;
-    file_name: string | null;
-    file_mime: string | null;
-    file_key: string | null;
-    file_size: unknown;
-    updated_at: unknown;
-    bytes: unknown;
-  }>`
-    select id, title, kind, portfolio_id, file_name, file_mime, file_key, file_size, updated_at,
-      octet_length(coalesce(content, '')) as bytes
-    from vault_doc
-    where user_id = ${ownerId} and id = ${id} and not deleted
-    limit 1
-  `;
-  return rows[0] ? toHit(rows[0]) : null;
-}
-
-function toHit(row: {
+type DocRow = {
   id: string;
   title: string;
   kind: "markdown" | "file";
@@ -1117,7 +1093,36 @@ function toHit(row: {
   file_size: unknown;
   updated_at: unknown;
   bytes: unknown;
-}): DocHit {
+};
+
+async function docsIn(sql: Sql, ownerId: string, portfolioId: string | null): Promise<DocHit[]> {
+  const rows = await sql<DocRow>`
+    select id, title, kind, portfolio_id, file_name, file_mime, file_key, file_size, updated_at,
+      octet_length(coalesce(content, '')) as bytes
+    from vault_doc
+    where user_id = ${ownerId} and not deleted
+      and coalesce(portfolio_id, '') = coalesce(${portfolioId}, '')
+  `;
+  return rows.map(toHit);
+}
+
+async function docsById(sql: Sql, ownerId: string, ids: readonly string[]): Promise<DocHit[]> {
+  if (ids.length === 0) return [];
+  const rows = await sql<DocRow>`
+    select id, title, kind, portfolio_id, file_name, file_mime, file_key, file_size, updated_at,
+      octet_length(coalesce(content, '')) as bytes
+    from vault_doc
+    where user_id = ${ownerId} and not deleted
+      and id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+  `;
+  return rows.map(toHit);
+}
+
+async function oneDoc(sql: Sql, ownerId: string, id: string): Promise<DocHit | null> {
+  return (await docsById(sql, ownerId, [id]))[0] ?? null;
+}
+
+function toHit(row: DocRow): DocHit {
   return {
     id: row.id,
     title: row.title,

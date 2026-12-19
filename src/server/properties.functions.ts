@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
+import { documentLevel } from "@/domain/workspace-view";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 import { grantedDocOwner, shareForUser } from "@/server/share";
@@ -42,19 +43,22 @@ export const sharedProperties = createServerFn({ method: "GET" })
     const share = await shareForUser(sql, context.userId, data.shareId);
     if (!share || share.kind !== "portfolio") return null;
     if (!(await subtree(sql, share.ownerId, share.targetId)).includes(data.id)) return null;
-    let folders = await subtree(sql, share.ownerId, data.id);
-    if (share.access === "read" && (await workspaceByOwner(sql, share.ownerId))) {
-      const seen = new Set(
-        (await workspaceGrants(sql, share.ownerId, context.userId)).map(([folder]) => folder),
-      );
-      folders = folders.filter((folder) => seen.has(folder));
-    }
-    const rows = await sql<{ bytes: unknown }>`
-      select coalesce(sum(case when kind = 'file' then file_size else octet_length(content) end), 0)
-        as bytes
+    const folders = await subtree(sql, share.ownerId, data.id);
+    const rows = await sql<{ id: string; portfolio_id: string; bytes: unknown }>`
+      select id, portfolio_id,
+        coalesce(case when kind = 'file' then file_size else octet_length(content) end, 0) as bytes
       from vault_doc
       where user_id = ${share.ownerId} and not deleted
         and portfolio_id = any(string_to_array(${folders.join("\n")}, E'\\n'))
     `;
-    return { bytes: Number(rows[0]?.bytes ?? 0), createdAt: null };
+    const grants =
+      share.access === "read" && (await workspaceByOwner(sql, share.ownerId))
+        ? await workspaceGrants(sql, share.ownerId, context.userId)
+        : null;
+    const bytes = rows
+      .filter(
+        (row) => !grants || documentLevel(grants, { id: row.id, portfolioId: row.portfolio_id }),
+      )
+      .reduce((sum, row) => sum + Number(row.bytes), 0);
+    return { bytes, createdAt: null };
   });

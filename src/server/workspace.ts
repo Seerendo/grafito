@@ -175,26 +175,30 @@ export type WorkspacePerson = {
   userId: string;
   name: string;
   loginName: string;
-  /** What they have in this folder; null allows workspace visibility but not its contents. */
+  /** What they have here; null allows workspace visibility but not this. */
   access: FolderLevel | null;
   /** Their own row: "none" leaves them out of what the organization sees; null follows it. */
   own: FolderLevel | "none" | null;
+  /** Of a document: what they would have without their own row. */
+  inherited: FolderLevel | null;
   admin: boolean;
 };
 
-/** Workspace organization members and their portfolio access. */
+/** Workspace organization members and their access to a portfolio, or to a document of it. */
 export async function workspaceAudience(
   sql: Sql,
   orgId: string,
   ownerId: string,
   portfolioId: string,
+  docId = "",
 ): Promise<WorkspacePerson[]> {
   const rows = await sql<{
     id: string;
     name: string;
     login: string | null;
-    folder_access: string | null;
+    level: string;
     own_access: string | null;
+    inherited: string;
     admin: unknown;
   }>`
     with recursive tree(id) as (
@@ -203,7 +207,13 @@ export async function workspaceAudience(
       select c.id from app_org c join tree t on c.parent_id = t.id
     )
     select distinct u.id, u.name, coalesce(r.login_name, a.login_name) as login,
-      e.access as folder_access, g.access as own_access,
+      workspace_document_level(${ownerId}, ${docId}, ${portfolioId}, u.id, true) as level,
+      case when ${docId} = '' then g.access else x.access end as own_access,
+      coalesce(
+        (select d.access from workspace_doc_default d
+          where d.owner_id = ${ownerId} and d.doc_id = ${docId}),
+        workspace_document_level(${ownerId}, '', ${portfolioId}, u.id, true)
+      ) as inherited,
       (
         exists (
           select 1 from share_grant sg
@@ -222,15 +232,16 @@ export async function workspaceAudience(
     left join app_admin a on a.user_id = u.id
     left join workspace_access g
       on g.owner_id = ${ownerId} and g.portfolio_id = ${portfolioId} and g.user_id = u.id
-    left join workspace_effective_access e
-      on e.owner_id = ${ownerId} and e.portfolio_id = ${portfolioId} and e.user_id = u.id
+    left join workspace_doc_access x
+      on x.owner_id = ${ownerId} and x.doc_id = ${docId} and x.user_id = u.id
     order by u.name
   `;
   return rows.map((row) => ({
     userId: row.id,
     name: row.name?.trim() || row.login || "",
     loginName: row.login ?? "",
-    access: row.folder_access === "read" || row.folder_access === "edit" ? row.folder_access : null,
+    access: row.level === "read" || row.level === "edit" ? row.level : null,
+    inherited: row.inherited === "read" || row.inherited === "edit" ? row.inherited : null,
     own:
       row.own_access === "read" || row.own_access === "edit" || row.own_access === "none"
         ? row.own_access

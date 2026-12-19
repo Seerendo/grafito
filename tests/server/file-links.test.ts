@@ -16,6 +16,7 @@ test("un enlace firmado se verifica con su dueño y sin descarga", () => {
     ownerId: "user-1",
     download: false,
     shareId: "",
+    userId: "",
   });
 });
 
@@ -36,6 +37,7 @@ test("el enlace de descarga lleva su propio permiso", () => {
     ownerId: "user-1",
     download: true,
     shareId: "",
+    userId: "",
   });
 });
 
@@ -70,6 +72,7 @@ test("un enlace emitido por un compartido lleva el compartido y no se puede quit
     ownerId: "user-1",
     download: false,
     shareId: "share-1",
+    userId: "",
   });
   const without = params(url);
   without.delete("h");
@@ -77,4 +80,18 @@ test("un enlace emitido por un compartido lleva el compartido y no se puede quit
   const other = params(url);
   other.set("h", "share-2");
   assert.equal(verifyFileUrl("doc-1", other), null);
+});
+
+test("un enlace dado a una persona no se puede pasar a otra ni dejar sin nombre", () => {
+  const url = signedFileUrl("doc-1", "user-1", false, "share-1", "ana");
+  assert.equal(verifyFileUrl("doc-1", params(url))?.userId, "ana");
+  for (const change of [
+    (given: URLSearchParams) => given.delete("u"),
+    (given: URLSearchParams) => given.set("u", "luis"),
+    (given: URLSearchParams) => given.set("h", "share-2"),
+  ]) {
+    const other = params(url);
+    change(other);
+    assert.equal(verifyFileUrl("doc-1", other), null);
+  }
 });

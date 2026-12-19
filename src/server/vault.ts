@@ -1445,6 +1445,8 @@ async function purgeDocs(sql: Sql, userId: string, ids: readonly string[]): Prom
       "doc_signature_stamp",
       "doc_signature_copy",
       "doc_signature_document",
+      "workspace_doc_access",
+      "workspace_doc_default",
       // Also table columns and rows; see table.ts.
       "data_meta",
       "data_form",

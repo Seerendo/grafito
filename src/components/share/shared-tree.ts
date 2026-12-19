@@ -65,6 +65,15 @@ export function canEditSharedPortfolio(tree: SharedTree, portfolioId: string | n
   return tree.share.access === "edit";
 }
 
+/** Whether this document of the share may be changed or deleted: its own access, else its folder's. */
+export function canEditSharedDocument(
+  tree: SharedTree,
+  document: { id: string; portfolioId: string | null },
+): boolean {
+  const own = tree.share.access === "read" ? tree.share.documentAccess?.[document.id] : undefined;
+  return own ? own === "edit" : canEditSharedPortfolio(tree, document.portfolioId);
+}
+
 /** Access level displayed for the open shared portfolio. */
 export function sharedPortfolioLevel(
   tree: SharedTree,

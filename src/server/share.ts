@@ -31,10 +31,22 @@ import {
   type SharedTreeMeta,
 } from "./redis";
 import { docContent, vaultIndex, type IndexDoc } from "./vault-index";
-import { packBody, packBodyFrom, packDoc, unpackTree, type PackedTree } from "@/domain/share-pack";
+import {
+  packBody,
+  packBodyFrom,
+  packDoc,
+  unpackTree,
+  withAccess,
+  type PackedTree,
+} from "@/domain/share-pack";
 import { descendantIds } from "@/domain/vault/portfolios";
-import { visibleWorkspace } from "@/domain/workspace-view";
-import { workspaceByOwner, workspaceFolderLevel, workspaceGrants } from "./workspace";
+import { documentLevel, visibleWorkspace, type FolderLevel } from "@/domain/workspace-view";
+import {
+  workspaceByOwner,
+  workspaceDocumentLevel,
+  workspaceFolderLevel,
+  workspaceGrants,
+} from "./workspace";
 
 /**
  * Server share access through ownership, direct grants or organization/ancestor membership.
@@ -762,13 +774,15 @@ export async function sharedTreeForUser(
     packed.share,
     packed.entry,
     packed.key,
+    canDownload,
   );
   return treeResponse(limited.share, limited.entry, limited.key);
 }
 
 /**
- * Filter workspace trees to granted portfolios for members without full edit/admin access. Keep
- * the full cached tree unchanged and build a caller-specific copy.
+ * Filter workspace trees to what members without full edit/admin access were given. Keep the
+ * full cached tree unchanged and build a caller-specific copy, whose file links name the person:
+ * each is asked again when used (see api/files), so one stops working with the access.
  */
 async function limitWorkspaceTree(
   sql: Sql,
@@ -777,6 +791,7 @@ async function limitWorkspaceTree(
   share: PackedTree["share"],
   entry: PackedEntry,
   key: string,
+  canDownload: boolean,
 ): Promise<{ share: PackedTree["share"]; entry: PackedEntry; key: string }> {
   const workspace = await workspaceByOwner(sql, item.owner_id);
   if (!workspace) return { share, entry, key };
@@ -789,13 +804,36 @@ async function limitWorkspaceTree(
     workspace.root_portfolio_id,
     tree.portfolios,
     tree.documents,
-    new Set(grants.map(([id]) => id)),
+    grants,
   );
-  const pairs = [...grants].sort((a, b) => a[0].localeCompare(b[0]));
-  const full = packBody(visible.portfolios, visible.documents);
-  const body = pairs.length > 0 ? `${full.slice(0, -1)},${JSON.stringify(pairs)}]` : full;
+  const signed = (docId: string, download: boolean) =>
+    signedFileUrl(docId, item.owner_id, download, item.id, userId);
+  const documents = visible.documents.map((document) =>
+    document.file
+      ? {
+          ...document,
+          file: {
+            ...document.file,
+            url: signed(document.id, false),
+            downloadUrl:
+              canDownload && document.file.downloadUrl ? signed(document.id, true) : null,
+          },
+        }
+      : document,
+  );
+  const sorted = <T>(record: Readonly<Record<string, T>>) =>
+    Object.entries(record).sort((a, b) => a[0].localeCompare(b[0]));
+  const folders = sorted(grants.folders);
+  const own = sorted(grants.docs);
+  const shown = new Set(documents.map((document) => document.id));
+  const body = withAccess(
+    packBody(visible.portfolios, documents),
+    folders,
+    own.filter((pair): pair is [string, FolderLevel] => pair[1] !== "none" && shown.has(pair[0])),
+  );
+  // Those left out count too: what they no longer see must not stay in a cached view.
   const view = createHash("sha1")
-    .update(pairs.map(([id, level]) => `${id}:${level}`).join(","))
+    .update([...folders, ["", ""], ...own].map(([id, level]) => `${id}:${level}`).join(","))
     .digest("hex")
     .slice(0, 12);
   return {
@@ -820,7 +858,7 @@ export async function mayWriteInPortfolio(
   return (await workspaceFolderLevel(sql, share.ownerId, portfolioId, userId)) === "edit";
 }
 
-/** Whether portfolio documents are readable; ordinary share access suffices outside workspaces. */
+/** Whether a portfolio opens to them; ordinary share access suffices outside workspaces. */
 export async function mayReadInPortfolio(
   sql: Sql,
   share: { ownerId: string; access: ShareAccess },
@@ -831,8 +869,59 @@ export async function mayReadInPortfolio(
   if (!workspace) return true;
   if (share.access === "admin" || share.access === "edit") return true;
   if (!portfolioId) return false;
-  const level = await workspaceFolderLevel(sql, share.ownerId, portfolioId, userId);
-  return level === "read" || level === "edit";
+  return (await workspaceFolderLevel(sql, share.ownerId, portfolioId, userId)) !== null;
+}
+
+/**
+ * What a person may do with a document of a share they have: the share's access, and in a
+ * workspace they do not run, what the document gives them (its own access or its folder's).
+ * Every path to a document asks here; a folder's access only says what may be added to it.
+ */
+async function documentRight(
+  sql: Sql,
+  share: { ownerId: string; access: ShareAccess },
+  userId: string,
+  docId: string,
+): Promise<FolderLevel | null> {
+  if (canWrite(share.access)) return "edit";
+  if (!(await workspaceByOwner(sql, share.ownerId))) return "read";
+  return workspaceDocumentLevel(sql, share.ownerId, docId, userId);
+}
+
+export async function mayReadDocument(...args: Parameters<typeof documentRight>): Promise<boolean> {
+  return (await documentRight(...args)) !== null;
+}
+
+export async function mayWriteDocument(
+  ...args: Parameters<typeof documentRight>
+): Promise<boolean> {
+  return (await documentRight(...args)) === "edit";
+}
+
+/**
+ * Whether these folders (one and all inside it) and every document in them may be changed:
+ * asked before deleting a folder, so nobody deletes what they cannot see or only read.
+ */
+export async function mayWriteBranch(
+  sql: Sql,
+  share: { ownerId: string; access: ShareAccess },
+  userId: string,
+  folderIds: readonly string[],
+): Promise<boolean> {
+  if (canWrite(share.access)) return true;
+  if (!(await workspaceByOwner(sql, share.ownerId))) return false;
+  const grants = await workspaceGrants(sql, share.ownerId, userId);
+  if (!folderIds.every((id) => grants.folders[id] === "edit")) return false;
+  const limited = Object.keys(grants.docs).filter((id) => grants.docs[id] !== "edit");
+  if (limited.length === 0) return true;
+  const inside = await sql<{ id: string }>`
+    select id from vault_doc
+    where user_id = ${share.ownerId} and not deleted
+      and id = any(string_to_array(${limited.join("\n")}, E'\\n'))
+      and portfolio_id = any(string_to_array(${folderIds.join("\n")}, E'\\n'))
+    limit 1
+  `;
+  return inside.length === 0;
 }
 
 /** Public-token tree without session authentication. */
@@ -915,7 +1004,7 @@ export async function sharedDocText(
 /**
  * For search: for each owner who shares something with userId, which of their documents the
  * caller may read and through which share, with the same rules as the shared tree (the share's
- * target; in a workspace, only folders the person has access to unless they run it). Nothing is
+ * target; in a workspace, only what documentLevel gives unless they run it). Nothing is
  * recorded as an access: a search result is not an opening.
  */
 export async function readableShared(
@@ -933,14 +1022,14 @@ export async function readableShared(
     const inside = share.kind === "document" ? null : descendantIds(index.portfolios, targetId);
     const granted =
       share.workspace && share.access !== "admin" && share.access !== "edit"
-        ? new Set((await workspaceGrants(sql, share.ownerId, userId)).map(([id]) => id))
+        ? await workspaceGrants(sql, share.ownerId, userId)
         : null;
     const check = (docId: string): string | null => {
       const document = index.docById.get(docId);
       if (!document) return null;
       if (inside === null ? docId !== targetId : !inside.has(document.portfolioId ?? ""))
         return null;
-      if (granted && !granted.has(document.portfolioId ?? "")) return null;
+      if (granted && !documentLevel(granted, document)) return null;
       return share.id;
     };
     checks.set(share.ownerId, [...(checks.get(share.ownerId) ?? []), check]);
@@ -1033,16 +1122,8 @@ export async function grantedDocOwner(
 ): Promise<string | null> {
   const item = await grantedItem(sql, userId, shareId);
   if (!item || !(await covers(sql, item, docId))) return null;
-  const portfolioId = await docPortfolioId(sql, item.owner_id, docId);
-  if (
-    !(await mayReadInPortfolio(
-      sql,
-      { ownerId: item.owner_id, access: accessOf(item) },
-      userId,
-      portfolioId,
-    ))
-  )
-    return null;
+  const share = { ownerId: item.owner_id, access: accessOf(item) };
+  if (!(await mayReadDocument(sql, share, userId, docId))) return null;
   return item.owner_id;
 }
 
@@ -1105,24 +1186,9 @@ export async function editableTarget(
 ): Promise<{ ownerId: string } | null> {
   const item = await grantedItem(sql, userId, shareId);
   if (!item || item.owner_id === userId || !(await covers(sql, item, docId))) return null;
-  const portfolioId = await docPortfolioId(sql, item.owner_id, docId);
-  if (
-    !(await mayWriteInPortfolio(
-      sql,
-      { ownerId: item.owner_id, access: accessOf(item) },
-      userId,
-      portfolioId,
-    ))
-  )
-    return null;
+  const share = { ownerId: item.owner_id, access: accessOf(item) };
+  if (!(await mayWriteDocument(sql, share, userId, docId))) return null;
   return { ownerId: item.owner_id };
-}
-
-async function docPortfolioId(sql: Sql, ownerId: string, docId: string): Promise<string | null> {
-  const rows = await sql<{ portfolio_id: string | null }>`
-    select portfolio_id from vault_doc where user_id = ${ownerId} and id = ${docId} and not deleted limit 1
-  `;
-  return rows[0]?.portfolio_id ?? null;
 }
 
 /** Return the item for its owner or a direct/organization recipient. */

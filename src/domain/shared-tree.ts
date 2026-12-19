@@ -41,7 +41,12 @@ export type SharedTree = {
      * missing key marks a navigation-only folder.
      */
     folderAccess?: Record<string, "read" | "edit">;
-    /** Fingerprint of folderAccess, included in the ETag so permission changes invalidate cached views. */
+    /**
+     * Documents in the tree with an access of their own for this reader: it counts instead of
+     * their folder's. One whose folder they cannot see hangs from the nearest one they can.
+     */
+    documentAccess?: Record<string, "read" | "edit">;
+    /** Fingerprint of what they were given, included in the ETag so permission changes invalidate cached views. */
     view?: string;
     /** Public-link token used to request each document's content. */
     token?: string;

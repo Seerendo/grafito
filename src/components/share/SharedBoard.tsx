@@ -15,7 +15,14 @@ import { useVault } from "@/app/vault/store";
 import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { descendantIds } from "@/domain/vault/portfolios";
-import { canEditSharedPortfolio, canManageSharedSpace, childrenOf, docsIn } from "./shared-tree";
+import { documentPermissions } from "./shared-menu";
+import {
+  canEditSharedDocument,
+  canEditSharedPortfolio,
+  canManageSharedSpace,
+  childrenOf,
+  docsIn,
+} from "./shared-tree";
 import { intl, t } from "@/app/i18n";
 
 const RECENT = 12;
@@ -129,7 +136,7 @@ export function SharedBoard({
           type="button"
           onClick={() => onOpenDoc(document.id)}
           onContextMenu={(event) => {
-            if (!canEditSharedPortfolio(tree, document.portfolioId)) return;
+            if (!canEditSharedDocument(tree, document)) return;
             menu.open(event, [
               ...(canLink
                 ? [
@@ -142,6 +149,7 @@ export function SharedBoard({
                     },
                   ]
                 : []),
+              ...documentPermissions(tree, document.id),
               {
                 label: t("Eliminar"),
                 danger: true,
