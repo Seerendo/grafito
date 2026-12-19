@@ -9,7 +9,7 @@ import type { Sql } from "@/lib/db";
  *
  * The rule for documents is one: workspace_document_level in SQL for one document, and
  * documentLevel (domain/workspace-view.ts) over workspaceGrants for many. Whoever reads or
- * writes a document asks it, never its folder. See migrations 0032, 0065, 0067 and 0069.
+ * writes a document asks it, never its folder. See migrations 0032, 0065, 0067, 0069 and 0070.
  */
 
 export type { FolderLevel, OwnLevel, WorkspaceGrants };
@@ -85,7 +85,9 @@ export async function workspaceGrants(
       select doc_id, access from workspace_doc_access
       where owner_id = ${ownerId} and user_id = ${userId}
       union all
-      select d.doc_id, d.access from workspace_doc_default d
+      select d.doc_id, case when m.member then d.access else 'none' end
+      from workspace_doc_default d
+      cross join (select workspace_member(${ownerId}, ${userId}) as member) m
       where d.owner_id = ${ownerId} and not exists (
         select 1 from workspace_doc_access x
         where x.owner_id = d.owner_id and x.doc_id = d.doc_id and x.user_id = ${userId}
@@ -479,6 +481,32 @@ export async function copyDocumentAccess(
     where owner_id = ${ownerId} and doc_id = ${fromId}
     on conflict (owner_id, doc_id) do update set access = excluded.access
   `;
+}
+
+/**
+ * A document takes the place of another, as when a program saves by writing a new file and
+ * giving it the old one's name. In the same folder and without permissions of its own it gets
+ * exactly the other's; otherwise nobody gets more than either of them gave.
+ */
+export async function replaceDocumentAccess(
+  sql: Sql,
+  ownerId: string,
+  oldId: string,
+  newId: string,
+  sameFolder: boolean,
+): Promise<void> {
+  if (oldId === newId) return;
+  const rows = await sql<{ doc_id: string }>`
+    select doc_id from workspace_doc_access
+    where owner_id = ${ownerId} and doc_id in (${oldId}, ${newId})
+    union
+    select doc_id from workspace_doc_default
+    where owner_id = ${ownerId} and doc_id in (${oldId}, ${newId})
+  `;
+  const own = new Set(rows.map((row) => row.doc_id));
+  if (!own.has(oldId)) return;
+  if (sameFolder && !own.has(newId)) await copyDocumentAccess(sql, ownerId, oldId, newId);
+  else await sql`select workspace_document_narrow(${ownerId}, ${newId}, ${oldId})`;
 }
 
 /** What a document has for everyone on its own; null when it follows its folder. */

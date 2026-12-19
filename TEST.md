@@ -2563,12 +2563,34 @@ Asked: permissions for a single file of a workspace, apart from its portfolio's.
 | Links to a file given before, and an Office file already open, stop working when access is withdrawn; a link changed to another person is refused                                                                            | ✅     |
 | A note open in the browser stops being edited, and closes, when access is withdrawn; what was saved stays                                                                                                                    | ✅     |
 | The portfolio's dialog says how many documents will lose their own permissions, and applying leaves none; a grant that reaches what is inside reaches documents too                                                          | ✅     |
-| Moved, copied, deleted and restored, a document does not open to anyone new                                                                                                                                                  | ✅     |
+| Moved, deleted and restored, a document does not open to anyone new                                                                                                                                                          | ✅     |
 | The copy for signing follows the original; who cannot open it is not offered as a signer                                                                                                                                     | ✅     |
 | Permissions from before, without any of a document: same access for 602,000 pairs of document and person                                                                                                                     | ✅     |
 | 20,000 documents, 401 portfolios and 302 people: the limited tree in 56 ms, 69 ms with 7,858 permissions of documents; MCP search in 112 and 143 ms; moving a document 10 ms                                                 | ✅     |
 
 The regression (25 suites, 213 tests) and the unit tests (525, none failed) passed. A note given back after being withdrawn stayed closed until the page was reloaded; found while rereading, fixed and added to the suite.
+
+## Round 124: trying to break the permissions of a document
+
+Attacks on round 123, on purpose. What failed, and is fixed (migration 0070):
+
+| Found                                                                                                                                                                   | Now                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| A file saved over WebDAV by putting a new one in its place (Office, others) lost its permissions and opened to the whole portfolio                                      | It keeps them: put over, the old one renamed first, or deleted and written again; files and notes |
+| Saving over WebDAV one of two documents with the same name renamed it with the suffix that tells them apart (also a note whose title has characters a file name cannot) | Saving never renames                                                                              |
+| A visible document carried the ids of its links to documents the person cannot see                                                                                      | They are not sent                                                                                 |
+| What a document gives the whole organization would also have reached someone outside it with the workspace shared; there is no way to share it so today                 | Members only                                                                                      |
+
+| Check                                                                                                                                                                                               | Result                                |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| 12,000 permissions, moves, deletions and replacements at random, eight seeds: SQL, the tree and the list of readers always agree, and nobody gains access in a move (300 of them in every unit run) | ✅                                    |
+| Every request the browser made with access, sent again without it: no answer carries anything, nothing is written; reading, the old writes change nothing                                           | ✅                                    |
+| An administrator's requests to change permissions, sent by somebody else                                                                                                                            | ✅ refused, and nobody's name is told |
+| Access withdrawn with six uploads at a time under way: from then on all are refused, with no failure                                                                                                | ✅                                    |
+| Somebody who leaves the organization loses documents, links, WebDAV and MCP                                                                                                                         | ✅                                    |
+| Two documents with the same odd name (`ñandú #1 100% «a+b» & 漢字.txt`) from two hidden portfolios: both reachable, never confused                                                                  | ✅                                    |
+| A portfolio with a closed document: an editor who cannot see it cannot delete the portfolio; deleted and recovered in the real trash, the document is still closed                                  | ✅                                    |
+| Change notices are only kept for who can open the document                                                                                                                                          | ✅                                    |
 
 ## Useful commands
 

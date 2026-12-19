@@ -10,6 +10,7 @@ import {
   copyWorkspaceAccess,
   grantWorkspaceFolders,
   liveSubtree,
+  replaceDocumentAccess,
   setDocumentAccess,
   setDocumentDefault,
   setWorkspaceDefault,
@@ -48,6 +49,7 @@ for (const name of [
   "0065_workspace_inherited_access.sql",
   "0067_workspace_moved_access.sql",
   "0069_workspace_document_access.sql",
+  "0070_workspace_document_rule.sql",
 ])
   await db.exec(
     (await readFile(new URL(name, here), "utf8")).replace(/update share_item[\s\S]*$/, ""),
@@ -157,7 +159,7 @@ test("el permiso propio de una persona manda, en los dos sentidos y solo en ese 
 test("el de toda la organización en el documento manda sobre la carpeta, y bajo el de la persona", async () => {
   await grantWorkspaceFolders(sql, "ws", ["a"], "ana", "edit");
   await setDocumentDefault(sql, "ws", ["da"], "read");
-  assert.deepEqual(await who("da"), ["ana:read", "eva:read", "luis:read", "fuera:read"]);
+  assert.deepEqual(await who("da"), ["ana:read", "eva:read", "luis:read"]);
   await setDocumentDefault(sql, "ws", ["da"], "none");
   await setDocumentAccess(sql, "ws", ["da"], "eva", "edit");
   assert.deepEqual(await who("da"), ["eva:edit"]);
@@ -281,4 +283,36 @@ test("borrar y restaurar no cambia sus permisos", async () => {
   // Its folder gone for good: it comes back at the top, where only who runs the space sees it.
   await move("da", null);
   assert.deepEqual(await who("da"), []);
+});
+
+test("lo que ocupa el sitio de un documento queda con sus permisos, o con los menores", async () => {
+  const level = (doc: string, person: string) => workspaceDocumentLevel(sql, "ws", doc, person);
+  await setWorkspaceDefault(sql, "ws", ["a"], "edit");
+  // Saved over in its folder: the same permissions, also what it gave beyond the folder.
+  await setDocumentDefault(sql, "ws", ["da"], "none");
+  await setDocumentAccess(sql, "ws", ["da"], "ana", "edit");
+  await replaceDocumentAccess(sql, "ws", "da", "da2", true);
+  assert.deepEqual([await level("da2", "ana"), await level("da2", "luis")], ["edit", null]);
+  // From elsewhere: the lower of both, for each person.
+  await grantWorkspaceFolders(sql, "ws", ["b"], "ana", "read");
+  await grantWorkspaceFolders(sql, "ws", ["b"], "luis", "edit");
+  await replaceDocumentAccess(sql, "ws", "da", "db", false);
+  assert.deepEqual([await level("db", "ana"), await level("db", "luis")], ["read", null]);
+  for (const person of PEOPLE)
+    assert.equal(
+      documentLevel(await workspaceGrants(sql, "ws", person), { id: "db", portfolioId: "b" }),
+      await level("db", person),
+    );
+  // Nothing of its own in the old one: nothing to keep.
+  await clearDocumentAccess(sql, "ws", ["da", "da2"]);
+  await replaceDocumentAccess(sql, "ws", "da", "da2", true);
+  assert.equal(await level("da2", "luis"), "edit");
+});
+
+test("lo que un documento da a todos es para la organización, no para quien no es de ella", async () => {
+  await setDocumentDefault(sql, "ws", ["da"], "edit");
+  assert.equal(await workspaceDocumentLevel(sql, "ws", "da", "ana"), "edit");
+  assert.equal(await workspaceDocumentLevel(sql, "ws", "da", "fuera"), null);
+  const given = await workspaceGrants(sql, "ws", "fuera");
+  assert.equal(documentLevel(given, { id: "da", portfolioId: "a" }), null);
 });

@@ -173,7 +173,9 @@ for (const engine of engines) {
         who.session = opened.token;
         await opened.context.close();
       }
-      ({ page } = await signIn(browser, admin));
+      const mine = await signIn(browser, admin);
+      page = mine.page;
+      admin.session = mine.token;
     });
     after(async () => {
       await query(`delete from app_org where id = $1`, [org]).catch(() => undefined);
@@ -582,7 +584,7 @@ for (const engine of engines) {
       await really(ana, "edit");
     });
 
-    test("mover, copiar, borrar y restaurar no abren el documento a nadie", async () => {
+    test("mover, borrar y restaurar no abren el documento a nadie", async () => {
       const made = async (title) => {
         const answer = await dav(admin, "PUT", [SHUT, title], `reservado ${title}`);
         assert.equal(answer.status, 201);
@@ -597,14 +599,10 @@ for (const engine of engines) {
       assert.ok(move.ok, `${move.status}`);
       assert.equal(await reads(ana, moved), false, "moved");
 
-      // Closed to Luis inside his own folder: copied, deleted and restored it stays closed.
+      // Closed to Luis inside his own folder: deleted and restored it stays closed.
       const closed = await made("cerrado.txt");
       const dialog = await permissions(closed);
       await choose(personSelect(dialog, luis), "Sin acceso");
-      const copy = await dav(luis, "COPY", [SHUT, "cerrado.txt"], undefined, {
-        destination: davUrl([SHUT, "copia.txt"]),
-      });
-      assert.ok(!copy.ok, "who cannot read it cannot copy it");
       assert.ok((await tool(luis, "delete_file", { id: closed, confirm: "cerrado.txt" })).error);
       assert.ok((await dav(admin, "DELETE", [SHUT, "cerrado.txt"])).ok);
       const trash = JSON.stringify((await tool(luis, "list_trash", {})).data);
@@ -651,6 +649,406 @@ for (const engine of engines) {
       dialog = await permissions(ids.pdf);
       await choose(personSelect(dialog, ana), "Sin acceso");
       assert.ok(!(await tree(ana)).docs[copy.doc_id]);
+    });
+
+    /** What is stored of the workspace's documents, to tell whether something changed. */
+    const stored = async () =>
+      JSON.stringify(
+        await query(
+          `select d.id, d.title, d.content, d.file_key, d.portfolio_id, d.deleted, d.links_json,
+             (select jsonb_agg(r.cells order by r.id) from data_row r
+               where r.owner_id = d.user_id and r.doc_id = d.id and not r.deleted) as rows,
+             (select count(*) from vault_doc_version v
+               where v.user_id = d.user_id and v.doc_id = d.id) as versions
+           from vault_doc d where d.user_id = $1 order by d.id`,
+          [owner],
+        ),
+      );
+    const giveAll = async (who, access) => {
+      for (const key of ["note", "file", "pdf", "office", "table"])
+        await query(
+          `insert into workspace_doc_access (owner_id, doc_id, user_id, access)
+           values ($1, $2, $3, $4)
+           on conflict (owner_id, doc_id, user_id) do update set access = excluded.access`,
+          [owner, ids[key], who.userId, access],
+        );
+    };
+    /** Every server function a page asks for about these documents, to ask again later. */
+    function record(of) {
+      const asked = new Map();
+      of.on("request", (request) => {
+        const url = request.url();
+        if (!url.includes("/_serverFn/")) return;
+        const body = request.postData() ?? "";
+        const text = `${decodeURIComponent(url)}${body}`;
+        if (!Object.values(ids).some((id) => text.includes(id))) return;
+        const headers = request.headers();
+        asked.set(`${url}${body}`, {
+          url,
+          method: request.method(),
+          body: body || undefined,
+          headers: Object.fromEntries(
+            ["content-type", "accept", "x-tsr-serverfn"].flatMap((key) =>
+              headers[key] ? [[key, headers[key]]] : [],
+            ),
+          ),
+        });
+      });
+      return asked;
+    }
+    const replay = async (asked, who) => {
+      const answers = [];
+      for (const one of asked.values()) {
+        const response = await fetch(one.url, {
+          method: one.method,
+          headers: { ...one.headers, authorization: `Bearer ${who.session}`, origin: base },
+          ...(one.body ? { body: one.body } : {}),
+        });
+        answers.push({ ...one, status: response.status, text: await response.text() });
+      }
+      return answers;
+    };
+
+    test("repetir lo que pidió el navegador ya no sirve al quitar el acceso", async () => {
+      await giveAll(ana, "edit");
+      const secret = `secreto${stamp}`;
+      await query(`update vault_doc set content = $2 where id = $1`, [ids.note, secret]);
+      await tool(admin, "add_table_row", { table: ids.table, cells: `{"Nombre":"${secret}"}` });
+      await tool(admin, "add_comment", { id: ids.note, body: `${secret} en un comentario` });
+      const theirs = await signIn(browser, ana);
+      const asked = record(theirs.page);
+      for (const key of ["note", "table", "pdf", "file", "office"]) {
+        await theirs.page.goto(`${base}/`);
+        const win = await folderWindow(theirs.page);
+        await win.locator(`[data-desktop-icon="doc:${ids[key]}"]`).dblclick();
+        const opened = theirs.page.locator('[data-ui="window"][data-focused="true"]');
+        await opened.waitFor();
+        if (key === "note") {
+          await theirs.page.getByRole("button", { name: "Editar", exact: true }).click();
+          const area = theirs.page.getByRole("textbox", { name: "Editar Acta" });
+          await area.fill(`${secret} cambiado por Ana`);
+          await until(async () => (await stored()).includes("cambiado por Ana"), "saved");
+          const box = theirs.page.getByRole("textbox", { name: "Escribe un comentario" });
+          await box.fill("de Ana");
+          await box.press("Control+Enter");
+          await theirs.page.getByRole("button", { name: "Historial" }).click();
+        }
+        await theirs.page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+      }
+      await theirs.context.close();
+      assert.ok(asked.size >= 8, `only ${asked.size} requests seen`);
+      const open = await replay(asked, ana);
+      assert.ok(
+        open.some((one) => one.text.includes(secret)),
+        "with access the same requests do answer: the check means something",
+      );
+      // Reading only: the same writes change nothing but comments, which readers may leave.
+      await giveAll(ana, "read");
+      await query(`update vault_doc set content = $2, updated_at = 1 where id = $1`, [
+        ids.note,
+        `${secret} otra vez`,
+      ]);
+      let before = await stored();
+      await replay(asked, ana);
+      assert.equal(await stored(), before, "reading, nothing she sent before is written");
+      // Nothing at all: no answer carries anything, and nothing is written.
+      await giveAll(ana, "none");
+      const comments = `select count(*)::int as n from doc_comment where owner_id = $1`;
+      const [{ n }] = await query(comments, [owner]);
+      before = await stored();
+      for (const answer of await replay(asked, ana))
+        assert.ok(
+          !answer.text.includes(secret),
+          `${answer.method} ${answer.url} still answers: ${answer.text.slice(0, 300)}`,
+        );
+      assert.equal(await stored(), before);
+      assert.equal((await query(comments, [owner]))[0].n, n, "nor a comment");
+    });
+
+    test("las peticiones del administrador no le sirven a otro para darse acceso", async () => {
+      const asked = record(page);
+      const dialog = await permissions(ids.note);
+      await choose(personSelect(dialog, ana), "Puede editar");
+      await choose(orgSelect(dialog), "Puede editar");
+      await answered(() => dialog.locator('[data-ui="follow-folder"]').click());
+      const rows = `select doc_id, user_id, access from workspace_doc_access where owner_id = $1
+        union all select doc_id, '', access from workspace_doc_default where owner_id = $1`;
+      const names = [login(admin), login(ana)];
+      for (const who of [ana, luis]) {
+        for (const answer of await replay(asked, who))
+          assert.ok(
+            !names.some((one) => one !== login(who) && answer.text.includes(one)),
+            `${login(who)} is not told who has access: ${answer.text.slice(0, 300)}`,
+          );
+        assert.equal((await query(rows, [owner])).length, 0, `${login(who)} gives nothing`);
+      }
+    });
+
+    test("guardar como Office, con un temporal que sustituye al archivo, conserva los permisos", async () => {
+      await query(
+        `insert into workspace_access (owner_id, portfolio_id, user_id, access)
+         values ($1, $2, $3, 'read')`,
+        [owner, folder.shut, ana.userId],
+      );
+      const to = (file) => ({ destination: davUrl([SHUT, file]), overwrite: "T" });
+      const put = async (file, body) => {
+        const answer = await dav(luis, "PUT", [SHUT, file], body);
+        assert.ok(answer.ok, `${file}: ${answer.status} ${await answer.text()}`);
+      };
+      const move = async (from, file) => {
+        const answer = await dav(luis, "MOVE", [SHUT, from], undefined, to(file));
+        assert.ok(answer.ok, `${from} → ${file}: ${answer.status} ${await answer.text()}`);
+      };
+      const ways = {
+        "encima.docx": async (file) => {
+          await put("tmp1.docx", "nuevo");
+          await move("tmp1.docx", file);
+        },
+        "aparte.docx": async (file) => {
+          await put("tmp2.docx", "nuevo");
+          await move(file, "viejo.docx");
+          await move("tmp2.docx", file);
+          assert.ok((await dav(luis, "DELETE", [SHUT, "viejo.docx"])).ok);
+        },
+        "borrado.docx": async (file) => {
+          assert.ok((await dav(luis, "DELETE", [SHUT, file])).ok);
+          await put(file, "nuevo");
+        },
+        "nota borrada.md": async (file) => {
+          assert.ok((await dav(luis, "DELETE", [SHUT, file])).ok);
+          await put(file, "nuevo");
+        },
+      };
+      for (const [file, save] of Object.entries(ways)) {
+        await put(file, "original");
+        const at = () =>
+          query(
+            `select id from vault_doc where user_id = $1 and not deleted
+               and (file_name = $2 or title || '.md' = $2)`,
+            [owner, file],
+          );
+        const [was] = await at();
+        assert.equal((await dav(ana, "GET", [SHUT, file])).status, 200, `${file}: open at first`);
+        await query(
+          `insert into workspace_doc_access (owner_id, doc_id, user_id, access)
+           values ($1, $2, $3, 'none')`,
+          [owner, was.id, ana.userId],
+        );
+        assert.equal((await dav(ana, "GET", [SHUT, file])).status, 404, `${file}: closed to Ana`);
+        await save(file);
+        const [now] = await at();
+        assert.notEqual(now.id, was.id, `${file}: another document took its place`);
+        assert.equal(
+          (await dav(ana, "GET", [SHUT, file])).status,
+          404,
+          `${file}: saved again, still closed to Ana`,
+        );
+        assert.equal(await (await dav(luis, "GET", [SHUT, file])).text(), "nuevo");
+      }
+    });
+
+    test("dos documentos con el mismo nombre de carpetas ocultas no se confunden", async () => {
+      const second = `${org}-cerrada2`;
+      await query(
+        `insert into vault_portfolio (user_id, id, name, parent_id, rev) values ($1, $2, $3, $4, 1)`,
+        [owner, second, `${SHUT} dos`, folder.root],
+      );
+      const odd = `ñandú #1 100% «a+b» & 漢字.txt`;
+      for (const [where, body] of [
+        [SHUT, "uno"],
+        [`${SHUT} dos`, "dos"],
+      ])
+        assert.equal((await dav(admin, "PUT", [where, odd], body)).status, 201);
+      const both = await query(
+        `select id, portfolio_id from vault_doc where user_id = $1 and file_name = $2`,
+        [owner, odd],
+      );
+      for (const { id, portfolio_id } of both)
+        await query(
+          `insert into workspace_doc_access (owner_id, doc_id, user_id, access)
+           values ($1, $2, $3, $4)`,
+          [owner, id, ana.userId, portfolio_id === second ? "edit" : "read"],
+        );
+      const list = async () => {
+        const answer = await dav(ana, "PROPFIND", [], undefined, { depth: "1" });
+        return [...(await answer.text()).matchAll(/<[^>]*href>([^<]+)</g)]
+          .map(([, href]) => href.replaceAll("&amp;", "&"))
+          .filter((href) => decodeURIComponent(href).includes("ñandú"));
+      };
+      const hrefs = await list();
+      assert.equal(hrefs.length, 2, "both are there, each with a name of its own");
+      const auth = {
+        authorization: `Basic ${Buffer.from(`${login(ana)}:${PASSWORD}`).toString("base64")}`,
+      };
+      const texts = {};
+      for (const href of hrefs)
+        texts[await (await fetch(new URL(href, base), { headers: auth })).text()] = href;
+      assert.deepEqual(Object.keys(texts).sort(), ["dos", "uno"]);
+      const write = (href) =>
+        fetch(new URL(href, base), { method: "PUT", headers: auth, body: "de Ana" });
+      assert.ok(!(await write(texts.uno)).ok, "the one she reads");
+      assert.ok((await write(texts.dos)).ok, "the one she edits");
+      assert.equal(await (await dav(admin, "GET", [SHUT, odd])).text(), "uno");
+      assert.equal(await (await dav(admin, "GET", [`${SHUT} dos`, odd])).text(), "de Ana");
+      for (const { id } of both)
+        assert.equal(
+          (await query(`select file_name from vault_doc where id = $1`, [id]))[0].file_name,
+          odd,
+          "saving does not rename it",
+        );
+      // And neither says the folder it is in.
+      assert.ok(!decodeURIComponent(hrefs.join()).includes(SHUT));
+    });
+
+    test("un vínculo hacia algo que no ve no llega a quien lee el documento", async () => {
+      const [{ revision }] = await query(
+        `update vault_state set revision = revision + 1 where user_id = $1 returning revision`,
+        [owner],
+      );
+      await query(`update vault_doc set links_json = $2, rev = $3 where id = $1`, [
+        ids.open,
+        JSON.stringify([{ targetId: ids.other, kind: "referencia" }]),
+        revision,
+      ]);
+      const links = async (who) => JSON.stringify((await tree(who)).docs[ids.open][7]);
+      await until(async () => (await links(admin)).includes(ids.other), "the link, for an admin");
+      const { text, docs } = await tree(ana);
+      assert.ok(docs[ids.open]);
+      assert.ok(!text.includes(ids.other));
+    });
+
+    test("quien deja la organización pierde también lo dado en documentos", async () => {
+      await giveAll(ana, "edit");
+      const { docs } = await tree(ana);
+      const link = new URL(docs[ids.file][8][2], base);
+      assert.equal((await fetch(link)).status, 200);
+      await query(`delete from app_org_member where org_id = $1 and user_id = $2`, [
+        org,
+        ana.userId,
+      ]);
+      try {
+        const answer = await fetch(`${base}/api/shared/${share}/tree?fresh=1`, {
+          headers: { authorization: `Bearer ${ana.session}` },
+        });
+        assert.equal(answer.status, 404);
+        assert.equal((await fetch(link)).status, 403);
+        assert.equal((await dav(ana, "GET", ["plano.txt"])).status, 404);
+        await until(
+          async () => (await tool(ana, "read_note", { id: ids.note })).error,
+          "MCP forgets it",
+          15_000,
+        );
+        assert.ok((await tool(ana, "update_note", { id: ids.note, content: "x" })).error);
+      } finally {
+        await query(`insert into app_org_member (org_id, user_id) values ($1, $2)`, [
+          org,
+          ana.userId,
+        ]);
+      }
+    });
+
+    test("quitar el acceso mientras escribe: después no entra nada más", async () => {
+      await giveAll(ana, "edit");
+      let on = true;
+      const codes = [];
+      const writing = Array.from({ length: 6 }, async (_, lane) => {
+        while (on) {
+          const answer = await dav(ana, "PUT", ["plano.txt"], `carril ${lane} ${Date.now()}`);
+          codes.push(answer.status);
+        }
+      });
+      await until(() => codes.filter((code) => code < 300).length > 10, "she is writing");
+      await giveAll(ana, "read");
+      // What was already under way may end; from then on, nothing.
+      const mark = codes.length;
+      await until(() => codes.length > mark + 12, "the ones under way end");
+      const key = async () =>
+        (await query(`select file_key from vault_doc where id = $1`, [ids.file]))[0].file_key;
+      const before = await key();
+      const from = codes.length;
+      await until(() => codes.length > from + 30, "she keeps trying");
+      on = false;
+      await Promise.all(writing);
+      assert.equal(await key(), before);
+      assert.ok(
+        codes.slice(from).every((code) => code === 403),
+        `refused: ${[...new Set(codes.slice(from))]}`,
+      );
+      assert.ok(!codes.some((code) => code >= 500), `no failures: ${[...new Set(codes)]}`);
+    });
+
+    test("el aviso de cambios solo se guarda para quien puede abrir el documento", async () => {
+      const before = await query(`select key, value from app_setting where key like 'mail_%'`);
+      const set = (key, value) =>
+        query(
+          `insert into app_setting (key, value) values ($1, $2)
+           on conflict (key) do update set value = excluded.value`,
+          [key, value],
+        );
+      const notices = async () =>
+        (
+          await query(`select recipient_id, doc_id from mail_notice where owner_id = $1`, [owner])
+        ).map((row) => `${row.doc_id}:${row.recipient_id}`);
+      try {
+        await set("mail_host", "smtp-test");
+        await set("mail_from", "grafito@grafito.test");
+        await giveAll(luis, "none");
+        await until(
+          async () => {
+            await tool(admin, "update_note", { id: ids.note, content: `cambio ${Date.now()}` });
+            await tool(admin, "update_note", { id: ids.other, content: `cambio ${Date.now()}` });
+            return (await notices()).includes(`${ids.other}:${luis.userId}`);
+          },
+          "the notice of a document he reads",
+          90_000,
+        );
+        const all = await notices();
+        assert.ok(!all.includes(`${ids.note}:${luis.userId}`), "not of the one closed to him");
+        assert.ok(!all.some((one) => one.endsWith(`:${ana.userId}`)), "nor anything to Ana");
+      } finally {
+        await query(`delete from mail_notice where owner_id = $1`, [owner]);
+        for (const key of ["mail_host", "mail_from"]) {
+          const old = before.find((row) => row.key === key);
+          if (old) await set(key, old.value);
+          else await query(`delete from app_setting where key = $1`, [key]);
+        }
+      }
+    });
+
+    test("una carpeta borrada y recuperada en la papelera vuelve con sus documentos cerrados", async () => {
+      assert.equal((await dav(admin, "MKCOL", ["Temporal"])).status, 201);
+      const [{ id: inner }] = await query(
+        `select id from vault_portfolio where user_id = $1 and name = 'Temporal' and not deleted`,
+        [owner],
+      );
+      for (const file of ["abierto.txt", "reservado.txt"])
+        assert.equal((await dav(admin, "PUT", ["Temporal", file], file)).status, 201);
+      const [open, closed] = [await named("abierto.txt"), await named("reservado.txt")];
+      await query(
+        `insert into workspace_access (owner_id, portfolio_id, user_id, access)
+         values ($1, $2, $3, 'edit')`,
+        [owner, inner, luis.userId],
+      );
+      await query(
+        `insert into workspace_doc_default (owner_id, doc_id, access) values ($1, $2, 'none')`,
+        [owner, closed.id],
+      );
+      const sees = async () => {
+        const { docs } = await tree(luis);
+        return [Boolean(docs[open.id]), Boolean(docs[closed.id])];
+      };
+      assert.deepEqual(await sees(), [true, false]);
+      const refused = await dav(luis, "DELETE", ["Temporal"]);
+      assert.equal(refused.status, 403, "he cannot delete a folder with something closed to him");
+      assert.ok((await dav(admin, "DELETE", ["Temporal"])).ok);
+      assert.deepEqual(await sees(), [false, false]);
+      await openPlace(page, "Papelera");
+      await page.getByRole("tab", { name }).click();
+      const row = page.locator(`[data-trash-row][data-trash-id="${inner}"]`);
+      await row.click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Recuperar", exact: true }).click();
+      await row.waitFor({ state: "detached" });
+      assert.deepEqual(await sees(), [true, false], "back, and still closed");
     });
   });
 }

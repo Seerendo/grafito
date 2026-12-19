@@ -808,7 +808,14 @@ async function limitWorkspaceTree(
   );
   const signed = (docId: string, download: boolean) =>
     signedFileUrl(docId, item.owner_id, download, item.id, userId);
-  const documents = visible.documents.map((document) =>
+  // A link to something they cannot see is not told to them either.
+  const seen = new Set([...visible.documents, ...visible.portfolios].map((item) => item.id));
+  const told = visible.documents.map((document) =>
+    document.links?.some((link) => !seen.has(link.targetId))
+      ? { ...document, links: document.links.filter((link) => seen.has(link.targetId)) }
+      : document,
+  );
+  const documents = told.map((document) =>
     document.file
       ? {
           ...document,

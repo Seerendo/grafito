@@ -875,7 +875,13 @@ real one, which never leaves the server. A file link given through a share
 carries the person it was given to (`u`, signed) and asks again on every use, so
 withdrawing access also ends links already given; an open note learns it from
 `notePresence`. The trigger `workspace_document_moved` keeps a move from
-widening anyone's access, whichever code moves the document. A grant with
+widening anyone's access, whichever code moves the document. Programs that save
+over WebDAV by putting a new file in the place of the old one would lose its
+access: `replaceDocumentAccess` passes it on when a document is moved over
+another or takes a name the same person left free less than two minutes ago
+(`dav/vacated.ts`, in memory like the locks); coming from another folder, each
+person keeps the lower of both (`workspace_document_narrow`, migration 0070). What
+a document gives everyone is for the organization's members only. A grant with
 `inherit` and the apply button also reach documents (`grantWorkspaceFolders`,
 `setWorkspaceDefault`, `copyWorkspaceAccess`); the signing copies follow their
 original (`withSigningCopies`).

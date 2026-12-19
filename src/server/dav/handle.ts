@@ -60,6 +60,8 @@ import {
   updateNote,
 } from "@/server/vault";
 import { grantFolderCreator, workspaceByOwner, workspaceGrants } from "@/server/workspace";
+import { replaceDocumentAccess } from "@/server/workspace-access";
+import { leaveName, takeName } from "./vacated";
 import {
   documentLevel,
   shownIn,
@@ -386,18 +388,21 @@ async function writeNote(
     const title = noteTitleFromName(name);
     if (!(await titleFree(bag.sql, ownerId, title)))
       return plain(409, "Ya hay una nota con ese título.");
-    await createNote(bag.sql, ownerId, { title, content: text, portfolioId, actor: bag.actor });
+    const made = await createNote(bag.sql, ownerId, {
+      title,
+      content: text,
+      portfolioId,
+      actor: bag.actor,
+    });
+    const had = takeName(bag.userId, ownerId, portfolioId, name);
+    if (had) await replaceDocumentAccess(bag.sql, ownerId, had, made.id, true);
     await audit(bag, request, "ok", "Crea una nota");
     return plain(201, "Creada.");
   }
   if (!current) return plain(404, "No está.");
-  const title = noteTitleFromName(current.name);
-  if (title !== current.doc.title && !(await titleFree(bag.sql, ownerId, title, current.doc.id))) {
-    return plain(409, "Ya hay una nota con ese título.");
-  }
+  // Its name here may be told apart from another's or lack a character: saving does not rename.
   await updateNote(bag.sql, ownerId, current.doc.id, {
     content: text,
-    ...(title !== current.doc.title ? { title } : {}),
     actor: bag.actor,
     actorId: bag.userId,
   });
@@ -449,9 +454,6 @@ async function writeFile(
           actorId: bag.userId,
         });
         committed = true;
-        if (name !== (current.file?.name ?? "")) {
-          await renameStoredFile(bag.sql, ownerId, existing.doc.id, name, bag.actor);
-        }
       } else {
         await setFileKey(bag.sql, ownerId, existing.doc.id, {
           key,
@@ -479,6 +481,8 @@ async function writeFile(
         createdBy: bag.actor,
         updatedBy: bag.actor,
       };
+      const had = takeName(bag.userId, ownerId, portfolioId, name);
+      if (had) await replaceDocumentAccess(bag.sql, ownerId, had, id, true);
       await pushChanges(bag.sql, ownerId, {
         docs: [doc],
         deletedDocs: [],
@@ -515,6 +519,7 @@ async function deleteOne(bag: Bag, request: Request, where: DavWhere): Promise<R
     const gate = await docGate(bag, place.share, place.doc.id);
     if (!allows(bag, op, gate)) return deny(bag, request, "No puedes borrar eso.");
     await deleteDoc(bag.sql, place.ownerId, place.doc.id);
+    leaveName(bag.userId, place.ownerId, place.doc.portfolioId, place.name, place.doc.id);
     await audit(bag, request, "ok", "Borra un documento");
     return plain(204, "");
   }
@@ -669,6 +674,16 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
       bag.actor,
       renaming ? undefined : parent.portfolioId,
     );
+  }
+  if (source.kind === "file") {
+    const from = source.doc.portfolioId;
+    const to = renaming ? from : parent.portfolioId;
+    const had =
+      occupied?.kind === "file"
+        ? occupied.doc.id
+        : takeName(bag.userId, source.ownerId, to, tail.name);
+    if (had) await replaceDocumentAccess(bag.sql, source.ownerId, had, source.doc.id, from === to);
+    leaveName(bag.userId, source.ownerId, from, source.name, source.doc.id);
   }
   await audit(bag, request, "ok", "Mueve");
   return plain(occupied ? 204 : 201, "");

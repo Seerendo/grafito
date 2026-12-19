@@ -877,7 +877,9 @@ The vault is a desktop, on a computer and on a phone.
     could not open it before: where the new portfolio would give more, the
     document keeps what it had as its own permissions, until an administrator
     chooses **Volver a los permisos de la carpeta**. Deleted and restored, it
-    keeps its own; the copy for signing has those of the original.
+    keeps its own; the copy for signing has those of the original. So does a
+    file saved over WebDAV by a program that writes a new one and gives it the
+    old one's name, as Office does.
   - What is uploaded to a workspace counts in the workspace, not in anyone's
     personal space.
   - Members of a sub-organization also see the workspaces above it (MSP's,
