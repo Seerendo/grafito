@@ -216,7 +216,7 @@ for (const engine of engines) {
         assert.equal(await start(luis.page), 413, "a member is still limited");
         await luis.context.close();
         const win = await adminSection(page);
-        await win.getByRole("button", { name: "Espacio por usuario", exact: true }).first().click();
+        await win.getByRole("button", { name: "Espacio personal", exact: true }).first().click();
         await win.getByPlaceholder("Filtrar").fill(admin.email.split("@")[0]);
         const row = win.locator("tr", { hasText: admin.email.split("@")[0] });
         await row.locator('[data-ui="space-exempt"]').waitFor();

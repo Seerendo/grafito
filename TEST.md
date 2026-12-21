@@ -2652,6 +2652,14 @@ workspaces and 200,000 portfolios:
 | Right click on 10:30, on the strip of all-day events and on a day of the month: the form opens with that day and hour; on an event: open, edit, delete | ✅     |
 | From the date: a leap day, a month, a whole year in a list, the arrows from year to year and a reload                                                  | ✅     |
 
+## Round 128: personal space and that of workspaces are apart
+
+| Check                                                                                                                                                                         | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Somebody with their personal space full uploads to a workspace and not to their own folder, and **Espacio personal** leaves out what is in the workspace (`space.e2e.mjs`, 5) | ✅     |
+| Whoever administers the workspace limits its folders and its people, never its total; a member who only edits limits nothing, not even with the administrator's own request   | ✅     |
+| `workspaces.e2e.mjs`, `workspace-permissions.e2e.mjs`, `document-permissions.e2e.mjs`, `admin-people.e2e.mjs`                                                                 | ✅     |
+
 ## Useful commands
 
 ```bash

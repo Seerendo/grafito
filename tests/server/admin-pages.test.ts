@@ -132,13 +132,8 @@ test("names come in the order asked for", async () => {
   assert.deepEqual(await peopleNames(sql, []), []);
 });
 
-test("what each person has uploaded, with and without workspaces", async () => {
-  const all = await uploadedBy(sql, ["p001", "p002", "p003"], { workspaces: true });
-  assert.deepEqual([...all].sort(), [
-    ["p001", 118],
-    ["p002", 11],
-  ]);
-  const own = await uploadedBy(sql, ["p001", "p002"], { workspaces: false });
+test("each person's personal space leaves out what they put in workspaces", async () => {
+  const own = await uploadedBy(sql, ["p001", "p002", "p003"]);
   assert.deepEqual([...own].sort(), [
     ["p001", 117],
     ["p002", 5],

@@ -164,7 +164,7 @@ function leavesOf(
         : []),
       ...(allowed(view, "space.manage")
         ? [
-            { id: "cuotas" as const, label: "Espacio por usuario", icon: HardDrive },
+            { id: "cuotas" as const, label: "Espacio personal", icon: HardDrive },
             { id: "cuotas-portafolio" as const, label: "Espacio por portafolio", icon: FolderOpen },
             { id: "espacios-trabajo" as const, label: "Espacios de trabajo", icon: Building2 },
           ]
@@ -521,7 +521,7 @@ function heading(
     return view.roles.find((role) => role.id === roleId)?.name ?? t("Roles");
   }
   if (section === "usuarios" && leaf === "organizaciones") return t("Organizaciones");
-  if (section === "usuarios" && leaf === "cuotas") return t("Espacio por usuario");
+  if (section === "usuarios" && leaf === "cuotas") return t("Espacio personal");
   if (section === "usuarios" && leaf === "cuotas-portafolio") return t("Espacio por portafolio");
   if (section === "usuarios" && leaf === "espacios-trabajo") return t("Espacios de trabajo");
   if (section === "usuarios") return t("Usuarios y permisos");

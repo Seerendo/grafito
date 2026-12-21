@@ -6,12 +6,8 @@ import { containing, PAGE, type PageQuery } from "./people.ts";
  * workspaces, and the sums of the installation. Each is read in a few queries, never one by one.
  */
 
-/** Bytes uploaded by each of some people, with or without what they put in workspaces. */
-export async function uploadedBy(
-  sql: Sql,
-  ids: readonly string[],
-  { workspaces }: { workspaces: boolean },
-): Promise<Map<string, number>> {
+/** Personal space used by each of some people: what they put in a workspace counts there. */
+export async function uploadedBy(sql: Sql, ids: readonly string[]): Promise<Map<string, number>> {
   if (!ids.length) return new Map();
   // Two indexed reads instead of a coalesce over every file; see userUsage.
   const rows = await sql<{ id: string; bytes: unknown }>`
@@ -24,7 +20,7 @@ export async function uploadedBy(
       from vault_doc d
       where d.kind = 'file' and d.uploaded_by is null and d.user_id in (select id from who)
     ) f
-    where ${workspaces} or f.owner not in (select owner_id from workspace)
+    where f.owner not in (select owner_id from workspace)
     group by f.id
   `;
   return new Map(rows.map((row) => [row.id, Number(row.bytes ?? 0)]));

@@ -819,10 +819,15 @@ The vault is a desktop, on a computer and on a phone.
   **Exportar** permission and files with **Descargar**.
 - **Space:** only files count (their current version, also in the trash until
   it is emptied; not their history). Each file counts for whoever uploaded it
-  and for its portfolio and the ones that contain it. Three optional limits:
-  - **per user**, everything they upload anywhere: set by the system
-    administrator in **Administración → Usuarios y permisos → Espacio por
-    usuario**, with a default for users without their own;
+  and for its portfolio and the ones that contain it. Personal space and that
+  of a workspace are apart: what somebody uploads to a workspace takes up that
+  workspace's space, never their own. The optional limits:
+  - **personal space**, what they upload outside workspaces: set by the system
+    administrator in **Administración → Usuarios y permisos → Espacio
+    personal**, with a default for users without their own;
+  - **per workspace**: the system administrator sets its total, and the
+    workspace's administrators share it out, per person and per portfolio, in
+    **Espacio y permisos**;
   - **per portfolio**, with its subportfolios: set by the system
     administrator in **Espacio por portafolio**, or in the portfolio's
     **Espacio y permisos**;
@@ -853,7 +858,8 @@ The vault is a desktop, on a computer and on a phone.
     moved there later. With permissions already given, **Aplicar estos
     permisos a los {n} portafolios de dentro** leaves every one of them with
     exactly the permissions of this one. The administrators (and the system
-    administrator) also share out its space per person.
+    administrator) also share out its space, per person and per portfolio;
+    its total is only for the system administrator.
   - A grant to the whole organization with **Replicar en subportafolios**
     reaches everyone in every portfolio inside: a different permission that
     somebody had only in one of those gives way. Whoever has their own
@@ -1300,7 +1306,7 @@ admin permissions. The section sidebar collapses to an icon rail.
 | **Seguridad**                                | ClamAV. Scanning is on by default at `clamav` port `3310`. This screen changes the server, the port and the timeout, or turns scanning off, and checks that it answers. Needs the `security.manage` permission.                                                                                                                                                                                                                  |
 | **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), Mermaid, links and Git sync on or off (Git is off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                                                                                       |
 | **Organizaciones**                           | Organizations and their members. Someone added to a sub-organization also joins every organization above it (removing them from one leaves the others). Right-click an organization for a sub-organization, renaming or deleting it, or the empty part of the tree for a new organization.                                                                                                                                       |
-| **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and per user.                                                                                                                                                                                                                                                    |
+| **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and of personal space.                                                                                                                                                                                                                                           |
 | **Sesión**                                   | Session length. Changing it signs everyone out.                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Monitorización y logs**                    | System monitor, the short log, **Auditoría** (who did what, with CSV and JSON export and a retention of 7 to 3650 days), indexing, **Grafo** (whether Grafeno answers, how many vaults it holds and has analysed, and **Reconstruir**), storage usage and backend health checks. **Fuentes → Comprobar** also says whether ClamAV is off, answering, or down.                                                                    |
 

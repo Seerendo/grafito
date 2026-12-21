@@ -137,7 +137,7 @@ export const assignedPeople = createServerFn({ method: "GET" })
     if (!sql) return { ok: false as const };
     const { ids, more } = await peoplePage(sql, data);
     const fallback = await defaultUserLimit(sql);
-    const used = await uploadedBy(sql, ids, { workspaces: false });
+    const used = await uploadedBy(sql, ids);
     const limits = await ownLimits(sql, ids);
     return {
       ok: true as const,

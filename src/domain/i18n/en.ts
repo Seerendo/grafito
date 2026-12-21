@@ -1184,8 +1184,8 @@ export const en: Record<string, string> = {
   Unidad: "Unit",
   "No tienes acceso a este portafolio.": "You don't have access to this portfolio.",
   "No se pudo leer el espacio.": "Couldn't read the space.",
-  "Espacio de cada usuario, si no tiene uno propio":
-    "Each user's space, unless they have their own",
+  "Espacio personal de cada usuario, si no tiene uno propio":
+    "Each user's personal space, unless they have their own",
   "Espacio por defecto": "Default space",
   "Espacio de {0}": "{0}'s space",
   "Espacio por usuario y portafolio": "Space per user and portfolio",
@@ -1202,7 +1202,7 @@ export const en: Record<string, string> = {
   "No se pudo guardar el archivo.": "Couldn't save the file.",
   "No puedes añadir nada a ese portafolio.": "You can't add anything to that portfolio.",
   "Ese portafolio no es parte de lo compartido.": "That portfolio isn't part of the share.",
-  "Espacio por usuario": "Space per user",
+  "Espacio personal": "Personal space",
   "Espacio por portafolio": "Space per portfolio",
   // Portfolio descriptions and links.
   portafolio: "portfolio",

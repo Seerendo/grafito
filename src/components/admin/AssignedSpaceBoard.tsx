@@ -104,7 +104,7 @@ export function AssignedSpaceBoard() {
       </Fold>
 
       <Fold
-        title={t("Usuarios")}
+        title={t("Espacio personal")}
         summary={`${formatBytes(report.users.used)} / ${formatBytes(report.users.assigned)}`}
         empty={
           people.data?.people.length === 0 && !people.long ? t("Todavía no hay usuarios.") : null

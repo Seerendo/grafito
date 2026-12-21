@@ -40,8 +40,8 @@ const ACCESS_LABEL: Record<SpaceMember["access"], string> = {
 
 /**
  * Portfolio storage and permissions for owned or shared content. Portfolio administrators
- * allocate member space and access; system administrators set the total quota. See
- * server/space.functions.ts.
+ * allocate member space and access. The total is set by system administrators or, in a folder of
+ * a workspace, by those who administer it. See server/space.functions.ts.
  */
 export function SpaceDialog({
   portfolioId,

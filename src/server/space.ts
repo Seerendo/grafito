@@ -170,7 +170,7 @@ export async function checkSpace(
   if (mine.bytes !== null) {
     const used = await userUsage(sql, input.uploaderId);
     if (used + input.bytes > mine.bytes) {
-      return `No te queda espacio: usas ${formatBytes(used)} de ${formatBytes(mine.bytes)}.`;
+      return `No te queda espacio personal: usas ${formatBytes(used)} de ${formatBytes(mine.bytes)}.`;
     }
   }
   if (!input.portfolioId) return null;

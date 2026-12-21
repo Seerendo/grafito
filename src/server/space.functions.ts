@@ -45,8 +45,9 @@ import { createNote, createPortfolio, getDoc, pushChanges, VaultError } from "@/
 
 /**
  * Portfolio owners/admins and space.manage administrators allocate member storage and
- * permissions. Only system administrators set portfolio/global user limits. Also supports
- * creation within editable shared portfolios.
+ * permissions. Only system administrators set personal limits and the total of a workspace; its
+ * administrators set those of the folders inside. Also supports creation within editable shared
+ * portfolios.
  */
 
 const SPACE_MANAGE = "space.manage";
@@ -61,7 +62,7 @@ type Context = {
   portfolioId: string;
   /** May allocate member storage and change access. */
   canManage: boolean;
-  /** May set portfolio and user quota limits. */
+  /** May set any limit, of portfolios and of people. */
   sysadmin: boolean;
 };
 
@@ -92,6 +93,20 @@ export async function portfolioContext(
     canManage: access === "admin" || sysadmin,
     sysadmin,
   };
+}
+
+/**
+ * Who sets the limit of a portfolio: a system administrator and, inside a workspace, whoever
+ * administers it. The workspace's own total (its root) comes from the system administrator.
+ */
+function maySetLimit(
+  context: Context,
+  workspace: { root_portfolio_id: string } | null | undefined,
+): boolean {
+  if (context.sysadmin) return true;
+  return Boolean(
+    workspace && context.canManage && workspace.root_portfolio_id !== context.portfolioId,
+  );
 }
 
 export type SpaceMember = {
@@ -139,7 +154,7 @@ async function describeMembers(context: Context, userId: string) {
     used: usage.total,
     limit,
     canManage: context.canManage,
-    canSetLimit: context.sysadmin,
+    canSetLimit: maySetLimit(context, workspace),
     workspace: Boolean(workspace),
     /** What everyone in the workspace's organization has here, unless set per person. */
     orgAccess: workspace ? await workspaceDefault(sql, ownerId, portfolioId) : null,
@@ -405,11 +420,14 @@ export const setPortfolioSpace = createServerFn({ method: "POST" })
   .validator((input: unknown) => where.extend({ bytes, ownerId: id.optional() }).parse(input))
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
-    const profile = await readUserProfile(sql, context.userId);
-    if (!allows(profile, SPACE_MANAGE))
-      return { ok: false as const, error: "Solo el administrador del sistema pone este espacio." };
+    const refused = {
+      ok: false as const,
+      error: "Solo el administrador del sistema pone este espacio.",
+    };
     // Administration supplies owner identity; portfolio views supply the share.
-    const ctx = data.ownerId
+    if (data.ownerId && !allows(await readUserProfile(sql, context.userId), SPACE_MANAGE))
+      return refused;
+    const ctx: Context | null = data.ownerId
       ? {
           sql,
           ownerId: data.ownerId,
@@ -419,8 +437,9 @@ export const setPortfolioSpace = createServerFn({ method: "POST" })
         }
       : await portfolioContext(context.userId, data);
     if (!ctx) return { ok: false as const, error: "Ese portafolio no existe." };
-    // Workspace root quota comes from the workspace allocation.
     const workspace = await workspaceByOwner(sql, ctx.ownerId);
+    if (!maySetLimit(ctx, workspace)) return refused;
+    // Workspace root quota comes from the workspace allocation.
     if (workspace && workspace.root_portfolio_id === ctx.portfolioId) {
       const problem = await checkWorkspaceBytes(sql, workspace.org_id, data.bytes);
       if (problem) return { ok: false as const, error: problem };
@@ -450,7 +469,7 @@ async function sysadmin(userId: string): Promise<Sql | null> {
 
 const ADMIN_NO_LIMIT = "Un administrador del sistema no tiene tope de espacio por persona.";
 
-/** The space everybody has, and that of a page of people. */
+/** The personal space everybody has, and that of a page of people. */
 export const userSpaces = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => pageQuery.parse(input ?? {}))
@@ -458,7 +477,7 @@ export const userSpaces = createServerFn({ method: "GET" })
     const sql = await sysadmin(context.userId);
     if (!sql) return { ok: false as const };
     const { ids, more } = await peoplePage(sql, data);
-    const used = await uploadedBy(sql, ids, { workspaces: true });
+    const used = await uploadedBy(sql, ids);
     const limits = await ownLimits(sql, ids);
     const admins = await systemAdminIds(sql);
     return {

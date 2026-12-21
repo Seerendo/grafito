@@ -54,7 +54,7 @@ function UserQuotas() {
     <div data-ui="quota-board" className="space-y-6">
       <section className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-4">
         <span className="min-w-0 flex-1 text-sm text-fg">
-          {t("Espacio de cada usuario, si no tiene uno propio")}
+          {t("Espacio personal de cada usuario, si no tiene uno propio")}
         </span>
         <SizeField
           value={data.defaultLimit}

@@ -794,8 +794,13 @@ shared portfolio counts for them.
   get it with the normal sync.
 - **Who manages what:** the owner and `admin` members split a portfolio's
   space and change direct members' levels (`SpaceDialog`); the system
-  administrator (`space.manage`) also sets user and portfolio limits
+  administrator (`space.manage`) also sets personal and portfolio limits
   (`QuotaBoard`).
+- **Personal and workspace space are apart:** a file in a workspace's vault
+  counts there and never for its uploader (`userUsage`, `uploadedBy`,
+  `checkSpace`). The system administrator sets the workspace's total
+  (`workspace.bytes`); its administrators set the limits of its people and of
+  the folders inside (`maySetLimit`).
 
 ## Workspaces
 

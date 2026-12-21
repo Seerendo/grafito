@@ -215,7 +215,7 @@ for (const engine of engines)
     });
 
     test("space by person and by portfolio, for somebody outside the first page", async () => {
-      await board("Espacio por usuario");
+      await board("Espacio personal");
       const rows = win.locator("tbody tr");
       await pager().waitFor();
       assert.equal(await rows.count(), 100);
