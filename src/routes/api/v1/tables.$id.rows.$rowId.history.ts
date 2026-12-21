@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
+import { allows } from "@/server/profile";
 import { apiCaller, apiError, failure, json, requirePermission } from "@/server/api";
 import { rowHistory, tableDocument } from "@/server/table";
 
@@ -18,7 +19,12 @@ export const Route = createFileRoute("/api/v1/tables/$id/rows/$rowId/history")({
             where owner_id = ${userId} and doc_id = ${params.id} and id = ${params.rowId} and not deleted limit 1
           `;
           if (!found[0]) return apiError(404, "Esa fila ya no existe.");
-          return json({ history: await rowHistory(sql, userId, params.id, params.rowId) });
+          return json({
+            history: await rowHistory(sql, userId, params.id, params.rowId, {
+              userId,
+              calendar: allows(profile, PERMISSION.calendarUse),
+            }),
+          });
         } catch (error) {
           return failure(error);
         }

@@ -12,9 +12,10 @@ const bodySchema = z.object({
   choices: z.array(z.string().max(120)).max(100).optional(),
   formula: z.string().max(500).nullable().optional(),
   relatedTableId: z.string().max(80).nullable().optional(),
+  shownFieldId: z.string().max(80).nullable().optional(),
 });
 
-/** POST /api/v1/tables/:id/fields accepts name and optional type, choices, formula and relatedTableId. */
+/** POST /api/v1/tables/:id/fields accepts name and optional type, choices, formula, relatedTableId and shownFieldId. */
 export const Route = createFileRoute("/api/v1/tables/$id/fields")({
   server: {
     handlers: {
@@ -26,7 +27,10 @@ export const Route = createFileRoute("/api/v1/tables/$id/fields")({
           if (!doc) return apiError(404, "Esa tabla no existe.");
           const body = bodySchema.safeParse(await readJson(request));
           if (!body.success)
-            return apiError(400, "Se espera { name, type?, choices?, formula?, relatedTableId? }.");
+            return apiError(
+              400,
+              "Se espera { name, type?, choices?, formula?, relatedTableId?, shownFieldId? }.",
+            );
           const id = randomUUID();
           const saved = await saveField(sql, userId, params.id, {
             id,
@@ -35,6 +39,7 @@ export const Route = createFileRoute("/api/v1/tables/$id/fields")({
             choices: body.data.choices,
             formula: body.data.formula,
             relatedTableId: body.data.relatedTableId,
+            shownFieldId: body.data.shownFieldId,
           });
           if (!saved.ok) return apiError(400, saved.error);
           const field = (await readFields(sql, userId, params.id)).find((item) => item.id === id);

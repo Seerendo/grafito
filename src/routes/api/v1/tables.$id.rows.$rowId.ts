@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { PERMISSION } from "@/domain/permissions";
+import { allows } from "@/server/profile";
 import { apiCaller, apiError, failure, json, readJson, requirePermission } from "@/server/api";
-import { deleteRows, patchNamedCells, presentRow, readFields, tableDocument } from "@/server/table";
+import { deleteRows, describeRow, patchNamedCells, tableDocument } from "@/server/table";
 
 const bodySchema = z.object({ cells: z.record(z.string(), z.unknown()) });
 
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/api/v1/tables/$id/rows/$rowId")({
           if (!doc) return apiError(404, "Esa tabla no existe.");
           const body = bodySchema.safeParse(await readJson(request));
           if (!body.success) return apiError(400, "Se espera { cells }.");
+          const viewer = { userId, calendar: allows(profile, PERMISSION.calendarUse) };
           const saved = await patchNamedCells(
             sql,
             userId,
@@ -25,10 +27,11 @@ export const Route = createFileRoute("/api/v1/tables/$id/rows/$rowId")({
             params.rowId,
             body.data.cells,
             profile.displayName || profile.loginName,
+            viewer,
           );
           if (!saved.ok)
             return apiError(saved.error === "Esa fila ya no existe." ? 404 : 400, saved.error);
-          return json({ row: presentRow(await readFields(sql, userId, params.id), saved.row) });
+          return json({ row: await describeRow(sql, userId, params.id, saved.row, viewer) });
         } catch (error) {
           return failure(error);
         }

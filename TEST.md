@@ -2683,6 +2683,24 @@ webhook).
 | `encryption.e2e.mjs`, the last 2: they need a stack with `BACKUP_PASSWORD` and a set of copies made with it (docs/OPERATIONS.md). The master key is in the copy; restoring the files and recovering a lost key were not confirmed this round | ⏸️     |
 | `api.e2e.mjs` (11) and `everyday.e2e.mjs` (11), and `mail.e2e.mjs` with a message full of null characters                                                                                                                                    | ✅     |
 
+## Round 130: columns that point at people, events and a chosen column of another table
+
+New suite `table-references.e2e.mjs` (7), in Chrome, by REST and by MCP, with a catalog of 300 rows.
+
+| Check                                                                                                                                                                                                   | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A relation shows the column chosen in its menu; changing it changes every cell; row 299 of 300 is found, without its accent                                                                             | ✅     |
+| A user is found by name, not by login, and nobody is listed before writing; the cell stores the id and follows a change of name; no answer carries the login or the email                               | ✅     |
+| An event is found, says its day and hour, and opens the calendar there; a changed day of a series is that changed day, and one taken out says nothing                                                   | ✅     |
+| REST and the history: written by name, a name that does not exist is a 400                                                                                                                              | ✅     |
+| A shared table gives neither the title of an event nor the rows of a table the reader cannot open, on the screen, in what the browser receives or by MCP; the event appears once its calendar is shared | ✅     |
+| Filled in from the form of the table, and absent from its public link                                                                                                                                   | ✅     |
+| Sharing a calendar, to see it and to schedule in it, already worked: `calendar.e2e.mjs`                                                                                                                 | ✅     |
+
+Also `api` (11), `everyday` (11), `mcp` (15), `calendar-mcp` (8), `calendar` (20) and
+`table-drawing` (2). The last one timed out once at 30 s with the machine busy building, and passed
+alone. The other suites were not run this round.
+
 ## Useful commands
 
 ```bash

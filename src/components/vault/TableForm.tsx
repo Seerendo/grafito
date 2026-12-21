@@ -12,13 +12,17 @@ import { SearchField } from "@/components/ui/SearchField";
 import type {
   CellValue,
   FormFieldView,
+  RefType,
   TableField,
   TableForm,
   TableRow,
 } from "@/domain/vault/table";
 import { shownOf, usePeople } from "@/app/people";
 import { withPaths } from "@/domain/orgs";
-import { isPublicField, pickerValue } from "@/domain/vault/table";
+import { isPublicField, isRefType, pickerValue } from "@/domain/vault/table";
+import type { CellLabels } from "@/server/table-refs";
+import { refText, withChoices } from "@/app/table-refs";
+import { RefChooser } from "./RefChooser";
 import {
   invitedFormFile,
   invitedFormOpen,
@@ -31,7 +35,6 @@ import {
   tableFormActivity,
   tableFormPeople,
   tableRevokeForm,
-  tableRowChoices,
   tableSaveForm,
 } from "@/server/table.functions";
 
@@ -416,7 +419,9 @@ export function FormDialog({
             <p className="text-xs text-muted">{t("El enlace ya no sirve.")}</p>
           ) : null}
           <p className="text-xs text-faint">
-            {t("En el enlace público no salen los vínculos ni las relaciones. Los adjuntos sí.")}
+            {t(
+              "En el enlace público no salen los vínculos, las relaciones, los usuarios ni los eventos. Los adjuntos sí.",
+            )}
           </p>
           <div className="space-y-2 border-t border-line pt-3">
             <p className="text-sm font-medium">{t("Enviar a usuarios u organizaciones")}</p>
@@ -503,6 +508,7 @@ export function FormDialog({
             choices: field.choices,
             required: picked[field.id] ?? false,
             relatedTableId: field.relatedTableId,
+            shownFieldId: field.shownFieldId,
           }))}
           values={values}
           where={where}
@@ -622,13 +628,12 @@ function FieldInput({
       </label>
     );
   }
-  if (field.type === "relation" && where && field.relatedTableId) {
+  if (isRefType(field.type) && where && (field.type !== "relation" || field.relatedTableId)) {
     return (
-      <RelationInput
-        field={field}
+      <RefInput
+        field={{ ...field, type: field.type }}
         value={value}
         where={where}
-        tableId={field.relatedTableId}
         onChange={onChange}
       />
     );
@@ -675,7 +680,7 @@ function FieldInput({
       </label>
     );
   }
-  if (field.type === "link" || field.type === "relation" || field.type === "formula") {
+  if (field.type === "link" || isRefType(field.type) || field.type === "formula") {
     return (
       <p className="text-xs text-faint">{t("«{0}» se completa en la tabla.", { 0: field.name })}</p>
     );
@@ -751,53 +756,34 @@ function PickerInput({
   );
 }
 
-function RelationInput({
+/** Rows, people or events, chosen with the same search as in the table. */
+function RefInput({
   field,
   value,
   where,
-  tableId,
   onChange,
 }: {
-  field: FormFieldView;
+  field: FormFieldView & { type: RefType };
   value: CellValue;
   where: Where;
-  tableId: string;
   onChange: (value: CellValue) => void;
 }) {
-  const [options, setOptions] = useState<{ id: string; label: string }[]>([]);
-  const { docId, shareId } = where;
-  useEffect(() => {
-    void tableRowChoices({ data: { docId, ...(shareId ? { shareId } : {}), tableId } })
-      .then((result) => {
-        if (result.ok) setOptions(result.rows);
-      })
-      .catch(() => undefined);
-  }, [docId, shareId, tableId]);
-  const current = Array.isArray(value)
-    ? value.find((ref) => ref && typeof ref === "object" && "rowId" in ref)
-    : null;
-  const selected = current && "rowId" in current ? current.rowId : "";
+  const [known, setKnown] = useState<CellLabels>({ labels: {}, events: {} });
   return (
-    <label className="block text-sm">
-      <span className="text-xs text-faint">
+    <div role="group" aria-label={field.name} className="text-sm">
+      <span className="mb-1 block text-xs text-faint">
         {field.name}
         {field.required ? " *" : ""}
       </span>
-      <select
-        value={selected}
-        onChange={(event) =>
-          onChange(event.target.value ? [{ tableId, rowId: event.target.value }] : null)
-        }
-        className="mt-1 h-10 w-full rounded-md border border-line bg-inset px-2 outline-none"
-      >
-        <option value="">—</option>
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+      <RefChooser
+        field={field}
+        value={value}
+        where={where}
+        textOf={(ref) => refText(field.id, ref, known)}
+        onChange={onChange}
+        onFound={(choices) => setKnown((current) => withChoices(current, field.id, choices))}
+      />
+    </div>
   );
 }
 

@@ -27,6 +27,7 @@ import {
   Trash2,
   Type,
   Upload,
+  User,
   X,
 } from "lucide-react";
 import {
@@ -39,6 +40,10 @@ import {
   type ReactNode,
 } from "react";
 import { rememberTableText } from "@/app/table-index";
+import { openEventDay, refText, withChoices } from "@/app/table-refs";
+import { usePermissions } from "@/app/permissions";
+import { PERMISSION } from "@/domain/permissions";
+import type { CellLabels, EventWhen, RefChoice } from "@/server/table-refs";
 import { computeFormulas, type FormulaRun } from "@/domain/vault/formula";
 import { fetchSharedTree } from "@/app/shared-open";
 import { useSharedView } from "@/app/shared-view";
@@ -49,20 +54,24 @@ import { Modal } from "@/components/ui/Modal";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { uploadVaultFile } from "@/app/files";
 import {
+  cellRefs,
   compareKeys,
   FIELD_TYPES,
   guessType,
+  isRefType,
   isTableName,
   isVaultRef,
   parseCsv,
   pickerValue,
   plainCell,
+  refKey,
   sortKey,
   csvCell,
   toCsv,
+  type CellRef,
   type CellValue,
   type FieldType,
-  type RowRef,
+  type RefType,
   type TableField,
   type TableForm,
   type TableLayout,
@@ -77,12 +86,13 @@ import {
   tableDeleteField,
   tableDeleteRows,
   tableOpen,
-  tableRowChoices,
+  tableShownColumns,
   tableSaveField,
   tableSaveLayout,
   tableUpdateCell,
 } from "@/server/table.functions";
 import { RowHistoryDialog, TableBoards } from "./TableBoards";
+import { RefChooser } from "./RefChooser";
 import { FormDialog } from "./TableForm";
 import { intl, t } from "@/app/i18n";
 
@@ -106,6 +116,8 @@ const TYPE_LABEL: Record<FieldType, string> = {
   checkbox: "Casilla",
   link: "Vínculo a la bóveda",
   relation: "Relación",
+  user: "Usuario de Grafito",
+  event: "Evento",
   file: "Adjunto",
   formula: "Fórmula",
 };
@@ -120,6 +132,8 @@ const TYPE_ICON: Record<FieldType, typeof Type> = {
   checkbox: CheckSquare,
   link: Link2,
   relation: Table2,
+  user: User,
+  event: Calendar,
   file: Paperclip,
   formula: Sigma,
 };
@@ -134,8 +148,17 @@ const WIDTH: Record<FieldType, number> = {
   checkbox: 90,
   link: 260,
   relation: 220,
+  user: 200,
+  event: 320,
   file: 220,
   formula: 160,
+};
+
+/** What an empty cell of references says. */
+const REF_EMPTY: Record<RefType, string> = {
+  relation: "Relacionar…",
+  user: "Elegir usuario…",
+  event: "Elegir evento…",
 };
 
 type Target = {
@@ -242,7 +265,7 @@ export function TableView({
   const [rows, setRows] = useState<TableRow[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [refs, setRefs] = useState<CellLabels>({ labels: {}, events: {} });
   const [names, setNames] = useState<Record<string, string>>({});
   const [form, setForm] = useState<TableForm | null>(null);
   const [layout, setLayout] = useState<TableLayout>({
@@ -284,7 +307,7 @@ export function TableView({
         }
         setFields(result.fields);
         setRows(result.rows);
-        setLabels(result.labels);
+        setRefs({ labels: result.labels, events: result.events });
         setForm(result.form);
         if (result.layout) setLayout(result.layout);
         setCanEdit(result.canEdit);
@@ -299,7 +322,10 @@ export function TableView({
           if (!alive || !result.ok) return;
           sinceRef.current = result.at;
           setFields(result.fields);
-          setLabels((current) => ({ ...current, ...result.labels }));
+          setRefs((current) => ({
+            labels: { ...current.labels, ...result.labels },
+            events: { ...current.events, ...result.events },
+          }));
           if (result.rows.length || result.deleted.length) {
             const gone = new Set(result.deleted);
             setRows((current) => {
@@ -323,7 +349,13 @@ export function TableView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, shareId]);
 
-  const rowTitle = (ref: RowRef) => labels[`${ref.tableId}:${ref.rowId}`] ?? t("(sin nombre)");
+  const refTextOf = (field: TableField) => (ref: CellRef) => refText(field.id, ref, refs);
+  /** Events are ordered by when they are; the rest by what they say. */
+  const orderOf = (field: TableField, value: CellValue) => {
+    if (field.type !== "event") return sortKey(field.type, value, labelOf, refTextOf(field));
+    const starts = cellRefs(value).map((ref) => refs.events[refKey(field.id, ref)]?.start);
+    return starts.find((start) => start !== undefined) ?? "";
+  };
   const labelOf = (ref: VaultRef) => names[ref.id] ?? refTitle(ref);
   const formulas = useMemo(() => {
     const map = new Map<string, FormulaRun>();
@@ -339,7 +371,7 @@ export function TableView({
   // Visible rows after search, column filters and sorting.
   const shown = useMemo(() => {
     const text = (field: TableField, value: CellValue) =>
-      String(sortKey(field.type, value, labelOf, rowTitle)).toLowerCase();
+      String(sortKey(field.type, value, labelOf, refTextOf(field))).toLowerCase();
     const needle = search.trim().toLowerCase();
     const active = Object.entries(filters).filter(([, value]) => value.trim());
     let list = rows.filter((row) => {
@@ -360,19 +392,18 @@ export function TableView({
         list = [...list].sort((a, b) => {
           const left = cellOf(a, field);
           const right = cellOf(b, field);
-          const order = compareKeys(
-            sortKey(field.type, left, labelOf, rowTitle),
-            sortKey(field.type, right, labelOf, rowTitle),
-          );
-          const blankA = left === null || left === "";
-          const blankB = right === null || right === "";
+          const keyA = orderOf(field, left);
+          const keyB = orderOf(field, right);
+          const order = compareKeys(keyA, keyB);
+          const blankA = left === null || keyA === "";
+          const blankB = right === null || keyB === "";
           return blankA !== blankB ? (blankA ? 1 : -1) : order * sort.dir;
         });
       }
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, fields, search, filters, sort, targets, labels, names, formulas]);
+  }, [rows, fields, search, filters, sort, targets, refs, names, formulas]);
 
   // Virtualize rows with a small overscan to keep large tables responsive.
   const first = Math.max(0, Math.floor(scroll.top / ROW_HEIGHT) - OVERSCAN);
@@ -405,16 +436,16 @@ export function TableView({
         fields
           .map((field) =>
             plainCell(field.type, cellOf(row, field), (ref) =>
-              "kind" in ref ? labelOf(ref as VaultRef) : rowTitle(ref as RowRef),
+              "kind" in ref ? labelOf(ref) : refTextOf(field)(ref),
             ),
           )
           .join(" "),
       )
       .join("\n");
     rememberTableText(docId, text);
-    // cellOf, labelOf and rowTitle only read formulas, labels and names, which are listed.
+    // cellOf, labelOf and refTextOf only read formulas, refs and names, which are listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, rows, fields, labels, names, formulas]);
+  }, [docId, rows, fields, refs, names, formulas]);
 
   const setCell = async (row: TableRow, field: TableField, value: CellValue) => {
     setRows((current) =>
@@ -470,6 +501,7 @@ export function TableView({
           position: field.position,
           width: field.width ?? null,
           relatedTableId: field.relatedTableId ?? null,
+          shownFieldId: field.shownFieldId ?? null,
           formula: field.formula ?? null,
         },
       },
@@ -488,6 +520,7 @@ export function TableView({
     if (fresh?.ok) {
       setFields(fresh.fields);
       setRows(fresh.rows);
+      setRefs({ labels: fresh.labels, events: fresh.events });
       sinceRef.current = fresh.at;
     }
     linkChanged(field);
@@ -559,11 +592,7 @@ export function TableView({
         .filter((ref) => "kind" in ref)
         .map((ref) => labelOf(ref as VaultRef))
         .join(", ");
-    if (field.type === "relation" && Array.isArray(value))
-      return value
-        .filter((ref) => "rowId" in ref)
-        .map((ref) => rowTitle(ref as RowRef))
-        .join(", ");
+    if (isRefType(field.type)) return cellRefs(value).map(refTextOf(field)).join(", ");
     return String(value);
   };
 
@@ -922,6 +951,7 @@ export function TableView({
                         <FieldMenu
                           field={field}
                           tables={tables}
+                          where={where}
                           editable={editable}
                           filter={filters[field.id] ?? ""}
                           sort={sorted}
@@ -1007,7 +1037,11 @@ export function TableView({
                       editing={editing?.rowId === row.id && editing.fieldId === field.id}
                       targets={targets}
                       refTitle={labelOf}
-                      rowTitle={rowTitle}
+                      refTextOf={refTextOf(field)}
+                      eventOf={(ref) => refs.events[refKey(field.id, ref)]}
+                      onFound={(choices) =>
+                        setRefs((current) => withChoices(current, field.id, choices))
+                      }
                       onAttach={attach}
                       where={where}
                       onOpenRef={openRef}
@@ -1125,7 +1159,15 @@ export function TableView({
           editable={editable}
           onClose={() => setFormOpen(false)}
           onSaved={(next) => setForm(next)}
-          onAdded={(created) => setRows((current) => [...current, ...created])}
+          onAdded={(created) => {
+            setRows((current) => [...current, ...created]);
+            if (!fields.some((field) => isRefType(field.type))) return;
+            void tableOpen({ data: where })
+              .then((fresh) => {
+                if (fresh.ok) setRefs({ labels: fresh.labels, events: fresh.events });
+              })
+              .catch(() => undefined);
+          }}
         />
       ) : null}
       {historyId ? (
@@ -1164,6 +1206,7 @@ function ToolButton({
 function FieldMenu({
   field,
   tables,
+  where,
   editable,
   filter,
   sort,
@@ -1175,6 +1218,7 @@ function FieldMenu({
 }: {
   field: TableField;
   tables: { id: string; title: string }[];
+  where: { docId: string; shareId?: string };
   editable: boolean;
   filter: string;
   sort: 0 | 1 | -1;
@@ -1187,6 +1231,26 @@ function FieldMenu({
   const [name, setName] = useState(field.name);
   const [choices, setChoices] = useState((field.choices ?? []).join(", "));
   const [formula, setFormula] = useState(field.formula ?? "");
+  const allowed = usePermissions();
+  const types = FIELD_TYPES.filter(
+    (type) => type !== "event" || type === field.type || allowed(PERMISSION.calendarUse),
+  );
+  const [columns, setColumns] = useState<{ id: string; name: string }[]>([]);
+  const related = field.type === "relation" ? field.relatedTableId : null;
+  const { docId, shareId } = where;
+  useEffect(() => {
+    setColumns([]);
+    if (!related || !editable) return;
+    let alive = true;
+    void tableShownColumns({
+      data: { docId, ...(shareId ? { shareId } : {}), tableId: related },
+    })
+      .then((list) => alive && setColumns(list))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [docId, shareId, related, editable]);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (event: MouseEvent) => {
@@ -1247,7 +1311,7 @@ function FieldMenu({
             <span className="text-xs text-faint">{t("Tipo")}</span>
             <PickList
               value={field.type}
-              options={FIELD_TYPES.map((type) => ({ value: type, label: t(TYPE_LABEL[type]) }))}
+              options={types.map((type) => ({ value: type, label: t(TYPE_LABEL[type]) }))}
               onChange={(type) =>
                 onSave({ ...field, name: name.trim() || field.name, type: type as FieldType })
               }
@@ -1280,6 +1344,31 @@ function FieldMenu({
                     ...field,
                     name: name.trim() || field.name,
                     relatedTableId: tableId || null,
+                    shownFieldId: null,
+                  })
+                }
+                className="mt-1 flex h-9 w-full items-center rounded-md border border-line bg-inset px-2 text-left"
+              />
+            </label>
+          ) : null}
+          {columns.length ? (
+            <label className="block">
+              <span className="text-xs text-faint">{t("Columna que se muestra")}</span>
+              <PickList
+                value={
+                  columns.some((column) => column.id === field.shownFieldId)
+                    ? (field.shownFieldId ?? "")
+                    : ""
+                }
+                options={[
+                  { value: "", label: t("La primera de texto") },
+                  ...columns.map((column) => ({ value: column.id, label: column.name })),
+                ]}
+                onChange={(shownFieldId) =>
+                  onSave({
+                    ...field,
+                    name: name.trim() || field.name,
+                    shownFieldId: shownFieldId || null,
                   })
                 }
                 className="mt-1 flex h-9 w-full items-center rounded-md border border-line bg-inset px-2 text-left"
@@ -1384,7 +1473,9 @@ function Cell({
   editing,
   targets,
   refTitle,
-  rowTitle,
+  refTextOf,
+  eventOf,
+  onFound,
   onAttach,
   where,
   onOpenRef,
@@ -1400,7 +1491,9 @@ function Cell({
   editing: boolean;
   targets: Target[];
   refTitle: (ref: VaultRef) => string;
-  rowTitle: (ref: RowRef) => string;
+  refTextOf: (ref: CellRef) => string;
+  eventOf: (ref: CellRef) => EventWhen | undefined;
+  onFound: (choices: RefChoice[]) => void;
   onAttach: (file: File) => Promise<VaultRef | null>;
   where: { docId: string; shareId?: string };
   onOpenRef: (ref: VaultRef) => void;
@@ -1466,32 +1559,55 @@ function Cell({
       </td>
     );
   }
-  if (field.type === "relation") {
-    const refs = Array.isArray(value) ? value.filter((ref): ref is RowRef => "rowId" in ref) : [];
+  if (isRefType(field.type)) {
+    const Icon = field.type === "event" ? Calendar : field.type === "user" ? User : null;
+    const chip =
+      "inline-flex h-6 max-w-72 shrink-0 items-center gap-1 rounded-full border border-line px-2 text-xs";
     return (
       <td className={`${base} relative`}>
         <div
           className="flex h-9 items-center gap-1 overflow-hidden"
           onClick={editable && !editing ? onEdit : undefined}
         >
-          {refs.map((ref) => (
-            <span
-              key={`${ref.tableId}:${ref.rowId}`}
-              className="inline-flex h-6 max-w-40 shrink-0 items-center rounded-full border border-line px-2 text-xs"
-            >
-              <span className="truncate">{rowTitle(ref)}</span>
-            </span>
-          ))}
-          {editable && refs.length === 0 ? (
-            <span className="text-xs text-faint">{t("Relacionar…")}</span>
+          {cellRefs(value).map((ref) => {
+            const inside = (
+              <>
+                {Icon ? <Icon className="size-3 shrink-0 text-faint" /> : null}
+                <span className="truncate">{refTextOf(ref)}</span>
+              </>
+            );
+            const key = refKey(field.id, ref);
+            const event = eventOf(ref);
+            return event ? (
+              <button
+                key={key}
+                type="button"
+                title={refTextOf(ref)}
+                onClick={(click) => {
+                  click.stopPropagation();
+                  openEventDay(event);
+                }}
+                className={`${chip} hover:border-accent`}
+              >
+                {inside}
+              </button>
+            ) : (
+              <span key={key} title={refTextOf(ref)} className={chip}>
+                {inside}
+              </span>
+            );
+          })}
+          {editable && cellRefs(value).length === 0 ? (
+            <span className="text-xs text-faint">{t(REF_EMPTY[field.type])}</span>
           ) : null}
         </div>
         {editing ? (
-          <RelationPicker
-            field={field}
-            refs={refs}
+          <RefPicker
+            field={{ ...field, type: field.type }}
+            value={value}
             where={where}
-            rowTitle={rowTitle}
+            textOf={refTextOf}
+            onFound={onFound}
             onCommit={onCommit}
             onCancel={onCancel}
           />
@@ -2038,50 +2154,36 @@ function LinkPicker({
   );
 }
 
-/** Choose rows from the related table. */
-function RelationPicker({
+/** Choose rows of the related table, people or calendar events for a cell. */
+function RefPicker({
   field,
-  refs,
+  value,
   where,
-  rowTitle,
+  textOf,
+  onFound,
   onCommit,
   onCancel,
 }: {
-  field: TableField;
-  refs: RowRef[];
+  field: TableField & { type: RefType };
+  value: CellValue;
   where: { docId: string; shareId?: string };
-  rowTitle: (ref: RowRef) => string;
+  textOf: (ref: CellRef) => string;
+  onFound: (choices: RefChoice[]) => void;
   onCommit: (value: CellValue) => void;
   onCancel: () => void;
 }) {
-  const tableId = field.relatedTableId ?? "";
-  const [chosen, setChosen] = useState<RowRef[]>(refs.filter((ref) => ref.tableId === tableId));
-  const [options, setOptions] = useState<{ id: string; label: string }[]>([]);
-  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<CellValue>(value);
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef(chosen);
   latest.current = chosen;
-  const { docId, shareId } = where;
-  useEffect(() => {
-    if (!tableId) return;
-    const timer = window.setTimeout(() => {
-      void tableRowChoices({ data: { docId, ...(shareId ? { shareId } : {}), tableId, query } })
-        .then((result) => {
-          if (result.ok) setOptions(result.rows);
-        })
-        .catch(() => undefined);
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [tableId, query, docId, shareId]);
   useEffect(() => {
     const close = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node))
-        onCommit(latest.current.length ? latest.current : null);
+      if (!box.current?.contains(event.target as Node)) onCommit(latest.current);
     };
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
   }, [onCommit]);
-  if (!tableId) {
+  if (field.type === "relation" && !field.relatedTableId) {
     return (
       <div className="absolute top-full left-0 z-20 mt-1 w-64 rounded-lg border border-line bg-surface p-3 text-xs text-muted shadow-2xl">
         {t("Elige una tabla en la columna.")}
@@ -2091,49 +2193,34 @@ function RelationPicker({
       </div>
     );
   }
-  const picked = (id: string) => chosen.some((item) => item.rowId === id);
   return (
     <div
       ref={box}
       data-ui="popover"
-      className="absolute top-full left-0 z-20 mt-1 w-72 rounded-lg border border-line bg-surface p-2 text-sm shadow-2xl"
+      className="absolute top-full left-0 z-20 mt-1 w-80 rounded-lg border border-line bg-surface p-2 text-sm shadow-2xl"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onCancel();
+      }}
     >
-      <input
+      <RefChooser
         autoFocus
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t("Buscar filas")}
-        className="h-9 w-full rounded-md border border-line bg-inset px-2 outline-none"
+        field={field}
+        value={chosen}
+        where={where}
+        textOf={textOf}
+        onChange={setChosen}
+        onFound={onFound}
+        onEnter={() => onCommit(chosen)}
       />
-      <ul className="mt-1 max-h-56 overflow-y-auto">
-        {options.map((option) => (
-          <li key={option.id}>
-            <button
-              type="button"
-              onClick={() =>
-                setChosen((current) =>
-                  picked(option.id)
-                    ? current.filter((item) => item.rowId !== option.id)
-                    : [...current, { tableId, rowId: option.id }],
-                )
-              }
-              className={`flex h-9 w-full items-center rounded-md px-2 text-left hover:bg-elevated ${picked(option.id) ? "text-accent" : ""}`}
-            >
-              <span className="truncate">{option.label}</span>
-            </button>
-          </li>
-        ))}
-        {options.length === 0 ? (
-          <li className="px-2 py-3 text-xs text-faint">{t("Sin filas")}</li>
-        ) : null}
-      </ul>
-      <button
-        type="button"
-        onClick={() => onCommit(chosen.length ? chosen : null)}
-        className="mt-1 h-8 w-full rounded-md text-xs text-accent hover:bg-elevated"
-      >
-        {chosen.length ? chosen.map((item) => rowTitle(item)).join(", ") : t("Listo")}
-      </button>
+      <div className="mt-2 flex justify-end">
+        <button
+          type="button"
+          onClick={() => onCommit(chosen)}
+          className="h-8 rounded-md bg-accent px-3 text-xs font-medium text-accent-fg"
+        >
+          {t("Listo")}
+        </button>
+      </div>
     </div>
   );
 }

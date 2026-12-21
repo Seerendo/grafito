@@ -382,15 +382,15 @@ export const enMcp: Record<string, string> = {
   "Texto que debe aparecer en la fila; vacío para las primeras":
     "Text the row must contain; empty for the first ones",
   "Máximo de filas (1 a 40)": "Maximum rows (1 to 40)",
-  "Añade una fila a una tabla que esta persona puede editar. cells es un objeto JSON en texto: las claves son los nombres de las columnas. Si la tabla es de solo lectura, no añade nada.":
-    "Adds a row to a table this person can edit. cells is a JSON object as text: the keys are the column names. If the table is read-only, it adds nothing.",
+  "Añade una fila a una tabla que esta persona puede editar. cells es un objeto JSON en texto: las claves son los nombres de las columnas. Una relación o un usuario se escriben por su nombre exacto, y un evento por su id. Si la tabla es de solo lectura, no añade nada.":
+    "Adds a row to a table this person can edit. cells is a JSON object as text: the keys are the column names. A relation or a user is written by its exact name, and an event by its id. If the table is read-only, it adds nothing.",
   "La fila no se pudo leer": "The row could not be read",
   "Cambia una celda de una tabla que esta persona puede editar. La fila se indica por su id (el de query_table) y la columna por su nombre. Si solo puede ver la tabla, no cambia nada.":
     "Changes a cell of a table this person can edit. The row is given by its id (from query_table) and the column by its name. If they can only see the table, it changes nothing.",
   "Id de la fila": "Row id",
   "Nombre de la columna": "Column name",
-  "Valor nuevo como texto (número, fecha AAAA-MM-DD, sí/no). Vacío para borrar la celda.":
-    "New value as text (number, YYYY-MM-DD date, sí/no). Empty to clear the cell.",
+  "Valor nuevo como texto (número, fecha AAAA-MM-DD, sí/no, el nombre exacto de la fila relacionada o del usuario, el id del evento). Vacío para borrar la celda.":
+    "New value as text (number, YYYY-MM-DD date, sí/no, the exact name of the related row or user, the id of the event). Empty to clear the cell.",
   "Elimina una fila de una tabla que esta persona puede editar; queda en el historial de la fila. Antes dile a la persona qué fila es y espera a que confirme; luego repite su row_id en confirm.":
     "Deletes a row of a table this person can edit; it stays in the row history. First tell the person which row it is and wait for them to confirm; then repeat its row_id in confirm.",
   "Id de la fila (el de query_table)": "Row id (from query_table)",

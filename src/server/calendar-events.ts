@@ -251,6 +251,36 @@ export async function readEvent(
   return occurrenceOf(row, fallsOn(row, occurrence) ? occurrence : row.start_date);
 }
 
+/**
+ * The events that references kept elsewhere point to, without looking at who asks: the calendar
+ * of each says whether they may see it. A day of a series that was changed is that changed day;
+ * one it no longer falls on is missing.
+ */
+export async function referencedEvents(
+  sql: Sql,
+  refs: readonly { eventId: string; occurrence: string | null }[],
+): Promise<(CalendarEvent | null)[]> {
+  const ids = [...new Set(refs.map((ref) => ref.eventId))].join("\n");
+  const rows = await sql.query<EventRow>(
+    `select ${EVENT_COLUMNS} from calendar_event e left join "user" u on u.id = e.created_by
+     where e.id = any(string_to_array($1, E'\\n')) or e.series_id = any(string_to_array($1, E'\\n'))`,
+    [ids],
+  );
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const changed = new Map(
+    rows.filter((row) => row.series_id).map((row) => [`${row.series_id} ${row.occurrence}`, row]),
+  );
+  return refs.map((ref) => {
+    const row = byId.get(ref.eventId);
+    if (!row) return null;
+    if (!row.rule) return occurrenceOf(row, null);
+    const day = ref.occurrence ?? row.start_date;
+    const moved = changed.get(`${row.id} ${day}`);
+    if (moved) return occurrenceOf(moved, null);
+    return fallsOn(row, day) ? occurrenceOf(row, day) : null;
+  });
+}
+
 export type EventInput = {
   calendarId: string;
   kind: "event" | "reminder";

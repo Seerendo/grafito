@@ -8,6 +8,8 @@ import {
   guessType,
   isPublicField,
   isTableName,
+  plainCell,
+  refKey,
   csvCell,
   parseCsv,
   pickerValue,
@@ -169,4 +171,39 @@ test("a cell that starts like a formula leaves as text and comes back the same",
   assert.deepEqual(kept.slice(0, safe.length), safe);
   for (const cell of marked) assert.match(cell, /^'/);
   assert.deepEqual(marked.map(csvCell), cells);
+});
+
+test("people and events are kept by their ids, once each", () => {
+  const ana = { userId: "u1", name: "Ana", email: "ana@x.test" };
+  assert.deepEqual(cleanCell("user", [ana, { userId: "u1" }, { userId: "" }, "Ana"]), [
+    { userId: "u1" },
+  ]);
+  assert.equal(cleanCell("user", "Ana"), null);
+  assert.deepEqual(
+    cleanCell("event", [
+      { eventId: "e1", occurrence: "2027-01-13", title: "x" },
+      { eventId: "e1", occurrence: "2027-01-13" },
+      { eventId: "e1", occurrence: "2027-02-31" },
+    ]),
+    [
+      { eventId: "e1", occurrence: "2027-01-13" },
+      { eventId: "e1", occurrence: null },
+    ],
+  );
+  assert.equal(cleanCell("event", []), null);
+});
+
+test("two columns can show the same row differently", () => {
+  const row = { tableId: "t", rowId: "r" };
+  assert.notEqual(refKey("a", row), refKey("b", row));
+  assert.equal(refKey("a", { userId: "u" }), refKey("b", { userId: "u" }));
+  assert.equal(
+    plainCell("user", [{ userId: "u" }], (ref) => ("userId" in ref ? "Ana" : "")),
+    "Ana",
+  );
+});
+
+test("a public form asks for nothing that names people or events", () => {
+  for (const type of ["relation", "user", "event", "link"] as const)
+    assert.equal(isPublicField(type), false);
 });

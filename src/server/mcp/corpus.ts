@@ -30,7 +30,10 @@ import {
   sharedWith,
   shareForUser,
 } from "@/server/share";
+import { PERMISSION } from "@/domain/permissions";
+import { allows, readUserProfile } from "@/server/profile";
 import { subtree } from "@/server/space";
+import { namedValue, type Viewer } from "@/server/table-refs";
 import { addComment, listComments, MAX_COMMENT } from "@/server/comments";
 import { listVersions, readVersion } from "@/server/history";
 import {
@@ -389,6 +392,21 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
   };
   const invalidate = () => {
     current = null;
+  };
+  /** What the cells of a table that point elsewhere may say to this person. */
+  const viewerOf = async (doc: CorpusDoc): Promise<Viewer> => {
+    const profile = await readUserProfile(sql, userId);
+    const { shareId } = doc;
+    return {
+      userId,
+      calendar: allows(profile, PERMISSION.calendarUse),
+      ...(shareId
+        ? {
+            reads: async (tableId: string) =>
+              (await grantedDocOwner(sql, userId, shareId, tableId)) === doc.ownerId,
+          }
+        : {}),
+    };
   };
   /** A folder holding something agents may not reach is not theirs to move or delete. */
   const holdsClosed = async (ownerId: string, folderId: string): Promise<boolean> => {
@@ -828,7 +846,14 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       if (!opened)
         return fail("No encontró la tabla", { error: "No lo encontré entre lo que puedes abrir." });
       const limit = Math.min(40, Math.max(1, Number(input.limit) || 20));
-      const found = await queryRows(sql, opened.ownerId, picked.doc.id, input.query ?? "", limit);
+      const found = await queryRows(
+        sql,
+        opened.ownerId,
+        picked.doc.id,
+        input.query ?? "",
+        limit,
+        await viewerOf(picked.doc),
+      );
       return {
         result: {
           ...showDoc(picked.doc),
@@ -845,7 +870,14 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         return fail("No puede editarlo", {
           error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
         });
-      const created = await addNamedRow(sql, ownerId, picked.doc.id, input.cells, actor);
+      const created = await addNamedRow(
+        sql,
+        ownerId,
+        picked.doc.id,
+        input.cells,
+        actor,
+        await viewerOf(picked.doc),
+      );
       if (!created.ok) return fail(created.error, created);
       invalidate();
       return {
@@ -881,11 +913,14 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
           error: "Esa columna no existe.",
           columns: fields.map((item) => item.name),
         });
+      const viewer = await viewerOf(picked.doc);
+      const meant = await namedValue(sql, ownerId, field, input.value ?? null, viewer);
+      if (!meant.ok) return fail(meant.error, meant);
       const saved = await updateCell(
         sql,
         ownerId,
         picked.doc.id,
-        { rowId: input.rowId, fieldId: field.id, value: input.value ?? null },
+        { rowId: input.rowId, fieldId: field.id, value: meant.value },
         actor,
       );
       if (!saved.ok) return fail(saved.error, saved);

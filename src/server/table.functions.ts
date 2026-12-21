@@ -25,7 +25,6 @@ import {
   publicFormView,
   readTable,
   revokeFormLink,
-  rowChoices,
   rowHistory,
   rowsSince,
   saveField,
@@ -37,6 +36,13 @@ import {
   tableDigests,
   updateCell,
 } from "@/server/table";
+import {
+  eventChoices,
+  personChoices,
+  rowChoices,
+  shownColumns,
+  type Viewer,
+} from "@/server/table-refs";
 
 /**
  * Table server functions authorize reads with notes.read and mutations with notes.edit plus
@@ -53,17 +59,18 @@ async function access(userId: string, input: { docId: string; shareId?: string }
   const mayRead = allows(profile, PERMISSION.notesRead);
   const mayEdit = allows(profile, PERMISSION.notesEdit);
   if (!mayRead || (write && !mayEdit)) return null;
-  if (!input.shareId) return { sql, ownerId: userId, canEdit: mayEdit, actor, reads: undefined };
+  const viewer: Viewer = { userId, calendar: allows(profile, PERMISSION.calendarUse) };
+  if (!input.shareId) return { sql, ownerId: userId, canEdit: mayEdit, actor, viewer };
   const { shareId } = input;
   // Another table its relations point to: only what this person can open through the same share.
-  const reads = async (tableId: string) =>
+  viewer.reads = async (tableId: string) =>
     tableId === input.docId || (await grantedDocOwner(sql, userId, shareId, tableId)) !== null;
   const editable = mayEdit ? await editableTarget(sql, userId, input.shareId, input.docId) : null;
   if (write)
-    return editable ? { sql, ownerId: editable.ownerId, canEdit: true, actor, reads } : null;
+    return editable ? { sql, ownerId: editable.ownerId, canEdit: true, actor, viewer } : null;
   const ownerId =
     editable?.ownerId ?? (await grantedDocOwner(sql, userId, input.shareId, input.docId));
-  return ownerId ? { sql, ownerId, canEdit: Boolean(editable), actor, reads } : null;
+  return ownerId ? { sql, ownerId, canEdit: Boolean(editable), actor, viewer } : null;
 }
 
 const denied = { ok: false as const, error: "No puedes cambiar esta tabla." };
@@ -74,7 +81,7 @@ export const tableOpen = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const ctx = await access(context.userId, data, false);
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
-    const table = await readTable(ctx.sql, ctx.ownerId, data.docId, ctx.canEdit, ctx.reads);
+    const table = await readTable(ctx.sql, ctx.ownerId, data.docId, ctx.viewer);
     return { ok: true as const, canEdit: ctx.canEdit, ...table };
   });
 
@@ -87,7 +94,7 @@ export const tableChanges = createServerFn({ method: "GET" })
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
     return {
       ok: true as const,
-      ...(await rowsSince(ctx.sql, ctx.ownerId, data.docId, data.since, ctx.reads)),
+      ...(await rowsSince(ctx.sql, ctx.ownerId, data.docId, data.since, ctx.viewer)),
     };
   });
 
@@ -104,6 +111,7 @@ export const tableSaveField = createServerFn({ method: "POST" })
           position: z.number().optional(),
           width: z.number().int().min(60).max(1200).nullable().optional(),
           relatedTableId: z.string().max(80).nullable().optional(),
+          shownFieldId: z.string().max(80).nullable().optional(),
           formula: z.string().max(500).nullable().optional(),
         }),
       })
@@ -193,7 +201,7 @@ export const tableRowHistory = createServerFn({ method: "GET" })
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
     return {
       ok: true as const,
-      history: await rowHistory(ctx.sql, ctx.ownerId, data.docId, data.rowId),
+      history: await rowHistory(ctx.sql, ctx.ownerId, data.docId, data.rowId, ctx.viewer),
     };
   });
 
@@ -272,19 +280,47 @@ export const tableFormActivity = createServerFn({ method: "GET" })
     return formActivity(ctx.sql, ctx.ownerId, data.docId);
   });
 
-export const tableRowChoices = createServerFn({ method: "GET" })
+/** What a relation, people or event column can point to. */
+export const tableRefChoices = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    where.extend({ tableId: id, query: z.string().max(120).optional() }).parse(input),
+    where
+      .extend({
+        type: z.enum(["relation", "user", "event"]),
+        tableId: z.string().max(80).nullable(),
+        shownFieldId: z.string().max(80).nullable(),
+        query: z.string().max(120),
+      })
+      .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, false);
-    if (!ctx || (ctx.reads && !(await ctx.reads(data.tableId))))
+    const ctx = await access(context.userId, data, true);
+    if (!ctx) return denied;
+    if (data.type === "user")
+      return { ok: true as const, choices: await personChoices(ctx.sql, data.query) };
+    if (data.type === "event") {
+      if (!ctx.viewer.calendar)
+        return { ok: false as const, error: "Tu rol no puede usar el calendario." };
+      return {
+        ok: true as const,
+        choices: await eventChoices(ctx.sql, context.userId, data.query),
+      };
+    }
+    const { tableId, shownFieldId, query } = data;
+    if (!tableId || (ctx.viewer.reads && !(await ctx.viewer.reads(tableId))))
       return { ok: false as const, error: "No puedes ver esta tabla." };
-    return {
-      ok: true as const,
-      rows: await rowChoices(ctx.sql, ctx.ownerId, data.tableId, data.query ?? ""),
-    };
+    const choices = await rowChoices(ctx.sql, ctx.ownerId, tableId, shownFieldId, query);
+    return { ok: true as const, choices };
+  });
+
+/** Columns of another table that a relation can show. */
+export const tableShownColumns = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => where.extend({ tableId: z.string().max(80) }).parse(input))
+  .handler(async ({ context, data }) => {
+    const ctx = await access(context.userId, data, true);
+    if (!ctx || (ctx.viewer.reads && !(await ctx.viewer.reads(data.tableId)))) return [];
+    return shownColumns(ctx.sql, ctx.ownerId, data.tableId);
   });
 
 export const tableAttach = createServerFn({ method: "POST" })

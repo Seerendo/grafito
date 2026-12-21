@@ -8,7 +8,9 @@ import {
   FIELD_TYPES,
   identifierKey,
   isPublicField,
-  isRowRef,
+  isRefType,
+  cellRefs,
+  refKey,
   isTableName,
   isVaultRef,
   MAX_FIELDS,
@@ -20,7 +22,6 @@ import {
   type FieldType,
   type FormFieldView,
   type FormInvite,
-  type RowRef,
   type TableField,
   type TableForm,
   type TableLayout,
@@ -38,21 +39,17 @@ import {
 } from "@/server/access-trace";
 import type { Document, ManualLink } from "@/domain/vault/types";
 import { VaultError, nextRevision, pushChanges } from "./vault";
+import { readFields, safeJson } from "./table-fields";
+import { cellLabels, namedValue, type CellLabels, type Viewer } from "./table-refs";
 import { copyDocumentAccess } from "./workspace-access";
+
+export { readFields };
 
 /**
  * Table persistence is scoped by vault owner and document. table.functions.ts enforces access;
  * see migration 0026 and domain/vault/table.ts.
  */
 
-type FieldRow = {
-  id: string;
-  name: string;
-  type: string;
-  options: string;
-  position: unknown;
-  width: unknown;
-};
 type DataRow = {
   id: string;
   position: unknown;
@@ -64,39 +61,6 @@ type DataRow = {
 
 function flag(value: unknown): boolean {
   return value === true || value === "t" || value === 1;
-}
-
-function toField(row: FieldRow): TableField {
-  let options: { choices?: unknown; tableId?: unknown; formula?: unknown } = {};
-  try {
-    options = JSON.parse(row.options) as {
-      choices?: unknown;
-      tableId?: unknown;
-      formula?: unknown;
-    };
-  } catch {
-    /* No choices. */
-  }
-  const type = (FIELD_TYPES as readonly string[]).includes(row.type)
-    ? (row.type as FieldType)
-    : "text";
-  const formula = typeof options.formula === "string" ? options.formula.slice(0, 500) : "";
-  return {
-    id: row.id,
-    name: row.name,
-    type,
-    ...(Array.isArray(options.choices)
-      ? {
-          choices: options.choices.filter((choice): choice is string => typeof choice === "string"),
-        }
-      : {}),
-    ...(typeof options.tableId === "string" && options.tableId
-      ? { relatedTableId: options.tableId }
-      : {}),
-    ...(type === "formula" ? { formula } : {}),
-    position: Number(row.position),
-    width: row.width === null || row.width === undefined ? null : Number(row.width),
-  };
 }
 
 function toRow(row: DataRow): TableRow {
@@ -113,29 +77,21 @@ function toRow(row: DataRow): TableRow {
   };
 }
 
-export async function readFields(sql: Sql, ownerId: string, docId: string): Promise<TableField[]> {
-  const rows = await sql<FieldRow>`
-    select id, name, type, options, position, width from data_field
-    where owner_id = ${ownerId} and doc_id = ${docId} order by position, name
-  `;
-  return rows.map(toField);
-}
-
 /** Columns and rows; new tables start without columns. */
 export async function readTable(
   sql: Sql,
   ownerId: string,
   docId: string,
-  _canCreate: boolean,
-  reads?: TableReader,
-): Promise<{
-  fields: TableField[];
-  rows: TableRow[];
-  labels: Record<string, string>;
-  form: TableForm | null;
-  layout: TableLayout;
-  at: number;
-}> {
+  viewer: Viewer,
+): Promise<
+  CellLabels & {
+    fields: TableField[];
+    rows: TableRow[];
+    form: TableForm | null;
+    layout: TableLayout;
+    at: number;
+  }
+> {
   const at = Date.now();
   const fields = await readFields(sql, ownerId, docId);
   const rows = await sql<DataRow>`
@@ -149,7 +105,7 @@ export async function readTable(
     fields,
     rows: mapped,
     at,
-    labels: await relationLabels(sql, ownerId, fields, mapped, reads),
+    ...(await cellLabels(sql, ownerId, fields, mapped, viewer)),
     form: await readForm(sql, ownerId, docId),
     layout: await readLayout(sql, ownerId, docId),
   };
@@ -161,14 +117,8 @@ export async function rowsSince(
   ownerId: string,
   docId: string,
   since: number,
-  reads?: TableReader,
-): Promise<{
-  rows: TableRow[];
-  deleted: string[];
-  fields: TableField[];
-  labels: Record<string, string>;
-  at: number;
-}> {
+  viewer: Viewer,
+): Promise<CellLabels & { rows: TableRow[]; deleted: string[]; fields: TableField[]; at: number }> {
   const at = Date.now();
   const changed = await sql<DataRow>`
     select id, position, cells, updated_at, updated_by, deleted from data_row
@@ -181,7 +131,7 @@ export async function rowsSince(
     rows,
     deleted: changed.filter((row) => flag(row.deleted)).map((row) => row.id),
     fields,
-    labels: await relationLabels(sql, ownerId, fields, rows, reads),
+    ...(await cellLabels(sql, ownerId, fields, rows, viewer)),
     at,
   };
 }
@@ -204,10 +154,12 @@ export async function saveField(
       : undefined;
   const related =
     type === "relation" && field.relatedTableId ? field.relatedTableId.slice(0, 80) : undefined;
+  const shown = related && field.shownFieldId ? field.shownFieldId.slice(0, 80) : undefined;
   const formula = type === "formula" ? (field.formula ?? "").trim().slice(0, 500) : undefined;
   const options = JSON.stringify({
     ...(choices ? { choices } : {}),
     ...(related ? { tableId: related } : {}),
+    ...(shown ? { shownFieldId: shown } : {}),
     ...(formula ? { formula } : {}),
   });
   const existing = await sql<{ id: string; type: string }>`
@@ -263,17 +215,9 @@ async function convertColumn(
   const now = Date.now();
   for (const row of rows) {
     const raw = typeof row.value === "string" ? safeJson(row.value) : row.value;
-    const keepsRefs = type === "link" || type === "file" || type === "relation";
+    const keepsRefs = type === "link" || type === "file" || isRefType(type);
     const value = cleanCell(type, Array.isArray(raw) && !keepsRefs ? null : raw);
     await writeCell(sql, ownerId, docId, row.id, fieldId, value, null, now);
-  }
-}
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
   }
 }
 
@@ -616,93 +560,6 @@ export async function syncTableLinks(sql: Sql, ownerId: string, docId: string): 
   await sql`update vault_doc set links_json = ${next}, rev = ${rev} where user_id = ${ownerId} and id = ${docId}`;
 }
 
-function rowKey(ref: RowRef): string {
-  return `${ref.tableId}:${ref.rowId}`;
-}
-
-/** Whether whoever asks can open another table: they see nothing of one they cannot. */
-export type TableReader = (tableId: string) => Promise<boolean>;
-
-/** Labels for related rows come from the first text column. */
-export async function relationLabels(
-  sql: Sql,
-  ownerId: string,
-  fields: TableField[],
-  rows: TableRow[],
-  reads?: TableReader,
-): Promise<Record<string, string>> {
-  const wanted = new Map<string, Set<string>>();
-  for (const field of fields) {
-    if (field.type !== "relation") continue;
-    for (const row of rows) {
-      const value = row.cells[field.id];
-      if (!Array.isArray(value)) continue;
-      for (const ref of value) {
-        if (!isRowRef(ref)) continue;
-        const ids = wanted.get(ref.tableId) ?? new Set<string>();
-        ids.add(ref.rowId);
-        wanted.set(ref.tableId, ids);
-      }
-    }
-  }
-  const labels: Record<string, string> = {};
-  for (const [tableId, ids] of wanted) {
-    if (reads && !(await reads(tableId))) continue;
-    const targetFields = await readFields(sql, ownerId, tableId);
-    const labelField =
-      targetFields.find((field) => field.type === "text" || field.type === "select") ??
-      targetFields[0];
-    const separator = "\u001f";
-    const found = await sql<{ id: string; cells: unknown }>`
-      select id, cells from data_row
-      where owner_id = ${ownerId} and doc_id = ${tableId} and not deleted
-        and id = any(string_to_array(${[...ids].join(separator)}, ${separator}))
-    `;
-    for (const row of found) {
-      const cells = (typeof row.cells === "string" ? safeJson(row.cells) : row.cells) as Record<
-        string,
-        CellValue
-      >;
-      const raw = labelField ? cells?.[labelField.id] : null;
-      const label = raw === null || raw === undefined || Array.isArray(raw) ? "" : String(raw);
-      labels[rowKey({ tableId, rowId: row.id })] = label || "Fila";
-    }
-  }
-  return labels;
-}
-
-/** Up to two hundred rows for the relation picker. */
-export async function rowChoices(
-  sql: Sql,
-  ownerId: string,
-  tableId: string,
-  query: string,
-): Promise<{ id: string; label: string }[]> {
-  const fields = await readFields(sql, ownerId, tableId);
-  const labelField =
-    fields.find((field) => field.type === "text" || field.type === "select") ?? fields[0];
-  const rows = await sql<{ id: string; cells: unknown }>`
-    select id, cells from data_row
-    where owner_id = ${ownerId} and doc_id = ${tableId} and not deleted
-    order by position limit 200
-  `;
-  const needle = query.trim().toLowerCase();
-  const choices: { id: string; label: string }[] = [];
-  for (const row of rows) {
-    const cells = (typeof row.cells === "string" ? safeJson(row.cells) : row.cells) as Record<
-      string,
-      CellValue
-    >;
-    const raw = labelField ? cells?.[labelField.id] : null;
-    const label = raw === null || raw === undefined || Array.isArray(raw) ? "" : String(raw);
-    const text = label || "Fila";
-    if (needle && !text.toLowerCase().includes(needle)) continue;
-    choices.push({ id: row.id, label: text });
-    if (choices.length >= 40) break;
-  }
-  return choices;
-}
-
 /** Cell text for vault search. */
 export async function indexTable(sql: Sql, ownerId: string, docId: string): Promise<void> {
   const fields = await readFields(sql, ownerId, docId);
@@ -1024,6 +881,7 @@ function formFields(raw: string, columns: TableField[], publicOnly: boolean): Fo
         ...(field.choices ? { choices: field.choices } : {}),
         required: item.required,
         ...(field.relatedTableId ? { relatedTableId: field.relatedTableId } : {}),
+        ...(field.shownFieldId ? { shownFieldId: field.shownFieldId } : {}),
       },
     ];
   });
@@ -1159,6 +1017,14 @@ export async function attachFile(
   return { ok: true, id: file.id, title: file.title };
 }
 
+/** What a cell of references says; those whoever asks cannot open are left out. */
+function refsText(field: TableField, value: CellValue, labels: Record<string, string>): string {
+  return cellRefs(value)
+    .map((ref) => labels[refKey(field.id, ref)])
+    .filter(Boolean)
+    .join(", ");
+}
+
 /** Rows keyed by column names (MCP), bounded by limit. */
 export async function queryRows(
   sql: Sql,
@@ -1166,6 +1032,7 @@ export async function queryRows(
   docId: string,
   query: string,
   limit: number,
+  viewer: Viewer,
 ): Promise<{ fields: string[]; rows: Record<string, string>[] } | null> {
   const fields = await readFields(sql, ownerId, docId);
   if (fields.length === 0) return null;
@@ -1176,14 +1043,17 @@ export async function queryRows(
     order by position limit ${MAX_ROWS}
   `;
   const matched: Record<string, string>[] = [];
-  for (const row of rows.map(toRow)) {
+  const mapped = rows.map(toRow);
+  const { labels } = await cellLabels(sql, ownerId, fields, mapped, viewer);
+  for (const row of mapped) {
     const record: Record<string, string> = { id: row.id };
     const blob: string[] = [];
     const computed = computeFormulas(fields, row.cells);
     for (const field of fields) {
       const value = field.type === "formula" ? computed.values[field.id] : row.cells[field.id];
-      const text =
-        value === null || value === undefined || Array.isArray(value) || value === false
+      const text = isRefType(field.type)
+        ? refsText(field, value ?? null, labels)
+        : value === null || value === undefined || Array.isArray(value) || value === false
           ? ""
           : String(value);
       record[field.name] = text;
@@ -1203,6 +1073,7 @@ export async function addNamedRow(
   docId: string,
   named: Record<string, unknown>,
   actor: string,
+  viewer: Viewer,
 ): Promise<{ ok: true; row: TableRow } | { ok: false; error: string }> {
   const fields = await readFields(sql, ownerId, docId);
   if (fields.length === 0) return { ok: false, error: "Esa tabla no tiene columnas." };
@@ -1213,7 +1084,9 @@ export async function addNamedRow(
     );
     if (!field) return { ok: false, error: `No existe la columna «${name}».` };
     if (field.type === "formula") return { ok: false, error: `«${field.name}» es una fórmula.` };
-    cells[field.id] = value;
+    const meant = await namedValue(sql, ownerId, field, value, viewer);
+    if (!meant.ok) return meant;
+    cells[field.id] = meant.value;
   }
   const created = await addRows(sql, ownerId, docId, [{ cells }], actor);
   if (!created.ok) return created;
@@ -1508,6 +1381,7 @@ export async function rowHistory(
   ownerId: string,
   docId: string,
   rowId: string,
+  viewer: Viewer,
 ): Promise<HistoryEntry[]> {
   const fields = await readFields(sql, ownerId, docId);
   const rows = await sql<{
@@ -1521,18 +1395,31 @@ export async function rowHistory(
     where owner_id = ${ownerId} and doc_id = ${docId} and row_id = ${rowId}
     order by at desc limit ${MAX_HISTORY}
   `;
-  return rows.map((row) => {
+  const entries = rows.map((row) => {
     const raw = (typeof row.changes === "string" ? safeJson(row.changes) : row.changes) as {
       fieldId?: string;
       from?: CellValue;
       to?: CellValue;
     }[];
-    const changes = (Array.isArray(raw) ? raw : []).map((change) => {
+    return { row, raw: Array.isArray(raw) ? raw : [] };
+  });
+  const values = entries.flatMap(({ raw }) =>
+    raw.flatMap((change) =>
+      [change.from, change.to].map((value) => ({
+        cells: { [change.fieldId ?? ""]: value ?? null },
+      })),
+    ),
+  );
+  const { labels } = await cellLabels(sql, ownerId, fields, values, viewer);
+  return entries.map(({ row, raw }) => {
+    const changes = raw.map((change) => {
       const field = fields.find((item) => item.id === change.fieldId);
+      const text = (value: CellValue) =>
+        (field && isRefType(field.type) && refsText(field, value, labels)) || historyText(value);
       return {
         field: field?.name ?? "Columna",
-        from: historyText(change.from ?? null),
-        to: historyText(change.to ?? null),
+        from: text(change.from ?? null),
+        to: text(change.to ?? null),
       };
     });
     const kind = row.kind === "create" || row.kind === "delete" ? row.kind : "update";
@@ -1548,14 +1435,19 @@ export function presentField(field: TableField) {
     position: field.position,
     ...(field.choices ? { choices: field.choices } : {}),
     ...(field.relatedTableId ? { relatedTableId: field.relatedTableId } : {}),
+    ...(field.shownFieldId ? { shownFieldId: field.shownFieldId } : {}),
     ...(field.type === "formula" ? { formula: field.formula ?? "" } : {}),
   };
 }
 
-/** API row with cells keyed by column name and evaluated formulas. */
-export function presentRow(fields: TableField[], row: TableRow) {
+/** API row with cells keyed by column name and evaluated formulas; references say their name. */
+export function presentRow(
+  fields: TableField[],
+  row: TableRow,
+  labels: Record<string, string> = {},
+) {
   const computed = computeFormulas(fields, row.cells);
-  const cells: Record<string, CellValue> = {};
+  const cells: Record<string, unknown> = {};
   const formulas: Record<string, FormulaValue> = {};
   for (const field of fields) {
     if (field.type === "formula") {
@@ -1563,7 +1455,10 @@ export function presentRow(fields: TableField[], row: TableRow) {
       continue;
     }
     const value = row.cells[field.id];
-    if (value !== undefined && value !== null) cells[field.name] = value;
+    if (value === undefined || value === null) continue;
+    cells[field.name] = isRefType(field.type)
+      ? cellRefs(value).map((ref) => ({ ...ref, label: labels[refKey(field.id, ref)] ?? "" }))
+      : value;
   }
   return { id: row.id, cells, formulas, updatedAt: row.updatedAt, updatedBy: row.updatedBy };
 }
@@ -1667,6 +1562,7 @@ export async function patchNamedCells(
   rowId: string,
   named: Record<string, unknown>,
   actor: string,
+  viewer: Viewer,
 ): Promise<{ ok: true; row: TableRow } | { ok: false; error: string }> {
   const fields = await readFields(sql, ownerId, docId);
   const names = Object.entries(named);
@@ -1678,9 +1574,24 @@ export async function patchNamedCells(
     );
     if (!field) return { ok: false, error: `No existe la columna «${name}».` };
     if (field.type === "formula") return { ok: false, error: `«${field.name}» es una fórmula.` };
-    const saved = await updateCell(sql, ownerId, docId, { rowId, fieldId: field.id, value }, actor);
+    const meant = await namedValue(sql, ownerId, field, value, viewer);
+    if (!meant.ok) return meant;
+    const change = { rowId, fieldId: field.id, value: meant.value };
+    const saved = await updateCell(sql, ownerId, docId, change, actor);
     if (!saved.ok) return saved;
     last = saved.row;
   }
   return last ? { ok: true, row: last } : { ok: false, error: "Esa fila ya no existe." };
+}
+
+/** `presentRow` with what its references say. */
+export async function describeRow(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  row: TableRow,
+  viewer: Viewer,
+) {
+  const fields = await readFields(sql, ownerId, docId);
+  return presentRow(fields, row, (await cellLabels(sql, ownerId, fields, [row], viewer)).labels);
 }

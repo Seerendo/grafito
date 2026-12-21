@@ -106,7 +106,7 @@ export const tableTools: Tool[] = [
     spec: {
       name: "add_table_row",
       description:
-        "Añade una fila a una tabla que esta persona puede editar. cells es un objeto JSON en texto: las claves son los nombres de las columnas. Si la tabla es de solo lectura, no añade nada.",
+        "Añade una fila a una tabla que esta persona puede editar. cells es un objeto JSON en texto: las claves son los nombres de las columnas. Una relación o un usuario se escriben por su nombre exacto, y un evento por su id. Si la tabla es de solo lectura, no añade nada.",
       parameters: {
         type: "object",
         properties: {
@@ -149,7 +149,7 @@ export const tableTools: Tool[] = [
           value: {
             type: "string",
             description:
-              "Valor nuevo como texto (número, fecha AAAA-MM-DD, sí/no). Vacío para borrar la celda.",
+              "Valor nuevo como texto (número, fecha AAAA-MM-DD, sí/no, el nombre exacto de la fila relacionada o del usuario, el id del evento). Vacío para borrar la celda.",
           },
         },
         required: ["table", "row_id", "column"],

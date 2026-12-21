@@ -1348,8 +1348,8 @@ export const en: Record<string, string> = {
   Obligatoria: "Required",
   "Cualquiera con el enlace puede añadir una fila. No ve el resto de la tabla.":
     "Anyone with the link can add a row. They can't see the rest of the table.",
-  "En el enlace público no salen los vínculos ni las relaciones. Los adjuntos sí.":
-    "The public link leaves out vault links and relations. Attachments are included.",
+  "En el enlace público no salen los vínculos, las relaciones, los usuarios ni los eventos. Los adjuntos sí.":
+    "The public link leaves out vault links, relations, users and events. Attachments are included.",
   "Enviado. Gracias.": "Sent. Thank you.",
   "No se pudo guardar el formulario.": "The form couldn't be saved.",
   "No se pudo abrir el formulario.": "The form couldn't be opened.",
@@ -1360,7 +1360,13 @@ export const en: Record<string, string> = {
   "Elige una tabla": "Choose a table",
   "Elige una tabla en la columna.": "Choose a table on the column.",
   "Buscar filas": "Search rows",
-  "Sin filas": "No rows",
+  "Usuario de Grafito": "Grafito user",
+  "Buscar usuarios": "Search users",
+  "Elegir usuario…": "Choose a user…",
+  "Elegir evento…": "Choose an event…",
+  "(no disponible)": "(not available)",
+  "Columna que se muestra": "Column shown",
+  "La primera de texto": "The first text one",
   "«{0}» se completa en la tabla.": "«{0}» is filled in on the table.",
   "Ese archivo no es de esta bóveda.": "That file isn't part of this vault.",
   "Este formulario no admite archivos.": "This form doesn't accept files.",

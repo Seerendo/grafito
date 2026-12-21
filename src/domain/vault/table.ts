@@ -41,6 +41,8 @@ export const FIELD_TYPES = [
   "checkbox",
   "link",
   "relation",
+  "user",
+  "event",
   "file",
   "formula",
 ] as const;
@@ -73,6 +75,8 @@ export type TableField = {
   choices?: string[];
   /** Related table's .tabla document ID. */
   relatedTableId?: string | null;
+  /** The related table's column a relation shows; without it, its first text column. */
+  shownFieldId?: string | null;
   /** Formula expression belongs to the column, not individual cells; see formula.ts. */
   formula?: string | null;
   position: number;
@@ -85,7 +89,17 @@ export type VaultRef = { id: string; kind: "document" | "portfolio" };
 /** Relation cells reference rows in another table. */
 export type RowRef = { tableId: string; rowId: string };
 
-export type CellValue = string | number | boolean | VaultRef[] | RowRef[] | null;
+/** People cells keep only the id; whoever reads them gets the name and nothing else. */
+export type UserRef = { userId: string };
+
+/** Event cells reference a calendar event, and its day when it repeats. */
+export type EventRef = { eventId: string; occurrence: string | null };
+
+/** References that are read from the server, unlike the vault's own documents. */
+export type CellRef = RowRef | UserRef | EventRef;
+
+export type CellValue =
+  string | number | boolean | VaultRef[] | RowRef[] | UserRef[] | EventRef[] | null;
 
 export type TableRow = {
   id: string;
@@ -123,6 +137,8 @@ export type FormFieldView = {
   choices?: string[];
   required: boolean;
   relatedTableId?: string | null;
+  /** The related table's column a relation shows; without it, its first text column. */
+  shownFieldId?: string | null;
 };
 
 export const MAX_TEXT = 10_000;
@@ -173,6 +189,39 @@ export function isRowRef(value: unknown): value is RowRef {
     ref.tableId.length <= 80 &&
     ref.rowId.length <= 80
   );
+}
+
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= 80;
+
+export function isUserRef(value: unknown): value is UserRef {
+  return Boolean(value) && typeof value === "object" && isId((value as UserRef).userId);
+}
+
+export function isEventRef(value: unknown): value is EventRef {
+  return Boolean(value) && typeof value === "object" && isId((value as EventRef).eventId);
+}
+
+/** The references of a cell to rows, people or events. */
+export function cellRefs(value: CellValue | undefined): CellRef[] {
+  if (!Array.isArray(value)) return [];
+  return (value as unknown[]).filter(
+    (ref): ref is CellRef => isRowRef(ref) || isUserRef(ref) || isEventRef(ref),
+  );
+}
+
+/** Where the text of a reference is kept: two columns can show the same row differently. */
+export function refKey(fieldId: string, ref: CellRef): string {
+  if ("userId" in ref) return `user:${ref.userId}`;
+  if ("eventId" in ref) return `event:${ref.eventId}:${ref.occurrence ?? ""}`;
+  return `${fieldId}:${ref.tableId}:${ref.rowId}`;
+}
+
+export type RefType = "relation" | "user" | "event";
+
+/** Column types whose cells are chosen from a list the server gives. */
+export function isRefType(type: FieldType): type is RefType {
+  return type === "relation" || type === "user" || type === "event";
 }
 
 /**
@@ -228,6 +277,20 @@ export function cleanCell(type: FieldType, value: unknown): CellValue {
         ...new Map(refs.map((ref) => [`${ref.tableId}:${ref.rowId}`, ref])).values(),
       ].slice(0, MAX_LINKS);
       return unique.length ? unique : null;
+    }
+    case "user": {
+      if (!Array.isArray(value)) return null;
+      const ids = [...new Set(value.filter(isUserRef).map((ref) => ref.userId))];
+      return ids.length ? ids.slice(0, MAX_LINKS).map((userId) => ({ userId })) : null;
+    }
+    case "event": {
+      if (!Array.isArray(value)) return null;
+      const refs = value.filter(isEventRef).map((ref) => ({
+        eventId: ref.eventId,
+        occurrence: cleanDate(ref.occurrence),
+      }));
+      const unique = [...new Map(refs.map((ref) => [refKey("", ref), ref])).values()];
+      return unique.length ? unique.slice(0, MAX_LINKS) : null;
     }
     case "formula":
       return null;
@@ -311,7 +374,7 @@ export function sortKey(
   type: FieldType,
   value: CellValue,
   title: (ref: VaultRef) => string,
-  rowTitle: (ref: RowRef) => string = (ref) => ref.rowId,
+  refTitle: (ref: CellRef) => string = () => "",
 ): string | number {
   if (value === null || value === undefined) return "";
   if (type === "number" && typeof value === "number") return value;
@@ -323,8 +386,7 @@ export function sortKey(
   }
   if ((type === "link" || type === "file") && Array.isArray(value))
     return value.filter(isVaultRef).map(title).join(", ");
-  if (type === "relation" && Array.isArray(value))
-    return value.filter(isRowRef).map(rowTitle).join(", ");
+  if (isRefType(type)) return cellRefs(value).map(refTitle).join(", ");
   return String(value);
 }
 
@@ -340,7 +402,7 @@ export function compareKeys(a: string | number, b: string | number): number {
 export function plainCell(
   type: FieldType,
   value: CellValue,
-  label: (ref: VaultRef | RowRef) => string = () => "",
+  label: (ref: VaultRef | CellRef) => string = () => "",
 ): string {
   if (value === null || value === undefined) return "";
   if (type === "checkbox") return value ? "sí" : "";
@@ -348,9 +410,9 @@ export function plainCell(
     if (typeof value === "boolean") return value ? "sí" : "";
     return value === null || Array.isArray(value) ? "" : String(value);
   }
-  if ((type === "link" || type === "file" || type === "relation") && Array.isArray(value)) {
+  if ((type === "link" || type === "file" || isRefType(type)) && Array.isArray(value)) {
     return value
-      .map((ref) => label(ref as VaultRef | RowRef))
+      .map((ref) => label(ref as VaultRef | CellRef))
       .filter(Boolean)
       .join(" ");
   }

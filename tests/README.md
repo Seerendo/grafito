@@ -49,7 +49,7 @@ file manager does, as a fresh `e2edav-` member (no browser needed). `mail.e2e.mj
 synthetic IMAP mailboxes through `127.0.0.1:1993`, with TLS checked against the
 test CA in `.data/imap-test/certs` (not versioned). `scheduled-mail.e2e.mjs`
 needs the same services and runs three `mail-sync` for a while.
-`calendar.e2e.mjs`, `calendar-mcp.e2e.mjs`, `share-people.e2e.mjs`,
+`table-references.e2e.mjs`, `calendar.e2e.mjs`, `calendar-mcp.e2e.mjs`, `share-people.e2e.mjs`,
 `admin-people.e2e.mjs`, `space.e2e.mjs`, `api.e2e.mjs` (the whole REST API with a token, no
 browser) and `everyday.e2e.mjs` (public links, forms, CSV, table views, search, graph, keyboard,
 account and Git webhook) need only the app. `load.mjs` fills a database of its own with a million people and

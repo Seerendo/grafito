@@ -957,7 +957,19 @@ work area.
   also indexed, so
   the vault search, the command palette and MCP clients can find a table by what
   is written in it.
-- **Relation:** a column can point at rows of another table. **Attachment:**
+- **Relation:** a column can point at rows of another table, as a catalog.
+  **Columna que se muestra**, in the column's menu, chooses which column of
+  that table is seen (a product's name, not its code) and searched when
+  picking. Without it, it is the first text column.
+- **Grafito user:** a column that points at people. They are found by a piece
+  of their name. The cell stores the id, so the name is always the current
+  one, and nothing but the name is shown: neither login nor email.
+- **Event:** a column that points at events of your calendars, or at one day
+  of a series. The cell shows the title and the date, and a click opens the
+  calendar on that day.
+- Sharing a table shares neither the related table nor the calendar. Whoever
+  cannot open them sees **(sin nombre)** or **(no disponible)**.
+- **Attachment:**
   a column uploads a file into the same portfolio; the file counts toward
   quota and opens like any other file. Both show up in the graph and in
   Mentions (a relation links the tables; an attachment links the file).
@@ -970,8 +982,8 @@ work area.
   - **Enviar a usuarios u organizaciones** emails them the form. They sign
     in and see only the questions, like a form, not the table editor.
     Sharing the `.tabla` document is different: that shares the whole table.
-  - Vault links and relations are filled in inside Grafito, not on those
-    pages. Attachments (up to 6 MB), identifiers and times are included.
+  - Vault links, relations, users and events are filled in inside Grafito,
+    not on those pages. Attachments (up to 6 MB), identifiers and times are included.
   - To keep a public link from being flooded, each address can send 5 rows
     (and 10 files) a minute, and each form 60 rows a minute in total.
   - If email isn't set up, or someone has no address, the form is still
@@ -1464,26 +1476,26 @@ bearer token:
 curl -H "Authorization: Bearer gft_..." http://127.0.0.1:8080/api/v1/notes
 ```
 
-| Method and path                                                                         | What it does                                                 |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `GET /api/v1/me`                                                                        | Current user, role and permissions, and Grafito's version    |
-| `GET /api/v1/portfolios`                                                                | List portfolios                                              |
-| `POST /api/v1/portfolios` `{ name, parentId? }`                                         | Create a portfolio                                           |
-| `GET /api/v1/notes?portfolio=<id\|root>&q=<text>&limit=<n>`                             | List notes and files                                         |
-| `POST /api/v1/notes` `{ title, content?, portfolioId? }`                                | Create a note                                                |
-| `GET /api/v1/notes/:id`                                                                 | Read a note                                                  |
-| `PATCH /api/v1/notes/:id` `{ title?, content?, portfolioId? }`                          | Update a note. Renaming also updates `[[links]]`.            |
-| `DELETE /api/v1/notes/:id`                                                              | Delete a note or file                                        |
-| `GET /api/v1/notes/:id/file`                                                            | Download a file                                              |
-| `GET /api/v1/tables`                                                                    | List tables                                                  |
-| `POST /api/v1/tables` `{ title, portfolioId? }`                                         | Create an empty table                                        |
-| `GET /api/v1/tables/:id?q=<text>&limit=<n>`                                             | Columns, rows (cells by column name) and calculated formulas |
-| `POST /api/v1/tables/:id/rows` `{ cells }`                                              | Add a row (an unknown or calculated column is an error)      |
-| `PATCH /api/v1/tables/:id/rows/:rowId` `{ cells }`                                      | Change cells                                                 |
-| `DELETE /api/v1/tables/:id/rows/:rowId`                                                 | Delete a row                                                 |
-| `GET /api/v1/tables/:id/rows/:rowId/history`                                            | Recent changes to that row                                   |
-| `POST /api/v1/tables/:id/fields` `{ name, type?, choices?, formula?, relatedTableId? }` | Add a column                                                 |
-| `GET /api/portfolios/:id/download`                                                      | Download a portfolio (`all`: the whole vault) as `.zip`      |
+| Method and path                                                                                        | What it does                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/v1/me`                                                                                       | Current user, role and permissions, and Grafito's version                                                                      |
+| `GET /api/v1/portfolios`                                                                               | List portfolios                                                                                                                |
+| `POST /api/v1/portfolios` `{ name, parentId? }`                                                        | Create a portfolio                                                                                                             |
+| `GET /api/v1/notes?portfolio=<id\|root>&q=<text>&limit=<n>`                                            | List notes and files                                                                                                           |
+| `POST /api/v1/notes` `{ title, content?, portfolioId? }`                                               | Create a note                                                                                                                  |
+| `GET /api/v1/notes/:id`                                                                                | Read a note                                                                                                                    |
+| `PATCH /api/v1/notes/:id` `{ title?, content?, portfolioId? }`                                         | Update a note. Renaming also updates `[[links]]`.                                                                              |
+| `DELETE /api/v1/notes/:id`                                                                             | Delete a note or file                                                                                                          |
+| `GET /api/v1/notes/:id/file`                                                                           | Download a file                                                                                                                |
+| `GET /api/v1/tables`                                                                                   | List tables                                                                                                                    |
+| `POST /api/v1/tables` `{ title, portfolioId? }`                                                        | Create an empty table                                                                                                          |
+| `GET /api/v1/tables/:id?q=<text>&limit=<n>`                                                            | Columns, rows (cells by column name) and calculated formulas                                                                   |
+| `POST /api/v1/tables/:id/rows` `{ cells }`                                                             | Add a row (an unknown or calculated column is an error). A relation or a user is written by its exact name, an event by its id |
+| `PATCH /api/v1/tables/:id/rows/:rowId` `{ cells }`                                                     | Change cells                                                                                                                   |
+| `DELETE /api/v1/tables/:id/rows/:rowId`                                                                | Delete a row                                                                                                                   |
+| `GET /api/v1/tables/:id/rows/:rowId/history`                                                           | Recent changes to that row                                                                                                     |
+| `POST /api/v1/tables/:id/fields` `{ name, type?, choices?, formula?, relatedTableId?, shownFieldId? }` | Add a column                                                                                                                   |
+| `GET /api/portfolios/:id/download`                                                                     | Download a portfolio (`all`: the whole vault) as `.zip`                                                                        |
 
 To upload a file through the API, use the same three steps as the app:
 
