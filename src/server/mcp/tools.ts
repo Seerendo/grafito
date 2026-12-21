@@ -10,6 +10,7 @@ import { organizeTools } from "./tools/organize.ts";
 import { tableTools } from "./tools/tables.ts";
 import { graphTools } from "./tools/graph.ts";
 import { calendarTools } from "./tools/calendar.ts";
+import { sharingTools } from "./tools/sharing.ts";
 import { mailMoreTools, mailTools } from "./tools/mail.ts";
 import type { Tool } from "./tools/tool.ts";
 import type { ToolCall, ToolSpec } from "./types.ts";
@@ -30,6 +31,7 @@ export const ALL_TOOLS: Tool[] = [
   ...mailTools,
   ...mailMoreTools,
   ...calendarTools,
+  ...sharingTools,
 ];
 
 function capsFor(profile: UserProfile): VaultCaps {

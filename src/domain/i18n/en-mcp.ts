@@ -580,4 +580,78 @@ export const enMcp: Record<string, string> = {
   "Indica la otra tabla (related_table).": "Give the other table (related_table).",
   "«{0}» ya es una columna de otro tipo: elige otro nombre, o cámbiala con update_table_column.":
     "“{0}” is already a column of another type: choose another name, or change it with update_table_column.",
+  "Id, título, nombre o ruta del documento o portafolio":
+    "Id, title, name or path of the document or portfolio",
+  "document o portfolio, si hay un documento y un portafolio con ese nombre":
+    "document or portfolio, when a document and a portfolio have that name",
+  "Quién ve un documento o portafolio: personas y organizaciones con su permiso, su enlace público y las carpetas públicas que lo muestran. Sin item, lo que comparte la persona.":
+    "Who sees a document or portfolio: people and organizations with their permission, its public link and the public folders that show it. Without item, what the person shares.",
+  "Da, cambia o quita a una persona u organización su permiso en un documento o portafolio propio (o de un espacio de trabajo que la persona administra). access: read (lectura), edit (edición), admin (solo portafolios) o none para quitarlo. Ejemplo: «quita a Ana el permiso de edición» es access read; «quítale el acceso», none.":
+    "Gives, changes or takes away a person's or organization's permission on one's own document or portfolio (or one of a workspace the person runs). access: read, edit, admin (portfolios only) or none to take it away. Example: “take edit permission from Ana” is access read; “take her access away”, none.",
+  "Nombre o usuario de la persona, o nombre de la organización":
+    "Name or login of the person, or name of the organization",
+  "person u organization, si hay de los dos con ese nombre":
+    "person or organization, when both have that name",
+  "read, edit, admin o none": "read, edit, admin or none",
+  "Hace público (con enlace que cualquiera abre) o privado un documento o portafolio propio o de un espacio de trabajo que la persona administra. Privado quita también a quienes lo tenían compartido y lo saca de las carpetas públicas que lo mostraban. replicate (portafolios públicos): cada subportafolio y archivo con su propio enlace público.":
+    "Makes one's own document or portfolio (or one of a workspace the person runs) public (a link anyone opens) or private. Private also removes whoever had it shared and takes it out of the public folders that showed it. replicate (public portfolios): each subportfolio and file with its own public link.",
+  "public o private": "public or private",
+  "sí para dar enlace propio a todo lo de dentro":
+    "yes to give everything inside a link of its own",
+  "Para quien administra una organización: reparte entre su gente algo compartido con ella, sin dar más de lo que recibió (si recibió lectura, nadie puede tener edición). person vacío o «toda la organización» cambia lo de todos; access none deja fuera; vacío vuelve a lo de la organización.":
+    "For whoever administers an organization: gives its people something shared with it, never more than it received (if it received read, nobody can have edit). Empty person or “toda la organización” changes everyone's; access none leaves out; empty goes back to the organization's.",
+  "Título o share_id de lo compartido con la organización":
+    "Title or share_id of what was shared with the organization",
+  "Nombre de la organización, si hay varias": "Name of the organization, if there are several",
+  "Nombre o usuario; vacío para toda la organización":
+    "Name or login; empty for the whole organization",
+  "read, edit, admin, none, o vacío para heredar": "read, edit, admin, none, or empty to inherit",
+  "No encontró qué compartir": "Did not find what to share",
+  "Di qué documento o portafolio.": "Say which document or portfolio.",
+  "Hay un documento y un portafolio con ese nombre. Di cuál con kind.":
+    "A document and a portfolio have that name. Say which with kind.",
+  "La Carpeta Personal no se comparte entera.": "The Personal Folder is not shared whole.",
+  "No leyó quién lo ve": "Did not read who sees it",
+  "kind: document o portfolio.": "kind: document or portfolio.",
+  "No cambió el permiso": "Did not change the permission",
+  "access: read, edit, admin o none.": "access: read, edit, admin or none.",
+  "No cambió la visibilidad": "Did not change the visibility",
+  "visibility: public o private.": "visibility: public or private.",
+  "No repartió el permiso": "Did not give out the permission",
+  "access: read, edit, admin, none o vacío.": "access: read, edit, admin, none or empty.",
+  "Solo quien es dueño, o administra el espacio de trabajo donde está, cambia quién lo ve.":
+    "Only its owner, or whoever runs the workspace it is in, changes who sees it.",
+  "Di con quién: una persona o una organización.": "Say with whom: a person or an organization.",
+  "No encontré a nadie ni ninguna organización con ese nombre.":
+    "I found nobody and no organization with that name.",
+  "Hay varios. Di cuál con su nombre completo o su usuario:":
+    "There are several. Say which with their full name or login:",
+  "Leyó quién ve «{0}»": "Read who sees “{0}”",
+  "Leyó lo que comparte": "Read what they share",
+  "Administrador solo se da en portafolios; para un documento, edición.":
+    "Administrator is only given on portfolios; for a document, edit.",
+  "{0} no tenía permiso propio en «{1}».": "{0} had no permission of their own on “{1}”.",
+  "Quitó a {0} el permiso en «{1}»": "Took away {0}'s permission on “{1}”",
+  "Tiene un enlace público: hazlo privado con set_visibility antes de compartirlo con personas u organizaciones.":
+    "It has a public link: make it private with set_visibility before sharing it with people or organizations.",
+  "No se pudo compartir.": "Could not share it.",
+  "Dio a {0} el permiso {1} en «{2}»": "Gave {0} the {1} permission on “{2}”",
+  "Quienes lo tenían compartido ya no tienen permiso propio: ahora lo abre el enlace.":
+    "Whoever had it shared no longer has a permission of their own: the link opens it now.",
+  "Hizo público «{0}»": "Made “{0}” public",
+  "Hizo privado «{0}»": "Made “{0}” private",
+  "Solo quien administra una organización reparte lo compartido con ella.":
+    "Only whoever administers an organization gives out what was shared with it.",
+  "Hay varios. Di cuál con share_id u organization:":
+    "There are several. Say which with share_id or organization:",
+  "No encontré eso entre lo compartido con tus organizaciones.":
+    "I did not find that among what was shared with your organizations.",
+  "Hay varias personas así. Di cuál con su usuario:":
+    "There are several such people. Say which with their login:",
+  "Repartió «{0}» a {1}": "Gave out “{0}” to {1}",
+  lectura: "read",
+  edición: "edit",
+  administrador: "administrator",
+  "sin acceso": "no access",
+  "lo recibido ({0})": "what it received ({0})",
 };

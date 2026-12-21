@@ -2792,6 +2792,23 @@ New suite `org-share.e2e.mjs` (2), in Chrome against the rebuilt test stack (mig
 | Regression `share-people` (2), `workspaces` (8, with Grafeno)                                                                           | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                               | ✅     |
 
+## Round 137: permissions and visibility over MCP
+
+New suite `mcp-sharing.e2e.mjs` (3) against the rebuilt test stack, tools called as an agent does (`/api/mcp` with a personal token); unit tests in `tests/server/mcp/args.test.ts` for the words agents write and the English of what the tools say.
+
+| Check                                                                                                                                         | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `set_permission` gives a person edit on a folder («edición»); `list_shares` tells who has what                                                | ✅     |
+| Taking away the edit permission leaves read; `none` takes the permission away                                                                 | ✅     |
+| Someone it is only shared with cannot make it public (`set_visibility` refused)                                                               | ✅     |
+| Shared with an organization read only, its administrator cannot give edit (`set_org_member_permission`); «toda la organización» to none works | ✅     |
+| Someone who administers no organization cannot give anything out                                                                              | ✅     |
+| `set_visibility` public with `replicate: sí`: a link for the folder and one for each subfolder and note                                       | ✅     |
+| A note inside made private: its link goes, and the folder's public link no longer shows it                                                    | ✅     |
+| Items of a workspace the person runs can be shared the same way (same rule as the sharing window, tested there in round 136)                  | —      |
+| Regression `mcp` (15, with Grafeno), `org-share` (2)                                                                                          | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                     | ✅     |
+
 ## Useful commands
 
 ```bash

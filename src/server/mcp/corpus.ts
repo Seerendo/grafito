@@ -119,6 +119,16 @@ export type ToolResult = {
 
 type Opened = { ownerId: string; document: Document };
 
+/** What the sharing tools change: a document or folder, whose it is, and through which share. */
+export type ShareTargetOf = {
+  kind: "document" | "portfolio";
+  targetId: string;
+  title: string;
+  ownerId: string;
+  shareId: string | null;
+  place: string;
+};
+
 function showDoc(doc: CorpusDoc, snippet = "") {
   return {
     id: doc.id,
@@ -533,6 +543,64 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
 
   return {
     invalidate,
+    /**
+     * A document or folder whose sharing is changed: by id, title, name or path; `kind` says
+     * which when both match. Where it lives (whose it is and through which share) is told, and
+     * the sharing tools decide whether the person may change who sees it.
+     */
+    async shareTarget(
+      ref: string,
+      kind: "document" | "portfolio" | null,
+    ): Promise<{ target: ShareTargetOf } | ToolResult> {
+      const label = "No encontró qué compartir";
+      const seen = await view();
+      if (!cleanRef(ref)) return fail(label, { error: "Di qué documento o portafolio." });
+      const doc = kind === "portfolio" ? { status: "none" as const } : await resolveDoc(seen, ref);
+      const folder =
+        kind === "document" ? { status: "none" as const } : matchFolders(seen.folders, ref);
+      const docFound = doc.status === "one" || doc.status === "choices";
+      const folderFound = folder.status === "one" || folder.status === "choices";
+      if (docFound && folderFound)
+        return fail(label, {
+          error: "Hay un documento y un portafolio con ese nombre. Di cuál con kind.",
+        });
+      if (doc.status === "choices")
+        return fail(label, {
+          error: "Hay varios. Usa el id de uno de estos:",
+          matches: doc.docs.map((one) => showDoc(one)),
+        });
+      if (folder.status === "choices")
+        return fail(label, {
+          error: "Hay varios portafolios con ese nombre. Usa el id de uno de estos:",
+          portfolios: folder.folders.map(showFolder),
+        });
+      if (doc.status === "one")
+        return {
+          target: {
+            kind: "document",
+            targetId: doc.doc.id,
+            title: doc.doc.title,
+            ownerId: doc.doc.ownerId,
+            shareId: doc.doc.shareId,
+            place: doc.doc.place,
+          },
+        };
+      if (folder.status === "one") {
+        if (!folder.folder.id)
+          return fail(label, { error: "La Carpeta Personal no se comparte entera." });
+        return {
+          target: {
+            kind: "portfolio",
+            targetId: folder.folder.id,
+            title: folder.folder.name,
+            ownerId: folder.folder.ownerId,
+            shareId: folder.folder.shareId,
+            place: folder.folder.place,
+          },
+        };
+      }
+      return notFound(seen, ref, label);
+    },
     async listPortfolios(): Promise<ToolResult> {
       const seen = await view();
       return {

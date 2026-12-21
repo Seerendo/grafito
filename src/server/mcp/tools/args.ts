@@ -41,3 +41,65 @@ export function yesNo(value: unknown): boolean | undefined {
   if (["no", "false", "0", "uno", "single"].includes(text)) return false;
   return undefined;
 }
+
+function plain(value: unknown): string {
+  return typeof value === "string"
+    ? value
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+    : "";
+}
+
+const ACCESS_WORDS: Record<string, "none" | "read" | "edit" | "admin"> = {
+  read: "read",
+  lectura: "read",
+  "solo lectura": "read",
+  leer: "read",
+  ver: "read",
+  lector: "read",
+  reader: "read",
+  edit: "edit",
+  edicion: "edit",
+  editar: "edit",
+  editor: "edit",
+  escritura: "edit",
+  "puede editar": "edit",
+  write: "edit",
+  admin: "admin",
+  administrador: "admin",
+  administrar: "admin",
+  administracion: "admin",
+  none: "none",
+  ninguno: "none",
+  nada: "none",
+  "sin acceso": "none",
+  quitar: "none",
+  revocar: "none",
+  remove: "none",
+};
+
+/** A permission as an agent may write it: read, edit, admin or none (to take it away). */
+export function accessWord(value: unknown): "none" | "read" | "edit" | "admin" | undefined {
+  return ACCESS_WORDS[plain(value)];
+}
+
+/** public or private, in Spanish or English. */
+export function visibilityWord(value: unknown): "public" | "private" | undefined {
+  const word = plain(value);
+  if (["public", "publica", "publico", "enlace publico"].includes(word)) return "public";
+  if (["private", "privada", "privado"].includes(word)) return "private";
+  return undefined;
+}
+
+/** document or portfolio; null when not said (either may be meant). */
+export function kindWord(value: unknown): "document" | "portfolio" | null | undefined {
+  const word = plain(value);
+  if (!word) return null;
+  if (["document", "documento", "nota", "note", "archivo", "file", "tabla", "table"].includes(word))
+    return "document";
+  if (["portfolio", "portafolio", "carpeta", "folder"].includes(word)) return "portfolio";
+  return undefined;
+}
