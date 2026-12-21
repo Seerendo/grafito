@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { z } from "zod";
 import type { Sql } from "@/lib/db";
 import {
   endOrgGrant,
@@ -1280,19 +1281,59 @@ export async function shareOrgCandidates(
   return rows.map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id }));
 }
 
-/** Available user recipients, excluding the caller. */
+/** What a list of people is asked for: a piece of a name, and those already chosen. */
+export const peopleQuery = z.object({
+  query: z.string().max(120).default(""),
+  keep: z.array(z.string().max(80)).max(5000).default([]),
+});
+
+/** The most people one answer carries: an installation may have a million. */
+const MAX_CANDIDATES = 100;
+
+/**
+ * User recipients, excluding the caller: the first by name, or those whose name or login has
+ * `query` in it. `keep` are people already chosen, given wherever they fall.
+ */
 export async function shareCandidates(
   sql: Sql,
   userId: string,
+  query = "",
+  keep: readonly string[] = [],
 ): Promise<{ id: string; name: string; loginName: string }[]> {
-  const rows = await sql<{ id: string; name: string; login_name: string | null }>`
-    select u.id, u.name, coalesce(m.login_name, a.login_name) as login_name
-    from "user" u
-    left join app_user_role m on m.user_id = u.id
-    left join app_admin a on a.user_id = u.id
-    where u.id <> ${userId} and u.id not in (select owner_id from workspace)
-    order by u.name
-  `;
+  const term = query.trim().toLowerCase();
+  const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+  type Row = { id: string; name: string; login_name: string | null };
+  const rows = term
+    ? await sql<Row>`
+        select u.id, u.name, coalesce(m.login_name, a.login_name) as login_name
+        from "user" u
+        left join app_user_role m on m.user_id = u.id
+        left join app_admin a on a.user_id = u.id
+        where u.id <> ${userId} and u.id not in (select owner_id from workspace)
+          and u.id = any(array(
+            (select id from "user" where lower(name) like ${like}
+              and id not in (select owner_id from workspace) limit ${MAX_CANDIDATES + 1})
+            union
+            (select user_id from app_user_role where lower(login_name) like ${like}
+              limit ${MAX_CANDIDATES + 1})
+            union (select user_id from app_admin where lower(login_name) like ${like})
+          ))
+        order by u.name limit ${MAX_CANDIDATES}
+      `
+    : await sql<Row>`
+        select u.id, u.name, coalesce(m.login_name, a.login_name) as login_name
+        from (
+          (select id, name from "user"
+            where id <> ${userId} and id not in (select owner_id from workspace)
+            order by name limit ${MAX_CANDIDATES})
+          union
+          (select id, name from "user" where id = any(string_to_array(${keep.join("\n")}, E'\\n'))
+            and id <> ${userId})
+        ) u
+        left join app_user_role m on m.user_id = u.id
+        left join app_admin a on a.user_id = u.id
+        order by u.name
+      `;
   return rows.map((row) => ({
     id: row.id,
     name: row.name?.trim() || "Sin nombre",

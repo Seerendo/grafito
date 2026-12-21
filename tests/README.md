@@ -47,4 +47,8 @@ file manager does, as a fresh `e2edav-` member (no browser needed). `mail.e2e.mj
 `127.0.0.1:18025`), the `caldav-test` Radicale (Agenda, `127.0.0.1:18443`), the
 `zimbra-test` stand-in for Zimbra's SOAP directory and `mail-sync`: `mail-seed.mjs` resets and seeds the
 synthetic IMAP mailboxes through `127.0.0.1:1993`, with TLS checked against the
-test CA in `.data/imap-test/certs` (not versioned).
+test CA in `.data/imap-test/certs` (not versioned). `scheduled-mail.e2e.mjs`
+needs the same services and runs three `mail-sync` for a while.
+`calendar.e2e.mjs`, `calendar-mcp.e2e.mjs` and `share-people.e2e.mjs` need only
+the app. `load.mjs` fills a database of its own with a million people and
+measures many requests at once: its header says how to run it.

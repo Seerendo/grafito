@@ -9,6 +9,7 @@ import { deliverNotice } from "@/server/notify";
 import {
   editableTarget,
   grantedDocOwner,
+  peopleQuery,
   shareCandidates,
   shareOrgCandidates,
 } from "@/server/share";
@@ -238,15 +239,16 @@ export const tableSaveForm = createServerFn({ method: "POST" })
   });
 
 /** Available user and organization form recipients. */
-export const tableFormPeople = createServerFn({ method: "GET" })
+export const tableFormPeople = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => where.parse(input))
+  .validator((input: unknown) => where.extend(peopleQuery.shape).parse(input))
   .handler(async ({ context, data }) => {
     const ctx = await access(context.userId, data, true);
     if (!ctx) return { users: [], orgs: [] };
     return {
-      users: await shareCandidates(ctx.sql, context.userId),
-      orgs: await shareOrgCandidates(ctx.sql),
+      users: await shareCandidates(ctx.sql, context.userId, data.query, data.keep),
+      // They came with the first list.
+      orgs: data.query ? [] : await shareOrgCandidates(ctx.sql),
     };
   });
 

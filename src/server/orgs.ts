@@ -15,11 +15,17 @@ export async function listOrgs(sql: Sql): Promise<OrgRow[]> {
     org_id: string;
     user_id: string;
   }>`select org_id, user_id from app_org_member`;
+  const inside = new Map<string, string[]>();
+  for (const { org_id, user_id } of members) {
+    const list = inside.get(org_id);
+    if (list) list.push(user_id);
+    else inside.set(org_id, [user_id]);
+  }
   return orgs.map((org) => ({
     id: org.id,
     name: org.name,
     parentId: org.parent_id,
-    memberIds: members.filter((member) => member.org_id === org.id).map((member) => member.user_id),
+    memberIds: inside.get(org.id) ?? [],
   }));
 }
 

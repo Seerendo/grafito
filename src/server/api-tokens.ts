@@ -107,14 +107,17 @@ export async function resolveToken(sql: Sql, token: string): Promise<ResolvedTok
     user_id: string;
     read_only: boolean;
     surfaces: string;
+    stale: boolean;
   }>`
-    select t.id, t.name, t.user_id, t.read_only, t.surfaces from api_token t join "user" u on u.id = t.user_id
+    select t.id, t.name, t.user_id, t.read_only, t.surfaces,
+      t.last_used_at is null or t.last_used_at < now() - interval '1 minute' as stale from api_token t join "user" u on u.id = t.user_id
     where t.token_hash = ${hash(token)} and (t.expires_at is null or t.expires_at > now())
     limit 1
   `;
   const row = rows[0];
   if (!row) return null;
-  await sql`update api_token set last_used_at = now() where id = ${row.id}`;
+  // To the minute: writing it on every request would be a write to disk for each reading.
+  if (row.stale) await sql`update api_token set last_used_at = now() where id = ${row.id}`;
   return {
     id: row.id,
     name: row.name,

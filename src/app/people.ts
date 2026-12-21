@@ -1,0 +1,68 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+
+export type Person = { id: string; name: string; loginName: string };
+
+/** How many names a list of people or organizations shows at once; the rest come by searching. */
+export const SHOWN_PEOPLE = 100;
+
+const matches = (person: Person, needle: string) =>
+  person.name.toLowerCase().includes(needle) || person.loginName.toLowerCase().includes(needle);
+
+/**
+ * People to choose from. The server gives the first ones and those already chosen (`keep`);
+ * when there are more, what is typed is searched there too. `null` while loading.
+ */
+export function usePeople(
+  load: (query: string, keep: string[]) => Promise<Person[]>,
+  query: string,
+  keep: ReadonlySet<string>,
+): Person[] | null {
+  const [found, setFound] = useState<Map<string, Person> | null>(null);
+  const [searching, setSearching] = useState(false);
+  const all = useRef(false);
+  const latest = useRef({ load, keep });
+  useEffect(() => {
+    latest.current = { load, keep };
+  });
+  const needle = query.trim().toLowerCase();
+
+  useEffect(() => {
+    if (all.current) return;
+    let live = true;
+    setSearching(true);
+    const timer = window.setTimeout(
+      () => {
+        latest.current
+          .load(needle, needle ? [] : [...latest.current.keep])
+          .catch(() => [])
+          .then((people) => {
+            if (!live) return;
+            if (!needle) all.current = people.length < SHOWN_PEOPLE;
+            setFound(
+              (before) => new Map([...(before ?? []), ...people.map((p) => [p.id, p] as const)]),
+            );
+            setSearching(false);
+          });
+      },
+      needle ? 200 : 0,
+    );
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [needle]);
+
+  return useMemo(() => {
+    if (!found) return null;
+    const list = [...found.values()]
+      .filter((person) => !needle || matches(person, needle))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (!list.length && searching) return null;
+    return list.slice(0, SHOWN_PEOPLE + keep.size);
+  }, [found, needle, searching, keep]);
+}
+
+/** The first of a long list, and whatever is chosen in it. */
+export function shownOf<T extends { id: string }>(list: T[], chosen: ReadonlySet<string>): T[] {
+  return list.filter((item, index) => index < SHOWN_PEOPLE || chosen.has(item.id));
+}

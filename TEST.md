@@ -2592,6 +2592,36 @@ Attacks on round 123, on purpose. What failed, and is fixed (migration 0070):
 | A portfolio with a closed document: an editor who cannot see it cannot delete the portfolio; deleted and recovered in the real trash, the document is still closed                                  | ✅                                    |
 | Change notices are only kept for who can open the document                                                                                                                                          | ✅                                    |
 
+## Round 125: calendar, scheduled mail and a million people
+
+New: **Calendario** (migration 0071), **Programar envío** and their MCP tools.
+The people and organizations to share with are searched on the server
+(migration 0072).
+
+| Check                                                                                                                                                                          | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Rules of repetition, time zones and clock changes, `.ics` in and out, overlapping events; permissions of calendars and series in a real database (`npm test`)                  | ✅     |
+| `calendar.e2e.mjs` (18): events by form and by dragging, series changed by day, next ones or all, organizations, sharing, a permission taken back, alerts, hostile text, phone | ✅     |
+| Contrast of every event's text ≥ 4.5 in the ten themes and both designs                                                                                                        | ✅     |
+| `calendar-mcp.e2e.mjs` (8): each tool with own, shared, read-only and others' calendars, read-only tokens, injected text                                                       | ✅     |
+| `scheduled-mail.e2e.mjs` (11): on time, cancelled to Drafts, three workers with 60 messages and half cancelled, a worker cut, the server down                                  | ✅     |
+| `share-people.e2e.mjs`: whom to share with, with more people than fit in the list                                                                                              | ✅     |
+| The calendar's browser suite on the database of a million people                                                                                                               | ✅     |
+
+What the load test found (`load.mjs`, a million people; the figures are in
+[docs/OPERATIONS.md](docs/OPERATIONS.md#with-a-million-people)):
+
+| Found                                                                                                                  | Before     | Now           |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------- | ------------- |
+| Listing a person's calendars read every calendar, and was planned again on each request                                | 198 ms     | 1 ms          |
+| Searching events could use no index                                                                                    | 778 ms     | 29 ms         |
+| The mix of a working day, 64 requests at once, one instance                                                            | 32/s       | 298/s         |
+| 1,000 at once                                                                                                          | 453 failed | none          |
+| The share dialog brought everybody, and froze with 20,000 organizations                                                | 99 MB      | 100 people    |
+| Alerts by email stopped at 5,000 a minute                                                                              | 5,000      | about 45,000  |
+| Each API or MCP request wrote the date of its token to disk                                                            | each time  | once a minute |
+| Postgres had 64 MB of shared memory: queries with several workers over millions of rows failed (`shm_size` in compose) | failed     | 256 MB        |
+
 ## Useful commands
 
 ```bash

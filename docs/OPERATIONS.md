@@ -319,6 +319,40 @@ docker compose up -d --scale app=4
   few seconds); none serves anything older than its short limit, so no sticky
   sessions are needed.
 
+### With a million people
+
+Measured in December 2026 with `tests/e2e/load.mjs`: 1,000,000 people, 20,000
+organizations (one of 50,000 members), 11 million events, 2 million notes and
+200,000 scheduled messages (7 GB), on one computer of 16 threads that also ran
+Postgres and the program that asks. The mix is 45% reading the calendar, 32%
+listing notes, 18% writing and 5% searching events. None failed.
+
+| Instances | At once | Per second | Median | 95% under |
+| --------- | ------- | ---------- | ------ | --------- |
+| 1         | 16      | 308        | 48 ms  | 86 ms     |
+| 1         | 256     | 289        | 0.8 s  | 1.3 s     |
+| 1         | 1,000   | 274        | 3.1 s  | 6 s       |
+| 4         | 64      | 449        | 85 ms  | 0.4 s     |
+| 4         | 1,000   | 566        | 1.6 s  | 2.7 s     |
+| 4         | 3,000   | 511        | 4.7 s  | 8.7 s     |
+
+«At once» are requests without a pause between them, not people. With one
+action every twenty seconds, 289 per second are about 5,800 people working and
+566 about 11,000: how many accounts exist hardly matters, how many work at the
+same time does. More than that needs more instances on other machines, and then
+a Postgres of its own.
+
+- Each instance uses one processor core. Signing in costs CPU on purpose: about
+  40 passwords per second and instance.
+- 100,000 calendar alerts due in the same minute take Grafito about two minutes,
+  plus what the mail server needs to accept them. Scheduled mail is taken at 3,000
+  per second or more, with no message taken twice.
+- **Known limit:** four administration screens (users, organizations, workspaces
+  and quotas) load every person at once. With 100,000 people they carry about
+  10 MB, and with a million about 100 MB: they are not usable there.
+- Not measured at this size: Grafeno's index (search inside documents) and the
+  mail synchronization.
+
 ## WebDAV
 
 Open `https://notes.example.com/dav` (or `http://<the server>:8080/dav`) in a

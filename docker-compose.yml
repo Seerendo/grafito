@@ -12,6 +12,8 @@ services:
   postgres:
     image: docker.io/library/postgres:16-alpine
     restart: unless-stopped
+    # Shared by the workers of one query: Docker's 64 MB run out with tables of millions of rows.
+    shm_size: 256m
     networks: [data]
     security_opt:
       - no-new-privileges:true

@@ -12,13 +12,14 @@ import {
   Users,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { shownOf, usePeople } from "@/app/people";
 import { publicUrl, setMyShares, shareOf, useMyShares } from "@/app/shares";
 import { useVault } from "@/app/vault/store";
 import { AccessTrail, ExpiryField } from "@/components/vault/AccessWindow";
 import { chosenExpiry, utcDay, type ExpiryChoice } from "@/domain/access-window";
 import { Modal } from "@/components/ui/Modal";
 import { SearchField } from "@/components/ui/SearchField";
-import { orgPath } from "@/domain/orgs";
+import { withPaths } from "@/domain/orgs";
 import type { ShareKind, Visibility } from "@/domain/share";
 import {
   revokePublicShare,
@@ -30,7 +31,7 @@ import {
 } from "@/server/share.functions";
 import { t } from "@/app/i18n";
 
-type Candidate = Awaited<ReturnType<typeof shareUsers>>[number];
+const loadPeople = (query: string, keep: string[]) => shareUsers({ data: { query, keep } });
 type OrgCandidate = Awaited<ReturnType<typeof shareOrgs>>[number];
 
 /**
@@ -57,7 +58,6 @@ export function ShareDialog({
   const [access, setAccess] = useState<"read" | "edit" | "admin">(current?.access ?? "read");
   const [selected, setSelected] = useState<Set<string>>(new Set(current?.userIds ?? []));
   const [selectedOrgs, setSelectedOrgs] = useState<Set<string>>(new Set(current?.orgIds ?? []));
-  const [people, setPeople] = useState<Candidate[] | null>(null);
   const [orgs, setOrgs] = useState<OrgCandidate[]>([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -104,32 +104,22 @@ export function ShareDialog({
   }, [kind, id]);
 
   useEffect(() => {
-    void shareUsers()
-      .then(setPeople)
-      .catch(() => setPeople([]));
     void shareOrgs()
       .then(setOrgs)
       .catch(() => setOrgs([]));
     loadTrail();
   }, [loadTrail]);
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return (people ?? []).filter(
-      (person) =>
-        !needle ||
-        person.name.toLowerCase().includes(needle) ||
-        person.loginName.toLowerCase().includes(needle),
-    );
-  }, [people, query]);
+  const people = usePeople(loadPeople, query, selected);
 
+  const paths = useMemo(() => {
+    const order = new Intl.Collator("es");
+    return withPaths(orgs).sort((a, b) => order.compare(a.path, b.path));
+  }, [orgs]);
   const filteredOrgs = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return orgs
-      .map((org) => ({ ...org, path: orgPath(orgs, org.id) }))
-      .filter((org) => !needle || org.path.toLowerCase().includes(needle))
-      .sort((a, b) => a.path.localeCompare(b.path, "es"));
-  }, [orgs, query]);
+    return paths.filter((org) => !needle || org.path.toLowerCase().includes(needle));
+  }, [paths, query]);
 
   const toggle = (set: Set<string>, value: string, apply: (next: Set<string>) => void) => {
     const next = new Set(set);
@@ -320,7 +310,7 @@ export function ShareDialog({
           />
           <ul className="max-h-56 overflow-y-auto rounded-md border border-line">
             {filteredOrgs.length > 0 ? <ListHeading>{t("Organizaciones")}</ListHeading> : null}
-            {filteredOrgs.map((org) => (
+            {shownOf(filteredOrgs, selectedOrgs).map((org) => (
               <CheckRow
                 key={org.id}
                 on={selectedOrgs.has(org.id)}
@@ -336,10 +326,10 @@ export function ShareDialog({
             {people === null ? (
               <li className="px-3 py-3 text-sm text-muted">{t("Cargando…")}</li>
             ) : null}
-            {people !== null && filtered.length === 0 ? (
+            {people?.length === 0 ? (
               <li className="px-3 py-3 text-sm text-muted">{t("Ningún usuario coincide.")}</li>
             ) : null}
-            {filtered.map((person) => (
+            {people?.map((person) => (
               <CheckRow
                 key={person.id}
                 on={selected.has(person.id)}

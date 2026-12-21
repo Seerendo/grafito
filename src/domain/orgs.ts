@@ -15,9 +15,7 @@ export function orgSubtree(orgs: readonly Org[], id: string): Set<string> {
   return subtreeIds(orgs, id);
 }
 
-/** Example breadcrumb: Company › Sales › North. */
-export function orgPath(orgs: readonly Org[], id: string): string {
-  const byId = new Map(orgs.map((org) => [org.id, org]));
+function breadcrumb(byId: ReadonlyMap<string, Org>, id: string): string {
   const names: string[] = [];
   const seen = new Set<string>();
   let current = byId.get(id);
@@ -27,6 +25,17 @@ export function orgPath(orgs: readonly Org[], id: string): string {
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   return names.join(" › ");
+}
+
+/** Example breadcrumb: Company › Sales › North. */
+export function orgPath(orgs: readonly Org[], id: string): string {
+  return breadcrumb(new Map(orgs.map((org) => [org.id, org])), id);
+}
+
+/** Every organization with its breadcrumb, in one go: a list of them may be thousands long. */
+export function withPaths<T extends Org>(orgs: readonly T[]): (T & { path: string })[] {
+  const byId = new Map<string, Org>(orgs.map((org) => [org.id, org]));
+  return orgs.map((org) => ({ ...org, path: breadcrumb(byId, org.id) }));
 }
 
 /** Whether moving id beneath parentId would create a cycle. */

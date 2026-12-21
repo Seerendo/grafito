@@ -15,6 +15,7 @@ import {
   revokeShareLink,
   revokeShareSubject,
   shareActivity,
+  peopleQuery,
   shareCandidates,
   shareOrgCandidates,
   sharedDocText,
@@ -64,12 +65,13 @@ export const myShares = createServerFn({ method: "GET" })
   });
 
 /** Available user recipients. */
-export const shareUsers = createServerFn({ method: "GET" })
+export const shareUsers = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
+  .validator((input: unknown) => peopleQuery.parse(input))
+  .handler(async ({ context, data }) => {
     const { sql, canShare } = await sharer(context.userId);
     if (!canShare) return [];
-    return shareCandidates(sql, context.userId);
+    return shareCandidates(sql, context.userId, data.query, data.keep);
   });
 
 /** Available organization recipients. */

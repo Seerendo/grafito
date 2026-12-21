@@ -16,7 +16,8 @@ import type {
   TableForm,
   TableRow,
 } from "@/domain/vault/table";
-import { orgPath } from "@/domain/orgs";
+import { shownOf, usePeople } from "@/app/people";
+import { withPaths } from "@/domain/orgs";
 import { isPublicField, pickerValue } from "@/domain/vault/table";
 import {
   invitedFormFile,
@@ -89,9 +90,6 @@ export function FormDialog({
   const [linkDate, setLinkDate] = useState("");
   const [linkTouched, setLinkTouched] = useState(false);
   const [trail, setTrail] = useState<Awaited<ReturnType<typeof tableFormActivity>> | null>(null);
-  const [people, setPeople] = useState<{ id: string; name: string; loginName: string }[] | null>(
-    null,
-  );
   const [orgs, setOrgs] = useState<{ id: string; name: string; parentId: string | null }[]>([]);
   const [inviteUsers, setInviteUsers] = useState<Set<string>>(
     () =>
@@ -128,34 +126,23 @@ export function FormDialog({
     loadTrail();
   }, [loadTrail]);
 
-  useEffect(() => {
-    if (!editable) return;
-    void tableFormPeople({ data: { docId, ...(shareId ? { shareId } : {}) } })
-      .then((result) => {
-        setPeople(result.users);
-        setOrgs(result.orgs);
-      })
-      .catch(() => {
-        setPeople([]);
-        setOrgs([]);
+  const people = usePeople(
+    async (query, keep) => {
+      if (!editable) return [];
+      const result = await tableFormPeople({
+        data: { docId, ...(shareId ? { shareId } : {}), query, keep },
       });
-  }, [docId, shareId, editable]);
-
-  const filteredPeople = useMemo(() => {
-    const needle = who.trim().toLowerCase();
-    return (people ?? []).filter(
-      (person) =>
-        !needle ||
-        person.name.toLowerCase().includes(needle) ||
-        person.loginName.toLowerCase().includes(needle),
-    );
-  }, [people, who]);
+      if (!query) setOrgs(result.orgs);
+      return result.users;
+    },
+    who,
+    inviteUsers,
+  );
+  const paths = useMemo(() => withPaths(orgs), [orgs]);
   const filteredOrgs = useMemo(() => {
     const needle = who.trim().toLowerCase();
-    return orgs
-      .map((org) => ({ ...org, path: orgPath(orgs, org.id) }))
-      .filter((org) => !needle || org.path.toLowerCase().includes(needle));
-  }, [orgs, who]);
+    return paths.filter((org) => !needle || org.path.toLowerCase().includes(needle));
+  }, [paths, who]);
 
   const save = async () => {
     if (publish && linkTouched && linkMode === "date" && !linkDate) {
@@ -449,7 +436,7 @@ export function FormDialog({
                   {t("Organizaciones")}
                 </li>
               ) : null}
-              {filteredOrgs.map((org) => (
+              {shownOf(filteredOrgs, inviteOrgs).map((org) => (
                 <li key={org.id}>
                   <label className="flex min-h-10 w-full items-center gap-2 px-3 text-left text-sm hover:bg-elevated">
                     <input
@@ -468,10 +455,10 @@ export function FormDialog({
               {people === null ? (
                 <li className="px-3 py-3 text-sm text-muted">{t("Cargando…")}</li>
               ) : null}
-              {people !== null && filteredPeople.length === 0 ? (
+              {people?.length === 0 ? (
                 <li className="px-3 py-3 text-sm text-muted">{t("Ningún usuario coincide.")}</li>
               ) : null}
-              {filteredPeople.map((person) => (
+              {people?.map((person) => (
                 <li key={person.id}>
                   <label className="flex min-h-10 w-full items-center gap-2 px-3 text-left text-sm hover:bg-elevated">
                     <input
