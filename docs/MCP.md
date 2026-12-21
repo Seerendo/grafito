@@ -28,6 +28,10 @@ how to add it to each client. What the tools do is in the README
   acceso por MCP** (Cuenta → Cuentas de correo). Mail text reaches the
   assistant marked as untrusted content, as does what others wrote in shared
   documents and comments; no tool sends mail (drafts are kept for you to send).
+- Grafito's own calendars (`list_events`, `create_event`…) follow what the
+  person may do in each: their own, their organizations' and those shared with
+  them. What an event says is marked as untrusted content. Mail waiting to be
+  sent can be listed and cancelled, never scheduled.
 - The server answers in the token owner's language (**Cuenta → Preferencias**,
   Spanish or English; without a choice, the client's `Accept-Language`). Tool
   descriptions change with it, so a client may need to reconnect after the

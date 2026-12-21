@@ -285,9 +285,21 @@ the same Message-ID are not merged. Attachment bytes live in MinIO
   all day, place, guests, description) and deletions go straight to the server,
   with ETags so a change made elsewhere is not overwritten. Guests are written
   as ATTENDEE with the account as ORGANIZER; servers that handle scheduling
-  (Zimbra does) send the invitations. Repeating events are shown but changed on
-  the mail server. Nothing of the calendar is copied into Grafito
+  (Zimbra does) send the invitations. An event is dragged to another hour or day
+  and its edge stretched. Repeating events are shown but changed on the mail
+  server. The same calendars can be shown in **Calendario** beside Grafito's own
+  (off until turned on there). Nothing of the calendar is copied into Grafito
   (`mail_calendar` only remembers which calendars exist and which show).
+- **Scheduled sending:** **Programar envío** keeps the message ready in
+  `mail_scheduled` and `mail-sync` sends it at its hour, with Grafito closed.
+  Several workers never send one twice: each takes a message with
+  `for update skip locked`, and once the SMTP server has accepted it nothing
+  that fails later sends it again. If the worker is cut at that very moment and
+  it cannot be known whether it went out, it is not repeated and the person is
+  told. A failure that may pass is tried again; a day late, or refused for good,
+  it stops and shows in **Programados** with its reason. **Cancelar** works
+  until the sending starts and leaves the message in Drafts. Administrators who
+  pause the synchronization do not stop it.
 - **Archiving:** a message as a Markdown note (provenance table, the text in a
   fence), plain text, a PDF (the same header and the text on numbered A4
   pages, built with pdf-lib's standard fonts in `domain/mail/pdf.ts`; a

@@ -192,7 +192,14 @@ export async function sendMessage(
   userId: string,
   profile: UserProfile,
   input: SendInput,
-  options: { draft?: boolean } = {},
+  options: {
+    draft?: boolean;
+    /** Only see whether it could go out: nothing is sent or kept. */
+    check?: boolean;
+    messageId?: string;
+    /** Called as soon as the server took the message, before anything else can fail. */
+    onSent?: () => Promise<void>;
+  } = {},
 ): Promise<{ sentCopy: boolean; attachments: string[]; uploads: number; recipients: number }> {
   const owned = await sql<{ id: string }>`
     select id from mail_account where id = ${input.accountId} and user_id = ${userId} limit 1
@@ -251,6 +258,12 @@ export async function sendMessage(
   // The quoted header speaks the language of whoever writes (Cuenta → Preferencias).
   const locale: Locale = profile.locale === "en" ? "en" : "es";
   const quoted = input.quote ? await quoteOf(sql, userId, input.quote, locale) : null;
+  const summary = {
+    attachments: files.filter((file) => file.docId).map((file) => file.docId),
+    uploads: input.uploads.length,
+    recipients: recipients.length,
+  };
+  if (options.check) return { sentCopy: false, ...summary };
   const composer = new MailComposer({
     from: { name: profile.displayName || "", address: account.email },
     to,
@@ -260,6 +273,7 @@ export async function sendMessage(
     text: quoted ? `${input.text}${quoted.text}` : input.text,
     ...(quoted ? { html: `${textHtml(input.text)}${quoted.html}` } : {}),
     ...thread,
+    ...(options.messageId ? { messageId: options.messageId } : {}),
     attachments: files.map((file) => ({
       filename: file.filename,
       contentType: file.contentType,
@@ -281,7 +295,10 @@ export async function sendMessage(
     if (options.draft) {
       await connector.saveDraft(raw);
       result = { sentCopy: true };
-    } else result = await connector.send({ raw, from: account.email, recipients });
+    } else {
+      result = await connector.send({ raw, from: account.email, recipients });
+      await options.onSent?.();
+    }
   } finally {
     await connector.close();
   }
@@ -299,12 +316,7 @@ export async function sendMessage(
     userId,
     input.uploads.map((item) => item.key),
   );
-  return {
-    sentCopy: result.sentCopy,
-    attachments: files.filter((file) => file.docId).map((file) => file.docId),
-    uploads: input.uploads.length,
-    recipients: recipients.length,
-  };
+  return { sentCopy: result.sentCopy, ...summary };
 }
 
 /** A file dropped from the computer: an object this person uploaded that no document holds. */

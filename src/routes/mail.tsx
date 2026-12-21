@@ -8,7 +8,7 @@ export const Route = createFileRoute("/mail")({
     const agenda = location.pathname.replace(/\/+$/, "") === "/mail/calendar";
     throw redirect({
       to: "/",
-      search: { ...search, open: agenda ? "calendar" : "mail" },
+      search: { ...search, open: agenda ? "agenda" : "mail" },
       replace: true,
     });
   },

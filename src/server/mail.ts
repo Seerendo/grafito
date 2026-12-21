@@ -346,6 +346,44 @@ export function shareMail(
   });
 }
 
+/** Alert of an event or reminder, to whoever wrote it. */
+export function alertMail(
+  locale: Locale,
+  input: {
+    to: string;
+    name: string;
+    url: string;
+    title: string;
+    calendar: string;
+    start: number;
+    allDay: boolean;
+    timeZone: string;
+    location: string;
+  },
+): Mail {
+  const tr = (text: string, vars?: Record<string, string | number>) =>
+    translate(locale, text, vars);
+  const day = new Intl.DateTimeFormat(intlLocale(locale), {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    ...(input.allDay ? {} : { hour: "2-digit", minute: "2-digit" }),
+    timeZone: input.timeZone,
+  }).format(new Date(input.start));
+  const rows = [
+    day,
+    ...(input.location ? [`${tr("Lugar")}: ${input.location}`] : []),
+    `${tr("Calendario")}: ${input.calendar}`,
+  ];
+  const text = [input.title, "", ...rows, "", `${tr("Abrir Grafito")}: ${input.url}`].join("\n");
+  const html = layout(
+    input.title,
+    rows.map(paragraph).join("") + button(input.url, tr("Abrir el calendario")),
+  );
+  return { to: input.to, subject: tr("Recordatorio: {0}", { 0: input.title }), text, html };
+}
+
 /** Form invitation notification. */
 export function formMail(
   locale: Locale,

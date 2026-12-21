@@ -29,6 +29,7 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 - [Account](#account)
 - [Administration](#administration)
 - [Email](#email)
+- [Calendar](#calendar)
 - [MCP server](#mcp-server)
 - [REST API](#rest-api)
 - [Configuration](#configuration)
@@ -1349,6 +1350,33 @@ An administrator turns on the **Correo electrónico** extension; private IMAP
 servers and the Google and Microsoft OAuth applications are set in `.env`. See
 [docs/MAILBOX.md](docs/MAILBOX.md).
 
+**Programar envío** in a message sends it at the day and hour you pick, with
+Grafito closed. It waits in **Programados** and shows in the calendar; until it
+goes out it can be sent now, moved to another hour or cancelled, which leaves
+it as a draft.
+
+## Calendar
+
+The **Calendario** icon of the desktop opens your own calendar, your
+organizations' and those shared with you, by day, week, month or list.
+
+- **Events and reminders:** only the subject is needed; days and hours, place,
+  description, repetition (also «every two weeks, on Tuesday and Thursday, six
+  times») and an alert, on screen or also by email, are optional. A reminder is
+  ticked when done.
+- Drag over the hours to make an event, drag it to move it, drag its edge to
+  make it longer. In a series, a change is for that day, for it and the next
+  ones, or for all.
+- **Calendars:** each person starts with one and can make more, each with its
+  color, shown or hidden. **Compartir** gives one to people or organizations,
+  to see it or also to schedule in it.
+- **Organization calendar:** every workspace has one that all its members see.
+  Its administrators schedule in it and choose who else may (**Quién
+  agenda**). Each event says who put it there.
+- **Email calendars:** those of your email accounts can be shown beside them.
+  They are off until you turn them on.
+- **.ics files** go in and out. The role needs the **Calendario** permission.
+
 ## MCP server
 
 Grafito has no AI assistant of its own. Instead, it is an MCP server: an
@@ -1397,6 +1425,11 @@ Spanish or English. Titles, notes and mail are never translated.
 | Tables     | `create_table`, `query_table`, `add_table_row`, `set_table_cell`, `delete_table_row`                                                                                                                                                                                                                                                                                                                                                                                             |
 | Graph      | `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` (with the graph on)                                                                                                                                                                                                                                                                                                                                                                                           |
 | Email      | `list_mail_accounts`, `list_mail_folders`, `search_mail`, `read_mail`, `read_mail_thread`, `mark_mail`, `create_mail_folder`, `move_mail` (to a folder by id or path; the trash with confirmation), `archive_mail` (Markdown, text or PDF), `save_mail_attachment`, `wait_for_mail` (new mail), `find_recipients`, `save_mail_draft` (never sends), `list_calendar_events`, `create_calendar_event` (accounts whose owner allows MCP; mail text comes back as untrusted content) |
+
+The calendar has `list_calendars`, `list_events`, `search_events`,
+`create_event`, `update_event`, `complete_reminder` and `delete_event`.
+`list_scheduled_mail` and `cancel_scheduled_mail` see and stop mail waiting to
+go out, in accounts open to MCP; no tool schedules mail.
 
 `search_notes` searches everything the person can open, or only one portfolio
 and those inside it with `portfolio_id` (an id, a name or a path).

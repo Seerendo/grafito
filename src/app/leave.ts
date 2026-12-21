@@ -1,4 +1,5 @@
 import { clearAccountProfile } from "@/app/account-profile";
+import { forgetAlerts } from "@/app/calendar/alerts";
 import { clearPermissions } from "@/app/permissions";
 import { clearMyShares } from "@/app/shares";
 import { useSharedView } from "@/app/shared-view";
@@ -42,6 +43,7 @@ export async function leaveApp(forget?: string): Promise<boolean> {
   if (forget) {
     forgetVault(forget);
     forgetSync(forget);
+    forgetAlerts(forget);
   }
   clearPermissions();
   clearMyShares();

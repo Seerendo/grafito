@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  CalendarDays,
   FileText,
   Folder,
   Mail,
@@ -100,6 +101,8 @@ export function useWindowLabel(view: WindowView): {
       return { title: t("Administración"), icon: Shield, tint: "text-muted" };
     case "mail":
       return { title: t("Correo electrónico"), icon: Mail, tint: "text-muted" };
+    case "calendar":
+      return { title: t("Calendario"), icon: CalendarDays, tint: "text-muted" };
     case "account":
       return { title: t("Cuenta"), icon: UserRound, tint: "text-muted" };
     case "graph":

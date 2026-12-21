@@ -15,6 +15,7 @@ export const PERMISSION = {
   graphView: "graph.view",
   apiUse: "api.use",
   mailboxUse: "mailbox.use",
+  calendarUse: "calendar.use",
 } as const;
 
 export type PermissionKey = (typeof PERMISSION)[keyof typeof PERMISSION];

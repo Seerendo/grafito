@@ -2,6 +2,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Plus, RefreshCw, Users } 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowView } from "@/app/window-context";
 import { intl, t } from "@/app/i18n";
+import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
 import {
   mailCalendars,
@@ -13,7 +14,30 @@ import {
   mailShowCalendar,
 } from "@/server/mailbox.functions";
 import { Recipients } from "./Compose";
-import { eventStyle, type Answer } from "@/app/mail/meeting-style";
+import type { Answer } from "@/app/mail/meeting-style";
+import {
+  addDays,
+  at,
+  clock,
+  dateKey,
+  fromKey,
+  MODES,
+  rangeOf,
+  startOfDay,
+  step,
+  time,
+  titleOf,
+  type Mode,
+} from "@/app/calendar/dates";
+import { PALETTE, type Entry } from "@/app/calendar/entry";
+import {
+  ListView,
+  ModeSwitch,
+  MonthGrid,
+  TimeGrid,
+  type Moved,
+  type Slot,
+} from "@/components/calendar/views";
 import { AnswerBadge, AnswerButtons, EventIcons } from "./meeting";
 
 /**
@@ -28,252 +52,6 @@ type Calendars = Extract<Awaited<ReturnType<typeof mailCalendars>>, { ok: true }
 type Calendar = Calendars[number];
 type Events = Extract<Awaited<ReturnType<typeof mailEvents>>, { ok: true }>["events"];
 type Event = Events[number];
-
-const PALETTE = ["#d97706", "#2563eb", "#059669", "#db2777", "#7c3aed", "#0891b2"];
-
-function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-/** Weeks start on Monday. */
-function startOfWeek(date: Date): Date {
-  const day = startOfDay(date);
-  const offset = (day.getDay() + 6) % 7;
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - offset);
-}
-
-function addDays(date: Date, days: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-}
-
-function dateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function fromKey(key: string): Date {
-  const [year, month, day] = key.split("-").map(Number);
-  return new Date(year!, month! - 1, day!);
-}
-
-function time(ms: number): string {
-  return new Date(ms).toLocaleTimeString(intl(), { hour: "2-digit", minute: "2-digit" });
-}
-
-/** The days an event covers on screen (all-day end dates are exclusive). */
-function covers(event: Event, day: Date): boolean {
-  if (event.allDay) {
-    const key = dateKey(day);
-    return key >= event.startDate && key < event.endDate;
-  }
-  const from = day.getTime();
-  const to = addDays(day, 1).getTime();
-  return (
-    event.start < to && (event.end > from || (event.end === event.start && event.start >= from))
-  );
-}
-
-type Mode = "day" | "week" | "month" | "list";
-
-const MODES: { id: Mode; label: string }[] = [
-  { id: "day", label: "Día" },
-  { id: "week", label: "Semana" },
-  { id: "month", label: "Mes" },
-  { id: "list", label: "Lista" },
-];
-
-/** One event in a day cell or a list: its color and look follow this account's answer. */
-function EventPill({
-  event,
-  color,
-  wide = false,
-  onOpen,
-}: {
-  event: Event;
-  color: string;
-  wide?: boolean;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      data-event={event.title}
-      data-answer={event.mine || undefined}
-      onClick={onOpen}
-      title={event.title}
-      className={`flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-left text-xs hover:brightness-110 ${wide ? "h-9 w-full text-sm" : ""}`}
-      style={eventStyle(event.mine, color)}
-    >
-      {event.allDay ? null : <span className="shrink-0 text-faint">{time(event.start)}</span>}
-      <span
-        className={`min-w-0 flex-1 truncate ${event.mine === "DECLINED" ? "line-through" : ""}`}
-      >
-        {event.title || t("(sin título)")}
-      </span>
-      <EventIcons
-        recurring={event.recurring}
-        meeting={event.attendees.length > 0}
-        mine={event.mine}
-      />
-      {wide && event.location ? (
-        <span className="truncate text-xs text-faint">{event.location}</span>
-      ) : null}
-    </button>
-  );
-}
-
-const HOUR = 44;
-
-/** Day and week views: all-day events on top, the others placed by their hours. */
-function TimeGrid({
-  days,
-  events,
-  today,
-  colorOf,
-  onOpen,
-  onCreate,
-}: {
-  days: Date[];
-  events: Events;
-  today: string;
-  colorOf: (id: string) => string;
-  onOpen: (event: Event) => void;
-  onCreate: (day: Date) => void;
-}) {
-  const hours = Array.from({ length: 24 }, (_, index) => index);
-  const columns = `3.5rem repeat(${days.length}, minmax(0, 1fr))`;
-  // The working day in view first (from 7:00).
-  const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    scroller.current?.scrollTo({ top: 7 * HOUR });
-  }, []);
-  return (
-    <div
-      ref={scroller}
-      className="min-h-0 flex-1 overflow-y-auto"
-      data-mode={days.length === 1 ? "day" : "week"}
-    >
-      <div
-        className="sticky top-0 z-10 grid border-b border-line bg-surface"
-        style={{ gridTemplateColumns: columns }}
-      >
-        <span />
-        {days.map((day) => {
-          const key = dateKey(day);
-          return (
-            <div key={key} className="flex flex-col gap-1 border-l border-line p-1.5">
-              <span
-                className={`text-xs capitalize ${key === today ? "font-semibold text-accent" : "text-muted"}`}
-              >
-                {day.toLocaleDateString(intl(), { weekday: "short", day: "numeric" })}
-              </span>
-              {events
-                .filter((event) => event.allDay && covers(event, day))
-                .map((event) => (
-                  <EventPill
-                    key={`${event.id}:${key}`}
-                    event={event}
-                    color={colorOf(event.calendarId)}
-                    onOpen={() => onOpen(event)}
-                  />
-                ))}
-            </div>
-          );
-        })}
-      </div>
-      <div className="relative grid" style={{ gridTemplateColumns: columns }}>
-        <div>
-          {hours.map((hour) => (
-            <div
-              key={hour}
-              style={{ height: HOUR }}
-              className="pr-1 text-right text-[0.65rem] text-faint"
-            >
-              {String(hour).padStart(2, "0")}:00
-            </div>
-          ))}
-        </div>
-        {days.map((day) => {
-          const key = dateKey(day);
-          const from = day.getTime();
-          const timed = events
-            .filter((event) => !event.allDay && covers(event, day))
-            .map((event) => ({
-              event,
-              top: Math.max(0, (event.start - from) / 3_600_000),
-              bottom: Math.min(
-                24,
-                (Math.max(event.end, event.start + 1_800_000) - from) / 3_600_000,
-              ),
-            }))
-            .sort((a, b) => a.top - b.top);
-          // Overlapping events share the column side by side.
-          const lanes: number[] = [];
-          const placed = timed.map((item) => {
-            let lane = lanes.findIndex((end) => end <= item.top);
-            if (lane === -1) {
-              lane = lanes.length;
-              lanes.push(item.bottom);
-            } else lanes[lane] = item.bottom;
-            return { ...item, lane };
-          });
-          const width = 100 / Math.max(1, lanes.length);
-          return (
-            <div
-              key={key}
-              data-day={key}
-              onDoubleClick={() => onCreate(day)}
-              className={`relative border-l border-line ${key === today ? "bg-accent/5" : ""}`}
-              style={{ height: HOUR * 24 }}
-            >
-              {hours.map((hour) => (
-                <div
-                  key={hour}
-                  style={{ top: hour * HOUR }}
-                  className="absolute right-0 left-0 border-t border-line/60"
-                />
-              ))}
-              {placed.map(({ event, top, bottom, lane }) => (
-                <button
-                  key={`${event.id}:${key}`}
-                  type="button"
-                  data-event={event.title}
-                  data-answer={event.mine || undefined}
-                  onClick={() => onOpen(event)}
-                  title={event.title}
-                  className="absolute flex flex-col overflow-hidden rounded px-1.5 py-0.5 text-left text-xs hover:brightness-110"
-                  style={{
-                    top: top * HOUR,
-                    height: Math.max(20, (bottom - top) * HOUR - 2),
-                    left: `${lane * width}%`,
-                    width: `calc(${width}% - 2px)`,
-                    ...eventStyle(event.mine, colorOf(event.calendarId)),
-                  }}
-                >
-                  <span className="flex items-center gap-1">
-                    <span
-                      className={`min-w-0 flex-1 truncate font-medium ${event.mine === "DECLINED" ? "line-through" : ""}`}
-                    >
-                      {event.title || t("(sin título)")}
-                    </span>
-                    <EventIcons
-                      recurring={event.recurring}
-                      meeting={event.attendees.length > 0}
-                      mine={event.mine}
-                    />
-                  </span>
-                  <span className="truncate text-faint">
-                    {time(event.start)} – {time(event.end)}
-                    {event.location ? ` · ${event.location}` : ""}
-                  </span>
-                </button>
-              ))}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 export function Agenda({
   accounts,
@@ -312,19 +90,10 @@ export function Agenda({
   const [events, setEvents] = useState<Events>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<Event | null>(null);
-  const [creating, setCreating] = useState<Date | null>(null);
+  const [creating, setCreating] = useState<Slot | null>(null);
   const [searching, setSearching] = useState(false);
 
-  const range = useMemo(() => {
-    if (mode === "day") return { from: anchor, to: addDays(anchor, 1), days: 1 };
-    if (mode === "week" || mode === "list") {
-      const from = startOfWeek(anchor);
-      return { from, to: addDays(from, mode === "list" ? 14 : 7), days: mode === "list" ? 14 : 7 };
-    }
-    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-    const from = startOfWeek(first);
-    return { from, to: addDays(from, 42), days: 42 };
-  }, [mode, anchor]);
+  const range = useMemo(() => rangeOf(mode, anchor, { list: 14 }), [mode, anchor]);
 
   const accountKey = accounts
     .filter((item) => item.provider === "imap" && item.hasSecret)
@@ -403,28 +172,72 @@ export function Agenda({
       ),
     );
   };
-  const move = (step: number) =>
-    setAnchor((current) =>
-      mode === "day"
-        ? addDays(current, step)
-        : mode === "week"
-          ? addDays(current, step * 7)
-          : mode === "list"
-            ? addDays(current, step * 14)
-            : new Date(current.getFullYear(), current.getMonth() + step, 1),
-    );
-  const title =
-    mode === "month"
-      ? anchor.toLocaleDateString(intl(), { month: "long", year: "numeric" })
-      : mode === "day"
-        ? anchor.toLocaleDateString(intl(), { dateStyle: "full" })
-        : `${range.from.toLocaleDateString(intl(), { day: "numeric", month: "short" })} – ${addDays(range.to, -1).toLocaleDateString(intl(), { day: "numeric", month: "short", year: "numeric" })}`;
   const days = Array.from({ length: range.days }, (_, index) => addDays(range.from, index));
-  const today = dateKey(new Date());
   const writable = (calendars ?? []).filter((item) => item.writable && item.shown);
-  const names = Array.from({ length: 7 }, (_, index) =>
-    addDays(startOfWeek(new Date()), index).toLocaleDateString(intl(), { weekday: "short" }),
-  );
+  const editable = (event: Event) =>
+    Boolean(
+      calendars?.find((item) => item.id === event.calendarId)?.writable &&
+      !event.recurring &&
+      event.organizerMe,
+    );
+  const entries: Entry[] = events.map((event) => ({
+    key: event.id,
+    title: event.title,
+    color: colorOf(event.calendarId),
+    allDay: event.allDay,
+    start: event.start,
+    end: event.end,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    detail: event.location,
+    answer: event.mine,
+    movable: editable(event),
+    look:
+      event.mine === "DECLINED"
+        ? "declined"
+        : event.mine === "TENTATIVE"
+          ? "tentative"
+          : event.mine === "NEEDS-ACTION"
+            ? "unanswered"
+            : "plain",
+    icons: (
+      <EventIcons
+        recurring={event.recurring}
+        meeting={event.attendees.length > 0}
+        mine={event.mine}
+      />
+    ),
+  }));
+  const reschedule = async (entry: Entry, to: Moved) => {
+    const event = events.find((item) => item.id === entry.key);
+    if (!event) return;
+    setEvents((current) => current.map((item) => (item === event ? { ...item, ...to } : item)));
+    const answer = await mailSaveEvent({
+      data: {
+        calendarId: event.calendarId,
+        href: event.href,
+        etag: event.etag,
+        title: event.title,
+        allDay: event.allDay,
+        ...to,
+        location: event.location,
+        description: event.description,
+        attendees: event.attendees.map((item) => item.address),
+      },
+    }).catch(() => null);
+    if (!answer?.ok) toast(answer?.error ?? "No se pudo guardar.", "danger");
+    void load();
+  };
+  const views = {
+    days,
+    entries,
+    onOpen: (entry: Entry) => setOpen(events.find((item) => item.id === entry.key) ?? null),
+    onCreate: writable.length
+      ? (slot: Slot) => setCreating(mode === "month" ? { ...slot, allDay: false } : slot)
+      : undefined,
+    onMove: (entry: Entry, to: Moved) => void reschedule(entry, to),
+    onDay: (day: Date) => go({ mode: "day", anchor: day }),
+  };
 
   return (
     <section data-ui="mail-agenda" className={`${className} min-h-0 flex-col`}>
@@ -447,7 +260,7 @@ export function Agenda({
         <button
           type="button"
           aria-label={t("Anterior")}
-          onClick={() => move(-1)}
+          onClick={() => setAnchor(step(mode, anchor, -1, range.days))}
           className="grid size-9 place-items-center rounded-md hover:bg-elevated"
         >
           <ChevronLeft className="size-4" />
@@ -455,7 +268,7 @@ export function Agenda({
         <button
           type="button"
           aria-label={t("Siguiente")}
-          onClick={() => move(1)}
+          onClick={() => setAnchor(step(mode, anchor, 1, range.days))}
           className="grid size-9 place-items-center rounded-md hover:bg-elevated"
         >
           <ChevronRight className="size-4" />
@@ -464,21 +277,9 @@ export function Agenda({
           data-ui="agenda-title"
           className="min-w-0 flex-1 truncate text-base font-semibold first-letter:uppercase"
         >
-          {title}
+          {titleOf(mode, anchor, range)}
         </h2>
-        <div className="flex rounded-md border border-line text-sm">
-          {MODES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={mode === item.id}
-              onClick={() => setMode(item.id)}
-              className={`h-9 px-3 first:rounded-l-md last:rounded-r-md ${mode === item.id ? "bg-elevated text-fg" : "text-muted hover:text-fg"}`}
-            >
-              {t(item.label)}
-            </button>
-          ))}
-        </div>
+        <ModeSwitch mode={mode} onChange={setMode} />
         <button
           type="button"
           aria-label={t("Buscar calendarios")}
@@ -492,7 +293,10 @@ export function Agenda({
         <button
           type="button"
           disabled={writable.length === 0}
-          onClick={() => setCreating(startOfDay(new Date()))}
+          onClick={() => {
+            const day = dateKey(anchor);
+            setCreating({ allDay: false, start: at(day, "09:00"), end: at(day, "10:00"), day });
+          }}
           className="inline-flex h-9 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-50"
         >
           <Plus className="size-4" />
@@ -500,18 +304,17 @@ export function Agenda({
         </button>
       </header>
       {calendars?.length ? (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-line px-3 py-2 text-xs">
+        <div className="flex flex-wrap gap-1.5 border-b border-line px-3 py-2 text-xs">
           {calendars.map((calendar) => (
-            <label key={calendar.id} className="flex items-center gap-1.5">
+            <label
+              key={calendar.id}
+              className={`flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 hover:bg-elevated ${calendar.shown ? "" : "opacity-60"}`}
+            >
               <input
                 type="checkbox"
                 checked={calendar.shown}
                 onChange={() => void toggle(calendar)}
                 style={{ accentColor: colorOf(calendar.id) }}
-              />
-              <span
-                className="size-2.5 rounded-full"
-                style={{ background: colorOf(calendar.id) }}
               />
               {calendar.name}
               <span className="text-faint">{calendar.accountEmail}</span>
@@ -529,114 +332,18 @@ export function Agenda({
       {calendars === null ? (
         <p className="p-6 text-sm text-faint">{t("Cargando…")}</p>
       ) : mode === "month" ? (
-        <div
-          className="grid min-h-0 flex-1 grid-cols-7 grid-rows-[auto_repeat(6,minmax(7rem,1fr))] overflow-y-auto"
-          data-mode={mode}
-        >
-          {names.map((name) => (
-            <p
-              key={name}
-              className="sticky top-0 z-10 border-b border-line bg-surface px-2 py-1.5 text-xs font-medium text-faint capitalize"
-            >
-              {name}
-            </p>
-          ))}
-          {days.map((day) => {
-            const key = dateKey(day);
-            const items = events.filter((event) => covers(event, day));
-            const outside = day.getMonth() !== anchor.getMonth();
-            const limit = 3;
-            return (
-              <div
-                key={key}
-                data-day={key}
-                onDoubleClick={() => writable.length && setCreating(day)}
-                className={`flex min-h-28 flex-col gap-1 border-r border-b border-line p-1.5 ${outside ? "bg-inset/40" : ""} ${key === today ? "bg-accent/5" : ""}`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("day");
-                    setAnchor(day);
-                  }}
-                  className={`grid size-6 place-items-center self-start rounded-full text-xs ${key === today ? "bg-accent font-semibold text-accent-fg" : outside ? "text-faint" : "text-muted hover:bg-elevated"}`}
-                >
-                  {day.getDate()}
-                </button>
-                {items.slice(0, limit).map((event) => (
-                  <EventPill
-                    key={`${event.id}:${key}`}
-                    event={event}
-                    color={colorOf(event.calendarId)}
-                    onOpen={() => setOpen(event)}
-                  />
-                ))}
-                {items.length > limit ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("day");
-                      setAnchor(day);
-                    }}
-                    className="px-1 text-left text-xs text-faint hover:text-fg"
-                  >
-                    {t("{0} más", { 0: items.length - limit })}
-                  </button>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
+        <MonthGrid {...views} month={anchor.getMonth()} />
       ) : mode === "list" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto" data-mode={mode}>
-          {days
-            .map((day) => ({ day, items: events.filter((event) => covers(event, day)) }))
-            .filter((group) => group.items.length)
-            .map((group) => (
-              <section key={dateKey(group.day)} className="border-b border-line">
-                <h3
-                  className={`sticky top-0 bg-surface px-4 py-2 text-xs font-semibold capitalize ${dateKey(group.day) === today ? "text-accent" : "text-muted"}`}
-                >
-                  {group.day.toLocaleDateString(intl(), { dateStyle: "full" })}
-                </h3>
-                <ul className="flex flex-col gap-1 px-3 pb-3">
-                  {group.items.map((event) => (
-                    <li key={`${event.id}:${dateKey(group.day)}`}>
-                      <EventPill
-                        event={event}
-                        color={colorOf(event.calendarId)}
-                        wide
-                        onOpen={() => setOpen(event)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          {events.length === 0 ? (
-            <p className="p-6 text-center text-sm text-faint">{t("No hay eventos.")}</p>
-          ) : null}
-        </div>
+        <ListView {...views} empty={t("No hay eventos.")} />
       ) : (
-        <TimeGrid
-          days={days}
-          events={events}
-          today={today}
-          colorOf={colorOf}
-          onOpen={setOpen}
-          onCreate={(day) => writable.length && setCreating(day)}
-        />
+        <TimeGrid {...views} />
       )}
       {open ? (
         <EventDialog
           event={open}
           calendars={writable}
           calendarName={calendars?.find((item) => item.id === open.calendarId)?.name ?? ""}
-          editable={Boolean(
-            calendars?.find((item) => item.id === open.calendarId)?.writable &&
-            !open.recurring &&
-            open.organizerMe,
-          )}
+          editable={editable(open)}
           onClose={() => setOpen(null)}
           onSaved={() => {
             setOpen(null);
@@ -646,7 +353,11 @@ export function Agenda({
       ) : null}
       {creating ? (
         <EventDialog
-          day={creating}
+          slot={
+            mode === "month"
+              ? { ...creating, start: at(creating.day, "09:00"), end: at(creating.day, "10:00") }
+              : creating
+          }
           calendars={writable}
           calendarName=""
           editable
@@ -661,22 +372,11 @@ export function Agenda({
   );
 }
 
-function hhmm(ms: number): string {
-  const date = new Date(ms);
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
-function at(day: string, clock: string): number {
-  const [hours, minutes] = clock.split(":").map(Number);
-  const date = fromKey(day);
-  date.setHours(hours ?? 0, minutes ?? 0, 0, 0);
-  return date.getTime();
-}
-
 /** An event: read it, or (when the calendar allows) change it, invite people, delete it. */
-function EventDialog({
+export function EventDialog({
   event,
   day,
+  slot,
   prefill,
   calendars,
   calendarName,
@@ -686,6 +386,8 @@ function EventDialog({
 }: {
   event?: Event;
   day?: Date;
+  /** The hours chosen on the grid. */
+  slot?: Slot;
   /** A meeting started from a message: its subject, people and text. */
   prefill?: { title: string; attendees: string[]; description: string };
   calendars: Calendar[];
@@ -698,7 +400,7 @@ function EventDialog({
     ? event.allDay
       ? event.startDate
       : dateKey(new Date(event.start))
-    : dateKey(day ?? new Date());
+    : (slot?.day ?? dateKey(day ?? new Date()));
   const endDay = event
     ? event.allDay
       ? dateKey(addDays(fromKey(event.endDate), -1))
@@ -707,11 +409,17 @@ function EventDialog({
   const [form, setForm] = useState({
     calendarId: event?.calendarId ?? calendars[0]?.id ?? "",
     title: event?.title ?? prefill?.title ?? "",
-    allDay: event?.allDay ?? false,
+    allDay: event?.allDay ?? slot?.allDay ?? false,
     startDay,
     endDay,
-    startTime: event && !event.allDay ? hhmm(event.start) : "09:00",
-    endTime: event && !event.allDay ? hhmm(event.end) : "10:00",
+    startTime:
+      event && !event.allDay
+        ? clock(event.start)
+        : slot && !slot.allDay
+          ? clock(slot.start)
+          : "09:00",
+    endTime:
+      event && !event.allDay ? clock(event.end) : slot && !slot.allDay ? clock(slot.end) : "10:00",
     location: event?.location ?? "",
     description: event?.description ?? prefill?.description ?? "",
     attendees: event

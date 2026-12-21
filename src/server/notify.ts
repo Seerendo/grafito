@@ -1,6 +1,14 @@
 import type { Sql } from "@/lib/db";
 import type { Locale } from "@/domain/i18n";
-import { changesMail, formMail, mailReady, readMailSettings, sendMail, shareMail } from "./mail";
+import {
+  alertMail,
+  changesMail,
+  formMail,
+  mailReady,
+  readMailSettings,
+  sendMail,
+  shareMail,
+} from "./mail";
 import { purgeNotes } from "./secret-note";
 
 /**
@@ -256,6 +264,32 @@ export async function deliverNotice(
   }
 }
 
+/** Alerts of the calendar by mail; one replica does each pass. */
+async function mailAlerts(sql: Sql): Promise<void> {
+  const settings = await readMailSettings(sql);
+  if (!mailReady(settings)) return;
+  const { claimJob } = await import("./jobs");
+  if (!(await claimJob(sql, "calendar-alerts", 50_000))) return;
+  const { flushAlerts } = await import("./calendar-alerts");
+  const url = `${settings.publicUrl.replace(/\/+$/, "")}/calendar`;
+  await flushAlerts(sql, ({ to, name, locale, event, calendar }) =>
+    sendMail(
+      sql,
+      alertMail(locale, {
+        to,
+        name,
+        url,
+        calendar,
+        title: event.title,
+        start: event.start,
+        allDay: event.allDay,
+        timeZone: event.timeZone,
+        location: event.location,
+      }),
+    ),
+  );
+}
+
 const globalRef = globalThis as typeof globalThis & {
   __grafitoNotifier__?: ReturnType<typeof setInterval>;
 };
@@ -269,6 +303,7 @@ export function startNotifier(): void {
         const { getSql } = await import("@/lib/db");
         const sql = await getSql();
         await flushNotices(sql);
+        await mailAlerts(sql).catch((error) => console.error("[calendar]", error));
         await purgeNotes(sql);
         // File retention (Administración → Seguridad), throttled by its own period.
         const { sweepRetention } = await import("./retention");

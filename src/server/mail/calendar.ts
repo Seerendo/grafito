@@ -318,14 +318,17 @@ function dateText(time: ICAL.Time): string {
   return `${String(time.year).padStart(4, "0")}-${String(time.month).padStart(2, "0")}-${String(time.day).padStart(2, "0")}`;
 }
 
-/** Events of the shown calendars between from and to, repetitions expanded. */
+/** Events of the shown calendars (or of `only` those) between from and to, repetitions expanded. */
 export async function listEvents(
   sql: Sql,
   userId: string,
   from: number,
   to: number,
+  only?: ReadonlySet<string>,
 ): Promise<{ events: EventView[]; problems: string[]; failed: string[] }> {
-  const calendars = (await listCalendars(sql, userId)).filter((item) => item.shown);
+  const calendars = (await listCalendars(sql, userId)).filter((item) =>
+    only ? only.has(item.id) : item.shown,
+  );
   const events: EventView[] = [];
   const problems: string[] = [];
   /** Calendars that could not be read this time (the screen keeps what it had of them). */

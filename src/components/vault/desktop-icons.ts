@@ -1,6 +1,7 @@
 import {
   Archive,
   Briefcase,
+  CalendarDays,
   File,
   FileImage,
   FileSpreadsheet,
@@ -114,6 +115,16 @@ export function useStartIcons(): DesktopIcon[] {
     ...(reads ? VAULT_PLACES() : []),
     ...(mail
       ? [{ key: "place:mail", name: t("Correo electrónico"), kind: "mail" as const, icon: Mail }]
+      : []),
+    ...(can(PERMISSION.calendarUse)
+      ? [
+          {
+            key: "place:calendar",
+            name: t("Calendario"),
+            kind: "file" as const,
+            icon: CalendarDays,
+          },
+        ]
       : []),
     ...(reads
       ? [{ key: "place:trash", name: t("Papelera"), kind: "file" as const, icon: Trash2 }]

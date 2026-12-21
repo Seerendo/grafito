@@ -15,8 +15,11 @@ import { PERMISSION } from "@/domain/permissions";
 import type { DesktopWindow, WindowView } from "@/domain/vault/windows";
 import { AccountScreen } from "@/components/account/AccountScreen";
 import { AdminScreen } from "@/components/admin/AdminScreen";
+import { CalendarNotices } from "@/components/calendar/CalendarNotices";
+import { CalendarScreen } from "@/components/calendar/CalendarScreen";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
 import { MailScreen } from "@/components/mail/MailScreen";
+import { Toaster } from "@/components/ui/Toaster";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import {
   droppedNothing,
@@ -213,7 +216,11 @@ export function WindowDesktop({
     const id = windows.open(view);
     // Asked for a place inside it, a window that was already open goes there.
     // /mail is the inbox and /mail/calendar the Agenda, also when its window shows another place.
-    if (view.kind === "mail" || Object.values(launch).filter(Boolean).length > 1)
+    if (
+      view.kind === "mail" ||
+      view.kind === "calendar" ||
+      Object.values(launch).filter(Boolean).length > 1
+    )
       windows.setView(id, view);
     void navigate({ to: "/", search: {}, replace: true });
   }, [launch, owner, navigate]);
@@ -227,6 +234,7 @@ export function WindowDesktop({
     const folder = FOLDERS[key];
     if (folder) open(folder);
     else if (key === "place:mail") open({ kind: "mail" });
+    else if (key === "place:calendar") open({ kind: "calendar" });
     else if (key === "place:trash") open({ kind: "trash" });
     else if (key === "place:admin") open({ kind: "admin" });
   };
@@ -371,6 +379,8 @@ export function WindowDesktop({
           {phone ? <Monitor className="size-5" /> : null}
         </button>
       </nav>
+      <CalendarNotices />
+      <Toaster />
     </div>
   );
 }
@@ -471,6 +481,8 @@ function WindowBody({
       );
     case "admin":
       return <AdminScreen />;
+    case "calendar":
+      return <CalendarScreen />;
     case "mail":
       return <MailScreen />;
     case "account":

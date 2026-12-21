@@ -7,18 +7,24 @@ export function Select({
   onChange,
   children,
   className = "",
+  height = "h-11",
+  label,
 }: {
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
   className?: string;
+  height?: string;
+  /** Its name, when no label around it gives one. */
+  label?: string;
 }) {
   return (
     <div className={`relative ${className}`}>
       <select
+        aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full cursor-pointer appearance-none rounded-md border border-line bg-inset pr-10 pl-3 text-fg"
+        className={`${height} w-full cursor-pointer appearance-none rounded-md border border-line bg-inset pr-10 pl-3 text-fg`}
       >
         {children}
       </select>

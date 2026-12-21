@@ -14,6 +14,7 @@ export type WindowView =
   | { kind: "trash" }
   | { kind: "admin" }
   | ({ kind: "mail" } & MailPlace)
+  | ({ kind: "calendar" } & CalendarPlace)
   | { kind: "account"; section: string | null }
   /** The graph of the personal vault, or of a shared portfolio or workspace. */
   | { kind: "graph"; shareId: string | null };
@@ -29,6 +30,9 @@ export type MailPlace = {
   view?: string;
   date?: string;
 };
+
+/** What the calendar shows: day, week (default), month or list, and its date (YYYY-MM-DD). */
+export type CalendarPlace = { view?: string; date?: string };
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
@@ -62,7 +66,7 @@ export function sameTarget(a: WindowView, b: WindowView): boolean {
   if (a.kind === "shares" && b.kind === "shares") return a.workspaces === b.workspaces;
   if (a.kind === "share" && b.kind === "share")
     return a.shareId === b.shareId && a.portfolioId === b.portfolioId;
-  return a.kind === b.kind && ["trash", "admin", "mail", "account"].includes(a.kind);
+  return a.kind === b.kind && ["trash", "admin", "mail", "calendar", "account"].includes(a.kind);
 }
 
 /**
@@ -90,7 +94,7 @@ export function reorder<T extends { id: string }>(items: readonly T[], id: strin
 
 /** Where a new window opens: cascading from the top left, sized to the surface. */
 export function nextFrame(count: number, surface: Surface, view: WindowView): Frame {
-  const wide = view.kind === "document" || view.kind === "shared-doc" || view.kind === "graph";
+  const wide = ["document", "shared-doc", "graph", "calendar"].includes(view.kind);
   const width = Math.max(
     Math.min(MIN_WIDTH, surface.width),
     Math.round(surface.width * (wide ? 0.72 : 0.6)),
@@ -199,6 +203,21 @@ export function taskbarAction(
   return window.id === focused && !window.minimized ? "minimize" : "restore";
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A calendar place from storage or the address. */
+export function parseCalendarPlace(raw: Record<string, unknown>): CalendarPlace {
+  const { view, date } = raw;
+  return {
+    ...(typeof view === "string" && ["day", "week", "month", "list"].includes(view)
+      ? { view }
+      : {}),
+    ...(typeof date === "string" && DATE.test(date) && !Number.isNaN(Date.parse(date))
+      ? { date }
+      : {}),
+  };
+}
+
 /** Ids kept from storage: the vault's own ids, never markup or paths. */
 const id = /^[\w.:-]{1,200}$/;
 
@@ -245,6 +264,8 @@ function parseView(raw: unknown): WindowView | null {
       return { kind: "admin" };
     case "mail":
       return { kind: "mail", ...parseMailPlace(view) };
+    case "calendar":
+      return { kind: "calendar", ...parseCalendarPlace(view) };
     case "account":
       return { kind: "account", section: ok(view.section) ? view.section : null };
     case "graph":

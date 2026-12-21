@@ -1,5 +1,6 @@
 import { uuid } from "@/lib/uuid";
 import {
+  CalendarClock,
   ChevronDown,
   ChevronRight,
   FileText,
@@ -20,6 +21,7 @@ import { usePermissions } from "@/app/permissions";
 import { Modal } from "@/components/ui/Modal";
 import { swapSignature, withSignature } from "@/domain/mail/compose";
 import { QuotedOriginal } from "./Quoted";
+import { PickTime } from "./Scheduled";
 import { readSaveTo, useSaveFolders, writeSaveTo } from "@/app/mail/save-to";
 import { PERMISSION } from "@/domain/permissions";
 import {
@@ -27,6 +29,7 @@ import {
   mailDiscardUploads,
   mailRecipients,
   mailSaveDraft,
+  mailSchedule,
   mailSend,
 } from "@/server/mailbox.functions";
 
@@ -89,6 +92,7 @@ export function Compose({
   onCancelClose,
   onClosed,
   onSent,
+  onScheduled,
   onTitle,
 }: {
   draft: Draft;
@@ -99,6 +103,8 @@ export function Compose({
   /** The tab may go: sent, kept as a draft, or thrown away. */
   onClosed: (outcome: "discarded" | "draft") => void;
   onSent: (sentCopy: boolean) => void;
+  /** It goes out later, at that time. */
+  onScheduled: (sendAt: number) => void;
   onTitle: (title: string) => void;
 }) {
   const usable = accounts.filter((account) => account.hasSecret);
@@ -121,6 +127,8 @@ export function Compose({
   const saveFolders = useSaveFolders();
   const [saveTo, setSaveTo] = useState(readSaveTo);
   const [picking, setPicking] = useState(false);
+  const [timing, setTiming] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const chooser = useRef<HTMLInputElement>(null);
@@ -275,6 +283,15 @@ export function Compose({
     else setError(answer?.error ?? "No se pudo enviar.");
   };
 
+  const schedule = async (sendAt: number) => {
+    setBusy(true);
+    setError("");
+    const answer = await mailSchedule({ data: { ...payload(), sendAt } }).catch(() => null);
+    setBusy(false);
+    if (answer?.ok) onScheduled(sendAt);
+    else setError(answer?.error ?? "No se pudo programar.");
+  };
+
   return (
     <div data-ui="mail-compose-pane" className="min-h-0 flex-1 overflow-y-auto p-3 @2xl:p-4">
       {closing && dirty ? (
@@ -311,6 +328,7 @@ export function Compose({
         </div>
       ) : null}
       <form
+        ref={formRef}
         data-ui="mail-compose"
         className="flex flex-col gap-3"
         onDragOver={(event) => {
@@ -342,7 +360,19 @@ export function Compose({
             className="inline-flex h-10 items-center gap-1.5 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50"
           >
             <Send className="size-4" />
-            {busy ? t("Enviando…") : t("Enviar")}
+            {busy && !timing ? t("Enviando…") : t("Enviar")}
+          </button>
+          <button
+            type="button"
+            disabled={busy || pending || !form.accountId}
+            onClick={() => {
+              // The same fields a send needs.
+              if (formRef.current?.reportValidity() !== false) setTiming(true);
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-line px-3 text-sm hover:bg-elevated disabled:opacity-50"
+          >
+            <CalendarClock className="size-4" />
+            {t("Programar envío")}
           </button>
           <button
             type="button"
@@ -594,6 +624,17 @@ export function Compose({
           </p>
         ) : null}
       </form>
+      {timing ? (
+        <PickTime
+          busy={busy}
+          error={error}
+          onClose={() => {
+            setTiming(false);
+            setError("");
+          }}
+          onPick={(sendAt) => void schedule(sendAt)}
+        />
+      ) : null}
       {picking ? (
         <VaultPicker
           chosen={files}

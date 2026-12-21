@@ -14,6 +14,7 @@ import { Route as AccesoRouteImport } from './routes/acceso'
 import { Route as AccessRouteImport } from './routes/access'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as CorreoRouteImport } from './routes/correo'
 import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as LoginRouteImport } from './routes/login'
@@ -82,6 +83,11 @@ const AccountRoute = AccountRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalendarRoute = CalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CorreoRoute = CorreoRouteImport.update({
@@ -312,6 +318,7 @@ export interface FileRoutesByFullPath {
   '/access': typeof AccessRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
+  '/calendar': typeof CalendarRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -363,6 +370,7 @@ export interface FileRoutesByTo {
   '/access': typeof AccessRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
+  '/calendar': typeof CalendarRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -414,6 +422,7 @@ export interface FileRoutesById {
   '/access': typeof AccessRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
+  '/calendar': typeof CalendarRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -467,6 +476,7 @@ export interface FileRouteTypes {
     | '/access'
     | '/account'
     | '/admin'
+    | '/calendar'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -518,6 +528,7 @@ export interface FileRouteTypes {
     | '/access'
     | '/account'
     | '/admin'
+    | '/calendar'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -568,6 +579,7 @@ export interface FileRouteTypes {
     | '/access'
     | '/account'
     | '/admin'
+    | '/calendar'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -620,6 +632,7 @@ export interface RootRouteChildren {
   AccessRoute: typeof AccessRoute
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
+  CalendarRoute: typeof CalendarRoute
   CorreoRoute: typeof CorreoRoute
   CuentaRoute: typeof CuentaRoute
   LoginRoute: typeof LoginRoute
@@ -689,6 +702,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calendar': {
+      id: '/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof CalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/correo': {
@@ -1121,6 +1141,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccessRoute: AccessRoute,
   AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
+  CalendarRoute: CalendarRoute,
   CorreoRoute: CorreoRoute,
   CuentaRoute: CuentaRoute,
   LoginRoute: LoginRoute,

@@ -24,6 +24,7 @@ import { logEvent } from "@/server/telemetry";
 import { buildConnector, connectorAccount, storeTokens } from "./accounts";
 import { MailError, type SyncContext } from "./providers/types";
 import { claim, enqueue, extendLease, finish, requeue, sweepJobs, type ClaimedJob } from "./queue";
+import { claimScheduled, sendScheduled, sweepScheduled } from "./scheduled";
 import { readMailPolicy } from "./settings";
 import { listThread } from "./messages";
 import {
@@ -54,6 +55,8 @@ const POLL_MS = 2000;
 const BEAT_MS = 10_000;
 const BEAT_FILE = "/tmp/mail-sync-beat";
 const GC_MS = 7 * 86_400_000;
+/** Mail written to go out at this time: sent beside the jobs, so a long sync never delays it. */
+const SENDERS = 6;
 
 type Stats = {
   processed: number;
@@ -82,6 +85,7 @@ export class MailWorker {
   readonly id = `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
   private running = true;
   private active = new Map<string, Promise<void>>();
+  private sending = new Map<string, Promise<void>>();
   private wake: (() => void) | null = null;
   private stats: Stats = {
     processed: 0,
@@ -118,6 +122,7 @@ export class MailWorker {
     void this.schedule().catch((error) => this.fail("schedule", error));
     try {
       while (this.running) {
+        await this.sendDue().catch((error) => this.fail("scheduled", error));
         await this.fill();
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, POLL_MS);
@@ -139,8 +144,12 @@ export class MailWorker {
     this.running = false;
     this.nudge();
     const deadline = Date.now() + 20_000;
-    while (this.active.size > 0 && Date.now() < deadline)
-      await Promise.race([...this.active.values(), new Promise((r) => setTimeout(r, 500))]);
+    while (this.active.size + this.sending.size > 0 && Date.now() < deadline)
+      await Promise.race([
+        ...this.active.values(),
+        ...this.sending.values(),
+        new Promise((r) => setTimeout(r, 500)),
+      ]);
     // Whatever is still running goes back to the queue for another worker.
     await this.sql`
       update mail_job set state = 'queued', lease_owner = null, lease_until = null, run_after = ${Date.now()}
@@ -201,6 +210,23 @@ export class MailWorker {
     // Messages gone from every folder for a week are removed with their downloaded attachments.
     if (await claimJob(this.sql, "mail-gc", 60 * 60 * 1000)) await this.collect(now);
     await sweepJobs(this.sql);
+    await sweepScheduled(this.sql, now);
+  }
+
+  /** Mail whose time has come. The pause of the syncs does not hold it: the person set a time. */
+  private async sendDue(): Promise<void> {
+    while (this.running && this.sending.size < SENDERS) {
+      const due = await claimScheduled(this.sql);
+      if (!due) return;
+      const run = sendScheduled(this.sql, due)
+        .then(() => undefined)
+        .catch((error) => this.fail("scheduled", error))
+        .finally(() => {
+          this.sending.delete(due.id);
+          this.nudge();
+        });
+      this.sending.set(due.id, run);
+    }
   }
 
   private async collect(now: number): Promise<void> {

@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowLeft,
   X,
+  CalendarClock,
   CalendarDays,
   File as FileIcon,
   FolderClosed,
@@ -33,6 +34,7 @@ import { createPortal } from "react-dom";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import type { MailPlace } from "@/domain/vault/windows";
+import { sendWords } from "@/app/calendar/words";
 import { intl, t } from "@/app/i18n";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
@@ -45,15 +47,16 @@ import {
   mailMessages,
   mailFoldersRefresh,
   mailRefresh,
+  mailScheduled,
   mailState,
 } from "@/server/mailbox.functions";
 import { FolderDialog, FolderMenu, type FolderEdit } from "./FolderDialogs";
 import { toast } from "@/app/toast";
-import { Toaster } from "@/components/ui/Toaster";
 import { Modal } from "@/components/ui/Modal";
 import { Agenda, ScheduleMeeting } from "./Agenda";
 import { MailPreferences } from "./MailPreferences";
 import { Compose, type Draft } from "./Compose";
+import { ScheduledPanel } from "./Scheduled";
 import { MessageView, type Intent, type MeetingPrefill } from "./MessageView";
 import { statusLabel } from "./status";
 
@@ -137,7 +140,20 @@ export function MailScreen() {
   // opens the same place.
   const [place, setPlace] = useWindowView("mail");
   const search: MailPlace = place ?? {};
-  const agenda = search.agenda === true;
+  // «Programados», like the Agenda, takes the place of the list and the message.
+  const scheduled = search.box === "scheduled" && !search.agenda;
+  const agenda = search.agenda === true || scheduled;
+  const [waiting, setWaiting] = useState(0);
+  const countWaiting = useCallback(
+    () =>
+      mailScheduled()
+        .then((answer) => setWaiting(answer.messages.length))
+        .catch(() => undefined),
+    [],
+  );
+  useEffect(() => {
+    void countWaiting();
+  }, [countWaiting]);
   const view = useMemo(
     () => viewOf(search),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -646,8 +662,8 @@ export function MailScreen() {
         setPane("list");
       }}
       {...dropProps(key, drop)}
-      aria-current={active ? "page" : undefined}
-      className={`flex w-full items-center rounded-md text-left text-sm ${compact ? "h-9 gap-2 px-2" : "h-10 gap-2.5 px-2.5"} ${dropKey === key ? "bg-accent/15 text-fg ring-1 ring-accent" : active ? "bg-elevated text-fg" : "text-muted hover:bg-elevated"}`}
+      aria-current={active && !agenda ? "page" : undefined}
+      className={`flex w-full items-center rounded-md text-left text-sm ${compact ? "h-9 gap-2 px-2" : "h-10 gap-2.5 px-2.5"} ${dropKey === key ? "bg-accent/15 text-fg ring-1 ring-accent" : active && !agenda ? "bg-elevated text-fg" : "text-muted hover:bg-elevated"}`}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -753,17 +769,35 @@ export function MailScreen() {
           <button
             type="button"
             data-ui="mail-agenda-entry"
-            aria-current={agenda ? "page" : undefined}
+            aria-current={agenda && !scheduled ? "page" : undefined}
             onClick={() => {
-              setAgenda(true);
+              if (scheduled) setPlace({ kind: "mail", agenda: true });
+              else setAgenda(true);
               setSelected(null);
               setPane("list");
             }}
-            className={`flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm ${agenda ? "bg-elevated text-fg" : "text-muted hover:bg-elevated"}`}
+            className={`flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm ${agenda && !scheduled ? "bg-elevated text-fg" : "text-muted hover:bg-elevated"}`}
           >
             <CalendarDays className="size-4" />
             <span className="min-w-0 flex-1 truncate">{t("Agenda")}</span>
           </button>
+          {waiting || scheduled ? (
+            <button
+              type="button"
+              data-ui="mail-scheduled-entry"
+              aria-current={scheduled ? "page" : undefined}
+              onClick={() => {
+                setPlace({ kind: "mail", box: "scheduled" });
+                setSelected(null);
+                setPane("list");
+              }}
+              className={`flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm ${scheduled ? "bg-elevated text-fg" : "text-muted hover:bg-elevated"}`}
+            >
+              <CalendarClock className="size-4" />
+              <span className="min-w-0 flex-1 truncate">{t("Programados")}</span>
+              <span className="text-xs tabular-nums">{waiting || ""}</span>
+            </button>
+          ) : null}
           <div className="my-2 border-t border-line" />
           {navItem(
             "unified",
@@ -869,7 +903,13 @@ export function MailScreen() {
             );
           })}
         </nav>
-        {agenda ? (
+        {scheduled ? (
+          <ScheduledPanel
+            className={`${pane === "list" ? "flex" : "hidden"} min-w-0 flex-1 @3xl:flex`}
+            onBack={() => setPane("nav")}
+            onChange={setWaiting}
+          />
+        ) : agenda ? (
           <Agenda
             accounts={accounts}
             className={`${pane === "list" ? "flex" : "hidden"} min-w-0 flex-1 @3xl:flex`}
@@ -1268,6 +1308,11 @@ export function MailScreen() {
                       void loadState();
                     }
                   }}
+                  onScheduled={(sendAt) => {
+                    closeTab(tab.id);
+                    toast(t("Saldrá el {0}", { 0: sendWords(sendAt) }));
+                    void countWaiting();
+                  }}
                   onSent={(sentCopy) => {
                     closeTab(tab.id);
                     toast(
@@ -1421,7 +1466,6 @@ export function MailScreen() {
           onSaved={() => void loadState()}
         />
       ) : null}
-      <Toaster />
     </WindowScreen>
   );
 }

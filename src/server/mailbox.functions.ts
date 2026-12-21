@@ -5,6 +5,13 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import type { Sql } from "@/lib/db";
 import { recordAudit } from "@/server/audit";
 import { extensionActive } from "@/server/extensions";
+import {
+  cancelScheduled,
+  listScheduled,
+  removeScheduled,
+  rescheduleMessage,
+  scheduleMessage,
+} from "@/server/mail/scheduled";
 import { signToken } from "@/server/file-links";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile, type UserProfile } from "@/server/profile";
@@ -614,39 +621,38 @@ export const mailAttachChoices = createServerFn({ method: "GET" })
 
 const address = z.string().max(320);
 
+/** A message as the compose window gives it. */
+const outgoing = z.object({
+  accountId: id,
+  to: z.array(address).max(100),
+  cc: z.array(address).max(100),
+  bcc: z.array(address).max(100),
+  subject: z.string().max(500),
+  text: z.string().max(500_000),
+  attachments: z.array(z.object({ docId: id, shareId: id.nullable() })).max(50),
+  uploads: z
+    .array(
+      z.object({
+        key: z.string().max(300),
+        name: z.string().max(255),
+        mime: z.string().max(120),
+      }),
+    )
+    .max(50),
+  replyTo: id.nullable(),
+  quote: z
+    .object({
+      messageId: id,
+      kind: z.enum(["reply", "forward"]),
+      history: z.boolean().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+
 export const mailSend = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) =>
-    z
-      .object({
-        accountId: id,
-        to: z.array(address).max(100),
-        cc: z.array(address).max(100),
-        bcc: z.array(address).max(100),
-        subject: z.string().max(500),
-        text: z.string().max(500_000),
-        attachments: z.array(z.object({ docId: id, shareId: id.nullable() })).max(50),
-        uploads: z
-          .array(
-            z.object({
-              key: z.string().max(300),
-              name: z.string().max(255),
-              mime: z.string().max(120),
-            }),
-          )
-          .max(50),
-        replyTo: id.nullable(),
-        quote: z
-          .object({
-            messageId: id,
-            kind: z.enum(["reply", "forward"]),
-            history: z.boolean().optional(),
-          })
-          .nullable()
-          .optional(),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => outgoing.parse(input))
   .handler(async ({ context, data }) => {
     const { sql, ready, profile } = await user(context.userId);
     if (!ready) return { ok: false as const, error: "El correo no está disponible." };
@@ -674,6 +680,65 @@ export const mailSend = createServerFn({ method: "POST" })
         target: data.accountId,
         detail: error instanceof Error ? error.message : "Error",
       }).catch(() => undefined);
+      return failure(error);
+    }
+  });
+
+/** Send it at another time: the mail-sync worker does. */
+export const mailSchedule = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => outgoing.extend({ sendAt: z.number().int() }).parse(input))
+  .handler(async ({ context, data: { sendAt, ...message } }) => {
+    const { sql, ready, profile } = await user(context.userId);
+    if (!ready) return { ok: false as const, error: "El correo no está disponible." };
+    try {
+      const scheduled = await scheduleMessage(sql, context.userId, profile, message, sendAt);
+      await recordAudit(sql, {
+        actorId: context.userId,
+        actorName: profile.loginName,
+        action: "mail.schedule",
+        outcome: "ok",
+        area: "Correo",
+        target: message.accountId,
+        detail: `Programa un correo para el ${new Date(sendAt).toISOString()}`,
+      });
+      return { ok: true as const, id: scheduled };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const mailScheduled = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { sql, ready } = await user(context.userId);
+    return { messages: ready ? await listScheduled(sql, context.userId) : [] };
+  });
+
+/** Stop it, change its time (null: now) or forget it. */
+export const mailScheduledAct = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .discriminatedUnion("act", [
+        z.object({ id, act: z.literal("cancel") }),
+        z.object({ id, act: z.literal("time"), sendAt: z.number().int().nullable() }),
+        z.object({ id, act: z.literal("remove") }),
+      ])
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const { sql, ready, profile } = await user(context.userId);
+    if (!ready) return { ok: false as const, error: "El correo no está disponible." };
+    try {
+      let draft = false;
+      if (data.act === "cancel")
+        draft = (await cancelScheduled(sql, context.userId, profile, data.id)).draft;
+      else if (data.act === "time")
+        await rescheduleMessage(sql, context.userId, data.id, data.sendAt);
+      else await removeScheduled(sql, context.userId, data.id);
+      return { ok: true as const, draft };
+    } catch (error) {
       return failure(error);
     }
   });
@@ -806,37 +871,7 @@ export const mailDeleteEvent = createServerFn({ method: "POST" })
 /** Keep a message being written in the account's Drafts, attachments and all. */
 export const mailSaveDraft = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) =>
-    z
-      .object({
-        accountId: id,
-        to: z.array(address).max(100),
-        cc: z.array(address).max(100),
-        bcc: z.array(address).max(100),
-        subject: z.string().max(500),
-        text: z.string().max(500_000),
-        attachments: z.array(z.object({ docId: id, shareId: id.nullable() })).max(50),
-        uploads: z
-          .array(
-            z.object({
-              key: z.string().max(300),
-              name: z.string().max(255),
-              mime: z.string().max(120),
-            }),
-          )
-          .max(50),
-        replyTo: id.nullable(),
-        quote: z
-          .object({
-            messageId: id,
-            kind: z.enum(["reply", "forward"]),
-            history: z.boolean().optional(),
-          })
-          .nullable()
-          .optional(),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => outgoing.parse(input))
   .handler(async ({ context, data }) => {
     const { sql, ready, profile } = await user(context.userId);
     if (!ready) return { ok: false as const, error: "El correo no está disponible." };

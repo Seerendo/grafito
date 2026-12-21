@@ -110,10 +110,40 @@ const SUBJECTS: Subject[] = [
     file: "correo/calendarios",
     query: `select account_id, name, color, writable from mail_calendar where user_id = $1 order by name`,
   },
+  {
+    file: "correo/programados",
+    query: `select account_id, subject, recipients, send_at, state, error, created_at
+      from mail_scheduled where user_id = $1 order by send_at`,
+  },
+  {
+    file: "calendario/calendarios",
+    query: `select c.id, c.name, c.color, c.created_at,
+        (select json_agg(json_build_object('name', u.name, 'access', g.access))
+          from calendar_user_grant g join "user" u on u.id = g.user_id where g.calendar_id = c.id) as people,
+        (select json_agg(json_build_object('name', o.name, 'access', g.access))
+          from calendar_org_grant g join app_org o on o.id = g.org_id where g.calendar_id = c.id) as organizations
+      from calendar c where c.owner_id = $1 order by c.created_at`,
+  },
 ];
 
 /** Too many, or too big, to read at once: pages by id, one JSON object per line. */
 const LONG: Subject[] = [
+  {
+    // What is in their calendars, and what they wrote in others'.
+    file: "calendario/eventos",
+    query: `select e.id, c.name as calendar, e.kind, e.title, e.description, e.location, e.all_day, e.start_at,
+        e.end_at, e.start_date, e.end_date, e.time_zone, e.rule, e.excluded, e.done_at, e.alert_minutes,
+        e.alert_mail, e.created_by_name, e.created_at, e.updated_at
+      from calendar_event e join calendar c on c.id = e.calendar_id
+      where e.id in (
+        select id from (
+          (select v.id from calendar_event v join calendar m on m.id = v.calendar_id
+            where m.owner_id = $1 and v.id > $2 order by v.id limit 500)
+          union
+          (select v.id from calendar_event v where v.created_by = $1 and v.id > $2 order by v.id limit 500)
+        ) mine order by id limit 500)
+      order by e.id`,
+  },
   {
     file: "correo/mensajes",
     query: `select id, account_id, thread_id, subject, from_name, from_address, to_json, cc_json, bcc_json,
