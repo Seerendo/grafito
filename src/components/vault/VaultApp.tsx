@@ -825,7 +825,15 @@ function VaultDialogs() {
   }
 
   if (dialog.type === "share") {
-    return <ShareDialog kind={dialog.kind} id={dialog.id} onClose={() => setDialog(null)} />;
+    return (
+      <ShareDialog
+        kind={dialog.kind}
+        id={dialog.id}
+        via={dialog.shareId}
+        name={dialog.name}
+        onClose={() => setDialog(null)}
+      />
+    );
   }
 
   if (dialog.type === "shared-portfolio") {

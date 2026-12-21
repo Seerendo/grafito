@@ -2771,6 +2771,27 @@ New suite `search-place.e2e.mjs` (1), in Chrome against the rebuilt test stack, 
 | Regression `vault-pages` (2)                                                                                                               | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                  | ✅     |
 
+## Round 136: sharing run by organizations' administrators
+
+New suite `org-share.e2e.mjs` (2), in Chrome against the rebuilt test stack (migration 0074), with two organizations, each with a workspace and its administrator; unit tests `tests/domain/share-admin.test.ts` (4) and `tests/server/share-admin.test.ts` (9, PGlite with the migration).
+
+| Check                                                                                                                                   | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Whoever runs a workspace shares one of its folders (right click › «Compartir…») with another organization, read only                    | ✅     |
+| Before anything is given out, everyone of that organization opens it                                                                    | ✅     |
+| The other organization's administrator sees it under «Compartido con tus organizaciones» in /shared                                     | ✅     |
+| Shared read only, their choices stop at «Solo lectura»: edit cannot be given                                                            | ✅     |
+| «Toda la organización» set to «Sin acceso» and one person to «Solo lectura»: only she opens it, the other one is refused                | ✅     |
+| Lowering what the organization was given lowers whoever had more (server test)                                                          | ✅     |
+| Publishing a folder with «Replicar en subportafolios y archivos»: the folder, its subfolder and both notes, each with a link of its own | ✅     |
+| What was already shared with people keeps that; what a classified folder forbids is not published (server test)                         | ✅     |
+| A subfolder's sharing says it is seen through the folder's public link; «Quitar del enlace público» takes it and everything in it out   | ✅     |
+| Its own public links and those of what it holds go too; the rest of the folder's link still shows                                       | ✅     |
+| «Volver a incluir» puts it back; publishing the folder again with replicate shows what had been left out (server test)                  | ✅     |
+| The workspace's root folder cannot be shared from there: its share is the workspace's own                                               | —      |
+| Regression `share-people` (2), `workspaces` (8, with Grafeno)                                                                           | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                               | ✅     |
+
 ## Useful commands
 
 ```bash

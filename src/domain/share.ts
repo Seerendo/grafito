@@ -79,3 +79,61 @@ export function effectiveVisibility(
   }
   return result;
 }
+
+/**
+ * What a public folder link shows once the items its owner took out of it are left out: an
+ * excluded document, and an excluded folder with everything inside it.
+ */
+export function withoutExcluded(
+  covered: { documentIds: ReadonlySet<string>; portfolioIds: ReadonlySet<string> },
+  excluded: readonly ShareTarget[],
+  portfolios: readonly Tree[],
+  documents: readonly Placed[],
+): { documentIds: Set<string>; portfolioIds: Set<string> } {
+  if (excluded.length === 0)
+    return {
+      documentIds: new Set(covered.documentIds),
+      portfolioIds: new Set(covered.portfolioIds),
+    };
+  const closedFolders = new Set<string>();
+  for (const item of excluded)
+    if (item.kind === "portfolio")
+      descendantIds(portfolios as Portfolio[], item.targetId).forEach((id) =>
+        closedFolders.add(id),
+      );
+  const closedDocs = new Set(
+    excluded.filter((item) => item.kind === "document").map((item) => item.targetId),
+  );
+  const folderOf = new Map(documents.map((document) => [document.id, document.portfolioId]));
+  return {
+    portfolioIds: new Set([...covered.portfolioIds].filter((id) => !closedFolders.has(id))),
+    documentIds: new Set(
+      [...covered.documentIds].filter((id) => {
+        if (closedDocs.has(id)) return false;
+        const folder = folderOf.get(id);
+        return !(folder && closedFolders.has(folder));
+      }),
+    ),
+  };
+}
+
+/** Access levels in order; what an organization's administrator may give never passes the grant. */
+export const ACCESS_RANK = { none: 0, read: 1, edit: 2, admin: 3 } as const;
+export type MemberAccess = keyof typeof ACCESS_RANK;
+
+/** The levels an organization's administrator may give of a grant of `granted`. */
+export function givableAccess(granted: Exclude<MemberAccess, "none">): MemberAccess[] {
+  return (Object.keys(ACCESS_RANK) as MemberAccess[]).filter(
+    (level) => ACCESS_RANK[level] <= ACCESS_RANK[granted],
+  );
+}
+
+/** What a person ends up with: their own, else the organization's default, else the grant; capped. */
+export function memberLevel(
+  granted: Exclude<MemberAccess, "none">,
+  orgDefault: MemberAccess | null,
+  own: MemberAccess | null,
+): MemberAccess {
+  const asked = own ?? orgDefault ?? granted;
+  return ACCESS_RANK[asked] <= ACCESS_RANK[granted] ? asked : granted;
+}

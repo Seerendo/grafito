@@ -6,12 +6,26 @@ import { personName } from "@/server/access-trace";
 import { BLOCKED, linkAllowed } from "@/server/classification";
 import { requireLease } from "@/server/lease";
 import { deliverNotice } from "@/server/notify";
-import { allows, readUserProfile } from "@/server/profile";
+import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
+import {
+  administeredOrgs,
+  orgShareMembers,
+  orgShares,
+  publicFoldersAbove,
+  publishBranch,
+  setOrgShareDefault,
+  setOrgShareMember,
+  setPublicExclusion,
+} from "@/server/share-admin";
+import { PAGE, peopleBelow, peopleNames } from "@/server/people";
 import { isTextAnchor } from "@/domain/vault/anchor";
 import type { ManualLink } from "@/domain/vault/types";
 import { changeSharedLink } from "@/server/shared-link";
 import {
   ownerShares,
+  isWorkspaceRoot,
+  ownsTarget,
+  runWorkspaceOwner,
   revokeShareLink,
   revokeShareSubject,
   shareActivity,
@@ -56,12 +70,32 @@ async function sharer(userId: string) {
   return { sql, canShare: allows(profile, PERMISSION.notesShare) };
 }
 
-/** User-owned shares and their recipients. */
+/**
+ * Whose items are shared: the caller's own, or, with `via` (a workspace's share), the
+ * workspace's, when the caller runs it. Null when they do not.
+ */
+async function sharerFor(
+  userId: string,
+  via: string | undefined,
+  target?: { kind: "document" | "portfolio"; targetId: string },
+) {
+  const { sql, canShare } = await sharer(userId);
+  if (!via) return { sql, canShare, ownerId: userId };
+  const ownerId = await runWorkspaceOwner(sql, userId, via);
+  if (!ownerId || (target && (await isWorkspaceRoot(sql, ownerId, target)))) return null;
+  return { sql, canShare, ownerId };
+}
+
+const NOT_YOURS = "Solo quien administra el espacio de trabajo comparte lo que hay en él.";
+
+/** User-owned shares and their recipients; with `via`, those of the workspace they run. */
 export const myShares = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    const sql = await requireLease(context.userId);
-    return ownerShares(sql, context.userId);
+  .validator((input: unknown) => z.object({ via: id.optional() }).parse(input ?? {}))
+  .handler(async ({ context, data }) => {
+    const owner = await sharerFor(context.userId, data.via);
+    if (!owner) return [];
+    return ownerShares(owner.sql, owner.ownerId);
   });
 
 /** Available user recipients. */
@@ -98,21 +132,34 @@ export const setShare = createServerFn({ method: "POST" })
         orgIds: z.array(id).max(200).default([]),
         expiresAt: z.number().int().nullable().optional(),
         linkExpiresAt: z.number().int().nullable().optional(),
+        /** A public folder: give everything inside it a public link of its own too. */
+        replicate: z.boolean().default(false),
+        via: id.optional(),
       })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const { sql, canShare } = await sharer(context.userId);
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner) return { ok: false as const, error: NOT_YOURS };
+    const { sql, canShare, ownerId } = owner;
     if (!canShare) return { ok: false as const, error: "Tu rol no permite compartir." };
+    if (ownerId !== context.userId && !(await ownsTarget(sql, ownerId, data)))
+      return { ok: false as const, error: "Eso ya no está." };
     if (data.visibility === "shared" && data.userIds.length === 0 && data.orgIds.length === 0) {
       return { ok: false as const, error: "Elige al menos un usuario u organización." };
     }
     if (
       data.visibility === "public" &&
-      !(await linkAllowed(sql, context.userId, data.kind, data.targetId))
+      !(await linkAllowed(sql, ownerId, data.kind, data.targetId))
     )
       return { ok: false as const, error: BLOCKED.publicLink };
-    const written = await writeShare(sql, context.userId, data);
+    const written = await writeShare(sql, ownerId, data);
+    const branch =
+      data.visibility === "public" && data.replicate && data.kind === "portfolio"
+        ? await publishBranch(sql, ownerId, data.targetId, (target) =>
+            linkAllowed(sql, ownerId, target.kind, target.targetId),
+          )
+        : null;
     const notice =
       written.shareId && (written.addedUserIds.length > 0 || written.addedOrgIds.length > 0)
         ? await deliverNotice(sql, {
@@ -125,10 +172,14 @@ export const setShare = createServerFn({ method: "POST" })
             kind: "share",
           })
         : { missing: [] as string[], mailed: 0, failed: 0, mailOff: false };
-    return { ok: true as const, shares: await ownerShares(sql, context.userId), notice };
+    return { ok: true as const, shares: await ownerShares(sql, ownerId), notice, branch };
   });
 
-const target = z.object({ kind: z.enum(["document", "portfolio"]), targetId: id });
+const target = z.object({
+  kind: z.enum(["document", "portfolio"]),
+  targetId: id,
+  via: id.optional(),
+});
 
 /** Remove a recipient and archive its grant interval. */
 export const revokeShareGrant = createServerFn({ method: "POST" })
@@ -137,11 +188,13 @@ export const revokeShareGrant = createServerFn({ method: "POST" })
     target.extend({ subjectKind: z.enum(["user", "org"]), subjectId: id }).parse(input),
   )
   .handler(async ({ context, data }) => {
-    const { sql, canShare } = await sharer(context.userId);
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner) return { ok: false as const, error: NOT_YOURS };
+    const { sql, canShare, ownerId } = owner;
     if (!canShare) return { ok: false as const, error: "Tu rol no permite compartir." };
-    const done = await revokeShareSubject(sql, context.userId, data);
+    const done = await revokeShareSubject(sql, ownerId, data);
     if (!done) return { ok: false as const, error: "Ese permiso ya no está." };
-    return { ok: true as const, shares: await ownerShares(sql, context.userId) };
+    return { ok: true as const, shares: await ownerShares(sql, ownerId) };
   });
 
 /** Revoke the public link; access requires creating a new one. */
@@ -149,11 +202,13 @@ export const revokePublicShare = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => target.parse(input))
   .handler(async ({ context, data }) => {
-    const { sql, canShare } = await sharer(context.userId);
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner) return { ok: false as const, error: NOT_YOURS };
+    const { sql, canShare, ownerId } = owner;
     if (!canShare) return { ok: false as const, error: "Tu rol no permite compartir." };
-    const done = await revokeShareLink(sql, context.userId, data);
+    const done = await revokeShareLink(sql, ownerId, data);
     if (!done) return { ok: false as const, error: "No hay un enlace que revocar." };
-    return { ok: true as const, shares: await ownerShares(sql, context.userId) };
+    return { ok: true as const, shares: await ownerShares(sql, ownerId) };
   });
 
 /** Grant periods and recent openings for an owned share. */
@@ -161,9 +216,50 @@ export const shareTrail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => target.parse(input))
   .handler(async ({ context, data }) => {
-    const { sql, canShare } = await sharer(context.userId);
-    if (!canShare) return { periods: [], events: [] };
-    return shareActivity(sql, context.userId, data);
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner?.canShare) return { periods: [], events: [] };
+    return shareActivity(owner.sql, owner.ownerId, data);
+  });
+
+/** The published folders whose public link shows an item, and whether it was taken out. */
+export const publicPlaces = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => target.parse(input))
+  .handler(async ({ context, data }) => {
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner?.canShare) return [];
+    return publicFoldersAbove(owner.sql, owner.ownerId, data);
+  });
+
+/**
+ * Take an item out of the public links of the folders above it (making it private: its own
+ * public links go too), or put it back in them.
+ */
+export const setPublicExcluded = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => target.extend({ excluded: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner) return { ok: false as const, error: NOT_YOURS };
+    const { sql, canShare, ownerId } = owner;
+    if (!canShare) return { ok: false as const, error: "Tu rol no permite compartir." };
+    if (!(await ownsTarget(sql, ownerId, data)))
+      return { ok: false as const, error: "Eso ya no está." };
+    const done = await setPublicExclusion(sql, ownerId, data, data.excluded);
+    for (const item of done.unpublish)
+      await writeShare(sql, ownerId, {
+        ...item,
+        title: "",
+        visibility: "private",
+        access: "read",
+        userIds: [],
+        orgIds: [],
+      });
+    return {
+      ok: true as const,
+      shares: await ownerShares(sql, ownerId),
+      places: await publicFoldersAbove(sql, ownerId, data),
+    };
   });
 
 /** Publish the owner's read-only shared-content backup. */
@@ -267,4 +363,61 @@ export const publicDocContent = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { getSql } = await import("@/lib/db");
     return sharedDocText(await getSql(), { token: data.token }, data.docId);
+  });
+
+/** The organizations whose administrator the caller is. */
+async function orgAdmin(userId: string) {
+  const sql = await requireLease(userId);
+  return { sql, orgIds: await administeredOrgs(sql, userId, await isSystemAdmin(sql, userId)) };
+}
+
+/** What was shared with the organizations the caller administers. */
+export const orgSharesToManage = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { sql, orgIds } = await orgAdmin(context.userId);
+    return orgShares(sql, orgIds);
+  });
+
+const orgGrant = z.object({ shareId: id, orgId: id });
+const memberAccess = z.enum(["none", "read", "edit", "admin"]).nullable();
+
+/** A page of the people a share given to an organization reaches, and what each gets. */
+export const orgShareMemberList = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    orgGrant.extend({ query: z.string().max(120).default("") }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const { sql, orgIds } = await orgAdmin(context.userId);
+    if (!orgIds.includes(data.orgId)) return null;
+    const [grant] = await orgShares(sql, [data.orgId], data);
+    if (!grant) return null;
+    const ids = await peopleBelow(sql, data.orgId, data.query, []);
+    const names = new Map((await peopleNames(sql, ids)).map((person) => [person.id, person]));
+    const levels = await orgShareMembers(sql, grant, ids);
+    return {
+      grant,
+      more: ids.length >= PAGE,
+      people: levels.map((level) => ({
+        ...level,
+        name: names.get(level.userId)?.name || names.get(level.userId)?.loginName || "",
+        loginName: names.get(level.userId)?.loginName ?? "",
+      })),
+    };
+  });
+
+/** What one person of the organization gets, or (null) what the organization's people get. */
+export const setOrgShareAccess = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    orgGrant.extend({ userId: id.nullable(), access: memberAccess }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const { sql, orgIds } = await orgAdmin(context.userId);
+    if (!orgIds.includes(data.orgId))
+      return { ok: false as const, error: "Solo quien administra la organización reparte esto." };
+    return data.userId === null
+      ? setOrgShareDefault(sql, { ...data })
+      : setOrgShareMember(sql, { ...data, userId: data.userId });
   });

@@ -17,9 +17,11 @@ import {
   coveredBy,
   coveredByAll,
   linkKept,
+  withoutExcluded,
   type ShareKind,
   type ShareTarget,
 } from "@/domain/share";
+import { exclusionsOf } from "./share-admin";
 import { type Classes, classesOf, docAllows, linkAllowed } from "./classification";
 import { signedFileUrl } from "./file-links";
 import { isSystemAdmin } from "./profile";
@@ -620,7 +622,15 @@ async function packedEntry(
     access: accessOf(item),
   };
   const classes = await classesOf(sql, item.owner_id);
-  const key = `${item.id}:${variant}:${classes.stamp}`;
+  // What its owner took out of a public folder's link counts in the cached tree too.
+  const excluded = item.visibility === "public" ? await exclusionsOf(sql, item.id) : [];
+  const left = excluded.length
+    ? `:${createHash("sha1")
+        .update(excluded.map((one) => `${one.kind}:${one.targetId}`).join(","))
+        .digest("hex")
+        .slice(0, 12)}`
+    : "";
+  const key = `${item.id}:${variant}:${classes.stamp}${left}`;
   const now = Date.now();
   const local = packedTrees.get(key);
   const alive = (entry: { at: number } | null | undefined) =>
@@ -665,7 +675,10 @@ async function packedEntry(
       index.portfolios,
       index.documents,
     );
-    if (item.visibility === "public") covered = withoutClosed(classes, covered, index.documents);
+    if (item.visibility === "public") {
+      covered = withoutClosed(classes, covered, index.documents);
+      covered = withoutExcluded(covered, excluded, index.portfolios, index.documents);
+    }
     const docs: string[] = [];
     for (const document of index.documents) {
       if (!covered.documentIds.has(document.id)) continue;
@@ -700,7 +713,10 @@ async function packedEntry(
     const portfolios = await readPortfolios(sql, item.owner_id);
     const documents = await readDocs(sql, item.owner_id, true);
     let covered = coveredBy({ kind: item.kind, targetId: item.target_id }, portfolios, documents);
-    if (item.visibility === "public") covered = withoutClosed(classes, covered, documents);
+    if (item.visibility === "public") {
+      covered = withoutClosed(classes, covered, documents);
+      covered = withoutExcluded(covered, excluded, portfolios, documents);
+    }
     body = packBody(
       portfolios.filter((portfolio) => covered.portfolioIds.has(portfolio.id)),
       documents
@@ -975,6 +991,21 @@ function withoutClosed(
 
 /** Check document inclusion without building the whole tree. */
 async function covers(sql: Sql, item: ItemRecord, docId: string): Promise<boolean> {
+  if (!(await coversPlainly(sql, item, docId))) return false;
+  if (item.visibility !== "public" || item.kind !== "portfolio") return true;
+  const excluded = await exclusionsOf(sql, item.id);
+  if (excluded.length === 0) return true;
+  const index = await vaultIndex(sql, item.owner_id);
+  const portfolios = index ? index.portfolios : await readPortfolios(sql, item.owner_id);
+  const document = index
+    ? index.docById.get(docId)
+    : (await readDocs(sql, item.owner_id, false)).find((one) => one.id === docId);
+  if (!document) return false;
+  const one = { documentIds: new Set([docId]), portfolioIds: new Set<string>() };
+  return withoutExcluded(one, excluded, portfolios, [document]).documentIds.has(docId);
+}
+
+async function coversPlainly(sql: Sql, item: ItemRecord, docId: string): Promise<boolean> {
   if (item.visibility === "public" && !(await docAllows(sql, item.owner_id, docId, "publicLink")))
     return false;
   const index = await vaultIndex(sql, item.owner_id);
@@ -1095,8 +1126,9 @@ export async function sharedWith(
           from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()})
         ),
         (
-          select max(case coalesce(x.access, s.access) when 'admin' then 3 when 'edit' then 2 else 1 end)
-          from (select g.access from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()})) x
+          -- What the organization's administrators gave them of it, never above the grant.
+          select nullif(max(share_org_level(s.id, g.org_id, ${userId}, coalesce(g.access, s.access), g.member_access)), 0)
+          from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()})
         )
       ) end as rank
     from share_item s
@@ -1106,7 +1138,7 @@ export async function sharedWith(
       and (
         (${admin} and exists (select 1 from workspace w where w.share_id = s.id))
         or exists (select 1 from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()}))
-        or exists (select 1 from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()}))
+        or exists (select 1 from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()}) and share_org_level(s.id, g.org_id, ${userId}, coalesce(g.access, s.access), g.member_access) > 0)
       )
     order by u.name, s.title
   `;
@@ -1217,9 +1249,9 @@ async function grantedItem(sql: Sql, userId: string, shareId: string): Promise<I
         -- Lo puesto a la persona manda sobre lo de sus organizaciones.
         (select coalesce(g.access, s.access) from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()})),
         (
-          select case max(case coalesce(x.access, s.access) when 'admin' then 3 when 'edit' then 2 else 1 end)
-            when 3 then 'admin' when 2 then 'edit' else 'read' end
-          from (select g.access from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()})) x
+          select case max(share_org_level(s.id, g.org_id, ${userId}, coalesce(g.access, s.access), g.member_access))
+            when 3 then 'admin' when 2 then 'edit' when 1 then 'read' end
+          from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()})
         )
       ) end as access
     from share_item s
@@ -1229,7 +1261,7 @@ async function grantedItem(sql: Sql, userId: string, shareId: string): Promise<I
         or (${admin} and exists (select 1 from workspace w where w.share_id = s.id))
         or (s.visibility = 'shared' and (
           exists (select 1 from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()}))
-          or exists (select 1 from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()}))
+          or exists (select 1 from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()}) and share_org_level(s.id, g.org_id, ${userId}, coalesce(g.access, s.access), g.member_access) > 0)
         ))
       )
     limit 1
@@ -1424,7 +1456,10 @@ export async function portfolioMembers(
         union
         select c.id, t.root from app_org c join tree t on c.parent_id = t.id
       )
-      select distinct mem.user_id, u.name, coalesce(r.login_name, a.login_name) as login, g.access, o.name as org_name
+      select distinct mem.user_id, u.name, coalesce(r.login_name, a.login_name) as login,
+        case share_org_level(${item.id}, t.root, mem.user_id, coalesce(g.access, ${item.access}), g.member_access)
+          when 3 then 'admin' when 2 then 'edit' when 1 then 'read' end as access,
+        o.name as org_name
       from tree t
       join app_org_member mem on mem.org_id = t.id
       join share_org_grant g on g.share_id = ${item.id} and g.org_id = t.root and (g.expires_at is null or g.expires_at > ${Date.now()})
@@ -1434,7 +1469,8 @@ export async function portfolioMembers(
       left join app_admin a on a.user_id = mem.user_id
     `;
     for (const row of viaOrg) {
-      if (row.user_id === ownerId) continue;
+      // Left out by the organization's administrators.
+      if (row.user_id === ownerId || !isAccess(row.access)) continue;
       const known = here.get(row.user_id);
       if (known?.direct) continue;
       const access = isAccess(row.access) ? row.access : accessOf(item);
@@ -1479,8 +1515,8 @@ export async function portfolioAccess(
         from share_grant g where g.share_id = s.id and g.user_id = ${userId} and (g.expires_at is null or g.expires_at > ${Date.now()})
       ),
       (
-        select max(case coalesce(x.access, s.access) when 'admin' then 3 when 'edit' then 2 else 1 end)
-        from (select g.access from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()})) x
+        select nullif(max(share_org_level(s.id, g.org_id, ${userId}, coalesce(g.access, s.access), g.member_access)), 0)
+        from share_org_grant g where g.share_id = s.id and g.org_id in (select id from mine) and (g.expires_at is null or g.expires_at > ${Date.now()})
       )
     ) as rank
     from share_item s
@@ -1635,4 +1671,41 @@ export async function shareActivity(
     });
   }
   return { periods: [...open, ...trail.periods], events: trail.events };
+}
+
+/**
+ * The owner of the workspace a person runs through its share (an 'admin' grant, or a system
+ * administrator): who may share and publish what the workspace holds. Null otherwise.
+ */
+export async function runWorkspaceOwner(
+  sql: Sql,
+  userId: string,
+  shareId: string,
+): Promise<string | null> {
+  const item = await grantedItem(sql, userId, shareId);
+  if (!item || item.owner_id === userId || item.access !== "admin") return null;
+  return (await workspaceByOwner(sql, item.owner_id)) ? item.owner_id : null;
+}
+
+/** Whether a document or folder is the owner's and not in the trash. */
+export async function ownsTarget(sql: Sql, ownerId: string, target: ShareTarget): Promise<boolean> {
+  const rows =
+    target.kind === "document"
+      ? await sql<{ id: string }>`
+          select id from vault_doc where user_id = ${ownerId} and id = ${target.targetId} and not deleted limit 1
+        `
+      : await sql<{ id: string }>`
+          select id from vault_portfolio where user_id = ${ownerId} and id = ${target.targetId} and not deleted limit 1
+        `;
+  return rows.length > 0;
+}
+
+/** A workspace's root folder: its share is the workspace's own, run from its administration. */
+export async function isWorkspaceRoot(
+  sql: Sql,
+  ownerId: string,
+  target: ShareTarget,
+): Promise<boolean> {
+  if (target.kind !== "portfolio") return false;
+  return (await workspaceByOwner(sql, ownerId))?.root_portfolio_id === target.targetId;
 }

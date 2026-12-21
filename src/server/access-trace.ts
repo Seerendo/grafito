@@ -124,6 +124,7 @@ export async function retireExpired(sql: Sql, now = Date.now()): Promise<void> {
       endedBy: "",
     });
     await sql`delete from share_org_grant where share_id = ${row.share_id} and org_id = ${row.org_id}`;
+    await sql`delete from share_org_member where share_id = ${row.share_id} and org_id = ${row.org_id}`;
   }
   const links = await sql<{
     id: string;
@@ -282,6 +283,7 @@ export async function endOrgGrant(
     endedBy: input.endedBy,
   });
   await sql`delete from share_org_grant where share_id = ${input.shareId} and org_id = ${input.orgId}`;
+  await sql`delete from share_org_member where share_id = ${input.shareId} and org_id = ${input.orgId}`;
   return true;
 }
 

@@ -85,7 +85,14 @@ export type DialogState =
   | { type: "move-conflict"; id: string; portfolioId: string | null; existingId: string }
   /** With shareId, the source is a shared/workspace document and links persist in its owner's vault. */
   | { type: "link"; sourceId: string; anchor?: TextAnchor; shareId?: string }
-  | { type: "share"; kind: "document" | "portfolio"; id: string }
+  | {
+      type: "share";
+      kind: "document" | "portfolio";
+      id: string;
+      /** A workspace's share: the item is the workspace's, shared by its administrator. */
+      shareId?: string;
+      name?: string;
+    }
   /** portfolioId=all denotes the entire vault. */
   | { type: "git"; portfolioId: string }
   /** Storage and permissions for an owned or shareId-scoped portfolio. */

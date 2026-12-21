@@ -26,7 +26,26 @@ export function documentPermissions(tree: SharedTree, docId: string): MenuItem[]
       onClick: () =>
         useVault.getState().setDialog({ type: "document-access", docId, shareId: tree.share.id }),
     },
+    shareItem(tree, "document", docId),
   ];
+}
+
+/**
+ * "Compartir…" an item of a workspace, for whoever runs it: with people, other organizations
+ * or by a public link, as the workspace.
+ */
+function shareItem(tree: SharedTree, kind: "document" | "portfolio", id: string): MenuItem {
+  const name =
+    kind === "document"
+      ? tree.documents.find((document) => document.id === id)?.title
+      : tree.portfolios.find((portfolio) => portfolio.id === id)?.name;
+  return {
+    label: t("Compartir…"),
+    onClick: () =>
+      useVault
+        .getState()
+        .setDialog({ type: "share", kind, id, shareId: tree.share.id, name: name ?? "" }),
+  };
 }
 
 /**
@@ -101,6 +120,7 @@ export function sharedMenu(
             label: t("Espacio y permisos…"),
             onClick: () => dialog({ type: "space", portfolioId: here, shareId }),
           },
+          ...(tree.share.workspace && here !== rootId ? [shareItem(tree, "portfolio", here)] : []),
         ]
       : []),
     ...(writable && here && here !== rootId

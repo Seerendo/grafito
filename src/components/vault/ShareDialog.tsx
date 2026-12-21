@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { shownOf, usePeople } from "@/app/people";
-import { publicUrl, setMyShares, shareOf, useMyShares } from "@/app/shares";
+import { publicUrl, setMyShares, shareOf, useMyShares, type MyShare } from "@/app/shares";
 import { useVault } from "@/app/vault/store";
 import { AccessTrail, ExpiryField } from "@/components/vault/AccessWindow";
 import { chosenExpiry, utcDay, type ExpiryChoice } from "@/domain/access-window";
@@ -22,8 +22,11 @@ import { SearchField } from "@/components/ui/SearchField";
 import { withPaths } from "@/domain/orgs";
 import type { ShareKind, Visibility } from "@/domain/share";
 import {
+  myShares,
+  publicPlaces,
   revokePublicShare,
   revokeShareGrant,
+  setPublicExcluded,
   setShare,
   shareOrgs,
   shareTrail,
@@ -34,25 +37,37 @@ import { t } from "@/app/i18n";
 const loadPeople = (query: string, keep: string[]) => shareUsers({ data: { query, keep } });
 type OrgCandidate = Awaited<ReturnType<typeof shareOrgs>>[number];
 
+type Place = Awaited<ReturnType<typeof publicPlaces>>[number];
+
 /**
  * Choose private, user/organization-shared or public visibility and edit access for a note or
- * portfolio.
+ * portfolio. With `via` (a workspace's share), for an item of the workspace its administrator
+ * runs: its shares are the workspace's.
  */
 export function ShareDialog({
   kind,
   id,
+  via,
+  name,
   onClose,
 }: {
   kind: ShareKind;
   id: string;
+  via?: string;
+  /** The item's name when it is not in the person's own vault. */
+  name?: string;
   onClose: () => void;
 }) {
-  const shares = useMyShares();
-  const title = useVault((state) =>
+  const mine = useMyShares();
+  const [theirs, setTheirs] = useState<MyShare[] | null>(null);
+  const shares = via ? (theirs ?? []) : mine;
+  const keepShares = (next: MyShare[]) => (via ? setTheirs(next) : setMyShares(next));
+  const own = useVault((state) =>
     kind === "document"
       ? (state.documents.find((document) => document.id === id)?.title ?? "")
       : (state.portfolios.find((portfolio) => portfolio.id === id)?.name ?? ""),
   );
+  const title = name ?? own;
   const current = shareOf(shares, kind, id);
   const [visibility, setVisibility] = useState<Visibility>(current?.visibility ?? "private");
   const [access, setAccess] = useState<"read" | "edit" | "admin">(current?.access ?? "read");
@@ -70,6 +85,31 @@ export function ShareDialog({
   const [linkDate, setLinkDate] = useState("");
   const [linkTouched, setLinkTouched] = useState(false);
   const [trail, setTrail] = useState<Awaited<ReturnType<typeof shareTrail>> | null>(null);
+  const [replicate, setReplicate] = useState(false);
+  const [note, setNote] = useState("");
+  const [places, setPlaces] = useState<Place[]>([]);
+
+  // A workspace's shares arrive after the dialog opens: what it shows starts from them.
+  useEffect(() => {
+    if (!via) return;
+    void myShares({ data: { via } })
+      .then((list) => {
+        setTheirs(list);
+        const found = shareOf(list, kind, id);
+        if (!found) return;
+        setVisibility(found.visibility);
+        setAccess(found.access);
+        setSelected(new Set(found.userIds));
+        setSelectedOrgs(new Set(found.orgIds));
+      })
+      .catch(() => setTheirs([]));
+  }, [via, kind, id]);
+
+  useEffect(() => {
+    void publicPlaces({ data: { kind, targetId: id, via } })
+      .then(setPlaces)
+      .catch(() => setPlaces([]));
+  }, [kind, id, via]);
 
   const uniform = useMemo(() => {
     const all = [...(current?.grants ?? []), ...(current?.orgGrants ?? [])];
@@ -98,10 +138,10 @@ export function ShareDialog({
   }, [linkExisting, linkTouched]);
 
   const loadTrail = useCallback(() => {
-    void shareTrail({ data: { kind, targetId: id } })
+    void shareTrail({ data: { kind, targetId: id, via } })
       .then(setTrail)
       .catch(() => setTrail({ periods: [], events: [] }));
-  }, [kind, id]);
+  }, [kind, id, via]);
 
   useEffect(() => {
     void shareOrgs()
@@ -138,6 +178,7 @@ export function ShareDialog({
     }
     setBusy(true);
     setError("");
+    setNote("");
     try {
       const expiresAt =
         visibility === "shared"
@@ -158,6 +199,8 @@ export function ShareDialog({
           orgIds: [...selectedOrgs],
           ...(expiresAt !== undefined ? { expiresAt } : {}),
           ...(linkExpiresAt !== undefined ? { linkExpiresAt } : {}),
+          replicate: visibility === "public" && kind === "portfolio" && replicate,
+          via,
         },
       });
       if (!result.ok) {
@@ -166,8 +209,17 @@ export function ShareDialog({
       }
       setGrantTouched(false);
       setLinkTouched(false);
-      setMyShares(result.shares);
+      keepShares(result.shares);
       loadTrail();
+      if (result.branch) {
+        setReplicate(false);
+        setNote(
+          t("Se publicaron {0} elementos con su propio enlace; {1} ya estaban compartidos.", {
+            0: String(result.branch.published),
+            1: String(result.branch.kept),
+          }),
+        );
+      }
       const notes: string[] = [];
       if (result.notice.mailOff)
         notes.push(t("El correo no está configurado: se guardó, pero no se envió el aviso."));
@@ -191,13 +243,13 @@ export function ShareDialog({
     setError("");
     try {
       const result = await revokeShareGrant({
-        data: { kind, targetId: id, subjectKind, subjectId },
+        data: { kind, targetId: id, subjectKind, subjectId, via },
       });
       if (!result.ok) {
         setError(result.error);
         return;
       }
-      setMyShares(result.shares);
+      keepShares(result.shares);
       if (subjectKind === "user")
         setSelected((prev) => {
           const next = new Set(prev);
@@ -222,13 +274,34 @@ export function ShareDialog({
     setBusy(true);
     setError("");
     try {
-      const result = await revokePublicShare({ data: { kind, targetId: id } });
+      const result = await revokePublicShare({ data: { kind, targetId: id, via } });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setLinkTouched(false);
-      setMyShares(result.shares);
+      keepShares(result.shares);
+      loadTrail();
+    } catch {
+      setError(t("No se pudo guardar."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Take it out of the public links of the published folders above it, or put it back. */
+  const exclude = async (excluded: boolean) => {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await setPublicExcluded({ data: { kind, targetId: id, excluded, via } });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      keepShares(result.shares);
+      setPlaces(result.places);
+      if (excluded && !shareOf(result.shares, kind, id)) setVisibility("private");
       loadTrail();
     } catch {
       setError(t("No se pudo guardar."));
@@ -239,6 +312,7 @@ export function ShareDialog({
 
   const link =
     current?.visibility === "public" && current.publicToken ? publicUrl(current.publicToken) : null;
+  const shown = places.filter((place) => !place.excluded);
 
   return (
     <Modal title={t("Compartir «{0}»", { 0: title })} onClose={onClose}>
@@ -389,6 +463,50 @@ export function ShareDialog({
           ) : current?.linkRevokedAt ? (
             <p className="text-xs text-muted">{t("El enlace ya no sirve.")}</p>
           ) : null}
+          {kind === "portfolio" ? (
+            <label className="flex items-start gap-3 rounded-md border border-line px-3 py-2 text-sm">
+              <input
+                type="checkbox"
+                data-ui="share-replicate"
+                checked={replicate}
+                onChange={(event) => setReplicate(event.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                {t("Replicar en subportafolios y archivos")}
+                <span className="block text-xs text-muted">
+                  {t("Cada uno tendrá su propio enlace público.")}
+                </span>
+              </span>
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+
+      {places.length > 0 ? (
+        <div
+          data-ui="share-public-places"
+          className="mt-4 space-y-2 rounded-md border border-line px-3 py-2 text-sm"
+        >
+          {places.map((place) => (
+            <p key={place.shareId} className="flex items-center gap-2 text-muted">
+              <Globe className="size-3.5 shrink-0 text-faint" />
+              <span className="min-w-0 flex-1">
+                {place.excluded
+                  ? t("Fuera del enlace público de «{0}»", { 0: place.title })
+                  : t("Se ve con el enlace público de «{0}»", { 0: place.title })}
+              </span>
+            </p>
+          ))}
+          <button
+            type="button"
+            data-ui="share-exclude"
+            disabled={busy}
+            onClick={() => void exclude(shown.length > 0)}
+            className="text-sm text-accent underline-offset-4 hover:underline disabled:opacity-60"
+          >
+            {shown.length > 0 ? t("Quitar del enlace público") : t("Volver a incluir")}
+          </button>
         </div>
       ) : null}
 
@@ -400,6 +518,11 @@ export function ShareDialog({
         )}
       </div>
 
+      {note ? (
+        <p role="status" className="mt-3 text-sm text-muted">
+          {note}
+        </p>
+      ) : null}
       {error ? <p className="mt-3 text-sm text-danger">{t(error)}</p> : null}
       <div className="mt-4 flex justify-end gap-2">
         <button

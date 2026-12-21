@@ -2380,4 +2380,32 @@ export const en: Record<string, string> = {
   "Se puede programar como mucho a dos años.": "It can be scheduled two years ahead at most.",
   "Ese correo ya salió o está saliendo.": "That email already went out or is going out.",
   "Tu rol ya no permite usar el correo.": "Your role no longer allows using email.",
+  "Compartido con tus organizaciones": "Shared with your organizations",
+  "Reparte entre su gente lo que se compartió con la organización.":
+    "Give its people what was shared with the organization.",
+  "Repartir permisos": "Give permissions",
+  "Repartir «{0}»": "Give out «{0}»",
+  "{0} recibió: {1}. Nadie de ella puede tener más.":
+    "{0} received: {1}. Nobody in it can have more.",
+  "Lo recibido ({0})": "What it received ({0})",
+  "Nadie coincide.": "Nobody matches.",
+  "Hay más: busca por nombre.": "There are more: search by name.",
+  "No se pudo leer.": "Couldn't read it.",
+  "Eso ya no está.": "That is no longer there.",
+  "Eso ya no está compartido con esa organización.":
+    "That is no longer shared with that organization.",
+  "No puedes dar más de lo que se compartió con la organización.":
+    "You cannot give more than what was shared with the organization.",
+  "Solo quien administra la organización reparte esto.":
+    "Only whoever administers the organization gives this out.",
+  "Solo quien administra el espacio de trabajo comparte lo que hay en él.":
+    "Only whoever administers the workspace shares what is in it.",
+  "Replicar en subportafolios y archivos": "Replicate to subportfolios and files",
+  "Cada uno tendrá su propio enlace público.": "Each one will have its own public link.",
+  "Se publicaron {0} elementos con su propio enlace; {1} ya estaban compartidos.":
+    "{0} items were published with their own link; {1} were already shared.",
+  "Se ve con el enlace público de «{0}»": "Seen through the public link of «{0}»",
+  "Fuera del enlace público de «{0}»": "Left out of the public link of «{0}»",
+  "Quitar del enlace público": "Remove from the public link",
+  "Volver a incluir": "Include again",
 };

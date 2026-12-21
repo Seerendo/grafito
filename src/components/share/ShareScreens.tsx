@@ -6,6 +6,7 @@ import { AppFrame } from "@/components/chrome/AppFrame";
 import { sharedWithMe } from "@/server/share.functions";
 import { fetchPublicTree, fetchSharedTree } from "@/app/shared-open";
 import type { SharedTree } from "@/server/share";
+import { OrgSharesSection } from "./OrgShares";
 import { SharedViewer } from "./SharedViewer";
 import { t } from "@/app/i18n";
 
@@ -61,6 +62,7 @@ export function SharedWithMeScreen() {
               })}
             </ul>
           ) : null}
+          <OrgSharesSection />
         </div>
       </div>
     </AppFrame>
