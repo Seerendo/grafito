@@ -6,6 +6,7 @@ import {
   chosenOptions,
   cleanFieldCell,
   isMultiple,
+  parseFieldType,
   plainCell,
   sortKey,
 } from "../../../src/domain/vault/table.ts";
@@ -66,4 +67,18 @@ test("a dragged column width is whole pixels between 60 and 1200", () => {
   assert.equal(clampWidth(240.6), 241);
   assert.equal(clampWidth(5000), 1200);
   assert.equal(clampWidth(Number.NaN), 60);
+});
+
+test("a column type is read from its id, its Spanish name or a name that says how many", () => {
+  assert.deepEqual(parseFieldType("select"), { type: "select" });
+  assert.deepEqual(parseFieldType("Selección múltiple"), { type: "select", multiple: true });
+  assert.deepEqual(parseFieldType("multi-select"), { type: "select", multiple: true });
+  assert.deepEqual(parseFieldType("Número"), { type: "number" });
+  assert.deepEqual(parseFieldType("usuarios"), { type: "user", multiple: true });
+  assert.deepEqual(parseFieldType("Usuario"), { type: "user", multiple: false });
+  assert.deepEqual(parseFieldType("calendario"), { type: "date" });
+  assert.deepEqual(parseFieldType("Relación"), { type: "relation" });
+  assert.deepEqual(parseFieldType("FORMULA"), { type: "formula" });
+  assert.equal(parseFieldType("color"), null);
+  assert.equal(parseFieldType(" "), null);
 });

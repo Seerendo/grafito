@@ -164,6 +164,162 @@ export const tableTools: Tool[] = [
       }),
   },
   {
+    permission: PERMISSION.notesRead,
+    spec: {
+      name: "list_table_columns",
+      description:
+        "Columnas de una tabla (.tabla) que esta persona puede abrir: nombre, tipo, si una celda lleva varios valores, las opciones de una selección, la fórmula, el ancho y, en una relación, la tabla a la que apunta y la columna de ella que se muestra.",
+      parameters: {
+        type: "object",
+        properties: { table: { type: "string", description: "Id o título de la tabla" } },
+        required: ["table"],
+      },
+    },
+    run: (vault, args) => vault.tableColumns(text(args, "table")),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
+      name: "add_table_column",
+      description:
+        "Añade una columna a una tabla que esta persona puede editar. Tipos: text (texto), identifier (único en la tabla), number, date (fecha, la del calendario), time (hora), select (selección; con multiple = sí, selección múltiple), checkbox (casilla), link (vínculo a notas, archivos o portafolios), relation (filas de otra tabla: mejor con link_tables), user (usuarios de Grafito), event (eventos del calendario), file (adjuntos) y formula. Si la tabla es de solo lectura, no la añade.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          name: { type: "string", description: "Nombre de la columna, distinto de las otras" },
+          type: {
+            type: "string",
+            description:
+              "Tipo de la columna (text, number, date, select, user…, o su nombre en español); vacío para texto",
+          },
+          choices: {
+            type: "string",
+            description: "Opciones de una selección, separadas por comas",
+          },
+          multiple: {
+            type: "string",
+            description:
+              "sí: cada celda lleva varios valores (select, user, relation, event); no: uno solo. Vacío: una selección lleva uno y lo demás varios",
+          },
+          formula: {
+            type: "string",
+            description:
+              "Fórmula de una columna formula; cita otras columnas entre llaves, como {Precio} * 2",
+          },
+          related_table: {
+            type: "string",
+            description: "En una relación, id o título de la otra tabla (de la misma bóveda)",
+          },
+          shown_column: {
+            type: "string",
+            description:
+              "En una relación, la columna de la otra tabla que se muestra; vacío para su primera de texto",
+          },
+          width: {
+            type: "number",
+            description: "Ancho en píxeles (60 a 1200); vacío para el de siempre",
+          },
+        },
+        required: ["table", "name"],
+      },
+    },
+    run: (vault, args) =>
+      vault.saveTableColumn({
+        ref: text(args, "table"),
+        name: text(args, "name"),
+        type: text(args, "type"),
+        choices: text(args, "choices"),
+        multiple: args.multiple,
+        formula: text(args, "formula"),
+        relatedRef: text(args, "related_table"),
+        shownColumn: text(args, "shown_column"),
+        width: args.width,
+      }),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
+      name: "update_table_column",
+      description:
+        "Cambia una columna de una tabla que esta persona puede editar: su nombre, su tipo (las celdas se convierten como en la tabla; lo que no encaja se vacía), sus opciones, si lleva varios valores, su fórmula, su ancho o, en una relación, la tabla y la columna que se muestra. Lo que no se escribe se queda como estaba. Si la tabla es de solo lectura, no cambia nada.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          column: { type: "string", description: "Nombre o id de la columna que se cambia" },
+          new_name: { type: "string", description: "Nombre nuevo; vacío para dejarlo" },
+          type: { type: "string", description: "Tipo nuevo; vacío para dejarlo" },
+          choices: {
+            type: "string",
+            description:
+              "Opciones de una selección, separadas por comas; sustituyen a las que había",
+          },
+          multiple: {
+            type: "string",
+            description: "sí o no: si cada celda lleva varios valores; con no, se queda el primero",
+          },
+          formula: { type: "string", description: "Fórmula nueva de una columna formula" },
+          related_table: {
+            type: "string",
+            description: "En una relación, id o título de la otra tabla",
+          },
+          shown_column: {
+            type: "string",
+            description: "En una relación, la columna de la otra tabla que se muestra",
+          },
+          width: { type: "number", description: "Ancho en píxeles (60 a 1200)" },
+        },
+        required: ["table", "column"],
+      },
+    },
+    run: async (vault, args) => {
+      if (!text(args, "column").trim())
+        return {
+          result: { error: "Indica la columna que se cambia (column)." },
+          event: { label: "No cambió la columna", ok: false },
+        };
+      return vault.saveTableColumn({
+        ref: text(args, "table"),
+        column: text(args, "column"),
+        name: text(args, "new_name"),
+        type: text(args, "type"),
+        choices: text(args, "choices"),
+        multiple: args.multiple,
+        formula: text(args, "formula"),
+        relatedRef: text(args, "related_table"),
+        shownColumn: text(args, "shown_column"),
+        width: args.width,
+      });
+    },
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    destructive: true,
+    spec: {
+      name: "delete_table_column",
+      description:
+        "Borra una columna de una tabla que esta persona puede editar, con sus valores en todas las filas; no se puede deshacer. Antes dile a la persona qué columna es y espera a que confirme; luego repite su nombre en confirm.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          column: { type: "string", description: "Nombre o id de la columna" },
+          confirm: {
+            type: "string",
+            description: "El nombre de la columna, una vez que la persona lo confirmó",
+          },
+        },
+        required: ["table", "column", "confirm"],
+      },
+    },
+    run: (vault, args) =>
+      vault.deleteTableColumn(text(args, "table"), text(args, "column"), text(args, "confirm")),
+  },
+  {
     permission: PERMISSION.notesEdit,
     writes: true,
     destructive: true,

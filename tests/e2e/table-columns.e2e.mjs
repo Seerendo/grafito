@@ -242,6 +242,105 @@ for (const engine of engines) {
         "usual width",
         10_000,
       );
+    });
+
+    test("MCP adds, changes and deletes columns of every type", async () => {
+      const add = (args) => tool(ana, "add_table_column", { table, ...args });
+      // A multiple selection, by its Spanish name.
+      let answer = await add({
+        name: "Fases",
+        type: "selección múltiple",
+        choices: "Diseño, Obra, Entrega",
+      });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      assert.deepEqual(answer.data.column, {
+        id: answer.data.column.id,
+        name: "Fases",
+        type: "select",
+        multiple: true,
+        choices: ["Diseño", "Obra", "Entrega"],
+      });
+      for (const [name, type] of [
+        ["Responsables", "usuarios"],
+        ["Entrega", "date"],
+        ["Hora", "time"],
+        ["Hecho", "checkbox"],
+        ["Código", "identifier"],
+        ["Importe", "number"],
+        ["Documentos", "link"],
+        ["Anexos", "file"],
+      ]) {
+        answer = await add({ name, type });
+        assert.equal(answer.error, false, `${name}: ${JSON.stringify(answer.data)}`);
+      }
+      answer = await add({ name: "Doble", type: "formula", formula: "{Importe} * 2", width: 300 });
+      assert.equal(answer.data.column.formula, "{Importe} * 2");
+      assert.equal(answer.data.column.width, 300);
+      // What it refuses, and says why.
+      answer = await add({ name: "fases", type: "text" });
+      assert.equal(answer.error, true);
+      assert.match(answer.data.error, /Ya hay una columna «Fases»/);
+      answer = await add({ name: "Color", type: "color" });
+      assert.equal(answer.error, true);
+      assert.ok(answer.data.types.includes("select"));
+      answer = await add({ name: "Sin tabla", type: "relation" });
+      assert.match(answer.data.error, /related_table/);
+
+      // Cells are written to the new columns by MCP, several values separated by commas.
+      const [{ id: rowId }] = await query(
+        `select id from data_row where owner_id = $1 and doc_id = $2`,
+        [ana.userId, table],
+      );
+      for (const [column, value] of [
+        ["Fases", "Diseño, Entrega"],
+        ["Responsables", `${ana.name}, ${luis.name}`],
+        ["Importe", "21"],
+      ]) {
+        answer = await tool(ana, "set_table_cell", { table, row_id: rowId, column, value });
+        assert.equal(answer.error, false, `${column}: ${JSON.stringify(answer.data)}`);
+      }
+      assert.deepEqual(await stored("Fases"), ["Diseño", "Entrega"]);
+      assert.equal((await stored("Responsables")).length, 2);
+
+      // A change of name and of one value or several keeps the first; a new type converts.
+      answer = await tool(ana, "update_table_column", {
+        table,
+        column: "fases",
+        new_name: "Fase",
+        multiple: "no",
+      });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      assert.equal(answer.data.column.multiple, false);
+      assert.equal(await stored("Fase"), "Diseño");
+      answer = await tool(ana, "update_table_column", { table, column: "Importe", type: "text" });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      assert.equal(await stored("Importe"), "21");
+      answer = await tool(ana, "update_table_column", { table, column: "Fase", choices: "A, B" });
+      assert.deepEqual(answer.data.column.choices, ["A", "B"]);
+      assert.equal(answer.data.column.name, "Fase");
+
+      answer = await tool(ana, "list_table_columns", { table });
+      const listed = Object.fromEntries(answer.data.columns.map((column) => [column.name, column]));
+      assert.equal(listed.Responsables.type, "user");
+      assert.equal(listed.Responsables.multiple, true);
+      assert.equal(listed.Entrega.type, "date");
+      assert.equal(listed.Doble.type, "formula");
+
+      // Deleting asks for the name back.
+      answer = await tool(ana, "delete_table_column", { table, column: "Hora", confirm: "sí" });
+      assert.equal(answer.error, true);
+      assert.ok(await field(table, "Hora"));
+      answer = await tool(ana, "delete_table_column", { table, column: "Hora", confirm: "hora" });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      assert.equal(await field(table, "Hora"), null);
+
+      // The table shows them.
+      const { page } = ana;
+      await page.reload();
+      await grid(page).waitFor();
+      await head(page, "Responsables").waitFor();
+      await shot(page, "mcp-columns");
+      assert.match(await (await td(page, "Fase")).innerText(), /Diseño/);
       assert.deepEqual(errors, []);
     });
   });

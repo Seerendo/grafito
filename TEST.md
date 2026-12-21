@@ -2728,6 +2728,23 @@ New suite `table-columns.e2e.mjs` (2 so far), in Chrome, by REST and in the tabl
 | The edge is a focusable separator: the left arrow narrows it 10 px, saved; a double click gives back the usual width (null)              | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                | ✅     |
 
+## Round 133: the columns of a table over MCP
+
+`table-columns.e2e.mjs` (now 4), in Chrome and by MCP against the rebuilt test stack.
+
+| Check                                                                                                                                                                                 | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit: `parseFieldType` (ids, Spanish names, names that say one or several: «usuarios», «selección múltiple»), `yesNo`, the English of what the tools say                              | ✅     |
+| `add_table_column` adds a multiple selection with its options, people, date, time, checkbox, identifier, number, link, attachment and a formula with its width                        | ✅     |
+| It refuses a name another column has (any case), a type that does not exist (and lists the types) and a relation without its table                                                    | ✅     |
+| `set_table_cell` writes several options and two people separated by commas                                                                                                            | ✅     |
+| `update_table_column` renames, turns several values into one (the first stays), changes a number column to text (the value stays) and replaces the options; what is not written stays | ✅     |
+| `list_table_columns` gives each column's type and whether it holds several values                                                                                                     | ✅     |
+| `delete_table_column` deletes nothing until confirm repeats the column's name                                                                                                         | ✅     |
+| The table in the browser shows the new columns                                                                                                                                        | ✅     |
+| Regression `mcp` (15): 12 pass; the 3 that need Grafeno failed because it was not started                                                                                             | ⚠️     |
+| `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                                                             | ✅     |
+
 ## Useful commands
 
 ```bash

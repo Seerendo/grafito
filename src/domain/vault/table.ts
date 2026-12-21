@@ -48,6 +48,60 @@ export const FIELD_TYPES = [
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
+/** What a column type is called in Spanish and in English, for agents and the API. */
+const TYPE_NAMES: Record<string, { type: FieldType; multiple?: boolean }> = {
+  texto: { type: "text" },
+  identificador: { type: "identifier" },
+  id: { type: "identifier" },
+  numero: { type: "number" },
+  fecha: { type: "date" },
+  calendario: { type: "date" },
+  calendar: { type: "date" },
+  hora: { type: "time" },
+  seleccion: { type: "select", multiple: false },
+  opcion: { type: "select", multiple: false },
+  opciones: { type: "select", multiple: true },
+  "seleccion multiple": { type: "select", multiple: true },
+  multiselect: { type: "select", multiple: true },
+  "multi select": { type: "select", multiple: true },
+  casilla: { type: "checkbox" },
+  booleano: { type: "checkbox" },
+  boolean: { type: "checkbox" },
+  vinculo: { type: "link" },
+  enlace: { type: "link" },
+  relacion: { type: "relation" },
+  usuario: { type: "user", multiple: false },
+  usuarios: { type: "user", multiple: true },
+  persona: { type: "user", multiple: false },
+  personas: { type: "user", multiple: true },
+  people: { type: "user", multiple: true },
+  users: { type: "user", multiple: true },
+  evento: { type: "event", multiple: false },
+  eventos: { type: "event", multiple: true },
+  events: { type: "event", multiple: true },
+  adjunto: { type: "file" },
+  archivo: { type: "file" },
+  attachment: { type: "file" },
+  formula: { type: "formula" },
+};
+
+/**
+ * A column type from how someone writes it: its id (text, select…), its Spanish name, or a name
+ * that also says one or several (usuarios, selección múltiple). Null when it is none of them.
+ */
+export function parseFieldType(text: string): { type: FieldType; multiple?: boolean } | null {
+  const key = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ");
+  if (!key) return null;
+  if ((FIELD_TYPES as readonly string[]).includes(key)) return { type: key as FieldType };
+  return TYPE_NAMES[key] ?? null;
+}
+
 /**
  * Public-form field types. Links, relations and formulas require vault access; attachments are
  * handled separately.

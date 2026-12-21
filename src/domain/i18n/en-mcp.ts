@@ -503,4 +503,67 @@ export const enMcp: Record<string, string> = {
     "That email is not scheduled or its account does not allow MCP access.",
   "Desde, p. ej. 2026-12-01 o 2026-12-01T08:00": "From, e.g. 2026-12-01 or 2026-12-01T08:00",
   "Texto a buscar": "Text to search",
+  "Columnas de una tabla (.tabla) que esta persona puede abrir: nombre, tipo, si una celda lleva varios valores, las opciones de una selección, la fórmula, el ancho y, en una relación, la tabla a la que apunta y la columna de ella que se muestra.":
+    "Columns of a table (.tabla) this person can open: name, type, whether a cell holds several values, the options of a selection, the formula, the width and, for a relation, the table it points to and the column of it that is shown.",
+  "Nombre de la columna, distinto de las otras": "Column name, different from the others",
+  "Tipo de la columna (text, number, date, select, user…, o su nombre en español); vacío para texto":
+    "Column type (text, number, date, select, user…, or its Spanish name); empty for text",
+  "Opciones de una selección, separadas por comas": "Options of a selection, separated by commas",
+  "sí: cada celda lleva varios valores (select, user, relation, event); no: uno solo. Vacío: una selección lleva uno y lo demás varios":
+    "sí: each cell holds several values (select, user, relation, event); no: only one. Empty: a selection holds one and the rest several",
+  "Fórmula de una columna formula; cita otras columnas entre llaves, como {Precio} * 2":
+    "Formula of a formula column; quote other columns in braces, like {Precio} * 2",
+  "En una relación, id o título de la otra tabla (de la misma bóveda)":
+    "For a relation, id or title of the other table (in the same vault)",
+  "En una relación, la columna de la otra tabla que se muestra; vacío para su primera de texto":
+    "For a relation, the column of the other table that is shown; empty for its first text column",
+  "Ancho en píxeles (60 a 1200); vacío para el de siempre":
+    "Width in pixels (60 to 1200); empty for the usual one",
+  "Nombre o id de la columna que se cambia": "Name or id of the column to change",
+  "Tipo nuevo; vacío para dejarlo": "New type; empty to keep it",
+  "Opciones de una selección, separadas por comas; sustituyen a las que había":
+    "Options of a selection, separated by commas; they replace the previous ones",
+  "sí o no: si cada celda lleva varios valores; con no, se queda el primero":
+    "sí or no: whether each cell holds several values; with no, the first one stays",
+  "Fórmula nueva de una columna formula": "New formula of a formula column",
+  "En una relación, id o título de la otra tabla": "For a relation, id or title of the other table",
+  "En una relación, la columna de la otra tabla que se muestra":
+    "For a relation, the column of the other table that is shown",
+  "Ancho en píxeles (60 a 1200)": "Width in pixels (60 to 1200)",
+  "Nombre o id de la columna": "Name or id of the column",
+  "El nombre de la columna, una vez que la persona lo confirmó":
+    "The column name, once the person confirmed it",
+  "Indica la columna que se cambia (column).": "Give the column to change (column).",
+  "No cambió la columna": "Did not change the column",
+  "Vio las columnas de «{0}»": "Saw the columns of “{0}”",
+  "No relacionó las tablas": "Did not relate the tables",
+  "Las dos tablas tienen que estar en la misma bóveda (o en lo mismo compartido) y poder abrirse.":
+    "Both tables have to be in the same vault (or in the same share) and be openable.",
+  "No guardó la columna": "Did not save the column",
+  "Añadió la columna «{0}» a «{1}»": "Added the column “{0}” to “{1}”",
+  "Cambió la columna «{0}» de «{1}»": "Changed the column “{0}” of “{1}”",
+  "No borró la columna": "Did not delete the column",
+  "Borró la columna «{0}» de «{1}»": "Deleted the column “{0}” of “{1}”",
+  "No existe la columna «{0}».": "There is no column “{0}”.",
+  "Escribe el nombre de la columna.": "Write the column name.",
+  "Ya hay una columna «{0}».": "There is already a column “{0}”.",
+  "«{0}» no es un tipo de columna.": "“{0}” is not a column type.",
+  "Tu rol no usa el calendario: no puede crear columnas de eventos.":
+    "Your role does not use the calendar: it cannot create event columns.",
+  "multiple es sí o no.": "multiple is sí or no.",
+  "Una columna de fórmula necesita su fórmula.": "A formula column needs its formula.",
+  "Una relación necesita la tabla a la que apunta (related_table).":
+    "A relation needs the table it points to (related_table).",
+  "Una tabla no se relaciona consigo misma.": "A table is not related to itself.",
+  "«{0}» no es una columna que se pueda mostrar de esa tabla.":
+    "“{0}” is not a column of that table that can be shown.",
+  "width es un número de píxeles.": "width is a number of pixels.",
+  "Para borrar «{0}» y sus valores, pregunta a la persona y, cuando confirme, repite su nombre en confirm.":
+    "To delete “{0}” and its values, ask the person and, once they confirm, repeat its name in confirm.",
+  "Añade una columna a una tabla que esta persona puede editar. Tipos: text (texto), identifier (único en la tabla), number, date (fecha, la del calendario), time (hora), select (selección; con multiple = sí, selección múltiple), checkbox (casilla), link (vínculo a notas, archivos o portafolios), relation (filas de otra tabla: mejor con link_tables), user (usuarios de Grafito), event (eventos del calendario), file (adjuntos) y formula. Si la tabla es de solo lectura, no la añade.":
+    "Adds a column to a table this person can edit. Types: text, identifier (unique in the table), number, date (the calendar's date), time, select (selection; with multiple = sí, multiple selection), checkbox, link (link to notes, files or portfolios), relation (rows of another table: better with link_tables), user (Grafito users), event (calendar events), file (attachments) and formula. If the table is read-only, it does not add it.",
+  "Cambia una columna de una tabla que esta persona puede editar: su nombre, su tipo (las celdas se convierten como en la tabla; lo que no encaja se vacía), sus opciones, si lleva varios valores, su fórmula, su ancho o, en una relación, la tabla y la columna que se muestra. Lo que no se escribe se queda como estaba. Si la tabla es de solo lectura, no cambia nada.":
+    "Changes a column of a table this person can edit: its name, its type (the cells are converted as in the table; what does not fit is cleared), its options, whether it holds several values, its formula, its width or, for a relation, the table and the column that is shown. What is not written stays as it was. If the table is read-only, it changes nothing.",
+  "Borra una columna de una tabla que esta persona puede editar, con sus valores en todas las filas; no se puede deshacer. Antes dile a la persona qué columna es y espera a que confirme; luego repite su nombre en confirm.":
+    "Deletes a column of a table this person can edit, with its values in every row; it cannot be undone. First tell the person which column it is and wait for them to confirm; then repeat its name in confirm.",
 };

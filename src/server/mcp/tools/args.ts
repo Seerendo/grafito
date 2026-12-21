@@ -26,3 +26,18 @@ export function namedCells(args: Record<string, unknown>): Record<string, unknow
   if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
   return {};
 }
+
+/** sí/no as an agent may write it; undefined when it says neither. */
+export function yesNo(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value !== "string") return undefined;
+  const text = value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (["si", "true", "yes", "1", "varios", "multiple"].includes(text)) return true;
+  if (["no", "false", "0", "uno", "single"].includes(text)) return false;
+  return undefined;
+}

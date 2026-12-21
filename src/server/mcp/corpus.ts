@@ -34,6 +34,13 @@ import { PERMISSION } from "@/domain/permissions";
 import { allows, readUserProfile } from "@/server/profile";
 import { subtree } from "@/server/space";
 import { namedValue, type Viewer } from "@/server/table-refs";
+import {
+  listColumns,
+  presentColumn,
+  removeColumn,
+  saveColumn,
+  type ColumnInput,
+} from "./table-columns.ts";
 import { addComment, listComments, MAX_COMMENT } from "@/server/comments";
 import { listVersions, readVersion } from "@/server/history";
 import {
@@ -1711,6 +1718,101 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
           label: `Vinculó «${source.title}» con «${target.title}»`,
           ok: true,
           docId: source.id,
+          changed: true,
+        },
+      };
+    },
+    async tableColumns(ref: string): Promise<ToolResult> {
+      const picked = await pickTable(ref, false);
+      if (!("doc" in picked)) return picked;
+      const opened = await openReadable(sql, userId, picked.doc);
+      if (!opened)
+        return fail("No encontró la tabla", { error: "No lo encontré entre lo que puedes abrir." });
+      const seen = await view();
+      const titleOf = (id: string) => seen.docs.find((doc) => doc.id === id)?.title ?? null;
+      return {
+        result: {
+          ...showDoc(picked.doc),
+          columns: await listColumns(sql, opened.ownerId, picked.doc.id, titleOf),
+        },
+        event: {
+          label: `Vio las columnas de «${picked.doc.title}»`,
+          ok: true,
+          docId: picked.doc.id,
+        },
+      };
+    },
+    /**
+     * Add a column or change one. A related table must be a table of the same vault, or of the
+     * same share, that this person can open.
+     */
+    async saveTableColumn(input: ColumnInput & { ref: string; relatedRef?: string }) {
+      const picked = await pickTable(input.ref, true);
+      if (!("doc" in picked)) return picked;
+      const ownerId = await writableOwner(sql, userId, picked.doc);
+      if (!ownerId)
+        return fail("No puede editarlo", {
+          error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
+        });
+      let related: ColumnInput["related"] = null;
+      if (input.relatedRef?.trim()) {
+        const other = await pickTable(input.relatedRef, false);
+        if (!("doc" in other)) return other;
+        const together =
+          other.doc.ownerId === picked.doc.ownerId && other.doc.shareId === picked.doc.shareId;
+        if (!together || !(await openReadable(sql, userId, other.doc)))
+          return fail("No relacionó las tablas", {
+            error:
+              "Las dos tablas tienen que estar en la misma bóveda (o en lo mismo compartido) y poder abrirse.",
+          });
+        related = { id: other.doc.id, title: other.doc.title };
+      }
+      const viewer = await viewerOf(picked.doc);
+      const saved = await saveColumn(sql, ownerId, picked.doc.id, { ...input, related }, viewer);
+      if (!saved.ok) {
+        const { ok: _ok, ...rest } = saved;
+        return fail("No guardó la columna", rest);
+      }
+      invalidate();
+      const seen = await view();
+      const titleOf = (id: string) => seen.docs.find((doc) => doc.id === id)?.title ?? null;
+      const adding = !input.column?.trim();
+      return {
+        result: {
+          id: picked.doc.id,
+          title: picked.doc.title,
+          column: await presentColumn(sql, ownerId, saved.field, titleOf),
+        },
+        event: {
+          label: adding
+            ? `Añadió la columna «${saved.field.name}» a «${picked.doc.title}»`
+            : `Cambió la columna «${saved.field.name}» de «${picked.doc.title}»`,
+          ok: true,
+          docId: picked.doc.id,
+          changed: true,
+        },
+      };
+    },
+    async deleteTableColumn(ref: string, column: string, confirm: string): Promise<ToolResult> {
+      const picked = await pickTable(ref, true);
+      if (!("doc" in picked)) return picked;
+      const ownerId = await writableOwner(sql, userId, picked.doc);
+      if (!ownerId)
+        return fail("No puede editarlo", {
+          error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
+        });
+      const removed = await removeColumn(sql, ownerId, picked.doc.id, column, confirm);
+      if (!removed.ok) {
+        const { ok: _ok, ...rest } = removed;
+        return fail("No borró la columna", rest);
+      }
+      invalidate();
+      return {
+        result: { id: picked.doc.id, title: picked.doc.title, column: removed.name, deleted: true },
+        event: {
+          label: `Borró la columna «${removed.name}» de «${picked.doc.title}»`,
+          ok: true,
+          docId: picked.doc.id,
           changed: true,
         },
       };
