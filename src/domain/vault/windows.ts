@@ -209,7 +209,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export function parseCalendarPlace(raw: Record<string, unknown>): CalendarPlace {
   const { view, date } = raw;
   return {
-    ...(typeof view === "string" && ["day", "week", "month", "list"].includes(view)
+    ...(typeof view === "string" && ["day", "week", "month", "list", "year"].includes(view)
       ? { view }
       : {}),
     ...(typeof date === "string" && DATE.test(date) && !Number.isNaN(Date.parse(date))

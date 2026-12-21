@@ -295,6 +295,124 @@ for (const engine of engines) {
       await card(page).waitFor({ state: "detached" });
     });
 
+    test("a right click on an hour, a day or an event says what can be done there", async () => {
+      const { page } = ana;
+      const item = (name) => page.getByRole("menuitem", { name, exact: true });
+      const gone = () => page.getByRole("menu").waitFor({ state: "detached" });
+      await open(page);
+      // Scrolling closes a menu: it has to be over before one is opened.
+      await page.locator('[data-mode="week"]').evaluate(
+        (view) =>
+          new Promise((done) => {
+            view.addEventListener("scroll", () => requestAnimationFrame(done), { once: true });
+            view.scrollTop = 7.5 * 52;
+          }),
+      );
+      const target = "2027-01-15";
+      const column = page.locator(`[data-day="${target}"]`).first();
+      const box = await column.boundingBox();
+      const press = (hour) =>
+        page.mouse.click(box.x + box.width / 2, box.y + (hour * box.height) / 24, {
+          button: "right",
+        });
+      // At half past ten and a bit: from half past ten.
+      await press(10.7);
+      await item("Nuevo evento, 10:30").waitFor();
+      await shot(page, "menu-hora");
+      await item("Nuevo evento, 10:30").click();
+      const f = form(page);
+      assert.equal(await f.getByLabel("Empieza").inputValue(), target);
+      assert.equal(await f.getByLabel("Hora de inicio").inputValue(), "10:30");
+      assert.equal(await f.getByLabel("Hora de fin").inputValue(), "11:30");
+      const title = `Clic derecho ${stamp}`;
+      await f.getByLabel("Asunto").fill(title);
+      await f.getByRole("button", { name: "Guardar" }).click();
+      await closed(page);
+      // A reminder at another hour.
+      await press(15.1);
+      await item("Nuevo recordatorio, 15:00").click();
+      assert.equal(await f.getByLabel("Fecha").inputValue(), target);
+      assert.equal(await f.getByLabel("Hora de inicio").inputValue(), "15:00");
+      await page.keyboard.press("Escape");
+      await closed(page);
+      // The strip of what lasts all day.
+      await page.locator(`[data-all-day="${target}"]`).click({ button: "right" });
+      await item("Nuevo evento").click();
+      assert.equal(await f.getByLabel("Todo el día").isChecked(), true);
+      await page.keyboard.press("Escape");
+      await closed(page);
+      // The event itself: its own menu, not the hour's.
+      await event(page, title).click({ button: "right" });
+      assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), [
+        "Abrir",
+        "Editar",
+        "Borrar",
+      ]);
+      await item("Editar").click();
+      assert.equal(await f.getByLabel("Asunto").inputValue(), title);
+      await page.keyboard.press("Escape");
+      await closed(page);
+      // A day of the month: at nine, and its hours.
+      await page.keyboard.press("3");
+      await page.locator('[data-mode="month"]').waitFor();
+      const cell = page.locator('[data-mode="month"] [data-day="2027-01-20"]');
+      await cell.click({ button: "right" });
+      await item("Nuevo evento").click();
+      assert.equal(await f.getByLabel("Empieza").inputValue(), "2027-01-20");
+      assert.equal(await f.getByLabel("Hora de inicio").inputValue(), "09:00");
+      await page.keyboard.press("Escape");
+      await closed(page);
+      await event(page, title).click({ button: "right" });
+      await item("Borrar").click();
+      await page
+        .locator('[data-ui="calendar-delete"]')
+        .getByRole("button", { name: "Borrar" })
+        .click();
+      await event(page, title).waitFor({ state: "detached" });
+      await cell.click({ button: "right" });
+      await item("Ver el día").click();
+      await page.locator('[data-mode="day"] [data-day="2027-01-20"]').waitFor();
+      await gone();
+    });
+
+    test("a year, a month or a day are chosen from the date", async () => {
+      const { page } = ana;
+      const title = page.locator('[data-ui="calendar-title"]');
+      const jump = page.locator('[data-ui="calendar-jump"]');
+      const to = async (year, month, day) => {
+        await title.getByRole("button").click();
+        await jump.getByLabel("Año", { exact: true }).fill(year);
+        await jump.getByLabel("Mes", { exact: true }).selectOption({ label: month });
+        if (day) await jump.getByLabel("Día", { exact: true }).selectOption({ label: day });
+        if (day === "29") await shot(page, "ir-a-fecha");
+        await jump.getByRole("button", { name: "Ver" }).click();
+        await jump.waitFor({ state: "detached" });
+      };
+      await open(page);
+      await to("2028", "febrero", "29");
+      await page.locator('[data-mode="day"] [data-day="2028-02-29"]').waitFor();
+      await to("2026", "agosto", "Todo el mes");
+      await page.locator('[data-mode="month"] [data-day="2026-08-31"]').waitFor();
+      assert.match(await title.innerText(), /agosto de 2026/i);
+      // The whole year, in a list: what is in January and in November.
+      const late = `Noviembre ${stamp}`;
+      await write(page, late, { date: "2027-11-30", from: "10:00", to: "11:00" });
+      await to("2027", "Todo el año");
+      assert.equal(await title.innerText(), "2027");
+      await event(page, late).waitFor();
+      await event(page, `A mano ${stamp}`).first().waitFor();
+      await shot(page, "anio");
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await title.innerText(), "2028");
+      await event(page, late).waitFor({ state: "detached" });
+      await page.keyboard.press("ArrowLeft");
+      await event(page, late).waitFor();
+      // The address keeps it.
+      await page.reload();
+      await event(page, late).waitFor();
+      assert.equal(await title.innerText(), "2027");
+    });
+
     test("one that repeats: only a day, that and the next ones, or all", async () => {
       const { page } = ana;
       const title = `Reunión de equipo ${stamp}`;

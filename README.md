@@ -1367,6 +1367,9 @@ organizations' and those shared with you, by day, week, month or list.
 - Drag over the hours to make an event, drag it to move it, drag its edge to
   make it longer. In a series, a change is for that day, for it and the next
   ones, or for all.
+- Right-click an hour or a day to put an event or a reminder there, or an event
+  to edit or delete it.
+- Press the date at the top to go to a year, a month or a day.
 - **Calendars:** each person starts with one and can make more, each with its
   color, shown or hidden. **Compartir** gives one to people or organizations,
   to see it or also to schedule in it.

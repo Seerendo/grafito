@@ -2,6 +2,7 @@ import {
   AlarmClock,
   Bell,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -23,19 +24,23 @@ import {
   rangeOf,
   startOfDay,
   step,
+  time,
   titleOf,
   type Mode,
 } from "@/app/calendar/dates";
 import { PALETTE, type Entry } from "@/app/calendar/entry";
 import { whenWords } from "@/app/calendar/words";
 import { t } from "@/app/i18n";
+import type { MenuEvent } from "@/app/touch";
 import { toast } from "@/app/toast";
 import { useWindowInfo, useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { EventDialog as MailEventDialog } from "@/components/mail/Agenda";
 import { EventIcons } from "@/components/mail/meeting";
 import { ScheduledCard } from "@/components/mail/Scheduled";
+import type { ContextItem } from "@/components/ui/ContextMenu";
 import { Modal } from "@/components/ui/Modal";
+import { useContextMenu } from "@/components/ui/use-context-menu";
 import { parseRule } from "@/domain/calendar/rule";
 import {
   calendarDeleteEvent,
@@ -51,6 +56,7 @@ import {
 import type { CalendarEvent, Scope } from "@/server/calendar-events";
 import type { ScheduledView } from "@/server/mail/scheduled";
 import { CalendarList } from "./CalendarList";
+import { DateJump } from "./DateJump";
 import { EventCard } from "./EventCard";
 import { EventForm, ScopeDialog } from "./EventForm";
 import {
@@ -61,6 +67,7 @@ import {
   TimeGrid,
   type Moved,
   type Slot,
+  type Spot,
 } from "./views";
 
 /**
@@ -93,7 +100,8 @@ function ownColor(id: string): string {
 export function CalendarScreen() {
   const [place, setPlace] = useWindowView("calendar");
   const { focused } = useWindowInfo();
-  const mode: Mode = MODES.find((item) => item.id === place?.view)?.id ?? "week";
+  const mode: Mode =
+    place?.view === "year" ? "year" : (MODES.find((item) => item.id === place?.view)?.id ?? "week");
   const day = place?.date;
   const anchor = useMemo(() => (day ? fromKey(day) : startOfDay(new Date())), [day]);
   const go = useCallback(
@@ -333,6 +341,9 @@ export function CalendarScreen() {
   const [asking, setAsking] = useState<{ event: CalendarEvent; to: Moved | null } | null>(null);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState<DOMRect | null>(null);
+  const [jumping, setJumping] = useState<DOMRect | null>(null);
+  const stopJumping = useCallback(() => setJumping(null), []);
+  const menu = useContextMenu();
 
   const create = (kind: "event" | "reminder", slot?: Slot) => {
     close();
@@ -350,11 +361,11 @@ export function CalendarScreen() {
       slot: slot ?? { allDay: false, start, end: start + 3_600_000, day: dateKey(base) },
     });
   };
-  const createIn = (slot: Slot) => {
-    // A day of the month, with a double click: at nine, as an ordinary event.
-    if (mode !== "month") return create("event", slot);
+  const createIn = (slot: Slot, kind: "event" | "reminder" = "event") => {
+    // A day where no hours are seen: at nine, as an ordinary event.
+    if (mode === "day" || mode === "week") return create(kind, slot);
     const start = at(slot.day, "09:00");
-    create("event", { allDay: false, start, end: start + 3_600_000, day: slot.day });
+    create(kind, { allDay: false, start, end: start + 3_600_000, day: slot.day });
   };
 
   const inputOf = (event: CalendarEvent, moved: Moved | null) => ({
@@ -413,6 +424,45 @@ export function CalendarScreen() {
     );
   };
 
+  /** A right click: what can be done with an event, or a new one at that hour or day. */
+  const openMenu = (event: MenuEvent, spot: Spot) => {
+    const items: ContextItem[] = [];
+    if ("entry" in spot) {
+      const source = sources.get(spot.entry.key);
+      if (!source) return;
+      items.push({ label: t("Abrir"), onClick: () => setOpened({ source, anchor: spot.anchor }) });
+      if (source.kind === "event" && canEdit(source.event.calendarId)) {
+        const own = source.event;
+        items.push({ label: t("Editar"), onClick: () => setForm({ event: own }) });
+        if (own.kind === "reminder")
+          items.push({
+            label: own.done ? t("Marcar como pendiente") : t("Marcar como hecho"),
+            onClick: () => void mark(own, !own.done),
+          });
+        items.push({
+          label: t("Borrar"),
+          danger: true,
+          onClick: () => setAsking({ event: own, to: null }),
+        });
+      }
+    } else {
+      const { slot } = spot;
+      const label = (words: string) => (slot.allDay ? words : `${words}, ${time(slot.start)}`);
+      if (writable.length)
+        items.push(
+          { label: label(t("Nuevo evento")), onClick: () => createIn(slot) },
+          { label: label(t("Nuevo recordatorio")), onClick: () => createIn(slot, "reminder") },
+        );
+      if (mode !== "day")
+        items.push({
+          label: t("Ver el día"),
+          onClick: () => go({ mode: "day", date: fromKey(slot.day) }),
+        });
+    }
+    close();
+    menu.open(event, items);
+  };
+
   const views = {
     days: Array.from({ length: range.days }, (_, index) => addDays(range.from, index)),
     entries,
@@ -420,7 +470,8 @@ export function CalendarScreen() {
       const source = sources.get(entry.key);
       if (source) setOpened({ source, anchor: box });
     },
-    onCreate: writable.length ? createIn : undefined,
+    onCreate: writable.length ? (slot: Slot) => createIn(slot) : undefined,
+    onMenu: openMenu,
     onMove: (entry: Entry, to: Moved) => {
       const source = sources.get(entry.key);
       if (source?.kind !== "event") return;
@@ -554,11 +605,20 @@ export function CalendarScreen() {
             >
               <ChevronRight className="size-4.5" />
             </button>
-            <h2
-              data-ui="calendar-title"
-              className="min-w-0 flex-1 truncate pl-1 text-lg font-semibold first-letter:uppercase"
-            >
-              {titleOf(mode, anchor, range)}
+            <h2 data-ui="calendar-title" className="flex min-w-0 flex-1 text-lg font-semibold">
+              <button
+                type="button"
+                title={t("Ir a una fecha")}
+                aria-haspopup="dialog"
+                aria-expanded={jumping !== null}
+                onClick={(event) => setJumping(event.currentTarget.getBoundingClientRect())}
+                className="flex h-9 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-elevated"
+              >
+                <span className="block min-w-0 truncate first-letter:uppercase">
+                  {titleOf(mode, anchor, range)}
+                </span>
+                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-faint" />
+              </button>
             </h2>
             <button
               type="button"
@@ -610,7 +670,7 @@ export function CalendarScreen() {
               />
               {narrow ? <ListView {...views} days={[anchor]} empty={t("No hay eventos.")} /> : null}
             </>
-          ) : mode === "list" ? (
+          ) : mode === "list" || mode === "year" ? (
             <ListView {...views} empty={t("No hay eventos.")} />
           ) : (
             <TimeGrid {...views} />
@@ -620,6 +680,19 @@ export function CalendarScreen() {
 
       {adding ? (
         <NewMenu anchor={adding} onClose={() => setAdding(null)} onPick={(kind) => create(kind)} />
+      ) : null}
+      {menu.element}
+      {jumping ? (
+        <DateJump
+          mode={mode}
+          date={anchor}
+          anchor={jumping}
+          onClose={stopJumping}
+          onPick={(next) => {
+            stopJumping();
+            go(next);
+          }}
+        />
       ) : null}
       {openedEvent ? (
         <EventCard
@@ -707,7 +780,7 @@ export function CalendarScreen() {
           onPick={(event) => {
             setSearching(false);
             go({
-              mode: mode === "list" ? "week" : mode,
+              mode: mode === "list" || mode === "year" ? "week" : mode,
               date: event.allDay ? fromKey(event.startDate) : new Date(event.start),
             });
           }}

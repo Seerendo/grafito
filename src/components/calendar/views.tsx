@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
@@ -18,6 +19,7 @@ import {
   time,
   type Mode,
 } from "@/app/calendar/dates";
+import type { MenuEvent } from "@/app/touch";
 import { covers, daysOf, entryStyle, isLong, type Entry } from "@/app/calendar/entry";
 import { intl, t } from "@/app/i18n";
 import { placeBars, placeDay } from "@/domain/calendar/layout";
@@ -30,6 +32,8 @@ import { placeBars, placeDay } from "@/domain/calendar/layout";
  */
 
 export type Slot = { allDay: boolean; start: number; end: number; day: string };
+/** What a right click falls on: an event, or an hour or a day where one could go. */
+export type Spot = { entry: Entry; anchor: DOMRect } | { slot: Slot };
 export type Moved = { start: number; end: number; startDate: string; endDate: string };
 
 type ViewProps = {
@@ -40,6 +44,7 @@ type ViewProps = {
   onMove?: (entry: Entry, to: Moved) => void;
   /** A press on the number of a day. */
   onDay?: (day: Date) => void;
+  onMenu?: (event: MenuEvent, spot: Spot) => void;
 };
 
 const HOUR = 52;
@@ -53,6 +58,18 @@ const minuteOf = (ms: number) => {
 };
 const atMinute = (day: Date, minute: number) =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minute).getTime();
+const wholeDay = (day: Date): Slot => ({
+  allDay: true,
+  start: day.getTime(),
+  end: addDays(day, 1).getTime(),
+  day: dateKey(day),
+});
+/** The right click of an event, for its element. */
+const menuOf = (onMenu: ViewProps["onMenu"], entry: Entry) =>
+  onMenu
+    ? (event: ReactMouseEvent) =>
+        onMenu(event, { entry, anchor: event.currentTarget.getBoundingClientRect() })
+    : undefined;
 const struck = (entry: Entry) =>
   entry.look === "declined" || entry.look === "done" ? "line-through" : "";
 
@@ -71,6 +88,7 @@ function Bar({
   entry,
   onOpen,
   onGrab,
+  onMenu,
   before = false,
   after = false,
   plain = false,
@@ -79,6 +97,7 @@ function Bar({
   entry: Entry;
   onOpen: ViewProps["onOpen"];
   onGrab?: (event: ReactPointerEvent, entry: Entry) => void;
+  onMenu?: ViewProps["onMenu"];
   before?: boolean;
   after?: boolean;
   /** Timed, in the month: a dot and the hour instead of a filled bar. */
@@ -93,6 +112,7 @@ function Bar({
       title={entry.title}
       onPointerDown={entry.movable && onGrab ? (event) => onGrab(event, entry) : undefined}
       onClick={(event) => onOpen(entry, event.currentTarget.getBoundingClientRect())}
+      onContextMenu={menuOf(onMenu, entry)}
       onDoubleClick={(event) => event.stopPropagation()}
       className={`flex h-[1.375rem] min-w-0 items-center gap-1 text-left text-xs leading-none outline-offset-1 hover:brightness-[1.08] ${
         plain ? "rounded-[5px] px-1 hover:bg-elevated" : "px-1.5"
@@ -130,7 +150,7 @@ type Drag =
   | { kind: "move" | "stretch"; entry: Entry; day: number; from: number; to: number };
 
 /** The hours of one or several days, with what lasts all day in a strip on top. */
-export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: ViewProps) {
+export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay, onMenu }: ViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const now = useNow();
@@ -198,14 +218,20 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
     window.addEventListener("keydown", escape, true);
   };
 
-  const slot = (day: number, from: number, to: number) => {
+  const slotAt = (day: number, from: number, to: number): Slot => {
     const date = days[day]!;
-    onCreate?.({
+    return {
       allDay: false,
       start: atMinute(date, from),
       end: atMinute(date, to),
       day: dateKey(date),
-    });
+    };
+  };
+  const slot = (day: number, from: number, to: number) => onCreate?.(slotAt(day, from, to));
+  /** An hour from the half hour under the pointer. */
+  const hourAt = (day: number, event: { clientX: number; clientY: number }) => {
+    const first = Math.min(Math.floor(spot(event).minute / 30) * 30, DAY_MINUTES - 60);
+    return slotAt(day, first, first + 60);
   };
 
   const select = (event: ReactPointerEvent) => {
@@ -294,6 +320,7 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
                 key={dateKey(day)}
                 type="button"
                 onClick={() => onDay?.(day)}
+                onContextMenu={(event) => onMenu?.(event, { slot: wholeDay(day) })}
                 aria-current={now ? "date" : undefined}
                 className="group flex min-w-0 flex-col items-center gap-0.5 pt-2 pb-1.5"
               >
@@ -317,14 +344,8 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
             <div
               key={dateKey(day)}
               data-all-day={dateKey(day)}
-              onDoubleClick={() =>
-                onCreate?.({
-                  allDay: true,
-                  start: day.getTime(),
-                  end: addDays(day, 1).getTime(),
-                  day: dateKey(day),
-                })
-              }
+              onDoubleClick={() => onCreate?.(wholeDay(day))}
+              onContextMenu={(event) => onMenu?.(event, { slot: wholeDay(day) })}
               className="border-l border-line/60"
               style={{ height: `${rows * 1.5 + 0.375}rem` }}
             />
@@ -338,6 +359,7 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
                 key={bar.item.key}
                 entry={bar.item}
                 onOpen={onOpen}
+                onMenu={onMenu}
                 before={bar.before}
                 after={bar.after}
                 style={{
@@ -364,7 +386,6 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
         </div>
         {days.map((day, index) => {
           const name = dateKey(day);
-          const weekend = day.getDay() === 0 || day.getDay() === 6;
           const from = day.getTime();
           const to = addDays(day, 1).getTime();
           const placed = placeDay(
@@ -386,19 +407,14 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
                 // On a touch screen a tap is enough; with a mouse, a double click.
                 if ((event.nativeEvent as PointerEvent).pointerType !== "touch" || dragged.current)
                   return;
-                const { minute } = spot(event);
-                const first = Math.min(Math.floor(minute / 30) * 30, DAY_MINUTES - 60);
-                slot(index, first, first + 60);
+                onCreate?.(hourAt(index, event));
               }}
-              onDoubleClick={(event) => {
-                const { minute } = spot(event);
-                const first = Math.min(Math.floor(minute / 30) * 30, DAY_MINUTES - 60);
-                slot(index, first, first + 60);
-              }}
+              onDoubleClick={(event) => onCreate?.(hourAt(index, event))}
+              onContextMenu={(event) => onMenu?.(event, { slot: hourAt(index, event) })}
               className="relative border-l border-line/60"
               style={{
                 height: HOUR * 24,
-                // The hours, their halves, and what is not the working day a little darker.
+                // The hours and their halves.
                 backgroundImage: `linear-gradient(to bottom, var(--cal-line) 1px, transparent 1px), linear-gradient(to bottom, var(--cal-half) 1px, transparent 1px)`,
                 backgroundSize: `100% ${HOUR}px`,
                 backgroundPosition: `0 0, 0 ${HOUR / 2}px`,
@@ -406,18 +422,6 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
                 ["--cal-half" as string]: "color-mix(in oklab, var(--color-line) 30%, transparent)",
               }}
             >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 bg-inset/35"
-                style={{ height: weekend ? HOUR * 24 : HOUR * 8 }}
-              />
-              {weekend ? null : (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 bg-inset/35"
-                  style={{ height: HOUR * 5 }}
-                />
-              )}
               {placed.map((item) => {
                 const { item: entry, column, columns: many, span } = item;
                 const height = ((item.to - item.from) / 60) * HOUR - 2;
@@ -431,6 +435,7 @@ export function TimeGrid({ days, entries, onOpen, onCreate, onMove, onDay }: Vie
                     data-answer={entry.answer || undefined}
                     title={entry.title}
                     onPointerDown={(event) => grab(event, entry, false)}
+                    onContextMenu={menuOf(onMenu, entry)}
                     onDoubleClick={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -517,6 +522,7 @@ export function MonthGrid({
   onCreate,
   onMove,
   onDay,
+  onMenu,
   onMore,
 }: ViewProps & {
   /** The month shown (0 to 11): the days of others are dimmed. */
@@ -656,7 +662,6 @@ export function MonthGrid({
               {row.map((day, index) => {
                 const key = dateKey(day);
                 const outside = day.getMonth() !== month;
-                const weekend = index > 4;
                 const hidden =
                   count[index]! -
                   shown.filter((bar) => bar.from <= index && bar.to >= index).length;
@@ -666,15 +671,9 @@ export function MonthGrid({
                     key={key}
                     data-day={key}
                     onClick={compact ? () => onDay?.(day) : undefined}
-                    onDoubleClick={() =>
-                      onCreate?.({
-                        allDay: true,
-                        start: day.getTime(),
-                        end: addDays(day, 1).getTime(),
-                        day: key,
-                      })
-                    }
-                    className={`relative min-w-0 border-line/60 ${index ? "border-l" : ""} ${week < weeks - 1 ? "border-b" : ""} ${outside ? "bg-inset/45" : weekend ? "bg-inset/25" : ""} ${over === key ? "outline-2 -outline-offset-2 outline-accent" : ""} ${selected === key && compact ? "bg-elevated" : ""}`}
+                    onDoubleClick={() => onCreate?.(wholeDay(day))}
+                    onContextMenu={(event) => onMenu?.(event, { slot: wholeDay(day) })}
+                    className={`relative min-w-0 border-line/60 ${index ? "border-l" : ""} ${week < weeks - 1 ? "border-b" : ""} ${outside ? "bg-inset/45" : ""} ${over === key ? "outline-2 -outline-offset-2 outline-accent" : ""} ${selected === key && compact ? "bg-elevated" : ""}`}
                   >
                     <button
                       type="button"
@@ -729,6 +728,7 @@ export function MonthGrid({
                       before={bar.before}
                       after={bar.after}
                       onGrab={onMove ? grab : undefined}
+                      onMenu={onMenu}
                       onOpen={(entry, anchor) => {
                         if (!dragged.current) onOpen(entry, anchor);
                       }}
@@ -750,7 +750,14 @@ export function MonthGrid({
 }
 
 /** Day after day, only those with something. */
-export function ListView({ days, entries, onOpen, onDay, empty }: ViewProps & { empty: string }) {
+export function ListView({
+  days,
+  entries,
+  onOpen,
+  onDay,
+  onMenu,
+  empty,
+}: ViewProps & { empty: string }) {
   const today = dateKey(new Date());
   const groups = days
     .map((day) => {
@@ -764,7 +771,11 @@ export function ListView({ days, entries, onOpen, onDay, empty }: ViewProps & { 
   return (
     <div data-mode="list" className="min-h-0 flex-1 overflow-y-auto bg-surface">
       {groups.map(({ day, key, items }) => (
-        <section key={key} className="flex gap-3 border-b border-line/60 px-3 py-2.5 @3xl:px-5">
+        <section
+          key={key}
+          onContextMenu={(event) => onMenu?.(event, { slot: wholeDay(day) })}
+          className="flex gap-3 border-b border-line/60 px-3 py-2.5 @3xl:px-5"
+        >
           <h3 className="w-14 shrink-0">
             <button
               type="button"
@@ -793,6 +804,7 @@ export function ListView({ days, entries, onOpen, onDay, empty }: ViewProps & { 
                   data-event={entry.title}
                   data-answer={entry.answer || undefined}
                   onClick={(event) => onOpen(entry, event.currentTarget.getBoundingClientRect())}
+                  onContextMenu={menuOf(onMenu, entry)}
                   className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-1.5 text-left text-sm hover:brightness-[1.08]"
                   style={entryStyle(entry)}
                 >

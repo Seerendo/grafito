@@ -158,9 +158,10 @@ export const calendarFindMail = createServerFn({ method: "POST" })
     }
   });
 
+/** Up to a year, which the list shows whole. */
 const range = z
   .object({ from: z.number().int(), to: z.number().int() })
-  .refine((value) => value.to > value.from && value.to - value.from <= 62 * DAY_MS);
+  .refine((value) => value.to > value.from && value.to - value.from <= 367 * DAY_MS);
 
 export const calendarEvents = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

@@ -2,7 +2,8 @@ import { intl } from "@/app/i18n";
 
 /** Days and hours as the person's computer shows them (the calendar and the mail's agenda). */
 
-export type Mode = "day" | "week" | "month" | "list";
+/** «year» is the list of a whole year: it is reached by choosing one, not from the switch. */
+export type Mode = "day" | "week" | "month" | "list" | "year";
 
 export const MODES: { id: Mode; label: string }[] = [
   { id: "day", label: "Día" },
@@ -68,6 +69,10 @@ export function rangeOf(mode: Mode, anchor: Date, sizes: { week?: number; list?:
     return sizes.week && sizes.week < 7
       ? span(startOfDay(anchor), sizes.week)
       : span(startOfWeek(anchor), 7);
+  if (mode === "year") {
+    const first = new Date(anchor.getFullYear(), 0, 1);
+    return span(first, daysBetween(first, new Date(anchor.getFullYear() + 1, 0, 1)));
+  }
   if (mode === "list") return span(startOfWeek(anchor), sizes.list ?? 28);
   const first = startOfWeek(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   const end = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1);
@@ -76,13 +81,15 @@ export function rangeOf(mode: Mode, anchor: Date, sizes: { week?: number; list?:
 
 /** The date a step forwards or back leads to. */
 export function step(mode: Mode, anchor: Date, by: number, days: number): Date {
-  if (mode !== "month") return addDays(anchor, by * days);
-  const first = new Date(anchor.getFullYear(), anchor.getMonth() + by, 1);
+  if (mode !== "month" && mode !== "year") return addDays(anchor, by * days);
+  const months = mode === "year" ? by * 12 : by;
+  const first = new Date(anchor.getFullYear(), anchor.getMonth() + months, 1);
   const size = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   return new Date(first.getFullYear(), first.getMonth(), Math.min(anchor.getDate(), size));
 }
 
 export function titleOf(mode: Mode, anchor: Date, range: Range): string {
+  if (mode === "year") return String(anchor.getFullYear());
   if (mode === "month")
     return anchor.toLocaleDateString(intl(), { month: "long", year: "numeric" });
   if (mode === "day") return anchor.toLocaleDateString(intl(), { dateStyle: "full" });

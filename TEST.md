@@ -2644,6 +2644,14 @@ workspaces and 200,000 portfolios:
 | `admin-people.e2e.mjs` (6): somebody outside the first page gets a role, a new access, an organization, a workspace to administer and space; is deleted; pages and search in each screen | ✅     |
 | `workspaces.e2e.mjs`, `admin-tools.e2e.mjs`, `two-factor.e2e.mjs`                                                                                                                        | ✅     |
 
+## Round 127: the calendar with the right button, and by year, month and day
+
+| Check                                                                                                                                                  | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Hours and days have no shading, whatever the day (`calendar.e2e.mjs`, 20, with its screenshots)                                                        | ✅     |
+| Right click on 10:30, on the strip of all-day events and on a day of the month: the form opens with that day and hour; on an event: open, edit, delete | ✅     |
+| From the date: a leap day, a month, a whole year in a list, the arrows from year to year and a reload                                                  | ✅     |
+
 ## Useful commands
 
 ```bash
