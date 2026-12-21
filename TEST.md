@@ -2615,7 +2615,7 @@ What the load test found (`load.mjs`, a million people; the figures are in
 | ---------------------------------------------------------------------------------------------------------------------- | ---------- | ------------- |
 | Listing a person's calendars read every calendar, and was planned again on each request                                | 198 ms     | 1 ms          |
 | Searching events could use no index                                                                                    | 778 ms     | 29 ms         |
-| The mix of a working day, 64 requests at once, one instance                                                            | 32/s       | 298/s         |
+| The mix of a working day, 64 requests at once, one instance                                                            | 32/s       | 235/s         |
 | 1,000 at once                                                                                                          | 453 failed | none          |
 | The share dialog brought everybody, and froze with 20,000 organizations                                                | 99 MB      | 100 people    |
 | Alerts by email stopped at 5,000 a minute                                                                              | 5,000      | about 45,000  |
