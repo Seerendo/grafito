@@ -3,7 +3,17 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { logActivity } from "@/server/audit";
 import { requireLease } from "@/server/lease";
-import { createOrg, deleteOrg, listOrgs, moveOrg, renameOrg, setOrgMembers } from "@/server/orgs";
+import {
+  createOrg,
+  deleteOrg,
+  moveOrg,
+  orgCounts,
+  orgDetail,
+  orgsWithMembers,
+  renameOrg,
+  setOrgMember,
+} from "@/server/orgs";
+import { pageQuery } from "@/server/people";
 import { allows, readUserProfile } from "@/server/profile";
 
 /** Organization administration server functions. */
@@ -29,10 +39,21 @@ const DENIED = { ok: false as const, error: "Sin permiso para administrar organi
 
 export const orgsState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
+  .validator((input: unknown) => pageQuery.parse(input ?? {}))
+  .handler(async ({ context, data }) => {
     const { sql, ok } = await manager(context.userId);
-    if (!ok) return { ok: false as const, orgs: [] };
-    return { ok: true as const, orgs: await listOrgs(sql) };
+    if (!ok) return { ok: false as const };
+    return { ok: true as const, ...(await orgsWithMembers(sql, data)) };
+  });
+
+/** One organization, with a page of people to put in it. */
+export const orgState = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => pageQuery.extend({ id }).parse(input))
+  .handler(async ({ context, data }) => {
+    const { sql, ok } = await manager(context.userId);
+    const detail = ok ? await orgDetail(sql, data.id, data) : null;
+    return detail ? { ok: true as const, ...detail } : { ok: false as const };
   });
 
 export const createOrgFn = createServerFn({ method: "POST" })
@@ -83,12 +104,12 @@ export const deleteOrgFn = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const setOrgMembersFn = createServerFn({ method: "POST" })
+export const setOrgMemberFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ id, userIds: z.array(id).max(5000) }).parse(input))
+  .validator((input: unknown) => z.object({ id, userId: id, member: z.boolean() }).parse(input))
   .handler(async ({ context, data }) => {
     const { sql, ok } = await manager(context.userId);
     if (!ok) return DENIED;
-    await setOrgMembers(sql, data.id, data.userIds);
-    return { ok: true as const };
+    await setOrgMember(sql, data.id, data.userId, data.member);
+    return { ok: true as const, ...(await orgCounts(sql, data.id)) };
   });

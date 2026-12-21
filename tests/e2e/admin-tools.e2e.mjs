@@ -172,6 +172,7 @@ for (const engine of engines) {
       ]) {
         const { context, page } = await signIn(browser, ADMIN, { viewport });
         await openAdmin(page, "Usuarios y permisos", "Usuarios");
+        await page.getByPlaceholder("Buscar usuario").fill("e2eadm Zeta");
         await page.getByRole("button", { name: /e2eadm Zeta Ldap/ }).click();
         const dialog = page.getByRole("dialog", { name: "Actualizar usuario" });
         await dialog.waitFor();
@@ -192,6 +193,7 @@ for (const engine of engines) {
       }
       const { context, page } = await signIn(browser, ADMIN);
       await openAdmin(page, "Usuarios y permisos", "Usuarios");
+      await page.getByPlaceholder("Buscar usuario").fill("e2eadm Zeta");
       await page.getByRole("button", { name: /e2eadm Zeta Local/ }).click();
       const dialog = page.getByRole("dialog", { name: "Actualizar usuario" });
       await dialog.getByLabel("Nombre").fill("e2eadm Zeta Renombrada");

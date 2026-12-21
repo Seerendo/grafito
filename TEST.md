@@ -2622,6 +2622,28 @@ What the load test found (`load.mjs`, a million people; the figures are in
 | Each API or MCP request wrote the date of its token to disk                                                            | each time  | once a minute |
 | Postgres had 64 MB of shared memory: queries with several workers over millions of rows failed (`shm_size` in compose) | failed     | 256 MB        |
 
+## Round 126: administration with many people
+
+The administration screens brought every person of the installation. They now
+search and turn pages on the server, 100 rows at a time (migration 0073).
+Measured in a browser with 100,000 people, 20,000 organizations, 2,000
+workspaces and 200,000 portfolios:
+
+| Screen                 | Opens in | Carries |
+| ---------------------- | -------- | ------- |
+| Usuarios               | 0.1 s    | 42 KB   |
+| Organizaciones         | 0.2 s    | 30 KB   |
+| Espacio por usuario    | 0.1 s    | 24 KB   |
+| Espacio por portafolio | 0.1 s    | 28 KB   |
+| Espacios de trabajo    | 0.2 s    | 37 KB   |
+| Espacio asignado       | 0.9 s    | 56 KB   |
+
+| Check                                                                                                                                                                                    | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Pages neither repeat nor skip anybody; search by name and login; sums of space with workspaces, trash and default limits (`npm test`)                                                    | ✅     |
+| `admin-people.e2e.mjs` (6): somebody outside the first page gets a role, a new access, an organization, a workspace to administer and space; is deleted; pages and search in each screen | ✅     |
+| `workspaces.e2e.mjs`, `admin-tools.e2e.mjs`, `two-factor.e2e.mjs`                                                                                                                        | ✅     |
+
 ## Useful commands
 
 ```bash

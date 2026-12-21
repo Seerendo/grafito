@@ -1,13 +1,16 @@
 import { copyText } from "@/lib/clipboard";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePaged, type PageAsk } from "@/app/paged";
+import { Pager } from "@/components/ui/Pager";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
 import { TextAction } from "@/components/ui/TextAction";
 import { Modal } from "@/components/ui/Modal";
 import { UsageMeter } from "@/components/ui/UsageMeter";
 import { DirectoryDialog } from "./DirectoryDialog";
-import type { adminState, systemLogs, systemSnapshot } from "@/server/admin.functions";
+import type { adminState, adminUsers, systemLogs, systemSnapshot } from "@/server/admin.functions";
 import {
+  adminUsers as loadUsers,
   createRole,
   createVaultUser,
   deleteRole,
@@ -26,31 +29,37 @@ import { intl, t } from "@/app/i18n";
 
 export type AdminView = Extract<Awaited<ReturnType<typeof adminState>>, { isAdmin: true }>;
 
+type Account = Extract<Awaited<ReturnType<typeof adminUsers>>, { ok: true }>["people"][number];
+
+const loadPage = (ask: PageAsk) => loadUsers({ data: ask });
+
 function can(view: AdminView, key: string) {
   return view.owner || view.actorPermissions.includes(key);
 }
 
-export function UsersBoard({ view, reload }: { view: AdminView; reload: () => void }) {
-  const [open, setOpen] = useState<"new" | "directory" | { id: string } | null>(null);
+export function UsersBoard({ view, reload: reloadView }: { view: AdminView; reload: () => void }) {
+  const [open, setOpen] = useState<"new" | "directory" | Account | null>(null);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
+  const list = usePaged(loadPage);
   const [confirming, setConfirming] = useState<string | null>(null);
   // Outcome of the latest access invitation, via email or a manually delivered link.
   const [sent, setSent] = useState<{ name: string; access: AccessOutcome } | null>(null);
-  const people = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return view.users;
-    return view.users.filter((person) =>
-      [person.name, person.loginName].some((value) => value?.toLowerCase().includes(needle)),
-    );
-  }, [query, view.users]);
+  // One's own name or role may be what changed.
+  const reload = () => {
+    void list.reload();
+    reloadView();
+  };
   if (!can(view, "users.create") && !can(view, "users.update") && !can(view, "users.delete")) {
     return <p className="text-sm text-muted">{t("Este rol no administra usuarios.")}</p>;
   }
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <SearchField value={query} onChange={setQuery} placeholder={t("Buscar usuario")} />
+        <SearchField
+          value={list.query}
+          onChange={list.setQuery}
+          placeholder={t("Buscar usuario")}
+        />
         {can(view, "users.create") ? (
           <button
             type="button"
@@ -80,11 +89,15 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
       {sent ? (
         <AccessNotice name={sent.name} access={sent.access} onClose={() => setSent(null)} />
       ) : null}
-      {people.length === 0 ? (
+      {list.failed ? (
+        <p className="text-sm text-danger">{t("No se pudo leer la administración.")}</p>
+      ) : !list.data ? (
+        <p className="text-sm text-muted">{t("Cargando…")}</p>
+      ) : list.data.people.length === 0 ? (
         <p className="text-sm text-muted">{t("Ningún usuario coincide.")}</p>
       ) : null}
       <ul className="overflow-hidden rounded-lg border border-line bg-surface empty:hidden">
-        {people.map((person) => (
+        {list.data?.people.map((person) => (
           <li
             key={person.id}
             className="flex items-center gap-2 border-b border-line last:border-b-0"
@@ -94,7 +107,7 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
                 type="button"
                 onClick={() => {
                   setError("");
-                  setOpen({ id: person.id });
+                  setOpen(person);
                 }}
                 className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3 text-left text-sm hover:bg-elevated"
               >
@@ -143,6 +156,7 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
           </li>
         ))}
       </ul>
+      <Pager page={list.page} more={Boolean(list.data?.more)} onPage={list.setPage} />
       {open === "new" ? (
         <UserForm
           roles={view.roles}
@@ -172,7 +186,7 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
         <UserForm
           roles={view.roles}
           title={t("Actualizar usuario")}
-          person={view.users.find((item) => item.id === open.id)}
+          person={open}
           onClose={() => setOpen(null)}
           onSubmit={async (values) => {
             const result = await updateVaultUser({
@@ -189,11 +203,10 @@ export function UsersBoard({ view, reload }: { view: AdminView; reload: () => vo
             return "";
           }}
           onResend={async () => {
-            const person = view.users.find((item) => item.id === open.id);
             const result = await resendVaultAccess({ data: { userId: open.id } });
             if (!result.ok) return result.error;
             setOpen(null);
-            setSent({ name: person?.name ?? "", access: result.access });
+            setSent({ name: open.name, access: result.access });
             reload();
             return "";
           }}
@@ -230,7 +243,7 @@ function formatWhen(ms: number) {
 }
 
 /** User's temporary email-access status. */
-function AccessState({ access }: { access: AdminView["users"][number]["access"] }) {
+function AccessState({ access }: { access: Account["access"] }) {
   if (!access) return null;
   const text =
     access.state === "pending"
@@ -335,7 +348,7 @@ function UserForm({
 }: {
   roles: AdminView["roles"];
   title: string;
-  person?: AdminView["users"][number];
+  person?: Account;
   onClose: () => void;
   onSubmit: (values: {
     name: string;

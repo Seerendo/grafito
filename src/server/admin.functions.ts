@@ -19,6 +19,7 @@ import { allows, forgetRoleGrants, readUserProfile } from "@/server/profile";
 import { queryContent } from "@/server/index/query";
 import { readableShared } from "@/server/share";
 import { logActivity } from "@/server/audit";
+import { inOrder, pageQuery, peoplePage } from "@/server/people";
 import { probeClamd } from "@/server/clamav";
 import { probeBucket } from "@/server/storage";
 import { readExtensions, setExtension } from "@/server/extensions";
@@ -206,7 +207,6 @@ export const adminState = createServerFn({ method: "GET" })
       sessionTtl: await readTtl(sql),
       roles: [],
       permissions: [],
-      users: [],
       sources: [],
       plugins: [],
       indexed: 0,
@@ -241,33 +241,6 @@ export const adminState = createServerFn({ method: "GET" })
     const count = await sql<{
       n: number;
     }>`select count(*)::int as n from doc_index where user_id = ${context.userId}`;
-    const people = await sql<{
-      id: string;
-      name: string;
-      login_name: string | null;
-      role_id: string | null;
-      role_name: string | null;
-      owner: unknown;
-      source: string | null;
-      first_login_at: unknown;
-      last_seen_at: unknown;
-      contact_email: string | null;
-      access_expires: unknown;
-      access_used: unknown;
-      second_factor: unknown;
-    }>`
-      select u.id, u.name, u."twoFactorEnabled" as second_factor, m.login_name, m.role_id, r.name as role_name, m.source,
-        exists(select 1 from app_admin a where a.user_id = u.id) as owner,
-        p.first_login_at, p.last_seen_at, p.contact_email,
-        t.expires_at as access_expires, t.used_at as access_used
-      from "user" u
-      left join app_user_role m on m.user_id = u.id
-      left join app_role r on r.id = m.role_id
-      left join app_profile p on p.user_id = u.id
-      left join app_temp_access t on t.user_id = u.id
-      where u.id not in (select owner_id from workspace)
-      order by u.name
-    `;
     const byRole = new Map<string, string[]>();
     for (const grant of grants) {
       const list = byRole.get(grant.role_id) ?? [];
@@ -293,7 +266,60 @@ export const adminState = createServerFn({ method: "GET" })
           role.id === "admin" ? permissions.map((item) => item.key) : (byRole.get(role.id) ?? []),
       })),
       permissions,
-      users: people.map((person) => ({
+      sources: sources.map((source) => ({
+        id: source.id,
+        kind: source.kind,
+        label: source.label,
+        enabled: flag(source.enabled),
+      })),
+      plugins,
+      indexed: Number(count[0]?.n ?? 0),
+      engines: empty.engines,
+      // People can be added from the directory before they sign in (directory.functions.ts).
+      directory: providerReady(await readProvider(sql, "ldap")),
+    };
+  });
+
+/** A page of the accounts, for the administration of users. */
+export const adminUsers = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => pageQuery.parse(input ?? {}))
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    const actor = await readUserProfile(sql, context.userId);
+    if (!["users.create", "users.update", "users.delete"].some((key) => allows(actor, key)))
+      return { ok: false as const };
+    const { ids, more } = await peoplePage(sql, data);
+    const rows = await sql<{
+      id: string;
+      name: string;
+      login_name: string | null;
+      role_id: string | null;
+      role_name: string | null;
+      owner: unknown;
+      source: string | null;
+      first_login_at: unknown;
+      last_seen_at: unknown;
+      contact_email: string | null;
+      access_expires: unknown;
+      access_used: unknown;
+      second_factor: unknown;
+    }>`
+      select u.id, u.name, u."twoFactorEnabled" as second_factor, m.login_name, m.role_id, r.name as role_name, m.source,
+        exists(select 1 from app_admin a where a.user_id = u.id) as owner,
+        p.first_login_at, p.last_seen_at, p.contact_email,
+        t.expires_at as access_expires, t.used_at as access_used
+      from "user" u
+      left join app_user_role m on m.user_id = u.id
+      left join app_role r on r.id = m.role_id
+      left join app_profile p on p.user_id = u.id
+      left join app_temp_access t on t.user_id = u.id
+      where u.id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+    `;
+    return {
+      ok: true as const,
+      more,
+      people: inOrder(ids, rows).map((person) => ({
         id: person.id,
         name: person.name,
         loginName: person.login_name ?? "",
@@ -319,17 +345,6 @@ export const adminState = createServerFn({ method: "GET" })
                       : ("pending" as const),
               },
       })),
-      sources: sources.map((source) => ({
-        id: source.id,
-        kind: source.kind,
-        label: source.label,
-        enabled: flag(source.enabled),
-      })),
-      plugins,
-      indexed: Number(count[0]?.n ?? 0),
-      engines: empty.engines,
-      // People can be added from the directory before they sign in (directory.functions.ts).
-      directory: providerReady(await readProvider(sql, "ldap")),
     };
   });
 

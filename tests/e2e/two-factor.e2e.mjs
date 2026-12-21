@@ -352,6 +352,7 @@ describe("second factor", () => {
       await board.goto(`${base}/admin`);
       await board.getByRole("button", { name: "Usuarios y permisos" }).first().click();
       await board.getByRole("button", { name: "Usuarios", exact: true }).first().click();
+      await board.getByPlaceholder("Buscar usuario").fill(user.login);
       await board.getByText(user.login).first().click();
       await board.getByRole("button", { name: "Quitar segundo factor" }).click();
       await until(

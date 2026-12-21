@@ -1,71 +1,62 @@
 import { Building2, ChevronRight, Plus, Users } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { refreshInbox } from "@/app/inbox";
+import { usePaged, type PageAsk } from "@/app/paged";
+import { Pager } from "@/components/ui/Pager";
 import { SearchField } from "@/components/ui/SearchField";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { TextAction } from "@/components/ui/TextAction";
-import { childOrgs, orgPath, orgSubtree } from "@/domain/orgs";
+import { treeRows } from "@/domain/orgs";
 import {
   createOrgFn,
   deleteOrgFn,
   orgsState,
+  orgState,
   renameOrgFn,
-  setOrgMembersFn,
+  setOrgMemberFn,
 } from "@/server/orgs.functions";
-import type { AdminView } from "./Boards";
-import { intl, t } from "@/app/i18n";
+import { t } from "@/app/i18n";
 
 type OrgRow = Extract<Awaited<ReturnType<typeof orgsState>>, { ok: true }>["orgs"][number];
+
+const loadOrgs = (ask: PageAsk) => orgsState({ data: ask });
 
 /**
  * Organization tree with selected organization's children and members. Shares include
  * descendant members. Context menus create children, rename or delete organizations; empty tree
  * space creates a root organization.
  */
-export function OrgsBoard({ view }: { view: AdminView }) {
-  const [orgs, setOrgs] = useState<OrgRow[] | null>(null);
+export function OrgsBoard() {
+  const list = usePaged(loadOrgs);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState<{ parentId: string | null } | null>(null);
+  const [creating, setCreating] = useState<{ parent: Parent | null } | null>(null);
   const [name, setName] = useState("");
   // Context-menu action requested for the selected organization.
   const [request, setRequest] = useState<{ kind: "rename" | "delete"; at: number } | null>(null);
   const menu = useContextMenu();
-  const startCreate = (parentId: string | null) => {
-    setCreating({ parentId });
+  const startCreate = (parent: Parent | null) => {
+    setCreating({ parent });
     setName("");
   };
-
-  const load = () =>
-    orgsState()
-      .then((result) => {
-        if (!result.ok) setError(t("Sin permiso para administrar organizaciones."));
-        else setOrgs(result.orgs);
-      })
-      .catch(() => setError(t("No se pudieron leer las organizaciones.")));
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  const current = orgs?.find((org) => org.id === selected) ?? null;
 
   const create = async () => {
     if (!creating) return;
     setError("");
-    const result = await createOrgFn({ data: { name, parentId: creating.parentId } });
+    const result = await createOrgFn({ data: { name, parentId: creating.parent?.id ?? null } });
     if (!result.ok) {
       setError(result.error);
       return;
     }
     setCreating(null);
     setName("");
-    await load();
+    await list.reload();
     setSelected(result.id);
   };
 
-  if (error && !orgs) return <p className="text-sm text-danger">{t(error)}</p>;
-  if (!orgs) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
+  if (list.failed)
+    return <p className="text-sm text-danger">{t("No se pudieron leer las organizaciones.")}</p>;
+  if (!list.data) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
 
   return (
     <div className="grid items-start gap-4 @5xl:grid-cols-[18rem_1fr]">
@@ -82,10 +73,7 @@ export function OrgsBoard({ view }: { view: AdminView }) {
           </span>
           <button
             type="button"
-            onClick={() => {
-              setCreating({ parentId: null });
-              setName("");
-            }}
+            onClick={() => startCreate(null)}
             data-menu-label={t("Nueva organización")}
             className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-accent hover:text-fg"
           >
@@ -93,18 +81,27 @@ export function OrgsBoard({ view }: { view: AdminView }) {
             {t("Nueva")}
           </button>
         </div>
-        {orgs.length === 0 ? (
-          <p className="px-2 py-3 text-sm text-muted">{t("Todavía no hay organizaciones.")}</p>
+        {list.long ? (
+          <div className="flex pb-2">
+            <SearchField
+              value={list.query}
+              onChange={list.setQuery}
+              placeholder={t("Buscar organización")}
+            />
+          </div>
+        ) : null}
+        {list.data.orgs.length === 0 ? (
+          <p className="px-2 py-3 text-sm text-muted">
+            {list.long ? t("Ninguna organización coincide.") : t("Todavía no hay organizaciones.")}
+          </p>
         ) : null}
         <OrgTree
-          orgs={orgs}
-          parentId={null}
-          depth={0}
+          orgs={list.data.orgs}
           selected={selected}
           onSelect={setSelected}
           onMenu={(event, org) => {
             menu.open(event, [
-              { label: t("Nueva sub-organización"), onClick: () => startCreate(org.id) },
+              { label: t("Nueva sub-organización"), onClick: () => startCreate(org) },
               {
                 label: t("Renombrar"),
                 onClick: () => {
@@ -123,6 +120,7 @@ export function OrgsBoard({ view }: { view: AdminView }) {
             ]);
           }}
         />
+        <Pager page={list.page} more={list.data.more} onPage={list.setPage} />
         {menu.element}
       </div>
 
@@ -136,8 +134,8 @@ export function OrgsBoard({ view }: { view: AdminView }) {
             }}
           >
             <p className="w-full text-xs text-muted">
-              {creating.parentId
-                ? t("Nueva sub-organización de {0}", { 0: orgPath(orgs, creating.parentId) })
+              {creating.parent
+                ? t("Nueva sub-organización de {0}", { 0: creating.parent.path })
                 : t("Nueva organización raíz")}
             </p>
             <input
@@ -165,22 +163,17 @@ export function OrgsBoard({ view }: { view: AdminView }) {
           </form>
         ) : null}
         {error ? <p className="text-sm text-danger">{t(error)}</p> : null}
-        {current ? (
+        {selected ? (
           <OrgDetail
-            key={current.id}
-            org={current}
-            orgs={orgs}
-            view={view}
-            reload={load}
+            key={selected}
+            id={selected}
+            reload={list.reload}
             onError={setError}
             request={request}
-            onCreateChild={() => {
-              setCreating({ parentId: current.id });
-              setName("");
-            }}
-            onDeleted={() => {
-              setSelected(current.parentId);
-              void load();
+            onCreateChild={startCreate}
+            onDeleted={(parentId) => {
+              setSelected(parentId);
+              void list.reload();
             }}
           />
         ) : null}
@@ -189,29 +182,24 @@ export function OrgsBoard({ view }: { view: AdminView }) {
   );
 }
 
+type Parent = { id: string; path: string };
+
 function OrgTree({
   orgs,
-  parentId,
-  depth,
   selected,
   onSelect,
   onMenu,
 }: {
   orgs: OrgRow[];
-  parentId: string | null;
-  depth: number;
   selected: string | null;
   onSelect: (id: string) => void;
   onMenu: (event: React.MouseEvent, org: OrgRow) => void;
 }) {
-  const children = childOrgs(orgs, parentId);
-  if (children.length === 0) return null;
   // Keep hover highlighting separate from the selected row.
   return (
-    <ul className={`flex flex-col gap-1 ${depth > 0 ? "mt-1" : ""}`}>
-      {children.map((org) => {
+    <ul className="flex flex-col gap-1 empty:hidden">
+      {treeRows(orgs).map(({ row: org, depth, label }) => {
         const on = org.id === selected;
-        const subs = childOrgs(orgs, org.id).length;
         return (
           <li key={org.id}>
             <button
@@ -222,30 +210,21 @@ function OrgTree({
                 onMenu(event, org);
               }}
               aria-current={on ? "true" : undefined}
+              title={label === org.name ? undefined : label}
               className={`flex h-9 w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm ${
                 on ? "bg-elevated text-fg" : "text-muted hover:bg-elevated hover:text-fg"
               }`}
               style={{ paddingLeft: 8 + depth * 14 }}
             >
-              {subs > 0 ? (
+              {org.hasChildren ? (
                 <ChevronRight className="size-3.5 shrink-0 rotate-90 text-faint" />
               ) : (
                 <span className="w-3.5 shrink-0" />
               )}
               <Building2 className={`size-3.5 shrink-0 ${on ? "text-accent" : "text-faint"}`} />
-              <span className="min-w-0 flex-1 truncate">{org.name}</span>
-              <span className="shrink-0 text-[11px] text-faint tabular-nums">
-                {org.memberIds.length}
-              </span>
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              <span className="shrink-0 text-[11px] text-faint tabular-nums">{org.members}</span>
             </button>
-            <OrgTree
-              orgs={orgs}
-              parentId={org.id}
-              depth={depth + 1}
-              selected={selected}
-              onSelect={onSelect}
-              onMenu={onMenu}
-            />
           </li>
         );
       })}
@@ -254,83 +233,64 @@ function OrgTree({
 }
 
 function OrgDetail({
-  org,
-  orgs,
-  view,
+  id,
   reload,
   onError,
   onCreateChild,
   onDeleted,
   request,
 }: {
-  org: OrgRow;
-  orgs: OrgRow[];
-  view: AdminView;
+  id: string;
   reload: () => Promise<void>;
   onError: (message: string) => void;
   request: { kind: "rename" | "delete"; at: number } | null;
-  onCreateChild: () => void;
-  onDeleted: () => void;
+  onCreateChild: (parent: Parent) => void;
+  onDeleted: (parentId: string | null) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState(org.name);
-  const [query, setQuery] = useState("");
+  /** The new name as it is written; null while it has not been touched. */
+  const [draft, setDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const list = usePaged(useCallback((ask: PageAsk) => orgState({ data: { ...ask, id } }), [id]));
   useEffect(() => {
     if (!request) return;
     if (request.kind === "rename") {
-      setDraft(org.name);
+      setDraft(null);
       setRenaming(true);
     } else setConfirming(true);
     // Run only when a new action request arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.at]);
-  // Who is in, as ticked here: shown at once, saved one change after another.
-  const [members, setMembers] = useState(() => new Set(org.memberIds));
-  const saved = useRef(org.memberIds);
+  // Those in it come first as they were when the list was read, and what is ticked since then
+  // is kept here: shown at once, saved one change after another. Ticking never moves a row from
+  // under the pointer.
+  const [ticked, setTicked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [counts, setCounts] = useState<{ members: number; reach: number } | null>(null);
   const saving = useRef<Promise<void>>(Promise.resolve());
-  // Members first as they were on opening. Ticking never moves a row from under the pointer.
-  const [first] = useState(() => new Set(org.memberIds));
-  const subtree = orgSubtree(orgs, org.id);
-  const reach = new Set([
-    ...members,
-    ...orgs
-      .filter((item) => subtree.has(item.id) && item.id !== org.id)
-      .flatMap((item) => item.memberIds),
-  ]);
+  const pending = useRef(0);
 
-  const people = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const gone = [...first]
-      .filter((id) => !view.users.some((person) => person.id === id))
-      .map((id) => ({ id, name: t("Usuario borrado"), loginName: "" }));
-    return [...view.users, ...gone]
-      .filter(
-        (person) =>
-          !needle ||
-          person.name.toLowerCase().includes(needle) ||
-          (person.loginName ?? "").toLowerCase().includes(needle),
-      )
-      .sort(
-        (a, b) =>
-          Number(first.has(b.id)) - Number(first.has(a.id)) || a.name.localeCompare(b.name, intl()),
-      );
-  }, [query, view.users, first]);
+  if (list.failed)
+    return <p className="text-sm text-danger">{t("No se pudieron leer las organizaciones.")}</p>;
+  if (!list.data) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
+  const { org, people } = list.data;
+  const { members, reach } = counts ?? org;
 
   const toggle = (userId: string, on: boolean) => {
-    const next = new Set(members);
-    if (on) next.add(userId);
-    else next.delete(userId);
-    setMembers(next);
+    const mark = (value: boolean) => setTicked((before) => new Map(before).set(userId, value));
+    mark(on);
+    setCounts({ members: members + (on ? 1 : -1), reach });
+    pending.current += 1;
     saving.current = saving.current.then(async () => {
-      const result = await setOrgMembersFn({ data: { id: org.id, userIds: [...next] } }).catch(
-        () => ({ ok: false as const, error: "No se pudo guardar." }),
-      );
-      if (result.ok) saved.current = [...next];
-      else {
+      const result = await setOrgMemberFn({ data: { id, userId, member: on } }).catch(() => ({
+        ok: false as const,
+        error: "No se pudo guardar.",
+      }));
+      pending.current -= 1;
+      if (!result.ok) {
         onError(result.error);
-        setMembers(new Set(saved.current));
-      }
+        mark(!on);
+        setCounts((now) => now && { ...now, members: now.members + (on ? -1 : 1) });
+      } else if (pending.current === 0) setCounts({ members: result.members, reach: result.reach });
       await reload();
       // Being in an organization may open its workspace.
       refreshInbox();
@@ -340,23 +300,23 @@ function OrgDetail({
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-line bg-surface p-4">
-        <p className="text-xs text-faint">{orgPath(orgs, org.id)}</p>
+        <p className="text-xs text-faint">{org.path}</p>
         {renaming ? (
           <form
             className="mt-2 flex flex-wrap gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              void renameOrgFn({ data: { id: org.id, name: draft } }).then(async (result) => {
+              void renameOrgFn({ data: { id, name: draft ?? org.name } }).then(async (result) => {
                 if (!result.ok) onError(result.error);
                 else {
+                  await Promise.all([list.reload(), reload()]);
                   setRenaming(false);
-                  await reload();
                 }
               });
             }}
           >
             <input
-              value={draft}
+              value={draft ?? org.name}
               onChange={(event) => setDraft(event.target.value)}
               aria-label={t("Nuevo nombre")}
               autoFocus
@@ -380,14 +340,14 @@ function OrgDetail({
           <h2 className="mt-1 font-serif text-2xl">{org.name}</h2>
         )}
         <p className="mt-2 text-sm text-muted">
-          {members.size} {t("miembros directos ·")} {reach.size} {t("con sus sub-organizaciones")}
+          {members} {t("miembros directos ·")} {reach} {t("con sus sub-organizaciones")}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-4">
-          <TextAction onClick={onCreateChild}>{t("Nueva sub-organización")}</TextAction>
+          <TextAction onClick={() => onCreateChild(org)}>{t("Nueva sub-organización")}</TextAction>
           {!renaming ? (
             <TextAction
               onClick={() => {
-                setDraft(org.name);
+                setDraft(null);
                 setRenaming(true);
               }}
             >
@@ -400,9 +360,9 @@ function OrgDetail({
               <TextAction
                 tone="danger"
                 onClick={() => {
-                  void deleteOrgFn({ data: { id: org.id } }).then((result) => {
+                  void deleteOrgFn({ data: { id } }).then((result) => {
                     if (!result.ok) onError(result.error);
-                    else onDeleted();
+                    else onDeleted(org.parentId);
                   });
                 }}
               >
@@ -425,11 +385,15 @@ function OrgDetail({
             {t("Miembros")}
           </span>
           <span className="rounded-full bg-elevated px-1.5 text-[11px] leading-5 text-muted tabular-nums">
-            {members.size}
+            {members}
           </span>
         </div>
         <div className="p-3">
-          <SearchField value={query} onChange={setQuery} placeholder={t("Buscar usuario")} />
+          <SearchField
+            value={list.query}
+            onChange={list.setQuery}
+            placeholder={t("Buscar usuario")}
+          />
           <ul data-ui="org-people" className="mt-2 h-80 overflow-y-auto">
             {people.length === 0 ? (
               <li className="px-1 py-2 text-sm text-muted">{t("Ningún usuario coincide.")}</li>
@@ -439,7 +403,7 @@ function OrgDetail({
                 <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-elevated">
                   <input
                     type="checkbox"
-                    checked={members.has(person.id)}
+                    checked={ticked.get(person.id) ?? person.member}
                     aria-label={person.name}
                     onChange={(event) => toggle(person.id, event.target.checked)}
                   />
@@ -451,6 +415,7 @@ function OrgDetail({
               </li>
             ))}
           </ul>
+          <Pager page={list.page} more={list.data.more} onPage={list.setPage} />
         </div>
       </div>
     </div>

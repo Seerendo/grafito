@@ -347,9 +347,14 @@ a Postgres of its own.
 - 100,000 calendar alerts due in the same minute take Grafito about two minutes,
   plus what the mail server needs to accept them. Scheduled mail is taken at 3,000
   per second or more, with no message taken twice.
-- **Known limit:** four administration screens (users, organizations, workspaces
-  and quotas) load every person at once. With 100,000 people they carry about
-  10 MB, and with a million about 100 MB: they are not usable there.
+- The administration screens (users, organizations, workspaces, space by person
+  and by portfolio, assigned space) search and turn pages on the server, 100 rows
+  at a time. With 100,000 people, 20,000 organizations and 200,000 portfolios
+  each opens in under a second and carries about 40 KB. They were not measured
+  with a million.
+- **Known limit:** in **Espacio por portafolio**, a word that is in everybody's
+  portfolios takes longer to search (0.7 s with 100,000 people), and in
+  **Espacio asignado** the totals add up every file.
 - Not measured at this size: Grafeno's index (search inside documents) and the
   mail synchronization.
 

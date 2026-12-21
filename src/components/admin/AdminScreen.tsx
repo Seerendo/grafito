@@ -439,9 +439,7 @@ export function AdminScreen() {
                 {current?.id === "usuarios" && leaf === "usuarios" ? (
                   <UsersBoard view={view} reload={load} />
                 ) : null}
-                {current?.id === "usuarios" && leaf === "organizaciones" ? (
-                  <OrgsBoard view={view} />
-                ) : null}
+                {current?.id === "usuarios" && leaf === "organizaciones" ? <OrgsBoard /> : null}
                 {current?.id === "usuarios" && leaf === "cuotas" ? (
                   <QuotaBoard view="users" />
                 ) : null}

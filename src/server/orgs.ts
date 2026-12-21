@@ -1,32 +1,101 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { nextRevision } from "./vault";
-import { wouldCycle, type Org } from "@/domain/orgs";
+import { orgTree, wouldCycle, type Org } from "@/domain/orgs";
+import { PAGE, peopleMembersFirst, peopleNames, type PageQuery } from "./people";
 
 /** Server organization data access; see migration 0007. */
 
-export type OrgRow = Org & { memberIds: string[] };
-
-export async function listOrgs(sql: Sql): Promise<OrgRow[]> {
+export async function listOrgs(sql: Sql): Promise<Org[]> {
   const orgs = await sql<{ id: string; name: string; parent_id: string | null }>`
     select id, name, parent_id from app_org order by name
   `;
-  const members = await sql<{
-    org_id: string;
-    user_id: string;
-  }>`select org_id, user_id from app_org_member`;
-  const inside = new Map<string, string[]>();
-  for (const { org_id, user_id } of members) {
-    const list = inside.get(org_id);
-    if (list) list.push(user_id);
-    else inside.set(org_id, [user_id]);
-  }
-  return orgs.map((org) => ({
-    id: org.id,
-    name: org.name,
-    parentId: org.parent_id,
-    memberIds: inside.get(org.id) ?? [],
-  }));
+  return orgs.map((org) => ({ id: org.id, name: org.name, parentId: org.parent_id }));
+}
+
+/** A page of the tree of organizations, or of those with `query` in their path. */
+export function orgsPage<T extends Org>(orgs: readonly T[], { query, page }: PageQuery) {
+  const needle = query.trim().toLowerCase();
+  const rows = orgTree(orgs).filter((org) => !needle || org.path.toLowerCase().includes(needle));
+  const from = page * PAGE;
+  return { rows: rows.slice(from, from + PAGE), more: rows.length > from + PAGE };
+}
+
+/** The tree of organizations for its administration, with the direct members of each. */
+export async function orgsWithMembers(sql: Sql, ask: PageQuery) {
+  const orgs = await listOrgs(sql);
+  const { rows, more } = orgsPage(orgs, ask);
+  const parents = new Set(orgs.map((org) => org.parentId));
+  const counts = new Map(
+    (
+      await sql<{ org_id: string; n: unknown }>`
+        select org_id, count(*)::int as n from app_org_member
+        where org_id = any(string_to_array(${rows.map((org) => org.id).join("\n")}, E'\\n'))
+        group by org_id
+      `
+    ).map((row) => [row.org_id, Number(row.n)]),
+  );
+  return {
+    more,
+    orgs: rows.map((org) => ({
+      ...org,
+      members: counts.get(org.id) ?? 0,
+      hasChildren: parents.has(org.id),
+    })),
+  };
+}
+
+/** How many people are in an organization, and with those below it. */
+export async function orgCounts(sql: Sql, id: string): Promise<{ members: number; reach: number }> {
+  const [row] = await sql<{ members: unknown; reach: unknown }>`
+    with recursive tree(id) as (
+      select id from app_org where id = ${id}
+      union
+      select c.id from app_org c join tree t on c.parent_id = t.id
+    )
+    select (select count(*)::int from app_org_member where org_id = ${id}) as members,
+      (select count(distinct m.user_id)::int
+        from app_org_member m join tree t on t.id = m.org_id) as reach
+  `;
+  return { members: Number(row?.members ?? 0), reach: Number(row?.reach ?? 0) };
+}
+
+/** An organization and a page of people to put in it, those already in it first. */
+export async function orgDetail(sql: Sql, id: string, ask: PageQuery) {
+  const above = await sql<{ id: string; name: string; parent_id: string | null }>`
+    with recursive up(id, name, parent_id, n) as (
+      select id, name, parent_id, 0 from app_org where id = ${id}
+      union all
+      select o.id, o.name, o.parent_id, up.n + 1
+      from app_org o join up on o.id = up.parent_id where up.n < 100
+    )
+    select id, name, parent_id from up order by n desc
+  `;
+  const org = above.at(-1);
+  if (!org) return null;
+  const { ids, more } = await peopleMembersFirst(sql, id, ask);
+  const members = new Set(
+    (
+      await sql<{ user_id: string }>`
+        select user_id from app_org_member
+        where org_id = ${id} and user_id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+      `
+    ).map((row) => row.user_id),
+  );
+  return {
+    org: {
+      id: org.id,
+      name: org.name,
+      parentId: org.parent_id,
+      path: above.map((item) => item.name).join(" › "),
+      ...(await orgCounts(sql, id)),
+    },
+    people: (await peopleNames(sql, ids)).map((person) => ({
+      ...person,
+      member: members.has(person.id),
+    })),
+    more,
+  };
 }
 
 function cleanName(name: string): string {
@@ -118,37 +187,33 @@ export async function deleteOrg(sql: Sql, id: string): Promise<void> {
 }
 
 /**
- * Direct organization membership. Joining a descendant also adds ancestors; removing one
- * membership does not remove others.
+ * Direct organization membership. Joining a descendant also adds ancestors; leaving one
+ * organization does not leave the others.
  */
-export async function setOrgMembers(sql: Sql, id: string, userIds: string[]): Promise<void> {
-  const before = new Set(
-    (await sql<{ user_id: string }>`select user_id from app_org_member where org_id = ${id}`).map(
-      (row) => row.user_id,
-    ),
-  );
-  const ancestors = await sql<{ id: string }>`
+export async function setOrgMember(
+  sql: Sql,
+  id: string,
+  userId: string,
+  member: boolean,
+): Promise<void> {
+  if (!member) {
+    await sql`delete from app_org_member where org_id = ${id} and user_id = ${userId}`;
+    return;
+  }
+  const joined = await sql<{ org_id: string }>`
+    insert into app_org_member (org_id, user_id)
+    select ${id}, u.id from "user" u where u.id = ${userId}
+    on conflict do nothing returning org_id
+  `;
+  if (!joined.length) return;
+  await sql`
     with recursive up(id, parent_id) as (
       select id, parent_id from app_org where id = ${id}
       union
       select o.id, o.parent_id from app_org o join up on o.id = up.parent_id
     )
-    select id from up where id <> ${id}
+    insert into app_org_member (org_id, user_id)
+    select up.id, u.id from up, "user" u where u.id = ${userId} and up.id <> ${id}
+    on conflict do nothing
   `;
-  await sql`delete from app_org_member where org_id = ${id}`;
-  for (const userId of new Set(userIds)) {
-    await sql`
-      insert into app_org_member (org_id, user_id)
-      select ${id}, u.id from "user" u where u.id = ${userId}
-      on conflict do nothing
-    `;
-    if (before.has(userId)) continue;
-    for (const ancestor of ancestors) {
-      await sql`
-        insert into app_org_member (org_id, user_id)
-        select ${ancestor.id}, u.id from "user" u where u.id = ${userId}
-        on conflict do nothing
-      `;
-    }
-  }
 }

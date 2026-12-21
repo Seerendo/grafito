@@ -1,11 +1,22 @@
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { usePaged, type PageAsk } from "@/app/paged";
+import { Pager } from "@/components/ui/Pager";
+import { SearchField } from "@/components/ui/SearchField";
 import { UsageMeter } from "@/components/ui/UsageMeter";
+import { treeRows } from "@/domain/orgs";
 import { formatBytes } from "@/domain/space";
-import { assignedSpaceReport, type WorkspaceNode } from "@/server/space-report.functions";
+import {
+  assignedPeople,
+  assignedSpaceReport,
+  assignedWorkspaces,
+} from "@/server/space-report.functions";
 import { t } from "@/app/i18n";
 
 type Report = Extract<Awaited<ReturnType<typeof assignedSpaceReport>>, { ok: true }>;
+
+const loadWorkspaces = (ask: PageAsk) => assignedWorkspaces({ data: ask });
+const loadPeople = (ask: PageAsk) => assignedPeople({ data: ask });
 
 const percent = (part: number, whole: number | null | undefined) =>
   whole ? Math.round((part / whole) * 100) : 0;
@@ -17,6 +28,8 @@ const percent = (part: number, whole: number | null | undefined) =>
 export function AssignedSpaceBoard() {
   const [report, setReport] = useState<Report | null>(null);
   const [failed, setFailed] = useState(false);
+  const workspaces = usePaged(loadWorkspaces);
+  const people = usePaged(loadPeople);
 
   useEffect(() => {
     void assignedSpaceReport()
@@ -69,23 +82,36 @@ export function AssignedSpaceBoard() {
         title={t("Espacios de trabajo")}
         summary={`${formatBytes(report.workspaces.used)} / ${formatBytes(report.workspaces.assigned)}`}
         empty={
-          report.workspaces.tree.length === 0 ? t("Todavía no hay espacios de trabajo.") : null
+          workspaces.data?.workspaces.length === 0 && !workspaces.long
+            ? t("Todavía no hay espacios de trabajo.")
+            : null
         }
       >
-        <Rows>
-          {report.workspaces.tree.map((node) => (
-            <WorkspaceRow key={node.orgId} node={node} depth={0} />
+        <Paged list={workspaces} placeholder={t("Buscar organización")}>
+          {treeRows(workspaces.data?.workspaces ?? []).map(({ row, depth, label }) => (
+            <Row
+              key={row.id}
+              name={label}
+              detail={
+                row.given ? t("{0} a sus organizaciones", { 0: formatBytes(row.given) }) : null
+              }
+              used={row.used}
+              limit={row.bytes === null ? null : row.bytes - row.given}
+              depth={depth}
+            />
           ))}
-        </Rows>
+        </Paged>
       </Fold>
 
       <Fold
         title={t("Usuarios")}
         summary={`${formatBytes(report.users.used)} / ${formatBytes(report.users.assigned)}`}
-        empty={report.users.people.length === 0 ? t("Todavía no hay usuarios.") : null}
+        empty={
+          people.data?.people.length === 0 && !people.long ? t("Todavía no hay usuarios.") : null
+        }
       >
-        <Rows>
-          {report.users.people.map((person) => (
+        <Paged list={people} placeholder={t("Buscar usuario")}>
+          {people.data?.people.map((person) => (
             <Row
               key={person.id}
               name={person.name || person.loginName}
@@ -96,9 +122,40 @@ export function AssignedSpaceBoard() {
               limit={person.limit}
             />
           ))}
-        </Rows>
+        </Paged>
       </Fold>
     </div>
+  );
+}
+
+/** The rows of a list, with its search and its pages when it does not fit in one. */
+function Paged({
+  list,
+  placeholder,
+  children,
+}: {
+  list: Pick<
+    ReturnType<typeof usePaged>,
+    "data" | "failed" | "query" | "setQuery" | "page" | "setPage" | "long"
+  >;
+  placeholder: string;
+  children: ReactNode;
+}) {
+  if (list.failed)
+    return (
+      <p className="px-4 py-3 text-sm text-danger">{t("No se pudo leer el espacio asignado.")}</p>
+    );
+  if (!list.data) return <p className="px-4 py-3 text-sm text-faint">{t("Cargando…")}</p>;
+  return (
+    <>
+      {list.long ? (
+        <div className="flex p-3">
+          <SearchField value={list.query} onChange={list.setQuery} placeholder={placeholder} />
+        </div>
+      ) : null}
+      <Rows>{children}</Rows>
+      <Pager page={list.page} more={list.data.more} onPage={list.setPage} />
+    </>
   );
 }
 
@@ -218,22 +275,5 @@ function Row({
         ) : null}
       </td>
     </tr>
-  );
-}
-
-function WorkspaceRow({ node, depth }: { node: WorkspaceNode; depth: number }) {
-  return (
-    <>
-      <Row
-        name={node.name}
-        detail={node.given ? t("{0} a sus organizaciones", { 0: formatBytes(node.given) }) : null}
-        used={node.used}
-        limit={node.bytes === null ? null : node.bytes - node.given}
-        depth={depth}
-      />
-      {node.children.map((child) => (
-        <WorkspaceRow key={child.orgId} node={child} depth={depth + 1} />
-      ))}
-    </>
   );
 }

@@ -1,9 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { Org } from "@/domain/orgs";
 import { authMiddleware } from "@/lib/auth/middleware";
+import type { Sql } from "@/lib/db";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 import { minioSpace } from "@/server/storage";
-import { defaultUserLimit, portfolioUsage } from "@/server/space";
+import { orgsPage } from "@/server/orgs";
+import { pageQuery, peopleNames, peoplePage } from "@/server/people";
+import { defaultUserLimit } from "@/server/space";
+import { ownLimits, peopleTotals, uploadedBy, workspacesUsed } from "@/server/space-pages";
 import { workspaceChildren, workspaces } from "@/server/workspace";
 
 /**
@@ -31,103 +36,117 @@ async function environmentDisk(): Promise<{
   }
 }
 
-export type WorkspaceNode = {
-  orgId: string;
-  name: string;
-  bytes: number | null;
-  used: number;
-  /** Child organization allocations deducted from bytes. */
-  given: number;
-  children: WorkspaceNode[];
-};
+async function reader(userId: string) {
+  const sql = await requireLease(userId);
+  const profile = await readUserProfile(sql, userId);
+  return allows(profile, "space.manage") ? sql : null;
+}
 
+type Workspace = Org & { ownerId: string; bytes: number | null; given: number };
+
+/** Every workspace as a tree of its own: each hangs from the nearest one above it. */
+async function workspaceTree(sql: Sql): Promise<Workspace[]> {
+  const orgs = await sql<{
+    id: string;
+    name: string;
+    parent_id: string | null;
+  }>`select id, name, parent_id from app_org`;
+  const names = new Map(orgs.map((org) => [org.id, org.name]));
+  const rows = await workspaces(sql);
+  const children = workspaceChildren(orgs, rows);
+  const above = new Map<string, string>();
+  for (const [orgId, below] of children) for (const row of below) above.set(row.org_id, orgId);
+  return rows.map((row) => ({
+    id: row.org_id,
+    name: names.get(row.org_id) ?? "",
+    parentId: above.get(row.org_id) ?? null,
+    ownerId: row.owner_id,
+    bytes: row.bytes === null || row.bytes === undefined ? null : Number(row.bytes),
+    /** Child organization allocations deducted from bytes. */
+    given: (children.get(row.org_id) ?? []).reduce(
+      (sum, child) => sum + Number(child.bytes ?? 0),
+      0,
+    ),
+  }));
+}
+
+/** The sums of the installation; the lists come apart, by pages. */
 export const assignedSpaceReport = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const sql = await requireLease(context.userId);
-    const profile = await readUserProfile(sql, context.userId);
-    if (!allows(profile, "space.manage")) return { ok: false as const };
-
-    const disk = await environmentDisk();
-    const orgs = await sql<{
-      id: string;
-      name: string;
-      parent_id: string | null;
-    }>`select id, name, parent_id from app_org`;
-    const rows = await workspaces(sql);
-    const children = workspaceChildren(orgs, rows);
-    const nested = new Set([...children.values()].flat().map((row) => row.org_id));
-    const build = async (row: (typeof rows)[number]): Promise<WorkspaceNode> => {
-      const below = await Promise.all((children.get(row.org_id) ?? []).map(build));
-      return {
-        orgId: row.org_id,
-        name: orgs.find((org) => org.id === row.org_id)?.name ?? "",
-        bytes: row.bytes === null || row.bytes === undefined ? null : Number(row.bytes),
-        used: (await portfolioUsage(sql, row.owner_id, row.root_portfolio_id)).total,
-        given: below.reduce((sum, child) => sum + (child.bytes ?? 0), 0),
-        children: below.sort((a, b) => a.name.localeCompare(b.name)),
-      };
+    const sql = await reader(context.userId);
+    if (!sql) return { ok: false as const };
+    const [tree, used, people, disk] = await Promise.all([
+      workspaceTree(sql),
+      workspacesUsed(sql, null),
+      defaultUserLimit(sql).then((fallback) => peopleTotals(sql, fallback)),
+      environmentDisk(),
+    ]);
+    const byId = new Map(tree.map((node) => [node.id, node]));
+    // Count only top-level workspaces; descendants consume their allocation, and their use is
+    // in that of the one at the top.
+    const top = (node: Workspace): Workspace => {
+      let at = node;
+      for (let up = byId.get(at.parentId ?? ""); up; up = byId.get(at.parentId ?? "")) at = up;
+      return at;
     };
-    // Count only top-level workspaces; descendants consume their allocation.
-    const tree = await Promise.all(rows.filter((row) => !nested.has(row.org_id)).map(build));
-    tree.sort((a, b) => a.name.localeCompare(b.name));
-    // Top-level workspace usage includes descendants.
-    const totalUsed = (node: WorkspaceNode): number =>
-      node.used + node.children.reduce((sum, child) => sum + totalUsed(child), 0);
-
-    const fallback = await defaultUserLimit(sql);
-    const users = await sql<{
-      id: string;
-      name: string;
-      login: string | null;
-      limit: unknown;
-      used: unknown;
-    }>`
-      select u.id, u.name, coalesce(r.login_name, a.login_name) as login, s.bytes as limit,
-        (select coalesce(sum(d.file_size), 0)::bigint from vault_doc d
-          where d.kind = 'file' and coalesce(d.uploaded_by, d.user_id) = u.id
-            and d.user_id not in (select owner_id from workspace)) as used
-      from "user" u
-      left join app_user_role r on r.user_id = u.id
-      left join app_admin a on a.user_id = u.id
-      left join space_user s on s.user_id = u.id
-      where u.id not in (select owner_id from workspace)
-      order by u.name
-    `;
-    const people = users.map((row) => {
-      const own = row.limit === null || row.limit === undefined ? null : Number(row.limit);
-      return {
-        id: row.id,
-        name: row.name?.trim() || row.login || "",
-        loginName: row.login ?? "",
-        limit: own ?? fallback,
-        byDefault: own === null && fallback !== null,
-        used: Number(row.used),
-      };
-    });
-
-    const workspaceAssigned = tree.reduce((sum, node) => sum + (node.bytes ?? 0), 0);
-    const workspaceUsed = tree
-      .filter((node) => node.bytes !== null)
-      .reduce((sum, node) => sum + totalUsed(node), 0);
-    const usersAssigned = people.reduce((sum, person) => sum + (person.limit ?? 0), 0);
-    const usersUsed = people
-      .filter((person) => person.limit !== null)
-      .reduce((sum, person) => sum + person.used, 0);
+    let workspaceAssigned = 0;
+    let workspaceUsed = 0;
+    let usedOfAssigned = 0;
+    for (const node of tree) {
+      const bytes = used.get(node.ownerId) ?? 0;
+      workspaceUsed += bytes;
+      if (top(node).bytes !== null) usedOfAssigned += bytes;
+      if (node.parentId === null) workspaceAssigned += node.bytes ?? 0;
+    }
     return {
       ok: true as const,
       disk,
-      assigned: workspaceAssigned + usersAssigned,
-      usedOfAssigned: workspaceUsed + usersUsed,
-      workspaces: {
-        assigned: workspaceAssigned,
-        used: tree.reduce((sum, node) => sum + totalUsed(node), 0),
-        tree,
-      },
-      users: {
-        assigned: usersAssigned,
-        used: people.reduce((sum, person) => sum + person.used, 0),
-        people,
-      },
+      assigned: workspaceAssigned + people.assigned,
+      usedOfAssigned: usedOfAssigned + people.usedOfAssigned,
+      workspaces: { assigned: workspaceAssigned, used: workspaceUsed },
+      users: { assigned: people.assigned, used: people.used },
+    };
+  });
+
+/** A page of the tree of workspaces. */
+export const assignedWorkspaces = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => pageQuery.parse(input ?? {}))
+  .handler(async ({ context, data }) => {
+    const sql = await reader(context.userId);
+    if (!sql) return { ok: false as const };
+    const { rows, more } = orgsPage(await workspaceTree(sql), data);
+    const used = await workspacesUsed(
+      sql,
+      rows.map((row) => row.ownerId),
+    );
+    return {
+      ok: true as const,
+      more,
+      workspaces: rows.map(({ ownerId, ...row }) => ({ ...row, used: used.get(ownerId) ?? 0 })),
+    };
+  });
+
+/** A page of people, with the space each one has: their own or the default. */
+export const assignedPeople = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => pageQuery.parse(input ?? {}))
+  .handler(async ({ context, data }) => {
+    const sql = await reader(context.userId);
+    if (!sql) return { ok: false as const };
+    const { ids, more } = await peoplePage(sql, data);
+    const fallback = await defaultUserLimit(sql);
+    const used = await uploadedBy(sql, ids, { workspaces: false });
+    const limits = await ownLimits(sql, ids);
+    return {
+      ok: true as const,
+      more,
+      people: (await peopleNames(sql, ids)).map((person) => ({
+        ...person,
+        limit: limits.get(person.id) ?? fallback,
+        byDefault: !limits.has(person.id) && fallback !== null,
+        used: used.get(person.id) ?? 0,
+      })),
     };
   });

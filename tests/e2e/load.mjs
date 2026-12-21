@@ -4,8 +4,11 @@
  *
  * It only runs on a database whose name ends in «_load», never on the test stack's own: copy it
  * (`create database grafito_load template grafito`), start an app on it, and drop it at the end.
+ * That app goes with GRAFENO_URL and REDIS_URL empty: an engine shared with another installation
+ * would lose the search of its vaults, whose owners are not in this database.
  *
  *   node tests/e2e/load.mjs seed          LOAD_USERS=1000000 LOAD_EVENTS=10 LOAD_DOCS=2
+ *                                         LOAD_PEOPLE_PER_ORG=50
  *   node tests/e2e/load.mjs run           LOAD_URL=http://127.0.0.1:18081,http://…:18082
  *                                         LOAD_CLIENTS=16,64,256 LOAD_SECONDS=10 LOAD_ONLY=mix
  *
@@ -25,7 +28,7 @@ if (!/_load$/.test(new URL(DATABASE_URL).pathname))
 const USERS = Number(process.env.LOAD_USERS ?? 1_000_000);
 const EVENTS = Number(process.env.LOAD_EVENTS ?? 10);
 const DOCS = Number(process.env.LOAD_DOCS ?? 2);
-const PEOPLE_PER_ORG = 50;
+const PEOPLE_PER_ORG = Number(process.env.LOAD_PEOPLE_PER_ORG ?? 50);
 const ORGS = Math.ceil(USERS / PEOPLE_PER_ORG);
 /** Those who can sign in, spread over the whole installation. */
 const SIGNED = Math.min(5000, USERS);
@@ -87,6 +90,25 @@ async function seed() {
        repeat(md5(i::text) || ' palabras de una nota corriente. ', 8), ${today}, ${today} - i % 1000, 1
      from generate_series($1::int, $2::int) i on conflict do nothing`,
   );
+  // Two folders each, one in the other, and a file inside for half of them.
+  await fill(
+    "folders",
+    USERS * 2,
+    `insert into vault_portfolio (user_id, id, name, parent_id, rev)
+     select ${pad("(i + 1) / 2")}, 'load-f-' || i,
+       case when i % 2 = 1 then 'Proyectos' else 'Obra ' || md5(i::text) end,
+       case when i % 2 = 0 then 'load-f-' || (i - 1) end, 1
+     from generate_series($1::int, $2::int) i on conflict do nothing`,
+  );
+  await fill(
+    "files",
+    Math.floor(USERS / 2),
+    `insert into vault_doc (user_id, id, title, kind, content, portfolio_id, uploaded_by, file_name,
+       file_size, created_at, updated_at, rev)
+     select ${pad("i * 2")}, 'load-file-' || i, 'Archivo ' || i, 'file', '', 'load-f-' || (i * 4),
+       ${pad("i * 2")}, 'archivo.pdf', 1000 + i, ${today}, ${today}, 1
+     from generate_series($1::int, $2::int) i on conflict do nothing`,
+  );
   // One organization in ten hangs from another; the first has 50,000 people.
   await fill(
     "organizations",
@@ -96,6 +118,37 @@ async function seed() {
        case when i % 10 = 0 then 'load-org-' || (i - 1) end
      from generate_series($1::int, $2::int) i on conflict do nothing`,
   );
+  // One in ten has a workspace, the biggest among them.
+  const spaces = Math.floor(ORGS / 10);
+  const org = "((i - 1) * 10 + 1)";
+  for (const [label, sql] of [
+    [
+      "workspace accounts",
+      `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+       select 'ws-load-' || i, 'Organización ' || md5(${org}::text), 'ws-load-' || i || '@workspace.invalid',
+         false, now(), now()`,
+    ],
+    [
+      "workspace folders",
+      `insert into vault_portfolio (user_id, id, name, rev)
+       select 'ws-load-' || i, 'load-wf-' || i, 'Organización ' || md5(${org}::text), 1`,
+    ],
+    [
+      "workspace shares",
+      `insert into share_item (id, owner_id, kind, target_id, title, visibility, access)
+       select 'load-ws-' || i, 'ws-load-' || i, 'portfolio', 'load-wf-' || i, 'Espacio', 'shared', 'read'`,
+    ],
+    [
+      "workspaces",
+      `insert into workspace (org_id, owner_id, root_portfolio_id, share_id, bytes, created_at)
+       select 'load-org-' || ${org}, 'ws-load-' || i, 'load-wf-' || i, 'load-ws-' || i, 1000000000, ${today}`,
+    ],
+  ])
+    await fill(
+      label,
+      spaces,
+      `${sql} from generate_series($1::int, $2::int) i on conflict do nothing`,
+    );
   await fill(
     "members",
     USERS,

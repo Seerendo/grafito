@@ -66,7 +66,8 @@ async function permissions(page, win) {
 
 for (const engine of engines) {
   describe(`organizaciones (${engine})`, () => {
-    const name = `Organización ${Date.now().toString(36)}`;
+    const run = Date.now().toString(36);
+    const name = `Organización ${run}`;
     let browser;
     let admin;
     let people;
@@ -76,7 +77,8 @@ for (const engine of engines) {
       browser = await playwright.chromium.launch(engine === "chrome" ? { channel: "chrome" } : {});
       admin = await member("e2ews-admin");
       await query(`update app_user_role set role_id = 'admin' where user_id = $1`, [admin.userId]);
-      people = [await member("e2ews-ana"), await member("e2ews-luis"), await member("e2ews-eva")];
+      people = [];
+      for (const who of ["ana", "luis", "eva"]) people.push(await member(`e2ews-${run}-${who}`));
       ({ page } = await signIn(browser, admin));
     });
     after(async () => {
@@ -103,7 +105,8 @@ for (const engine of engines) {
       await win.getByRole("button", { name, exact: false }).first().click();
       const list = win.locator('[data-ui="org-people"]');
       await list.waitFor();
-      await win.getByPlaceholder("Buscar usuario").fill("e2ews-");
+      await win.getByPlaceholder("Buscar usuario").fill(`e2ews-${run}-`);
+      await until(async () => (await list.locator("li").count()) === people.length, "the search");
       const before = await list.boundingBox();
       const names = () => list.locator("li").allTextContents();
       const rows = await names();
@@ -113,11 +116,7 @@ for (const engine of engines) {
         assert.equal(now.y, before.y, "the list stays where it was");
         assert.equal(now.height, before.height);
       }
-      assert.deepEqual(
-        (await names()).map((row) => row.slice(0, 12)),
-        rows.map((row) => row.slice(0, 12)),
-        "in the same order",
-      );
+      assert.deepEqual(await names(), rows, "in the same order");
       await until(async () => (await members()).length >= people.length, "guardadas");
       for (const one of people) assert.ok((await members()).includes(one.userId));
     });
@@ -218,6 +217,7 @@ for (const engine of engines) {
         await luis.context.close();
         const win = await adminSection(page);
         await win.getByRole("button", { name: "Espacio por usuario", exact: true }).first().click();
+        await win.getByPlaceholder("Filtrar").fill(admin.email.split("@")[0]);
         const row = win.locator("tr", { hasText: admin.email.split("@")[0] });
         await row.locator('[data-ui="space-exempt"]').waitFor();
       } finally {

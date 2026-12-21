@@ -54,7 +54,9 @@ export function workspaceChildren(
       seen.add(at);
       const above = byOrg.get(at);
       if (above) {
-        out.set(above.org_id, [...(out.get(above.org_id) ?? []), row]);
+        const below = out.get(above.org_id);
+        if (below) below.push(row);
+        else out.set(above.org_id, [row]);
         break;
       }
     }

@@ -26,6 +26,8 @@ import {
   subtree,
   userLimit,
 } from "@/server/space";
+import { pageQuery, peopleNames, peoplePage } from "@/server/people";
+import { ownLimits, portfolioSpaces, uploadedBy } from "@/server/space-pages";
 import { mayUpload, uploadTarget } from "@/server/upload-target";
 import {
   checkWorkspaceBytes,
@@ -448,104 +450,38 @@ async function sysadmin(userId: string): Promise<Sql | null> {
 
 const ADMIN_NO_LIMIT = "Un administrador del sistema no tiene tope de espacio por persona.";
 
-export const spaceOverview = createServerFn({ method: "GET" })
+/** The space everybody has, and that of a page of people. */
+export const userSpaces = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
+  .validator((input: unknown) => pageQuery.parse(input ?? {}))
+  .handler(async ({ context, data }) => {
     const sql = await sysadmin(context.userId);
     if (!sql) return { ok: false as const };
-    const users = await sql<{
-      id: string;
-      name: string;
-      login: string | null;
-      limit: unknown;
-      used: unknown;
-    }>`
-      select u.id, u.name, coalesce(r.login_name, a.login_name) as login, s.bytes as limit,
-        (select coalesce(sum(d.file_size), 0)::bigint from vault_doc d
-          where d.kind = 'file' and coalesce(d.uploaded_by, d.user_id) = u.id) as used
-      from "user" u
-      left join app_user_role r on r.user_id = u.id
-      left join app_admin a on a.user_id = u.id
-      left join space_user s on s.user_id = u.id
-      where u.id not in (select owner_id from workspace)
-      order by u.name
-    `;
-    // Manage workspace quotas in workspace administration.
-    const portfolios = await sql<{
-      owner_id: string;
-      id: string;
-      name: string;
-      parent_id: string | null;
-      owner_name: string;
-    }>`
-      select p.user_id as owner_id, p.id, p.name, p.parent_id, u.name as owner_name
-      from vault_portfolio p join "user" u on u.id = p.user_id
-      where not p.deleted and p.user_id not in (select owner_id from workspace)
-    `;
-    const direct = await sql<{ owner_id: string; portfolio_id: string; bytes: unknown }>`
-      select user_id as owner_id, portfolio_id, coalesce(sum(file_size), 0)::bigint as bytes
-      from vault_doc where kind = 'file' and portfolio_id is not null group by 1, 2
-    `;
-    const limits = await sql<{ owner_id: string; portfolio_id: string; bytes: unknown }>`
-      select owner_id, portfolio_id, bytes from space_portfolio
-    `;
-    const key = (owner: string, portfolio: string) => `${owner}/${portfolio}`;
-    const own = new Map(
-      direct.map((row) => [key(row.owner_id, row.portfolio_id), Number(row.bytes)]),
-    );
-    const byKey = new Map(portfolios.map((row) => [key(row.owner_id, row.id), row]));
-    // Roll portfolio usage up through all ancestors.
-    const total = new Map<string, number>();
-    for (const row of portfolios) {
-      const bytes = own.get(key(row.owner_id, row.id)) ?? 0;
-      const seen = new Set<string>();
-      for (let at: (typeof portfolios)[number] | undefined = row; at && !seen.has(at.id);) {
-        seen.add(at.id);
-        total.set(key(row.owner_id, at.id), (total.get(key(row.owner_id, at.id)) ?? 0) + bytes);
-        at = at.parent_id ? byKey.get(key(row.owner_id, at.parent_id)) : undefined;
-      }
-    }
-    const pathOf = (row: (typeof portfolios)[number]) => {
-      const parts: string[] = [];
-      const seen = new Set<string>();
-      for (let at: (typeof portfolios)[number] | undefined = row; at && !seen.has(at.id);) {
-        seen.add(at.id);
-        parts.unshift(at.name);
-        at = at.parent_id ? byKey.get(key(row.owner_id, at.parent_id)) : undefined;
-      }
-      return parts.join(" / ");
-    };
+    const { ids, more } = await peoplePage(sql, data);
+    const used = await uploadedBy(sql, ids, { workspaces: true });
+    const limits = await ownLimits(sql, ids);
     const admins = await systemAdminIds(sql);
     return {
       ok: true as const,
+      more,
       defaultLimit: await defaultUserLimit(sql),
-      users: users.map((row) => ({
-        id: row.id,
-        name: row.name?.trim() || row.login || "",
-        loginName: row.login ?? "",
-        used: Number(row.used),
-        exempt: admins.has(row.id),
-        limit:
-          admins.has(row.id) || row.limit === null || row.limit === undefined
-            ? null
-            : Number(row.limit),
+      users: (await peopleNames(sql, ids)).map((person) => ({
+        ...person,
+        used: used.get(person.id) ?? 0,
+        exempt: admins.has(person.id),
+        limit: admins.has(person.id) ? null : (limits.get(person.id) ?? null),
       })),
-      portfolios: portfolios
-        .map((row) => ({
-          ownerId: row.owner_id,
-          ownerName: row.owner_name?.trim() || "",
-          id: row.id,
-          path: pathOf(row),
-          used: total.get(key(row.owner_id, row.id)) ?? 0,
-          limit: (() => {
-            const hit = limits.find(
-              (item) => item.owner_id === row.owner_id && item.portfolio_id === row.id,
-            );
-            return hit ? Number(hit.bytes) : null;
-          })(),
-        }))
-        .sort((a, b) => a.ownerName.localeCompare(b.ownerName) || a.path.localeCompare(b.path)),
     };
+  });
+
+/** A page of people's portfolios. Those of workspaces are managed in workspace administration. */
+export const portfolioSpacesPage = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => pageQuery.parse(input ?? {}))
+  .handler(async ({ context, data }) => {
+    const sql = await sysadmin(context.userId);
+    if (!sql) return { ok: false as const };
+    return { ok: true as const, ...(await portfolioSpaces(sql, data)) };
   });
 
 export const setUserSpace = createServerFn({ method: "POST" })
