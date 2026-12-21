@@ -1318,6 +1318,7 @@ export const en: Record<string, string> = {
     "«{0}» and its values in every row will be deleted. This can't be undone.",
   Tipo: "Type",
   "Opciones, separadas por comas": "Options, comma-separated",
+  "Varios valores por celda": "Several values per cell",
   Ascendente: "Ascending",
   Descendente: "Descending",
   Marcadas: "Checked",

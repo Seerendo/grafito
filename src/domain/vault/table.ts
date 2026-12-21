@@ -73,6 +73,11 @@ export type TableField = {
   type: FieldType;
   /** Selection-column choices. */
   choices?: string[];
+  /**
+   * Whether a cell holds several values. Only selections, relations, people and events can; a
+   * selection holds one unless it says so, the others several (as they always did).
+   */
+  multiple?: boolean;
   /** Related table's .tabla document ID. */
   relatedTableId?: string | null;
   /** The related table's column a relation shows; without it, its first text column. */
@@ -99,7 +104,7 @@ export type EventRef = { eventId: string; occurrence: string | null };
 export type CellRef = RowRef | UserRef | EventRef;
 
 export type CellValue =
-  string | number | boolean | VaultRef[] | RowRef[] | UserRef[] | EventRef[] | null;
+  string | number | boolean | string[] | VaultRef[] | RowRef[] | UserRef[] | EventRef[] | null;
 
 export type TableRow = {
   id: string;
@@ -136,6 +141,7 @@ export type FormFieldView = {
   type: FieldType;
   choices?: string[];
   required: boolean;
+  multiple?: boolean;
   relatedTableId?: string | null;
   /** The related table's column a relation shows; without it, its first text column. */
   shownFieldId?: string | null;
@@ -297,6 +303,69 @@ export function cleanCell(type: FieldType, value: unknown): CellValue {
   }
 }
 
+/** Column types whose cells may hold one value or several. */
+export const MULTIPLE_TYPES = ["select", "user", "relation", "event"] as const;
+
+export function allowsMultiple(type: FieldType): boolean {
+  return (MULTIPLE_TYPES as readonly string[]).includes(type);
+}
+
+/** Whether a column's cells hold several values. */
+export function isMultiple(field: Pick<TableField, "type" | "multiple">): boolean {
+  if (!allowsMultiple(field.type)) return false;
+  return field.multiple ?? field.type !== "select";
+}
+
+/** The options of a multiple selection, from a list or a text with commas. */
+function choiceList(value: unknown): string[] {
+  const parts = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value.split(/[,;\n]/)
+      : typeof value === "number"
+        ? [value]
+        : [];
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const part of parts) {
+    const text = cleanCell("select", part);
+    if (typeof text !== "string") continue;
+    const choice = text.trim();
+    if (!choice || seen.has(choice.toLowerCase())) continue;
+    seen.add(choice.toLowerCase());
+    list.push(choice);
+    if (list.length >= MAX_LINKS) break;
+  }
+  return list;
+}
+
+/**
+ * Normalize a cell for its column: its type, and whether it holds one value or several. A single
+ * value keeps the first of a list; several values take a single one as a list of one.
+ */
+export function cleanFieldCell(
+  field: Pick<TableField, "type" | "multiple">,
+  value: unknown,
+): CellValue {
+  if (field.type === "select") {
+    if (isMultiple(field)) {
+      const list = choiceList(value);
+      return list.length ? list : null;
+    }
+    return cleanCell("select", Array.isArray(value) ? value.find((item) => item !== "") : value);
+  }
+  const cleaned = cleanCell(field.type, value);
+  if (!allowsMultiple(field.type) || isMultiple(field) || !Array.isArray(cleaned)) return cleaned;
+  return cleaned.length ? (cleaned.slice(0, 1) as CellValue) : null;
+}
+
+/** The options a selection cell holds, whatever it holds one or several. */
+export function chosenOptions(value: CellValue | undefined): string[] {
+  if (typeof value === "string") return value ? [value] : [];
+  if (!Array.isArray(value)) return [];
+  return (value as unknown[]).filter((item): item is string => typeof item === "string");
+}
+
 /** Normalize 24-hour HH:MM time, accepting values such as 14:30, 14:30:00 and 2:05. */
 /**
  * ISO calendar day (YYYY-MM-DD) from an ISO date or datetime, or a day/month/year text. Days
@@ -379,6 +448,7 @@ export function sortKey(
   if (value === null || value === undefined) return "";
   if (type === "number" && typeof value === "number") return value;
   if (type === "checkbox") return value ? 1 : 0;
+  if (type === "select") return chosenOptions(value).join(", ");
   if (type === "formula") {
     if (typeof value === "number") return value;
     if (typeof value === "boolean") return value ? 1 : 0;
@@ -406,6 +476,7 @@ export function plainCell(
 ): string {
   if (value === null || value === undefined) return "";
   if (type === "checkbox") return value ? "sí" : "";
+  if (type === "select") return chosenOptions(value).join(" ");
   if (type === "formula") {
     if (typeof value === "boolean") return value ? "sí" : "";
     return value === null || Array.isArray(value) ? "" : String(value);

@@ -108,6 +108,7 @@ export const tableSaveField = createServerFn({ method: "POST" })
           name: z.string().max(120),
           type: z.enum(FIELD_TYPES),
           choices: z.array(z.string().max(120)).max(100).optional(),
+          multiple: z.boolean().optional(),
           position: z.number().optional(),
           width: z.number().int().min(60).max(1200).nullable().optional(),
           relatedTableId: z.string().max(80).nullable().optional(),

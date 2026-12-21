@@ -2,14 +2,18 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { storableText } from "@/domain/storable";
 import {
+  allowsMultiple,
   cleanCell,
+  cleanFieldCell,
   cleanLayout,
+  isMultiple,
   duplicateIdentifier,
   FIELD_TYPES,
   identifierKey,
   isPublicField,
   isRefType,
   cellRefs,
+  chosenOptions,
   refKey,
   isTableName,
   isVaultRef,
@@ -156,16 +160,25 @@ export async function saveField(
     type === "relation" && field.relatedTableId ? field.relatedTableId.slice(0, 80) : undefined;
   const shown = related && field.shownFieldId ? field.shownFieldId.slice(0, 80) : undefined;
   const formula = type === "formula" ? (field.formula ?? "").trim().slice(0, 500) : undefined;
-  const options = JSON.stringify({
-    ...(choices ? { choices } : {}),
-    ...(related ? { tableId: related } : {}),
-    ...(shown ? { shownFieldId: shown } : {}),
-    ...(formula ? { formula } : {}),
-  });
   const existing = await sql<{ id: string; type: string }>`
     select id, type from data_field where owner_id = ${ownerId} and doc_id = ${docId}
   `;
   const current = existing.find((row) => row.id === field.id);
+  const before = current
+    ? (await readFields(sql, ownerId, docId)).find((item) => item.id === field.id)
+    : undefined;
+  // A change that does not say keeps what the column held, while it stays the same type.
+  const asked = typeof field.multiple === "boolean" ? field.multiple : undefined;
+  const kept = before?.type === type ? before.multiple : undefined;
+  const multiple = allowsMultiple(type as FieldType) ? (asked ?? kept) : undefined;
+  const options = JSON.stringify({
+    ...(choices ? { choices } : {}),
+    ...(multiple !== undefined ? { multiple } : {}),
+    ...(related ? { tableId: related } : {}),
+    ...(shown ? { shownFieldId: shown } : {}),
+    ...(formula ? { formula } : {}),
+  });
+  const width = field.width === undefined ? (before?.width ?? null) : field.width;
   if (!current && existing.length >= MAX_FIELDS)
     return { ok: false, error: `Una tabla tiene como mucho ${MAX_FIELDS} columnas.` };
   // Convert to identifier only when existing values are unique.
@@ -186,14 +199,15 @@ export async function saveField(
   await sql`
     insert into data_field (owner_id, doc_id, id, name, type, options, position, width)
     values (${ownerId}, ${docId}, ${field.id}, ${name}, ${type}, ${options},
-      ${Number(position ?? 0)}, ${field.width ?? null})
+      ${Number(position ?? 0)}, ${width})
     on conflict (owner_id, doc_id, id) do update set
       name = excluded.name, type = excluded.type, options = excluded.options,
       position = coalesce(${field.position ?? null}, data_field.position), width = excluded.width
   `;
-  // Convert or clear values incompatible with a changed column type.
-  if (current && current.type !== type)
-    await convertColumn(sql, ownerId, docId, field.id, type as FieldType);
+  // Convert or clear values incompatible with a changed column type, or with one value or several.
+  const next = { type: type as FieldType, multiple };
+  if (current && (current.type !== type || (before && isMultiple(before) !== isMultiple(next))))
+    await convertColumn(sql, ownerId, docId, field.id, next);
   const touchesLinks = (kind: string | undefined) =>
     kind === "link" || kind === "file" || kind === "relation";
   if (touchesLinks(current?.type) || touchesLinks(type)) await syncTableLinks(sql, ownerId, docId);
@@ -206,8 +220,9 @@ async function convertColumn(
   ownerId: string,
   docId: string,
   fieldId: string,
-  type: FieldType,
+  field: Pick<TableField, "type" | "multiple">,
 ): Promise<void> {
+  const { type } = field;
   const rows = await sql<{ id: string; value: unknown }>`
     select id, cells -> ${fieldId}::text as value from data_row
     where owner_id = ${ownerId} and doc_id = ${docId} and not deleted and cells ? ${fieldId}::text
@@ -215,8 +230,8 @@ async function convertColumn(
   const now = Date.now();
   for (const row of rows) {
     const raw = typeof row.value === "string" ? safeJson(row.value) : row.value;
-    const keepsRefs = type === "link" || type === "file" || isRefType(type);
-    const value = cleanCell(type, Array.isArray(raw) && !keepsRefs ? null : raw);
+    const keepsLists = type === "link" || type === "file" || isRefType(type) || type === "select";
+    const value = cleanFieldCell(field, Array.isArray(raw) && !keepsLists ? null : raw);
     await writeCell(sql, ownerId, docId, row.id, fieldId, value, null, now);
   }
 }
@@ -356,7 +371,7 @@ async function insertRows(
   for (const row of input) {
     const cells: Record<string, CellValue> = {};
     for (const field of fields) {
-      const value = cleanCell(field.type, row.cells[field.id]);
+      const value = cleanFieldCell(field, row.cells[field.id]);
       if (value !== null) cells[field.id] = value;
     }
     position += 1;
@@ -437,7 +452,7 @@ async function changeCell(
   input: { rowId: string; fieldId: string; value: unknown },
   actor: string,
 ): Promise<{ ok: true; row: TableRow } | { ok: false; error: string }> {
-  const value = cleanCell(field.type, input.value);
+  const value = cleanFieldCell(field, input.value);
   if (
     field.type === "identifier" &&
     typeof value === "string" &&
@@ -577,6 +592,11 @@ export async function indexTable(sql: Sql, ownerId: string, docId: string): Prom
     const computed = computeFormulas(fields, cells ?? {});
     for (const field of fields) {
       const value = field.type === "formula" ? computed.values[field.id] : cells?.[field.id];
+      if (field.type === "select" && Array.isArray(value)) {
+        const text = chosenOptions(value).join(", ");
+        if (text) parts.push(text);
+        continue;
+      }
       if (value === null || value === undefined || Array.isArray(value) || value === false)
         continue;
       const text = String(value).trim();
@@ -879,6 +899,7 @@ function formFields(raw: string, columns: TableField[], publicOnly: boolean): Fo
         name: field.name,
         type: field.type,
         ...(field.choices ? { choices: field.choices } : {}),
+        ...(allowsMultiple(field.type) ? { multiple: isMultiple(field) } : {}),
         required: item.required,
         ...(field.relatedTableId ? { relatedTableId: field.relatedTableId } : {}),
         ...(field.shownFieldId ? { shownFieldId: field.shownFieldId } : {}),
@@ -933,7 +954,7 @@ export async function submitPublicForm(
   ).filter(shownOnPublic);
   const clean: Record<string, unknown> = {};
   for (const field of fields) {
-    const value = cleanCell(field.type, cells[field.id]);
+    const value = cleanFieldCell(field, cells[field.id]);
     if (field.required && (value === null || value === false))
       return { ok: false, error: `Falta «${field.name}».` };
     if (value !== null) clean[field.id] = value;
@@ -1053,9 +1074,11 @@ export async function queryRows(
       const value = field.type === "formula" ? computed.values[field.id] : row.cells[field.id];
       const text = isRefType(field.type)
         ? refsText(field, value ?? null, labels)
-        : value === null || value === undefined || Array.isArray(value) || value === false
-          ? ""
-          : String(value);
+        : field.type === "select"
+          ? chosenOptions(value ?? null).join(", ")
+          : value === null || value === undefined || Array.isArray(value) || value === false
+            ? ""
+            : String(value);
       record[field.name] = text;
       if (text) blob.push(text);
     }
@@ -1223,7 +1246,7 @@ export async function submitInvitedForm(
   ).filter(shownOnPublic);
   const clean: Record<string, unknown> = {};
   for (const field of fields) {
-    const value = cleanCell(field.type, cells[field.id]);
+    const value = cleanFieldCell(field, cells[field.id]);
     if (field.required && (value === null || value === false))
       return { ok: false, error: `Falta «${field.name}».` };
     if (value !== null) clean[field.id] = value;
@@ -1319,6 +1342,8 @@ function diffCells(
 function historyText(value: CellValue): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "boolean") return value ? "sí" : "no";
+  if (Array.isArray(value) && value.every((item) => typeof item === "string"))
+    return value.join(", ");
   if (Array.isArray(value)) return value.length ? String(value.length) : "";
   return String(value);
 }
@@ -1434,6 +1459,7 @@ export function presentField(field: TableField) {
     type: field.type,
     position: field.position,
     ...(field.choices ? { choices: field.choices } : {}),
+    ...(allowsMultiple(field.type) ? { multiple: isMultiple(field) } : {}),
     ...(field.relatedTableId ? { relatedTableId: field.relatedTableId } : {}),
     ...(field.shownFieldId ? { shownFieldId: field.shownFieldId } : {}),
     ...(field.type === "formula" ? { formula: field.formula ?? "" } : {}),

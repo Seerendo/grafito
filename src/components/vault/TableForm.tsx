@@ -19,7 +19,14 @@ import type {
 } from "@/domain/vault/table";
 import { shownOf, usePeople } from "@/app/people";
 import { withPaths } from "@/domain/orgs";
-import { isPublicField, isRefType, pickerValue } from "@/domain/vault/table";
+import {
+  chosenOptions,
+  isMultiple,
+  isPublicField,
+  isRefType,
+  isVaultRef,
+  pickerValue,
+} from "@/domain/vault/table";
 import type { CellLabels } from "@/server/table-refs";
 import { refText, withChoices } from "@/app/table-refs";
 import { RefChooser } from "./RefChooser";
@@ -258,9 +265,7 @@ export function FormDialog({
       return;
     }
     const previous = values[fieldId];
-    const refs = Array.isArray(previous)
-      ? previous.filter((ref) => ref && typeof ref === "object" && "kind" in ref)
-      : [];
+    const refs = Array.isArray(previous) ? (previous as unknown[]).filter(isVaultRef) : [];
     setValues((currentValues) => ({
       ...currentValues,
       [fieldId]: [...refs, { id: created.id, kind: "document" as const }],
@@ -606,6 +611,34 @@ function FieldInput({
       </label>
     );
   }
+  if (field.type === "select" && isMultiple(field)) {
+    const chosen = chosenOptions(value);
+    return (
+      <fieldset className="block text-sm">
+        <legend className="text-xs text-faint">
+          {field.name}
+          {field.required ? " *" : ""}
+        </legend>
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {(field.choices ?? []).map((choice) => (
+            <label key={choice} className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={chosen.includes(choice)}
+                onChange={(event) => {
+                  const next = event.target.checked
+                    ? [...chosen, choice]
+                    : chosen.filter((item) => item !== choice);
+                  onChange(next.length ? next : null);
+                }}
+              />
+              {choice}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
   if (field.type === "select") {
     return (
       <label className="block text-sm">
@@ -666,7 +699,7 @@ function FieldInput({
                 }).then((result) => {
                   if (result.ok) {
                     const previous = Array.isArray(value)
-                      ? value.filter((ref) => ref && typeof ref === "object" && "kind" in ref)
+                      ? (value as unknown[]).filter(isVaultRef)
                       : [];
                     onChange([...previous, { id: result.id, kind: "document" }]);
                   }
@@ -901,9 +934,7 @@ export function InvitedFormScreen({ token }: { token: string }) {
     }
     setValues((current) => {
       const previous = current[id];
-      const refs = Array.isArray(previous)
-        ? previous.filter((ref) => ref && typeof ref === "object" && "kind" in ref)
-        : [];
+      const refs = Array.isArray(previous) ? (previous as unknown[]).filter(isVaultRef) : [];
       return { ...current, [id]: [...refs, { id: result.id, kind: "document" as const }] };
     });
   };

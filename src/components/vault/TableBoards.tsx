@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
-import type { TableField, TableRow } from "@/domain/vault/table";
+import { isMultiple, type TableField, type TableRow } from "@/domain/vault/table";
 import { tableRowHistory } from "@/server/table.functions";
 
 type Where = { docId: string; shareId?: string };
@@ -34,7 +34,8 @@ export function TableBoards({
   onCalendarField: (id: string) => void;
   onMove: (row: TableRow, field: TableField, value: string | null) => void;
 }) {
-  const selects = fields.filter((field) => field.type === "select");
+  // A row stands in one lane: a selection of several values cannot group the board.
+  const selects = fields.filter((field) => field.type === "select" && !isMultiple(field));
   const dates = fields.filter((field) => field.type === "date");
   const group = selects.find((field) => field.id === kanbanFieldId) ?? selects[0] ?? null;
   const dateField = dates.find((field) => field.id === calendarFieldId) ?? dates[0] ?? null;

@@ -10,12 +10,13 @@ const bodySchema = z.object({
   name: z.string().min(1).max(120),
   type: z.enum(FIELD_TYPES).optional(),
   choices: z.array(z.string().max(120)).max(100).optional(),
+  multiple: z.boolean().optional(),
   formula: z.string().max(500).nullable().optional(),
   relatedTableId: z.string().max(80).nullable().optional(),
   shownFieldId: z.string().max(80).nullable().optional(),
 });
 
-/** POST /api/v1/tables/:id/fields accepts name and optional type, choices, formula, relatedTableId and shownFieldId. */
+/** POST /api/v1/tables/:id/fields accepts name and optional type, choices, multiple, formula, relatedTableId and shownFieldId. */
 export const Route = createFileRoute("/api/v1/tables/$id/fields")({
   server: {
     handlers: {
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/api/v1/tables/$id/fields")({
           if (!body.success)
             return apiError(
               400,
-              "Se espera { name, type?, choices?, formula?, relatedTableId?, shownFieldId? }.",
+              "Se espera { name, type?, choices?, multiple?, formula?, relatedTableId?, shownFieldId? }.",
             );
           const id = randomUUID();
           const saved = await saveField(sql, userId, params.id, {
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/api/v1/tables/$id/fields")({
             name: body.data.name,
             type: body.data.type ?? (body.data.formula ? "formula" : "text"),
             choices: body.data.choices,
+            multiple: body.data.multiple,
             formula: body.data.formula,
             relatedTableId: body.data.relatedTableId,
             shownFieldId: body.data.shownFieldId,

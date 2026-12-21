@@ -2,7 +2,14 @@ import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { t } from "@/app/i18n";
 import { eventWhen } from "@/app/table-refs";
-import { cellRefs, refKey, type CellRef, type CellValue, type RefType } from "@/domain/vault/table";
+import {
+  cellRefs,
+  isMultiple,
+  refKey,
+  type CellRef,
+  type CellValue,
+  type RefType,
+} from "@/domain/vault/table";
 import type { RefChoice } from "@/server/table-refs";
 import { tableRefChoices } from "@/server/table.functions";
 
@@ -18,6 +25,8 @@ export type RefField = {
   type: RefType;
   relatedTableId?: string | null;
   shownFieldId?: string | null;
+  /** Without it, several; with false, a new choice replaces the one there was. */
+  multiple?: boolean;
 };
 
 /** The references as the cell stores them, or null when none is left. */
@@ -75,12 +84,15 @@ export function RefChooser({
     // onFound only stores the names.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, tableId, shownFieldId, query, docId, shareId]);
+  const many = isMultiple(field);
   const toggle = (ref: CellRef) =>
     onChange(
       refsValue(
         has(ref)
           ? chosen.filter((item) => refKey(field.id, item) !== refKey(field.id, ref))
-          : [...chosen, ref],
+          : many
+            ? [...chosen, ref]
+            : [ref],
       ),
     );
   // Nothing is offered of the people until something is written.

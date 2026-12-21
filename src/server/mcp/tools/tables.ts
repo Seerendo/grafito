@@ -149,7 +149,7 @@ export const tableTools: Tool[] = [
           value: {
             type: "string",
             description:
-              "Valor nuevo como texto (número, fecha AAAA-MM-DD, sí/no, el nombre exacto de la fila relacionada o del usuario, el id del evento). Vacío para borrar la celda.",
+              "Valor nuevo como texto (número, fecha AAAA-MM-DD, sí/no, el nombre exacto de la fila relacionada o del usuario, el id del evento). En una columna de varios valores, sepáralos con comas. Vacío para borrar la celda.",
           },
         },
         required: ["table", "row_id", "column"],

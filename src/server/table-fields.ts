@@ -1,5 +1,5 @@
 import type { Sql } from "@/lib/db";
-import { FIELD_TYPES, type FieldType, type TableField } from "@/domain/vault/table";
+import { allowsMultiple, FIELD_TYPES, type FieldType, type TableField } from "@/domain/vault/table";
 
 /** The columns of a table, as stored. */
 
@@ -17,6 +17,7 @@ function toField(row: FieldRow): TableField {
     tableId?: unknown;
     shownFieldId?: unknown;
     formula?: unknown;
+    multiple?: unknown;
   } = {};
   try {
     options = JSON.parse(row.options) as typeof options;
@@ -43,6 +44,9 @@ function toField(row: FieldRow): TableField {
       ? { shownFieldId: options.shownFieldId }
       : {}),
     ...(type === "formula" ? { formula } : {}),
+    ...(typeof options.multiple === "boolean" && allowsMultiple(type)
+      ? { multiple: options.multiple }
+      : {}),
     position: Number(row.position),
     width: row.width === null || row.width === undefined ? null : Number(row.width),
   };

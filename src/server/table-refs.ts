@@ -3,6 +3,8 @@ import { foldText } from "@/domain/search-text";
 import {
   cellRefs,
   isEventRef,
+  isMultiple,
+  isRefType,
   isRowRef,
   isUserRef,
   refKey,
@@ -232,7 +234,8 @@ export async function eventChoices(sql: Sql, userId: string, query: string): Pro
 
 /**
  * A value written by name (REST, MCP): a person or a row by what the cell shows, an event by its
- * id. Anything else is left as it came.
+ * id. A column of several values takes a list, or names separated by commas. Anything else is
+ * left as it came.
  */
 export async function namedValue(
   sql: Sql,
@@ -241,10 +244,49 @@ export async function namedValue(
   value: unknown,
   viewer: Viewer,
 ): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
-  if (typeof value !== "string" || !value.trim()) return { ok: true, value };
-  const text = value.trim();
-  if (field.type === "event") return { ok: true, value: [{ eventId: text, occurrence: null }] };
-  if (field.type !== "user" && field.type !== "relation") return { ok: true, value };
+  if (!isRefType(field.type)) return { ok: true, value };
+  const names = Array.isArray(value)
+    ? value
+    : typeof value === "string" && value.trim()
+      ? [value]
+      : null;
+  if (!names) return { ok: true, value };
+  const refs: CellRef[] = [];
+  for (const item of names) {
+    if (typeof item !== "string") {
+      refs.push(item as CellRef);
+      continue;
+    }
+    if (!item.trim()) continue;
+    const whole = await namedRef(sql, ownerId, field, item.trim(), viewer);
+    if (whole.ok) {
+      refs.push(whole.ref);
+      continue;
+    }
+    // A name of its own may hold a comma: only when it is not found is it read as a list.
+    const parts = item
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (!isMultiple(field) || parts.length < 2) return whole;
+    for (const part of parts) {
+      const one = await namedRef(sql, ownerId, field, part, viewer);
+      if (!one.ok) return one;
+      refs.push(one.ref);
+    }
+  }
+  return { ok: true, value: refs };
+}
+
+/** One person, row or event by the text a cell shows of it. */
+async function namedRef(
+  sql: Sql,
+  ownerId: string,
+  field: TableField,
+  text: string,
+  viewer: Viewer,
+): Promise<{ ok: true; ref: CellRef } | { ok: false; error: string }> {
+  if (field.type === "event") return { ok: true, ref: { eventId: text, occurrence: null } };
   let found: RefChoice[] = [];
   if (field.type === "user") found = await peopleLike(sql, escaped(text.toLowerCase()));
   else if (field.relatedTableId && (!viewer.reads || (await viewer.reads(field.relatedTableId)))) {
@@ -254,5 +296,5 @@ export async function namedValue(
   }
   if (found.length === 0) return { ok: false, error: `«${text}» no está en «${field.name}».` };
   if (found.length > 1) return { ok: false, error: `Hay más de un «${text}» en «${field.name}».` };
-  return { ok: true, value: [found[0]!.ref] };
+  return { ok: true, ref: found[0]!.ref };
 }

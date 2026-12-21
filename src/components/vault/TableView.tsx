@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Calendar,
   CalendarDays,
+  Check,
   CheckSquare,
   ClipboardList,
   Clock,
@@ -54,10 +55,13 @@ import { Modal } from "@/components/ui/Modal";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { uploadVaultFile } from "@/app/files";
 import {
+  allowsMultiple,
   cellRefs,
+  chosenOptions,
   compareKeys,
   FIELD_TYPES,
   guessType,
+  isMultiple,
   isRefType,
   isTableName,
   isVaultRef,
@@ -382,7 +386,7 @@ export function TableView({
         if (!field) return true;
         const cell = cellOf(row, field);
         if (field.type === "checkbox") return (value === "sí") === Boolean(cell);
-        if (field.type === "select") return String(cell ?? "") === value;
+        if (field.type === "select") return chosenOptions(cell).includes(value);
         return text(field, cell).includes(value.trim().toLowerCase());
       });
     });
@@ -498,6 +502,7 @@ export function TableView({
           name: field.name,
           type: field.type,
           choices: field.choices,
+          ...(field.multiple !== undefined ? { multiple: field.multiple } : {}),
           position: field.position,
           width: field.width ?? null,
           relatedTableId: field.relatedTableId ?? null,
@@ -588,11 +593,9 @@ export function TableView({
     if (field.type === "checkbox" || (field.type === "formula" && typeof value === "boolean"))
       return value ? t("Sí") : "";
     if ((field.type === "link" || field.type === "file") && Array.isArray(value))
-      return value
-        .filter((ref) => "kind" in ref)
-        .map((ref) => labelOf(ref as VaultRef))
-        .join(", ");
+      return (value as unknown[]).filter(isVaultRef).map(labelOf).join(", ");
     if (isRefType(field.type)) return cellRefs(value).map(refTextOf(field)).join(", ");
+    if (field.type === "select") return chosenOptions(value).join(", ");
     return String(value);
   };
 
@@ -1330,6 +1333,23 @@ function FieldMenu({
               />
             </label>
           ) : null}
+          {allowsMultiple(field.type) ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                data-ui="field-multiple"
+                checked={isMultiple(field)}
+                onChange={(event) =>
+                  onSave({
+                    ...field,
+                    name: name.trim() || field.name,
+                    multiple: event.target.checked,
+                  })
+                }
+              />
+              {t("Varios valores por celda")}
+            </label>
+          ) : null}
           {field.type === "relation" ? (
             <label className="block">
               <span className="text-xs text-faint">{t("Tabla relacionada")}</span>
@@ -1523,7 +1543,7 @@ function Cell({
     );
   }
   if (field.type === "file") {
-    const refs = Array.isArray(value) ? value.filter((ref): ref is VaultRef => "kind" in ref) : [];
+    const refs = Array.isArray(value) ? (value as unknown[]).filter(isVaultRef) : [];
     return (
       <td className={`${base} relative`}>
         <div className="flex h-9 items-center gap-1 overflow-hidden">
@@ -1665,8 +1685,15 @@ function Cell({
         onClick={editable ? onEdit : undefined}
       >
         {field.type === "select" && text ? (
-          <span className="inline-flex h-6 max-w-full items-center rounded-full bg-accent/15 px-2 text-xs text-fg">
-            <span className="truncate">{text}</span>
+          <span className="flex items-center gap-1 overflow-hidden">
+            {chosenOptions(value).map((choice) => (
+              <span
+                key={choice}
+                className="inline-flex h-6 max-w-full shrink-0 items-center rounded-full bg-accent/15 px-2 text-xs text-fg"
+              >
+                <span className="truncate">{choice}</span>
+              </span>
+            ))}
           </span>
         ) : (
           text
@@ -1925,24 +1952,42 @@ function SelectEditor({
   onCommit: (value: CellValue, move?: "down" | "right") => void;
   onCancel: () => void;
 }) {
-  const current = typeof value === "string" ? value : "";
+  const many = isMultiple(field);
+  const current = chosenOptions(value);
+  const [chosen, setChosen] = useState<string[]>(current);
   const choices = useMemo(() => field.choices ?? [], [field.choices]);
   const options = useMemo(() => {
+    const extra = current.filter((item) => !choices.includes(item));
     return [
-      { value: "", label: t("Ninguna") },
+      ...(many ? [] : [{ value: "", label: t("Ninguna") }]),
       ...choices.map((choice) => ({ value: choice, label: choice })),
-      ...(current && !choices.includes(current) ? [{ value: current, label: current }] : []),
+      ...extra.map((item) => ({ value: item, label: item })),
     ];
-  }, [choices, current]);
+    // current only adds what the column no longer offers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choices, many]);
   const anchor = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(() =>
     Math.max(
       0,
-      options.findIndex((option) => option.value === current),
+      options.findIndex((option) => option.value === (current[0] ?? "")),
     ),
   );
   const [place, setPlace] = useState({ top: 0, left: 0, width: 180, ready: false });
+  const latest = useRef(chosen);
+  latest.current = chosen;
+  /** Several values are saved together when the list closes. */
+  const finish = () => onCommit(latest.current.length ? latest.current : null);
+  const pick = (option: string) => {
+    if (!many) {
+      onCommit(option || null);
+      return;
+    }
+    setChosen((list) =>
+      list.includes(option) ? list.filter((item) => item !== option) : [...list, option],
+    );
+  };
   const placeMenu = () => {
     const rect = anchor.current?.getBoundingClientRect();
     const box = menu.current?.getBoundingClientRect();
@@ -1965,7 +2010,8 @@ function SelectEditor({
     const close = (event: MouseEvent) => {
       const target = event.target as Node;
       if (menu.current?.contains(target) || anchor.current?.contains(target)) return;
-      onCancel();
+      if (many) finish();
+      else onCancel();
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -1979,8 +2025,16 @@ function SelectEditor({
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         setCursor((index) => Math.max(0, index - 1));
+      } else if (event.key === " " && many) {
+        event.preventDefault();
+        const option = options[Math.max(0, Math.min(cursor, options.length - 1))];
+        if (option) pick(option.value);
       } else if (event.key === "Enter") {
         event.preventDefault();
+        if (many) {
+          finish();
+          return;
+        }
         const option = options[Math.max(0, Math.min(cursor, options.length - 1))];
         onCommit(option ? option.value || null : null);
       }
@@ -1993,20 +2047,24 @@ function SelectEditor({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", placeMenu);
     };
-  }, [onCancel, onCommit, options, cursor]);
+    // finish and pick read the latest choice through refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onCancel, onCommit, options, cursor, many]);
+  const shown = many ? chosen : current;
   return (
     <>
       <div
         ref={anchor}
         className="flex h-9 items-center bg-inset px-2 text-sm ring-1 ring-accent ring-inset"
       >
-        <span className="truncate">{current || t("Ninguna")}</span>
+        <span className="truncate">{shown.join(", ") || t("Ninguna")}</span>
       </div>
       {createPortal(
         <div
           ref={menu}
           tabIndex={-1}
           role="listbox"
+          aria-multiselectable={many || undefined}
           data-ui="popover"
           className="fixed z-50 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
           style={{
@@ -2020,19 +2078,34 @@ function SelectEditor({
           {choices.length === 0 ? (
             <p className="px-2 py-1.5 text-xs text-faint">{t("Opciones, separadas por comas")}</p>
           ) : null}
-          {options.map((option, index) => (
-            <button
-              key={option.value || "empty"}
-              type="button"
-              role="option"
-              aria-selected={option.value === current}
-              onMouseEnter={() => setCursor(index)}
-              onClick={() => onCommit(option.value || null)}
-              className={`flex h-9 w-full items-center rounded-md px-2 text-left text-sm hover:bg-elevated ${option.value === current ? "text-accent" : ""} ${index === cursor ? "bg-elevated" : ""}`}
-            >
-              <span className="truncate">{option.label}</span>
-            </button>
-          ))}
+          {options.map((option, index) => {
+            const on = many ? chosen.includes(option.value) : option.value === (current[0] ?? "");
+            return (
+              <button
+                key={option.value || "empty"}
+                type="button"
+                role="option"
+                aria-selected={on}
+                onMouseEnter={() => setCursor(index)}
+                onClick={() => pick(option.value)}
+                className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-elevated ${on ? "text-accent" : ""} ${index === cursor ? "bg-elevated" : ""}`}
+              >
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                {many && on ? <Check className="size-3.5 shrink-0" /> : null}
+              </button>
+            );
+          })}
+          {many ? (
+            <div className="mt-1 flex justify-end border-t border-line px-1 pt-1">
+              <button
+                type="button"
+                onClick={finish}
+                className="h-8 rounded-md bg-accent px-3 text-xs font-medium text-accent-fg"
+              >
+                {t("Listo")}
+              </button>
+            </div>
+          ) : null}
         </div>,
         document.body,
       )}

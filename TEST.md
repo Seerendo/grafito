@@ -2701,6 +2701,20 @@ Also `api` (11), `everyday` (11), `mcp` (15), `calendar-mcp` (8), `calendar` (20
 `table-drawing` (2). The last one timed out once at 30 s with the machine busy building, and passed
 alone. The other suites were not run this round.
 
+## Round 131: cells with several values
+
+New suite `table-columns.e2e.mjs` (2 so far), in Chrome, by REST and in the table.
+
+| Check                                                                                                                                                                                                                                               | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit: `isMultiple` (a selection holds one unless it says so; people, relations and events several unless they say so), `cleanFieldCell` (a list or a text with commas, no repeats, the first when single), `chosenOptions`, sorting and search text | ✅     |
+| A selection column marked «Varios valores por celda» keeps several options; the list stays open while choosing and saves with «Listo»                                                                                                               | ✅     |
+| The column filter finds a row by any of its options                                                                                                                                                                                                 | ✅     |
+| REST writes two people by name in one cell; unticking «Varios valores por celda» keeps the first, in every row, and stores `multiple: false`                                                                                                        | ✅     |
+| The board groups only by selections of one value; the form offers several options as boxes                                                                                                                                                          | ✅     |
+| Regression `table-references` (7)                                                                                                                                                                                                                   | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                                                                                                                           | ✅     |
+
 ## Useful commands
 
 ```bash
