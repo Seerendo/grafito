@@ -138,3 +138,16 @@ test("pasajes desde los fragmentos de Grafeno: palabras seguidas son una frase",
   assert.equal(items[0]!.before, "…cta de la ");
   assert.equal(passagesFromFragments(fragments, "body", 10, 1).more, 1);
 });
+
+test("accents do not matter, in the query or in the text", () => {
+  const text = "El Murciélago, el murcie\u0301lago y el MURCIELAGO de Ñu";
+  for (const query of ["murcielago", "murciélago", "MURCIÈLAGO"])
+    assert.equal(findPassages(text, query).items.length, 3, query);
+  assert.deepEqual(markSpans("Año (nuevo)", "ano (n"), [
+    { text: "Año (n", mark: true },
+    { text: "uevo)", mark: false },
+  ]);
+  assert.equal(exactPhraseFilter("Cañón", "canon"), 1);
+  assert.equal(exactPhraseFilter("Canon", "cañón"), 1);
+  assert.equal(findPassages("a.b axb", "a.b").items.length, 1);
+});

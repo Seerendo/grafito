@@ -2660,6 +2660,29 @@ workspaces and 200,000 portfolios:
 | Whoever administers the workspace limits its folders and its people, never its total; a member who only edits limits nothing, not even with the administrator's own request   | ✅     |
 | `workspaces.e2e.mjs`, `workspace-permissions.e2e.mjs`, `document-permissions.e2e.mjs`, `admin-people.e2e.mjs`                                                                 | ✅     |
 
+## Round 129: every suite, and what had none
+
+The 41 suites that existed, then two new ones: `api.e2e.mjs` (the whole REST API) and
+`everyday.e2e.mjs` (public links, forms, CSV, table views, search, graph, keyboard, account, Git
+webhook).
+
+| Found and corrected                                                                                                                                                                 | Now                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Twenty requests with the same **identifier** at once stored it 17 times, from the API, MCP or a form                                                                                | Rows of a table are checked and added one at a time: one stays, the rest get the error |
+| A null character in a title, a note, a folder or a cell gave a 500, a note file with one was not stored, and a **message** with one stopped its whole mailbox from syncing for good | It is removed on the way in, as is half an emoji; what comes after is stored too       |
+| A CSV with codes such as `08001` lost their zeros on import, and codes over 15 digits their last ones                                                                               | They stay text                                                                         |
+| A cell filled in by a stranger that starts with `=` left in the CSV as a formula                                                                                                    | It leaves as text, and comes back as it was                                            |
+| The search said **Sin resultados** without the accent (`murcielago`) although the server found it                                                                                   | Accents do not matter, in the query or in the text                                     |
+| A row sent to the API or MCP with an unknown or calculated column made an empty row                                                                                                 | An error that names the column                                                         |
+| `?limit=1.5` gave a 500                                                                                                                                                             | It is taken as 1                                                                       |
+
+| Check                                                                                                                                                                                                                                        | Result |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| The 41 suites: 322 tests pass, 4 fail and 1 is skipped                                                                                                                                                                                       | ⚠️     |
+| `bulk-import` T08b and the sign-in in `mail`, repeated alone: they had failed for running beside another suite                                                                                                                               | ✅     |
+| `encryption.e2e.mjs`, the last 2: they need a stack with `BACKUP_PASSWORD` and a set of copies made with it (docs/OPERATIONS.md). The master key is in the copy; restoring the files and recovering a lost key were not confirmed this round | ⏸️     |
+| `api.e2e.mjs` (11) and `everyday.e2e.mjs` (11), and `mail.e2e.mjs` with a message full of null characters                                                                                                                                    | ✅     |
+
 ## Useful commands
 
 ```bash

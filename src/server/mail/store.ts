@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { htmlToText, renamedPath, snippetOf } from "@/domain/mail/message";
 import type { MailPolicy } from "@/domain/mail/policy";
+import { storable } from "@/domain/storable";
 import type { RemoteFolder, RemoteMessage, SyncState } from "./providers/types";
 
 /**
@@ -27,7 +28,7 @@ export async function upsertFolders(
   `;
   const byRemote = new Map(existing.map((row) => [row.remote_id, row]));
   const map = new Map<string, { id: string; syncEnabled: boolean }>();
-  for (const folder of remote) {
+  for (const folder of remote.map((item) => storable(item))) {
     const found = byRemote.get(folder.remoteId);
     const id = found?.id ?? randomUUID();
     // Every folder syncs, spam and trash included, as the mail server shows them. Views that
@@ -144,9 +145,10 @@ export async function saveMessages(
   sql: Sql,
   account: AccountScope,
   folders: Map<string, string>,
-  messages: RemoteMessage[],
+  received: RemoteMessage[],
   policy: MailPolicy,
 ): Promise<number> {
+  const messages = received.map((message) => storable(message));
   const now = Date.now();
   let saved = 0;
   for (const message of messages) {
@@ -232,7 +234,7 @@ export async function rememberContacts(
     if (!merged.has(address) || name) merged.set(address, name || merged.get(address) || "");
   }
   if (merged.size === 0) return;
-  const items = JSON.stringify([...merged].map(([address, name]) => ({ address, name })));
+  const items = JSON.stringify(storable([...merged].map(([address, name]) => ({ address, name }))));
   await sql`
     insert into mail_contact (user_id, address, name, uses, last_at)
     select ${userId}, item.address, item.name, 1, ${at}

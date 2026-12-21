@@ -359,6 +359,14 @@ try {
   } else if (mode === "one") {
     await c.append("INBOX", plain({ subject: extra, text: `Mensaje nuevo: ${extra}` }));
     console.log("appended");
+  } else if (mode === "nul") {
+    // What spam and broken programs send: null characters in the subject and in the body.
+    const odd = plain({ subject: "@", text: `antes=00después de ${extra}` })
+      .replace("Subject: @", `Subject: =?utf-8?Q?${extra.replaceAll(" ", "_")}=00?=`)
+      .replace("Encoding: 8bit", "Encoding: quoted-printable")
+      .replace("después", "despu=C3=A9s");
+    await c.append("INBOX", odd);
+    console.log("appended");
   } else if (mode === "delete") {
     await c.mailboxOpen("INBOX");
     const uids = await c.search({ subject: extra }, { uid: true });

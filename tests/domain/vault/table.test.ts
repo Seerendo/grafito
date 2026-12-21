@@ -8,6 +8,7 @@ import {
   guessType,
   isPublicField,
   isTableName,
+  csvCell,
   parseCsv,
   pickerValue,
   tableColumnNames,
@@ -153,4 +154,19 @@ test("adivina el tipo de una columna importada", () => {
   assert.equal(guessType(["14:30", "2:05", "09:00:10"]), "time");
   assert.equal(guessType(["sí", "no"]), "checkbox");
   assert.equal(guessType(["Ana", "3"]), "text");
+});
+
+test("codes keep their zeros and their digits when a CSV is imported", () => {
+  assert.equal(guessType(["08001", "28013"]), "text");
+  assert.equal(guessType(["1234567890123456789"]), "text");
+  assert.equal(guessType(["0", "0,5", "-12", "3.75"]), "number");
+});
+
+test("a cell that starts like a formula leaves as text and comes back the same", () => {
+  const cells = ["=1+1", '=HYPERLINK("x")', "@SUM(A1)", "+cmd|x", "-1+2=a", "'cita'", "\tx"];
+  const safe = ["+34 600 111 222", "-12.5", "- 3", "hola = 1", ""];
+  const [marked, kept] = parseCsv(toCsv([cells, safe]));
+  assert.deepEqual(kept.slice(0, safe.length), safe);
+  for (const cell of marked) assert.match(cell, /^'/);
+  assert.deepEqual(marked.map(csvCell), cells);
 });

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
+import { storableText } from "@/domain/storable";
 import {
   cleanCell,
   cleanLayout,
@@ -191,7 +192,7 @@ export async function saveField(
   docId: string,
   field: Omit<TableField, "position"> & { position?: number },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const name = field.name.trim().slice(0, 120) || "Columna";
+  const name = storableText(field.name).trim().slice(0, 120) || "Columna";
   const type = (FIELD_TYPES as readonly string[]).includes(field.type) ? field.type : "text";
   const choices =
     type === "select"
@@ -329,6 +330,36 @@ export async function deleteField(
   await indexTable(sql, ownerId, docId);
 }
 
+/** The last change of each table in this process, so those waiting hold no connection. */
+const turns = new Map<string, Promise<unknown>>();
+
+/**
+ * Change a table alone, also among several instances: two rows checked at once would both find
+ * their identifier free, and both would be written.
+ */
+async function alone<T>(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  change: (sql: Sql) => Promise<T>,
+): Promise<T> {
+  const key = `${ownerId}/${docId}`;
+  const turn = (turns.get(key) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() =>
+      sql.transaction(async (tx) => {
+        await tx`select pg_advisory_xact_lock(hashtextextended(${`table:${key}`}, 0))`;
+        return change(tx);
+      }),
+    );
+  turns.set(key, turn);
+  try {
+    return await turn;
+  } finally {
+    if (turns.get(key) === turn) turns.delete(key);
+  }
+}
+
 /** Append rows, optionally populated during import, and return created rows. */
 export async function addRows(
   sql: Sql,
@@ -337,6 +368,22 @@ export async function addRows(
   input: { cells: Record<string, unknown> }[],
   actor: string,
 ): Promise<{ ok: true; rows: TableRow[] } | { ok: false; error: string }> {
+  const added = await alone(sql, ownerId, docId, (tx) =>
+    insertRows(tx, ownerId, docId, input, actor),
+  );
+  if (!added.ok) return added;
+  if (added.linked) await syncTableLinks(sql, ownerId, docId);
+  await indexTable(sql, ownerId, docId);
+  return { ok: true, rows: added.rows };
+}
+
+async function insertRows(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  input: { cells: Record<string, unknown> }[],
+  actor: string,
+): Promise<{ ok: true; rows: TableRow[]; linked: boolean } | { ok: false; error: string }> {
   const fields = await readFields(sql, ownerId, docId);
   const stats = await sql<{ count: unknown; last: unknown }>`
     select count(*) as count, coalesce(max(position), 0) as last from data_row
@@ -386,10 +433,11 @@ export async function addRows(
       now + created.length,
     );
   }
-  if (fields.some((field) => field.type === "link" || field.type === "file"))
-    await syncTableLinks(sql, ownerId, docId);
-  await indexTable(sql, ownerId, docId);
-  return { ok: true, rows: created };
+  return {
+    ok: true,
+    rows: created,
+    linked: fields.some((field) => field.type === "link" || field.type === "file"),
+  };
 }
 
 async function writeCell(
@@ -428,6 +476,23 @@ export async function updateCell(
   if (!field) return { ok: false, error: "Esa columna ya no existe." };
   if (field.type === "formula")
     return { ok: false, error: "Una fórmula se cambia en la columna, no en la celda." };
+  const change = (on: Sql) => changeCell(on, ownerId, docId, field, input, actor);
+  const saved =
+    field.type === "identifier" ? await alone(sql, ownerId, docId, change) : await change(sql);
+  if (!saved.ok) return saved;
+  if (field.type === "link" || field.type === "file") await syncTableLinks(sql, ownerId, docId);
+  await indexTable(sql, ownerId, docId);
+  return saved;
+}
+
+async function changeCell(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  field: TableField,
+  input: { rowId: string; fieldId: string; value: unknown },
+  actor: string,
+): Promise<{ ok: true; row: TableRow } | { ok: false; error: string }> {
   const value = cleanCell(field.type, input.value);
   if (
     field.type === "identifier" &&
@@ -461,8 +526,6 @@ export async function updateCell(
       now,
     );
   }
-  if (field.type === "link" || field.type === "file") await syncTableLinks(sql, ownerId, docId);
-  await indexTable(sql, ownerId, docId);
   return { ok: true, row: after };
 }
 
@@ -1148,7 +1211,9 @@ export async function addNamedRow(
     const field = fields.find(
       (item) => item.name.trim().toLowerCase() === name.trim().toLowerCase() || item.id === name,
     );
-    if (field) cells[field.id] = value;
+    if (!field) return { ok: false, error: `No existe la columna «${name}».` };
+    if (field.type === "formula") return { ok: false, error: `«${field.name}» es una fórmula.` };
+    cells[field.id] = value;
   }
   const created = await addRows(sql, ownerId, docId, [{ cells }], actor);
   if (!created.ok) return created;

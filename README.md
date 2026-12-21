@@ -951,7 +951,10 @@ work area.
 - **Rows:** **Nueva fila** adds one; tick rows to delete them.
 - **Search** across all cells, and **Importar CSV** / **Exportar CSV**
   (commas or semicolons; columns are matched by name, and new ones are
-  created with the type their values suggest). Cell text is also indexed, so
+  created with the type their values suggest; codes and phones that start
+  with 0 stay text). A cell that a spreadsheet would run as a formula leaves
+  with an apostrophe in front, and loses it when it comes back. Cell text is
+  also indexed, so
   the vault search, the command palette and MCP clients can find a table by what
   is written in it.
 - **Relation:** a column can point at rows of another table. **Attachment:**
@@ -1475,7 +1478,7 @@ curl -H "Authorization: Bearer gft_..." http://127.0.0.1:8080/api/v1/notes
 | `GET /api/v1/tables`                                                                    | List tables                                                  |
 | `POST /api/v1/tables` `{ title, portfolioId? }`                                         | Create an empty table                                        |
 | `GET /api/v1/tables/:id?q=<text>&limit=<n>`                                             | Columns, rows (cells by column name) and calculated formulas |
-| `POST /api/v1/tables/:id/rows` `{ cells }`                                              | Add a row                                                    |
+| `POST /api/v1/tables/:id/rows` `{ cells }`                                              | Add a row (an unknown or calculated column is an error)      |
 | `PATCH /api/v1/tables/:id/rows/:rowId` `{ cells }`                                      | Change cells                                                 |
 | `DELETE /api/v1/tables/:id/rows/:rowId`                                                 | Delete a row                                                 |
 | `GET /api/v1/tables/:id/rows/:rowId/history`                                            | Recent changes to that row                                   |

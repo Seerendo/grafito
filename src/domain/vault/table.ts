@@ -5,6 +5,8 @@
  * permit direct Node tests.
  */
 
+import { storableText } from "../storable.ts";
+
 export const TABLE_MIME = "application/vnd.grafito.table+json";
 export const TABLE_EXTENSION = ".tabla";
 
@@ -183,11 +185,11 @@ export function cleanCell(type: FieldType, value: unknown): CellValue {
     case "text":
     case "select":
       return typeof value === "string" || typeof value === "number"
-        ? String(value).slice(0, MAX_TEXT)
+        ? storableText(String(value).slice(0, MAX_TEXT)) || null
         : null;
     case "identifier": {
       if (typeof value !== "string" && typeof value !== "number") return null;
-      const text = String(value).trim().slice(0, MAX_TEXT);
+      const text = storableText(String(value).slice(0, MAX_TEXT)).trim();
       return text || null;
     }
     case "number": {
@@ -401,17 +403,35 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Generate comma-separated CSV with necessary quoting for Excel and LibreOffice. */
+/** Text a spreadsheet would run as a formula; a phone or a signed number is not. */
+const FORMULA_START = /^(?:[=@\t\r]|[+-](?![\d\s().,-]*$))/;
+
+/**
+ * Anybody can fill a public form, so a cell that starts like a formula goes with an apostrophe in
+ * front, which spreadsheets take as "this is text". `csvCell` takes it off when it comes back.
+ */
 export function toCsv(rows: string[][]): string {
+  const plain = (value: string) => (FORMULA_START.test(value) ? `'${value}` : value);
   const quote = (value: string) =>
     /[",\n\r;]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-  return `${BOM}${rows.map((row) => row.map(quote).join(",")).join("\r\n")}\r\n`;
+  return `${BOM}${rows.map((row) => row.map((value) => quote(plain(value))).join(",")).join("\r\n")}\r\n`;
+}
+
+/** An imported value as it was before `toCsv` marked it as text. */
+export function csvCell(value: string): string {
+  return value.startsWith("'") && FORMULA_START.test(value.slice(1)) ? value.slice(1) : value;
 }
 
 /** Infer an imported column's type from its values. */
 export function guessType(values: string[]): FieldType {
   const filled = values.map((value) => value.trim()).filter(Boolean);
   if (filled.length === 0) return "text";
-  if (filled.every((value) => cleanCell("number", value) !== null && /^-?[\d.,\s]+$/.test(value)))
+  // A code or a phone is not an amount: as a number it would lose its zeros or its last digits.
+  const code = (value: string) => /^-?0\d/.test(value) || value.replace(/\D/g, "").length > 15;
+  if (
+    !filled.some(code) &&
+    filled.every((value) => cleanCell("number", value) !== null && /^-?[\d.,\s]+$/.test(value))
+  )
     return "number";
   if (filled.every((value) => cleanCell("date", value) !== null)) return "date";
   if (filled.every((value) => cleanCell("time", value) !== null)) return "time";

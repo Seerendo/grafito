@@ -11,6 +11,7 @@ import { ensureFileBaseline, recordFileVersion, recordVersion } from "./history"
 import { noteChange } from "./notify";
 import { nudgeGraph } from "./graph/nudge";
 import { grafenoQuery } from "@/domain/search-text";
+import { storableText } from "@/domain/storable";
 import { findDocs } from "./index/query";
 
 /**
@@ -109,7 +110,7 @@ const WRITE_TRIES = 8;
 async function writeDoc(
   sql: Sql,
   userId: string,
-  doc: Document,
+  given: Document,
   rev: number,
   onlyIfNewer: boolean,
   separateVersion = false,
@@ -118,6 +119,7 @@ async function writeDoc(
   /** When the version this one was made from was saved. */
   expected?: number,
 ): Promise<boolean> {
+  const doc = { ...given, title: storableText(given.title), content: storableText(given.content) };
   const before = await sql<{
     title: string;
     content: string;
@@ -296,7 +298,7 @@ export async function pushChanges(
     const links = portfolio.links ? JSON.stringify(portfolio.links) : null;
     await sql`
       insert into vault_portfolio (user_id, id, name, parent_id, rev, deleted, links_json)
-      values (${userId}, ${portfolio.id}, ${portfolio.name}, ${portfolio.parentId}, ${rev}, false, ${links ?? "[]"})
+      values (${userId}, ${portfolio.id}, ${storableText(portfolio.name)}, ${portfolio.parentId}, ${rev}, false, ${links ?? "[]"})
       on conflict (user_id, id) do update set
         name = excluded.name, parent_id = excluded.parent_id, rev = excluded.rev, deleted = false, deleted_at = null,
         links_json = coalesce(${links}, vault_portfolio.links_json)
@@ -494,7 +496,7 @@ export async function listDocs(
   userId: string,
   filter: { portfolioId?: string | null; query?: string; limit?: number } = {},
 ): Promise<DocSummary[]> {
-  const limit = Math.min(Math.max(filter.limit ?? 200, 1), 500);
+  const limit = Math.min(Math.max(Math.trunc(filter.limit ?? 200) || 1, 1), 500);
   const query = filter.query?.trim() ?? "";
   const byPortfolio = filter.portfolioId !== undefined;
   // Text goes to Grafeno, never to Postgres as a scan. Without Grafeno only an exact title
@@ -921,8 +923,9 @@ export async function ensureImportFolder(
 export async function registerImportedDoc(
   sql: Sql,
   userId: string,
-  doc: Document,
+  given: Document,
 ): Promise<{ doc: Document; created: boolean; revision: number }> {
+  const doc = { ...given, title: storableText(given.title), content: storableText(given.content) };
   if (doc.content.length > MAX_CONTENT) throw new VaultError("La nota es demasiado larga.");
   await requireFolder(sql, userId, doc.portfolioId);
   const file = doc.kind === "file" ? (await storeIncomingFile(sql, userId, doc.file)).file : null;

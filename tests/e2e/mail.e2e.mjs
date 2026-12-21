@@ -602,6 +602,22 @@ describe("email module", () => {
     assert.match(ref.internet_message_id, /^<seed-/);
   });
 
+  test("a message with null characters is kept, and those that come after it too", async () => {
+    await page.goto(`${base}/mail`);
+    const stamp = Date.now().toString(36);
+    seed("nul", "ana@prueba.test", "Correo-Ana-2026", `Con nulos ${stamp}`);
+    seed("one", "ana@prueba.test", "Correo-Ana-2026", `Tras los nulos ${stamp}`);
+    await query(
+      `insert into mail_job (id, user_id, account_id, kind, dedupe_key, run_after, created_at, updated_at)
+       values ($1, $2, $3, 'sync', $4, 0, 0, 0) on conflict (dedupe_key) where state in ('queued', 'running') do nothing`,
+      [randomUUID(), ana.id, accountId, `sync:${accountId}`],
+    );
+    const list = page.locator('[data-ui="mail-list"] [data-message]');
+    await list.filter({ hasText: `Tras los nulos ${stamp}` }).waitFor({ timeout: 90_000 });
+    await list.filter({ hasText: `Con nulos ${stamp}` }).click();
+    await page.getByText(`antesdespués de Con nulos ${stamp}`).first().waitFor();
+  });
+
   test("T11, T12, T24: new mail arrives incrementally, once, while the list is open", async () => {
     await page.goto(`${base}/mail`);
     const before = (

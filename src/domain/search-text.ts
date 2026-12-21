@@ -35,11 +35,37 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Match the complete phrase case-insensitively, allowing whitespace variation. */
+/** Text without case or accents, as the search engine compares it. */
+export function foldText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase();
+}
+
+/** The accented letters of each plain one: `a` → `aàáâ…`. */
+const ACCENTED = new Map<string, string>();
+for (let code = 0xc0; code < 0x250; code += 1) {
+  const letter = String.fromCharCode(code);
+  const plain = foldText(letter);
+  if (/^[a-z]$/.test(plain)) ACCENTED.set(plain, (ACCENTED.get(plain) ?? plain) + letter);
+}
+
+/** A word whatever its accents, in the query or in the text. */
+function wordPattern(word: string): string {
+  return [...foldText(word)]
+    .map((char) => {
+      const letters = ACCENTED.get(char);
+      return `${letters ? `[${letters}]` : escapeRegExp(char)}\\p{M}*`;
+    })
+    .join("");
+}
+
+/** Match the complete phrase whatever its case and accents, allowing whitespace variation. */
 function phrasePattern(query: string): RegExp | null {
   const words = query.trim().split(/\s+/).filter(Boolean);
   if (words.join(" ").length < 2) return null;
-  return new RegExp(words.map(escapeRegExp).join("\\s+"), "gi");
+  return new RegExp(words.map(wordPattern).join("\\s+"), "giu");
 }
 
 /** Return every full-phrase occurrence with context. Individual matching words alone do not qualify. */
@@ -95,9 +121,9 @@ export function markSpans(text: string, query: string): { text: string; mark: bo
 
 /** Search-bar filtering requires the exact phrase in item text; approximate matches are insufficient. */
 export function exactPhraseFilter(value: string, search: string, keywords: string[] = []): number {
-  const needle = collapse(search).toLowerCase();
+  const needle = foldText(collapse(search));
   if (!needle) return 1;
-  const hay = collapse(`${value} ${keywords.join(" ")}`).toLowerCase();
+  const hay = foldText(collapse(`${value} ${keywords.join(" ")}`));
   return hay.includes(needle) ? 1 : 0;
 }
 
@@ -110,12 +136,12 @@ export function hitsBeyondTitle<T extends { id: string }>(
   local: readonly { id: string; title: string; extra?: string }[],
   query: string,
 ): T[] {
-  const needle = query.trim().toLowerCase();
+  const needle = foldText(query.trim());
   if (needle.length < 2) return [];
   return hits.filter((hit) => {
     const known = local.find((item) => item.id === hit.id);
     if (!known) return true;
-    return !`${known.title} ${known.extra ?? ""}`.toLowerCase().includes(needle);
+    return !foldText(`${known.title} ${known.extra ?? ""}`).includes(needle);
   });
 }
 

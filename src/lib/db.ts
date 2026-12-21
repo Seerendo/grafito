@@ -38,6 +38,11 @@ export const dbSource: DbSource = databaseUrl ? "neon" : "pglite";
 export interface Sql {
   <T = Record<string, unknown>>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
+  /**
+   * Run several statements as one, all or none, on a connection of their own. Inside use only the
+   * `Sql` received: waiting there for another connection can leave the pool without any.
+   */
+  transaction<T>(run: (sql: Sql) => Promise<T>): Promise<T>;
 }
 
 /**
@@ -72,8 +77,10 @@ const identity = (v: string) => v;
 
 type Run = <T>(text: string, params: unknown[], prepared?: boolean) => Promise<T[]>;
 
-/** Wrap a query runner in the tagged-template + `.query()` `Sql` surface. */
-function toSql(run: Run): Sql {
+type Transact = <T>(run: (sql: Sql) => Promise<T>) => Promise<T>;
+
+/** Wrap a query runner in the `Sql` surface. Without `transact`, it is already in a transaction. */
+function toSql(run: Run, transact?: Transact): Sql {
   const sql = (async <T = Record<string, unknown>>(
     strings: TemplateStringsArray,
     ...values: unknown[]
@@ -86,6 +93,7 @@ function toSql(run: Run): Sql {
   }) as unknown as Sql;
   sql.query = <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
     run<T>(text, params);
+  sql.transaction = transact ?? ((inner) => inner(sql));
   return sql;
 }
 
@@ -125,12 +133,30 @@ function createNeonSql(): Promise<Sql> {
       }
       return name;
     };
-    return toSql(async <T>(text: string, params: unknown[], prepared = false) => {
-      const res =
-        prepared && prepare
-          ? await pool.query({ name: nameOf(text), text, values: params })
-          : await pool.query(text, params);
-      return res.rows as T[];
+    const runner =
+      (on: Pick<typeof pool, "query">): Run =>
+      async <T>(text: string, params: unknown[], prepared = false) => {
+        const res =
+          prepared && prepare
+            ? await on.query({ name: nameOf(text), text, values: params })
+            : await on.query(text, params);
+        return res.rows as T[];
+      };
+    return toSql(runner(pool), async (inner) => {
+      const client = await pool.connect();
+      let broken: Error | undefined;
+      try {
+        await client.query("begin");
+        const result = await inner(toSql(runner(client as unknown as typeof pool)));
+        await client.query("commit");
+        return result;
+      } catch (error) {
+        // A connection that cannot even roll back is not given to anybody else.
+        await client.query("rollback").catch((failed: Error) => (broken = failed));
+        throw error;
+      } finally {
+        client.release(broken);
+      }
     });
   })().catch((err) => {
     globalRef.__pgSqlPromise__ = undefined;
@@ -236,10 +262,11 @@ async function createPgliteSql(): Promise<Sql> {
   globalRef.__pgliteMigrateChain__ = pass;
   await pass;
 
-  return toSql(async <T>(text: string, params: unknown[]) => {
-    const result = await pg.query<T>(text, params);
-    return result.rows;
-  });
+  const runner =
+    (on: Pick<typeof pg, "query">): Run =>
+    async <T>(text: string, params: unknown[]) =>
+      (await on.query<T>(text, params)).rows;
+  return toSql(runner(pg), (inner) => pg.transaction((tx) => inner(toSql(runner(tx)))));
 }
 
 let sqlPromise: Promise<Sql> | null = null;

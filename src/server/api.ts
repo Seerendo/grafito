@@ -35,6 +35,9 @@ export function apiError(status: number, message: string): Response {
 export function failure(error: unknown): Response {
   if (error instanceof Response) return error;
   if (error instanceof VaultError) return apiError(error.status, error.message);
+  // Text Postgres cannot keep (a null character): what was sent is wrong, not the server.
+  if (["22021", "22P05"].includes((error as { code?: string } | null)?.code ?? ""))
+    return apiError(400, "El texto tiene caracteres que no se pueden guardar.");
   console.error("[api]", error);
   if (error instanceof MasterKeyMissing || error instanceof DamagedFile)
     return apiError(503, error.message);

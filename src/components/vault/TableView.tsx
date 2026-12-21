@@ -58,6 +58,7 @@ import {
   pickerValue,
   plainCell,
   sortKey,
+  csvCell,
   toCsv,
   type CellValue,
   type FieldType,
@@ -592,7 +593,7 @@ export function TableView({
   };
 
   const importCsv = async (file: File) => {
-    const lines = parseCsv(await file.text());
+    const lines = parseCsv(await file.text()).map((line) => line.map(csvCell));
     const [header, ...data] = lines;
     if (!header || data.length === 0) return report("El archivo no tiene filas.");
     setBusy(true);

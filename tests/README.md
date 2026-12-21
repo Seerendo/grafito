@@ -50,5 +50,7 @@ synthetic IMAP mailboxes through `127.0.0.1:1993`, with TLS checked against the
 test CA in `.data/imap-test/certs` (not versioned). `scheduled-mail.e2e.mjs`
 needs the same services and runs three `mail-sync` for a while.
 `calendar.e2e.mjs`, `calendar-mcp.e2e.mjs`, `share-people.e2e.mjs`,
-`admin-people.e2e.mjs` and `space.e2e.mjs` need only the app. `load.mjs` fills a database of its own with a million people and
+`admin-people.e2e.mjs`, `space.e2e.mjs`, `api.e2e.mjs` (the whole REST API with a token, no
+browser) and `everyday.e2e.mjs` (public links, forms, CSV, table views, search, graph, keyboard,
+account and Git webhook) need only the app. `load.mjs` fills a database of its own with a million people and
 measures many requests at once: its header says how to run it.

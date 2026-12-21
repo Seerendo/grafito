@@ -2,7 +2,8 @@
  * Encrypted files against the local test stack (project grafito-e2e), with real MinIO, antivirus
  * and backups: turning it on with the recovery code, uploads in parts, ranges, WebDAV, a changed
  * object, the copies and a lost master key. It leaves encryption on, so the suites that run after
- * it test everything else on encrypted files. Not part of `npm test`.
+ * it test everything else on encrypted files. The stack must have been started with a
+ * BACKUP_PASSWORD: the master key only goes into encrypted copies. Not part of `npm test`.
  *
  *   E2E_BASE_URL=http://127.0.0.1:18080 \
  *   E2E_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
@@ -40,7 +41,10 @@ const token = `gft_${randomBytes(32).toString("base64url")}`;
 const client = new pg.Client({ connectionString: DATABASE_URL });
 const query = async (text, values = []) => (await client.query(text, values)).rows;
 const inside = (service, command) =>
-  execSync(`${compose} exec -T ${service} ${command}`, { encoding: "utf8" }).trim();
+  execSync(`${compose} exec -T ${service} ${command}`, {
+    encoding: "utf8",
+    maxBuffer: 2 ** 28,
+  }).trim();
 const api = (path, init = {}) =>
   fetch(`${base}${path}`, {
     ...init,
