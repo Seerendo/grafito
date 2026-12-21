@@ -1,3 +1,5 @@
+import { PlaceTrail } from "@/components/vault/PlaceTrail";
+import { trailTo } from "@/domain/vault/desktop";
 import {
   BookOpen,
   ChevronRight,
@@ -516,6 +518,18 @@ export function SharedViewer({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-xs text-muted sm:px-5">
           <Badge className="size-3.5 shrink-0 text-faint" />
+          {active && trailTo(tree.portfolios, active.portfolioId).length > 0 ? (
+            <span className="max-w-[45%] min-w-0 shrink">
+              <PlaceTrail
+                steps={trailTo(tree.portfolios, active.portfolioId)}
+                onOpen={(portfolioId) =>
+                  useDesktopWindows
+                    .getState()
+                    .open({ kind: "share", shareId: tree.share.id, portfolioId })
+                }
+              />
+            </span>
+          ) : null}
           <span className="min-w-0 flex-1 truncate">
             {active ? <span className="font-medium text-fg">{active.title} · </span> : null}
             {t("Compartido por")} {tree.share.ownerName} ·{" "}

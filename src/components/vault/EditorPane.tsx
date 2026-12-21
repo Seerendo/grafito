@@ -1,3 +1,6 @@
+import { PlaceTrail, type PlaceStep } from "./PlaceTrail";
+import { trailTo } from "@/domain/vault/desktop";
+import { useDesktopWindows } from "@/app/desktop-windows";
 import {
   BadgeCheck,
   Bold,
@@ -218,8 +221,10 @@ export function EditorPane({
 
   if (!document) return null;
 
-  const portfolioName =
-    portfolios.find((item) => item.id === document.portfolioId)?.name ?? t("Carpeta Personal");
+  const place: PlaceStep[] = [
+    { id: null, name: t("Carpeta Personal") },
+    ...trailTo(portfolios, document.portfolioId),
+  ];
   const isFile = document.kind === "file";
   // Without edit permission, always use reading mode regardless of saved preferences.
   const viewMode = canEdit ? mode : "read";
@@ -405,7 +410,7 @@ export function EditorPane({
       ) : null}
       <div className="flex items-start gap-2 border-b border-line px-4 py-2 sm:px-5">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs text-faint">{portfolioName}</p>
+          <PlaceTrail steps={place} onOpen={(folderId) => openFolder(folderId)} />
           <input
             value={title}
             onChange={(event) => {
@@ -967,4 +972,9 @@ function MenuButton({
       {label}
     </button>
   );
+}
+
+/** A folder of the trail opens in its window on the desktop. */
+function openFolder(folderId: string | null) {
+  useDesktopWindows.getState().open({ kind: "folder", folderId });
 }

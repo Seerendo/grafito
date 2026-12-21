@@ -1,3 +1,4 @@
+import { trailTo } from "@/domain/vault/desktop";
 import { File, FileText, LogOut, MonitorX, Search, Shield, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Command } from "cmdk";
@@ -214,8 +215,9 @@ function NoteSearch({ onClose }: { onClose: () => void }) {
     if (userId) useVault.getState().openVaultFor(userId);
   }, [userId]);
   const portfolios = useVault((view) => view.portfolios);
+  /** Where a result lives: the personal root and each folder down to its own. */
   const portfolioName = (id: string | null) =>
-    portfolios.find((item) => item.id === id)?.name ?? t("Carpeta Personal");
+    [t("Carpeta Personal"), ...trailTo(portfolios, id).map((step) => step.name)].join(" › ");
   const known = new Set(documents.map((document) => document.id));
   const localPassages = new Map(
     documents.flatMap((document) => {
@@ -289,10 +291,8 @@ function NoteSearch({ onClose }: { onClose: () => void }) {
                       <span className="truncate">
                         <Marked text={document.title} query={query} />
                       </span>
-                      <span className="ml-auto shrink-0 text-xs text-faint">
-                        {document.kind === "file"
-                          ? t("archivo")
-                          : portfolioName(document.portfolioId)}
+                      <span className="ml-auto max-w-[50%] shrink-0 truncate text-xs text-faint">
+                        {portfolioName(document.portfolioId)}
                       </span>
                     </span>
                     {found ? (

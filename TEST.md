@@ -2758,6 +2758,19 @@ New suite `table-columns.e2e.mjs` (2 so far), in Chrome, by REST and in the tabl
 | The table in the browser shows the chosen column                                                                                              | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                     | ✅     |
 
+## Round 135: where a document found by the search lives
+
+New suite `search-place.e2e.mjs` (1), in Chrome against the rebuilt test stack, with a note three folders deep.
+
+| Check                                                                                                                                      | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| A search result says the whole way: «Carpeta Personal › Proyectos › Obra norte › Planos», not only the last folder                         | ✅     |
+| The document opened from it keeps that way in its heading, one button per folder                                                           | ✅     |
+| A folder of the way opens in its window, holding the next one                                                                              | ✅     |
+| A shared document shows its way inside the share in its heading too, each folder opening the share there (not run in a browser this round) | —      |
+| Regression `vault-pages` (2)                                                                                                               | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                  | ✅     |
+
 ## Useful commands
 
 ```bash

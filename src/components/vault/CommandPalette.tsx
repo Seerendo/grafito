@@ -1,3 +1,4 @@
+import { trailTo } from "@/domain/vault/desktop";
 import { Command } from "cmdk";
 import { FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -64,8 +65,9 @@ export function CommandPalette({
     }
     close();
   };
+  /** Where a result lives: the personal root and each folder down to its own. */
   const portfolioName = (id: string | null) =>
-    portfolios.find((item) => item.id === id)?.name ?? t("Carpeta Personal");
+    [t("Carpeta Personal"), ...trailTo(portfolios, id).map((step) => step.name)].join(" › ");
   const known = new Set(documents.map((document) => document.id));
   const localPassages = new Map(
     documents.flatMap((document) => {
@@ -206,7 +208,7 @@ export function CommandPalette({
                       <span className="truncate">
                         <Marked text={document.title} query={query} />
                       </span>
-                      <span className="ml-auto shrink-0 text-xs text-faint">
+                      <span className="ml-auto max-w-[50%] shrink-0 truncate text-xs text-faint">
                         {document.kind === "file"
                           ? t("archivo")
                           : portfolioName(document.portfolioId)}
