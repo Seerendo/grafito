@@ -2745,6 +2745,19 @@ New suite `table-columns.e2e.mjs` (2 so far), in Chrome, by REST and in the tabl
 | Regression `mcp` (15): 12 pass; the 3 that need Grafeno failed because it was not started                                                                                             | ⚠️     |
 | `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                                                             | ✅     |
 
+## Round 134: linking two tables over MCP
+
+`table-columns.e2e.mjs` (now 5), by MCP and in Chrome against the rebuilt test stack.
+
+| Check                                                                                                                                         | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `link_tables` creates a relation column to another table of the same vault, of one row per cell, showing the column chosen by name (any case) | ✅     |
+| A cell is written by what that column says, and `query_table` reads it so                                                                     | ✅     |
+| Linking again with another shown column changes what every cell says                                                                          | ✅     |
+| It refuses to turn a column of another type into the relation, and a column the other table does not have (and lists those it has)            | ✅     |
+| The table in the browser shows the chosen column                                                                                              | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                     | ✅     |
+
 ## Useful commands
 
 ```bash

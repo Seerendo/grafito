@@ -566,4 +566,18 @@ export const enMcp: Record<string, string> = {
     "Changes a column of a table this person can edit: its name, its type (the cells are converted as in the table; what does not fit is cleared), its options, whether it holds several values, its formula, its width or, for a relation, the table and the column that is shown. What is not written stays as it was. If the table is read-only, it changes nothing.",
   "Borra una columna de una tabla que esta persona puede editar, con sus valores en todas las filas; no se puede deshacer. Antes dile a la persona qué columna es y espera a que confirme; luego repite su nombre en confirm.":
     "Deletes a column of a table this person can edit, with its values in every row; it cannot be undone. First tell the person which column it is and wait for them to confirm; then repeat its name in confirm.",
+  "Relaciona una tabla con otra de la misma bóveda: crea en table una columna de relación (o cambia la que se llame como column) cuyas celdas eligen filas de related_table y muestran la columna shown_column de esas filas. Si la tabla es de solo lectura, no cambia nada.":
+    "Relates a table to another one in the same vault: creates in table a relation column (or changes the one named column) whose cells pick rows of related_table and show the shown_column column of those rows. If the table is read-only, it changes nothing.",
+  "Id o título de la tabla que lleva la relación":
+    "Id or title of the table that holds the relation",
+  "Id o título de la tabla cuyas filas se eligen": "Id or title of the table whose rows are picked",
+  "Nombre de la columna de relación; si ya existe, se cambia. Vacío: el título de la otra tabla":
+    "Name of the relation column; if it exists, it is changed. Empty: the other table's title",
+  "Columna de related_table que se muestra en las celdas; vacío para su primera de texto":
+    "Column of related_table shown in the cells; empty for its first text column",
+  "sí: cada celda elige varias filas (lo de siempre); no: una sola":
+    "sí: each cell picks several rows (as usual); no: only one",
+  "Indica la otra tabla (related_table).": "Give the other table (related_table).",
+  "«{0}» ya es una columna de otro tipo: elige otro nombre, o cámbiala con update_table_column.":
+    "“{0}” is already a column of another type: choose another name, or change it with update_table_column.",
 };

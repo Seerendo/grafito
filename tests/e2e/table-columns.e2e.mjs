@@ -343,5 +343,83 @@ for (const engine of engines) {
       assert.match(await (await td(page, "Fase")).innerText(), /Diseño/);
       assert.deepEqual(errors, []);
     });
+
+    test("MCP links two tables and chooses the column of the other one that is shown", async () => {
+      const clients = (await made("/tables", { title: `Clientes ${stamp}` })).table.id;
+      await made(`/tables/${clients}/fields`, { name: "Nombre" });
+      await made(`/tables/${clients}/fields`, { name: "Ciudad" });
+      for (const [name, city] of [
+        ["Acme", "Quito"],
+        ["Bolt", "Cuenca"],
+      ])
+        await made(`/tables/${clients}/rows`, { cells: { Nombre: name, Ciudad: city } });
+
+      let answer = await tool(ana, "link_tables", {
+        table,
+        related_table: `Clientes ${stamp}`,
+        column: "Tarea",
+      });
+      assert.equal(answer.error, true);
+      assert.match(answer.data.error, /otro tipo/);
+
+      answer = await tool(ana, "link_tables", {
+        table,
+        related_table: clients,
+        column: "Cliente",
+        shown_column: "ciudad",
+        multiple: "no",
+      });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      assert.deepEqual(answer.data.column.related_table, {
+        id: clients,
+        title: `Clientes ${stamp}`,
+      });
+      assert.equal(answer.data.column.shown_column, "Ciudad");
+      assert.equal(answer.data.column.multiple, false);
+      const saved = await field(table, "Cliente");
+      assert.equal(saved.type, "relation");
+      assert.equal(saved.options.tableId, clients);
+
+      // A cell is written by what the shown column says.
+      const [{ id: rowId }] = await query(
+        `select id from data_row where owner_id = $1 and doc_id = $2`,
+        [ana.userId, table],
+      );
+      answer = await tool(ana, "set_table_cell", {
+        table,
+        row_id: rowId,
+        column: "Cliente",
+        value: "Cuenca",
+      });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      assert.equal((await stored("Cliente")).length, 1);
+      answer = await tool(ana, "query_table", { table });
+      assert.equal(answer.data.rows[0].Cliente, "Cuenca");
+
+      // Linking again with another shown column changes what every cell says.
+      answer = await tool(ana, "link_tables", {
+        table,
+        related_table: clients,
+        column: "Cliente",
+        shown_column: "Nombre",
+      });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      answer = await tool(ana, "query_table", { table });
+      assert.equal(answer.data.rows[0].Cliente, "Bolt");
+      answer = await tool(ana, "link_tables", {
+        table,
+        related_table: clients,
+        shown_column: "Color",
+      });
+      assert.equal(answer.error, true);
+      assert.deepEqual(answer.data.columns, ["Nombre", "Ciudad"]);
+
+      const { page } = ana;
+      await page.reload();
+      await grid(page).waitFor();
+      await until(async () => /^Bolt$/.test(await (await td(page, "Cliente")).innerText()), "Bolt");
+      await shot(page, "linked");
+      assert.deepEqual(errors, []);
+    });
   });
 }

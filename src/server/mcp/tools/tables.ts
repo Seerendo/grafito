@@ -298,6 +298,48 @@ export const tableTools: Tool[] = [
   {
     permission: PERMISSION.notesEdit,
     writes: true,
+    spec: {
+      name: "link_tables",
+      description:
+        "Relaciona una tabla con otra de la misma bóveda: crea en table una columna de relación (o cambia la que se llame como column) cuyas celdas eligen filas de related_table y muestran la columna shown_column de esas filas. Si la tabla es de solo lectura, no cambia nada.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla que lleva la relación" },
+          related_table: {
+            type: "string",
+            description: "Id o título de la tabla cuyas filas se eligen",
+          },
+          column: {
+            type: "string",
+            description:
+              "Nombre de la columna de relación; si ya existe, se cambia. Vacío: el título de la otra tabla",
+          },
+          shown_column: {
+            type: "string",
+            description:
+              "Columna de related_table que se muestra en las celdas; vacío para su primera de texto",
+          },
+          multiple: {
+            type: "string",
+            description: "sí: cada celda elige varias filas (lo de siempre); no: una sola",
+          },
+        },
+        required: ["table", "related_table"],
+      },
+    },
+    run: (vault, args) =>
+      vault.linkTables({
+        ref: text(args, "table"),
+        relatedRef: text(args, "related_table"),
+        column: text(args, "column"),
+        shownColumn: text(args, "shown_column"),
+        multiple: args.multiple,
+      }),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
     destructive: true,
     spec: {
       name: "delete_table_column",

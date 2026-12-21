@@ -35,6 +35,7 @@ import { allows, readUserProfile } from "@/server/profile";
 import { subtree } from "@/server/space";
 import { namedValue, type Viewer } from "@/server/table-refs";
 import {
+  findColumn,
   listColumns,
   presentColumn,
   removeColumn,
@@ -1746,7 +1747,23 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
      * Add a column or change one. A related table must be a table of the same vault, or of the
      * same share, that this person can open.
      */
-    async saveTableColumn(input: ColumnInput & { ref: string; relatedRef?: string }) {
+    saveTableColumn: (input: ColumnInput & { ref: string; relatedRef?: string }) =>
+      writeColumn(input),
+    /**
+     * Relate a table to another: a relation column, new or the one named, that shows the chosen
+     * column of the other table.
+     */
+    async linkTables(input: {
+      ref: string;
+      relatedRef: string;
+      column: string;
+      shownColumn: string;
+      multiple: unknown;
+    }): Promise<ToolResult> {
+      if (!input.relatedRef.trim())
+        return fail("No relacionó las tablas", {
+          error: "Indica la otra tabla (related_table).",
+        });
       const picked = await pickTable(input.ref, true);
       if (!("doc" in picked)) return picked;
       const ownerId = await writableOwner(sql, userId, picked.doc);
@@ -1754,44 +1771,23 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         return fail("No puede editarlo", {
           error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
         });
-      let related: ColumnInput["related"] = null;
-      if (input.relatedRef?.trim()) {
-        const other = await pickTable(input.relatedRef, false);
-        if (!("doc" in other)) return other;
-        const together =
-          other.doc.ownerId === picked.doc.ownerId && other.doc.shareId === picked.doc.shareId;
-        if (!together || !(await openReadable(sql, userId, other.doc)))
-          return fail("No relacionó las tablas", {
-            error:
-              "Las dos tablas tienen que estar en la misma bóveda (o en lo mismo compartido) y poder abrirse.",
-          });
-        related = { id: other.doc.id, title: other.doc.title };
-      }
-      const viewer = await viewerOf(picked.doc);
-      const saved = await saveColumn(sql, ownerId, picked.doc.id, { ...input, related }, viewer);
-      if (!saved.ok) {
-        const { ok: _ok, ...rest } = saved;
-        return fail("No guardó la columna", rest);
-      }
-      invalidate();
-      const seen = await view();
-      const titleOf = (id: string) => seen.docs.find((doc) => doc.id === id)?.title ?? null;
-      const adding = !input.column?.trim();
-      return {
-        result: {
-          id: picked.doc.id,
-          title: picked.doc.title,
-          column: await presentColumn(sql, ownerId, saved.field, titleOf),
-        },
-        event: {
-          label: adding
-            ? `Añadió la columna «${saved.field.name}» a «${picked.doc.title}»`
-            : `Cambió la columna «${saved.field.name}» de «${picked.doc.title}»`,
-          ok: true,
-          docId: picked.doc.id,
-          changed: true,
-        },
-      };
+      const other = await pickTable(input.relatedRef, false);
+      if (!("doc" in other)) return other;
+      const name = input.column.trim() || other.doc.title.replace(/\.tabla$/i, "");
+      const existing = findColumn(await readFields(sql, ownerId, picked.doc.id), name);
+      if (existing && existing.type !== "relation")
+        return fail("No relacionó las tablas", {
+          error: `«${existing.name}» ya es una columna de otro tipo: elige otro nombre, o cámbiala con update_table_column.`,
+        });
+      return writeColumn({
+        ref: input.ref,
+        ...(existing ? { column: existing.id } : {}),
+        name: existing ? "" : name,
+        type: "relation",
+        relatedRef: input.relatedRef,
+        shownColumn: input.shownColumn,
+        multiple: input.multiple,
+      });
     },
     async deleteTableColumn(ref: string, column: string, confirm: string): Promise<ToolResult> {
       const picked = await pickTable(ref, true);
@@ -1944,6 +1940,56 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     const kind =
       edge.kind === "wiki" ? "[[enlace]]" : edge.kind === "llama" ? "invoca" : "referencia";
     return edge.from === from ? `enlaza (${kind})` : `la enlaza (${kind})`;
+  }
+
+  async function writeColumn(
+    input: ColumnInput & { ref: string; relatedRef?: string },
+  ): Promise<ToolResult> {
+    const picked = await pickTable(input.ref, true);
+    if (!("doc" in picked)) return picked;
+    const ownerId = await writableOwner(sql, userId, picked.doc);
+    if (!ownerId)
+      return fail("No puede editarlo", {
+        error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
+      });
+    let related: ColumnInput["related"] = null;
+    if (input.relatedRef?.trim()) {
+      const other = await pickTable(input.relatedRef, false);
+      if (!("doc" in other)) return other;
+      const together =
+        other.doc.ownerId === picked.doc.ownerId && other.doc.shareId === picked.doc.shareId;
+      if (!together || !(await openReadable(sql, userId, other.doc)))
+        return fail("No relacionó las tablas", {
+          error:
+            "Las dos tablas tienen que estar en la misma bóveda (o en lo mismo compartido) y poder abrirse.",
+        });
+      related = { id: other.doc.id, title: other.doc.title };
+    }
+    const viewer = await viewerOf(picked.doc);
+    const saved = await saveColumn(sql, ownerId, picked.doc.id, { ...input, related }, viewer);
+    if (!saved.ok) {
+      const { ok: _ok, ...rest } = saved;
+      return fail("No guardó la columna", rest);
+    }
+    invalidate();
+    const seen = await view();
+    const titleOf = (id: string) => seen.docs.find((doc) => doc.id === id)?.title ?? null;
+    const adding = !input.column?.trim();
+    return {
+      result: {
+        id: picked.doc.id,
+        title: picked.doc.title,
+        column: await presentColumn(sql, ownerId, saved.field, titleOf),
+      },
+      event: {
+        label: adding
+          ? `Añadió la columna «${saved.field.name}» a «${picked.doc.title}»`
+          : `Cambió la columna «${saved.field.name}» de «${picked.doc.title}»`,
+        ok: true,
+        docId: picked.doc.id,
+        changed: true,
+      },
+    };
   }
 
   async function pickTable(
