@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   allowsMultiple,
+  clampWidth,
   chosenOptions,
   cleanFieldCell,
   isMultiple,
@@ -58,4 +59,11 @@ test("a selection of several sorts, searches and reads as its options", () => {
     "Rojo, Azul",
   );
   assert.equal(plainCell("select", ["Rojo", "Azul"]), "Rojo Azul");
+});
+
+test("a dragged column width is whole pixels between 60 and 1200", () => {
+  assert.equal(clampWidth(10), 60);
+  assert.equal(clampWidth(240.6), 241);
+  assert.equal(clampWidth(5000), 1200);
+  assert.equal(clampWidth(Number.NaN), 60);
 });

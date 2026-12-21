@@ -153,6 +153,16 @@ export const MAX_FIELDS = 100;
 export const MAX_ROWS = 20_000;
 export const MAX_FORM_TEXT = 4_000;
 
+/** The narrowest and the widest a column can be dragged to, in pixels. */
+export const MIN_WIDTH = 60;
+export const MAX_WIDTH = 1200;
+
+/** A column width the server keeps: whole pixels between the least and the most. */
+export function clampWidth(width: number): number {
+  if (!Number.isFinite(width)) return MIN_WIDTH;
+  return Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
+}
+
 export const VIEW_MODES = ["grid", "kanban", "gallery", "calendar"] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 

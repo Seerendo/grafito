@@ -58,7 +58,10 @@ import {
   allowsMultiple,
   cellRefs,
   chosenOptions,
+  clampWidth,
   compareKeys,
+  MAX_WIDTH,
+  MIN_WIDTH,
   FIELD_TYPES,
   guessType,
   isMultiple,
@@ -287,6 +290,8 @@ export function TableView({
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ rowId: string; fieldId: string } | null>(null);
   const [fieldMenu, setFieldMenu] = useState<string | null>(null);
+  /** The width of the column being dragged, until it is saved. */
+  const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<
     null | { kind: "rows" } | { kind: "field"; id: string }
   >(null);
@@ -427,6 +432,8 @@ export function TableView({
   }, [loaded]);
 
   const report = (error?: string) => setMessage(error ? t(error) : "");
+  const widthOf = (field: TableField) =>
+    resizing?.id === field.id ? resizing.width : (field.width ?? WIDTH[field.type]);
   const linkChanged = (field: TableField) => {
     if ((field.type !== "link" && field.type !== "file" && field.type !== "relation") || shareId)
       return;
@@ -529,6 +536,43 @@ export function TableView({
       sinceRef.current = fresh.at;
     }
     linkChanged(field);
+  };
+
+  /** A new width changes nothing else: no rows are read again. */
+  const saveWidth = async (field: TableField, width: number | null) => {
+    setFields((current) =>
+      current.map((item) => (item.id === field.id ? { ...item, width } : item)),
+    );
+    const result = await tableSaveField({
+      data: {
+        ...where,
+        field: { id: field.id, name: field.name, type: field.type, width },
+      },
+    }).catch(() => null);
+    if (!result?.ok) report(result?.error ?? "No se pudo guardar la columna.");
+  };
+
+  /** Drag the right edge of a heading; the width is saved when the button is let go. */
+  const startResize = (event: React.PointerEvent<HTMLElement>, field: TableField) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const start = event.clientX;
+    const from = widthOf(field);
+    let width = from;
+    const move = (moved: PointerEvent) => {
+      width = clampWidth(from + moved.clientX - start);
+      setResizing({ id: field.id, width });
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      setResizing(null);
+      if (width !== from) void saveWidth(field, width);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
   };
 
   const addField = () => {
@@ -732,7 +776,7 @@ export function TableView({
   const tables = targets
     .filter((target) => target.table)
     .map((target) => ({ id: target.id, title: target.title }));
-  const widthOf = (field: TableField) => field.width ?? WIDTH[field.type];
+
   const totalWidth =
     64 + fields.reduce((sum, field) => sum + widthOf(field), 0) + (editable ? 44 : 0);
   const allPicked = shown.length > 0 && shown.every((row) => picked.has(row.id));
@@ -950,6 +994,36 @@ export function TableView({
                           <ArrowDown className="size-3 shrink-0 text-accent" />
                         ) : null}
                       </button>
+                      {editable ? (
+                        <span
+                          role="separator"
+                          aria-orientation="vertical"
+                          aria-label={t("Ancho de «{0}»", { 0: field.name })}
+                          aria-valuenow={widthOf(field)}
+                          aria-valuemin={MIN_WIDTH}
+                          aria-valuemax={MAX_WIDTH}
+                          tabIndex={0}
+                          title={t(
+                            "Arrastra para cambiar el ancho; doble clic lo devuelve al de siempre",
+                          )}
+                          data-ui="column-resize"
+                          onPointerDown={(event) => startResize(event, field)}
+                          onDoubleClick={() => void saveWidth(field, null)}
+                          onKeyDown={(event) => {
+                            const step = event.shiftKey ? 50 : 10;
+                            const delta =
+                              event.key === "ArrowRight"
+                                ? step
+                                : event.key === "ArrowLeft"
+                                  ? -step
+                                  : 0;
+                            if (!delta) return;
+                            event.preventDefault();
+                            void saveWidth(field, clampWidth(widthOf(field) + delta));
+                          }}
+                          className="absolute top-0 -right-1 z-20 h-full w-2 cursor-col-resize touch-none hover:bg-accent/40 focus-visible:bg-accent/60 focus-visible:outline-none"
+                        />
+                      ) : null}
                       {fieldMenu === field.id ? (
                         <FieldMenu
                           field={field}

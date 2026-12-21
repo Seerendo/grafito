@@ -6,6 +6,7 @@ import {
   cleanCell,
   cleanFieldCell,
   cleanLayout,
+  clampWidth,
   isMultiple,
   duplicateIdentifier,
   FIELD_TYPES,
@@ -178,7 +179,12 @@ export async function saveField(
     ...(shown ? { shownFieldId: shown } : {}),
     ...(formula ? { formula } : {}),
   });
-  const width = field.width === undefined ? (before?.width ?? null) : field.width;
+  const width =
+    field.width === undefined
+      ? (before?.width ?? null)
+      : field.width === null
+        ? null
+        : clampWidth(field.width);
   if (!current && existing.length >= MAX_FIELDS)
     return { ok: false, error: `Una tabla tiene como mucho ${MAX_FIELDS} columnas.` };
   // Convert to identifier only when existing values are unique.

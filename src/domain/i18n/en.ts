@@ -1319,6 +1319,9 @@ export const en: Record<string, string> = {
   Tipo: "Type",
   "Opciones, separadas por comas": "Options, comma-separated",
   "Varios valores por celda": "Several values per cell",
+  "Ancho de «{0}»": "Width of «{0}»",
+  "Arrastra para cambiar el ancho; doble clic lo devuelve al de siempre":
+    "Drag to change the width; a double click restores the usual one",
   Ascendente: "Ascending",
   Descendente: "Descending",
   Marcadas: "Checked",

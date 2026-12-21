@@ -2715,6 +2715,19 @@ New suite `table-columns.e2e.mjs` (2 so far), in Chrome, by REST and in the tabl
 | Regression `table-references` (7)                                                                                                                                                                                                                   | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                                                                                                                           | ✅     |
 
+## Round 132: the width of a column, dragged from its heading
+
+`table-columns.e2e.mjs` (now 3), in Chrome against the rebuilt test stack.
+
+| Check                                                                                                                                    | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit: `clampWidth` keeps whole pixels between 60 and 1200                                                                                | ✅     |
+| Dragging the right edge of a heading 150 px widens the column by that much while dragging, and saves it when let go (`data_field.width`) | ✅     |
+| Only the width changes: the column keeps «Varios valores por celda» and its cells (a save that does not name them keeps them)            | ✅     |
+| A reload shows the saved width                                                                                                           | ✅     |
+| The edge is a focusable separator: the left arrow narrows it 10 px, saved; a double click gives back the usual width (null)              | ✅     |
+| `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                | ✅     |
+
 ## Useful commands
 
 ```bash

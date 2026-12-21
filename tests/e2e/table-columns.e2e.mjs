@@ -200,6 +200,48 @@ for (const engine of engines) {
       assert.deepEqual(await stored("Personas"), [{ userId: ana.userId }]);
       assert.equal((await field(table, "Personas")).options.multiple, false);
       await page.keyboard.press("Escape");
+    });
+
+    test("a column is widened by dragging the edge of its heading, and keeps its width", async () => {
+      const { page } = ana;
+      const edge = head(page, "Etiquetas").locator('[data-ui="column-resize"]');
+      const before = (await head(page, "Etiquetas").boundingBox()).width;
+      const box = await edge.boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 60, y, { steps: 5 });
+      await page.mouse.move(x + 150, y, { steps: 5 });
+      await page.mouse.up();
+      await until(
+        async () => (await field(table, "Etiquetas")).width !== null,
+        "width saved",
+        10_000,
+      );
+      const saved = Number((await field(table, "Etiquetas")).width);
+      assert.ok(Math.abs(saved - (before + 150)) <= 3, `${before} + 150 ≈ ${saved}`);
+      // Only the width changed: the column still holds several options.
+      assert.equal((await field(table, "Etiquetas")).options.multiple, true);
+      assert.deepEqual(await stored("Etiquetas"), ["Urgente", "Interno"]);
+      await shot(page, "width");
+      await page.reload();
+      await grid(page).waitFor();
+      const after = (await head(page, "Etiquetas").boundingBox()).width;
+      assert.ok(Math.abs(after - saved) <= 2, `after reload ${after} ≈ ${saved}`);
+      // The keyboard narrows it, and a double click gives back the usual width.
+      await edge.focus();
+      await page.keyboard.press("ArrowLeft");
+      await until(
+        async () => Number((await field(table, "Etiquetas")).width) === saved - 10,
+        "ten pixels narrower",
+        10_000,
+      );
+      await edge.dblclick();
+      await until(
+        async () => (await field(table, "Etiquetas")).width === null,
+        "usual width",
+        10_000,
+      );
       assert.deepEqual(errors, []);
     });
   });
