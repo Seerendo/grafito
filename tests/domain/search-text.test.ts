@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  passageScore,
+  phraseSpans,
+  placeOfPassage,
   grafenoQuery,
   passagesFromFragments,
   exactPhraseFilter,
@@ -150,4 +153,26 @@ test("accents do not matter, in the query or in the text", () => {
   assert.equal(exactPhraseFilter("Cañón", "canon"), 1);
   assert.equal(exactPhraseFilter("Canon", "cañón"), 1);
   assert.equal(findPassages("a.b axb", "a.b").items.length, 1);
+});
+
+test("la frase se sitúa en el texto de una página sin sus saltos, con acentos o puntuación", () => {
+  const page = "La Reunión de\ncoordinación, el lunes. La reunionde coordinacion";
+  const found = phraseSpans(page, "reunion de coordinación").map(({ start, end }) =>
+    page.slice(start, end),
+  );
+  assert.deepEqual(found, ["Reunión de\ncoordinación", "reunionde coordinacion"]);
+  assert.deepEqual(phraseSpans("un 10% y un 10 %", "10%"), [{ start: 3, end: 6 }]);
+  assert.deepEqual(phraseSpans("nada", "  "), []);
+});
+
+test("de varias veces de una palabra se elige la que dice el fragmento", () => {
+  const text = "El contrato de enero vence hoy.\nEl contrato  de marzo vence mañana.";
+  const spans = phraseSpans(text, "contrato");
+  assert.equal(spans.length, 2);
+  const passage = { before: "…vence hoy. El ", match: "contrato", after: " de marzo ven…" };
+  assert.deepEqual(placeOfPassage(text, spans, passage), spans[1]);
+  assert.equal(passageScore(text, spans[1]!.start, passage).whole, true);
+  assert.equal(passageScore(text, spans[0]!.start, passage).whole, false);
+  assert.deepEqual(placeOfPassage(text, spans, null), spans[0]);
+  assert.equal(placeOfPassage(text, [], passage), null);
 });

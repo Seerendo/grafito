@@ -5,6 +5,7 @@ import { fetchSharedTree } from "@/app/shared-open";
 import { useShareTrees } from "@/app/share-trees";
 import { addSharedFile, createSharedNote, createSharedPortfolio } from "@/server/space.functions";
 import { deleteSharedDoc, deleteSharedPortfolio } from "@/server/workspace-trash.functions";
+import { moveShared } from "@/server/shared-move.functions";
 import { t } from "@/app/i18n";
 import { ignoredUpload } from "@/domain/vault/folders";
 import { APP_EXTENSION, APP_MIME, emptyAppFile } from "@/domain/vault/app";
@@ -166,6 +167,26 @@ export async function deleteFromShared(shareId: string, docId: string): Promise<
   if (!result?.ok) return result?.error ?? t("No se pudo eliminar.");
   await refresh(shareId, null);
   return null;
+}
+
+/** Move documents and folders to another folder of the same share; null: its top one. */
+export async function moveInShared(
+  shareId: string,
+  items: { kind: "document" | "portfolio"; id: string }[],
+  targetId: string | null,
+): Promise<void> {
+  if (items.length === 0) return;
+  const result = await moveShared({ data: { shareId, items, targetId } }).catch(() => null);
+  if (!result?.ok) return report(result ? t(result.error) : t("No se pudo mover."));
+  await refresh(shareId, null);
+  if (result.skipped.length > 0)
+    useVault.getState().setDialog({
+      type: "upload-error",
+      title: "No se movieron todos",
+      message: t("Ya hay algo con ese nombre en el destino: {0}.", {
+        0: result.skipped.join(", "),
+      }),
+    });
 }
 
 /** Move a portfolio subtree to its owner's trash; workspace trash belongs to its administrators. */

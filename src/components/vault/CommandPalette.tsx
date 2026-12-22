@@ -2,7 +2,7 @@ import { trailTo } from "@/domain/vault/desktop";
 import { Command } from "cmdk";
 import { FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { exactPhraseFilter, findPassages } from "@/domain/search-text";
+import { exactPhraseFilter, findPassages, type Passage } from "@/domain/search-text";
 import { extractTags } from "@/domain/vault/links";
 import { useTableIndex } from "@/app/table-index";
 import { useVault } from "@/app/vault/store";
@@ -57,7 +57,9 @@ export function CommandPalette({
   }
 
   const close = () => setPalette(false);
-  const go = (id: string) => {
+  /** `passage`: the document opens at it; null, by its name alone. */
+  const go = (id: string, passage: Passage | null = null) => {
+    useVault.getState().setSearchPlace(passage && { docId: id, query, passage });
     if (holdGraph) onInspect(id);
     else {
       setActive(id);
@@ -81,7 +83,8 @@ export function CommandPalette({
   );
   // Found in workspaces and in what others share: the server kept only what this person reads.
   const sharedHits = indexed.filter((hit) => hit.shareId);
-  const openShared = (shareId: string, docId: string) => {
+  const openShared = (shareId: string, docId: string, passage: Passage | null = null) => {
+    useVault.getState().setSearchPlace(passage && { docId, query, passage });
     useDesktopWindows.getState().open({ kind: "shared-doc", shareId, docId });
     close();
   };
@@ -200,7 +203,7 @@ export function CommandPalette({
                     document.kind,
                     tableText[document.id] ?? "",
                   ]}
-                  onSelect={() => go(document.id)}
+                  onSelect={() => go(document.id, found?.items[0])}
                 >
                   <span className="flex flex-col px-2 py-1.5 text-sm">
                     <span className="flex h-8 items-center gap-2">
@@ -219,6 +222,7 @@ export function CommandPalette({
                         passages={found.items}
                         more={found.more}
                         moreLabel={t("y {n} coincidencias más", { n: found.more })}
+                        onPick={(passage) => go(document.id, passage)}
                       />
                     ) : null}
                   </span>
@@ -232,7 +236,7 @@ export function CommandPalette({
                 <Command.Item
                   key={`content-${hit.id}`}
                   value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")}`}
-                  onSelect={() => go(hit.id)}
+                  onSelect={() => go(hit.id, hit.passages[0])}
                 >
                   <span className="flex flex-col px-2 py-1.5 text-sm">
                     <span className="flex h-8 items-center gap-2">
@@ -245,6 +249,7 @@ export function CommandPalette({
                       passages={hit.passages}
                       more={hit.more}
                       moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                      onPick={(passage) => go(hit.id, passage)}
                     />
                   </span>
                 </Command.Item>
@@ -258,7 +263,7 @@ export function CommandPalette({
                   key={`shared-${hit.shareId}-${hit.id}`}
                   data-ui="search-shared-hit"
                   value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")} ${query}`}
-                  onSelect={() => openShared(hit.shareId!, hit.id)}
+                  onSelect={() => openShared(hit.shareId!, hit.id, hit.passages[0])}
                 >
                   <span className="flex flex-col px-2 py-1.5 text-sm">
                     <span className="flex h-8 items-center gap-2">
@@ -271,6 +276,7 @@ export function CommandPalette({
                       passages={hit.passages}
                       more={hit.more}
                       moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                      onPick={(passage) => openShared(hit.shareId!, hit.id, passage)}
                     />
                   </span>
                 </Command.Item>

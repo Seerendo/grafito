@@ -24,6 +24,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FileView } from "@/components/vault/FileView";
+import { useSearchPlace } from "@/components/vault/use-search-place";
 import { HistoryDialog } from "@/components/vault/HistoryDialog";
 import { MarkdownView } from "@/components/vault/MarkdownView";
 import { editSharedDoc } from "@/server/history.functions";
@@ -172,6 +173,12 @@ export function SharedViewer({
   const [commentCount, setCommentCount] = useState(0);
   const canComment = Boolean(onChange) && active !== null;
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const readRef = useRef<HTMLDivElement>(null);
+  useSearchPlace(
+    active?.id ?? null,
+    active?.kind === "markdown" && !loading && !editing ? active.content : null,
+    readRef,
+  );
   const people = useNotePresence({
     docId: active && !active.file && !loading && !tree.share.token ? active.id : null,
     editing,
@@ -941,7 +948,7 @@ export function SharedViewer({
             <RemoteCarets people={people} text={draft} area={areaRef} className={SHARED_TEXT} />
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div ref={readRef} className="min-h-0 flex-1 overflow-y-auto">
             <MarkdownView
               source={active.content}
               title={active.title}

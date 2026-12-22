@@ -3064,6 +3064,19 @@ Looking at them brought out, and fixed: names cut to the same letters under the 
 
 With the 20,000 rows and four columns, the first page took 0.8 s (opening its folder included) and 1.1 MB before compression; it was 9.2 MB until the rows travelled without the names of their columns. Another page took 0.07 s and a filter on two tables 0.2 s, with no task over 50 ms holding up the page. `table-charts`, `table-columns`, `table-references`, `share-table`, `transfer-copy`, `table-tools` and `mcp` pass too.
 
+## Round 154: moving inside a workspace, and the search that goes to the passage
+
+| Checked in `workspace-move.e2e.mjs` (6), as a member who edits some of the folders              |     |
+| ----------------------------------------------------------------------------------------------- | --- |
+| A document, and several at once, dragged onto a folder; and onto the path, to go up             | ✅  |
+| A folder with everything in it, from the tiles and from the list                                | ✅  |
+| Refused: a name already there, a full folder, a laxer classification, and what may only be read | ✅  |
+
+| Checked in `search-place.e2e.mjs` (4)                                                                  |     |
+| ------------------------------------------------------------------------------------------------------ | --- |
+| A PDF of 12 tall pages opens at the passage picked, and Ctrl+F goes to the match and not only its page | ✅  |
+| A note opens at the passage, read or written; so do a PDF and a note that others share                 | ✅  |
+
 ## Useful commands
 
 ```bash

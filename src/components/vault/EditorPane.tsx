@@ -45,6 +45,7 @@ import { useNotePresence } from "@/app/presence";
 import { useFullscreen } from "@/app/fullscreen";
 import { isPdfFile } from "@/domain/signature-box";
 import { FileView } from "./FileView";
+import { useSearchPlace } from "./use-search-place";
 import { HistoryDialog } from "./HistoryDialog";
 import { EditingNow } from "./EditingNow";
 import { FullscreenButton } from "./FullscreenButton";
@@ -122,6 +123,10 @@ export function EditorPane({
   const can = usePermissions();
   const canEdit = can(PERMISSION.notesEdit);
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const readRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLPreElement>(null);
+  const noteText = document?.kind === "markdown" ? document.content : null;
+  useSearchPlace(document?.id ?? null, noteText, readRef, areaRef, layerRef);
   const docId = document?.id ?? null;
   const shared = useVisibility(docId ?? "") !== "private";
   // Who else is in the note and where; a newer version comes through the synchronization.
@@ -148,7 +153,6 @@ export function EditorPane({
     }, 500);
     return () => window.clearTimeout(timer);
   }, [together, content]);
-  const layerRef = useRef<HTMLPreElement>(null);
   // Per-note custom undo/redo; see domain/vault/undo.ts.
   const undoRef = useRef<{ docId: string; history: UndoHistory; value: string }>({
     docId: "",
@@ -861,7 +865,7 @@ export function EditorPane({
           />
         ) : null}
         {showPreview && !isFile ? (
-          <div className="min-h-0 overflow-y-auto">
+          <div ref={readRef} className="min-h-0 overflow-y-auto">
             <MarkdownView
               source={document.content}
               title={document.title}

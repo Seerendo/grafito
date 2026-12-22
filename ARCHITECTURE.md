@@ -870,7 +870,11 @@ later below it, so documents still uploading into new subfolders are born
 with that access. Migration 0067 does the same when a portfolio is moved
 (`workspace_inherit_moved`), without touching what it already had.
 
-`server/workspace-access.ts` writes it, each change to a whole tree in one
+`server/shared-move.ts` moves documents and folders inside a share: it asks for edit access to
+all that moves and to the destination, and checks the classification and the limits of the
+folders that are entered, then writes everything in one transaction.
+
+The access is written by `server/workspace-access.ts`, each change to a whole tree in one
 statement. `setWorkspaceDefault` over a tree also removes the `read` and `edit`
 rows that people had only inside it (rows from before 0065 among them), so the
 organization's permission is what everyone gets; a row in the top portfolio

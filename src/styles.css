@@ -1460,3 +1460,8 @@ body:has([data-ui="taskbar"] [data-ui="popover"]) [data-ui="upload-queue"] {
     color: var(--color-danger);
   }
 }
+
+/* The passage the search opened a note at (components/vault/use-search-place.ts). */
+::highlight(search-place) {
+  background-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+}

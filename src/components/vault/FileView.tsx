@@ -21,6 +21,7 @@ import { isTableName } from "@/domain/vault/table";
 import { TableView } from "./TableView";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
+import type { SearchPlace } from "@/domain/search-text";
 import type { TextAnchor } from "@/domain/vault/anchor";
 import type { ManualLink } from "@/domain/vault/types";
 import { getLocale, t } from "@/app/i18n";
@@ -71,7 +72,7 @@ export function FileView({
   /** Whether the shared drawing is editable. */
   canEdit?: boolean;
   /** Shared PDF phrase links and optional link creation. */
-  manual?: Omit<PdfLinking, "focus" | "onFocused">;
+  manual?: Omit<PdfLinking, "focus" | "onFocused" | "search" | "onSearched">;
   /** The other pictures of its shared folder; those of an owned one are in the vault. */
   pictures?: Pictures;
 }) {
@@ -153,7 +154,20 @@ type PdfLinking = {
   onOpen?: (id: string) => void;
   focus: TextAnchor | null;
   onFocused: () => void;
+  /** Found from the search: the PDF opens its own search at it. */
+  search: SearchPlace | null;
+  onSearched: () => void;
 };
+
+/** The place the search opened this document at, and what forgets it. */
+function useFoundPlace(docId: string): Pick<PdfLinking, "search" | "onSearched"> {
+  const search = useVault((state) =>
+    state.searchPlace?.docId === docId ? state.searchPlace : null,
+  );
+  const setSearchPlace = useVault((state) => state.setSearchPlace);
+  const onSearched = useCallback(() => setSearchPlace(null), [setSearchPlace]);
+  return { search, onSearched };
+}
 
 function OwnFile({
   title,
@@ -174,6 +188,7 @@ function OwnFile({
     state.focusAnchor?.docId === docId ? state.focusAnchor.anchor : null,
   );
   const setFocusAnchor = useVault((state) => state.setFocusAnchor);
+  const found = useFoundPlace(docId);
   const can = usePermissions();
   const onFocused = useCallback(() => setFocusAnchor(null), [setFocusAnchor]);
   const pdf: PdfLinking = {
@@ -185,6 +200,7 @@ function OwnFile({
     onOpen: onOpenNote,
     focus,
     onFocused,
+    ...found,
   };
   return (
     <FileBody
@@ -218,7 +234,7 @@ function ManualFile({
   fileLinks: FileLinks;
   shareId?: string;
   canEdit: boolean;
-  manual: Omit<PdfLinking, "focus" | "onFocused">;
+  manual: Omit<PdfLinking, "focus" | "onFocused" | "search" | "onSearched">;
   pictures?: Pictures;
 }) {
   const focus = useVault((state) =>
@@ -226,13 +242,14 @@ function ManualFile({
   );
   const setFocusAnchor = useVault((state) => state.setFocusAnchor);
   const onFocused = useCallback(() => setFocusAnchor(null), [setFocusAnchor]);
+  const found = useFoundPlace(docId);
   return (
     <FileBody
       title={title}
       file={file}
       links={fileLinks}
       office={shareId ? { docId, shareId } : null}
-      pdf={{ ...manual, focus, onFocused }}
+      pdf={{ ...manual, focus, onFocused, ...found }}
       drawing={{ docId, shareId, canEdit: canEdit && Boolean(shareId) }}
       pictures={pictures}
     />

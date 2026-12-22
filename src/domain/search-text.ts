@@ -24,6 +24,9 @@ export function indexBody(parts: readonly string[]): string {
 /** One phrase occurrence with surrounding document text. */
 export type Passage = { before: string; match: string; after: string };
 
+/** A passage picked in the search, on its way to the document that opens. */
+export type SearchPlace = { docId: string; query: string; passage: Passage };
+
 const PASSAGE_RADIUS = 36;
 const PASSAGE_LIMIT = 20;
 
@@ -94,6 +97,56 @@ export function findPassages(
     });
   }
   return { items, more: Math.max(0, count - items.length) };
+}
+
+/**
+ * Where the phrase is in a text as it is shown (a page of a PDF, a rendered note), whatever its
+ * case and accents. Its words may be apart by spaces or punctuation, as the search engine has it,
+ * or by nothing: the text of a page says a new line in one place and leaves it out in another.
+ */
+export function phraseSpans(text: string, query: string): { start: number; end: number }[] {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const pattern = new RegExp(words.map(wordPattern).join("[^\\p{L}\\p{N}]*?"), "giu");
+  const spans: { start: number; end: number }[] = [];
+  for (const match of text.matchAll(pattern))
+    if (match[0]) spans.push({ start: match.index, end: match.index + match[0].length });
+  return spans;
+}
+
+/** Letters and digits alone: two extractors of one text agree on them, not on its spaces. */
+const bare = (value: string) => foldText(value).replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** How much of what surrounds a passage is also around `start`; `whole`: all of it. */
+export function passageScore(
+  text: string,
+  start: number,
+  passage: Passage,
+): { score: number; whole: boolean } {
+  const before = bare(passage.before);
+  const after = bare(passage.match + passage.after);
+  const left = bare(text.slice(Math.max(0, start - passage.before.length * 3), start));
+  const right = bare(text.slice(start, start + (passage.match.length + passage.after.length) * 3));
+  let back = 0;
+  while (back < before.length && before.at(-1 - back) === left.at(-1 - back)) back += 1;
+  let on = 0;
+  while (on < after.length && after[on] === right[on]) on += 1;
+  return { score: back + on, whole: back === before.length && on === after.length };
+}
+
+/** Of several places of a phrase, the one a passage was taken from; the first without passage. */
+export function placeOfPassage(
+  text: string,
+  spans: readonly { start: number; end: number }[],
+  passage: Passage | null,
+): { start: number; end: number } | null {
+  if (!passage) return spans[0] ?? null;
+  let best: { span: { start: number; end: number }; score: number } | null = null;
+  for (const span of spans) {
+    const { score } = passageScore(text, span.start, passage);
+    if (!best || score > best.score) best = { span, score };
+  }
+  return best?.span ?? null;
 }
 
 /** First occurrence on one line; empty when the phrase is absent. */

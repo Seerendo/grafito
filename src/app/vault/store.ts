@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { actorName } from "@/app/actor";
 import { findByTitle, replaceWikiTitle } from "@/domain/vault/links";
 import { isTextAnchor, linkKey, type TextAnchor } from "@/domain/vault/anchor";
+import type { SearchPlace } from "@/domain/search-text";
 import { migrateLegacyVault, nestSamplePortfolios } from "@/domain/vault/migrate";
 import { PERMISSION, deletePermission } from "@/domain/permissions";
 import { cascadeDeletes, descendantIds } from "@/domain/vault/portfolios";
@@ -376,6 +377,9 @@ type VaultState = Persisted & {
   /** Linked phrase to reveal when opening a file from mentions. */
   focusAnchor: { docId: string; anchor: TextAnchor } | null;
   setFocusAnchor: (focus: { docId: string; anchor: TextAnchor } | null) => void;
+  /** What the search found in the document it opens: the document goes to it once it is shown. */
+  searchPlace: SearchPlace | null;
+  setSearchPlace: (place: SearchPlace | null) => void;
   openTitle: (title: string) => void;
   duplicate: (id: string) => void;
   importNote: (title: string, content: string, portfolioId?: string | null, open?: boolean) => void;
@@ -1063,7 +1067,9 @@ export const useVault = create<VaultState>((set, get) => ({
   },
 
   focusAnchor: null,
+  searchPlace: null,
   setFocusAnchor: (focus) => set({ focusAnchor: focus }),
+  setSearchPlace: (place) => set({ searchPlace: place }),
 
   openTitle: (title) => {
     const found = findByTitle(get().documents, title);

@@ -5,7 +5,7 @@ import { Command } from "cmdk";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { initials, useAccountProfile } from "@/app/account-profile";
 import { leaveApp } from "@/app/leave";
-import { exactPhraseFilter, findPassages } from "@/domain/search-text";
+import { exactPhraseFilter, findPassages, type Passage } from "@/domain/search-text";
 import { useTableIndex } from "@/app/table-index";
 import { useVault } from "@/app/vault/store";
 import { Marked, PassageLines } from "@/components/vault/SearchPhrase";
@@ -229,7 +229,8 @@ function NoteSearch({ onClose }: { onClose: () => void }) {
     (hit) => hit.passages.length > 0 && known.has(hit.id) && !localPassages.has(hit.id),
   );
 
-  const openNote = (id: string) => {
+  const openNote = (id: string, passage: Passage | null = null) => {
+    useVault.getState().setSearchPlace(passage && { docId: id, query, passage });
     useVault.getState().setActive(id);
     onClose();
     void navigate({ to: "/" });
@@ -279,7 +280,7 @@ function NoteSearch({ onClose }: { onClose: () => void }) {
                 <Command.Item
                   key={document.id}
                   value={`${document.title} ${portfolioName(document.portfolioId)} ${around || document.content.slice(0, 180)}`}
-                  onSelect={() => openNote(document.id)}
+                  onSelect={() => openNote(document.id, found?.items[0])}
                 >
                   <span className="flex flex-col px-2 py-1.5 text-sm">
                     <span className="flex h-8 items-center gap-2">
@@ -300,6 +301,7 @@ function NoteSearch({ onClose }: { onClose: () => void }) {
                         passages={found.items}
                         more={found.more}
                         moreLabel={t("y {n} coincidencias más", { n: found.more })}
+                        onPick={(passage) => openNote(document.id, passage)}
                       />
                     ) : null}
                   </span>
@@ -313,7 +315,7 @@ function NoteSearch({ onClose }: { onClose: () => void }) {
                 <Command.Item
                   key={`content-${hit.id}`}
                   value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")}`}
-                  onSelect={() => openNote(hit.id)}
+                  onSelect={() => openNote(hit.id, hit.passages[0])}
                 >
                   <span className="flex flex-col px-2 py-1.5 text-sm">
                     <span className="flex h-8 items-center gap-2">
@@ -330,6 +332,7 @@ function NoteSearch({ onClose }: { onClose: () => void }) {
                       passages={hit.passages}
                       more={hit.more}
                       moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                      onPick={(passage) => openNote(hit.id, passage)}
                     />
                   </span>
                 </Command.Item>

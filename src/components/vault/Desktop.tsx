@@ -28,7 +28,7 @@ import { refreshInbox, useInbox } from "@/app/inbox";
 import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
-import { report, uploadFolderToShared } from "@/app/shared-actions";
+import { moveInShared, report, uploadFolderToShared } from "@/app/shared-actions";
 import { copyKeys, pasteInto } from "@/app/vault/clipboard";
 import { useVault } from "@/app/vault/store";
 import { PERMISSION } from "@/domain/permissions";
@@ -65,7 +65,18 @@ import {
   isExternalFileDrag,
   readDroppedEntries,
 } from "./ingest-files";
-import { DOC_MIME, MANY_MIME, PORT_MIME, isVaultDrag, readDrag, readMany } from "./drag-keys";
+import {
+  DOC_MIME,
+  isSharedDrag,
+  isVaultDrag,
+  itemsOf,
+  MANY_MIME,
+  PORT_MIME,
+  readDrag,
+  readMany,
+  readShared,
+  writeShared,
+} from "./drag-keys";
 import { DocumentDetails, FolderDetails, IconList, ViewTools } from "./DesktopExplorer";
 import {
   backgroundItems,
@@ -81,7 +92,12 @@ const GAP = 4;
 /** Marks a drag that moves icons to another cell of the same desktop. */
 const DESKTOP_MIME = "application/x-grafito-desktop";
 
-type Crumb = { label: string; onClick?: () => void };
+type Crumb = {
+  label: string;
+  onClick?: () => void;
+  /** What is dragged onto this step of the path goes into its folder. */
+  onDrop?: (data: DataTransfer) => void;
+};
 
 /** The floating window a folder is shown in: its own folder and ways to move on. */
 export type Windowed = {
@@ -227,12 +243,16 @@ export function PersonalDesktop({
         {
           label: t("Carpeta Personal"),
           onClick: trail.length ? () => goFolder(null) : undefined,
+          onDrop: trail.length ? (data) => moveInto(data, null) : undefined,
         },
         ...trail.map((step, index) => ({
           label: step.name,
           onClick: index < trail.length - 1 ? () => goFolder(step.id) : undefined,
+          onDrop:
+            index < trail.length - 1 ? (data: DataTransfer) => moveInto(data, step.id) : undefined,
         })),
       ]}
+      acceptsDrop={(data) => canManage && !isExternalFileDrag(data) && isVaultDrag(data)}
       back={windowed.back ?? undefined}
       tools={
         <>
@@ -499,6 +519,21 @@ export function SharedFolderDesktop({
   const place = `share:${tree.share.id}:${here ?? "root"}`;
   const arranged = usePlaceLayout(place);
   const refresh = windowed.refresh;
+  const canMove = usePermissions()(PERMISSION.portfoliosManage);
+  /** Only what comes from this same share, in this window or another of its folders. */
+  const moveInto = (data: DataTransfer, target: string | null) => {
+    const dragged = readShared(data);
+    if (!dragged || dragged.shareId !== tree.share.id) return;
+    const placeOf = (item: ReturnType<typeof itemsOf>[number]) =>
+      item.kind === "document"
+        ? tree.documents.find((document) => document.id === item.id)?.portfolioId
+        : tree.portfolios.find((portfolio) => portfolio.id === item.id)?.parentId;
+    const items = itemsOf(dragged.keys).filter(
+      (item) => item.id !== target && placeOf(item) !== target,
+    );
+    setSelected([]);
+    void moveInShared(tree.share.id, items, target);
+  };
   return (
     <DesktopFrame
       place={place}
@@ -508,8 +543,13 @@ export function SharedFolderDesktop({
         ...trail.map((step, index) => ({
           label: step.name,
           onClick: index < trail.length - 1 ? () => goFolder(step.id) : undefined,
+          onDrop:
+            index < trail.length - 1 && canEditSharedPortfolio(tree, step.id)
+              ? (data: DataTransfer) => moveInto(data, step.id)
+              : undefined,
         })),
       ]}
+      acceptsDrop={(data) => canMove && isSharedDrag(data)}
       back={windowed.back ?? undefined}
       count={<p className="mt-1 text-xs text-faint">{t("De {0}", { 0: tree.share.ownerName })}</p>}
     >
@@ -521,9 +561,26 @@ export function SharedFolderDesktop({
           ...iconOf(entry),
           drop: entry.kind === "folder" && canEditSharedPortfolio(tree, entry.id),
         }))}
-        acceptsDrop={isExternalFileDrag}
-        onDropOn={(data, key) => dropIntoShare(data, tree.share.id, key.slice(5), refresh)}
+        onDragStart={
+          canMove
+            ? (event, key) =>
+                writeShared(
+                  event.dataTransfer,
+                  tree.share.id,
+                  selected.includes(key) ? selected : [key],
+                )
+            : undefined
+        }
+        acceptsDrop={(data) => isExternalFileDrag(data) || (canMove && isSharedDrag(data))}
+        onDropOn={(data, key) => {
+          if (isExternalFileDrag(data)) dropIntoShare(data, tree.share.id, key.slice(5), refresh);
+          else moveInto(data, key.slice(5));
+        }}
         onDropBackground={(data) => {
+          if (isSharedDrag(data)) {
+            moveInto(data, here);
+            return true;
+          }
           if (!isExternalFileDrag(data)) return false;
           dropIntoShare(data, tree.share.id, here, refresh);
           return true;
@@ -564,8 +621,11 @@ function DesktopFrame({
   count,
   explorer,
   aside,
+  acceptsDrop,
   children,
 }: {
+  /** What the steps of the path take. */
+  acceptsDrop?: (data: DataTransfer) => boolean;
   /** The desktop's name for its saved layout (app/desktop-layout.ts). */
   place: string;
   /** A folder: tiles or list, the order and (own folders) the details panel. */
@@ -578,6 +638,7 @@ function DesktopFrame({
   count?: ReactNode;
   children: ReactNode;
 }) {
+  const [over, setOver] = useState<number | null>(null);
   return (
     <div
       data-ui="window-content"
@@ -605,7 +666,21 @@ function DesktopFrame({
                   <button
                     type="button"
                     onClick={step.onClick}
-                    className="truncate rounded px-1 text-muted hover:bg-elevated hover:text-fg"
+                    onDragOver={(event) => {
+                      if (!step.onDrop || !acceptsDrop?.(event.dataTransfer)) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                      setOver(index);
+                    }}
+                    onDragLeave={() => setOver(null)}
+                    onDrop={(event) => {
+                      setOver(null);
+                      if (!step.onDrop || !acceptsDrop?.(event.dataTransfer)) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      step.onDrop(event.dataTransfer);
+                    }}
+                    className={`truncate rounded px-1 hover:bg-elevated hover:text-fg ${over === index ? "bg-accent/20 text-fg ring-1 ring-accent" : "text-muted"}`}
                   >
                     {step.label}
                   </button>

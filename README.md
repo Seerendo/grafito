@@ -816,7 +816,8 @@ The vault is a desktop, on a computer and on a phone.
   cover them. A marker the PDF already had stays on the page.
 - **Search in a PDF:** **Ctrl+F** (⌘F) opens a find bar with the query, how
   many matches there are, and the previous and next match. Enter goes to the
-  next one and Shift+Enter to the previous. Esc closes the bar.
+  next one and Shift+Enter to the previous, and the pages go to the match
+  itself. Case and accents do not matter. Esc closes the bar.
   - The phrase is highlighted in yellow. Clicking it shows its notes.
   - The notes are comments with a quote of the phrase: they appear under
     **Comentarios**, and clicking the quote opens the PDF at the phrase.
@@ -909,6 +910,11 @@ The vault is a desktop, on a computer and on a phone.
     organization, also to lower it.
   - Only someone from the organization or its sub-organizations can be a
     workspace's administrator.
+  - Documents and portfolios are dragged to another portfolio of the same
+    workspace or shared portfolio, one or several at once, and onto the path
+    above to take them up. It takes edit access to what moves and to where it
+    goes; what has the name of something there stays, and a member cannot take
+    a document to a folder with a laxer classification.
   - Dragging a file onto a workspace, or onto one of its portfolios, uploads
     it there when you can edit that portfolio. The same is true under
     **Compartidos conmigo**. The new file is not opened.
@@ -1067,7 +1073,10 @@ without touching the tables:
 The header search and **Ctrl+K** match titles at once. After a short pause
 they also look for the exact phrase inside notes, tables and files (PDF,
 Word, Excel, PowerPoint and OpenDocument). Each time it appears, the search
-shows the surrounding words and marks the phrase in bold. Grafito indexes the
+shows the surrounding words and marks the phrase in bold. A result opens at
+the first place it was found, and a click on one of the lines opens it at that
+one: a PDF with its search bar on that match, a note scrolled to the phrase,
+yours or shared with you. Other files open at their beginning. Grafito indexes the
 text in the background into Grafeno, its search engine (docs/GRAPH.md); case
 and accents do not matter, and words match from their start. Only what is
 uploaded to the vault is indexed, as **Fuentes** and **Seguridad → Subir sin indexar** allow; a file with no text to read (a photo, a scan, the old binary

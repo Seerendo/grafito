@@ -1141,6 +1141,12 @@ export const en: Record<string, string> = {
   "{n} seleccionados": "{n} selected",
   "Quitar selección": "Clear selection",
   "No se movieron todos": "Not everything was moved",
+  "Ya hay algo con ese nombre en el destino: {0}.":
+    "The destination already has something with that name: {0}.",
+  "No puedes mover nada aquí.": "You can't move anything here.",
+  "Tu rol no puede mover elementos.": "Your role can't move items.",
+  "Un portafolio no puede ir dentro de sí mismo.": "A portfolio can't go inside itself.",
+  "Ese portafolio no se puede mover.": "That portfolio can't be moved.",
   "Ya hay un documento con ese nombre en el destino: {0}.":
     "There's already a document with that name there: {0}.",
   // Shared graph and outline.

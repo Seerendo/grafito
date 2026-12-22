@@ -153,6 +153,65 @@ export async function memberLimits(
   return new Map(rows.map((row) => [row.user_id, Number(row.bytes)]));
 }
 
+/** The limit of every folder of a vault that has one, the workspace's own included. */
+async function folderLimits(sql: Sql, ownerId: string): Promise<Map<string, number>> {
+  const limits = new Map(
+    (
+      await sql<{ portfolio_id: string; bytes: unknown }>`
+        select portfolio_id, bytes from space_portfolio where owner_id = ${ownerId}
+      `
+    ).map((row) => [row.portfolio_id, Number(row.bytes)]),
+  );
+  const workspace = await workspaceByOwner(sql, ownerId);
+  if (workspace && !limits.has(workspace.root_portfolio_id)) {
+    const own = await workspaceOwnLimit(sql, ownerId);
+    if (own !== null) limits.set(workspace.root_portfolio_id, own);
+  }
+  return limits;
+}
+
+/**
+ * Whether what moves inside a vault fits in the folders it enters; a reason when it does not.
+ * `entered` leaves out the folders that hold it already, whose sum does not change.
+ */
+export async function checkMove(
+  sql: Sql,
+  input: {
+    ownerId: string;
+    entered: readonly string[];
+    moved: readonly { uploader: string; bytes: number }[];
+  },
+): Promise<string | null> {
+  const added = new Map<string, number>();
+  for (const { uploader, bytes } of input.moved)
+    if (bytes > 0) added.set(uploader, (added.get(uploader) ?? 0) + bytes);
+  if (added.size === 0 || input.entered.length === 0) return null;
+  const limits = await folderLimits(sql, input.ownerId);
+  const members = await sql<{ portfolio_id: string; user_id: string; bytes: unknown }>`
+    select portfolio_id, user_id, bytes from space_member where owner_id = ${input.ownerId}
+  `;
+  const portfolios = await ownerPortfolios(sql, input.ownerId);
+  const total = [...added.values()].reduce((sum, bytes) => sum + bytes, 0);
+  let sums: Awaited<ReturnType<typeof fileSums>> | null = null;
+  for (const id of input.entered) {
+    const limit = limits.get(id) ?? null;
+    const own = members.filter((row) => row.portfolio_id === id && added.has(row.user_id));
+    if (limit === null && own.length === 0) continue;
+    sums ??= await fileSums(sql, input.ownerId);
+    const usage = usageOf(sums, descendantIds(portfolios, id));
+    const name = portfolios.find((row) => row.id === id)?.name ?? "";
+    if (limit !== null && usage.total + total > limit)
+      return `El portafolio «${name}» está lleno: ${formatBytes(usage.total)} de ${formatBytes(limit)}.`;
+    for (const row of own) {
+      if (await isSystemAdmin(sql, row.user_id)) continue;
+      const used = usage.byUser.get(row.user_id) ?? 0;
+      if (used + (added.get(row.user_id) ?? 0) > Number(row.bytes))
+        return `No cabe en «${name}»: quien subió los archivos usa ${formatBytes(used)} de ${formatBytes(Number(row.bytes))}.`;
+    }
+  }
+  return null;
+}
+
 /**
  * Check whether uploaderId may add bytes to ownerId's portfolio or root; return a reason when
  * capacity is insufficient.
@@ -186,18 +245,7 @@ export async function checkSpace(
   ) {
     lineage.push(id);
   }
-  const limits = new Map(
-    (
-      await sql<{ portfolio_id: string; bytes: unknown }>`
-        select portfolio_id, bytes from space_portfolio where owner_id = ${input.ownerId}
-      `
-    ).map((row) => [row.portfolio_id, Number(row.bytes)]),
-  );
-  const workspace = await workspaceByOwner(sql, input.ownerId);
-  if (workspace && !limits.has(workspace.root_portfolio_id)) {
-    const own = await workspaceOwnLimit(sql, input.ownerId);
-    if (own !== null) limits.set(workspace.root_portfolio_id, own);
-  }
+  const limits = await folderLimits(sql, input.ownerId);
   const members = new Map(
     admin
       ? []

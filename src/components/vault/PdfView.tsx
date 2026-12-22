@@ -13,6 +13,7 @@ import type { PageViewport, PDFDocumentProxy } from "pdfjs-dist";
 import { modernPdfJs } from "@/domain/pdf-support";
 import { boxActions } from "@/domain/signature-rules";
 import { stampBox } from "@/domain/signature-layout";
+import { passageScore, phraseSpans, type Passage, type SearchPlace } from "@/domain/search-text";
 import { anchorAt, linkKey, locate, type TextAnchor } from "@/domain/vault/anchor";
 import {
   canvasScale,
@@ -89,6 +90,9 @@ export type PdfViewProps = {
   onOpen?: (targetId: string) => void;
   focus?: TextAnchor | null;
   onFocused?: () => void;
+  /** Found by the general search: the viewer opens its own search at that passage. */
+  search?: SearchPlace | null;
+  onSearched?: () => void;
   notes?: { docId: string; shareId?: string };
   /** Changes after stamping to invalidate the browser's cached PDF. */
   reloadKey?: number;
@@ -143,7 +147,7 @@ function loadPdfJs(): Promise<PdfJs> {
 /** A rectangle on a page, in fractions of the page's size, so it holds at any zoom. */
 type Rect = { x: number; y: number; width: number; height: number };
 type FindHit = { page: number; start: number; end: number };
-type FindMark = { start: number; end: number; current: boolean };
+type FindMark = { current: boolean };
 /** Highlighted phrase representing a link target or comment IDs. */
 type Mark = { key: string; exact: string; targetId?: string; noteIds?: string[]; rects: Rect[] };
 type Picked = { anchor: TextAnchor; x: number; y: number };
@@ -218,6 +222,8 @@ export function PdfView({
   onOpen,
   focus,
   onFocused,
+  search,
+  onSearched,
   notes,
   reloadKey = 0,
   signatures,
@@ -232,6 +238,13 @@ export function PdfView({
   const [findHits, setFindHits] = useState<FindHit[]>([]);
   const [findAt, setFindAt] = useState(0);
   const [findDone, setFindDone] = useState("");
+  /** Goes up to search the same words again, for another passage. */
+  const [findRun, setFindRun] = useState(0);
+  /** The passage the search came for, until its place is known. */
+  const wanted = useRef<Passage | null>(null);
+  /** The match the pages were last taken to: scrolling away from it is not undone. */
+  const landed = useRef("");
+  const pageTexts = useRef<{ doc: PDFDocumentProxy; texts: string[] } | null>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const menu = useContextMenu();
   const [bubble, setBubble] = useState<Bubble | null>(null);
@@ -603,43 +616,67 @@ export function PdfView({
     return () => document.removeEventListener("keydown", onKey, true);
   }, [findOpen]);
 
+  // Opened from the search: its own search opens with the phrase, at the passage picked there.
+  useEffect(() => {
+    if (!search) return;
+    wanted.current = search.passage;
+    setFindOpen(true);
+    setFindQuery(search.query);
+    setFindRun((run) => run + 1);
+    onSearched?.();
+  }, [search, onSearched]);
+
   useEffect(() => {
     const needle = findQuery.trim().toLowerCase();
+    landed.current = "";
+    setFindHits([]);
+    setFindAt(0);
     if (!findOpen || !pdf || !needle) {
-      setFindHits([]);
-      setFindAt(0);
       setFindDone(needle);
       return;
     }
-    setFindHits([]);
-    setFindAt(0);
+    setFindDone("");
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void (async () => {
+        const { doc } = pdf;
+        if (pageTexts.current?.doc !== doc) pageTexts.current = { doc, texts: [] };
+        const { texts } = pageTexts.current;
+        const passage = wanted.current;
         const hits: FindHit[] = [];
-        for (let page = 1; page <= pdf.doc.numPages; page += 1) {
+        let best = { at: 0, score: -1, whole: !passage };
+        let shown = false;
+        for (let page = 1; page <= doc.numPages; page += 1) {
+          texts[page] ??= pagePlainText(
+            (await doc.getPage(page).then((item) => item.getTextContent())).items,
+          );
           if (cancelled) return;
-          const content = await pdf.doc.getPage(page).then((item) => item.getTextContent());
-          const hay = pagePlainText(content.items).toLowerCase();
-          let from = 0;
-          while (from < hay.length) {
-            const at = hay.indexOf(needle, from);
-            if (at < 0) break;
-            hits.push({ page, start: at, end: at + needle.length });
-            from = at + needle.length;
+          const text = texts[page]!;
+          for (const span of phraseSpans(text, needle)) {
+            if (passage && !best.whole) {
+              const { score, whole } = passageScore(text, span.start, passage);
+              if (score > best.score) best = { at: hits.length, score, whole };
+            }
+            hits.push({ page, ...span });
+          }
+          // Go to it as soon as it is known; the pages after it only change the count.
+          if (!shown && best.whole && hits.length > 0) {
+            shown = true;
+            setFindHits([...hits]);
+            setFindAt(best.at);
           }
         }
-        if (cancelled) return;
+        wanted.current = null;
         setFindHits(hits);
-        setFindAt(0);
+        if (!shown) setFindAt(best.at);
         setFindDone(needle);
-      })();
+      })().catch(() => undefined);
     }, 150);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [findOpen, findQuery, pdf]);
+  }, [findOpen, findQuery, findRun, pdf]);
 
   const findByPage = useMemo(() => {
     const map = new Map<number, { query: string; hits: FindMark[] }>();
@@ -648,7 +685,7 @@ export function PdfView({
     const lists = new Map<number, FindMark[]>();
     findHits.forEach((hit, index) => {
       const list = lists.get(hit.page) ?? [];
-      list.push({ start: hit.start, end: hit.end, current: index === findAt });
+      list.push({ current: index === findAt });
       lists.set(hit.page, list);
     });
     for (const [page, hits] of lists) map.set(page, { query, hits });
@@ -657,17 +694,34 @@ export function PdfView({
 
   const stepFind = (delta: number) => {
     if (findHits.length === 0) return;
+    landed.current = "";
+    // The only one there is: back to it.
+    if (findHits.length === 1) setFindHits([...findHits]);
     setFindAt((current) => (current + delta + findHits.length) % findHits.length);
   };
 
   useEffect(() => {
     if (!findOpen) return;
     const hit = findHits[findAt];
-    if (!hit) return;
+    // The page itself goes to the match once drawn (`land`), and may have done it already.
+    if (!hit || landed.current) return;
     scrollRef.current
       ?.querySelector(`[data-page="${hit.page}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }, [findOpen, findHits, findAt]);
+
+  /** Take the pages to the current match, its place on the screen given: a third from the top. */
+  const land = useCallback((match: string, place: DOMRect) => {
+    const scroller = scrollRef.current;
+    if (!scroller || landed.current === match) return;
+    landed.current = match;
+    const view = scroller.getBoundingClientRect();
+    const seen = place.left >= view.left && place.right <= view.right;
+    scroller.scrollTo({
+      top: scroller.scrollTop + place.top - view.top - view.height / 3,
+      left: seen ? scroller.scrollLeft : scroller.scrollLeft + place.left - view.left - 24,
+    });
+  }, []);
 
   /** Viewport point converted to scroll-content coordinates. */
   const toScroller = useCallback((clientX: number, clientY: number) => {
@@ -898,6 +952,7 @@ export function PdfView({
                   focus={active?.page === index + 1 ? active : null}
                   onFocused={focused}
                   find={findByPage.get(index + 1)}
+                  onFindPlace={land}
                   signatures={signatures}
                 />
               ))}
@@ -1243,6 +1298,7 @@ function PdfPage({
   focus,
   onFocused,
   find,
+  onFindPlace,
   signatures,
 }: {
   lib: PdfJs;
@@ -1262,6 +1318,8 @@ function PdfPage({
   onFocused?: () => void;
   /** Search matches on this page. */
   find?: { query: string; hits: FindMark[] };
+  /** Where the current match of this page is on the screen. */
+  onFindPlace: (match: string, place: DOMRect) => void;
   signatures?: PdfSignLayer;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -1431,7 +1489,7 @@ function PdfPage({
     if (ready) place();
   }, [ready, place]);
 
-  // Highlight search matches; if scanned text differs from the rendered layer, locate the phrase again. Scroll to the page even if highlighting fails.
+  // Highlight search matches. The page is scrolled to even if highlighting fails.
   useEffect(() => {
     if (!ready || !find?.hits.length || !find.query) {
       setFound([]);
@@ -1441,29 +1499,19 @@ function PdfPage({
     const layer = textRef.current;
     if (!page || !layer) return;
     const frame = page.getBoundingClientRect();
-    const text = layer.textContent ?? "";
-    const hay = text.toLowerCase();
-    const needle = find.query.toLowerCase();
-    const places: { start: number; end: number }[] = [];
-    let from = 0;
-    while (needle && from < hay.length) {
-      const at = hay.indexOf(needle, from);
-      if (at < 0) break;
-      places.push({ start: at, end: at + needle.length });
-      from = at + needle.length;
-    }
+    // The layer leaves out the new lines of the page's text, so the same matches are counted
+    // in it again instead of trusting their positions.
+    const places = phraseSpans(layer.textContent ?? "", find.query);
     const next: { current: boolean; rects: Rect[] }[] = [];
     find.hits.forEach((hit, index) => {
-      const direct = rangeAt(layer, hit.start, hit.end);
-      const slice = text.slice(hit.start, hit.end);
       const place = places[index];
-      const fallback = place ? rangeAt(layer, place.start, place.end) : null;
-      const range = direct && slice.toLowerCase() === needle ? direct : fallback;
+      const range = place ? rangeAt(layer, place.start, place.end) : null;
       if (!range) return;
       next.push({ current: hit.current, rects: fractions(range, frame) });
+      if (hit.current) onFindPlace(`${number}:${index}`, range.getBoundingClientRect());
     });
     setFound(next);
-  }, [ready, find]);
+  }, [ready, find, number, onFindPlace]);
 
   useEffect(() => {
     if (!ready || !focus) return;
