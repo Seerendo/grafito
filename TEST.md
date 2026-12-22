@@ -2921,6 +2921,19 @@ With 300,000 messages, 150,000 of them in the person's conversations: a word tha
 | Search only looks in the conversations the person is in; an administrator finds nothing of others             | ✅     |
 | Whoever goes up to the edge while the conversation is being read again gets the older ones without moving     | ✅     |
 
+Speed in Chrome with the computer idle, two runs of each: the version before the chat, this one with the chat closed, and this one with its window open and a message arriving every second.
+
+| Measure                                    | Before        | Chat closed   | Chat active   |
+| ------------------------------------------ | ------------- | ------------- | ------------- |
+| Reload until the desktop is there          | 77, 82 ms     | 83, 77 ms     | 98, 103 ms    |
+| JavaScript at the start                    | 1,711 KB      | 1,730 KB      | 1,773 KB      |
+| Requests in 13 s without touching anything | 2, 2          | 2, 2          | 15, 15        |
+| Open a table of 20,000 rows                | 384, 331 ms   | 394, 346 ms   | 346, 349 ms   |
+| Scroll it, frame p95                       | 13.7, 13.2 ms | 18.1, 14.7 ms | 14.2, 13.7 ms |
+| Write in a note, key p95                   | 16, 16 ms     | 16, 16 ms     | 16, 16 ms     |
+
+`mail.e2e.mjs` (52) also passes: its picker is now the one the chat uses. `encryption.e2e.mjs` passes 6 of 7; the test of the copies could not finish, as `rclone` fails three times with a file left in the test storage by the antivirus suite. What changed in the script of the copies was checked apart: a deleted file that a message still names is not dropped, and one that nobody names is.
+
 ## Useful commands
 
 ```bash
