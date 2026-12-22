@@ -177,6 +177,27 @@ for (const engine of engines) {
       await page.getByRole("status").getByText("220").waitFor();
       if (process.env.E2E_SHOTS)
         await page.screenshot({ path: `${process.env.E2E_SHOTS}/dash.png` });
+      // Pointing at the chart while it is edited does not change the size of the dialog.
+      await bars.getByRole("button", { name: "Editar resumen" }).click();
+      const chart = dialog.locator("ul:has(li[tabindex])");
+      const size = () =>
+        dialog.evaluate((box) =>
+          [box.offsetHeight, box.clientWidth, box.scrollHeight, box.scrollWidth].join(),
+        );
+      const before = await size();
+      const at = await chart.boundingBox();
+      for (let step = 1; step < 10; step += 1) {
+        await page.mouse.move(at.x + (at.width * step) / 10, at.y + (at.height * step) / 10);
+        await page.getByRole("status").getByText(/\d/).first().waitFor();
+        assert.equal(await size(), before);
+      }
+      await dialog.getByRole("button", { name: "Cancelar" }).click();
+
+      // The views have their tabs: the right-click menu does not repeat them.
+      await board.click({ button: "right", position: { x: 5, y: 5 } });
+      await page.getByRole("menuitem", { name: "Exportar CSV" }).waitFor();
+      assert.equal(await page.getByRole("menuitem", { name: "Calendario" }).count(), 0);
+      await page.keyboard.press("Escape");
       const average = board.getByRole("region", { name: "Media" });
       await average.getByText("20,5").waitFor();
       await grid.getByLabel("Buscar en la tabla").fill("Sur");

@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import {
@@ -681,7 +682,8 @@ function TipBox({ tip }: { tip: Tip }) {
     const top = Math.min(tip.y + 14, window.innerHeight - height - 8);
     setPlace({ left: Math.max(8, left), top: Math.max(8, top) });
   }, [tip]);
-  return (
+  // Outside a dialog, which it would make grow: fixed is inside whatever blurs its background.
+  return createPortal(
     <div
       ref={box}
       role="status"
@@ -696,7 +698,8 @@ function TipBox({ tip }: { tip: Tip }) {
           <span className="truncate text-muted">{series.label}</span>
         </p>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -826,10 +826,6 @@ export function TableView({
     if (target.closest("input, textarea, select, [contenteditable='true']")) return;
     if (window.getSelection()?.toString()) return;
     areaMenu.open(event, [
-      ...modes.map((item) => ({
-        label: t(item.label),
-        onClick: () => updateLayout({ mode: item.id }),
-      })),
       ...(Object.values(filters).some((value) => value.trim())
         ? [{ label: t("Quitar filtros"), onClick: () => setFilters({}) }]
         : []),

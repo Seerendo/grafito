@@ -2854,6 +2854,16 @@ Speed, medians in Chrome, the version before round 138 against this one, same da
 | Paste a portfolio of 1,000 notes              | —       | 2.7 s   |
 | Give a portfolio of 1,000 notes               | —       | 2.0 s   |
 
+## Round 140: editing a chart, the table's right-click menu
+
+`table-tools.e2e.mjs` (3) in Chrome against the rebuilt test stack.
+
+| Check                                                                                                                        | Result |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Moving the mouse over the bars of a summary that is being edited does not change the size of the dialog, nor adds scrollbars | ✅     |
+| What is pointed at shows its value beside the pointer, over the dialog                                                       | ✅     |
+| Right click on a table has its actions and not the views, which have their tabs                                              | ✅     |
+
 ## Useful commands
 
 ```bash
