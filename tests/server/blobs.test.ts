@@ -38,6 +38,7 @@ await db.exec(`
   create table vault_doc (file_key text);
   create table vault_doc_version (file_key text);
   create table mail_attachment (storage_key text);
+  create table chat_file (storage_key text);
   create table api_token (id text);
   create table file_blob (key text primary key, data bytea not null default ''::bytea,
     created_at timestamptz not null default now());
