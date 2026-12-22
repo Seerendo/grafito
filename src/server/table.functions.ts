@@ -39,6 +39,7 @@ import {
   syncFormInvites,
   tableDigests,
   updateCell,
+  updateRows,
 } from "@/server/table";
 import { eventChoices, personChoices, rowChoices, shownColumns } from "@/server/table-refs";
 
@@ -151,6 +152,19 @@ export const tableUpdateCell = createServerFn({ method: "POST" })
     const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     return updateCell(ctx.sql, ctx.ownerId, data.docId, data, ctx.actor);
+  });
+
+export const tableUpdateRows = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    where
+      .extend({ rowIds: z.array(id).min(1).max(1000), fieldId: id, value: z.unknown() })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await tableAccess(context.userId, data, true);
+    if (!ctx) return denied;
+    return updateRows(ctx.sql, ctx.ownerId, data.docId, data, ctx.actor);
   });
 
 export const tableDeleteRows = createServerFn({ method: "POST" })

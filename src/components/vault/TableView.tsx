@@ -39,9 +39,11 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
@@ -104,9 +106,11 @@ import {
   tableSaveField,
   tableSaveLayout,
   tableUpdateCell,
+  tableUpdateRows,
 } from "@/server/table.functions";
 import { RowHistoryDialog, TableBoards } from "./TableBoards";
 import { RefChooser } from "./RefChooser";
+import { SelectionBar, SetValueDialog } from "./TableSelection";
 import { FormDialog } from "./TableForm";
 import type { Reader } from "./TableDashboard";
 import { cellText } from "./cell-text";
@@ -129,6 +133,8 @@ const TableDashboard = lazy(() =>
 const ROW_HEIGHT = 36;
 const OVERSCAN = 12;
 const POLL_MS = 10_000;
+/** How long the row another view led to stays lit. */
+const LIT_MS = 2500;
 
 const TYPE_LABEL: Record<FieldType, string> = {
   text: "Texto",
@@ -240,9 +246,9 @@ export function TableView({
   const [editing, setEditing] = useState<{ rowId: string; fieldId: string } | null>(null);
   const [fieldMenu, setFieldMenu] = useState<string | null>(null);
   /** The width of the column being dragged, until it is saved. */
-  const [pdf, setPdf] = useState(false);
+  const [pdf, setPdf] = useState<false | "all" | "picked">(false);
   // On paper goes what is chosen: charts, columns and the rows the filters leave.
-  usePrinter(canPrint ? docId : "", canPrint && loaded ? () => setPdf(true) : null);
+  usePrinter(canPrint ? docId : "", canPrint && loaded ? () => setPdf("all") : null);
   const [moving, setMoving] = useState<{ id: string; to: Place | null } | null>(null);
   const dragged = useRef(false);
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
@@ -254,6 +260,13 @@ export function TableView({
   const [scroll, setScroll] = useState({ top: 0, height: 600 });
   const importRef = useRef<HTMLInputElement>(null);
   const areaMenu = useContextMenu();
+  const [settingValue, setSettingValue] = useState(false);
+  /** Picked in the menu of a row, for the rows chosen by then. */
+  const [asked, setAsked] = useState<"set" | "duplicate" | "copy" | null>(null);
+  /** Where a choice with Shift starts. */
+  const anchor = useRef<string | null>(null);
+  /** The row that another view led to: it is put in sight and lit for a moment. */
+  const [target, setTarget] = useState<string | null>(null);
   const { targets, title: refTitle, open: openRef } = useTargets(shareId, docId, onOpenNote);
   const editable = canEdit && mayEdit;
 
@@ -379,7 +392,7 @@ export function TableView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, fields, search, filters, sort, targets, refs, names, formulas]);
 
-  // Only what is seen is deleted: a ticked row that a search hides does not count.
+  // Only what is seen is changed or deleted: a ticked row that a search hides does not count.
   const picked = useMemo(
     () => new Set(marked.size ? shown.flatMap((row) => (marked.has(row.id) ? [row.id] : [])) : []),
     [marked, shown],
@@ -402,6 +415,43 @@ export function TableView({
     return () => observer.disconnect();
     // The other views take the grid away: coming back, it is another element.
   }, [loaded, layout.mode]);
+
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!target || layout.mode !== "grid" || !element) return;
+    const index = shown.findIndex((row) => row.id === target);
+    if (index >= 0)
+      element.scrollTop = Math.max(0, (index + 1.5) * ROW_HEIGHT - element.clientHeight / 2);
+    // Only on arriving: what changes in the table afterwards does not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, layout.mode]);
+  useEffect(() => {
+    if (!target) return;
+    const timer = window.setTimeout(() => setTarget(null), LIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [target]);
+
+  const pick = (id: string) => {
+    anchor.current = id;
+    setPicked((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+  /** Ctrl and Shift choose rows wherever they are clicked, as in any list. */
+  const pickWith = (event: ReactMouseEvent, id: string) => {
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey) return;
+    if ((event.target as Element).closest("input:not([type=checkbox]), textarea, select")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    window.getSelection()?.removeAllRanges();
+    const from = shown.findIndex((row) => row.id === anchor.current);
+    if (!event.shiftKey || from < 0) return pick(id);
+    const to = shown.findIndex((row) => row.id === id);
+    const between = shown.slice(Math.min(from, to), Math.max(from, to) + 1);
+    setPicked((current) => new Set([...current, ...between.map((row) => row.id)]));
+  };
 
   const report = (error?: string) => setMessage(error ? t(error) : "");
   const widthOf = (field: TableField) =>
@@ -661,6 +711,67 @@ export function TableView({
     else if (field) linkChanged(field);
   };
 
+  /** The same value in a column of several rows. */
+  const setMany = async (field: TableField, value: CellValue, ids: string[]) => {
+    const chosen = new Set(ids);
+    setBusy(true);
+    setRows((current) =>
+      current.map((row) =>
+        chosen.has(row.id) ? { ...row, cells: { ...row.cells, [field.id]: value } } : row,
+      ),
+    );
+    let error = "";
+    for (let index = 0; index < ids.length && !error; index += 200) {
+      const result = await tableUpdateRows({
+        data: { ...where, rowIds: ids.slice(index, index + 200), fieldId: field.id, value },
+      }).catch(() => null);
+      if (!result?.ok) {
+        error = result?.error ?? "No se pudo guardar.";
+        break;
+      }
+      const saved = new Map(result.rows.map((row) => [row.id, withUnsaved(row)]));
+      setRows((current) => current.map((row) => saved.get(row.id) ?? row));
+    }
+    if (error) {
+      // Part of them may have been saved: what there is comes from the server.
+      const fresh = await tableOpen({ data: where }).catch(() => null);
+      if (fresh?.ok) setRows(fresh.rows);
+    }
+    setBusy(false);
+    report(error);
+    linkChanged(field);
+  };
+
+  /** Copies of the chosen rows, at the end. An identifier is of one row only. */
+  const duplicateRows = async () => {
+    const copied = fields.filter(
+      (field) => field.type !== "identifier" && field.type !== "formula",
+    );
+    const copies = shown
+      .filter((row) => picked.has(row.id))
+      .map((row) => ({
+        cells: Object.fromEntries(copied.map((field) => [field.id, row.cells[field.id] ?? null])),
+      }));
+    setBusy(true);
+    const made: TableRow[] = [];
+    let error = "";
+    for (let index = 0; index < copies.length && !error; index += 500) {
+      const result = await tableAddRows({
+        data: { ...where, rows: copies.slice(index, index + 500) },
+      }).catch(() => null);
+      if (result?.ok) made.push(...result.rows);
+      else error = result?.error ?? "No se pudo añadir la fila.";
+    }
+    setBusy(false);
+    report(error);
+    if (!made[0]) return;
+    const known = new Set(made.map((row) => row.id));
+    setRows((current) => [...current.filter((row) => !known.has(row.id)), ...made]);
+    setPicked(known);
+    setTarget(made[0].id);
+    for (const field of copied) if (made.some((row) => row.cells[field.id])) linkChanged(field);
+  };
+
   const removeRows = async () => {
     const ids = [...picked];
     setRows((current) => current.filter((row) => !picked.has(row.id)));
@@ -685,9 +796,31 @@ export function TableView({
 
   const display = (field: TableField, value: CellValue) => cellText(field, value, read);
 
-  const exportCsv = () => {
+  const copyRows = () => {
+    const lines = shown
+      .filter((row) => picked.has(row.id))
+      .map((row) =>
+        fields
+          .map((field) => display(field, cellOf(row, field)).replace(/[\t\r\n]+/g, " "))
+          .join("\t"),
+      );
+    navigator.clipboard
+      ?.writeText(lines.join("\n"))
+      .then(() =>
+        setMessage(
+          lines.length === 1
+            ? t("Copiada 1 fila. Se puede pegar en una hoja de cálculo.")
+            : t("Copiadas {n} filas. Se pueden pegar en una hoja de cálculo.", {
+                n: lines.length,
+              }),
+        ),
+      )
+      .catch(() => report("No se pudo copiar."));
+  };
+
+  const exportCsv = (which: readonly TableRow[] = shown) => {
     const header = fields.map((field) => field.name);
-    const body = shown.map((row) =>
+    const body = which.map((row) =>
       fields.map((field) => {
         const value = cellOf(row, field);
         if (field.type === "checkbox") return value ? "sí" : "no";
@@ -807,6 +940,15 @@ export function TableView({
     }
   };
 
+  useEffect(() => {
+    if (!asked) return;
+    setAsked(null);
+    if (asked === "set") setSettingValue(true);
+    else if (asked === "duplicate") void duplicateRows();
+    else copyRows();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
   if (!loaded) {
     return (
       <p className="grid flex-1 place-items-center px-6 text-sm text-muted">
@@ -833,6 +975,15 @@ export function TableView({
         .then((result) => report(result.ok ? undefined : result.error))
         .catch(() => report("No se pudo guardar."));
   };
+  const pickedRows = () => shown.filter((row) => picked.has(row.id));
+  const openRow = (id: string) => {
+    setEditing(null);
+    setTarget(id);
+    updateLayout({ mode: "grid" });
+  };
+  const settable = fields.filter(
+    (field) => field.type !== "formula" && field.type !== "identifier",
+  );
   const modes: { id: ViewMode; label: string; icon: typeof Table2 }[] = [
     { id: "grid", label: "Tabla", icon: Table2 },
     { id: "kanban", label: "Tablero", icon: Columns3 },
@@ -845,11 +996,40 @@ export function TableView({
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select, [contenteditable='true']")) return;
     if (window.getSelection()?.toString()) return;
+    // On a row that is not chosen, the menu is of that row alone.
+    const rowId = target.closest<HTMLElement>("[data-row]")?.dataset.row;
+    const chosen = rowId ? (picked.has(rowId) ? picked.size : 1) : 0;
+    if (rowId && !picked.has(rowId)) {
+      anchor.current = rowId;
+      setPicked(new Set([rowId]));
+    }
+    // The rows chosen just now are known to what these call once it is drawn again.
+    const later = (what: "set" | "duplicate" | "copy") => () => setAsked(what);
     areaMenu.open(event, [
+      ...(rowId && layout.mode !== "grid"
+        ? [{ label: t("Ver en la tabla"), onClick: () => openRow(rowId) }]
+        : []),
+      ...(rowId && editable && settable.length
+        ? [{ label: t("Cambiar un valor"), onClick: later("set") }]
+        : []),
+      ...(rowId && editable ? [{ label: t("Duplicar"), onClick: later("duplicate") }] : []),
+      ...(rowId ? [{ label: t("Copiar"), onClick: later("copy") }] : []),
+      ...(rowId && chosen === 1
+        ? [{ label: t("Historial"), onClick: () => setHistoryId(rowId) }]
+        : []),
+      ...(rowId && editable
+        ? [
+            {
+              label: chosen === 1 ? t("Borrar 1 fila") : t("Borrar {n} filas", { n: chosen }),
+              danger: true,
+              onClick: () => setConfirmDelete({ kind: "rows" as const }),
+            },
+          ]
+        : []),
       ...(Object.values(filters).some((value) => value.trim())
         ? [{ label: t("Quitar filtros"), onClick: () => setFilters({}) }]
         : []),
-      ...(editable && picked.size > 0
+      ...(!rowId && editable && picked.size > 0
         ? [
             {
               label:
@@ -862,8 +1042,8 @@ export function TableView({
       ...(editable
         ? [{ label: t("Importar CSV"), onClick: () => importRef.current?.click() }]
         : []),
-      { label: t("Exportar CSV"), onClick: exportCsv },
-      ...(fields.length ? [{ label: t("Exportar PDF"), onClick: () => setPdf(true) }] : []),
+      { label: t("Exportar CSV"), onClick: () => exportCsv() },
+      ...(fields.length ? [{ label: t("Exportar PDF"), onClick: () => setPdf("all") }] : []),
       { label: t("Formulario"), onClick: () => setFormOpen(true) },
       ...(editable
         ? [
@@ -875,7 +1055,17 @@ export function TableView({
   };
 
   return (
-    <div data-ui="table-view" className="flex min-h-0 flex-1 flex-col" onContextMenu={onTableMenu}>
+    <div
+      data-ui="table-view"
+      className="flex min-h-0 flex-1 flex-col"
+      onContextMenu={onTableMenu}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !picked.size || editing || event.defaultPrevented) return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        setPicked(new Set());
+      }}
+    >
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
         <div className="flex h-9 items-center rounded-md border border-line p-0.5">
           {modes.map((item) => {
@@ -919,17 +1109,22 @@ export function TableView({
             {t("Quitar filtros")}
           </button>
         ) : null}
-        <span className="ml-auto flex flex-wrap items-center gap-1.5">
-          {editable && picked.size > 0 ? (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete({ kind: "rows" })}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-danger/40 px-3 text-sm text-danger hover:bg-danger/10"
-            >
-              <Trash2 className="size-4" />
-              {picked.size === 1 ? t("Borrar 1 fila") : t("Borrar {n} filas", { n: picked.size })}
-            </button>
-          ) : null}
+        {picked.size > 0 ? (
+          <SelectionBar
+            count={picked.size}
+            busy={busy}
+            onSet={editable && settable.length ? () => setSettingValue(true) : undefined}
+            onDuplicate={editable ? () => void duplicateRows() : undefined}
+            onDelete={editable ? () => setConfirmDelete({ kind: "rows" }) : undefined}
+            onCopy={copyRows}
+            onCsv={() => exportCsv(pickedRows())}
+            onPaper={canPrint && fields.length ? () => setPdf("picked") : undefined}
+            onClear={() => setPicked(new Set())}
+          />
+        ) : null}
+        <span
+          className={`ml-auto flex flex-wrap items-center gap-1.5 ${picked.size > 0 ? "hidden" : ""}`}
+        >
           {editable ? (
             <>
               <ToolButton
@@ -954,7 +1149,7 @@ export function TableView({
           <ToolButton
             icon={<Download className="size-4" />}
             label={t("Exportar CSV")}
-            onClick={exportCsv}
+            onClick={() => exportCsv()}
           />
           <ToolButton
             icon={<ClipboardList className="size-4" />}
@@ -1001,16 +1196,17 @@ export function TableView({
             <thead className="sticky top-0 z-10 bg-surface">
               <tr>
                 <th className="h-9 border-b border-line px-2">
-                  {editable ? (
-                    <input
-                      type="checkbox"
-                      aria-label={t("Elegir todas")}
-                      checked={allPicked}
-                      onChange={() =>
-                        setPicked(allPicked ? new Set() : new Set(shown.map((row) => row.id)))
-                      }
-                    />
-                  ) : null}
+                  <input
+                    type="checkbox"
+                    aria-label={t("Elegir todas")}
+                    checked={allPicked}
+                    ref={(box) => {
+                      if (box) box.indeterminate = picked.size > 0 && !allPicked;
+                    }}
+                    onChange={() =>
+                      setPicked(allPicked ? new Set() : new Set(shown.map((row) => row.id)))
+                    }
+                  />
                 </th>
                 {fields.map((field) => {
                   const Icon = TYPE_ICON[field.type];
@@ -1123,26 +1319,26 @@ export function TableView({
               {visible.map((row) => (
                 <tr
                   key={row.id}
-                  className={`group ${picked.has(row.id) ? "bg-accent/10" : "hover:bg-elevated/60"}`}
+                  data-row={row.id}
+                  data-lit={target === row.id || undefined}
+                  aria-selected={picked.has(row.id)}
+                  onClickCapture={(event) => pickWith(event, row.id)}
+                  onMouseDown={(event) => {
+                    // Shift would mark the text between the two clicks.
+                    if (event.shiftKey) event.preventDefault();
+                  }}
+                  className={`group transition-colors duration-700 ${target === row.id ? "bg-accent/30" : picked.has(row.id) ? "bg-accent/15" : "hover:bg-elevated/60"}`}
                   style={{ height: ROW_HEIGHT }}
                 >
                   <td className="border-b border-line px-1 text-center">
                     <span className="inline-flex items-center justify-center gap-0.5">
-                      {editable ? (
-                        <input
-                          type="checkbox"
-                          aria-label={t("Elegir fila")}
-                          checked={picked.has(row.id)}
-                          onChange={() =>
-                            setPicked((current) => {
-                              const next = new Set(current);
-                              if (next.has(row.id)) next.delete(row.id);
-                              else next.add(row.id);
-                              return next;
-                            })
-                          }
-                        />
-                      ) : null}
+                      <input
+                        type="checkbox"
+                        aria-label={t("Elegir fila")}
+                        title={t("Con Mayús, todas las que hay hasta esta")}
+                        checked={picked.has(row.id)}
+                        onChange={() => pick(row.id)}
+                      />
                       <button
                         type="button"
                         aria-label={t("Historial")}
@@ -1238,7 +1434,7 @@ export function TableView({
             filtered={shown.length !== rows.length}
             read={read}
             editable={editable}
-            onPdf={() => setPdf(true)}
+            onPdf={() => setPdf("all")}
             onChange={(widgets) => updateLayout({ widgets })}
           />
         </Suspense>
@@ -1253,7 +1449,15 @@ export function TableView({
           textOf={(row, field) => display(field, cellOf(row, field))}
           onKanbanField={(id) => updateLayout({ kanbanFieldId: id })}
           onCalendarField={(id) => updateLayout({ calendarFieldId: id })}
-          onMove={(row, field, value) => void setCell(row, field, value)}
+          onMove={(row, field, value) =>
+            // One of the chosen ones takes the others along.
+            void (picked.has(row.id) && picked.size > 1
+              ? setMany(field, value, [...picked])
+              : setCell(row, field, value))
+          }
+          picked={picked}
+          onPick={(event, row) => pickWith(event, row.id)}
+          onOpen={(row) => openRow(row.id)}
         />
       )}
 
@@ -1262,7 +1466,7 @@ export function TableView({
           <TablePdf
             title={title.replace(/\.tabla$/i, "")}
             fields={fields}
-            rows={shown}
+            rows={pdf === "picked" ? pickedRows() : shown}
             total={rows.length}
             widgets={layout.widgets}
             read={read}
@@ -1270,6 +1474,34 @@ export function TableView({
             onClose={() => setPdf(false)}
           />
         </Suspense>
+      ) : null}
+      {settingValue && picked.size ? (
+        <SetValueDialog
+          fields={settable}
+          count={picked.size}
+          cell={(field, value, onChange) => (
+            <SetCell
+              field={field}
+              value={value}
+              text={display(field, value)}
+              editable
+              targets={targets}
+              refTitle={labelOf}
+              refTextOf={refTextOf(field)}
+              eventOf={() => undefined}
+              onFound={(choices) => setRefs((current) => withChoices(current, field.id, choices))}
+              onAttach={attach}
+              where={where}
+              onOpenRef={() => undefined}
+              onChange={onChange}
+            />
+          )}
+          onSave={(field, value) => {
+            setSettingValue(false);
+            void setMany(field, value, [...picked]);
+          }}
+          onClose={() => setSettingValue(false)}
+        />
       ) : null}
       {confirmDelete ? (
         <Modal
@@ -1672,6 +1904,28 @@ function FieldMenu({
 }
 
 /** Cell display and permission-controlled editing according to its type. */
+/** A cell on its own, which opens its editor when clicked, for a value that is not in a row yet. */
+function SetCell({
+  onChange,
+  ...cell
+}: Omit<ComponentProps<typeof Cell>, "editing" | "onEdit" | "onCommit" | "onCancel"> & {
+  onChange: (value: CellValue) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <Cell
+      {...cell}
+      editing={editing}
+      onEdit={() => setEditing(true)}
+      onCommit={(value) => {
+        setEditing(false);
+        onChange(value);
+      }}
+      onCancel={() => setEditing(false)}
+    />
+  );
+}
+
 function Cell({
   field,
   value,

@@ -986,7 +986,16 @@ work area.
   converted), set the options of a select, sort, filter or delete it. **+**
   adds a column. Drag a header to move the column, or use **Mover a la izquierda** and
   **Mover a la derecha** in its menu; the order is the same for everybody.
-- **Rows:** **Nueva fila** adds one; tick rows to delete them.
+- **Rows:** **Nueva fila** adds one. Tick a row to choose it, or click it with
+  **Ctrl** (⌘); with **Shift**, all of them up to that one. The tools of the
+  table make way for those of the chosen rows: give a column the same value in
+  all of them, duplicate them (without their identifiers), copy them for a
+  spreadsheet, export or print only them, and delete them. Right-click on a row
+  has the same for it, or for all if it is one of them, and Esc lets them go.
+  Who only reads can choose them to copy, export or print.
+- **From the other views to the row:** a double click on a card of the board or
+  the gallery, or on a day of the calendar, goes to its row in the table. On the
+  board, cards are chosen with Ctrl too, and dragging one takes the others along.
 - **Search** across all cells, and **Importar CSV** / **Exportar CSV**
   (commas or semicolons; columns are matched by name, and new ones are
   created with the type their values suggest; codes and phones that start

@@ -512,6 +512,32 @@ async function changeCell(
   return { ok: true, row: after };
 }
 
+/** One value for a column of many rows, each with its line of history. */
+export async function updateRows(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  input: { rowIds: string[]; fieldId: string; value: unknown },
+  actor: string,
+): Promise<{ ok: true; rows: TableRow[] } | { ok: false; error: string }> {
+  const { fieldId, value } = input;
+  const field = (await readFields(sql, ownerId, docId)).find((item) => item.id === fieldId);
+  if (!field) return { ok: false, error: "Esa columna ya no existe." };
+  if (field.type === "formula")
+    return { ok: false, error: "Una fórmula se cambia en la columna, no en la celda." };
+  if (field.type === "identifier")
+    return { ok: false, error: "Un identificador no puede ser el mismo en varias filas." };
+  const rows: TableRow[] = [];
+  for (const rowId of new Set(input.rowIds)) {
+    const saved = await changeCell(sql, ownerId, docId, field, { rowId, fieldId, value }, actor);
+    // Somebody deleted it meanwhile: the others are still changed.
+    if (saved.ok) rows.push(saved.row);
+  }
+  if (field.type === "link" || field.type === "file") await syncTableLinks(sql, ownerId, docId);
+  await indexTable(sql, ownerId, docId);
+  return { ok: true, rows };
+}
+
 export async function deleteRows(
   sql: Sql,
   ownerId: string,

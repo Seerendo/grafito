@@ -3107,6 +3107,18 @@ of requests per address (429), which looks like a desktop that never loads.
 `chat`, `chat-format` and `chat-backup` pass as before. Safari's long press gives no menu: there, the
 button of the conversation does.
 
+## Round 157: from a card to its row, and several rows at once
+
+| Checked in `table-rows.e2e.mjs` (7), on a table of 200 rows                                       |     |
+| ------------------------------------------------------------------------------------------------- | --- |
+| Double click on the board, gallery and calendar, or Enter: the row, in sight and lit for a moment | ✅  |
+| Chosen with their boxes, Shift and Ctrl; Esc lets them go                                         | ✅  |
+| One value for all of them, saved with a line of history for each row that changed                 | ✅  |
+| Copied, exported and duplicated: only the chosen ones, and without repeating an identifier        | ✅  |
+| The menu of a row; several cards dragged at once; who only reads changes nothing                  | ✅  |
+
+`table-columns`, `table-move`, `table-tools`, `table-references`, `share-table` and `everyday` pass.
+
 ## Useful commands
 
 ```bash

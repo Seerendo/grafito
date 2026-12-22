@@ -2515,6 +2515,24 @@ export const en: Record<string, string> = {
   "Escribe el primer mensaje.": "Write the first message.",
   "Ir al final": "Go to the end",
   "Marcar como leída": "Mark as read",
+  "Filas elegidas": "Chosen rows",
+  "No se pudo copiar.": "It could not be copied.",
+  "1 elegida": "1 chosen",
+  "{n} elegidas": "{n} chosen",
+  "Cambiar un valor": "Change a value",
+  "El valor que pongas queda en la fila elegida.": "The value you give stays in the chosen row.",
+  "El valor que pongas queda en las {n} filas elegidas.":
+    "The value you give stays in the {n} chosen rows.",
+  "Valor (vacío, lo borra)": "Value (empty clears it)",
+  "Doble clic para verla en la tabla": "Double click to see it in the table",
+  "Ver en la tabla": "See it in the table",
+  "Con Mayús, todas las que hay hasta esta": "With Shift, all of them up to this one",
+  "Copiada 1 fila. Se puede pegar en una hoja de cálculo.":
+    "1 row copied. It can be pasted in a spreadsheet.",
+  "Copiadas {n} filas. Se pueden pegar en una hoja de cálculo.":
+    "{n} rows copied. They can be pasted in a spreadsheet.",
+  "Un identificador no puede ser el mismo en varias filas.":
+    "An identifier cannot be the same in several rows.",
   "Ver la imagen": "View the picture",
   "Ir al mensaje": "Go to the message",
   "Buscando más imágenes…": "Looking for more pictures…",

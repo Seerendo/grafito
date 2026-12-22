@@ -1,5 +1,11 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useState,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { isMultiple, type FieldType, type TableField, type TableRow } from "@/domain/vault/table";
@@ -22,6 +28,9 @@ export function TableBoards({
   onKanbanField,
   onCalendarField,
   onMove,
+  picked,
+  onPick,
+  onOpen,
 }: {
   mode: "kanban" | "gallery" | "calendar";
   fields: TableField[];
@@ -33,6 +42,11 @@ export function TableBoards({
   onKanbanField: (id: string) => void;
   onCalendarField: (id: string) => void;
   onMove: (row: TableRow, field: TableField, value: string | null) => void;
+  picked: ReadonlySet<string>;
+  /** With Ctrl or Shift, a click chooses the row. */
+  onPick: (event: MouseEvent, row: TableRow) => void;
+  /** Go to the row in the table. */
+  onOpen: (row: TableRow) => void;
 }) {
   // A row stands in one lane: a selection of several values cannot group the board.
   const selects = fields.filter((field) => field.type === "select" && !isMultiple(field));
@@ -49,6 +63,21 @@ export function TableBoards({
     const text = titleField ? textOf(row, titleField) : "";
     return text || t("(sin nombre)");
   };
+
+  /** What a card does, in any of the views. */
+  const card = (row: TableRow) => ({
+    "data-row": row.id,
+    tabIndex: 0,
+    title: t("Doble clic para verla en la tabla"),
+    "aria-label": titleOf(row),
+    onClickCapture: (event: MouseEvent) => onPick(event, row),
+    onDoubleClick: () => onOpen(row),
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === "Enter") onOpen(row);
+    },
+  });
+  const look = (row: TableRow) =>
+    `outline-none focus-visible:ring-2 focus-visible:ring-accent ${picked.has(row.id) ? "border-accent bg-accent/10" : "border-line bg-surface"}`;
 
   if (mode === "kanban") {
     if (!group)
@@ -104,9 +133,10 @@ export function TableBoards({
                   {cards.map((row) => (
                     <article
                       key={row.id}
+                      {...card(row)}
                       draggable={editable}
                       onDragStart={(event) => event.dataTransfer.setData("text/plain", row.id)}
-                      className={`rounded-md border border-line bg-surface p-2.5 text-sm ${editable ? "cursor-grab active:cursor-grabbing" : ""}`}
+                      className={`rounded-md border p-2.5 text-sm ${look(row)} ${editable ? "cursor-grab active:cursor-grabbing" : ""}`}
                     >
                       <p className="truncate font-medium">{titleOf(row)}</p>
                       <CardFacts
@@ -134,7 +164,7 @@ export function TableBoards({
         ) : null}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
           {rows.map((row) => (
-            <article key={row.id} className="rounded-lg border border-line bg-surface p-3">
+            <article key={row.id} {...card(row)} className={`rounded-lg border p-3 ${look(row)}`}>
               <p className="truncate font-medium">{titleOf(row)}</p>
               <CardFacts row={row} fields={fields} skip={new Set([titleId])} textOf={textOf} />
             </article>
@@ -156,6 +186,7 @@ export function TableBoards({
       dates={dates}
       rows={rows}
       titleOf={titleOf}
+      card={card}
       onField={onCalendarField}
     />
   );
@@ -224,12 +255,14 @@ function CalendarBoard({
   dates,
   rows,
   titleOf,
+  card,
   onField,
 }: {
   field: TableField;
   dates: TableField[];
   rows: TableRow[];
   titleOf: (row: TableRow) => string;
+  card: (row: TableRow) => HTMLAttributes<HTMLElement>;
   onField: (id: string) => void;
 }) {
   const [cursor, setCursor] = useState(() => {
@@ -315,7 +348,8 @@ function CalendarBoard({
                 {items.slice(0, 3).map((row) => (
                   <li
                     key={row.id}
-                    className="truncate rounded bg-accent/15 px-1 text-xs text-fg"
+                    {...card(row)}
+                    className="cursor-default truncate rounded bg-accent/15 px-1 text-xs text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     title={titleOf(row)}
                   >
                     {titleOf(row)}
