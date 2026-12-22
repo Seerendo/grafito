@@ -23,6 +23,7 @@ export type ExtensionCheck = {
 const CACHE_MS = 10_000;
 const PROBE_MS = 3_000;
 const cache = new Map<string, { at: number; check: ExtensionCheck }>();
+const asking = new Map<string, Promise<ExtensionCheck>>();
 
 const NO_SERVICE: ExtensionCheck = { ok: true, service: false, detail: "" };
 
@@ -71,12 +72,24 @@ async function mailWorkerCheck(): Promise<ExtensionCheck> {
   }
 }
 
-/** The extension's check, at most every 10 s unless `fresh`. */
+/**
+ * The extension's check, at most every 10 s unless `fresh`. Those who ask at once share it:
+ * looking up the name of a service that is stopped holds a thread of Node for seconds, and
+ * with all of them held nothing else gets to the database.
+ */
 export async function checkExtension(id: string, fresh = false): Promise<ExtensionCheck> {
   const hit = cache.get(id);
   if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.check;
-  const check = await probe(id);
-  cache.set(id, { at: Date.now(), check });
+  let check = asking.get(id);
+  if (!check) {
+    check = probe(id)
+      .then((found) => {
+        cache.set(id, { at: Date.now(), check: found });
+        return found;
+      })
+      .finally(() => asking.delete(id));
+    asking.set(id, check);
+  }
   return check;
 }
 

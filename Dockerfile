@@ -29,6 +29,9 @@ RUN echo "updates ${SECURITY_UPDATES}" && apt-get update && apt-get upgrade -y \
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=8080
+# Looking up the name of an optional service that is stopped holds a thread for seconds. With
+# Node's four, a few of them would leave the database waiting.
+ENV UV_THREADPOOL_SIZE=16
 
 COPY --from=build /app/.output ./.output
 # The mail-sync worker (src/mail-worker), started by the mail-sync service with its own command.

@@ -120,6 +120,8 @@ function setConversation(id: string, change: (item: Conversation) => Partial<Con
 
 let listing: Promise<void> | null = null;
 let again = false;
+/** The messages that arrive while the list is read: the answer may be from before them. */
+let meanwhile: ChatMessage[] = [];
 
 /** Read the conversations; asked for meanwhile, once more at the end. */
 export function loadList(): Promise<void> {
@@ -130,14 +132,18 @@ export function loadList(): Promise<void> {
   listing = (async () => {
     do {
       again = false;
+      meanwhile = [];
       const answer = await chatList().catch(() => null);
       // Asked for again meanwhile: this answer may lack what was just made.
       if (again) continue;
-      if (answer?.ok) set({ conversations: answer.conversations, error: "" });
-      else set({ error: answer?.error ?? FAILED });
+      if (answer?.ok) {
+        set({ conversations: answer.conversations, error: "" });
+        for (const message of meanwhile) bringUp(message);
+      } else set({ error: answer?.error ?? FAILED });
     } while (again);
   })().finally(() => {
     listing = null;
+    meanwhile = [];
   });
   return listing;
 }
@@ -307,6 +313,14 @@ function putMessage(message: ChatMessage): void {
         : now.pending,
     }));
   }
+  if (listing) meanwhile.push(message);
+  bringUp(message);
+}
+
+/** The conversation of a message goes first in the list and shows it. */
+function bringUp(message: ChatMessage): void {
+  const { conversationId: id, seq } = message;
+  const state = get();
   if (!state.conversations?.some((item) => item.id === id)) {
     if (state.conversations) void loadList();
     return;

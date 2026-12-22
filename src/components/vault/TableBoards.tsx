@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
-import { isMultiple, type TableField, type TableRow } from "@/domain/vault/table";
+import { isMultiple, type FieldType, type TableField, type TableRow } from "@/domain/vault/table";
 import { tableRowHistory } from "@/server/table.functions";
 
 type Where = { docId: string; shareId?: string };
@@ -39,12 +39,14 @@ export function TableBoards({
   const dates = fields.filter((field) => field.type === "date");
   const group = selects.find((field) => field.id === kanbanFieldId) ?? selects[0] ?? null;
   const dateField = dates.find((field) => field.id === calendarFieldId) ?? dates[0] ?? null;
+  const titleField =
+    fields.find(
+      (item) => (item.type === "text" || item.type === "select") && item.id !== group?.id,
+    ) ?? fields.find((item) => item.id !== group?.id);
+  // What a card already says as its title is not repeated below it.
+  const titleId = titleField?.id ?? "";
   const titleOf = (row: TableRow) => {
-    const field =
-      fields.find(
-        (item) => (item.type === "text" || item.type === "select") && item.id !== group?.id,
-      ) ?? fields.find((item) => item.id !== group?.id);
-    const text = field ? textOf(row, field) : "";
+    const text = titleField ? textOf(row, titleField) : "";
     return text || t("(sin nombre)");
   };
 
@@ -110,9 +112,7 @@ export function TableBoards({
                       <CardFacts
                         row={row}
                         fields={fields}
-                        skip={
-                          new Set([group.id, fields.find((item) => item.type === "text")?.id ?? ""])
-                        }
+                        skip={new Set([group.id, titleId])}
                         textOf={textOf}
                       />
                     </article>
@@ -136,7 +136,7 @@ export function TableBoards({
           {rows.map((row) => (
             <article key={row.id} className="rounded-lg border border-line bg-surface p-3">
               <p className="truncate font-medium">{titleOf(row)}</p>
-              <CardFacts row={row} fields={fields} skip={new Set()} textOf={textOf} />
+              <CardFacts row={row} fields={fields} skip={new Set([titleId])} textOf={textOf} />
             </article>
           ))}
         </div>
@@ -340,8 +340,20 @@ type HistoryItem = {
   at: number;
   actor: string;
   kind: "create" | "update" | "delete";
-  changes: { field: string; from: string; to: string }[];
+  changes: { field: string; type?: FieldType; from: string; to: string }[];
 };
+
+/** A value of the history as the table shows it. */
+function shownValue(type: FieldType | undefined, text: string): string {
+  if (!text) return "—";
+  if (type === "number" && Number.isFinite(Number(text)))
+    return new Intl.NumberFormat(intl()).format(Number(text));
+  if (type === "checkbox") return text === "sí" ? t("Sí") : t("No");
+  const date = type === "date" ? new Date(`${text.slice(0, 10)}T00:00:00`) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? new Intl.DateTimeFormat(intl(), { dateStyle: "medium" }).format(date)
+    : text;
+}
 
 /** Row change author, previous value and new value. */
 export function RowHistoryDialog({
@@ -394,9 +406,9 @@ export function RowHistoryDialog({
               {item.changes.map((change, index) => (
                 <li key={`${change.field}:${index}`} className="truncate">
                   <span className="text-muted">{change.field}: </span>
-                  <span className="text-faint">{change.from || "—"}</span>
+                  <span className="text-faint">{shownValue(change.type, change.from)}</span>
                   <span className="text-faint"> → </span>
-                  <span>{change.to || "—"}</span>
+                  <span>{shownValue(change.type, change.to)}</span>
                 </li>
               ))}
             </ul>

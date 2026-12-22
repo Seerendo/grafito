@@ -93,12 +93,8 @@ export function ChatScreen() {
               <p className="p-3 text-sm text-danger">{t(error)}</p>
             ) : shown === null ? (
               <p className="p-3 text-sm text-faint">{t("Cargando…")}</p>
-            ) : shown.length === 0 && !hits ? (
-              <p className="p-3 text-sm text-faint">
-                {needle
-                  ? t("Ninguna conversación se llama así.")
-                  : t("Todavía no hablaste con nadie. Empieza una conversación.")}
-              </p>
+            ) : needle && shown.length === 0 && !hits ? (
+              <p className="p-3 text-sm text-faint">{t("Ninguna conversación se llama así.")}</p>
             ) : (
               <>
                 <Group
@@ -152,8 +148,19 @@ export function ChatScreen() {
                   <p>
                     {id
                       ? t("Esa conversación no existe o ya no estás en ella.")
-                      : t("Elige una conversación.")}
+                      : conversations?.length === 0
+                        ? t("Todavía no hablaste con nadie. Empieza una conversación.")
+                        : t("Elige una conversación.")}
                   </p>
+                  {!id && conversations?.length === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setAdding("direct")}
+                      className="mt-4 h-10 rounded-md bg-accent px-4 font-medium text-accent-fg"
+                    >
+                      {t("Nueva conversación")}
+                    </button>
+                  ) : null}
                   {id ? (
                     <button
                       type="button"

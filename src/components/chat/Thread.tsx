@@ -110,6 +110,8 @@ export function Thread({
 
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  /** The height it was last put at the end with. */
+  const height = useRef(0);
   const [away, setAway] = useState(false);
   const before = useRef<{ first: number; height: number }>({ first: 0, height: 0 });
 
@@ -127,6 +129,7 @@ export function Thread({
     const element = box.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
+      height.current = element.clientHeight;
       if (atEnd.current) element.scrollTop = element.scrollHeight;
     });
     observer.observe(element);
@@ -192,6 +195,9 @@ export function Thread({
   const onScroll = () => {
     const element = box.current;
     if (!element) return;
+    // The box to write in changed its height and the browser moved this, not the person: the
+    // observer puts it at the end again.
+    if (atEnd.current && element.clientHeight !== height.current) return;
     const below = element.scrollHeight - element.scrollTop - element.clientHeight;
     const end = below < NEAR_PX && !later;
     if (end !== atEnd.current) {

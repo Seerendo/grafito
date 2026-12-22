@@ -171,6 +171,20 @@ const WIDTH: Record<FieldType, number> = {
   formula: 160,
 };
 
+/** Without capitals or accents, as everywhere in Grafito. */
+const plain = (text: string) => {
+  const lower = text.toLowerCase();
+  // Most cells have none, and there can be hundreds of thousands.
+  return /[^ -~]/.test(lower) ? lower.normalize("NFD").replace(/\p{M}/gu, "") : lower;
+};
+
+/** Where the editor goes after saving a cell. */
+type Move = "down" | "right" | "left";
+
+/** The keyboard goes past what is not written: a box is ticked and a formula is calculated. */
+const isWritten = (field: TableField) =>
+  field.type !== "checkbox" && field.type !== "formula" && field.type !== "file";
+
 /** What an empty cell of references says. */
 const REF_EMPTY: Record<RefType, string> = {
   relation: "Relacionar…",
@@ -295,10 +309,11 @@ export function TableView({
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const sinceRef = useRef(0);
+  const unsaved = useRef(new Map<string, Map<string, { value: CellValue }>>());
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ fieldId: string; dir: 1 | -1 } | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [marked, setPicked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ rowId: string; fieldId: string } | null>(null);
   const [fieldMenu, setFieldMenu] = useState<string | null>(null);
   /** The width of the column being dragged, until it is saved. */
@@ -353,7 +368,7 @@ export function TableView({
           if (result.rows.length || result.deleted.length) {
             const gone = new Set(result.deleted);
             setRows((current) => {
-              const changed = new Map(result.rows.map((row) => [row.id, row]));
+              const changed = new Map(result.rows.map((row) => [row.id, withUnsaved(row)]));
               const kept = current
                 .filter((row) => !gone.has(row.id))
                 .map((row) => changed.get(row.id) ?? row);
@@ -402,8 +417,8 @@ export function TableView({
   // Visible rows after search, column filters and sorting.
   const shown = useMemo(() => {
     const text = (field: TableField, value: CellValue) =>
-      String(sortKey(field.type, value, labelOf, refTextOf(field))).toLowerCase();
-    const needle = search.trim().toLowerCase();
+      plain(String(sortKey(field.type, value, labelOf, refTextOf(field))));
+    const needle = plain(search.trim());
     const active = Object.entries(filters).filter(([, value]) => value.trim());
     let list = rows.filter((row) => {
       if (needle && !fields.some((field) => text(field, cellOf(row, field)).includes(needle)))
@@ -414,7 +429,7 @@ export function TableView({
         const cell = cellOf(row, field);
         if (field.type === "checkbox") return (value === "sí") === Boolean(cell);
         if (field.type === "select") return chosenOptions(cell).includes(value);
-        return text(field, cell).includes(value.trim().toLowerCase());
+        return text(field, cell).includes(plain(value.trim()));
       });
     });
     if (sort) {
@@ -436,6 +451,12 @@ export function TableView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, fields, search, filters, sort, targets, refs, names, formulas]);
 
+  // Only what is seen is deleted: a ticked row that a search hides does not count.
+  const picked = useMemo(
+    () => new Set(marked.size ? shown.flatMap((row) => (marked.has(row.id) ? [row.id] : [])) : []),
+    [marked, shown],
+  );
+
   // Virtualize rows with a small overscan to keep large tables responsive.
   const first = Math.max(0, Math.floor(scroll.top / ROW_HEIGHT) - OVERSCAN);
   const last = Math.min(
@@ -451,7 +472,8 @@ export function TableView({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [loaded]);
+    // The other views take the grid away: coming back, it is another element.
+  }, [loaded, layout.mode]);
 
   const report = (error?: string) => setMessage(error ? t(error) : "");
   const widthOf = (field: TableField) =>
@@ -480,7 +502,24 @@ export function TableView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, rows, fields, refs, names, formulas]);
 
+  /** What is being saved stays on screen: an answer or a poll may still not know it. */
+  const withUnsaved = (row: TableRow): TableRow => {
+    const cells = unsaved.current.get(row.id);
+    return cells?.size
+      ? {
+          ...row,
+          cells: {
+            ...row.cells,
+            ...Object.fromEntries([...cells].map(([id, edit]) => [id, edit.value])),
+          },
+        }
+      : row;
+  };
+
   const setCell = async (row: TableRow, field: TableField, value: CellValue) => {
+    const edit = { value };
+    const edits = unsaved.current.get(row.id) ?? new Map<string, { value: CellValue }>();
+    unsaved.current.set(row.id, edits.set(field.id, edit));
     setRows((current) =>
       current.map((item) =>
         item.id === row.id ? { ...item, cells: { ...item.cells, [field.id]: value } } : item,
@@ -489,12 +528,24 @@ export function TableView({
     const result = await tableUpdateCell({
       data: { ...where, rowId: row.id, fieldId: field.id, value },
     }).catch(() => null);
+    const newest = edits.get(field.id) === edit;
+    if (newest) edits.delete(field.id);
     if (!result?.ok) {
-      setRows((current) => current.map((item) => (item.id === row.id ? row : item)));
+      // Only this cell goes back: others of the row may have been written meanwhile.
+      if (newest)
+        setRows((current) =>
+          current.map((item) =>
+            item.id === row.id
+              ? { ...item, cells: { ...item.cells, [field.id]: row.cells[field.id] ?? null } }
+              : item,
+          ),
+        );
       report(result?.error ?? "No se pudo guardar.");
       return;
     }
-    setRows((current) => current.map((item) => (item.id === row.id ? result.row : item)));
+    setRows((current) =>
+      current.map((item) => (item.id === row.id ? withUnsaved(result.row) : item)),
+    );
     linkChanged(field);
   };
 
@@ -505,7 +556,11 @@ export function TableView({
     );
     setBusy(false);
     if (!result?.ok) return report(result?.error ?? "No se pudo añadir la fila.");
-    setRows((current) => [...current, ...result.rows]);
+    // The poll may have brought it first.
+    setRows((current) => {
+      const known = new Set(current.map((row) => row.id));
+      return [...current, ...result.rows.filter((row) => !known.has(row.id))];
+    });
     setSearch("");
     setFilters({});
     const created = result.rows[0];
@@ -1125,7 +1180,7 @@ export function TableView({
                       </button>
                     </span>
                   </td>
-                  {fields.map((field, column) => (
+                  {fields.map((field) => (
                     <Cell
                       key={field.id}
                       field={field}
@@ -1155,18 +1210,21 @@ export function TableView({
                         if (JSON.stringify(current) !== JSON.stringify(value))
                           void setCell(row, field, value);
                         if (!move) return;
-                        // Enter moves to the next row; Tab moves to the next column.
+                        // Enter moves to the next row; Tab to the next column, and Shift+Tab back.
                         const index = shown.findIndex((item) => item.id === row.id);
+                        const written = fields.filter(isWritten);
+                        const at = written.indexOf(field);
                         const next =
                           move === "down"
                             ? { row: shown[index + 1], field }
-                            : { row, field: fields[column + 1] ?? undefined };
-                        if (
-                          next.row &&
-                          next.field &&
-                          next.field.type !== "checkbox" &&
-                          next.field.type !== "formula"
-                        )
+                            : move === "right"
+                              ? at + 1 < written.length
+                                ? { row, field: written[at + 1] }
+                                : { row: shown[index + 1], field: written[0] }
+                              : at > 0
+                                ? { row, field: written[at - 1] }
+                                : { row: shown[index - 1], field: written.at(-1) };
+                        if (next.row && next.field)
                           setEditing({ rowId: next.row.id, fieldId: next.field.id });
                       }}
                       onCancel={() => setEditing(null)}
@@ -1182,6 +1240,11 @@ export function TableView({
               ) : null}
             </tbody>
           </table>
+          {rows.length > 0 && shown.length === 0 ? (
+            <p className="px-4 py-8 text-sm text-muted">
+              {t("Ninguna fila coincide con la búsqueda o los filtros.")}
+            </p>
+          ) : null}
           {rows.length === 0 ? (
             <p className="px-4 py-8 text-sm text-muted">
               {editable && fields.length === 0
@@ -1627,7 +1690,7 @@ function Cell({
   where: { docId: string; shareId?: string };
   onOpenRef: (ref: VaultRef) => void;
   onEdit: () => void;
-  onCommit: (value: CellValue, move?: "down" | "right") => void;
+  onCommit: (value: CellValue, move?: Move) => void;
   onCancel: () => void;
 }) {
   const base = "border-b border-l border-line px-2";
@@ -1838,7 +1901,7 @@ function PickerEditor({
 }: {
   type: "date" | "time";
   value: CellValue;
-  onCommit: (value: CellValue, move?: "down" | "right") => void;
+  onCommit: (value: CellValue, move?: Move) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(value === null ? "" : String(value));
@@ -1847,7 +1910,7 @@ function PickerEditor({
   const typing = useRef(false);
   const latest = useRef({ onCommit, onCancel });
   latest.current = { onCommit, onCancel };
-  const finish = (raw: string, move?: "down" | "right") => {
+  const finish = (raw: string, move?: Move) => {
     if (done.current) return;
     done.current = true;
     const next = pickerValue(type, raw, input.current?.validity.badInput ?? false);
@@ -1885,7 +1948,7 @@ function PickerEditor({
           finish(event.currentTarget.value, "down");
         } else if (event.key === "Tab") {
           event.preventDefault();
-          finish(event.currentTarget.value, "right");
+          finish(event.currentTarget.value, event.shiftKey ? "left" : "right");
         } else if (event.key === "Escape") {
           done.current = true;
           onCancel();
@@ -1913,12 +1976,12 @@ function CellEditor({
 }: {
   field: TableField;
   value: CellValue;
-  onCommit: (value: CellValue, move?: "down" | "right") => void;
+  onCommit: (value: CellValue, move?: Move) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(value === null ? "" : String(value));
   const done = useRef(false);
-  const commit = (move?: "down" | "right") => {
+  const commit = (move?: Move) => {
     if (done.current) return;
     done.current = true;
     onCommit(draft === "" ? null : field.type === "number" ? Number(draft) : draft, move);
@@ -1929,7 +1992,7 @@ function CellEditor({
       commit("down");
     } else if (event.key === "Tab") {
       event.preventDefault();
-      commit("right");
+      commit(event.shiftKey ? "left" : "right");
     } else if (event.key === "Escape") {
       done.current = true;
       onCancel();
@@ -2045,7 +2108,7 @@ function SelectEditor({
 }: {
   field: TableField;
   value: CellValue;
-  onCommit: (value: CellValue, move?: "down" | "right") => void;
+  onCommit: (value: CellValue, move?: Move) => void;
   onCancel: () => void;
 }) {
   const many = isMultiple(field);
@@ -2074,7 +2137,7 @@ function SelectEditor({
   const latest = useRef(chosen);
   latest.current = chosen;
   /** Several values are saved together when the list closes. */
-  const finish = () => onCommit(latest.current.length ? latest.current : null);
+  const finish = (move?: Move) => onCommit(latest.current.length ? latest.current : null, move);
   const pick = (option: string) => {
     if (!many) {
       onCommit(option || null);
@@ -2092,6 +2155,8 @@ function SelectEditor({
       else onCancel();
     };
     const onKey = (event: KeyboardEvent) => {
+      // The Tab that came here from the cell beside is still on its way up: it is not for us.
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCancel();
@@ -2115,6 +2180,12 @@ function SelectEditor({
         }
         const option = options[Math.max(0, Math.min(cursor, options.length - 1))];
         onCommit(option ? option.value || null : null);
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        const move = event.shiftKey ? "left" : "right";
+        const option = options[Math.max(0, Math.min(cursor, options.length - 1))];
+        if (many) finish(move);
+        else onCommit(option?.value || null, move);
       }
     };
     window.addEventListener("mousedown", close);
@@ -2126,12 +2197,15 @@ function SelectEditor({
     // finish and pick read the latest choice through refs and state setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onCancel, onCommit, options, cursor, many]);
+  // The keyboard is here, and the cell comes into view.
+  useEffect(() => anchor.current?.focus(), []);
   const shown = many ? chosen : current;
   return (
     <>
       <div
         ref={anchor}
-        className="flex h-9 items-center bg-inset px-2 text-sm ring-1 ring-accent ring-inset"
+        tabIndex={-1}
+        className="flex h-9 items-center bg-inset px-2 text-sm ring-1 ring-accent outline-none ring-inset"
       >
         <span className="truncate">{shown.join(", ") || t("Ninguna")}</span>
       </div>
@@ -2173,7 +2247,7 @@ function SelectEditor({
             <div className="mt-1 flex justify-end border-t border-line px-1 pt-1">
               <button
                 type="button"
-                onClick={finish}
+                onClick={() => finish()}
                 className="h-8 rounded-md bg-accent px-3 text-xs font-medium text-accent-fg"
               >
                 {t("Listo")}

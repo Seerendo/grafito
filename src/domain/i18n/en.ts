@@ -2623,4 +2623,6 @@ export const en: Record<string, string> = {
     "Whatever goes past these limits is deleted for good, with its files, starting with the oldest. Empty: no limit.",
   "Al guardar, en cada conversación quedan los últimos {0} mensajes. Los demás no se pueden recuperar.":
     "When you save, each conversation keeps its last {0} messages. The rest cannot be recovered.",
+  "Ninguna fila coincide con la búsqueda o los filtros.":
+    "No row matches the search or the filters.",
 };

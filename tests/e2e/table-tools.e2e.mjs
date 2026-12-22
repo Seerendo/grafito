@@ -245,5 +245,121 @@ for (const engine of engines) {
       );
       assert.match(row.cells, /\["Uno", ?"Tres"\]/);
     });
+
+    test("con el teclado se rellena la fila entera, y volver a la tabla la pinta entera", async () => {
+      const id = (await made("/tables", { title: `Pedidos ${stamp}` })).table.id;
+      for (const field of [
+        { name: "Producto" },
+        { name: "Estado", type: "select", choices: ["Pendiente", "Entregado"] },
+        { name: "Pagado", type: "checkbox" },
+        { name: "Precio", type: "number" },
+        { name: "Doble", type: "formula", formula: "{Precio} * 2" },
+        { name: "Entrega", type: "date" },
+      ])
+        await made(`/tables/${id}/fields`, field);
+      for (let row = 1; row <= 60; row += 1)
+        await made(`/tables/${id}/rows`, {
+          cells: { Producto: `Pieza ${row}`, Precio: row + 0.5, Entrega: "2026-12-04" },
+        });
+      await page.goto(base);
+      const view = (await openDocument(page, id)).locator('[data-ui="table-view"]');
+      const lines = view.locator("tbody tr:not([aria-hidden])");
+      const cell = (row, column) => lines.nth(row).locator("td").nth(column);
+      await cell(0, 1).click();
+      const keys = page.keyboard;
+      await keys.press("Tab");
+      // The list opens with the keyboard in it; Tab takes what is marked.
+      await page.locator("[data-ui=popover]").waitFor();
+      await keys.press("ArrowDown");
+      await keys.press("ArrowDown");
+      await keys.press("Tab");
+      await page.locator("[data-ui=popover]").waitFor({ state: "detached" });
+      await cell(0, 2).getByText("Entregado").waitFor();
+      // Past the box to tick, to the price; and past the formula, to the date.
+      const focused = () =>
+        page.evaluate(() => [
+          document.activeElement.type,
+          document.activeElement.closest("td")?.cellIndex,
+        ]);
+      assert.deepEqual(await focused(), ["number", 4]);
+      await keys.press("Tab");
+      assert.deepEqual(await focused(), ["date", 6]);
+      await keys.press("Shift+Tab");
+      assert.deepEqual(await focused(), ["number", 4]);
+      await keys.press("Tab");
+      await keys.press("Tab");
+      // From the last column to the first of the next row.
+      assert.deepEqual(await focused(), ["text", 1]);
+      assert.equal(await page.evaluate(() => document.activeElement.value), "Pieza 2");
+      await keys.press("Escape");
+
+      // Two cells of a row, the first one slow to be saved: the second one stays on screen.
+      const slow = [];
+      await page.route("**/_serverFn/**", async (route) => {
+        const body = route.request().postData() ?? "";
+        const wait = body.includes("lenta") ? 600 : body.includes("777") ? 2000 : 0;
+        if (wait) {
+          slow.push(wait);
+          const answer = await route.fetch();
+          await new Promise((resolve) => setTimeout(resolve, wait));
+          await route.fulfill({ response: answer });
+        } else await route.continue();
+      });
+      await cell(2, 1).click();
+      await keys.press("Control+a");
+      await keys.type("lenta");
+      await keys.press("Enter");
+      await keys.press("Escape");
+      await cell(2, 4).click();
+      await keys.press("Control+a");
+      await keys.type("777");
+      await keys.press("Enter");
+      await keys.press("Escape");
+      for (let look = 0; look < 15; look += 1) {
+        assert.equal(await cell(2, 4).innerText(), "777");
+        assert.equal(await cell(2, 1).innerText(), "lenta");
+        await page.waitForTimeout(100);
+      }
+      assert.deepEqual(slow, [600, 2000]);
+      await page.unrouteAll({ behavior: "wait" });
+
+      // Found without its accent; nothing found is said; and what is hidden is not deleted.
+      const search = view.getByLabel("Buscar en la tabla");
+      await cell(4, 1).click();
+      await keys.press("Control+a");
+      await keys.type("Árbol");
+      await keys.press("Enter");
+      await keys.press("Escape");
+      await lines.nth(0).getByLabel("Elegir fila").check();
+      await view.getByRole("button", { name: "Borrar 1 fila" }).waitFor();
+      await search.fill("arbol");
+      await until(async () => (await lines.count()) === 1, "solo la del árbol", 3000);
+      assert.equal(await view.getByRole("button", { name: "Borrar 1 fila" }).count(), 0);
+      await search.fill("nada de esto");
+      await view.getByText("Ninguna fila coincide").waitFor();
+      await search.fill("");
+      await lines.nth(0).getByLabel("Elegir fila").uncheck();
+
+      // The title of a card is not said twice.
+      await view.getByRole("button", { name: "Galería", exact: true }).click();
+      const card = view.locator("article").nth(3);
+      await card.getByText("Pieza 4").waitFor();
+      assert.equal(await card.getByText("Pieza 4").count(), 1);
+      await view.getByRole("button", { name: "Tabla", exact: true }).click();
+      const covered = () =>
+        view.locator("table").evaluate((element) => {
+          const rows = [...element.querySelectorAll("tbody tr:not([aria-hidden])")];
+          const box = element.parentElement.getBoundingClientRect();
+          return rows.at(-1).getBoundingClientRect().bottom >= box.bottom;
+        });
+      await until(covered, "filas hasta abajo", 3000);
+
+      // The history says the values as the table does.
+      await lines.nth(3).getByRole("button", { name: "Historial" }).click();
+      const history = page.getByRole("dialog");
+      await history.getByText("4,5", { exact: true }).waitFor();
+      await history.getByText("4 dic 2026", { exact: true }).waitFor();
+      await keys.press("Escape");
+    });
   });
 }

@@ -954,8 +954,9 @@ work area.
 - **Right-click** the table, in any view, for the same actions as the
   toolbar: the four views, clear filters, import and export CSV, the form,
   a new row, a new column, and delete the selected rows.
-- **Editing:** click a cell to edit it; Enter moves down, Tab moves right,
-  Esc cancels. Each cell is saved on its own, so several people can edit the
+- **Editing:** click a cell to edit it; Enter moves down, Tab moves right and
+  Shift+Tab left, from one row to the next and past boxes, attachments and
+  formulas. In a list, Tab takes the marked option. Esc cancels. Each cell is saved on its own, so several people can edit the
   same table; what others change arrives every few seconds.
 - **Columns:** click a header to rename it, change its type (values are
   converted), set the options of a select, sort, filter or delete it. **+**

@@ -207,3 +207,17 @@ test("a public form asks for nothing that names people or events", () => {
   for (const type of ["relation", "user", "event", "link"] as const)
     assert.equal(isPublicField(type), false);
 });
+
+test("los importes con separador de miles son números solo cuando no hay duda", () => {
+  const read = (text: string) => cleanCell("number", text);
+  assert.equal(read("1.234,50"), 1234.5);
+  assert.equal(read("-1,234,567.8"), -1234567.8);
+  assert.equal(read("1.234.567"), 1234567);
+  assert.equal(read("3,5"), 3.5);
+  assert.equal(read("1.234"), 1.234);
+  for (const no of ["1.23,4", "12.34.56", "1,2,3", "1.2345,6"]) assert.equal(read(no), null, no);
+  assert.equal(guessType(["1.234,50", "20", "-4"]), "number");
+  assert.equal(guessType(["1.234,50", "1.234"]), "text");
+  assert.equal(guessType(["1.234", "2,5"]), "number");
+  assert.equal(guessType(["12.345.678", "9.876.543"]), "text");
+});

@@ -34,11 +34,14 @@ const COLUMNS = 8;
 
 /** Every emoji, by groups and with a search, next to the button that opened it. */
 export default function EmojiPicker({
+  from,
   at,
   label,
   onPick,
   onClose,
 }: {
+  /** The button that opened it: it closes it by itself, and gets the focus back. */
+  from: HTMLElement;
   at: DOMRect;
   label: string;
   onPick: (emoji: string) => void;
@@ -56,11 +59,12 @@ export default function EmojiPicker({
   useEffect(() => {
     box.current?.querySelector("input")?.focus();
     const away = (event: Event) => {
-      if (!box.current?.contains(event.target as Node)) close.current();
+      const target = event.target as Node;
+      if (!box.current?.contains(target) && !from.contains(target)) close.current();
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, []);
+  }, [from]);
   const pick = (emoji: string) => {
     remember(emoji);
     onPick(emoji);
@@ -96,7 +100,10 @@ export default function EmojiPicker({
         const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS }[
           event.key
         ];
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") {
+          onClose();
+          from.focus({ preventScroll: true });
+        }
         // In the search, left and right move along what is written.
         else if (step && (index >= 0 || event.key === "ArrowDown"))
           buttons[index < 0 ? 0 : Math.max(0, Math.min(buttons.length - 1, index + step))]?.focus();

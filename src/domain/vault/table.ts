@@ -319,8 +319,7 @@ export function cleanCell(type: FieldType, value: unknown): CellValue {
       return text || null;
     }
     case "number": {
-      const number =
-        typeof value === "number" ? value : Number(String(value).trim().replace(",", "."));
+      const number = typeof value === "number" ? value : Number(ungrouped(String(value).trim()));
       return Number.isFinite(number) ? number : null;
     }
     case "date":
@@ -626,13 +625,34 @@ export function csvCell(value: string): string {
   return value.startsWith("'") && FORMULA_START.test(value.slice(1)) ? value.slice(1) : value;
 }
 
+/**
+ * A written amount as JavaScript reads it. Points and commas are taken as separators of
+ * thousands only where they cannot be anything else: 1.234,50 or 1,234.50 or 1.234.567.
+ * 1.234 alone stays as it always was, one and a bit.
+ */
+function ungrouped(text: string): string {
+  if (/^-?\d{1,3}(?:(?:\.\d{3})+,\d+|(?:\.\d{3}){2,})$/.test(text))
+    return text.replaceAll(".", "").replace(",", ".");
+  if (/^-?\d{1,3}(?:(?:,\d{3})+\.\d+|(?:,\d{3}){2,})$/.test(text)) return text.replaceAll(",", "");
+  return text.replace(",", ".");
+}
+
 /** Infer an imported column's type from its values. */
 export function guessType(values: string[]): FieldType {
   const filled = values.map((value) => value.trim()).filter(Boolean);
   if (filled.length === 0) return "text";
   // A code or a phone is not an amount: as a number it would lose its zeros or its last digits.
-  const code = (value: string) => /^-?0\d/.test(value) || value.replace(/\D/g, "").length > 15;
+  // 12.345.678 can be somebody's identity number.
+  const code = (value: string) =>
+    /^-?0\d/.test(value) ||
+    value.replace(/\D/g, "").length > 15 ||
+    /^\d+(?:\.\d{3}){2,}$/.test(value);
+  // Beside 1.234,50 a 1.234 is a thousand and something, but it would be read as one and a bit.
+  const mixed =
+    filled.some((value) => /\d[.,]\d{3}[.,]\d/.test(value)) &&
+    filled.some((value) => /^-?\d{1,3}[.,]\d{3}$/.test(value));
   if (
+    !mixed &&
     !filled.some(code) &&
     filled.every((value) => cleanCell("number", value) !== null && /^-?[\d.,\s]+$/.test(value))
   )

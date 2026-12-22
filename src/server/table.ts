@@ -1320,7 +1320,7 @@ export type HistoryEntry = {
   at: number;
   actor: string;
   kind: "create" | "update" | "delete";
-  changes: { field: string; from: string; to: string }[];
+  changes: { field: string; type?: FieldType; from: string; to: string }[];
 };
 
 function cellMap(raw: unknown): Record<string, CellValue> {
@@ -1451,6 +1451,7 @@ export async function rowHistory(
         (field && isRefType(field.type) && refsText(field, value, labels)) || historyText(value);
       return {
         field: field?.name ?? "Columna",
+        ...(field ? { type: field.type } : {}),
         from: text(change.from ?? null),
         to: text(change.to ?? null),
       };

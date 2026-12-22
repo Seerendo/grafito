@@ -2948,6 +2948,29 @@ Speed in Chrome with the computer idle, two runs of each: the version before the
 | With a limit of 10, a conversation of 27 messages keeps its last 10 and a short one is not touched        | ✅     |
 | The limit is saved in Administración after telling what will be deleted, and is there after reloading     | ✅     |
 
+## Round 145: using the chat and the tables as a person would
+
+A table of ten columns and a conversation were gone through by hand in Chrome (dark and light themes, 1280, 760 and 390 px wide) and looked at in screenshots. What was wrong has now its test in `chat.e2e.mjs` (18) and `table-tools.e2e.mjs` (4).
+
+| What was wrong                                                                                                    | Now |
+| ----------------------------------------------------------------------------------------------------------------- | --- |
+| Back to the grid from another view, only the first 12 rows were drawn and the rest was blank                      | ✅  |
+| Tab got lost in a list and stopped before a box or a formula; now it goes on to the next row, and Shift+Tab back  | ✅  |
+| With two cells of a row being saved, the second one went back to its old value until its own answer came          | ✅  |
+| The gallery repeated the title of each card, and the history said `15.5` and `2026-12-04` instead of as the table | ✅  |
+| The search of a table did not find «árbol» with `arbol`, and said nothing when there was nothing                  | ✅  |
+| A ticked row hidden by the search was deleted with the others                                                     | ✅  |
+| An amount such as `1.234,50` in a CSV made its column of text                                                     | ✅  |
+| When a message was edited, the last ones went out of sight                                                        | ✅  |
+| The emoji button did not close its picker, and Escape lost the focus                                              | ✅  |
+| Without conversations there was no way to make a group, nor a button to begin                                     | ✅  |
+| A message that arrived while the list of conversations was being read did not show in the list                    | ✅  |
+| With an optional service stopped (LaTeX, Collabora…) everything could wait up to 8 s for the database             | ✅  |
+
+The last one came from an intermittent failure of the chat suite. Looking up the name of a container that is not running holds one of Node's four threads for about 4 s, and the connections to Postgres look up theirs in the same place. The check of a service is now shared by those who ask at once, and the image runs with 16 threads (`UV_THREADPOOL_SIZE`). Reloading and sending once a second with those services stopped, 4 of 68 messages were late before and none of 67 after.
+
+Around it: chat with one and two replicas, table-tools, table-columns (5), table-references (7), table-drawing (2), share-table (1), extensions (4) and mail (52, before the last changes).
+
 ## Useful commands
 
 ```bash

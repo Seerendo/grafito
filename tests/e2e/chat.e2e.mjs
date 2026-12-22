@@ -77,7 +77,7 @@ for (const engine of engines) {
       }
     };
     const talkTo = async (page, name) => {
-      await page.getByRole("button", { name: "Nueva conversación" }).click();
+      await page.getByRole("button", { name: "Nueva conversación" }).first().click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("searchbox").fill(name);
       await dialog.locator('[data-ui="chat-people"]').getByRole("button", { name }).click();
@@ -581,6 +581,84 @@ for (const engine of engines) {
       await text.pressSequentially("!");
       await ana.keyboard.press("Enter");
       await messages(ana).getByText("bien🚀! hecho").waitFor();
+
+      // The button closes it too, and Escape gives the focus back.
+      const open = ana.getByRole("button", { name: "Emojis", exact: true });
+      await open.click();
+      await picker.waitFor();
+      await open.click();
+      await picker.waitFor({ state: "detached" });
+      await open.click();
+      await picker.getByRole("searchbox").press("Escape");
+      await picker.waitFor({ state: "detached" });
+      assert.equal(await open.evaluate((element) => element === document.activeElement), true);
+    });
+
+    test("lo último se sigue viendo al editar y al escribir mucho", async () => {
+      const { ana } = pages;
+      const text = ana.locator('[data-ui="chat-text"]');
+      for (let line = 0; line < 20; line += 1) {
+        await text.fill(`relleno ${line}`);
+        await ana.keyboard.press("Enter");
+      }
+      const last = messages(ana).locator('[data-ui="chat-message"]').last();
+      await last.getByText("relleno 19").waitFor();
+      const below = () =>
+        messages(ana).evaluate((element) =>
+          Math.round(element.scrollHeight - element.scrollTop - element.clientHeight),
+        );
+      await until(async () => (await below()) <= 1, "abajo", FAST);
+      await last.hover();
+      await last.getByRole("button", { name: "Opciones del mensaje" }).click();
+      await ana.getByRole("menuitem", { name: "Editar" }).click();
+      await ana.getByText("Editando un mensaje").waitFor();
+      await ana.waitForTimeout(200);
+      assert.ok((await below()) <= 1, "se ve lo que se edita");
+      await ana.keyboard.press("Escape");
+      await ana.waitForTimeout(200);
+      assert.ok((await below()) <= 1);
+      await text.fill("línea\n".repeat(15));
+      await ana.waitForTimeout(200);
+      assert.ok((await below()) <= 1);
+      await text.fill("");
+      await ana.waitForTimeout(200);
+      assert.ok((await below()) <= 1);
+    });
+
+    test("lo que llega mientras se lee la lista no se pierde", async () => {
+      const { ana, luis } = pages;
+      const page = await luis.context().newPage();
+      let release;
+      const held = new Promise((resolve) => (release = resolve));
+      let read = false;
+      await page.route("**/_serverFn/**", async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        const response = await route.fetch();
+        const body = await response.body();
+        if (body.includes("conversations")) {
+          read = true;
+          await held;
+        }
+        await route.fulfill({ response, body });
+      });
+      await page.goto(`${base}/chat`);
+      await until(() => read, "la lista está leída y en camino", FAST);
+      const before = Number((await unread(page)) ?? 0);
+      const [{ id }] = await query(`select id from chat_conversation where direct_key = $1`, [
+        [people.ana.userId, people.luis.userId].sort().join("\n"),
+      ]);
+      await ana.goto(`${base}/chat?conversation=${id}`);
+      await write(ana, "justo entonces");
+      await until(async () => Number(await unread(page)) > before, "el aviso llega", FAST);
+      release();
+      await until(
+        async () =>
+          (await chat(page).locator('[data-ui="chat-entry"][title*="justo entonces"]').count()) ===
+          1,
+        "la lista lo muestra",
+        FAST,
+      );
+      await page.close();
     });
 
     test("Administración pone cuántos mensajes se guardan por conversación", async () => {
