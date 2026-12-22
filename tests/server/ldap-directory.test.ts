@@ -6,17 +6,22 @@ import { directoryFilter } from "../../src/lib/auth/ldap.server.ts";
 
 const config = { userFilter: "(uid={{username}})", nameAttr: "cn", emailAttr: "mail" };
 
-test("busca por usuario, nombre o correo dentro del filtro del proveedor", () => {
+const inNames = (word: string) =>
+  `(cn=*${word}*)(displayName=*${word}*)(givenName=*${word}*)(sn=*${word}*)(mail=*${word}*)`;
+
+test("busca por usuario, nombres o correo dentro del filtro del proveedor", () => {
+  assert.equal(directoryFilter(config, " carla "), `(&(uid=*)(|(uid=*carla*)${inNames("carla")}))`);
+  const active = "(&(objectClass=user)(sAMAccountName={{username}}))";
   assert.equal(
-    directoryFilter(config, " carla "),
-    "(|(uid=*carla*)(&(uid=*)(cn=*carla*))(&(uid=*)(mail=*carla*)))",
+    directoryFilter({ ...config, userFilter: active }, "ana"),
+    `(&${active.replace("{{username}}", "*")}(|${active.replace("{{username}}", "*ana*")}${inNames("ana")}))`,
   );
+});
+
+test("nombre y apellido se buscan por separado, en cualquier orden", () => {
   assert.equal(
-    directoryFilter(
-      { ...config, userFilter: "(&(objectClass=user)(sAMAccountName={{username}}))" },
-      "ana",
-    ),
-    "(|(&(objectClass=user)(sAMAccountName=*ana*))(&(&(objectClass=user)(sAMAccountName=*))(cn=*ana*))(&(&(objectClass=user)(sAMAccountName=*))(mail=*ana*)))",
+    directoryFilter(config, "Pérez, Juan"),
+    `(&(uid=*)(|(uid=*Pérez*)${inNames("Pérez")})(|(uid=*Juan*)${inNames("Juan")}))`,
   );
 });
 

@@ -111,22 +111,40 @@ export function ldapEmail(person: LdapPerson): string {
 /** How many people a directory search returns at most. */
 export const DIRECTORY_PAGE = 25;
 
+/** Where a person's names may be, besides the attribute the provider shows. */
+const NAME_ATTRS = ["displayName", "givenName", "sn", "cn"];
+
+/** Words of a search that count; the rest would only make the filter longer. */
+const SEARCH_WORDS = 6;
+
 /**
- * The filter of a directory search: the provider's user filter with the text as part of the
- * username, or with any username and the text in the name or the email. The text is escaped.
+ * The filter of a directory search: the provider's user filter with any username, and each word
+ * of the text in the username, in one of the names or in the email. So a first and a last name
+ * find the person in any order and with others between them. The text is escaped.
  */
 export function directoryFilter(
   config: Pick<LdapConfig, "userFilter" | "nameAttr" | "emailAttr">,
   text: string,
 ): string {
-  const needle = `*${escapeFilter(text.trim())}*`;
-  const anyone = config.userFilter.split("{{username}}").join("*");
-  const named = config.userFilter.split("{{username}}").join(needle);
-  return `(|${named}(&${anyone}(${config.nameAttr}=${needle}))(&${anyone}(${config.emailAttr}=${needle})))`;
+  const user = (value: string) => config.userFilter.split("{{username}}").join(value);
+  const attributes = new Map(
+    [config.nameAttr, ...NAME_ATTRS, config.emailAttr].map((name) => [name.toLowerCase(), name]),
+  );
+  const words = text
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .slice(0, SEARCH_WORDS)
+    .map((word) => {
+      const needle = `*${escapeFilter(word)}*`;
+      const named = [...attributes.values()].map((name) => `(${name}=${needle})`).join("");
+      return `(|${user(needle)}${named})`;
+    });
+  return `(&${user("*")}${words.join("")})`;
 }
 
 /**
- * Search the directory for people whose username, name or email contains text, with the
+ * Search the directory for people whose username, names or email hold each word of the text, with the
  * service account: the provider's user filter with any username, narrowed to the text. more
  * says the directory had more than DIRECTORY_PAGE.
  */
