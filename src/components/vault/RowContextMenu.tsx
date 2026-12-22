@@ -223,6 +223,10 @@ export function RowContextMenu({
         label: t("Descargar PDF"),
         onClick: act(() => void exportNote(document, "pdf")),
       });
+      items.push({
+        label: t("Imprimir"),
+        onClick: act(() => void exportNote(document, "print")),
+      });
     }
     items.push({
       label: t("Propiedades"),

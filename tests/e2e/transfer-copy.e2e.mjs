@@ -324,7 +324,7 @@ for (const engine of engines) {
       await (await iconOf(his, `doc:${file.id}`)).dblclick();
       const [download] = await Promise.all([
         his.waitForEvent("download"),
-        his.getByText("Descargar", { exact: true }).first().click(),
+        his.getByRole("link", { name: "Descargar", exact: true }).first().click(),
       ]);
       assert.equal(await readFile(await download.path(), "utf8"), "contenido del plano");
 

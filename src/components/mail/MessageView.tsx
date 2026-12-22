@@ -11,11 +11,13 @@ import {
   Flag,
   ReplyAll,
   Paperclip,
+  Printer,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { mailFrameDocument, sanitizeMailHtml } from "@/app/mail/sanitize";
 import { useDesktopWindows } from "@/app/desktop-windows";
+import { printPicture, printText, run, usePrint } from "@/app/print";
 import { useVault } from "@/app/vault/store";
 import { syncVault } from "@/app/vault/sync";
 import { riskyAttachment } from "@/domain/mail/message";
@@ -43,6 +45,9 @@ import {
 type Detail = Extract<Awaited<ReturnType<typeof mailMessage>>, { ok: true }>["message"];
 type Attachment = Detail["attachments"][number];
 type Link = { url: string; download: string };
+
+/** What the preview of an attachment prints as. */
+const PREVIEW = "mail-attachment";
 
 function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -633,6 +638,7 @@ function AttachmentPreview({
   onSave: () => void;
 }) {
   const [text, setText] = useState<string | null>(null);
+  const printPdf = usePrint(PREVIEW);
   const type = attachment.contentType.toLowerCase();
   const textual = TEXTUAL.test(type) || /\.(txt|md|csv|log)$/i.test(attachment.filename);
   useEffect(() => {
@@ -646,7 +652,7 @@ function AttachmentPreview({
   if (type === "application/pdf" || /\.pdf$/i.test(attachment.filename))
     content = (
       <div className="h-[70vh]">
-        <PdfView url={link.url} title={attachment.filename} />
+        <PdfView url={link.url} title={attachment.filename} printAs={PREVIEW} />
       </div>
     );
   else if (/^image\/(png|jpeg|gif|webp|bmp)$/.test(type))
@@ -667,6 +673,13 @@ function AttachmentPreview({
     content = (
       <p className="text-sm text-muted">{t("Sin vista previa para este tipo de archivo.")}</p>
     );
+  const print =
+    printPdf ??
+    (/^image\/(png|jpeg|gif|webp|bmp)$/.test(type)
+      ? () => void run(() => printPicture(link.url, attachment.filename))
+      : textual && text !== null
+        ? () => void run(() => printText(text, attachment.filename))
+        : null);
   return (
     <Modal title={attachment.filename || t("Adjunto")} onClose={onClose} wide>
       <div className="flex flex-col gap-3">
@@ -679,6 +692,16 @@ function AttachmentPreview({
             <Download className="size-4" />
             {t("Descargar")}
           </a>
+          {print ? (
+            <button
+              type="button"
+              onClick={print}
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-3 text-sm hover:bg-elevated"
+            >
+              <Printer className="size-4" />
+              {t("Imprimir")}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onSave}

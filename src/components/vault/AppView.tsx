@@ -22,6 +22,7 @@ import {
   type ReactNode,
 } from "react";
 import { intl, t } from "@/app/i18n";
+import { printElement, usePrinter } from "@/app/print";
 import { Modal } from "@/components/ui/Modal";
 import {
   columnsNeeded,
@@ -69,10 +70,14 @@ const TOOL =
 
 export function AppView({
   docId,
+  title,
   shareId,
   canEdit: mayEdit,
+  canPrint = false,
 }: {
   docId: string;
+  title: string;
+  canPrint?: boolean;
   shareId?: string;
   canEdit: boolean;
 }) {
@@ -218,6 +223,11 @@ export function AppView({
     setEditing(null);
     void save(next);
   };
+
+  usePrinter(
+    canPrint ? docId : "",
+    canPrint && opened ? () => printElement(body.current!, title) : null,
+  );
 
   if (!opened)
     return (
@@ -442,6 +452,7 @@ export function AppView({
             {editable ? (
               <button
                 type="button"
+                data-no-print
                 aria-pressed={designing}
                 onClick={() => setDesigning((now) => !now)}
                 className={TOOL}

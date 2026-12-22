@@ -1,4 +1,6 @@
+import { BadgeCheck, Signature } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { fetchSharedTree } from "@/app/shared-open";
 import { useSharedView } from "@/app/shared-view";
 import { intl, t } from "@/app/i18n";
@@ -122,39 +124,54 @@ export function SignatureBar({
     <div
       data-ui="pdf-signatures"
       data-state={load.status}
-      className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-sm sm:px-5"
+      className="flex min-w-0 items-center gap-1 text-xs"
     >
       <button
         type="button"
+        aria-label={t("Firmas")}
+        title={t("Firmas")}
         onClick={() => setOpen(true)}
-        className="font-medium text-fg hover:text-accent"
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 font-medium text-fg hover:bg-elevated"
       >
-        {t("Firmas")}
+        <BadgeCheck className="size-4 text-muted" />
+        <span className="compact:hidden">{t("Firmas")}</span>
+        {rows.length > 0 ? (
+          <span className="hidden tabular-nums compact:inline">
+            {signed}/{rows.length}
+          </span>
+        ) : null}
       </button>
-      {load.status === "loading" ? <span className="text-muted">{t("Cargando…")}</span> : null}
+      {load.status === "loading" ? (
+        <span className="truncate text-muted compact:hidden">{t("Cargando…")}</span>
+      ) : null}
       {load.status === "denied" ? (
-        <span className="text-muted">{t("Sin acceso a las firmas de este documento.")}</span>
+        <span className="truncate text-muted compact:hidden">
+          {t("Sin acceso a las firmas de este documento.")}
+        </span>
       ) : null}
       {load.status === "error" ? (
         <>
-          <span className="text-danger">{t("No se pudieron leer las firmas.")}</span>
+          <span className="truncate text-danger">{t("No se pudieron leer las firmas.")}</span>
           <button
             type="button"
             onClick={() => void loadSignatures(docId, shareId)}
-            className="h-8 rounded-md px-2 text-xs text-muted hover:bg-elevated hover:text-fg"
+            className="h-8 shrink-0 rounded-md px-2 text-muted hover:bg-elevated hover:text-fg"
           >
             {t("Reintentar")}
           </button>
         </>
       ) : null}
       {load.status === "ready" ? (
-        <span className="text-muted">
+        <span className="truncate text-muted compact:hidden">
           {signed > 0 ? t("{n} firmadas", { n: signed }) : t("Sin firmas")}
           {pending > 0 ? ` · ${t("{n} pendientes", { n: pending })}` : ""}
         </span>
       ) : null}
       {mine ? (
-        <span className="text-muted">
+        <span
+          title={t("Sube una imagen o un certificado .p12 en el recuadro.")}
+          className="min-w-0 shrink-[4] truncate text-muted compact:hidden"
+        >
           {t("Sube una imagen o un certificado .p12 en el recuadro.")}
         </span>
       ) : null}
@@ -162,8 +179,9 @@ export function SignatureBar({
         <button
           type="button"
           data-ui="signing-copy"
+          title={t("Abrir «{0}»", { 0: load.copy.title })}
           onClick={() => load.copy && onOpenCopy(load.copy)}
-          className="h-8 min-w-0 truncate rounded-md px-2 text-xs text-accent hover:bg-elevated"
+          className="h-8 min-w-12 truncate rounded-md px-2 text-accent hover:bg-elevated"
         >
           {t("Abrir «{0}»", { 0: load.copy.title })}
         </button>
@@ -171,32 +189,41 @@ export function SignatureBar({
       {load.canRequest && onPlace ? (
         <button
           type="button"
+          aria-label={placing ? t("Cancelar espacio") : t("Añadir espacio de firma")}
+          title={placing ? t("Cancelar espacio") : t("Añadir espacio de firma")}
           onClick={onPlace}
-          className={`h-8 rounded-md px-2 text-xs ${placing ? "bg-accent text-accent-fg" : "text-muted hover:bg-elevated hover:text-fg"}`}
+          className={`flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 ${placing ? "bg-accent text-accent-fg" : "text-muted hover:bg-elevated hover:text-fg"}`}
         >
-          {placing ? t("Cancelar espacio") : t("Añadir espacio de firma")}
+          <Signature className="size-4" />
+          <span className="compact:hidden">
+            {placing ? t("Cancelar espacio") : t("Añadir espacio de firma")}
+          </span>
         </button>
       ) : null}
-      {open ? (
-        <SignatureDialog
-          docId={docId}
-          shareId={shareId}
-          onClose={() => setOpen(false)}
-          actions={
-            actions && {
-              // Closed first: the action may open its own confirmation.
-              onReject: (id) => {
-                setOpen(false);
-                actions.onReject(id);
-              },
-              onRemove: (id) => {
-                setOpen(false);
-                actions.onRemove(id);
-              },
-            }
-          }
-        />
-      ) : null}
+      {/* Out of the toolbar, which may keep what is fixed inside its own box. */}
+      {open
+        ? createPortal(
+            <SignatureDialog
+              docId={docId}
+              shareId={shareId}
+              onClose={() => setOpen(false)}
+              actions={
+                actions && {
+                  // Closed first: the action may open its own confirmation.
+                  onReject: (id) => {
+                    setOpen(false);
+                    actions.onReject(id);
+                  },
+                  onRemove: (id) => {
+                    setOpen(false);
+                    actions.onRemove(id);
+                  },
+                }
+              }
+            />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

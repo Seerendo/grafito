@@ -20,6 +20,8 @@ type DocTuple = [
   fileInfo: FileTuple | 0,
   /** Content text, or zero when fetched lazily on opening. */
   content: string | 0,
+  /** Only for a note that may not be printed. */
+  kept?: 1,
 ];
 type PortfolioTuple = [id: string, name: string, parentId: string | null];
 
@@ -39,6 +41,7 @@ export function packDoc(document: PublishedDoc): string {
       : 0,
     document.lazy ? 0 : document.content,
   ];
+  if (document.kept) tuple.push(1);
   return JSON.stringify(tuple);
 }
 
@@ -96,6 +99,7 @@ export function unpackTree(packed: PackedTree): SharedTree {
         links,
         fileInfo,
         content,
+        kept,
       ]) => ({
         id,
         title,
@@ -106,6 +110,7 @@ export function unpackTree(packed: PackedTree): SharedTree {
         content: content === 0 ? "" : content,
         ...(content === 0 ? { lazy: true, wikiLinks: wikiLinks || [] } : {}),
         links: links || [],
+        ...(kept ? { kept: true as const } : {}),
         file: fileInfo
           ? { name: fileInfo[0], mime: fileInfo[1], url: fileInfo[2], downloadUrl: fileInfo[3] }
           : null,

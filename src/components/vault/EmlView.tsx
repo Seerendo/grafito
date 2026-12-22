@@ -1,6 +1,7 @@
 import { ChevronRight, Download, Mail, Paperclip } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { intl, t } from "@/app/i18n";
+import { printElement, usePrinter } from "@/app/print";
 import { mailFrameDocument, sanitizeMailHtml } from "@/app/mail/sanitize";
 
 /**
@@ -59,7 +60,17 @@ const byteLength = (content: ArrayBuffer | string) =>
 const isMessage = (item: Parsed["attachments"][number]) =>
   item.mimeType === "message/rfc822" || /\.eml$/i.test(item.filename ?? "");
 
-export function EmlView({ url, title }: { url: string; title: string }) {
+export function EmlView({
+  url,
+  title,
+  printAs = null,
+}: {
+  url: string;
+  title: string;
+  /** The document it prints as; without one it does not print. */
+  printAs?: string | null;
+}) {
+  const root = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState<Parsed | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -78,10 +89,11 @@ export function EmlView({ url, title }: { url: string; title: string }) {
       alive = false;
     };
   }, [url]);
+  usePrinter(printAs ?? "", printAs && message ? () => printElement(root.current!, title) : null);
   if (error) return <p className="text-sm text-danger">{error}</p>;
   if (!message) return <p className="text-sm text-faint">{t("Cargando…")}</p>;
   return (
-    <div data-ui="eml-view" aria-label={title} className="mx-auto w-full max-w-4xl">
+    <div ref={root} data-ui="eml-view" aria-label={title} className="mx-auto w-full max-w-4xl">
       <MessageBlock message={message} depth={0} />
     </div>
   );

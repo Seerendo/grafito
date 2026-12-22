@@ -15,12 +15,15 @@ export function LatexView({
   shareId,
   canEdit,
   title,
+  printAs,
   onSaved,
 }: {
   docId: string;
   shareId?: string;
   canEdit: boolean;
   title: string;
+  /** The document its PDF prints as; without one it does not print. */
+  printAs?: string | null;
   onSaved?: () => void;
 }) {
   const [source, setSource] = useState<string | null>(null);
@@ -206,7 +209,7 @@ export function LatexView({
         />
         <div className="min-h-[50vh] overflow-auto rounded-md border border-line lg:min-h-0">
           {pdfUrl && pdfBytes ? (
-            <PdfView key={pdfUrl} url={pdfUrl} data={pdfBytes} title={title} />
+            <PdfView key={pdfUrl} url={pdfUrl} data={pdfBytes} title={title} printAs={printAs} />
           ) : (
             <p className="p-6 text-sm text-faint">
               {compiling

@@ -2,6 +2,7 @@ import type { jsPDF } from "jspdf";
 import { useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { intl, t } from "@/app/i18n";
+import { printPdfBytes, run } from "@/app/print";
 import { Modal } from "@/components/ui/Modal";
 import type { Widget } from "@/domain/vault/pivot";
 import type { TableField, TableRow } from "@/domain/vault/table";
@@ -81,7 +82,7 @@ export function TablePdf({
     onClose();
   };
 
-  const make = async () => {
+  const make = async (print = false) => {
     setError("");
     setDoing(t("Preparando PDF…"));
     flushSync(() => setDrawing(true));
@@ -112,6 +113,12 @@ export function TablePdf({
       for (let index = 1; index <= pages; index += 1) {
         pdf.setPage(index);
         write(pdf, `${index} / ${pages}`, page.width - MARGIN - 40, page.height - 14, 60, 8);
+      }
+      if (print) {
+        const data = pdf.output("arraybuffer");
+        close();
+        await run(() => printPdfBytes(data, title));
+        return;
       }
       pdf.save(`${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || t("Tabla")}.pdf`);
       close();
@@ -164,7 +171,7 @@ export function TablePdf({
   );
 
   return (
-    <Modal title={t("Exportar PDF")} onClose={close}>
+    <Modal title={t("Imprimir o exportar PDF")} onClose={close}>
       <form
         data-ui="table-pdf"
         className="space-y-3"
@@ -209,6 +216,14 @@ export function TablePdf({
           <span role="status" className="text-sm text-muted">
             {doing}
           </span>
+          <button
+            type="button"
+            disabled={Boolean(doing) || (!charts.size && !columns.size)}
+            onClick={() => void make(true)}
+            className="h-11 rounded-md border border-line px-4 text-sm font-medium hover:bg-elevated disabled:opacity-50"
+          >
+            {t("Imprimir")}
+          </button>
           <button
             type="submit"
             disabled={Boolean(doing) || (!charts.size && !columns.size)}

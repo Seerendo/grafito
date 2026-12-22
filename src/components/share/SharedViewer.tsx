@@ -16,6 +16,8 @@ import {
   Link2,
   ListTree,
   MessageSquare,
+  MoreHorizontal,
+  PanelTop,
   PenLine,
   Trash2,
   Users,
@@ -45,7 +47,11 @@ import { useNotePresence } from "@/app/presence";
 import { EditingNow } from "@/components/vault/EditingNow";
 import { RemoteCarets } from "@/components/vault/RemoteCarets";
 import { carryCaret, mergeLive } from "@/domain/vault/live";
+import { requestNotePdf } from "@/app/note-pdf";
+import { usePrint, usePrintKey } from "@/app/print";
+import { FileToolsSlot } from "@/components/vault/file-tools";
 import { FullscreenButton } from "@/components/vault/FullscreenButton";
+import { PrintButton } from "@/components/vault/PrintButton";
 import { Comments } from "@/components/vault/Comments";
 import { GraphView } from "@/components/vault/GraphView";
 import { SharedBoard } from "./SharedBoard";
@@ -204,9 +210,38 @@ export function SharedViewer({
       }
     },
   });
+  // A note prints from here, unless its folder's classification or the role keeps it; a file,
+  // with its viewer.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  /** On a phone the list of documents folds once one was picked. */
+  const [listOpen, setListOpen] = useState(true);
+  const mayExport = useCan(PERMISSION.notesExport) || Boolean(tree.share.token);
+  const printFile = usePrint(active?.id ?? null);
+  const print =
+    active?.kind === "file"
+      ? printFile
+      : active && !board && !loading && !missing && !editing && !active.kept && mayExport
+        ? () =>
+            requestNotePdf({
+              title: active.title,
+              content: active.content,
+              print: true,
+              shared: true,
+            })
+        : null;
+  usePrintKey(print);
   const documents = useMemo(() => asDocuments(ordered), [ordered]);
   const [view, setView] = useState<"doc" | "graph">("doc");
   const [contextOpen, setContextOpen] = useState(true);
+  // Under the document these take half of a phone: there they open when asked. After the first
+  // drawing, as the server does not know how wide the screen is.
+  useEffect(() => {
+    if (!window.matchMedia("(min-width: 48rem)").matches) {
+      setContextOpen(false);
+      setCommentsOpen(false);
+    }
+  }, []);
   // The graph needs Grafeno: members ask with their session, a public link with its token.
   const memberGraph = useGraphAvailable(!tree.share.token);
   const publicGraphOn = usePublicGraph(tree.share.token);
@@ -214,6 +249,7 @@ export function SharedViewer({
   const graphable = ordered.length > 1 && (tree.share.token ? publicGraphOn : memberGraph);
   const showGraph = view === "graph" && graphable;
   const openDoc = (id: string) => {
+    setListOpen(false);
     setActiveId(id);
     setView("doc");
   };
@@ -509,14 +545,14 @@ export function SharedViewer({
       {single ? null : (
         <nav
           aria-label={t("Contenido compartido")}
-          className="max-h-56 shrink-0 overflow-y-auto border-b border-line bg-surface p-2 md:max-h-none md:w-72 md:border-r md:border-b-0"
+          className={`max-h-56 shrink-0 overflow-y-auto border-b border-line bg-surface p-2 md:max-h-none md:w-72 md:border-r md:border-b-0 ${listOpen ? "" : "max-md:hidden"}`}
         >
           <Branch
             tree={tree}
             parentId={rootParent(tree)}
             depth={0}
             activeId={active?.id ?? null}
-            onOpen={setActiveId}
+            onOpen={openDoc}
           />
           {ordered.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted">
@@ -526,226 +562,265 @@ export function SharedViewer({
         </nav>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-xs text-muted sm:px-5">
-          <Badge className="size-3.5 shrink-0 text-faint" />
-          {active && trailTo(tree.portfolios, active.portfolioId).length > 0 ? (
-            <span className="max-w-[45%] min-w-0 shrink">
-              <PlaceTrail
-                steps={trailTo(tree.portfolios, active.portfolioId)}
-                onOpen={(portfolioId) =>
-                  useDesktopWindows
-                    .getState()
-                    .open({ kind: "share", shareId: tree.share.id, portfolioId })
-                }
-              />
-            </span>
-          ) : null}
-          <span className="min-w-0 flex-1 truncate">
-            {active ? <span className="font-medium text-fg">{active.title} · </span> : null}
-            {t("Compartido por")} {tree.share.ownerName} ·{" "}
-            {level === "admin"
-              ? t("Administrador")
-              : level === "edit"
-                ? t("Puedes editar")
-                : t("Solo lectura")}
-            {active
-              ? ` · ${active.updatedBy || tree.share.ownerName} · ${formatDate(active.updatedAt)}`
-              : ""}
-          </span>
-          {message ? (
-            <span className={message.startsWith(t("Guardado")) ? "text-muted" : "text-danger"}>
-              {t(message)}
-            </span>
-          ) : null}
-          {index && canComment ? (
-            <button
-              type="button"
-              aria-pressed={commentsOpen}
-              aria-label={t("Comentarios")}
-              title={t("Comentarios")}
-              onClick={() => setCommentsOpen((value) => !value)}
-              className={`inline-flex h-9 items-center gap-1 rounded-md px-2 ${commentsOpen ? "text-accent" : "text-muted hover:text-fg"}`}
-            >
-              <MessageSquare className="size-4" />
-              {commentCount > 0 ? <span className="text-xs">{commentCount}</span> : null}
-            </button>
-          ) : null}
-          {canAdd ? (
-            <>
+        <div className="@container relative z-30 shrink-0 border-b border-line">
+          <div className="flex min-h-11 flex-wrap items-center gap-x-1 px-4 py-1 text-xs text-muted compact:pr-1 compact:pl-3 compact:py-0">
+            {single ? null : (
               <button
                 type="button"
-                disabled={adding}
-                aria-label={t("Nueva nota en {0}", { 0: hereName })}
-                title={t("Nueva nota en {0}", { 0: hereName })}
-                onClick={() => void addNote()}
-                className="grid size-9 place-items-center rounded-md text-muted hover:text-fg disabled:opacity-50"
+                aria-label={t("Contenido compartido")}
+                title={t("Contenido compartido")}
+                aria-expanded={listOpen}
+                onClick={() => setListOpen((open) => !open)}
+                className={`grid size-9 shrink-0 place-items-center rounded-md hover:text-fg md:hidden ${listOpen ? "text-accent" : ""}`}
               >
-                <FilePlus className="size-4" />
+                <PanelTop className="size-4" />
               </button>
-              <button
-                type="button"
-                disabled={adding}
-                aria-label={t("Nuevo portafolio en {0}", { 0: hereName })}
-                title={t("Nuevo portafolio en {0}", { 0: hereName })}
-                onClick={() => setNaming("")}
-                className="grid size-9 place-items-center rounded-md text-muted hover:text-fg disabled:opacity-50"
-              >
-                <FolderPlus className="size-4" />
-              </button>
-              <label
-                aria-label={t("Subir archivo a {0}", { 0: hereName })}
-                title={t("Subir archivo a {0}", { 0: hereName })}
-                className={`grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:text-fg ${adding ? "pointer-events-none opacity-50" : ""}`}
-              >
-                <Upload className="size-4" />
-                <input
-                  type="file"
-                  multiple
-                  className="hidden"
-                  onChange={(event) => {
-                    if (event.target.files?.length) void addFiles(event.target.files);
-                    event.target.value = "";
-                  }}
+            )}
+            <Badge className="size-3.5 shrink-0 text-faint" />
+            {active && trailTo(tree.portfolios, active.portfolioId).length > 0 ? (
+              <span className="max-w-[45%] min-w-0 shrink compact:hidden">
+                <PlaceTrail
+                  steps={trailTo(tree.portfolios, active.portfolioId)}
+                  onOpen={(portfolioId) =>
+                    useDesktopWindows
+                      .getState()
+                      .open({ kind: "share", shareId: tree.share.id, portfolioId })
+                  }
                 />
-              </label>
-              <label
-                aria-label={t("Subir carpeta a {0}", { 0: hereName })}
-                title={t("Subir carpeta a {0}", { 0: hereName })}
-                className={`grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:text-fg ${adding ? "pointer-events-none opacity-50" : ""}`}
-              >
-                <FolderUp className="size-4" />
-                <input
-                  type="file"
-                  multiple
-                  className="hidden"
-                  ref={(node) => {
-                    node?.setAttribute("webkitdirectory", "");
-                    node?.setAttribute("directory", "");
-                  }}
-                  onChange={(event) => {
-                    if (event.target.files?.length) void addFolder(event.target.files);
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-            </>
-          ) : null}
-          {linkAllowed && active ? (
+              </span>
+            ) : null}
+            <span className="min-w-0 flex-1 truncate">
+              {active ? (
+                <span className="font-medium text-fg compact:text-sm">{active.title}</span>
+              ) : null}
+              <span className={active ? "compact:hidden" : ""}>
+                {active ? " · " : null}
+                {t("Compartido por")} {tree.share.ownerName} ·{" "}
+                {level === "admin"
+                  ? t("Administrador")
+                  : level === "edit"
+                    ? t("Puedes editar")
+                    : t("Solo lectura")}
+                {active
+                  ? ` · ${active.updatedBy || tree.share.ownerName} · ${formatDate(active.updatedAt)}`
+                  : ""}
+              </span>
+            </span>
+            {message ? (
+              <span className={message.startsWith(t("Guardado")) ? "text-muted" : "text-danger"}>
+                {t(message)}
+              </span>
+            ) : null}
+            <span ref={setSlot} className="flex items-center" />
+            <PrintButton print={print} className="size-9" />
+            <FullscreenButton className="!size-9" />
             <button
               type="button"
-              aria-label={t("Vincular")}
-              title={t("Vincular")}
-              onClick={() =>
-                useVault
-                  .getState()
-                  .setDialog({ type: "link", sourceId: active.id, shareId: tree.share.id })
-              }
-              className="grid size-9 place-items-center rounded-md text-muted hover:text-fg"
+              aria-label={t("Más acciones")}
+              title={t("Más acciones")}
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((open) => !open)}
+              className={`hidden size-9 shrink-0 place-items-center rounded-md hover:text-fg compact:grid ${toolsOpen ? "text-accent" : ""}`}
             >
-              <Link2 className="size-4" />
+              <MoreHorizontal className="size-4" />
             </button>
-          ) : null}
-          {docWritable && onChange && tree.share.kind === "portfolio" && active ? (
-            <button
-              type="button"
-              aria-label={t("Eliminar")}
-              title={t("Eliminar")}
-              onClick={() => setDeleting(true)}
-              className="grid size-9 place-items-center rounded-md text-muted hover:text-danger"
-            >
-              <Trash2 className="size-4" />
-            </button>
-          ) : null}
-          {showSpace ? (
-            <button
-              type="button"
-              aria-label={t("Espacio y permisos")}
-              title={t("Espacio y permisos")}
-              onClick={() => {
-                if (!here) return;
-                useVault
-                  .getState()
-                  .setDialog({ type: "space", portfolioId: here, shareId: tree.share.id });
-              }}
-              className="grid size-9 place-items-center rounded-md text-muted hover:text-fg"
-            >
-              <HardDrive className="size-4" />
-            </button>
-          ) : null}
-          {graphable ? (
-            <button
-              type="button"
-              aria-pressed={showGraph}
-              aria-label={t("Grafo")}
-              title={t("Grafo")}
-              onClick={() => setView((value) => (value === "graph" ? "doc" : "graph"))}
-              className={`grid size-9 place-items-center rounded-md ${showGraph ? "text-accent" : "text-muted hover:text-fg"}`}
-            >
-              <Waypoints className="size-4" />
-            </button>
-          ) : null}
-          {index && active && !showGraph ? (
-            <button
-              type="button"
-              aria-pressed={contextOpen}
-              aria-label={t("Esquema y vínculos")}
-              title={t("Esquema y vínculos")}
-              onClick={() => setContextOpen((value) => !value)}
-              className={`grid size-9 place-items-center rounded-md ${contextOpen ? "text-accent" : "text-muted hover:text-fg"}`}
-            >
-              <ListTree className="size-4" />
-            </button>
-          ) : null}
-          <FullscreenButton className="h-9 w-9" />
-          {canEdit ? (
-            <span className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                aria-label={t("Historial")}
-                title={t("Historial")}
-                onClick={() => setHistory(true)}
-                className="grid size-9 place-items-center rounded-md text-muted hover:text-fg"
-              >
-                <History className="size-4" />
-              </button>
-              {editing ? (
-                <>
+            {canEdit ? (
+              <span className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={t("Historial")}
+                  title={t("Historial")}
+                  onClick={() => setHistory(true)}
+                  className="grid size-9 place-items-center rounded-md text-muted hover:text-fg"
+                >
+                  <History className="size-4" />
+                </button>
+                {editing ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditing(false);
+                        setConflict(null);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:text-fg"
+                    >
+                      <BookOpen className="size-4" />
+                      {dirty ? t("Descartar") : t("Leer")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!dirty || saving}
+                      onClick={() => void save()}
+                      className="h-9 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-50"
+                    >
+                      {saving ? t("Guardando…") : t("Guardar")}
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
                     onClick={() => {
-                      setEditing(false);
-                      setConflict(null);
+                      setDraft(active?.content ?? "");
+                      setMessage("");
+                      setEditing(true);
                     }}
                     className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:text-fg"
                   >
-                    <BookOpen className="size-4" />
-                    {dirty ? t("Descartar") : t("Leer")}
+                    <PenLine className="size-4" />
+                    {t("Editar")}
+                  </button>
+                )}
+              </span>
+            ) : null}
+            <div
+              className={`flex flex-wrap items-center compact:basis-full ${toolsOpen ? "" : "compact:hidden"}`}
+            >
+              <p className="hidden w-full truncate py-1 compact:block">
+                {t("Compartido por")} {tree.share.ownerName}
+                {active ? ` · ${formatDate(active.updatedAt)}` : ""}
+              </p>
+              {index && canComment ? (
+                <button
+                  type="button"
+                  aria-pressed={commentsOpen}
+                  aria-label={t("Comentarios")}
+                  title={t("Comentarios")}
+                  onClick={() => setCommentsOpen((value) => !value)}
+                  className={`inline-flex h-9 items-center gap-1 rounded-md px-2 ${commentsOpen ? "text-accent" : "text-muted hover:text-fg"}`}
+                >
+                  <MessageSquare className="size-4" />
+                  {commentCount > 0 ? <span className="text-xs">{commentCount}</span> : null}
+                </button>
+              ) : null}
+              {canAdd ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={adding}
+                    aria-label={t("Nueva nota en {0}", { 0: hereName })}
+                    title={t("Nueva nota en {0}", { 0: hereName })}
+                    onClick={() => void addNote()}
+                    className="grid size-9 place-items-center rounded-md text-muted hover:text-fg disabled:opacity-50"
+                  >
+                    <FilePlus className="size-4" />
                   </button>
                   <button
                     type="button"
-                    disabled={!dirty || saving}
-                    onClick={() => void save()}
-                    className="h-9 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-50"
+                    disabled={adding}
+                    aria-label={t("Nuevo portafolio en {0}", { 0: hereName })}
+                    title={t("Nuevo portafolio en {0}", { 0: hereName })}
+                    onClick={() => setNaming("")}
+                    className="grid size-9 place-items-center rounded-md text-muted hover:text-fg disabled:opacity-50"
                   >
-                    {saving ? t("Guardando…") : t("Guardar")}
+                    <FolderPlus className="size-4" />
                   </button>
+                  <label
+                    aria-label={t("Subir archivo a {0}", { 0: hereName })}
+                    title={t("Subir archivo a {0}", { 0: hereName })}
+                    className={`grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:text-fg ${adding ? "pointer-events-none opacity-50" : ""}`}
+                  >
+                    <Upload className="size-4" />
+                    <input
+                      type="file"
+                      multiple
+                      className="hidden"
+                      onChange={(event) => {
+                        if (event.target.files?.length) void addFiles(event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <label
+                    aria-label={t("Subir carpeta a {0}", { 0: hereName })}
+                    title={t("Subir carpeta a {0}", { 0: hereName })}
+                    className={`grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:text-fg ${adding ? "pointer-events-none opacity-50" : ""}`}
+                  >
+                    <FolderUp className="size-4" />
+                    <input
+                      type="file"
+                      multiple
+                      className="hidden"
+                      ref={(node) => {
+                        node?.setAttribute("webkitdirectory", "");
+                        node?.setAttribute("directory", "");
+                      }}
+                      onChange={(event) => {
+                        if (event.target.files?.length) void addFolder(event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
                 </>
-              ) : (
+              ) : null}
+              {linkAllowed && active ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setDraft(active?.content ?? "");
-                    setMessage("");
-                    setEditing(true);
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:text-fg"
+                  aria-label={t("Vincular")}
+                  title={t("Vincular")}
+                  onClick={() =>
+                    useVault
+                      .getState()
+                      .setDialog({ type: "link", sourceId: active.id, shareId: tree.share.id })
+                  }
+                  className="grid size-9 place-items-center rounded-md text-muted hover:text-fg"
                 >
-                  <PenLine className="size-4" />
-                  {t("Editar")}
+                  <Link2 className="size-4" />
                 </button>
-              )}
-            </span>
-          ) : null}
+              ) : null}
+              {docWritable && onChange && tree.share.kind === "portfolio" && active ? (
+                <button
+                  type="button"
+                  aria-label={t("Eliminar")}
+                  title={t("Eliminar")}
+                  onClick={() => setDeleting(true)}
+                  className="grid size-9 place-items-center rounded-md text-muted hover:text-danger"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              ) : null}
+              {showSpace ? (
+                <button
+                  type="button"
+                  aria-label={t("Espacio y permisos")}
+                  title={t("Espacio y permisos")}
+                  onClick={() => {
+                    if (!here) return;
+                    useVault
+                      .getState()
+                      .setDialog({ type: "space", portfolioId: here, shareId: tree.share.id });
+                  }}
+                  className="grid size-9 place-items-center rounded-md text-muted hover:text-fg"
+                >
+                  <HardDrive className="size-4" />
+                </button>
+              ) : null}
+              {graphable ? (
+                <button
+                  type="button"
+                  aria-pressed={showGraph}
+                  aria-label={t("Grafo")}
+                  title={t("Grafo")}
+                  onClick={() => setView((value) => (value === "graph" ? "doc" : "graph"))}
+                  className={`grid size-9 place-items-center rounded-md ${showGraph ? "text-accent" : "text-muted hover:text-fg"}`}
+                >
+                  <Waypoints className="size-4" />
+                </button>
+              ) : null}
+              {index && active && !showGraph ? (
+                <button
+                  type="button"
+                  aria-pressed={contextOpen}
+                  aria-label={t("Esquema y vínculos")}
+                  title={t("Esquema y vínculos")}
+                  onClick={() => setContextOpen((value) => !value)}
+                  className={`grid size-9 place-items-center rounded-md ${contextOpen ? "text-accent" : "text-muted hover:text-fg"}`}
+                >
+                  <ListTree className="size-4" />
+                </button>
+              ) : null}
+            </div>
+          </div>
         </div>
         {deleting && active ? (
           <Modal
@@ -895,34 +970,36 @@ export function SharedViewer({
               : t("El contenido todavía no está disponible. Vuelve a intentarlo en unos segundos.")}
           </p>
         ) : active.kind === "file" && active.file ? (
-          <FileView
-            title={active.title}
-            file={active.file}
-            docId={active.id}
-            links={active.file}
-            shareId={signedIn ? tree.share.id : undefined}
-            canEdit={docWritable && Boolean(onChange)}
-            pictures={{ ids: pictureIds, show: showPicture }}
-            manual={{
-              links: active.links ?? [],
-              targetTitle: (id) =>
-                ordered.find((item) => item.id === id)?.title ??
-                tree.portfolios.find((item) => item.id === id)?.name,
-              onOpen: (id) => {
-                if (ordered.some((item) => item.id === id)) openDoc(id);
-                else onOpenPortfolio?.(id);
-              },
-              onLink: linkAllowed
-                ? (anchor) =>
-                    useVault.getState().setDialog({
-                      type: "link",
-                      sourceId: active.id,
-                      anchor,
-                      shareId: tree.share.id,
-                    })
-                : undefined,
-            }}
-          />
+          <FileToolsSlot.Provider value={slot}>
+            <FileView
+              title={active.title}
+              file={active.file}
+              docId={active.id}
+              links={active.file}
+              shareId={signedIn ? tree.share.id : undefined}
+              canEdit={docWritable && Boolean(onChange)}
+              pictures={{ ids: pictureIds, show: showPicture }}
+              manual={{
+                links: active.links ?? [],
+                targetTitle: (id) =>
+                  ordered.find((item) => item.id === id)?.title ??
+                  tree.portfolios.find((item) => item.id === id)?.name,
+                onOpen: (id) => {
+                  if (ordered.some((item) => item.id === id)) openDoc(id);
+                  else onOpenPortfolio?.(id);
+                },
+                onLink: linkAllowed
+                  ? (anchor) =>
+                      useVault.getState().setDialog({
+                        type: "link",
+                        sourceId: active.id,
+                        anchor,
+                        shareId: tree.share.id,
+                      })
+                  : undefined,
+              }}
+            />
+          </FileToolsSlot.Provider>
         ) : missing ? (
           <p className="grid flex-1 place-items-center px-6 text-sm text-muted">
             {t("Este documento ya no está.")}

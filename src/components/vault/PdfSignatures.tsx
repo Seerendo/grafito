@@ -250,22 +250,7 @@ export function PdfSignatures({
   );
 
   return (
-    <div className="flex h-full min-h-[60vh] flex-col">
-      <SignatureBar
-        docId={docId}
-        shareId={shareId}
-        load={load}
-        placing={placing}
-        onPlace={() => setPlacing((value) => !value)}
-        onOpenCopy={(copy) => void openCopy(copy)}
-        actions={{
-          onReject: (id) => {
-            setError("");
-            setRejecting(id);
-          },
-          onRemove: (id) => void remove(id),
-        }}
-      />
+    <div className="flex h-full min-h-0 flex-col">
       {placing ? (
         <p className="shrink-0 px-4 py-1.5 text-xs text-muted">
           {t(
@@ -277,6 +262,24 @@ export function PdfSignatures({
       <div className="min-h-0 flex-1">
         <PdfView
           {...pdf}
+          flush
+          tools={
+            <SignatureBar
+              docId={docId}
+              shareId={shareId}
+              load={load}
+              placing={placing}
+              onPlace={() => setPlacing((value) => !value)}
+              onOpenCopy={(copy) => void openCopy(copy)}
+              actions={{
+                onReject: (id) => {
+                  setError("");
+                  setRejecting(id);
+                },
+                onRemove: (id) => void remove(id),
+              }}
+            />
+          }
           notes={notes}
           reloadKey={reloadKey}
           signatures={{

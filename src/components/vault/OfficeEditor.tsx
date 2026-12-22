@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { reportViewer } from "@/app/files";
 import { onBeforeRestore } from "@/app/office";
+import { usePrinter } from "@/app/print";
 import { closeEditorSession, type EditorWindow } from "@/app/office-close";
 import { useVault } from "@/app/vault/store";
 import { knownToServer, onSynced, syncVault } from "@/app/vault/sync";
@@ -20,12 +21,15 @@ export function OfficeEditor({
   docId,
   shareId,
   lang,
+  printAs = null,
   onClose,
   onSaved,
 }: {
   docId: string;
   shareId?: string;
   lang: "es" | "en";
+  /** The document it prints as; without one it does not print. */
+  printAs?: string | null;
   onClose: () => void;
   onSaved?: () => void;
 }) {
@@ -36,11 +40,24 @@ export function OfficeEditor({
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  // The editor prints what it shows, changes not saved yet included.
+  usePrinter(
+    printAs ?? "",
+    printAs && session && loaded
+      ? () =>
+          frameRef.current?.contentWindow?.postMessage(
+            JSON.stringify({ MessageId: "Action_Print" }),
+            new URL(session.url).origin,
+          )
+      : null,
+  );
 
   useEffect(() => {
     let cancelled = false;
     let stop = () => {};
     setSession(null);
+    setLoaded(false);
     setError("");
     const started = performance.now();
     void officeSession({ data: { docId, shareId, origin: window.location.origin, lang } })
@@ -108,6 +125,7 @@ export function OfficeEditor({
           JSON.stringify({ MessageId: "Host_PostmessageReady" }),
           editorOrigin,
         );
+        setLoaded(true);
       } else if (message.MessageId === "UI_Close") {
         onClose();
       } else if (

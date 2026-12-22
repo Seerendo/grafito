@@ -15,10 +15,13 @@ const SWIPE = 50;
 export function PictureFrame({
   docId,
   pictures,
+  flush = false,
   children,
 }: {
   docId: string;
   pictures?: Pictures;
+  /** The viewer reaches the borders: it has its own margins. */
+  flush?: boolean;
   children: ReactNode;
 }) {
   const { focused } = useWindowInfo();
@@ -68,7 +71,7 @@ export function PictureFrame({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-ui={many ? "gallery" : undefined}>
       <div
-        className={`min-h-0 flex-1 overflow-auto p-5 sm:p-6 ${many ? "sm:px-18" : ""}`}
+        className={`min-h-0 flex-1 overflow-auto ${flush ? "" : "p-2 sm:p-4"} ${many ? "sm:px-18" : ""}`}
         onTouchStart={(event) => {
           const touch = event.touches.length === 1 ? event.touches[0] : undefined;
           from.current = many && touch ? { x: touch.clientX, y: touch.clientY } : null;

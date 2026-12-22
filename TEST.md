@@ -3077,6 +3077,23 @@ With the 20,000 rows and four columns, the first page took 0.8 s (opening its fo
 | A PDF of 12 tall pages opens at the passage picked, and Ctrl+F goes to the match and not only its page | ✅  |
 | A note opens at the passage, read or written; so do a PDF and a note that others share                 | ✅  |
 
+## Round 155: small screens, the pages beside a PDF, and printing
+
+| Checked in `view-and-print.e2e.mjs` (5), with the print dialog replaced                                  |     |
+| -------------------------------------------------------------------------------------------------------- | --- |
+| At 390 px a PDF starts within 140 px of the top (it was 298), and no button leaves the screen            | ✅  |
+| The pages of a PDF follow the reading and go to theirs; closed they stay closed; on a phone they overlay | ✅  |
+| Sheets of a PDF of 12 pages, a note with a diagram, a picture and an email                               | ✅  |
+| A table with the columns chosen; a Word file makes its PDF in the editor                                 | ✅  |
+| A shared note prints, and does not once its folder is «Restringido»                                      | ✅  |
+
+The print dialog itself, a real printer, and Safari and Firefox were not checked.
+
+`document-permissions.e2e.mjs` found that a shared document restored after a reload came back to the
+front when its tree arrived, over the window opened meanwhile; it no longer does. Suites that change
+the policy of classification must not run next to others, and several suites at once meet the limit
+of requests per address (429), which looks like a desktop that never loads.
+
 ## Useful commands
 
 ```bash

@@ -165,7 +165,8 @@ export function WindowDesktop({
         .load(view.shareId)
         .then((tree) => {
           const shared = useSharedView.getState();
-          if (!tree) return;
+          // While it was loading the person may have gone to another window: that one stays in front.
+          if (!tree || useDesktopWindows.getState().focused !== focused) return;
           if (shared.tree?.share.id !== view.shareId || shared.docId !== view.docId) {
             shared.openShared(tree, view.docId);
           }

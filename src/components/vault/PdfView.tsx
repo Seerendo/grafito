@@ -1,16 +1,25 @@
 import {
   ChevronDown,
   ChevronUp,
+  Files,
   ListTree,
   Maximize2,
   MessageSquare,
+  Search,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { PageViewport, PDFDocumentProxy } from "pdfjs-dist";
-import { modernPdfJs } from "@/domain/pdf-support";
 import { boxActions } from "@/domain/signature-rules";
 import { stampBox } from "@/domain/signature-layout";
 import { passageScore, phraseSpans, type Passage, type SearchPlace } from "@/domain/search-text";
@@ -42,6 +51,9 @@ import {
 } from "@/app/comments";
 import { intl, t } from "@/app/i18n";
 import { reportViewer } from "@/app/files";
+import { printPdfDocument, usePrinter } from "@/app/print";
+import { loadPdfJs, type PdfJs } from "./pdf-lib";
+import { PdfPages } from "./PdfPages";
 
 /**
  * PDF.js viewer supports phrase links, anchored comments, existing PDF annotations and Ctrl+F
@@ -49,8 +61,6 @@ import { reportViewer } from "@/app/files";
  * domain/vault/anchor.ts. The viewer has its own zoom (the browser's never moves while the
  * gesture is over it) and follows the PDF's links and outline; see domain/vault/pdf-nav.ts.
  */
-
-type PdfJs = typeof import("pdfjs-dist");
 
 /** Signature rectangle on the visible page. */
 export type PdfSignBox = {
@@ -97,7 +107,25 @@ export type PdfViewProps = {
   /** Changes after stamping to invalidate the browser's cached PDF. */
   reloadKey?: number;
   signatures?: PdfSignLayer;
+  /** More for the toolbar: the signatures of the document. */
+  tools?: ReactNode;
+  /** It fills the window: no frame or margins of its own. */
+  flush?: boolean;
+  /** The document it prints as (app/print.ts); without one it does not print. */
+  printAs?: string | null;
 };
+
+/** Whether the pages beside the PDF were closed, kept for the next one. */
+const PAGES_KEY = "grafito.pdf.pages";
+const pagesClosed = () => {
+  try {
+    return localStorage.getItem(PAGES_KEY) === "closed";
+  } catch {
+    return false;
+  }
+};
+/** Under this width the pages open over the PDF, and only when asked. */
+const NARROW = 640;
 
 /**
  * Why PDF.js could not open a file: the download (expired link, missing object, server error),
@@ -121,27 +149,6 @@ function pdfProblem(failure: unknown): { kind: string; message: string } {
   if (name === "PasswordException")
     return { kind: "password", message: "El PDF está protegido con contraseña." };
   return { kind: `render ${name}`.trim(), message: "No se pudo mostrar el PDF." };
-}
-
-let loader: Promise<PdfJs> | null = null;
-
-/** Lazy-load PDF.js and its worker when opening a PDF. */
-function loadPdfJs(): Promise<PdfJs> {
-  // Browser-only, excluded from server builds; see DrawingView.
-  if (import.meta.env.SSR) return Promise.reject(new Error("PDF.js solo en el navegador"));
-  // A browser without the built-ins the modern build calls gets the legacy one (pdf-support.ts).
-  loader ??= (
-    modernPdfJs()
-      ? Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")])
-      : Promise.all([
-          import("pdfjs-dist/legacy/build/pdf.mjs") as Promise<PdfJs>,
-          import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
-        ])
-  ).then(([lib, worker]) => {
-    lib.GlobalWorkerOptions.workerSrc = worker.default;
-    return lib;
-  });
-  return loader;
 }
 
 /** A rectangle on a page, in fractions of the page's size, so it holds at any zoom. */
@@ -227,6 +234,9 @@ export function PdfView({
   notes,
   reloadKey = 0,
   signatures,
+  tools,
+  flush = false,
+  printAs = null,
 }: PdfViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<{ lib: PdfJs; doc: PDFDocumentProxy; ratio: number } | null>(null);
@@ -251,7 +261,10 @@ export function PdfView({
   const [embedded, setEmbedded] = useState<EmbeddedNote[]>([]);
   const [linkAreas, setLinkAreas] = useState<LinkArea[]>([]);
   const [outline, setOutline] = useState<OutlineItem[]>([]);
-  const [outlineOpen, setOutlineOpen] = useState(false);
+  /** What is beside the PDF; undefined until someone chooses. */
+  const [panel, setPanel] = useState<"pages" | "outline" | null | undefined>(undefined);
+  const [narrow, setNarrow] = useState(true);
+  const [current, setCurrent] = useState(1);
   /** The viewer's own zoom, a multiple of the width that fits (1 = fit width). */
   const [zoom, setZoom] = useState(1);
   /** The point kept under the pointer (or the middle) while the zoom changes. */
@@ -401,26 +414,47 @@ export function PdfView({
       );
   }, [embedded, hasNotes, docId, setPdfNotes]);
 
+  /** The width the pages have now. What was at the top of the view stays there. */
+  const measure = useCallback(() => {
+    const element = scrollRef.current;
+    const whole = rootRef.current?.clientWidth ?? 0;
+    // Hidden (a minimized window): it keeps what it had.
+    if (!element || !whole) return;
+    const small = whole < NARROW;
+    setNarrow(small);
+    const next = Math.max(240, Math.floor(element.clientWidth - (small ? 16 : 32)));
+    setWidth((before) => {
+      const box = pagesRef.current?.getBoundingClientRect();
+      if (before !== next && before && box?.height && element.scrollTop > 0) {
+        const { left, top } = element.getBoundingClientRect();
+        zoomAnchor.current = {
+          clientX: left,
+          clientY: top,
+          fx: (left - box.left) / box.width,
+          fy: (top - box.top) / box.height,
+        };
+      }
+      return next;
+    });
+  }, []);
+
   // Render pages at available width and rerender on width changes.
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
     let timer = 0;
-    const measure = () => {
+    const later = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(
-        () => setWidth(Math.max(240, Math.floor(element.clientWidth - 32))),
-        120,
-      );
+      timer = window.setTimeout(measure, 120);
     };
-    measure();
-    const observer = new ResizeObserver(measure);
+    later();
+    const observer = new ResizeObserver(later);
     observer.observe(element);
     return () => {
       observer.disconnect();
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [measure]);
 
   // The viewer zooms the PDF by itself: Ctrl/⌘ + wheel (a trackpad pinch arrives as one), Safari's
   // gesture events, a two-finger pinch on a touch screen and Ctrl + «+»/«−»/0 with the focus in
@@ -580,6 +614,38 @@ export function PdfView({
           : Math.max(0, box.left - view.left + scroller.scrollLeft + dx - 8),
     });
   }, []);
+
+  // The page being read: the last one that starts above a third of the view.
+  const readPage = useCallback(() => {
+    const scroller = scrollRef.current;
+    const pages = pagesRef.current?.children;
+    if (!scroller || !pages?.length) return;
+    const line = scroller.getBoundingClientRect().top + scroller.clientHeight / 3;
+    let low = 0;
+    let high = pages.length - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (pages[middle]!.getBoundingClientRect().top <= line) low = middle;
+      else high = middle - 1;
+    }
+    // At the end the last page counts as read, however short it is.
+    const end =
+      scroller.scrollTop > 0 &&
+      scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+    setCurrent(end ? pages.length : low + 1);
+  }, []);
+  const reading = useRef(0);
+  const onScroll = () => {
+    if (reading.current) return;
+    reading.current = requestAnimationFrame(() => {
+      reading.current = 0;
+      readPage();
+    });
+  };
+  useEffect(() => () => cancelAnimationFrame(reading.current), []);
+  useEffect(readPage, [readPage, pdf, pageWidth]);
+
+  usePrinter(printAs ?? "", pdf && printAs ? () => printPdfDocument(pdf.doc, title) : null);
 
   // Ctrl+F opens PDF search unless focus belongs to another input or dialog.
   useEffect(() => {
@@ -742,6 +808,27 @@ export function PdfView({
 
   const anchored = useMemo(() => comments.filter((comment) => comment.anchor), [comments]);
 
+  const pageCount = pdf?.doc.numPages ?? 0;
+  const usual = !narrow && pageCount > 1 && !pagesClosed() ? "pages" : null;
+  const wantedPanel = panel === undefined ? usual : panel;
+  const shownPanel = wantedPanel === "outline" && outline.length === 0 ? null : wantedPanel;
+  // The pages take their new width along with the panel, not a moment later.
+  useLayoutEffect(measure, [measure, shownPanel]);
+  const choosePanel = (next: "pages" | "outline") => {
+    const value = shownPanel === next ? null : next;
+    setPanel(value);
+    if (narrow || next !== "pages") return;
+    try {
+      localStorage.setItem(PAGES_KEY, value ? "open" : "closed");
+    } catch {
+      // Without storage it is only for this PDF.
+    }
+  };
+  /** Over the PDF, it goes away once it was used. */
+  const picked = () => {
+    if (narrow) setPanel(null);
+  };
+
   if (error)
     return (
       <p data-ui="pdf-error" className="text-sm text-danger">
@@ -795,60 +882,86 @@ export function PdfView({
       tabIndex={-1}
       onKeyDown={onZoomKey}
       style={{ touchAction: "pan-x pan-y" }}
-      className="flex h-full min-h-[60vh] flex-col overflow-hidden rounded-md border border-line bg-inset outline-none"
+      className={`flex h-full flex-col overflow-hidden bg-inset outline-none ${flush ? "min-h-0" : "min-h-[60vh] rounded-md border border-line"}`}
     >
-      <div
-        data-ui="pdf-toolbar"
-        className="flex shrink-0 items-center gap-1 border-b border-line bg-surface px-2 py-1"
-      >
-        {outline.length > 0 ? (
+      <div data-ui="pdf-toolbar" className="@container shrink-0 border-b border-line bg-surface">
+        <div className="flex items-center gap-0.5 px-1.5 py-1 compact:py-0.5">
+          {pageCount > 1 ? (
+            <button
+              type="button"
+              aria-label={t("Páginas")}
+              title={t("Páginas")}
+              aria-pressed={shownPanel === "pages"}
+              onClick={() => choosePanel("pages")}
+              className={`grid size-8 shrink-0 place-items-center rounded-md hover:bg-elevated hover:text-fg ${shownPanel === "pages" ? "bg-elevated text-fg" : "text-muted"}`}
+            >
+              <Files className="size-4" />
+            </button>
+          ) : null}
+          {outline.length > 0 ? (
+            <button
+              type="button"
+              aria-label={t("Índice")}
+              title={t("Índice")}
+              aria-pressed={shownPanel === "outline"}
+              onClick={() => choosePanel("outline")}
+              className={`grid size-8 shrink-0 place-items-center rounded-md hover:bg-elevated hover:text-fg ${shownPanel === "outline" ? "bg-elevated text-fg" : "text-muted"}`}
+            >
+              <ListTree className="size-4" />
+            </button>
+          ) : null}
+          {pageCount > 0 ? (
+            <span data-ui="pdf-page" className="shrink-0 px-1 text-xs text-muted tabular-nums">
+              {current} / {pageCount}
+            </span>
+          ) : null}
+          <div className="flex min-w-0 flex-1 items-center">{tools}</div>
           <button
             type="button"
-            aria-label={t("Índice")}
-            title={t("Índice")}
-            aria-pressed={outlineOpen}
-            onClick={() => setOutlineOpen((open) => !open)}
-            className={`grid size-7 place-items-center rounded-md hover:bg-elevated hover:text-fg ${outlineOpen ? "bg-elevated text-fg" : "text-muted"}`}
+            aria-label={t("Buscar en el PDF")}
+            title={t("Buscar en el PDF")}
+            aria-pressed={findOpen}
+            onClick={() => setFindOpen((open) => !open)}
+            className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
           >
-            <ListTree className="size-4" />
+            <Search className="size-4" />
           </button>
-        ) : null}
-        <span className="flex-1" />
-        <button
-          type="button"
-          aria-label={t("Alejar")}
-          title={t("Alejar")}
-          onClick={() => zoomTo((current) => stepZoom(current, -1))}
-          className="grid size-7 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
-        >
-          <ZoomOut className="size-4" />
-        </button>
-        <span
-          data-ui="pdf-zoom"
-          aria-live="polite"
-          className="w-12 text-center text-xs text-muted tabular-nums"
-        >
-          {zoomPercent(zoom)}%
-        </span>
-        <button
-          type="button"
-          aria-label={t("Acercar")}
-          title={t("Acercar")}
-          onClick={() => zoomTo((current) => stepZoom(current, 1))}
-          className="grid size-7 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
-        >
-          <ZoomIn className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={t("Ajustar al ancho")}
-          title={t("Ajustar al ancho")}
-          disabled={zoom === 1}
-          onClick={() => zoomTo(() => 1)}
-          className="grid size-7 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg disabled:opacity-40"
-        >
-          <Maximize2 className="size-4" />
-        </button>
+          <button
+            type="button"
+            aria-label={t("Alejar")}
+            title={t("Alejar")}
+            onClick={() => zoomTo((current) => stepZoom(current, -1))}
+            className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          >
+            <ZoomOut className="size-4" />
+          </button>
+          <span
+            data-ui="pdf-zoom"
+            aria-live="polite"
+            className="w-12 shrink-0 text-center text-xs text-muted tabular-nums compact:hidden"
+          >
+            {zoomPercent(zoom)}%
+          </span>
+          <button
+            type="button"
+            aria-label={t("Acercar")}
+            title={t("Acercar")}
+            onClick={() => zoomTo((current) => stepZoom(current, 1))}
+            className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          >
+            <ZoomIn className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label={t("Ajustar al ancho")}
+            title={t("Ajustar al ancho")}
+            disabled={zoom === 1}
+            onClick={() => zoomTo(() => 1)}
+            className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg disabled:opacity-40"
+          >
+            <Maximize2 className="size-4" />
+          </button>
+        </div>
       </div>
       {findOpen ? (
         <form
@@ -904,19 +1017,39 @@ export function PdfView({
           </button>
         </form>
       ) : null}
-      <div className="flex min-h-0 flex-1">
-        {outlineOpen && outline.length > 0 ? (
+      <div className="relative flex min-h-0 flex-1">
+        {shownPanel && pdf ? (
           <nav
-            data-ui="pdf-outline"
-            aria-label={t("Índice")}
-            className="w-56 shrink-0 overflow-y-auto border-r border-line bg-surface py-1 text-sm"
+            data-ui={shownPanel === "pages" ? "pdf-pages" : "pdf-outline"}
+            aria-label={shownPanel === "pages" ? t("Páginas") : t("Índice")}
+            className={`relative shrink-0 overflow-y-auto border-r border-line bg-surface text-sm ${shownPanel === "pages" ? "w-36" : "w-56 py-1"} ${narrow ? "!absolute inset-y-0 left-0 z-30 shadow-2xl" : ""}`}
           >
-            <OutlineList items={outline} depth={0} onGoTo={(dest) => void goTo({ dest })} />
+            {shownPanel === "pages" ? (
+              <PdfPages
+                doc={pdf.doc}
+                ratio={pdf.ratio}
+                current={current}
+                onPick={(page) => {
+                  void goTo({ page });
+                  picked();
+                }}
+              />
+            ) : (
+              <OutlineList
+                items={outline}
+                depth={0}
+                onGoTo={(dest) => {
+                  void goTo({ dest });
+                  picked();
+                }}
+              />
+            )}
           </nav>
         ) : null}
         <div
           ref={scrollRef}
-          className="relative min-h-0 min-w-0 flex-1 overflow-auto p-4"
+          onScroll={onScroll}
+          className={`relative min-h-0 min-w-0 flex-1 overflow-auto ${narrow ? "p-2" : "p-4"}`}
           onMouseDown={(event) => {
             if (bubble && !(event.target as HTMLElement).closest("[data-ui='pdf-bubble']"))
               setBubble(null);
@@ -928,7 +1061,7 @@ export function PdfView({
           ) : (
             <div
               ref={pagesRef}
-              className="mx-auto flex flex-col items-center gap-4"
+              className={`mx-auto flex flex-col items-center ${narrow ? "gap-2" : "gap-4"}`}
               style={{ width: pageWidth }}
             >
               {Array.from({ length: pdf.doc.numPages }, (_, index) => (

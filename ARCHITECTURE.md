@@ -734,6 +734,14 @@ qualified electronic signature, and not an eIDAS or trust-service seal. The
 image, the `.p12` and the password are used once and are not stored. Public
 `/p/` and `/f/` viewers stay a plain `PdfView` (there is no session).
 
+Printing is in the browser (`app/print.ts`). Each viewer says how its document prints with
+`usePrinter(docId, …)`, and the heading and Ctrl+P use whatever is there. The sheet is laid out in a
+hidden frame that runs no scripts: notes, emails and applications as text on white paper, PDFs as
+pictures of their pages at 200 dpi, since browsers disagree on printing a PDF inside a page. Office
+files get `Action_Print` sent to Collabora. A viewer registers only with a download link, and a
+shared note its classification keeps in travels marked `kept` in the packed tree. Headings use the
+`compact:` variant of `styles.css`, measured on their own container and not on the screen.
+
 - The owner, or someone who can edit the PDF, draws one rectangle per person
   (`placeSignatureBox`). The rectangle goes on a copy of the PDF
   (`signature-copy.ts`, migration 0068): `signedOn` answers the document

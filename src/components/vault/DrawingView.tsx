@@ -6,6 +6,7 @@ import { createSaveQueue, type FlushResult, type SaveQueue } from "@/app/save-qu
 import { bearerHeader } from "@/lib/auth/bearer";
 import { findByTitle } from "@/domain/vault/links";
 import { getLocale, t } from "@/app/i18n";
+import { printPicture, usePrinter } from "@/app/print";
 
 /**
  * Editable Excalidraw files autosave after changes and at least every two seconds during
@@ -19,6 +20,12 @@ import { getLocale, t } from "@/app/i18n";
  */
 
 type Lib = typeof import("@excalidraw/excalidraw");
+/** What Excalidraw says of what is on the board. */
+type Board = {
+  getSceneElements: () => readonly unknown[];
+  getAppState: () => Record<string, unknown>;
+  getFiles: () => Record<string, unknown>;
+};
 type Scene = {
   elements: readonly unknown[];
   appState: Record<string, unknown>;
@@ -72,12 +79,17 @@ export function DrawingView({
   docId,
   shareId,
   canEdit,
+  title,
+  printAs = null,
   onSaved,
   onOpenNote,
 }: {
   docId: string;
   shareId?: string;
   canEdit: boolean;
+  title: string;
+  /** The document it prints as; without one it does not print. */
+  printAs?: string | null;
   onSaved?: () => void;
   onOpenNote?: (id: string) => void;
 }) {
@@ -188,6 +200,31 @@ export function DrawingView({
     };
   }, [docId, shareId]);
 
+  const board = useRef<Board | null>(null);
+  usePrinter(
+    printAs ?? "",
+    printAs && lib && scene
+      ? async () => {
+          const drawing = board.current;
+          if (!drawing) return;
+          const blob = await lib.exportToBlob({
+            elements: drawing.getSceneElements() as never,
+            appState: {
+              ...drawing.getAppState(),
+              exportBackground: true,
+              exportWithDarkMode: false,
+            } as never,
+            files: drawing.getFiles() as never,
+            mimeType: "image/png",
+            exportPadding: 16,
+            maxWidthOrHeight: 4000,
+          });
+          const url = URL.createObjectURL(blob);
+          await printPicture(url, title, () => URL.revokeObjectURL(url));
+        }
+      : null,
+  );
+
   if (error && !scene) return <p className="text-sm text-danger">{error}</p>;
   if (!lib || !scene) return <p className="text-sm text-faint">{t("Cargando…")}</p>;
 
@@ -204,12 +241,12 @@ export function DrawingView({
   };
 
   return (
-    <div
-      data-ui="drawing"
-      className="relative h-full min-h-[60vh] overflow-hidden rounded-md border border-line"
-    >
+    <div data-ui="drawing" className="relative h-full min-h-0 overflow-hidden">
       <Excalidraw
         initialData={scene}
+        excalidrawAPI={(api: Board) => {
+          board.current = api;
+        }}
         viewModeEnabled={!canEdit || restoring}
         theme={darkTheme() ? "dark" : "light"}
         langCode={getLocale() === "en" ? "en" : "es-ES"}

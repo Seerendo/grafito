@@ -48,6 +48,7 @@ import { PropertiesDialog, SharedPropertiesDialog } from "./DesktopExplorer";
 import { EditorPane } from "./EditorPane";
 import { GraphView } from "./GraphView";
 import { NotePdfHost } from "./NotePdf";
+import { PrintNotice } from "./PrintButton";
 import {
   droppedNothing,
   ingestExternalFiles,
@@ -338,6 +339,7 @@ function VaultWorkspace() {
         <VaultSync />
         <ShareMirror />
         <NotePdfHost />
+        <PrintNotice />
         <FileDropShield enabled={canAddFiles} />
       </div>
     </VisibilityProvider>

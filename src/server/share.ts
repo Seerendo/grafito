@@ -683,7 +683,9 @@ async function packedEntry(
     for (const document of index.documents) {
       if (!covered.documentIds.has(document.id)) continue;
       // Reuse packed ordinary notes with internal links until they change, making large-tree rebuilds inexpensive.
-      const plain = !document.file && document.links.every((link) => linkKept(link, covered));
+      const kept = !classes.allows(document.portfolioId, "download");
+      const plain =
+        !document.file && !kept && document.links.every((link) => linkKept(link, covered));
       if (plain) {
         let packed = packedDocs.get(document);
         if (!packed) {
@@ -695,12 +697,13 @@ async function packedEntry(
       }
       const shown = indexDocument(document);
       const own = links(document.id);
-      if (!classes.allows(document.portfolioId, "download")) own.downloadUrl = null;
+      if (kept) own.downloadUrl = null;
       docs.push(
         packDoc({
           ...shown,
           links: shown.links?.filter((link) => linkKept(link, covered)),
           file: shown.file ? { ...shown.file, ...own } : null,
+          ...(kept && !shown.file ? { kept: true as const } : {}),
         }),
       );
     }

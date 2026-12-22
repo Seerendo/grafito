@@ -9,6 +9,19 @@
 @import "./design-modern.css";
 @source inline("contents");
 
+/*
+ * Little room: a narrow window or phone (measured on the nearest @container) or a very low
+ * screen, as a phone on its side.
+ */
+@custom-variant compact {
+  @container (width < 40rem) {
+    @slot;
+  }
+  @media (height < 32rem) {
+    @slot;
+  }
+}
+
 @theme {
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Literata", "Iowan Old Style", Palatino, Georgia, serif;

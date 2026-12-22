@@ -112,6 +112,7 @@ import type { Reader } from "./TableDashboard";
 import { cellText } from "./cell-text";
 import { useTargets, type Target } from "./table-targets";
 import { t } from "@/app/i18n";
+import { usePrinter } from "@/app/print";
 
 /** Most tables have none: its code comes when it is opened. */
 const TablePdf = lazy(() => import("./TablePdf").then((module) => ({ default: module.TablePdf })));
@@ -203,12 +204,14 @@ export function TableView({
   title,
   shareId,
   canEdit: mayEdit,
+  canPrint = false,
   onOpenNote,
 }: {
   docId: string;
   title: string;
   shareId?: string;
   canEdit: boolean;
+  canPrint?: boolean;
   onOpenNote?: (id: string) => void;
 }) {
   const where = { docId, ...(shareId ? { shareId } : {}) };
@@ -238,6 +241,8 @@ export function TableView({
   const [fieldMenu, setFieldMenu] = useState<string | null>(null);
   /** The width of the column being dragged, until it is saved. */
   const [pdf, setPdf] = useState(false);
+  // On paper goes what is chosen: charts, columns and the rows the filters leave.
+  usePrinter(canPrint ? docId : "", canPrint && loaded ? () => setPdf(true) : null);
   const [moving, setMoving] = useState<{ id: string; to: Place | null } | null>(null);
   const dragged = useRef(false);
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);

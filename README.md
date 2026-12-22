@@ -814,7 +814,24 @@ The vault is a desktop, on a computer and on a phone.
   PDF file is not changed. If the phrase sits against the edge of the viewer,
   the note box and its bubble move inside the frame so the border does not
   cover them. A marker the PDF already had stays on the page.
-- **Search in a PDF:** **Ctrl+F** (⌘F) opens a find bar with the query, how
+- **Pages of a PDF:** they are beside it, small, with the one being read marked;
+  a click goes to one. The button at the left of its toolbar hides them, and
+  this browser remembers it. In a narrow window or on a phone they open over
+  the PDF when asked and go away with the page picked.
+- **Small screens:** in a narrow window, on a phone or on its side, a document
+  keeps one line of heading. Its place, the pin and what else does not fit are
+  under **Más acciones**, and the signatures of a PDF are two buttons of its
+  toolbar.
+- **Print:** the printer button of a document, or **Ctrl+P** (⌘P) in the window
+  in front, prints the document and nothing of the screen around it: notes
+  (also from their right-click menu), PDFs, pictures, saved emails, drawings,
+  the PDF of a LaTeX document and applications. A table asks first for the
+  charts and columns to print; Word, Excel and PowerPoint files print through
+  their editor. Attachments of the mail print from their preview.
+  - Who may not download or export something does not print it, and neither
+    does what a classification keeps in.
+  - Audio, video and files with no preview have nothing to print.
+- **Search in a PDF:** **Ctrl+F** (⌘F), or the magnifier of its toolbar, opens a find bar with the query, how
   many matches there are, and the previous and next match. Enter goes to the
   next one and Shift+Enter to the previous, and the pages go to the match
   itself. Case and accents do not matter. Esc closes the bar.

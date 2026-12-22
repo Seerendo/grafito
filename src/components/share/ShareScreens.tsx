@@ -9,6 +9,8 @@ import { useSharedView } from "@/app/shared-view";
 import type { SharedTree } from "@/server/share";
 import { OrgSharesSection } from "./OrgShares";
 import { SharedViewer } from "./SharedViewer";
+import { NotePdfHost } from "@/components/vault/NotePdf";
+import { PrintNotice } from "@/components/vault/PrintButton";
 import { t } from "@/app/i18n";
 
 type Inbox = Awaited<ReturnType<typeof sharedWithMe>>;
@@ -158,7 +160,13 @@ function TreeState({
   if (tree === "loading") return <Centered>{t("Cargando…")}</Centered>;
   if (tree === "error") return <Centered>{t("No se pudo abrir.")}</Centered>;
   if (!tree) return <Centered>{missing}</Centered>;
-  return <SharedViewer tree={tree} onChange={onChange} />;
+  return (
+    <>
+      <SharedViewer tree={tree} onChange={onChange} />
+      <NotePdfHost />
+      <PrintNotice />
+    </>
+  );
 }
 
 function Centered({ children }: { children: ReactNode }) {

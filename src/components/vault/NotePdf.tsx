@@ -4,6 +4,7 @@ import { MarkdownView } from "./MarkdownView";
 import { fileByName } from "@/domain/vault/links";
 import { t } from "@/app/i18n";
 import { bindNotePdf, type PdfJob } from "@/app/note-pdf";
+import { printElement, run as runPrint } from "@/app/print";
 
 function fileName(title: string) {
   const clean =
@@ -143,10 +144,12 @@ export function NotePdfHost() {
   useEffect(() => {
     if (!job) return;
     let cancel = false;
-    setNotice(t("Preparando PDF…"));
+    setNotice(job.print ? "" : t("Preparando PDF…"));
     const run = async () => {
       const root = sheetRef.current;
       if (!root) return;
+      // The diagrams take their place a moment after the text: only then is there one to wait for.
+      await new Promise((resolve) => window.setTimeout(resolve, 60));
       const deadline = Date.now() + 8000;
       while (Date.now() < deadline) {
         if (cancel) return;
@@ -157,6 +160,11 @@ export function NotePdfHost() {
       if (cancel || !sheetRef.current) return;
       try {
         if (document.fonts?.ready) await document.fonts.ready;
+        if (job.print) {
+          const sheet = sheetRef.current;
+          await runPrint(() => printElement(sheet, job.title));
+          return;
+        }
         await rasterizeSvgs(sheetRef.current);
         bakeStyles(sheetRef.current);
         const html2canvas = (await import("html2canvas-pro")).default;
@@ -205,7 +213,8 @@ export function NotePdfHost() {
               source={job.content}
               title={job.title}
               variant="print"
-              resolveFile={(name) => fileByName(documents, name)}
+              externalImages={!job.shared}
+              resolveFile={job.shared ? undefined : (name) => fileByName(documents, name)}
               noteExists={(name) =>
                 documents.some((item) => item.title.toLowerCase() === name.toLowerCase())
               }

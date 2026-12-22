@@ -48,7 +48,9 @@ import { FileView } from "./FileView";
 import { useSearchPlace } from "./use-search-place";
 import { HistoryDialog } from "./HistoryDialog";
 import { EditingNow } from "./EditingNow";
+import { FileToolsSlot } from "./file-tools";
 import { FullscreenButton } from "./FullscreenButton";
+import { PrintButton } from "./PrintButton";
 import { VisibilityMark } from "./visibility";
 import { MarkdownView } from "./MarkdownView";
 import { fileByName } from "@/domain/vault/links";
@@ -58,6 +60,7 @@ import { useVisibility } from "@/app/visibility";
 import { carryCaret } from "@/domain/vault/live";
 import { emptyHistory, record, redo, undo, type UndoHistory } from "@/domain/vault/undo";
 import { exportNote } from "@/app/export";
+import { usePrint, usePrintKey } from "@/app/print";
 import { intl, t } from "@/app/i18n";
 
 function wrapSelection(value: string, start: number, end: number, before: string, after: string) {
@@ -128,6 +131,16 @@ export function EditorPane({
   const noteText = document?.kind === "markdown" ? document.content : null;
   useSearchPlace(document?.id ?? null, noteText, readRef, areaRef, layerRef);
   const docId = document?.id ?? null;
+  // A note prints from here; a file, with its viewer.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const printFile = usePrint(docId);
+  const print =
+    document?.kind === "markdown"
+      ? can(PERMISSION.notesExport)
+        ? () => void exportNote(document, "print")
+        : null
+      : printFile;
+  usePrintKey(print);
   const shared = useVisibility(docId ?? "") !== "private";
   // Who else is in the note and where; a newer version comes through the synchronization.
   const people = useNotePresence({
@@ -412,152 +425,179 @@ export function EditorPane({
           onClose={() => setHistory(false)}
         />
       ) : null}
-      <div className="flex items-start gap-2 border-b border-line px-4 py-2 sm:px-5">
-        <div className="min-w-0 flex-1">
-          <PlaceTrail steps={place} onOpen={(folderId) => openFolder(folderId)} />
-          <input
-            value={title}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              setTitleError("");
-            }}
-            onBlur={commitTitle}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                event.currentTarget.blur();
-              }
-            }}
-            aria-label={t("Título del documento")}
-            readOnly={!canEdit}
-            className="w-full bg-transparent font-serif text-2xl font-semibold tracking-tight text-fg outline-none"
-          />
-          {titleError ? <p className="text-xs text-danger">{t(titleError)}</p> : null}
-        </div>
-        <div className="flex shrink-0 items-center">
-          <VisibilityMark id={document.id} className="px-2" />
-          <FullscreenButton />
-          <button
-            type="button"
-            aria-label={t("Cerrar documento")}
-            onClick={() => {
-              useFullscreen.getState().exit();
-              onClose();
-            }}
-            className="grid h-11 w-11 place-items-center rounded-md text-muted hover:text-fg"
-          >
-            <X className="size-4" />
-          </button>
-          <button
-            type="button"
-            aria-label={document.pinned ? t("Quitar fijada") : t("Fijar documento")}
-            onClick={() => togglePin(document.id)}
-            className={`grid h-11 w-11 place-items-center rounded-md ${document.pinned ? "text-accent" : "text-muted hover:text-fg"}`}
-          >
-            <Pin className="size-4" />
-          </button>
-          <div className="relative" ref={menuRef}>
+      {/* Above what comes after it, for its menu. */}
+      <div className="@container relative z-40 shrink-0 border-b border-line">
+        <div className="flex items-center gap-1 px-4 py-1 compact:pr-1 compact:pl-3 compact:py-0">
+          <div className="min-w-0 flex-1">
+            <div className="compact:hidden">
+              <PlaceTrail steps={place} onOpen={(folderId) => openFolder(folderId)} />
+            </div>
+            <input
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                setTitleError("");
+              }}
+              onBlur={commitTitle}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                }
+              }}
+              aria-label={t("Título del documento")}
+              readOnly={!canEdit}
+              className="w-full truncate bg-transparent font-serif text-xl font-semibold tracking-tight text-fg outline-none compact:text-base"
+            />
+            {titleError ? <p className="text-xs text-danger">{t(titleError)}</p> : null}
+          </div>
+          <div className="flex shrink-0 items-center">
+            <VisibilityMark id={document.id} className="px-2 compact:hidden" />
+            <span ref={setSlot} className="flex items-center" />
+            <PrintButton print={print} />
+            <FullscreenButton className="!size-10" />
             <button
               type="button"
-              aria-label={t("Más acciones")}
-              aria-expanded={menu}
-              onClick={() => setMenu((open) => !open)}
-              className="grid h-11 w-11 place-items-center rounded-md text-muted hover:text-fg"
+              aria-label={t("Cerrar documento")}
+              onClick={() => {
+                useFullscreen.getState().exit();
+                onClose();
+              }}
+              className="grid size-10 place-items-center rounded-md text-muted hover:text-fg compact:hidden"
             >
-              <MoreHorizontal className="size-4" />
+              <X className="size-4" />
             </button>
-            {menu ? (
-              <div
-                data-ui="popover"
-                className="absolute right-0 z-20 mt-1 w-52 rounded-lg border border-line bg-surface p-1 shadow-2xl"
+            <button
+              type="button"
+              aria-label={document.pinned ? t("Quitar fijada") : t("Fijar documento")}
+              onClick={() => togglePin(document.id)}
+              className={`grid size-10 place-items-center rounded-md compact:hidden ${document.pinned ? "text-accent" : "text-muted hover:text-fg"}`}
+            >
+              <Pin className="size-4" />
+            </button>
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                aria-label={t("Más acciones")}
+                aria-expanded={menu}
+                onClick={() => setMenu((open) => !open)}
+                className="grid size-10 place-items-center rounded-md text-muted hover:text-fg"
               >
-                {can(PERMISSION.notesShare) ? (
-                  <MenuButton
-                    icon={<Share2 className="size-4" />}
-                    label={t("Compartir…")}
-                    onClick={() => {
-                      setMenu(false);
-                      setDialog({ type: "share", kind: "document", id: document.id });
-                    }}
-                  />
-                ) : null}
-                {document.file && isPdfFile(document.file.name, document.file.mime) ? (
-                  <MenuButton
-                    icon={<BadgeCheck className="size-4" />}
-                    label={t("Firmas…")}
-                    onClick={() => {
-                      setMenu(false);
-                      setDialog({ type: "signatures", docId: document.id });
-                    }}
-                  />
-                ) : null}
-                {can(PERMISSION.linksManage) ? (
-                  <MenuButton
-                    icon={<Link2 className="size-4" />}
-                    label={t("Vincular")}
-                    onClick={() => {
-                      setMenu(false);
-                      setDialog({ type: "link", sourceId: document.id });
-                    }}
-                  />
-                ) : null}
-                {!isFile || document.file?.key ? (
-                  <MenuButton
-                    icon={<History className="size-4" />}
-                    label={t("Historial")}
-                    onClick={() => {
-                      setMenu(false);
-                      // Upload the latest edits first so version history includes them.
-                      const owner = useVault.getState().owner;
-                      void (owner ? syncVault(owner) : Promise.resolve()).finally(() =>
-                        setHistory(true),
-                      );
-                    }}
-                  />
-                ) : null}
-                {!isFile && can(PERMISSION.notesCreate) ? (
-                  <MenuButton
-                    icon={<Copy className="size-4" />}
-                    label={t("Duplicar")}
-                    onClick={() => {
-                      duplicate(document.id);
-                      setMenu(false);
-                    }}
-                  />
-                ) : null}
-                {can(exportPermission(document.kind)) ? (
-                  <MenuButton
-                    icon={<Download className="size-4" />}
-                    label={isFile ? t("Descargar archivo") : t("Exportar .md")}
-                    onClick={exportDocument}
-                  />
-                ) : null}
-                {!isFile && can(PERMISSION.notesExport) ? (
-                  <MenuButton
-                    icon={<Download className="size-4" />}
-                    label={t("Descargar PDF")}
-                    onClick={() => {
-                      setMenu(false);
-                      void exportNote(document, "pdf");
-                    }}
-                  />
-                ) : null}
-                {can(deletePermission(document.kind)) ? (
-                  <MenuButton
-                    icon={<Trash2 className="size-4" />}
-                    label={t("Eliminar")}
-                    danger
-                    onClick={() => {
-                      setMenu(false);
-                      setDialog({ type: "delete-document", id: document.id });
-                    }}
-                  />
-                ) : null}
-                <p className="hidden px-3 py-2 text-xs text-faint only:block">
-                  {t("Sin acciones para tu rol.")}
-                </p>
-              </div>
-            ) : null}
+                <MoreHorizontal className="size-4" />
+              </button>
+              {menu ? (
+                <div
+                  data-ui="popover"
+                  className="absolute right-0 z-20 mt-1 w-52 rounded-lg border border-line bg-surface p-1 shadow-2xl"
+                >
+                  {/* What the heading has no room for in a small one. */}
+                  <div className="hidden border-b border-line px-2 pt-1 pb-2 compact:block">
+                    <PlaceTrail
+                      steps={place}
+                      onOpen={(folderId) => {
+                        setMenu(false);
+                        openFolder(folderId);
+                      }}
+                    />
+                  </div>
+                  <div className="hidden compact:block">
+                    <MenuButton
+                      icon={<Pin className="size-4" />}
+                      label={document.pinned ? t("Quitar fijada") : t("Fijar documento")}
+                      onClick={() => {
+                        setMenu(false);
+                        togglePin(document.id);
+                      }}
+                    />
+                  </div>
+                  {can(PERMISSION.notesShare) ? (
+                    <MenuButton
+                      icon={<Share2 className="size-4" />}
+                      label={t("Compartir…")}
+                      onClick={() => {
+                        setMenu(false);
+                        setDialog({ type: "share", kind: "document", id: document.id });
+                      }}
+                    />
+                  ) : null}
+                  {document.file && isPdfFile(document.file.name, document.file.mime) ? (
+                    <MenuButton
+                      icon={<BadgeCheck className="size-4" />}
+                      label={t("Firmas…")}
+                      onClick={() => {
+                        setMenu(false);
+                        setDialog({ type: "signatures", docId: document.id });
+                      }}
+                    />
+                  ) : null}
+                  {can(PERMISSION.linksManage) ? (
+                    <MenuButton
+                      icon={<Link2 className="size-4" />}
+                      label={t("Vincular")}
+                      onClick={() => {
+                        setMenu(false);
+                        setDialog({ type: "link", sourceId: document.id });
+                      }}
+                    />
+                  ) : null}
+                  {!isFile || document.file?.key ? (
+                    <MenuButton
+                      icon={<History className="size-4" />}
+                      label={t("Historial")}
+                      onClick={() => {
+                        setMenu(false);
+                        // Upload the latest edits first so version history includes them.
+                        const owner = useVault.getState().owner;
+                        void (owner ? syncVault(owner) : Promise.resolve()).finally(() =>
+                          setHistory(true),
+                        );
+                      }}
+                    />
+                  ) : null}
+                  {!isFile && can(PERMISSION.notesCreate) ? (
+                    <MenuButton
+                      icon={<Copy className="size-4" />}
+                      label={t("Duplicar")}
+                      onClick={() => {
+                        duplicate(document.id);
+                        setMenu(false);
+                      }}
+                    />
+                  ) : null}
+                  {can(exportPermission(document.kind)) ? (
+                    <MenuButton
+                      icon={<Download className="size-4" />}
+                      label={isFile ? t("Descargar archivo") : t("Exportar .md")}
+                      onClick={exportDocument}
+                    />
+                  ) : null}
+                  {!isFile && can(PERMISSION.notesExport) ? (
+                    <MenuButton
+                      icon={<Download className="size-4" />}
+                      label={t("Descargar PDF")}
+                      onClick={() => {
+                        setMenu(false);
+                        void exportNote(document, "pdf");
+                      }}
+                    />
+                  ) : null}
+                  {can(deletePermission(document.kind)) ? (
+                    <MenuButton
+                      icon={<Trash2 className="size-4" />}
+                      label={t("Eliminar")}
+                      danger
+                      onClick={() => {
+                        setMenu(false);
+                        setDialog({ type: "delete-document", id: document.id });
+                      }}
+                    />
+                  ) : null}
+                  <p className="hidden px-3 py-2 text-xs text-faint only:block">
+                    {t("Sin acciones para tu rol.")}
+                  </p>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>
@@ -594,151 +634,157 @@ export function EditorPane({
       ) : null}
 
       {isFile ? null : (
-        <div data-ui="modebar" className="flex items-center gap-1 border-b border-line px-3 py-1">
-          <ModeButton
-            active={viewMode === "edit"}
-            label={t("Editar")}
-            disabled={!canEdit}
-            onClick={() => setMode("edit")}
+        <div className="@container relative z-30 shrink-0 border-b border-line">
+          <div
+            data-ui="modebar"
+            className="flex items-center gap-1 px-3 py-1 compact:px-1.5 compact:py-0"
           >
-            <PenLine className="size-4" />
-          </ModeButton>
-          <ModeButton
-            active={viewMode === "split"}
-            label={t("Dividir")}
-            className="hidden md:inline-flex"
-            disabled={!canEdit}
-            onClick={() => setMode("split")}
-          >
-            <Columns2 className="size-4" />
-          </ModeButton>
-          <ModeButton
-            active={viewMode === "read" || (mobile && viewMode === "split")}
-            label={t("Leer")}
-            onClick={() => setMode("read")}
-          >
-            <BookOpen className="size-4" />
-          </ModeButton>
-          {showEditor ? (
-            <div className="ml-auto flex min-w-0 items-center">
-              <ToolButton label={t("Negrita")} onClick={() => applyWrap("**", "**")}>
-                <Bold className="size-4" />
-              </ToolButton>
-              <ToolButton label={t("Cursiva")} onClick={() => applyWrap("*", "*")}>
-                <Italic className="size-4" />
-              </ToolButton>
-              <ToolButton label={t("Código en línea")} onClick={() => applyWrap("`", "`")}>
-                <Code className="size-4" />
-              </ToolButton>
-              <ToolButton label={t("Enlace interno")} onClick={() => applyWrap("[[", "]]")}>
-                <Link2 className="size-4" />
-              </ToolButton>
-              <div ref={insertRef} className="relative">
-                <ToolButton
-                  label={t("Insertar Markdown")}
-                  onClick={() => setInsertOpen((open) => !open)}
-                >
-                  <Plus className="size-4" />
+            <ModeButton
+              active={viewMode === "edit"}
+              label={t("Editar")}
+              disabled={!canEdit}
+              onClick={() => setMode("edit")}
+            >
+              <PenLine className="size-4" />
+            </ModeButton>
+            <ModeButton
+              active={viewMode === "split"}
+              label={t("Dividir")}
+              className="hidden md:inline-flex"
+              disabled={!canEdit}
+              onClick={() => setMode("split")}
+            >
+              <Columns2 className="size-4" />
+            </ModeButton>
+            <ModeButton
+              active={viewMode === "read" || (mobile && viewMode === "split")}
+              label={t("Leer")}
+              onClick={() => setMode("read")}
+            >
+              <BookOpen className="size-4" />
+            </ModeButton>
+            {showEditor ? (
+              <div className="ml-auto flex min-w-0 items-center">
+                <ToolButton label={t("Negrita")} onClick={() => applyWrap("**", "**")}>
+                  <Bold className="size-4" />
                 </ToolButton>
-                {insertOpen ? (
-                  <div
-                    data-ui="popover"
-                    className="absolute right-0 z-20 mt-1 max-h-80 w-56 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
+                <ToolButton label={t("Cursiva")} onClick={() => applyWrap("*", "*")}>
+                  <Italic className="size-4" />
+                </ToolButton>
+                <ToolButton label={t("Código en línea")} onClick={() => applyWrap("`", "`")}>
+                  <Code className="size-4" />
+                </ToolButton>
+                <ToolButton label={t("Enlace interno")} onClick={() => applyWrap("[[", "]]")}>
+                  <Link2 className="size-4" />
+                </ToolButton>
+                <div ref={insertRef} className="relative">
+                  <ToolButton
+                    label={t("Insertar Markdown")}
+                    onClick={() => setInsertOpen((open) => !open)}
                   >
-                    <MenuButton
-                      icon={<Table className="size-4" />}
-                      label={t("Tabla")}
-                      onClick={() => applyBlock(TABLE, TABLE_AT)}
-                    />
-                    <MenuButton
-                      icon={<Code className="size-4" />}
-                      label={t("Bloque de código")}
-                      onClick={applyFence}
-                    />
-                    <MenuButton
-                      icon={<ListTree className="size-4" />}
-                      label={t("Índice")}
-                      onClick={() => applyBlock("[TOC]\n", 6)}
-                    />
-                    <MenuButton
-                      icon={<ImageIcon className="size-4" />}
-                      label={t("Imagen con leyenda")}
-                      onClick={() => {
-                        const snippet = t("![Descripción](imagen.png)\n: Figura 1. Leyenda\n");
-                        applyBlock(snippet, 2);
-                      }}
-                    />
-                    <MenuButton
-                      icon={<Workflow className="size-4" />}
-                      label={t("Diagrama")}
-                      onClick={() => {
-                        const snippet = t(
-                          "```mermaid\nflowchart LR\n  A[Inicio] --> B[Fin]\n```\n",
-                        );
-                        applyBlock(snippet, 11);
-                      }}
-                    />
-                    <MenuButton
-                      icon={<Heading2 className="size-4" />}
-                      label={t("Encabezado")}
-                      onClick={() => applyPrefix("## ")}
-                    />
-                    <MenuButton
-                      icon={<List className="size-4" />}
-                      label={t("Lista")}
-                      onClick={() => applyPrefix("- ")}
-                    />
-                    <MenuButton
-                      icon={<ListOrdered className="size-4" />}
-                      label={t("Lista numerada")}
-                      onClick={() => applyPrefix("1. ")}
-                    />
-                    <MenuButton
-                      icon={<ListChecks className="size-4" />}
-                      label={t("Tareas")}
-                      onClick={() => applyPrefix("- [ ] ")}
-                    />
-                    <MenuButton
-                      icon={<Quote className="size-4" />}
-                      label={t("Cita")}
-                      onClick={() => applyPrefix("> ")}
-                    />
-                    <MenuButton
-                      icon={<Lightbulb className="size-4" />}
-                      label={t("Llamado")}
-                      onClick={() =>
-                        applyBlock(t("> [!idea] Idea\n> "), t("> [!idea] Idea\n> ").length)
-                      }
-                    />
-                    <MenuButton
-                      icon={<Link className="size-4" />}
-                      label={t("Enlace")}
-                      onClick={applyLink}
-                    />
-                    <MenuButton
-                      icon={<Minus className="size-4" />}
-                      label={t("Regla")}
-                      onClick={() => applyBlock("---\n", 4)}
-                    />
-                    <MenuButton
-                      icon={<Strikethrough className="size-4" />}
-                      label={t("Tachado")}
-                      onClick={() => applyWrap("~~", "~~")}
-                    />
-                    <MenuButton
-                      icon={<Highlighter className="size-4" />}
-                      label={t("Resaltado")}
-                      onClick={() => applyWrap("==", "==")}
-                    />
-                  </div>
-                ) : null}
+                    <Plus className="size-4" />
+                  </ToolButton>
+                  {insertOpen ? (
+                    <div
+                      data-ui="popover"
+                      className="absolute right-0 z-20 mt-1 max-h-80 w-56 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
+                    >
+                      <MenuButton
+                        icon={<Table className="size-4" />}
+                        label={t("Tabla")}
+                        onClick={() => applyBlock(TABLE, TABLE_AT)}
+                      />
+                      <MenuButton
+                        icon={<Code className="size-4" />}
+                        label={t("Bloque de código")}
+                        onClick={applyFence}
+                      />
+                      <MenuButton
+                        icon={<ListTree className="size-4" />}
+                        label={t("Índice")}
+                        onClick={() => applyBlock("[TOC]\n", 6)}
+                      />
+                      <MenuButton
+                        icon={<ImageIcon className="size-4" />}
+                        label={t("Imagen con leyenda")}
+                        onClick={() => {
+                          const snippet = t("![Descripción](imagen.png)\n: Figura 1. Leyenda\n");
+                          applyBlock(snippet, 2);
+                        }}
+                      />
+                      <MenuButton
+                        icon={<Workflow className="size-4" />}
+                        label={t("Diagrama")}
+                        onClick={() => {
+                          const snippet = t(
+                            "```mermaid\nflowchart LR\n  A[Inicio] --> B[Fin]\n```\n",
+                          );
+                          applyBlock(snippet, 11);
+                        }}
+                      />
+                      <MenuButton
+                        icon={<Heading2 className="size-4" />}
+                        label={t("Encabezado")}
+                        onClick={() => applyPrefix("## ")}
+                      />
+                      <MenuButton
+                        icon={<List className="size-4" />}
+                        label={t("Lista")}
+                        onClick={() => applyPrefix("- ")}
+                      />
+                      <MenuButton
+                        icon={<ListOrdered className="size-4" />}
+                        label={t("Lista numerada")}
+                        onClick={() => applyPrefix("1. ")}
+                      />
+                      <MenuButton
+                        icon={<ListChecks className="size-4" />}
+                        label={t("Tareas")}
+                        onClick={() => applyPrefix("- [ ] ")}
+                      />
+                      <MenuButton
+                        icon={<Quote className="size-4" />}
+                        label={t("Cita")}
+                        onClick={() => applyPrefix("> ")}
+                      />
+                      <MenuButton
+                        icon={<Lightbulb className="size-4" />}
+                        label={t("Llamado")}
+                        onClick={() =>
+                          applyBlock(t("> [!idea] Idea\n> "), t("> [!idea] Idea\n> ").length)
+                        }
+                      />
+                      <MenuButton
+                        icon={<Link className="size-4" />}
+                        label={t("Enlace")}
+                        onClick={applyLink}
+                      />
+                      <MenuButton
+                        icon={<Minus className="size-4" />}
+                        label={t("Regla")}
+                        onClick={() => applyBlock("---\n", 4)}
+                      />
+                      <MenuButton
+                        icon={<Strikethrough className="size-4" />}
+                        label={t("Tachado")}
+                        onClick={() => applyWrap("~~", "~~")}
+                      />
+                      <MenuButton
+                        icon={<Highlighter className="size-4" />}
+                        label={t("Resaltado")}
+                        onClick={() => applyWrap("==", "==")}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ) : (
-            <p className="ml-auto pr-2 text-xs text-faint">
-              {words} {t("palabras ·")} {readingLabel(words)} · {document.updatedBy} · {edited}
-            </p>
-          )}
+            ) : (
+              <p className="ml-auto min-w-0 truncate pr-2 text-xs text-faint">
+                {words} {t("palabras ·")} {readingLabel(words)}
+                <span className="compact:hidden"> · {document.updatedBy}</span> · {edited}
+              </p>
+            )}
+          </div>
         </div>
       )}
 
@@ -857,12 +903,14 @@ export function EditorPane({
           </div>
         ) : null}
         {showPreview && isFile && document.file ? (
-          <FileView
-            title={document.title}
-            file={document.file}
-            docId={document.id}
-            onOpenNote={onOpenNote}
-          />
+          <FileToolsSlot.Provider value={slot}>
+            <FileView
+              title={document.title}
+              file={document.file}
+              docId={document.id}
+              onOpenNote={onOpenNote}
+            />
+          </FileToolsSlot.Provider>
         ) : null}
         {showPreview && !isFile ? (
           <div ref={readRef} className="min-h-0 overflow-y-auto">

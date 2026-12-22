@@ -14,6 +14,8 @@ export type PublishedDoc = {
   updatedAt: string;
   /** Manual links to shared documents or portfolios, used by the graph and details panel. */
   links?: ManualLink[];
+  /** A note its classification does not let out: it is read, not printed. */
+  kept?: true;
   /**
    * When content is empty, fetch it on opening through sharedDocContent or publicDocContent.
    * Graphs and mentions only need wikiLinks.

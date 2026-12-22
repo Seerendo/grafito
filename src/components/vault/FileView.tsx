@@ -1,7 +1,9 @@
 import { Download, PenLine } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { reportViewer, useFileLinks, type FileLinks, type LinkState } from "@/app/files";
 import { isOfficeFile, useOfficeEnabled, useOfficeReload } from "@/app/office";
+import { printPicture, usePrinter } from "@/app/print";
 import { useVault } from "@/app/vault/store";
 import { syncVault } from "@/app/vault/sync";
 import type { VaultFile } from "@/domain/vault/types";
@@ -14,6 +16,7 @@ import { isDrawingName } from "@/domain/vault/drawing";
 import { isLatexName } from "@/domain/vault/latex";
 import { isPicture } from "@/domain/vault/gallery";
 import { EmlView } from "./EmlView";
+import { FileToolsSlot } from "./file-tools";
 import { PictureFrame } from "./PictureFrame";
 import { useFolderPictures, type Pictures } from "./use-folder-pictures";
 import { LatexView } from "./LatexView";
@@ -93,6 +96,7 @@ export function FileView({
         title={title}
         shareId={links ? shareId : undefined}
         canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
+        canPrint={links ? Boolean(links.downloadUrl) : can(PERMISSION.filesDownload)}
         onOpenNote={onOpenNote}
       />
     );
@@ -113,6 +117,8 @@ export function FileView({
         <AppView
           key={docId}
           docId={docId}
+          title={title}
+          canPrint={links ? Boolean(links.downloadUrl) : can(PERMISSION.filesDownload)}
           shareId={links ? shareId : undefined}
           canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
         />
@@ -318,42 +324,57 @@ function FileBody({
   };
   // The window goes from one picture to the next: each starts its own retries.
   useEffect(() => setFailures(0), [drawing.docId]);
+  // Who may not take the file away does not print it either.
+  const mayPrint = Boolean(links?.downloadUrl);
+  const printAs = mayPrint ? drawing.docId : null;
+  const picture = kind === "image" && links && mayPrint ? links.url : null;
+  usePrinter(picture ? drawing.docId : "", picture ? () => printPicture(picture, title) : null);
+  const slot = useContext(FileToolsSlot);
   const waiting = status && status.state !== "ready" ? status.state : "loading";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-line px-5 py-3 text-sm text-muted sm:px-6">
-        <span className="min-w-0 flex-1 truncate">{file.name}</span>
-        {file.size ? (
-          <span className="shrink-0 text-xs text-faint">{formatSize(file.size)}</span>
-        ) : null}
-        {canOpen && !editing ? (
-          <button
-            type="button"
-            onClick={() => setClosed(false)}
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-fg hover:bg-elevated"
-          >
-            <PenLine className="size-4" />
-            {t("Abrir en el editor")}
-          </button>
-        ) : null}
-        {links?.downloadUrl ? (
-          <a
-            href={links.downloadUrl}
-            download={file.name}
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-fg hover:bg-elevated"
-          >
-            <Download className="size-4" />
-            {t("Descargar")}
-          </a>
-        ) : null}
-      </div>
+      {slot
+        ? createPortal(
+            <>
+              {file.size ? (
+                <span title={file.name} className="px-1 text-xs text-faint compact:hidden">
+                  {formatSize(file.size)}
+                </span>
+              ) : null}
+              {canOpen && !editing ? (
+                <button
+                  type="button"
+                  aria-label={t("Abrir en el editor")}
+                  title={t("Abrir en el editor")}
+                  onClick={() => setClosed(false)}
+                  className="grid size-10 place-items-center rounded-md text-muted hover:text-fg"
+                >
+                  <PenLine className="size-4" />
+                </button>
+              ) : null}
+              {links?.downloadUrl ? (
+                <a
+                  href={links.downloadUrl}
+                  download={file.name}
+                  aria-label={t("Descargar")}
+                  title={t("Descargar")}
+                  className="grid size-10 place-items-center rounded-md text-muted hover:text-fg"
+                >
+                  <Download className="size-4" />
+                </a>
+              ) : null}
+            </>,
+            slot,
+          )
+        : null}
       {editing && office ? (
         <OfficeEditor
           key={generation}
           docId={office.docId}
           shareId={office.shareId}
           lang={getLocale()}
+          printAs={printAs}
           onSaved={pull}
           onClose={() => {
             pull();
@@ -361,7 +382,11 @@ function FileBody({
           }}
         />
       ) : (
-        <PictureFrame docId={drawing.docId} pictures={kind === "image" ? pictures : undefined}>
+        <PictureFrame
+          docId={drawing.docId}
+          pictures={kind === "image" ? pictures : undefined}
+          flush={(kind === "pdf" || kind === "drawing") && Boolean(links)}
+        >
           {!links ? (
             <p
               data-ui="file-status"
@@ -392,6 +417,7 @@ function FileBody({
               docId={drawing.docId}
               shareId={drawing.shareId}
               canEdit={drawing.canEdit}
+              printAs={printAs}
               title={title}
               onSaved={pull}
             />
@@ -402,6 +428,8 @@ function FileBody({
               docId={drawing.docId}
               shareId={drawing.shareId}
               canEdit={drawing.canEdit}
+              title={title}
+              printAs={printAs}
               onSaved={pull}
               onOpenNote={drawing.onOpenNote}
             />
@@ -414,10 +442,18 @@ function FileBody({
                 url={links.url}
                 title={title}
                 {...pdf}
+                printAs={printAs}
                 notes={{ docId: office.docId, shareId: office.shareId }}
               />
             ) : (
-              <PdfView key={links.url} url={links.url} title={title} {...pdf} />
+              <PdfView
+                key={links.url}
+                url={links.url}
+                title={title}
+                {...pdf}
+                flush
+                printAs={printAs}
+              />
             )
           ) : kind === "video" ? (
             <video
@@ -428,7 +464,7 @@ function FileBody({
               className="mx-auto max-h-[70vh] max-w-full rounded-md"
             />
           ) : kind === "email" ? (
-            <EmlView key={links.url} url={links.url} title={title} />
+            <EmlView key={links.url} url={links.url} title={title} printAs={printAs} />
           ) : kind === "audio" ? (
             <audio key={links.url} src={links.url} controls onError={broken} className="w-full" />
           ) : (

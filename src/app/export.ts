@@ -26,20 +26,28 @@ export async function downloadPortfolio(portfolioId: string): Promise<void> {
 }
 
 /**
- * Save an owned note as .md or PDF, unless its folder's classification does not let it out. The
+ * Save an owned note as .md or PDF, or print it, unless its folder's classification does not let it out. The
  * text is already in this browser, so without connection there is nobody to ask and it is saved.
  */
-export async function exportNote(document: Document, format: "md" | "pdf"): Promise<void> {
+export async function exportNote(
+  document: Document,
+  format: "md" | "pdf" | "print",
+): Promise<void> {
   const answer = await mayExport({ data: { docId: document.id } }).catch(() => null);
   if (answer && !answer.ok) {
     useVault.getState().setDialog({
       type: "upload-error",
-      title: "No se pudo descargar",
+      title: format === "print" ? "No se pudo imprimir" : "No se pudo descargar",
       message: answer.error,
     });
     return;
   }
-  if (format === "pdf") return requestNotePdf({ title: document.title, content: document.content });
+  if (format !== "md")
+    return requestNotePdf({
+      title: document.title,
+      content: document.content,
+      print: format === "print",
+    });
   const url = URL.createObjectURL(new Blob([document.content], { type: "text/markdown" }));
   const link = window.document.createElement("a");
   link.href = url;

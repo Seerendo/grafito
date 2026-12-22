@@ -32,6 +32,7 @@ test("empaquetar y desempaquetar deja el mismo árbol", () => {
       updatedBy: "Ana",
       updatedAt: "2026-10-29T10:00:00.000Z",
       links: [{ targetId: "f1", kind: "referencia" as const }],
+      kept: true as const,
     },
     {
       id: "f1",
