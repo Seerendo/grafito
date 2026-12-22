@@ -76,6 +76,8 @@ export function ShareDialog({
   const [orgs, setOrgs] = useState<OrgCandidate[]>([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  /** Saved and still open, to say something about it. */
+  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [grantMode, setGrantMode] = useState<ExpiryChoice>("never");
@@ -179,6 +181,7 @@ export function ShareDialog({
     setBusy(true);
     setError("");
     setNote("");
+    setSaved(false);
     try {
       const expiresAt =
         visibility === "shared"
@@ -227,7 +230,9 @@ export function ShareDialog({
         notes.push(t("{0} no tiene correo: el aviso no se envió.", { 0: name }));
       if (result.notice.failed > 0) notes.push(t("No se pudo enviar el correo."));
       if (notes.length > 0) {
-        setError(notes.join(" "));
+        // It was shared: what failed is only the message about it.
+        setNote([`${t("Compartido")}.`, ...notes].join(" "));
+        setSaved(true);
         return;
       }
       if (visibility !== "public") onClose();
@@ -530,7 +535,7 @@ export function ShareDialog({
           onClick={onClose}
           className="h-11 rounded-md px-3 text-sm text-muted hover:bg-elevated hover:text-fg"
         >
-          {link && visibility === "public" ? t("Cerrar") : t("Cancelar")}
+          {saved || (link && visibility === "public") ? t("Cerrar") : t("Cancelar")}
         </button>
         <button
           type="button"

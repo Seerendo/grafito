@@ -5,6 +5,7 @@ import { Mark } from "@/components/brand/Mark";
 import { AppFrame } from "@/components/chrome/AppFrame";
 import { sharedWithMe } from "@/server/share.functions";
 import { fetchPublicTree, fetchSharedTree } from "@/app/shared-open";
+import { useSharedView } from "@/app/shared-view";
 import type { SharedTree } from "@/server/share";
 import { OrgSharesSection } from "./OrgShares";
 import { SharedViewer } from "./SharedViewer";
@@ -71,17 +72,26 @@ export function SharedWithMeScreen() {
 
 /** /shared/$shareId displays a shared item. */
 export function SharedItemScreen({ shareId }: { shareId: string }) {
-  const tree = useTree(() => fetchSharedTree(shareId), shareId);
+  const [tree, setTree] = useTree(() => fetchSharedTree(shareId), shareId);
+  // Tables read here what their links and relations point to.
+  useEffect(() => {
+    if (tree && typeof tree === "object") useSharedView.setState({ tree });
+    return () => useSharedView.setState({ tree: null });
+  }, [tree]);
   return (
     <AppFrame>
-      <TreeState tree={tree} signedIn missing={t("No existe o ya no está compartido contigo.")} />
+      <TreeState
+        tree={tree}
+        missing={t("No existe o ya no está compartido contigo.")}
+        onChange={setTree}
+      />
     </AppFrame>
   );
 }
 
 /** /p/$token is a public view without a session. */
 export function PublicShareScreen({ token }: { token: string }) {
-  const tree = useTree(() => fetchPublicTree(token), token);
+  const [tree] = useTree(() => fetchPublicTree(token), token);
   const title = tree && tree !== "loading" && tree !== "error" ? tree.share.title : "";
   useEffect(() => {
     if (title) document.title = t("{0} · Grafito", { 0: title });
@@ -111,7 +121,10 @@ export function PublicShareScreen({ token }: { token: string }) {
 
 type TreeLoad = SharedTree | null | "loading" | "error";
 
-function useTree(load: () => Promise<SharedTree | null>, key: string): TreeLoad {
+function useTree(
+  load: () => Promise<SharedTree | null>,
+  key: string,
+): [TreeLoad, (tree: SharedTree) => void] {
   const [tree, setTree] = useState<TreeLoad>("loading");
   useEffect(() => {
     let cancelled = false;
@@ -129,22 +142,23 @@ function useTree(load: () => Promise<SharedTree | null>, key: string): TreeLoad 
     // load changes every render; the key identifies the item to open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return tree;
+  return [tree, setTree];
 }
 
 function TreeState({
   tree,
   missing,
-  signedIn = false,
+  onChange,
 }: {
   tree: TreeLoad;
   missing: string;
-  signedIn?: boolean;
+  /** With a session: what the person may edit here is edited here. */
+  onChange?: (tree: SharedTree) => void;
 }) {
   if (tree === "loading") return <Centered>{t("Cargando…")}</Centered>;
   if (tree === "error") return <Centered>{t("No se pudo abrir.")}</Centered>;
   if (!tree) return <Centered>{missing}</Centered>;
-  return <SharedViewer tree={tree} signedIn={signedIn} />;
+  return <SharedViewer tree={tree} onChange={onChange} />;
 }
 
 function Centered({ children }: { children: ReactNode }) {

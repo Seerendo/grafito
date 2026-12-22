@@ -246,9 +246,12 @@ export function SharedViewer({
   const canEdit =
     docWritable && Boolean(onChange) && active?.kind === "markdown" && !loading && !missing;
   const canAdd = writable && Boolean(onChange) && tree.share.kind === "portfolio";
-  const linkAllowed = docWritable && Boolean(onChange) && canLink && Boolean(active);
+  // The windows that link and manage space live in the vault, not in the page of a share.
+  const inVault = !index;
+  const linkAllowed = docWritable && Boolean(onChange) && inVault && canLink && Boolean(active);
   const showSpace =
     Boolean(onChange) &&
+    inVault &&
     canManageSharedSpace(tree) &&
     tree.share.kind === "portfolio" &&
     Boolean(here);
