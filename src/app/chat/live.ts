@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { plainOf } from "@/domain/chat-format";
+import { isSealed, lockedOf, opened } from "./open-sealed";
 import { t } from "@/app/i18n";
 import {
   applyEvent,
@@ -75,7 +76,8 @@ function notice(event: Extract<ChatEvent, { type: "message" }>): void {
   if (message.authorId === me || message.kind === "system" || marks[message.conversationId]?.muted)
     return;
   const title = name ? `${message.author} · ${name}` : message.author;
-  const text = plainOf(message.text).slice(0, 200) || t(shortOf(message));
+  const said = message.locked ? "" : plainOf(message.text).slice(0, 200);
+  const text = said || t(shortOf(message));
   if (visible()) {
     channel?.postMessage({ seen: message.id } satisfies Passed);
     if (watching === message.conversationId) return;
@@ -113,7 +115,37 @@ function ring(item: Notice): void {
   else bySystem(item.id, "Grafito", saysNotice(item), item.id);
 }
 
-/** Take an event in, from the server or from the tab that listens. */
+/** The events that wait for one before them to be opened. */
+let turn: Promise<void> | null = null;
+/** An event without its key waits no longer than this. */
+const OPEN_MS = 6000;
+
+/** An event as it arrived: what is encrypted is opened first, and nothing goes past it. */
+function enter(event: ChatEvent): void {
+  if (event.type === "keys") void import("./keys").then((keys) => keys.heard(event));
+  const closed = (event.type === "message" || event.type === "changed") && isSealed(event.message);
+  if (!turn && !closed) return takeEvent(event);
+  const open = async () =>
+    closed
+      ? {
+          ...event,
+          message: await Promise.race([
+            opened(event.message),
+            wait(OPEN_MS, new AbortController().signal).then(() => lockedOf(event.message)),
+          ]),
+        }
+      : event;
+  const mine = (turn ?? Promise.resolve())
+    .then(open)
+    .then(takeEvent)
+    .catch(() => undefined)
+    .finally(() => {
+      if (turn === mine) turn = null;
+    });
+  turn = mine;
+}
+
+/** Take an event in. */
 export function takeEvent(event: ChatEvent): void {
   const { marks, me } = useChatLive.getState();
   const next = applyEvent(marks, event, me);
@@ -160,7 +192,7 @@ async function readStream(signal: AbortSignal): Promise<boolean> {
         void reader.cancel().catch(() => undefined);
         return true;
       }
-      takeEvent(event);
+      enter(event);
       channel?.postMessage({ event } satisfies Passed);
     }
   }
@@ -187,7 +219,7 @@ function run(me: string): () => void {
     const mine = new BroadcastChannel(`grafito.chat:${me}`);
     channel = mine;
     mine.onmessage = ({ data }: MessageEvent<Passed>) => {
-      if ("event" in data) takeEvent(data.event);
+      if ("event" in data) enter(data.event);
       else if ("marks" in data) {
         if (!leading) takeEvent({ type: "hello", marks: data.marks, notices: data.notices });
       } else if ("seen" in data) {

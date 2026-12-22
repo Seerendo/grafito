@@ -18,8 +18,10 @@ import {
   type Conversation,
   type ConversationKind,
   type Mark,
+  type Quote,
   type Reaction,
 } from "../domain/chat.ts";
+import { MAX_SEALED } from "../domain/chat-crypto.ts";
 import type { Sql } from "@/lib/db";
 import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
 import { membersAmong, type Audience } from "./chat-hub.ts";
@@ -70,6 +72,8 @@ type Row = {
   body: string | null;
   deleted: unknown;
   extras: Extras | null;
+  epoch: number | null;
+  message_id: string | null;
 };
 
 type Extras = { files?: ChatFile[]; items?: ChatItem[]; mentions?: ChatMention[] };
@@ -94,8 +98,8 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
     )
     select c.id, c.kind, c.org_id, c.name, c.last_seq, c.first_seq, c.last_at,
       o.name as org_name, p.id as peer_id, p.name as peer_name, m.role, m.read_seq, m.muted,
-      l.author_id, l.author_name, l.kind as message_kind, left(l.body, 160) as body, l.deleted,
-      l.extras
+      l.author_id, l.author_name, l.kind as message_kind, l.deleted, l.extras, l.epoch, l.id as message_id,
+      case when l.epoch is null then left(l.body, 160) else l.body end as body
     from chat_conversation c
     left join chat_member m on m.conversation_id = c.id and m.user_id = ${userId}
     left join app_org o on o.id = c.org_id
@@ -147,11 +151,13 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
         row.message_kind === null
           ? null
           : {
+              id: row.message_id ?? "",
               author: row.author_name ?? "",
               authorId: row.author_id,
               kind: row.message_kind,
               text: row.body ?? "",
               deleted: flag(row.deleted),
+              ...(row.epoch === null ? {} : { epoch: Number(row.epoch) }),
               ...row.extras,
             },
     };
@@ -209,6 +215,7 @@ type MessageRow = {
   deleted: unknown;
   extras: Extras | null;
   reply_to: number | null;
+  epoch: number | null;
 };
 
 const messageOf = (row: MessageRow): ChatMessage => ({
@@ -222,8 +229,17 @@ const messageOf = (row: MessageRow): ChatMessage => ({
   at: Number(row.created_at),
   editedAt: row.edited_at === null ? null : Number(row.edited_at),
   deleted: flag(row.deleted),
+  ...(row.epoch === null ? {} : { epoch: Number(row.epoch) }),
   ...row.extras,
 });
+
+/** What a message answers, as its reader needs it: a closed text whole, to open it. */
+const quoteFor = (row: MessageRow): Quote => {
+  const message = messageOf(row);
+  if (message.epoch === undefined || message.deleted) return quoteOf(message);
+  const { id, authorId, epoch, text } = message;
+  return { ...quoteOf(message), text, sealed: { id, authorId, epoch } };
+};
 
 /** Put in what these messages answer and how people reacted to them. */
 async function complete(sql: Sql, userId: string, rows: MessageRow[]): Promise<ChatMessage[]> {
@@ -235,8 +251,8 @@ async function complete(sql: Sql, userId: string, rows: MessageRow[]): Promise<C
   const [quoted, reacted] = await Promise.all([
     answered.length
       ? sql<MessageRow>`
-          select conversation_id, seq, id, author_id, author_name, kind, left(body, 160) as body,
-            created_at, edited_at, deleted, extras, null::bigint as reply_to
+          select conversation_id, seq, id, author_id, author_name, kind, case when epoch is null then left(body, 160) else body end as body,
+            created_at, edited_at, deleted, extras, null::bigint as reply_to, epoch
           from chat_message where conversation_id = ${id}
             and seq = any(string_to_array(${answered.join("\n")}, E'\\n')::bigint[])
         `
@@ -248,7 +264,7 @@ async function complete(sql: Sql, userId: string, rows: MessageRow[]): Promise<C
       rows.map((row) => Number(row.seq)),
     ),
   ]);
-  const quotes = new Map(quoted.map((row) => [Number(row.seq), quoteOf(messageOf(row))]));
+  const quotes = new Map(quoted.map((row) => [Number(row.seq), quoteFor(row)]));
   return rows.map((row) => {
     const message = messageOf(row);
     const reactions = reacted.get(message.seq);
@@ -346,8 +362,9 @@ export async function searchMessages(sql: Sql, userId: string, text: string): Pr
       case when strpos(chat_plain(body), chat_plain($1)) > 80
         then '…' || substr(body, strpos(chat_plain(body), chat_plain($1)) - 40, 300)
         else left(body, 300) end as body,
-      created_at, edited_at, deleted, extras, null::bigint as reply_to`;
-  const where = "kind = 'text' and body <> '' and chat_plain(body) like chat_plain($2)";
+      created_at, edited_at, deleted, extras, null::bigint as reply_to, epoch`;
+  const where =
+    "kind = 'text' and body <> '' and epoch is null and chat_plain(body) like chat_plain($2)";
   const ids = [...names.keys()].join("\n");
   let rows = await sql.query<MessageRow>(
     `${select} from unnest(string_to_array($3, E'\\n')) c(one)
@@ -405,7 +422,7 @@ export async function readMessages(
 ): Promise<{ messages: ChatMessage[]; more: boolean }> {
   await conversationFor(sql, userId, conversationId);
   const rows = await sql<MessageRow>`
-    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
+    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to, epoch
     from chat_message
     where conversation_id = ${conversationId} and seq < ${before ?? Number.MAX_SAFE_INTEGER}
     order by seq desc limit ${PAGE + 1}
@@ -425,7 +442,7 @@ export async function readLater(
 ): Promise<{ messages: ChatMessage[]; later: boolean }> {
   await conversationFor(sql, userId, conversationId);
   const rows = await sql<MessageRow>`
-    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
+    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to, epoch
     from chat_message
     where conversation_id = ${conversationId} and seq > ${after} order by seq limit ${PAGE + 1}
   `;
@@ -443,16 +460,42 @@ const clean = (text: string, extras = false) => {
   return body;
 };
 
+/** Its key is not the last one: the browser asks for the keys and tries again. */
+export class KeyError extends ChatError {}
+
+/** The text of a message. Once a conversation is encrypted, only what is closed with its last key. */
+async function readText(
+  sql: Sql,
+  { id, kind }: Pick<Found, "id" | "kind">,
+  { text, epoch }: { text: string; epoch?: number },
+  extras: boolean,
+): Promise<{ body: string; epoch: number | null }> {
+  const body = epoch ? text : clean(text, extras);
+  if (!body || kind === "space") {
+    if (epoch) throw new KeyError("Los canales no van cifrados de punto a punto.");
+    return { body, epoch: null };
+  }
+  const rows = await sql<{ epoch: number; stale: unknown }>`
+    select epoch, stale from chat_conversation where id = ${id}
+  `;
+  const now = Number(rows[0]?.epoch ?? 0);
+  if ((epoch ?? 0) !== now || (now > 0 && flag(rows[0]!.stale)))
+    throw new KeyError("La clave de la conversación cambió. Vuelve a enviarlo.");
+  if (epoch && (body.length > MAX_SEALED || !/^[A-Za-z0-9+/]{40,}={0,2}$/.test(body)))
+    throw new ChatError("No se pudo enviar el mensaje.");
+  return { body, epoch: epoch ?? null };
+}
+
 /** A message with what it answers, for whoever is told of it. */
 async function whole(sql: Sql, row: MessageRow): Promise<ChatMessage> {
   const message = messageOf(row);
   if (!row.reply_to) return message;
   const quoted = await sql<MessageRow>`
-    select conversation_id, seq, id, author_id, author_name, kind, left(body, 160) as body,
-      created_at, edited_at, deleted, extras, null::bigint as reply_to
+    select conversation_id, seq, id, author_id, author_name, kind, case when epoch is null then left(body, 160) else body end as body,
+      created_at, edited_at, deleted, extras, null::bigint as reply_to, epoch
     from chat_message where conversation_id = ${row.conversation_id} and seq = ${Number(row.reply_to)}
   `;
-  return quoted[0] ? { ...message, reply: quoteOf(messageOf(quoted[0])) } : message;
+  return quoted[0] ? { ...message, reply: quoteFor(quoted[0]) } : message;
 }
 
 /** Number a message and keep it, in one statement: two at once never take the same number. */
@@ -466,6 +509,7 @@ async function append(
     body: string;
     extras?: Extras | null;
     reply?: number;
+    epoch?: number | null;
   },
 ): Promise<ChatMessage> {
   const now = Date.now();
@@ -480,12 +524,12 @@ async function append(
       on conflict (conversation_id, user_id) do update set read_seq = excluded.read_seq
     )
     insert into chat_message (conversation_id, seq, id, author_id, author_name, kind, body, created_at,
-      extras, reply_to)
+      extras, reply_to, epoch)
     select id, last_seq, ${message.id}, ${actor.id}, ${actor.name}, ${message.kind}, ${message.body},
       ${now}::bigint, ${message.extras ? JSON.stringify(message.extras) : null}::jsonb,
-      ${message.reply ?? null}::bigint
+      ${message.reply ?? null}::bigint, ${message.epoch ?? null}::int
     from numbered
-    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to, epoch
   `;
   if (!rows[0]) throw new ChatError(GONE);
   return whole(sql, rows[0]);
@@ -552,12 +596,13 @@ export async function sendMessage(
     items?: ChatItem[];
     mentions?: ChatMention[];
     reply?: number;
+    epoch?: number;
   },
 ): Promise<{ message: ChatMessage; conversation: Found; again: boolean }> {
   const { files = [], items = [] } = input;
   const some = files.length + items.length > 0;
-  const body = clean(input.text, some);
   const conversation = await conversationFor(sql, actor.id, conversationId);
+  const { body, epoch } = await readText(sql, conversation, input, some);
   if (conversation.kind === "direct" && !conversation.peerId)
     throw new ChatError("Esa cuenta ya no existe: solo puedes leer lo que se escribió.");
   const mentions = await mentioned(sql, conversation, input.mentions);
@@ -573,6 +618,7 @@ export async function sendMessage(
       body,
       extras: some || mentions.length ? extras : null,
       reply: input.reply,
+      epoch,
     };
     const message = files.length
       ? await sql.transaction(async (tx) => {
@@ -586,7 +632,7 @@ export async function sendMessage(
     if (!conflict(error)) throw error;
     // The browser sent it again because it never got the answer.
     const rows = await sql<MessageRow>`
-      select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
+      select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to, epoch
       from chat_message
       where id = ${input.id} and conversation_id = ${conversationId} and author_id = ${actor.id}
     `;
@@ -603,13 +649,18 @@ export async function changeMessage(
   seq: number,
   text: string | null,
   erase: Erase,
-  asked: readonly ChatMention[] = [],
+  { mentions: asked, epoch: closed }: { mentions?: readonly ChatMention[]; epoch?: number } = {},
 ): Promise<{ message: ChatMessage; conversation: Found }> {
-  const body = text === null ? "" : clean(text, true);
   const conversation = await conversationFor(sql, userId, conversationId);
+  const { body, epoch } = await readText(
+    sql,
+    conversation,
+    { text: text ?? "", epoch: closed },
+    true,
+  );
   const mentions = JSON.stringify(await mentioned(sql, conversation, asked));
   const rows = await sql<MessageRow>`
-    update chat_message set body = ${body}, deleted = ${text === null},
+    update chat_message set body = ${body}, epoch = ${epoch}::int, deleted = ${text === null},
       edited_at = ${Date.now()}::bigint, extras = case
         when ${text === null} then null
         when ${mentions} = '[]' then nullif(extras - 'mentions', '{}'::jsonb)
@@ -618,7 +669,7 @@ export async function changeMessage(
     where conversation_id = ${conversationId} and seq = ${seq} and author_id = ${userId}
       and kind = 'text' and not deleted and (${text === null || body !== ""} or extras -> 'files' is not null
         or extras -> 'items' is not null)
-    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to, epoch
   `;
   if (!rows[0]) throw new ChatError("Solo puedes cambiar tus propios mensajes.");
   if (text === null)
@@ -695,7 +746,7 @@ const nameOf = (text: string) => {
 };
 
 /** Say in the conversation what happened to it. */
-const note = (sql: Sql, id: string, actor: Actor, body: string) =>
+export const note = (sql: Sql, id: string, actor: Actor, body: string) =>
   append(sql, id, actor, { id: randomUUID(), kind: "system", body });
 
 const noteGroup = (

@@ -1,4 +1,13 @@
-import { BellOff, ChevronDown, Hash, MessagesSquare, Plus, SquarePen, Users } from "lucide-react";
+import {
+  BellOff,
+  ChevronDown,
+  Hash,
+  MessagesSquare,
+  Plus,
+  ShieldCheck,
+  SquarePen,
+  Users,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useChatLive } from "@/app/chat/live";
 import {
@@ -14,13 +23,14 @@ import { intl, t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
-import { MIN_SEARCH, shortOf, unreadOf, type Conversation } from "@/domain/chat";
+import { forgetRead, ready, searchSealed, useKeys } from "@/app/chat/keys";
+import { MIN_SEARCH, shortOf, unreadOf, type ChatMessage, type Conversation } from "@/domain/chat";
 import { plainOf } from "@/domain/chat-format";
 import { countLabel } from "@/domain/notices";
 import { chatSearch } from "@/server/chat.functions";
-import type { Hit } from "@/server/chat";
 import { Avatar } from "./Avatar";
 import { NewChat } from "./ChatDialogs";
+import { EncryptionDialog, Protect, UnlockBar } from "./Encryption";
 import { Thread } from "./Thread";
 
 /** How often it is asked who is there, while the window is on screen. */
@@ -40,7 +50,16 @@ export function ChatScreen() {
     [setPlace],
   );
 
-  useEffect(() => attachChat(), []);
+  const status = useKeys((state) => state.status);
+  const [encryption, setEncryption] = useState(false);
+  useEffect(() => {
+    const stop = attachChat();
+    void ready();
+    return () => {
+      stop();
+      forgetRead();
+    };
+  }, []);
   useEffect(() => {
     const ask = () => {
       if (document.visibilityState === "visible") void loadOnline();
@@ -71,8 +90,23 @@ export function ChatScreen() {
   );
   const current = conversations?.find((item) => item.id === id) ?? null;
 
+  if (status === "none")
+    return (
+      <WindowScreen>
+        <div data-ui="chat" className="min-h-0 flex-1 overflow-y-auto p-4">
+          <section className="mx-auto mt-[4vh] max-w-lg rounded-xl border border-line bg-surface p-6">
+            <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+              <ShieldCheck className="size-5 text-accent" />
+              {t("Protege tus mensajes")}
+            </h2>
+            <Protect how="create" />
+          </section>
+        </div>
+      </WindowScreen>
+    );
   return (
     <WindowScreen>
+      <UnlockBar />
       <div data-ui="chat" className="flex min-h-0 flex-1">
         <section
           aria-label={t("Conversaciones")}
@@ -80,6 +114,15 @@ export function ChatScreen() {
         >
           <div className="flex shrink-0 items-center gap-1 p-3">
             <SearchField value={filter} onChange={setFilter} placeholder={t("Buscar en el chat")} />
+            <button
+              type="button"
+              title={t("Cifrado del chat")}
+              aria-label={t("Cifrado del chat")}
+              onClick={() => setEncryption(true)}
+              className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+            >
+              <ShieldCheck className="size-4" />
+            </button>
             <button
               type="button"
               title={t("Nueva conversación")}
@@ -178,6 +221,7 @@ export function ChatScreen() {
           )}
         </section>
       </div>
+      {encryption ? <EncryptionDialog onClose={() => setEncryption(false)} /> : null}
       {adding ? (
         <NewChat
           start={adding}
@@ -196,6 +240,19 @@ export function ChatScreen() {
 }
 
 const SEARCH_MS = 300;
+const MOST = 20;
+
+/** What a list of results shows of a message. */
+type Hit = {
+  name: string;
+  message: Pick<ChatMessage, "id" | "conversationId" | "seq" | "at" | "author" | "text">;
+};
+
+/** A long text from a bit before what was looked for. */
+function around(text: string, words: string): string {
+  const at = text.toLowerCase().indexOf(words.toLowerCase());
+  return at > 80 ? `…${text.slice(at - 40, at + 260)}` : text.slice(0, 300);
+}
 
 /** What was written with the words of the filter; null while they are too short to look for. */
 function useHits(filter: string): Hit[] | null {
@@ -206,9 +263,26 @@ function useHits(filter: string): Hit[] | null {
     let alive = true;
     const timer = setTimeout(
       () =>
-        void chatSearch({ data: { query: words } })
-          .then((answer) => alive && setFound({ words, hits: answer.ok ? answer.hits : [] }))
-          .catch(() => undefined),
+        void Promise.all([
+          chatSearch({ data: { query: words } })
+            .then((answer) => (answer.ok ? answer.hits : []))
+            .catch(() => []),
+          // What is encrypted, only this browser can look into.
+          searchSealed(words, MOST),
+        ]).then(([open, sealed]) => {
+          if (!alive) return;
+          const { conversations } = useChatStore.getState();
+          const more = sealed.flatMap(({ said, sealed: _sealed, plain: _plain, ...message }) => {
+            const place = conversations?.find((item) => item.id === message.conversationId);
+            return place && said !== null
+              ? [{ name: place.name, message: { ...message, text: around(said, words) } }]
+              : [];
+          });
+          setFound({
+            words,
+            hits: [...open, ...more].sort((a, b) => b.message.at - a.message.at).slice(0, MOST),
+          });
+        }),
       SEARCH_MS,
     );
     return () => {
@@ -271,7 +345,7 @@ function previewOf({ preview, kind }: Conversation, me: string): string {
   if (!preview) return t("Sin mensajes");
   if (preview.deleted) return t("Mensaje eliminado");
   if (preview.kind === "system") return t(preview.text);
-  const text = plainOf(preview.text) || t(shortOf(preview));
+  const text = (preview.locked ? "" : plainOf(preview.text)) || t(shortOf(preview));
   if (preview.authorId === me) return t("Tú: {0}", { 0: text });
   return kind === "direct" ? text : `${preview.author}: ${text}`;
 }

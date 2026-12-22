@@ -6,11 +6,11 @@ import {
   MAX_KEEP_MESSAGES,
   MAX_MEMBERS,
   MAX_MENTIONS,
-  MAX_TEXT,
   MIN_KEEP_MESSAGES,
   type ChatMessage,
   type Conversation,
 } from "@/domain/chat";
+import { MAX_SEALED } from "@/domain/chat-crypto";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { logActivity } from "@/server/audit";
@@ -20,6 +20,7 @@ import {
   changeMessage,
   ChatError,
   conversationFor,
+  KeyError,
   createGroup,
   listConversations,
   markRead,
@@ -43,6 +44,16 @@ import {
   type Found,
 } from "@/server/chat";
 import { dropFiles, filesToSend } from "@/server/chat-files";
+import {
+  createIdentity,
+  keyHolders,
+  keysOf,
+  putKeys,
+  resetIdentity,
+  saveBackup,
+  sealedMessages,
+  vaultOf,
+} from "@/server/chat-keys";
 import { onlineAmong, tell } from "@/server/chat-hub";
 import { itemsToSend, viewItems } from "@/server/chat-items";
 import { deleteBlob } from "@/server/blobs";
@@ -60,6 +71,8 @@ import { allows, readPermissionGrants, readUserProfile } from "@/server/profile"
 
 const id = z.string().min(1).max(80);
 const seq = z.number().int().min(0);
+/** The number of the key a text is closed with. */
+const epoch = z.number().int().min(1).optional();
 
 async function open(userId: string): Promise<{
   sql: Sql;
@@ -76,7 +89,8 @@ async function open(userId: string): Promise<{
   return { sql, grants, actor: { id: userId, name: rows[0]?.name?.trim() || "Alguien" } };
 }
 
-function failure(error: unknown): { ok: false; error: string } {
+function failure(error: unknown): { ok: false; error: string; keys?: true } {
+  if (error instanceof KeyError) return { ok: false, error: error.message, keys: true };
   if (error instanceof ChatError) return { ok: false, error: error.message };
   console.error("[chat]", error);
   return { ok: false, error: "No se pudo completar." };
@@ -85,6 +99,7 @@ function failure(error: unknown): { ok: false; error: string } {
 /** What a person writes in half a minute; past this it is a script. */
 const BURST = 60;
 const BURST_MS = 30_000;
+const SEALED_PAGE = 500;
 const written = new Map<string, { from: number; count: number }>();
 
 function notTooFast(userId: string): void {
@@ -203,7 +218,8 @@ export const chatSend = createServerFn({ method: "POST" })
       .object({
         conversationId: id,
         id: z.string().uuid(),
-        text: z.string().max(MAX_TEXT * 2),
+        text: z.string().max(MAX_SEALED),
+        epoch,
         files: z
           .array(z.object({ id, width: measure, height: measure }))
           .max(MAX_EXTRAS)
@@ -253,10 +269,8 @@ export const chatChange = createServerFn({ method: "POST" })
       .object({
         conversationId: id,
         seq,
-        text: z
-          .string()
-          .max(MAX_TEXT * 2)
-          .nullable(),
+        text: z.string().max(MAX_SEALED).nullable(),
+        epoch,
         mentions,
       })
       .parse(input),
@@ -271,7 +285,7 @@ export const chatChange = createServerFn({ method: "POST" })
         data.seq,
         data.text,
         deleteBlob,
-        data.mentions,
+        data,
       );
       tell(await audienceOf(sql, conversation), { type: "changed", message });
       return { ok: true as const, message };
@@ -531,6 +545,8 @@ export const chatChangeGroup = createServerFn({ method: "POST" })
             conversationId,
             await addMembers(sql, actor, conversationId, change.people),
           );
+          // Whoever added them has the keys at hand.
+          tell({ people: [actor.id] }, { type: "keys", conversationId, lack: true });
           break;
         case "admin":
           await setAdmin(sql, actor, conversationId, change.userId, change.admin);
@@ -545,6 +561,126 @@ export const chatChangeGroup = createServerFn({ method: "POST" })
         }
       }
       return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+// ── Encryption ───────────────────────────────────────────────────────────────
+
+const base64 = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+const identity = z.object({ publicKey: base64(100), backup: base64(1000) });
+
+/** Somebody has a key now: a few of those who are here and could give them others are told. */
+async function askForKeys(sql: Sql, userId: string): Promise<void> {
+  const shared = await keyHolders(sql, userId);
+  const online = new Set(await onlineAmong([...new Set(shared.flatMap((one) => one.people))]));
+  for (const { conversationId, people } of shared) {
+    const here = people.filter((one) => online.has(one)).slice(0, 5);
+    if (here.length) tell({ people: here }, { type: "keys", conversationId, lack: true });
+  }
+}
+
+/** The keys of the person, all of them closed. */
+export const chatVault = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    try {
+      const { sql } = await open(context.userId);
+      return { ok: true as const, ...(await vaultOf(sql, context.userId)) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** The person's own key: the first one, another recovery code for it, or a new one. */
+export const chatIdentity = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    identity.extend({ how: z.enum(["create", "code", "reset"]) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      if (data.how === "code") {
+        await saveBackup(sql, actor.id, data);
+        return { ok: true as const };
+      }
+      if (data.how === "create") {
+        if (!(await createIdentity(sql, actor.id, data)))
+          throw new ChatError("Ya creaste tu clave en otro navegador. Vuelve a abrir el chat.");
+      } else
+        for (const message of await resetIdentity(sql, actor, data)) {
+          const conversation = await conversationFor(sql, actor.id, message.conversationId);
+          await tellMessage(sql, conversation, message);
+        }
+      await askForKeys(sql, actor.id);
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatKeys = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      return { ok: true as const, ...(await keysOf(sql, context.userId, data.conversationId)) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatPutKeys = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        conversationId: id,
+        fresh: z.number().int().min(1).nullable(),
+        keys: z
+          .array(
+            z.object({
+              userId: id,
+              publicKey: base64(100),
+              epoch: z.number().int().min(1),
+              wrapped: base64(400),
+            }),
+          )
+          .min(1)
+          .max(MAX_MEMBERS * 2),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const { conversationId } = data;
+      const people = await putKeys(sql, context.userId, conversationId, data);
+      if (people.length) tell({ people }, { type: "keys", conversationId });
+      return { ok: true as const, kept: people.includes(context.userId) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Encrypted messages, for the browser to look for words in them. */
+export const chatSealed = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ before: z.number().int().nullable() }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      return {
+        ok: true as const,
+        messages: await sealedMessages(sql, context.userId, data.before, SEALED_PAGE),
+      };
     } catch (error) {
       return failure(error);
     }

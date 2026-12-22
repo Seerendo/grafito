@@ -15,6 +15,7 @@ import {
   listConversations,
   markRead,
   marksOf,
+  KeyError,
   membersOf,
   noteMentions,
   openDirect,
@@ -32,6 +33,14 @@ import {
   sweepMessages,
   writeKeep,
 } from "../../src/server/chat.ts";
+import {
+  createIdentity,
+  keysOf,
+  putKeys,
+  resetIdentity,
+  sealedMessages,
+  vaultOf,
+} from "../../src/server/chat-keys.ts";
 import {
   dropFiles,
   fileOf,
@@ -91,7 +100,13 @@ await db.exec(`
   insert into app_org_member values ('org','ana'),('sub','eva');
   insert into workspace values ('org','ws');
 `);
-for (const file of ["0076_chat", "0077_chat_attachments", "0078_chat_more", "0079_notices"])
+for (const file of [
+  "0076_chat",
+  "0077_chat_attachments",
+  "0078_chat_more",
+  "0079_notices",
+  "0080_chat_keys",
+])
   await db.exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
 await db.exec("insert into workspace values ('sub','ws')");
 
@@ -575,7 +590,7 @@ test("una mención llega solo a quien está en la conversación, y se puede camb
   assert.equal(await unreadNotices(sql, "ana"), 0);
 
   const change = (text: string, mentions: { id: string; name: string }[]) =>
-    changeMessage(sql, "ana", group.id, message.seq, text, async () => {}, mentions);
+    changeMessage(sql, "ana", group.id, message.seq, text, async () => {}, { mentions });
   assert.deepEqual((await change("@Eva", [{ id: "eva", name: "Eva" }])).message.mentions, [
     { id: "eva", name: "Eva" },
   ]);
@@ -594,4 +609,86 @@ test("una mención llega solo a quien está en la conversación, y se puede camb
   assert.equal(there.message.mentions, undefined);
   const found = await membersOf(sql, "ana", group.id, "lui");
   assert.deepEqual([found.members.map((one) => one.id), found.total], [["luis"], 3]);
+});
+
+test("cifrado: el servidor solo guarda lo cerrado y reparte las claves a quien toca", async () => {
+  const group = await createGroup(sql, who("ana"), { name: "Cifrado", people: ["luis"] });
+  const id = group.id;
+  const state = (user: string) => keysOf(sql, user, id);
+  const key = (user: string, epoch: number) => ({
+    userId: user,
+    publicKey: `pub${user}`,
+    epoch,
+    wrapped: `w${user}${epoch}`,
+  });
+  const closed = "A".repeat(80);
+  const send = (epoch?: number, text = closed) =>
+    sendMessage(sql, who("ana"), id, { id: randomUUID(), text, epoch });
+  assert.ok(await createIdentity(sql, "ana", { publicKey: "pubana", backup: "b" }));
+  assert.equal(await createIdentity(sql, "ana", { publicKey: "otra", backup: "b" }), false);
+  assert.deepEqual((await state("ana")).waiting, ["Luis"]);
+  await send(undefined, "sin cifrar todavía");
+  await assert.rejects(send(1), KeyError);
+
+  await createIdentity(sql, "luis", { publicKey: "publuis", backup: "b" });
+  await createIdentity(sql, "eva", { publicKey: "pubeva", backup: "b" });
+  // Eva no está: la clave cerrada para ella no se guarda.
+  const reached = await putKeys(sql, "ana", id, {
+    fresh: 1,
+    keys: [key("ana", 1), key("luis", 1), key("eva", 1)],
+  });
+  assert.deepEqual(reached.sort(), ["ana", "luis"]);
+  assert.deepEqual(await putKeys(sql, "luis", id, { fresh: 1, keys: [key("luis", 1)] }), []);
+  await assert.rejects(send(undefined, "en claro"), KeyError);
+  await refuses(send(1, "esto no está cerrado"));
+  const { message } = await send(1);
+  assert.equal(message.epoch, 1);
+  assert.equal((await searchMessages(sql, "luis", "AAAA")).length, 0);
+  assert.deepEqual(
+    (await sealedMessages(sql, "luis", null, 10)).map((one) => one.id),
+    [message.id],
+  );
+  assert.equal((await sealedMessages(sql, "eva", null, 10)).length, 0);
+
+  // Quien entra lee lo de antes, y le da la clave quien la tiene.
+  await addMembers(sql, who("ana"), id, ["eva"]);
+  assert.deepEqual((await state("ana")).missing, [
+    { userId: "eva", publicKey: "pubeva", epoch: 1 },
+  ]);
+  assert.deepEqual(await putKeys(sql, "eva", id, { fresh: null, keys: [key("eva", 1)] }), []);
+  assert.deepEqual(await putKeys(sql, "luis", id, { fresh: null, keys: [key("eva", 1)] }), ["eva"]);
+
+  // Al salir alguien hace falta otra, y la suya desaparece.
+  await removeMember(sql, who("ana"), id, "eva");
+  assert.equal((await vaultOf(sql, "eva")).keys.length, 0);
+  assert.equal((await state("ana")).stale, true);
+  await assert.rejects(send(1), KeyError);
+  await putKeys(sql, "ana", id, { fresh: 2, keys: [key("ana", 2), key("luis", 2)] });
+  await send(2);
+
+  // Una clave nueva no recibe lo de antes, y los demás lo saben.
+  const said = await resetIdentity(sql, who("luis"), { publicKey: "nueva", backup: "b" });
+  assert.match(said[0]!.text, /luis cambió su clave de cifrado/);
+  assert.deepEqual((await state("ana")).missing, []);
+  assert.deepEqual(
+    await putKeys(sql, "ana", id, {
+      fresh: null,
+      keys: [{ ...key("luis", 2), publicKey: "nueva" }],
+    }),
+    [],
+  );
+  assert.deepEqual(
+    await putKeys(sql, "ana", id, { fresh: 3, keys: [key("ana", 3), key("luis", 3)] }),
+    ["ana"],
+  );
+  assert.deepEqual((await state("ana")).missing, [
+    { userId: "luis", publicKey: "nueva", epoch: 3 },
+  ]);
+
+  // El canal de una organización no se cifra.
+  const main = await channel("ana", "Dirección");
+  await refuses(putKeys(sql, "ana", main.id, { fresh: 1, keys: [key("ana", 1)] }));
+  await refuses(
+    sendMessage(sql, who("ana"), main.id, { id: randomUUID(), text: closed, epoch: 1 }),
+  );
 });

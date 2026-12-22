@@ -3000,6 +3000,22 @@ Around it: chat (18), share-people (2), calendar (20).
 
 Found and fixed: a letter typed right after a button went to the wrong place, as the cursor moved one frame late.
 
+## Round 148: end-to-end encryption of the chat
+
+| Checked in `chat-encryption.e2e.mjs` (7)                                                                  |     |
+| --------------------------------------------------------------------------------------------------------- | --- |
+| Until the code is marked as saved there is no key; Grafito opened again does not ask for it               | ✅  |
+| Not encrypted, and said so, until the other person opens the chat; then the database has no readable text | ✅  |
+| Editing, answering, the notice with the chat closed and the search without accents                        | ✅  |
+| Another browser reads nothing until the code is typed; a wrong one is refused                             | ✅  |
+| Whoever joins a group reads what came before; when they leave the key changes                             | ✅  |
+| A new code makes the previous one useless                                                                 | ✅  |
+| A new key does not read what came before, reads what is new, and the others are told                      | ✅  |
+
+Unit tests: a key or a text moved to another message, conversation, key or author does not open; the server refuses open text in an encrypted conversation, and keys for whoever is not in it.
+
+Found and fixed: the button to unlock did nothing, as it was inside the label of its field.
+
 ## Useful commands
 
 ```bash

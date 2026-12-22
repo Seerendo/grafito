@@ -4,6 +4,7 @@ import {
   BellOff,
   EllipsisVertical,
   Hash,
+  Lock,
   Reply,
   SmilePlus,
   Users,
@@ -45,6 +46,7 @@ import { Members, RenameGroup } from "./ChatDialogs";
 import { Extras } from "./Extras";
 import { Avatar } from "./Avatar";
 import { Composer, Quoted, TOOL } from "./Composer";
+import { Padlock } from "./Encryption";
 import { Formatted } from "./Formatted";
 import { Reactions } from "./Reactions";
 import { useEmojiPicker } from "./use-emoji-picker";
@@ -213,7 +215,7 @@ export function Thread({
               onClick: () => void putReaction(message, emoji, true),
             }))
           : []),
-        ...(message.text
+        ...(message.text && !message.locked
           ? [
               {
                 label: t("Copiar"),
@@ -224,7 +226,9 @@ export function Thread({
           : []),
         ...(mine
           ? [
-              { label: t("Editar"), onClick: () => setEditing(message) },
+              ...(message.locked
+                ? []
+                : [{ label: t("Editar"), onClick: () => setEditing(message) }]),
               { label: t("Eliminar"), danger: true, onClick: () => setDeleting(message) },
             ]
           : []),
@@ -317,6 +321,7 @@ export function Thread({
         {conversation.muted ? (
           <BellOff aria-label={t("Silenciada")} className="size-4 shrink-0 text-faint" />
         ) : null}
+        <Padlock conversation={conversation} />
         <span className="flex-1" />
         {conversation.kind === "direct" ? null : (
           <button
@@ -606,7 +611,7 @@ const Message = memo(function Message({
             ) : (
               <div
                 data-ui="chat-body"
-                className={`leading-normal break-words whitespace-pre-wrap text-fg [overflow-wrap:anywhere] ${onlyEmojis(message.text) ? "text-3xl" : "text-[15px]"}`}
+                className={`leading-normal break-words whitespace-pre-wrap text-fg [overflow-wrap:anywhere] ${!message.locked && onlyEmojis(message.text) ? "text-3xl" : "text-[15px]"}`}
               >
                 {message.reply ? (
                   <Quoted
@@ -614,7 +619,17 @@ const Message = memo(function Message({
                     onClick={() => void goTo(message.conversationId, message.reply!.seq)}
                   />
                 ) : null}
-                <Formatted text={message.text} mentions={message.mentions} me={me} />
+                {message.locked ? (
+                  <span
+                    data-ui="chat-locked"
+                    className="flex items-center gap-1.5 text-sm text-faint"
+                  >
+                    <Lock className="size-3.5 shrink-0" />
+                    {t("Mensaje cifrado: aquí falta su clave")}
+                  </span>
+                ) : (
+                  <Formatted text={message.text} mentions={message.mentions} me={me} />
+                )}
                 {message.editedAt ? (
                   <span className="ml-1.5 text-xs text-faint">({t("editado")})</span>
                 ) : null}

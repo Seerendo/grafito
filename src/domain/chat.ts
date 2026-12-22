@@ -55,7 +55,15 @@ export const EVERYBODY = "*";
 export const MAX_MENTIONS = 50;
 
 /** The message another one answers, as it is now. */
-export type Quote = { seq: number; author: string; text: string; deleted: boolean };
+export type Quote = {
+  seq: number;
+  author: string;
+  text: string;
+  deleted: boolean;
+  /** Its text is closed: what is needed to open it. */
+  sealed?: { id: string; authorId: string | null; epoch: number };
+  locked?: boolean;
+};
 
 /** The usual ones to answer a message with, before the person has used others. */
 export const EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🙏", "✅"] as const;
@@ -92,6 +100,10 @@ export type ChatMessage = {
   author: string;
   kind: "text" | "system";
   text: string;
+  /** The key its text is closed with (domain/chat-crypto.ts). Opened, it is kept as a mark. */
+  epoch?: number;
+  /** This browser could not open it. */
+  locked?: boolean;
   at: number;
   editedAt: number | null;
   deleted: boolean;
@@ -117,7 +129,16 @@ export type Conversation = {
   /** The last message, shortened. */
   preview: Pick<
     ChatMessage,
-    "author" | "authorId" | "kind" | "text" | "deleted" | "files" | "items"
+    | "id"
+    | "author"
+    | "authorId"
+    | "kind"
+    | "text"
+    | "deleted"
+    | "files"
+    | "items"
+    | "epoch"
+    | "locked"
   > | null;
 };
 
@@ -148,10 +169,13 @@ export type ChatEvent =
   | { type: "read"; conversationId: string; seq: number }
   /** Its name or its people changed; or, with `mark`, what the person chose for it. */
   | { type: "conversation"; conversationId: string; mark?: Mark }
-  | { type: "gone"; conversationId: string };
+  | { type: "gone"; conversationId: string }
+  /** Keys arrived for the person, or somebody came who may lack one. */
+  | { type: "keys"; conversationId: string; lack?: boolean };
 
 /** What a message says in one line when it has no text: the name of its file, or that it is an item. */
-export function shortOf(message: Pick<ChatMessage, "text" | "files" | "items">): string {
+export function shortOf(message: Pick<ChatMessage, "text" | "files" | "items" | "locked">): string {
+  if (message.locked) return "Mensaje cifrado";
   if (message.text) return message.text;
   const { files = [], items = [] } = message;
   if (files[0]) return files.length > 1 ? `${files[0].name} (+${files.length - 1})` : files[0].name;
@@ -246,6 +270,7 @@ export const quoteOf = (message: ChatMessage): Quote => ({
   author: message.author,
   text: message.deleted ? "" : shortOf(message).slice(0, 160),
   deleted: message.deleted,
+  ...(message.locked ? { locked: true } : {}),
 });
 
 /** Messages by number, without repeats; the newest version of each one stays. */

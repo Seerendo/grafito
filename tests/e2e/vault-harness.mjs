@@ -123,10 +123,19 @@ export async function signIn(browser, who, options = {}) {
   await context.addInitScript((value) => {
     localStorage.setItem("grafito-auth.bearer-token", value);
   }, token);
+  if (!options.unprotected) await protectChat(page);
   await page.goto(`${base}/`);
   // The vault opens as a desktop: its taskbar shows once the person and their vault are loaded.
   await page.locator('[data-ui="taskbar"]').waitFor();
   return { context, page, token };
+}
+
+/** The first time the chat is opened it gives a recovery code: say that it was saved. */
+async function protectChat(page) {
+  await page.addLocatorHandler(page.locator('[data-ui="chat-protect"]'), async (panel) => {
+    await panel.getByRole("checkbox").check();
+    await panel.getByRole("button", { name: "Continuar" }).click();
+  });
 }
 
 /**

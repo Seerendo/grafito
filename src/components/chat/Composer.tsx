@@ -53,7 +53,11 @@ export function Quoted({ quote, onClick }: { quote: Quote; onClick?: () => void 
     <>
       <span className="block truncate font-medium text-muted">{quote.author}</span>
       <span className={`line-clamp-2 ${quote.deleted ? "italic" : ""}`}>
-        {quote.deleted ? t("Mensaje eliminado") : plainOf(quote.text)}
+        {quote.deleted
+          ? t("Mensaje eliminado")
+          : quote.locked
+            ? t("Mensaje cifrado")
+            : plainOf(quote.text)}
       </span>
     </>
   );

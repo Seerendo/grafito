@@ -1453,7 +1453,7 @@ to anyone else who has it.
   search in Spanish and English, to write them or to react with any. A message
   of only a few emojis is shown big.
 - **Search:** three letters or more in the box over the list also look for
-  messages, without minding accents or capitals. A click goes to the message,
+  messages, without minding accents or capitals (of the encrypted ones, the last 5,000). A click goes to the message,
   however old it is.
 - **Who is there:** a dot marks who has Grafito open, and the conversation says
   who is writing (not in the workspace channels).
@@ -1470,9 +1470,21 @@ to anyone else who has it.
   chat** sets how many are kept in each conversation (10 or more), for how many
   days, or both. What goes past a limit is deleted for good within a minute or
   so, the oldest first, and its files a day later.
-- Administrators have no way in Grafito to read the conversations of others.
-  Messages are not end-to-end encrypted: whoever runs the server can reach the
-  database.
+- **End-to-end encryption:** the text of direct conversations and groups is encrypted in the
+  browser, and the server only keeps it closed. The first time the chat is opened it gives a
+  **recovery code**, shown once: it opens the messages in another browser. Whoever loses it can get
+  another one from a browser that has the key (the shield over the list); without any, a new key
+  can be made, but what was encrypted before is lost to that account, and nobody can recover it.
+  - A direct conversation starts to be encrypted when both have opened the chat, and a group when
+    everyone has, or before with **Cifrar ya**. The padlock next to the name says how it is.
+  - Whoever joins a group is given its keys by somebody in it who is online. When somebody leaves,
+    the key changes. When somebody makes a new key, the conversation says so.
+  - **Not encrypted end to end:** the channels of workspaces, files (the antivirus checks them),
+    what was written before, and who writes to whom, when, their reactions and mentions.
+  - It needs https (or localhost). It protects from whoever reads the database or a backup, and from
+    administrators in Grafito; not from somebody who changes the code that the server sends.
+- Administrators have no way in Grafito to read the conversations of others. What is not encrypted
+  end to end can be read by whoever reaches the database.
 
 ## Notifications
 

@@ -2645,4 +2645,58 @@ export const en: Record<string, string> = {
   Subrayado: "Underline",
   "Mencionar a alguien": "Mention somebody",
   "Avisa a todo el grupo": "Tells the whole group",
+  "Código de recuperación del chat de Grafito": "Recovery code of the Grafito chat",
+  "Guardar en un archivo": "Save to a file",
+  "Guardé el código en un lugar seguro": "I saved the code in a safe place",
+  "Tus conversaciones directas y tus grupos van cifrados de punto a punto: solo los leen quienes están en ellos. Con este código los abres en otro navegador.":
+    "Your direct conversations and your groups are end-to-end encrypted: only the people in them can read them. With this code you open them in another browser.",
+  "No se vuelve a mostrar. Si lo pierdes y no te queda ningún navegador con la clave, nadie podrá recuperar esos mensajes, tampoco un administrador.":
+    "It is not shown again. If you lose it and no browser with the key is left, nobody can recover those messages, not even an administrator.",
+  "Este navegador no tiene tu clave. Escribe tu código de recuperación para leer los mensajes cifrados.":
+    "This browser does not have your key. Type your recovery code to read the encrypted messages.",
+  "Código de recuperación": "Recovery code",
+  "Lo perdí": "I lost it",
+  "Ese no es tu código.": "That is not your code.",
+  "Empezar con una clave nueva": "Start with a new key",
+  "Los mensajes cifrados de antes no se podrán leer más con esta cuenta, y tus conversaciones dirán que cambiaste la clave. Si tienes otro navegador con el chat abierto, saca de ahí un código nuevo.":
+    "The encrypted messages from before can no longer be read with this account, and your conversations will say that you changed the key. If you have another browser with the chat open, get a new code there.",
+  "Cifrado del chat": "Chat encryption",
+  "El código anterior ya no sirve.": "The previous code no longer works.",
+  "Este navegador solo puede cifrar si Grafito se abre con https.":
+    "This browser can only encrypt if Grafito is opened with https.",
+  "Este será tu código. El anterior deja de servir al continuar.":
+    "This will be your code. The previous one stops working when you continue.",
+  "Este navegador tiene tu clave. Los textos de las conversaciones directas y los grupos solo los leen quienes están en ellos. Los archivos no van cifrados, para que el antivirus los revise, ni los canales de las organizaciones.":
+    "This browser has your key. The text of direct conversations and groups can only be read by the people in them. Files are not encrypted, so that the antivirus can check them, and neither are the channels of organizations.",
+  "Para volver a leer aquí hará falta tu código de recuperación. ¿Lo tienes?":
+    "To read here again you will need your recovery code. Do you have it?",
+  "Sí, quitarla": "Yes, remove it",
+  "Quitar la clave de este navegador": "Remove the key from this browser",
+  "Código nuevo": "New code",
+  "Cifrada de punto a punto": "End-to-end encrypted",
+  "Sin cifrar de punto a punto": "Not end-to-end encrypted",
+  "Los canales de las organizaciones no van cifrados de punto a punto: quien llega lee lo que se escribió antes.":
+    "The channels of organizations are not end-to-end encrypted: whoever joins reads what was written before.",
+  "Lo que se escribe solo lo leen quienes están en la conversación. Los archivos no van cifrados, para que el antivirus los revise.":
+    "What is written can only be read by the people in the conversation. Files are not encrypted, so that the antivirus can check them.",
+  "Se cifrará sola cuando abran el chat: {0}.":
+    "It will be encrypted by itself once these open the chat: {0}.",
+  "Se cifra desde el próximo mensaje.": "It is encrypted from the next message on.",
+  "Si la cifras ya, no podrán leerla hasta que abran el chat y alguien del grupo esté conectado.":
+    "If you encrypt it now, they cannot read it until they open the chat and somebody in the group is online.",
+  "Cifrar ya": "Encrypt now",
+  "Protege tus mensajes": "Protect your messages",
+  "Mensaje cifrado": "Encrypted message",
+  "Mensaje cifrado: aquí falta su clave": "Encrypted message: its key is missing here",
+  "Todavía no te llegó la clave de esta conversación.":
+    "The key of this conversation has not reached you yet.",
+  "Escribe tu código de recuperación para escribir aquí.": "Type your recovery code to write here.",
+  "Tu clave cambió en otro navegador.": "Your key changed in another browser.",
+  "Ya creaste tu clave en otro navegador. Vuelve a abrir el chat.":
+    "You already created your key in another browser. Open the chat again.",
+  "La clave de la conversación cambió. Vuelve a enviarlo.":
+    "The key of the conversation changed. Send it again.",
+  "Los canales no van cifrados de punto a punto.": "Channels are not end-to-end encrypted.",
+  Continuar: "Continue",
+  Desbloquear: "Unlock",
 };

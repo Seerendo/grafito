@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { opened, openMessages, openPreviews } from "./open-sealed";
 import { onChatEvent, takeEvent, useChatLive } from "@/app/chat/live";
 import { loadMyShares } from "@/app/shares";
 import {
@@ -139,7 +140,9 @@ export function loadList(): Promise<void> {
       // Asked for again meanwhile: this answer may lack what was just made.
       if (again) continue;
       if (answer?.ok) {
-        set({ conversations: answer.conversations, error: "" });
+        const conversations = await openPreviews(answer.conversations);
+        if (again) continue;
+        set({ conversations, error: "" });
         for (const message of meanwhile) bringUp(message);
       } else set({ error: answer?.error ?? FAILED });
     } while (again);
@@ -174,8 +177,8 @@ export async function loadThread(id: string, older = false): Promise<void> {
     return;
   }
   const { pass, passUntil } = answer;
+  const page = await openMessages(answer.messages);
   setThread(id, (now) => {
-    const page = answer.messages;
     if (older)
       return { loading: false, more: answer.more, messages: mergeMessages(page, now.messages) };
     // What arrived while it was being read is newer than the page.
@@ -207,9 +210,10 @@ export async function loadLater(id: string): Promise<void> {
   const answer = await chatMessages({
     data: { conversationId: id, before: null, after },
   }).catch(() => null);
+  const more = answer?.ok ? await openMessages(answer.messages) : [];
   setThread(id, ({ messages, later }) =>
     answer?.ok && later
-      ? { loading: false, later: answer.later, messages: mergeMessages(messages, answer.messages) }
+      ? { loading: false, later: answer.later, messages: mergeMessages(messages, more) }
       : { loading: false },
   );
 }
@@ -229,7 +233,8 @@ export async function goTo(conversationId: string, seq: number): Promise<void> {
       set({ error: answer?.error ?? FAILED });
       return;
     }
-    const { messages, more, pass, passUntil } = answer;
+    const { more, pass, passUntil } = answer;
+    const messages = await openMessages(answer.messages);
     const last = get().conversations?.find((item) => item.id === conversationId)?.last ?? 0;
     const later = (messages.at(-1)?.seq ?? 0) < last;
     setThread(conversationId, () => ({ loading: false, messages, more, later, pass, passUntil }));
@@ -382,6 +387,9 @@ function hear(event: ChatEvent): void {
         }));
       return;
     }
+    case "keys":
+      if (!event.lack) void openLocked();
+      return;
     case "typing":
       setTyping(event.conversationId, event.userId, event.name);
       return;
@@ -404,6 +412,32 @@ function hear(event: ChatEvent): void {
   }
 }
 
+/** Read again what could not be opened: its key may be here now. */
+export async function openLocked(): Promise<void> {
+  const { conversations, threads, current } = get();
+  if (conversations?.some((item) => item.preview?.locked)) void loadList();
+  const locked = Object.entries(threads).filter(([, thread]) =>
+    thread.messages.some((message) => message.locked || message.reply?.locked),
+  );
+  if (!locked.length) return;
+  set((state) => ({
+    threads: Object.fromEntries(
+      Object.entries(state.threads).filter(
+        ([id]) => id === current || !locked.some(([other]) => other === id),
+      ),
+    ),
+  }));
+  const mine = locked.find(([id]) => id === current);
+  if (!mine) return;
+  const messages = await openMessages(mine[1].messages);
+  const now = new Map(messages.map((message) => [message.seq, message]));
+  setThread(mine[0], (thread) => ({
+    messages: thread.messages.map((message) =>
+      message.locked || message.reply?.locked ? (now.get(message.seq) ?? message) : message,
+    ),
+  }));
+}
+
 /** While the window is open. */
 export function attachChat(): () => void {
   const stop = onChatEvent(hear);
@@ -416,20 +450,29 @@ export function attachChat(): () => void {
 }
 
 async function deliver(conversationId: string, item: Pending) {
-  const answer = await chatSend({
-    data: {
-      conversationId,
-      id: item.id,
-      text: item.text,
-      files: item.files?.map(({ id, width, height }) => ({ id, width, height })),
-      items: item.items?.map(({ kind, id, shareId }) => ({ kind, id, shareId })),
-      give: item.give,
-      mentions: item.mentions,
-      reply: item.reply?.seq,
-    },
-  }).catch(() => null);
+  const keys = await import("./keys");
+  const again = async (tries: number): Promise<Awaited<ReturnType<typeof chatSend>>> => {
+    const sealed = await keys.seal(conversationId, item.id, item.text);
+    if ("error" in sealed) return { ok: false, error: sealed.error };
+    const answer = await chatSend({
+      data: {
+        conversationId,
+        id: item.id,
+        ...sealed,
+        files: item.files?.map(({ id, width, height }) => ({ id, width, height })),
+        items: item.items?.map(({ kind, id, shareId }) => ({ kind, id, shareId })),
+        give: item.give,
+        mentions: item.mentions,
+        reply: item.reply?.seq,
+      },
+    });
+    if (answer.ok || !answer.keys || tries <= 1) return answer;
+    keys.forget(conversationId);
+    return again(tries - 1);
+  };
+  const answer = await again(3).catch(() => null);
   if (answer?.ok) {
-    putMessage(answer.message);
+    putMessage(await opened(answer.message));
     if (item.give && item.items?.length) void loadMyShares();
   } else
     setThread(conversationId, ({ pending }) => ({
@@ -489,11 +532,18 @@ export async function change(
   mentions: ChatMention[] = [],
 ): Promise<string> {
   const { conversationId, seq } = message;
-  const answer = await chatChange({ data: { conversationId, seq, text, mentions } }).catch(
-    () => null,
-  );
+  const keys = await import("./keys");
+  const again = async (tries: number): Promise<Awaited<ReturnType<typeof chatChange>>> => {
+    const sealed = text ? await keys.seal(conversationId, message.id, text.trim()) : { text };
+    if ("error" in sealed) return { ok: false, error: sealed.error };
+    const answer = await chatChange({ data: { conversationId, seq, mentions, ...sealed } });
+    if (answer.ok || !answer.keys || tries <= 1) return answer;
+    keys.forget(conversationId);
+    return again(tries - 1);
+  };
+  const answer = await again(3).catch(() => null);
   if (!answer?.ok) return answer?.error ?? FAILED;
-  hear({ type: "changed", message: answer.message });
+  hear({ type: "changed", message: await opened(answer.message) });
   return "";
 }
 

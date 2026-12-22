@@ -146,7 +146,8 @@ const LONG: Subject[] = [
   {
     // What they wrote; what others wrote to them is theirs.
     file: "chat/mensajes",
-    query: `select id, conversation_id, seq, reply_to, body, extras, created_at, edited_at from chat_message
+    query: `select id, conversation_id, seq, reply_to, epoch,
+        case when epoch is null then body else '(cifrado de punto a punto)' end as body, extras, created_at, edited_at from chat_message
       where author_id = $1 and id > $2 and kind = 'text' and not deleted order by id limit 500`,
   },
   {
