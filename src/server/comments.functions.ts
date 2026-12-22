@@ -4,6 +4,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import type { Sql } from "@/lib/db";
 import { requireLease } from "@/server/lease";
+import { ringComment } from "@/server/notify";
 import { allows, readUserProfile } from "@/server/profile";
 import { editableTarget, grantedDocOwner } from "@/server/share";
 import { getDoc } from "@/server/vault";
@@ -79,6 +80,12 @@ export const addDocComment = createServerFn({ method: "POST" })
       authorName: profile.displayName || profile.loginName || "Alguien",
       body: data.body,
       anchor: data.anchor ?? null,
+    });
+    await ringComment(sql, {
+      ownerId,
+      docId: data.docId,
+      actorId: auth.userId,
+      actor: profile.displayName || profile.loginName || "Alguien",
     });
     return { ok: true as const };
   });

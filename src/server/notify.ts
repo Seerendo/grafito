@@ -10,6 +10,7 @@ import {
   shareMail,
   transferMail,
 } from "./mail";
+import { notice } from "./notices";
 import { purgeNotes } from "./secret-note";
 
 /**
@@ -192,6 +193,81 @@ async function orgMembers(sql: Sql, orgId: string): Promise<string[]> {
   return rows.map((row) => row.user_id);
 }
 
+/** Tell people and whole organizations in the bell. */
+export async function ringPeople(
+  sql: Sql,
+  {
+    userIds,
+    orgIds,
+    ...input
+  }: Omit<Parameters<typeof notice>[1], "people"> & { userIds: string[]; orgIds: string[] },
+): Promise<void> {
+  const people = [...userIds];
+  for (const orgId of orgIds) people.push(...(await orgMembers(sql, orgId)));
+  await notice(sql, { ...input, people });
+}
+
+/** What is given to people also goes to the bell, with or without email. */
+async function ring(sql: Sql, input: Parameters<typeof deliverNotice>[1]): Promise<void> {
+  try {
+    const shareId = input.kind === "share" ? input.path.split("/").at(-1)! : "";
+    const [share] = shareId
+      ? await sql<{ kind: "document" | "portfolio"; owner_id: string; target_id: string }>`
+          select kind, owner_id, target_id from share_item where id = ${shareId}
+        `
+      : [];
+    await ringPeople(sql, {
+      kind: input.kind,
+      actorId: input.actorId,
+      actor: input.actorName,
+      title: input.title,
+      userIds: input.userIds,
+      orgIds: input.orgIds,
+      target: share
+        ? { item: { kind: share.kind, ownerId: share.owner_id, id: share.target_id } }
+        : input.kind === "transfer"
+          ? { view: { kind: "folder", folderId: null } }
+          : { href: input.path },
+    });
+  } catch (error) {
+    console.error("[notices]", error);
+  }
+}
+
+/** Those who can open a document and have to do with it: its owner and who commented before. */
+export async function ringComment(
+  sql: Sql,
+  input: { ownerId: string; docId: string; actorId: string; actor: string },
+): Promise<void> {
+  try {
+    const [before, readers, titles] = await Promise.all([
+      sql<{ author_id: string | null }>`
+        select distinct author_id from doc_comment
+        where owner_id = ${input.ownerId} and doc_id = ${input.docId}
+      `,
+      sharedReaders(sql, input.ownerId, input.docId),
+      sql<{ title: string }>`
+        select title from vault_doc where user_id = ${input.ownerId} and id = ${input.docId}
+      `,
+    ]);
+    if (!titles[0]) return;
+    const may = new Set(readers);
+    await notice(sql, {
+      kind: "comment",
+      actorId: input.actorId,
+      actor: input.actor,
+      title: titles[0].title,
+      people: [
+        input.ownerId,
+        ...before.flatMap(({ author_id: id }) => (id && may.has(id) ? [id] : [])),
+      ],
+      target: { item: { kind: "document", ownerId: input.ownerId, id: input.docId } },
+    });
+  } catch (error) {
+    console.error("[notices]", error);
+  }
+}
+
 /**
  * Email newly added share/form recipients. Disabled mail is not an error; the caller still
  * reports the saved grant.
@@ -209,6 +285,7 @@ export async function deliverNotice(
   },
 ): Promise<MailNoticeResult> {
   const quiet = { missing: [] as string[], mailed: 0, failed: 0, mailOff: false };
+  await ring(sql, input);
   try {
     const settings = await readMailSettings(sql);
     if (!mailReady(settings)) return { ...quiet, mailOff: true };
@@ -301,6 +378,8 @@ async function sweepChat(sql: Sql): Promise<void> {
   const { sweepMessages } = await import("./chat");
   await sweepMessages(sql);
   if (!(await claimJob(sql, "chat-files", 10 * 60_000))) return;
+  const { sweepNotices } = await import("./notices");
+  await sweepNotices(sql);
   const { sweepFiles } = await import("./chat-files");
   const { deleteBlob } = await import("./blobs");
   await sweepFiles(sql, deleteBlob);

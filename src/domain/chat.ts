@@ -1,3 +1,4 @@
+import type { Notice } from "./notices";
 import type { WindowView } from "./vault/windows";
 
 /** What the chat's server and browser share: its shapes, its limits and how unread is told. */
@@ -118,7 +119,10 @@ export type Mark = { last: number; read: number; muted: boolean };
 
 /** What the server tells an open browser. */
 export type ChatEvent =
-  | { type: "hello"; marks: Record<string, Mark> }
+  | { type: "hello"; marks: Record<string, Mark>; notices?: number }
+  /** For the bell (domain/notices.ts): one more, or how many are left unread. */
+  | { type: "notice"; notice: Notice }
+  | { type: "notices"; unread: number }
   /** Something may have been missed: the browser starts again. */
   | { type: "resync" }
   | { type: "message"; message: ChatMessage; name: string }

@@ -21,11 +21,13 @@ import {
 import type { Sql } from "@/lib/db";
 import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
 import type { Audience } from "./chat-hub";
+import { notice } from "./notices.ts";
 
 /**
  * Conversations, who is in them and their messages. Every call starts from what the person may
  * see (`conversationFor`): nobody reads a conversation they are not in, administrators included.
- * Telling the open browsers is chat.functions.ts's job, with what these functions give back.
+ * Telling the open browsers is chat.functions.ts's job, with what these functions give back; only
+ * the bell (notices.ts) is rung from here.
  */
 
 /** Said to the person as it is. */
@@ -104,12 +106,16 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
     order by c.last_at desc, c.id limit ${MAX_LISTED}
   `;
   let rows = await read();
-  // The first time in a workspace's channel: what was said before counts as read.
+  // In a workspace's channel since before joining was noted (migration 0079): what was said
+  // before they had an account counts as read.
   if (rows.some((row) => row.read_seq === null)) {
     const fresh = rows.filter((row) => row.read_seq === null).map((row) => row.id);
     await sql`
       insert into chat_member (conversation_id, user_id, read_seq, joined_at)
-      select c.id, ${userId}, c.last_seq, ${Date.now()}::bigint from chat_conversation c
+      select c.id, ${userId}, coalesce((
+          select max(b.seq) from chat_message b join "user" u on u.id = ${userId}
+          where b.conversation_id = c.id and b.created_at < extract(epoch from u."createdAt") * 1000
+        ), 0), ${Date.now()}::bigint from chat_conversation c
       where c.id = any(string_to_array(${fresh.join("\n")}, E'\\n'))
       on conflict do nothing
     `;
@@ -624,6 +630,22 @@ const nameOf = (text: string) => {
 const note = (sql: Sql, id: string, actor: Actor, body: string) =>
   append(sql, id, actor, { id: randomUUID(), kind: "system", body });
 
+const noteGroup = (
+  sql: Sql,
+  actor: Actor,
+  group: { id: string; name: string },
+  people: readonly { id: string }[],
+) =>
+  notice(sql, {
+    kind: "group",
+    actorId: actor.id,
+    actor: actor.name,
+    title: group.name,
+    people: people.map((person) => person.id),
+    target: { view: { kind: "chat", conversation: group.id } },
+    conversationId: group.id,
+  });
+
 export async function createGroup(
   sql: Sql,
   actor: Actor,
@@ -651,6 +673,7 @@ export async function createGroup(
     `;
     return note(tx, id, actor, `${actor.name} creó el grupo.`);
   });
+  await noteGroup(sql, actor, { id, name }, people);
   return { id, message };
 }
 
@@ -725,10 +748,11 @@ export async function addMembers(
   id: string,
   ids: readonly string[],
 ): Promise<ChatMessage | null> {
-  await groupFor(sql, actor.id, id);
+  const { name } = await groupFor(sql, actor.id, id);
   const people = await allowedAmong(sql, ids);
   if (!people.length) throw new ChatError("Elige al menos a una persona.");
-  return sql.transaction(async (tx) => {
+  let joined: { id: string; name: string }[] = [];
+  const message = await sql.transaction(async (tx) => {
     // Held until the end: two people adding at once do not go past the limit together.
     const rows = await tx<{ last_seq: number }>`
       select last_seq from chat_conversation where id = ${id} for update
@@ -747,13 +771,16 @@ export async function addMembers(
     if (Number(count[0]?.n) > MAX_MEMBERS)
       throw new ChatError(`Como mucho ${MAX_MEMBERS} personas.`);
     const fresh = new Set(added.map((row) => row.user_id));
-    const names = people.filter((person) => fresh.has(person.id)).map((person) => person.name);
+    joined = people.filter((person) => fresh.has(person.id));
+    const names = joined.map((person) => person.name);
     const said =
       names.length > 5
         ? `${names.slice(0, 5).join(", ")} (+${names.length - 5})`
         : names.join(", ");
     return note(tx, id, actor, `${actor.name} añadió a ${said}.`);
   });
+  await noteGroup(sql, actor, { id, name }, joined);
+  return message;
 }
 
 /** A group always has somebody who runs it while there is anybody left; empty, it goes. */

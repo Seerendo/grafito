@@ -40,6 +40,15 @@ import {
   newChatKey,
   sweepFiles,
 } from "../../src/server/chat-files.ts";
+import {
+  clearNotices,
+  listNotices,
+  notice,
+  readNotices,
+  sweepNotices,
+  targetOf,
+  unreadNotices,
+} from "../../src/server/notices.ts";
 import { hangUp, membersAmong, openStream, tell } from "../../src/server/chat-hub.ts";
 import { peopleAllowed } from "../../src/server/people.ts";
 
@@ -63,7 +72,7 @@ const sql = wrap(db);
 after(() => db.close());
 
 await db.exec(`
-  create table "user" (id text primary key, name text not null);
+  create table "user" (id text primary key, name text not null, "createdAt" timestamptz not null default now());
   create table app_admin (user_id text primary key references "user"(id), login_name text);
   create table app_user_role (user_id text primary key references "user"(id) on delete cascade, role_id text, login_name text);
   create table app_permission (key text primary key, label text, description text, area text, sort int);
@@ -81,7 +90,7 @@ await db.exec(`
   insert into app_org_member values ('org','ana'),('sub','eva');
   insert into workspace values ('org','ws');
 `);
-for (const file of ["0076_chat", "0077_chat_attachments", "0078_chat_more"])
+for (const file of ["0076_chat", "0077_chat_attachments", "0078_chat_more", "0079_notices"])
   await db.exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
 await db.exec("insert into workspace values ('sub','ws')");
 
@@ -498,4 +507,48 @@ test("con un límite de mensajes, en cada conversación quedan los últimos", as
   await sweepMessages(sql);
   assert.equal((await readMessages(sql, "eva", long, null)).messages[0]!.text, "m18");
   await writeKeep(sql, { days: 0, messages: 0 });
+});
+
+test("lo escrito en el canal desde que alguien entra en la organización está sin leer", async () => {
+  await db.exec(`insert into "user" values ('nuevo','Nuevo')`);
+  await db.exec(`insert into app_user_role values ('nuevo','miembro','nuevo')`);
+  const { id } = await channel("ana", "Dirección");
+  await write("ana", id, "antes");
+  await db.exec(`insert into app_org_member values ('sub','nuevo')`);
+  await write("ana", id, "después");
+  assert.equal(await unread("nuevo", id), 1);
+  assert.ok((await marksOf(sql, "nuevo"))[id]);
+});
+
+test("los avisos: a cada uno el suyo, nunca a quien lo hace, y se leen y se borran", async () => {
+  await db.exec("delete from notice");
+  const input = {
+    kind: "comment" as const,
+    actorId: "ana",
+    actor: "Ana",
+    title: "Acta",
+    target: { href: "/forms/x" },
+  };
+  await notice(sql, { ...input, people: ["ana", "luis", "luis", "eva", "nadie"] });
+  assert.equal(await unreadNotices(sql, "ana"), 0);
+  assert.equal(await unreadNotices(sql, "luis"), 1);
+  const [mine] = await listNotices(sql, "luis");
+  assert.equal(mine!.read, false);
+  assert.deepEqual(await targetOf(sql, "luis", mine!.id), { href: "/forms/x" });
+  assert.equal(await targetOf(sql, "ana", mine!.id), null);
+  await readNotices(sql, "luis");
+  assert.equal(await unreadNotices(sql, "luis"), 0);
+  assert.equal(await unreadNotices(sql, "eva"), 1);
+  await clearNotices(sql, "luis");
+  assert.deepEqual(await listNotices(sql, "luis"), []);
+  // A group tells whoever is added; reading it reads the notice.
+  const group = await createGroup(sql, who("ana"), { name: "Avisos", people: ["luis"] });
+  await addMembers(sql, who("ana"), group.id, ["eva", "luis"]);
+  assert.equal(await unreadNotices(sql, "luis"), 1);
+  assert.equal(await unreadNotices(sql, "eva"), 2);
+  await readNotices(sql, "eva", { conversationId: group.id });
+  assert.equal(await unreadNotices(sql, "eva"), 1);
+  await sweepNotices(sql, Date.now() + 91 * 86_400_000);
+  assert.equal(await unreadNotices(sql, "eva"), 0);
+  for (const user of ["eva", "luis", "ana"]) await removeMember(sql, who(user), group.id, user);
 });

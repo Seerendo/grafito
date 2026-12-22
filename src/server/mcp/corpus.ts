@@ -18,6 +18,7 @@ import { safeFileName } from "@/domain/mail/message";
 import { deleteBlob, putBlob } from "@/server/blobs";
 import { BLOCKED, classesOf, refuseLowering, type Classes } from "@/server/classification";
 import { newFileKey } from "@/server/files";
+import { ringComment } from "@/server/notify";
 import { checkSpace } from "@/server/space";
 import { documentPdfPages, fileText } from "@/server/files";
 import { indexedBody, queryContent } from "@/server/index/query";
@@ -1725,6 +1726,12 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         authorId: userId,
         authorName: actor,
         body: text,
+      });
+      await ringComment(sql, {
+        ownerId: opened.ownerId,
+        docId: picked.doc.id,
+        actorId: userId,
+        actor,
       });
       return {
         result: { ...showDoc(picked.doc), commented: true },

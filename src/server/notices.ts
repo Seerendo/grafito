@@ -1,0 +1,124 @@
+import { randomUUID } from "node:crypto";
+import type { Notice, NoticeKind, NoticeTarget } from "@/domain/notices";
+import type { Sql } from "@/lib/db";
+import { tell } from "./chat-hub.ts";
+
+/**
+ * The notices of the bell (domain/notices.ts). They are kept for whoever is not there and told at
+ * once, through the connection of the chat, to whoever has Grafito open.
+ */
+
+const SHOWN = 50;
+const KEEP_MS = 90 * 86_400_000;
+
+type Input = {
+  kind: NoticeKind;
+  actorId: string;
+  actor: string;
+  title: string;
+  people: readonly string[];
+  target: NoticeTarget;
+  conversationId?: string;
+};
+
+/** Tell some people of something. It never fails: what caused it is done already. */
+export async function notice(sql: Sql, input: Input): Promise<void> {
+  const people = [...new Set(input.people)].filter((id) => id && id !== input.actorId);
+  if (!people.length) return;
+  const id = randomUUID();
+  const now = Date.now();
+  const title = input.title.slice(0, 200);
+  const conversationId = input.conversationId ?? null;
+  try {
+    const rows = await sql<{ user_id: string }>`
+      insert into notice (user_id, id, kind, actor_name, title, target, conversation_id, created_at)
+      select u.id, ${id}, ${input.kind}, ${input.actor}, ${title},
+        ${JSON.stringify(input.target)}::jsonb, ${conversationId}, ${now}::bigint
+      from "user" u where u.id = any(string_to_array(${people.join("\n")}, E'\\n'))
+      returning user_id
+    `;
+    tell(
+      { people: rows.map((row) => row.user_id) },
+      {
+        type: "notice",
+        notice: {
+          id,
+          kind: input.kind,
+          actor: input.actor,
+          title,
+          conversationId,
+          at: now,
+          read: false,
+        },
+      },
+    );
+  } catch (error) {
+    console.error("[notices]", error);
+  }
+}
+
+export async function unreadNotices(sql: Sql, userId: string): Promise<number> {
+  const rows = await sql<{ n: number }>`
+    select count(*)::int as n from notice where user_id = ${userId} and read_at is null
+  `;
+  return Number(rows[0]?.n ?? 0);
+}
+
+export async function listNotices(sql: Sql, userId: string): Promise<Notice[]> {
+  const rows = await sql<{
+    id: string;
+    kind: NoticeKind;
+    actor_name: string;
+    title: string;
+    conversation_id: string | null;
+    created_at: number;
+    read_at: number | null;
+  }>`
+    select id, kind, actor_name, title, conversation_id, created_at, read_at from notice
+    where user_id = ${userId} order by created_at desc, id limit ${SHOWN}
+  `;
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    actor: row.actor_name,
+    title: row.title,
+    conversationId: row.conversation_id,
+    at: Number(row.created_at),
+    read: row.read_at !== null,
+  }));
+}
+
+/** Read all of them, one, or those of a conversation; the person's other windows are told. */
+export async function readNotices(
+  sql: Sql,
+  userId: string,
+  only: { id?: string; conversationId?: string } = {},
+): Promise<void> {
+  const rows = await sql`
+    update notice set read_at = ${Date.now()}::bigint
+    where user_id = ${userId} and read_at is null
+      and (${only.id ?? null}::text is null or id = ${only.id ?? null})
+      and (${only.conversationId ?? null}::text is null
+        or conversation_id = ${only.conversationId ?? null})
+    returning id
+  `;
+  if (rows.length)
+    tell({ people: [userId] }, { type: "notices", unread: await unreadNotices(sql, userId) });
+}
+
+export async function clearNotices(sql: Sql, userId: string): Promise<void> {
+  await sql`delete from notice where user_id = ${userId}`;
+  tell({ people: [userId] }, { type: "notices", unread: 0 });
+}
+
+export async function targetOf(sql: Sql, userId: string, id: string): Promise<NoticeTarget | null> {
+  const rows = await sql<{ target: NoticeTarget | string | null }>`
+    select target from notice where user_id = ${userId} and id = ${id}
+  `;
+  const target = rows[0]?.target ?? null;
+  return typeof target === "string" ? (JSON.parse(target) as NoticeTarget) : target;
+}
+
+export async function sweepNotices(sql: Sql, now = Date.now()): Promise<void> {
+  await sql`delete from notice where created_at < ${now - KEEP_MS}`;
+}

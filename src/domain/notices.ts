@@ -1,0 +1,59 @@
+import type { WindowView } from "./vault/windows";
+
+/**
+ * What happened that concerns a person and is told in the bell of the taskbar. Editing a document
+ * never is: it would tell all day long.
+ */
+
+export const NOTICE_KINDS = [
+  "share",
+  "form",
+  "transfer",
+  "calendar",
+  "comment",
+  "mention",
+  "group",
+] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+/** What a click opens. An item is looked up for whoever clicks: they may have lost the access. */
+export type NoticeTarget =
+  | { item: { kind: "document" | "portfolio"; ownerId: string; id: string } }
+  | { view: WindowView }
+  | { href: string };
+
+export type Notice = {
+  id: string;
+  kind: NoticeKind;
+  /** Who did it. */
+  actor: string;
+  /** The document, the group or whatever it is about. */
+  title: string;
+  conversationId: string | null;
+  at: number;
+  read: boolean;
+};
+
+const SAYS: Record<NoticeKind, string> = {
+  share: "{0} compartió contigo «{1}»",
+  form: "{0} te envió el formulario «{1}»",
+  transfer: "{0} te transfirió «{1}»",
+  calendar: "{0} compartió contigo el calendario «{1}»",
+  comment: "{0} comentó en «{1}»",
+  mention: "{0} te mencionó en «{1}»",
+  group: "{0} te añadió al grupo «{1}»",
+};
+
+/** The sentence of a notice, to be translated with its two values. */
+export function noticeText(notice: Pick<Notice, "kind" | "actor" | "title">): {
+  text: string;
+  values: Record<string, string>;
+} {
+  // Between two people there is no name to give.
+  if (notice.kind === "mention" && !notice.title)
+    return { text: "{0} te mencionó", values: { 0: notice.actor } };
+  return { text: SAYS[notice.kind], values: { 0: notice.actor, 1: notice.title } };
+}
+
+/** How many there are, as it is written on an icon. */
+export const countLabel = (count: number): string => (count > 99 ? "+99" : String(count));

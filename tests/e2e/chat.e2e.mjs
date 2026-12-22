@@ -715,12 +715,24 @@ for (const engine of engines) {
       await eva.getByRole("menuitem", { name: "Calendario" }).waitFor();
       assert.equal(await eva.getByRole("menuitem", { name: "Chat" }).count(), 0);
       assert.equal(await eva.locator('[data-ui="chat-button"]').count(), 0);
-      const status = await eva.evaluate(async () => {
+      // The connection stays for the bell, without anything of the chat in it.
+      const [{ id }] = await query(
+        `select conversation_id as id from chat_member where user_id = $1 limit 1`,
+        [people.eva.userId],
+      );
+      await query(`update chat_conversation set last_seq = last_seq + 1 where id = $1`, [id]);
+      const hello = await eva.evaluate(async () => {
         const token = localStorage.getItem("grafito-auth.bearer-token");
-        return (await fetch("/api/chat/stream", { headers: { authorization: `Bearer ${token}` } }))
-          .status;
+        const answer = await fetch("/api/chat/stream", {
+          headers: { authorization: `Bearer ${token}` },
+        });
+        const reader = answer.body.getReader();
+        const text = new TextDecoder().decode((await reader.read()).value);
+        await reader.cancel();
+        return JSON.parse(text.replace("data: ", ""));
       });
-      assert.equal(status, 403);
+      assert.deepEqual(hello.marks, {});
+      assert.equal(typeof hello.notices, "number");
       assert.equal((await fetch(`${base}/api/chat/stream`)).status, 401);
     });
   });

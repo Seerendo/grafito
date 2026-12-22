@@ -134,6 +134,11 @@ const SUBJECTS: Subject[] = [
         left join app_org o on o.id = c.org_id
       where m.user_id = $1 order by c.created_at`,
   },
+  {
+    file: "notificaciones",
+    query: `select kind, actor_name, title, created_at, read_at from notice
+      where user_id = $1 order by created_at`,
+  },
 ];
 
 /** Too many, or too big, to read at once: pages by id, one JSON object per line. */

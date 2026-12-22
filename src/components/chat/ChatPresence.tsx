@@ -1,26 +1,23 @@
 import { MessagesSquare, X } from "lucide-react";
 import { useEffect } from "react";
-import { dismissNotices, startChat, useChatNotices, useUnread } from "@/app/chat/live";
+import { dismissNotices, useChatNotices, useUnread } from "@/app/chat/live";
 import { openChat } from "@/app/chat/open";
 import { t } from "@/app/i18n";
 import { useCan } from "@/app/permissions";
-import { useVault } from "@/app/vault/store";
+import { Count } from "@/components/notices/Bell";
+import { countLabel } from "@/domain/notices";
 import { PERMISSION } from "@/domain/permissions";
 
 /** «(3) Grafito» in the browser's tab. */
 function titled(unread: number): void {
-  const plain = document.title.replace(/^\(\d+\+?\) /, "");
-  document.title = unread ? `(${unread > 99 ? "99+" : unread}) ${plain}` : plain;
+  const plain = document.title.replace(/^\(\+?\d+\) /, "");
+  document.title = unread ? `(${countLabel(unread)}) ${plain}` : plain;
 }
 
-/** The chat in the taskbar: it listens while Grafito is open and says how much is unread. */
+/** The chat in the taskbar: it says how much is unread. */
 export function ChatButton() {
-  const owner = useVault((state) => state.owner);
   const allowed = useCan(PERMISSION.chatUse);
   const unread = useUnread();
-  useEffect(() => {
-    if (owner && allowed) return startChat(owner);
-  }, [owner, allowed]);
   useEffect(() => titled(allowed ? unread : 0), [unread, allowed]);
   if (!allowed) return null;
   const label = unread ? t("Chat: {0} sin leer", { 0: unread }) : t("Chat");
@@ -35,13 +32,14 @@ export function ChatButton() {
       className="relative grid size-10 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
     >
       <MessagesSquare className="size-5" />
-      {unread ? (
-        <span className="absolute top-0.5 right-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[11px] leading-none font-semibold text-accent-fg">
-          {unread > 99 ? "99+" : unread}
-        </span>
-      ) : null}
+      <Count value={unread} className="top-0.5 right-0.5" />
     </button>
   );
+}
+
+/** The same number on the icon of the desktop. */
+export function ChatCount() {
+  return <Count value={useUnread()} className="top-0 -right-1" />;
 }
 
 /** What was just written to the person, for a moment, in the corner. */

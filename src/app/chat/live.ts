@@ -8,6 +8,8 @@ import {
   type ChatEvent,
   type Mark,
 } from "@/domain/chat";
+import { forgetNotices, saysNotice, setUnreadNotices, takeNotice, useNotices } from "@/app/notices";
+import type { Notice } from "@/domain/notices";
 import { bearerHeader } from "@/lib/auth/bearer";
 
 /**
@@ -32,7 +34,10 @@ const MAX_WAIT_MS = 30_000;
 const SEEN_MS = 300;
 
 type Passed =
-  { event: ChatEvent } | { ask: true } | { marks: Record<string, Mark> } | { seen: string };
+  | { event: ChatEvent }
+  | { ask: true }
+  | { marks: Record<string, Mark>; notices: number }
+  | { seen: string };
 
 const listeners = new Set<(event: ChatEvent) => void>();
 let stopRun: (() => void) | null = null;
@@ -78,18 +83,33 @@ function notice(event: Extract<ChatEvent, { type: "message" }>): void {
     setTimeout(() => dismissNotices(item.conversationId, item.id), NOTICE_MS);
     return;
   }
-  // Behind other windows the system tells it, once, when the person allowed it.
+  bySystem(message.id, title, text, message.conversationId);
+}
+
+/** Behind other windows the system tells it, once, when the person allowed it. */
+function bySystem(id: string, title: string, body: string, tag: string): void {
   if (!leading || typeof Notification === "undefined" || Notification.permission !== "granted")
     return;
   setTimeout(() => {
-    if (seen.delete(message.id)) return;
+    if (seen.delete(id)) return;
     try {
-      const shown = new Notification(title, { body: text, tag: message.conversationId });
+      const shown = new Notification(title, { body, tag });
       shown.onclick = () => window.focus();
     } catch {
       // Some phones only allow it from a service worker.
     }
   }, SEEN_MS);
+}
+
+/** One for the bell. A mention is told by its own message, unless the conversation is muted. */
+function ring(item: Notice): void {
+  const { marks } = useChatLive.getState();
+  const said =
+    item.kind === "mention" && !!item.conversationId && !marks[item.conversationId]?.muted;
+  takeNotice(item, said || !visible());
+  if (said) return;
+  if (visible()) channel?.postMessage({ seen: item.id } satisfies Passed);
+  else bySystem(item.id, "Grafito", saysNotice(item), item.id);
 }
 
 /** Take an event in, from the server or from the tab that listens. */
@@ -98,6 +118,9 @@ export function takeEvent(event: ChatEvent): void {
   const next = applyEvent(marks, event, me);
   if (next !== marks) useChatLive.setState({ marks: next });
   if (event.type === "message") notice(event);
+  if (event.type === "hello" && event.notices !== undefined) setUnreadNotices(event.notices);
+  if (event.type === "notice") ring(event.notice);
+  if (event.type === "notices") setUnreadNotices(event.unread);
   if (event.type === "read" || event.type === "gone") dismissNotices(event.conversationId);
   for (const listener of listeners) listener(event);
 }
@@ -165,10 +188,14 @@ function run(me: string): () => void {
     mine.onmessage = ({ data }: MessageEvent<Passed>) => {
       if ("event" in data) takeEvent(data.event);
       else if ("marks" in data) {
-        if (!leading) takeEvent({ type: "hello", marks: data.marks });
+        if (!leading) takeEvent({ type: "hello", marks: data.marks, notices: data.notices });
       } else if ("seen" in data) {
         if (leading && !visible()) seen.add(data.seen);
-      } else if (leading) mine.postMessage({ marks: useChatLive.getState().marks });
+      } else if (leading)
+        mine.postMessage({
+          marks: useChatLive.getState().marks,
+          notices: useNotices.getState().unread,
+        });
     };
     signal.addEventListener("abort", () => mine.close());
   }
@@ -213,6 +240,7 @@ export function startChat(me: string): () => void {
       stopRun = null;
       useChatLive.setState({ marks: {} });
       useChatNotices.setState({ notices: [] });
+      forgetNotices();
     };
   };
   const idle = typeof requestIdleCallback === "function";

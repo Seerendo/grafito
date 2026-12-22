@@ -8,6 +8,7 @@ import {
   Plus,
   Upload,
 } from "lucide-react";
+import { ChatCount } from "@/components/chat/ChatPresence";
 import {
   useEffect,
   useMemo,
@@ -1019,16 +1020,19 @@ export function IconGrid({
                   : "hover:bg-elevated"
             }`}
           >
-            <Icon
-              aria-hidden
-              strokeWidth={1.25}
-              className={`size-16 shrink-0 drop-shadow-sm ${
-                // Folders filled, as a file explorer draws them; places keep their own drawing.
-                icon.kind === "folder" && !icon.icon
-                  ? "fill-amber-400/90 text-amber-500"
-                  : (TINT[icon.kind] ?? "text-muted")
-              }`}
-            />
+            <span className="relative">
+              <Icon
+                aria-hidden
+                strokeWidth={1.25}
+                className={`size-16 shrink-0 drop-shadow-sm ${
+                  // Folders filled, as a file explorer draws them; places keep their own drawing.
+                  icon.kind === "folder" && !icon.icon
+                    ? "fill-amber-400/90 text-amber-500"
+                    : (TINT[icon.kind] ?? "text-muted")
+                }`}
+              />
+              {icon.key === "place:chat" ? <ChatCount /> : null}
+            </span>
             <span
               className={`${icon.note ? "line-clamp-1" : "line-clamp-2"} w-full text-xs leading-snug break-words text-fg`}
             >

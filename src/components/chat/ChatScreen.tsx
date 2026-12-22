@@ -15,6 +15,7 @@ import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
 import { MIN_SEARCH, shortOf, unreadOf, type Conversation } from "@/domain/chat";
+import { countLabel } from "@/domain/notices";
 import { chatSearch } from "@/server/chat.functions";
 import type { Hit } from "@/server/chat";
 import { Avatar } from "./Avatar";
@@ -372,7 +373,7 @@ function Entry({ item, open, onOpen }: { item: Conversation; open: boolean; onOp
           data-ui="chat-unread"
           className={`grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${item.muted ? "bg-inset text-muted" : "bg-accent text-accent-fg"}`}
         >
-          {unread > 99 ? "99+" : unread}
+          {countLabel(unread)}
         </span>
       ) : null}
     </button>

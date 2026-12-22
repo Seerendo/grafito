@@ -2625,4 +2625,17 @@ export const en: Record<string, string> = {
     "When you save, each conversation keeps its last {0} messages. The rest cannot be recovered.",
   "Ninguna fila coincide con la búsqueda o los filtros.":
     "No row matches the search or the filters.",
+  Notificaciones: "Notifications",
+  "Notificaciones: {0} sin leer": "Notifications: {0} unread",
+  "Borrar todas": "Clear all",
+  "No hay notificaciones.": "There are no notifications.",
+  "Eso ya no está compartido contigo.": "That is no longer shared with you.",
+  "{0} compartió contigo «{1}»": "{0} shared “{1}” with you",
+  "{0} te envió el formulario «{1}»": "{0} sent you the form “{1}”",
+  "{0} te transfirió «{1}»": "{0} transferred “{1}” to you",
+  "{0} compartió contigo el calendario «{1}»": "{0} shared the calendar “{1}” with you",
+  "{0} comentó en «{1}»": "{0} commented on “{1}”",
+  "{0} te mencionó en «{1}»": "{0} mentioned you in “{1}”",
+  "{0} te mencionó": "{0} mentioned you",
+  "{0} te añadió al grupo «{1}»": "{0} added you to the group “{1}”",
 };

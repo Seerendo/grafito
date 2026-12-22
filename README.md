@@ -31,6 +31,7 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 - [Email](#email)
 - [Calendar](#calendar)
 - [Chat](#chat)
+- [Notifications](#notifications)
 - [MCP server](#mcp-server)
 - [REST API](#rest-api)
 - [Configuration](#configuration)
@@ -1434,7 +1435,8 @@ to anyone else who has it.
 - **Workspace channels:** every workspace has one, always with the members of
   its organization.
 - Messages arrive at once. With the window closed, the chat button of the
-  taskbar and the title of the tab say how many are unread, and a notice shows
+  taskbar, its icon on the desktop and the title of the tab say how many are
+  unread (**+99** past that), also those written while you were away, and a notice shows
   the message. A conversation can be muted. From its menu, the browser can also
   give notices while Grafito is behind other windows.
 - What you wrote can be edited or deleted. A message that could not be sent
@@ -1466,6 +1468,20 @@ to anyone else who has it.
 - Administrators have no way in Grafito to read the conversations of others.
   Messages are not end-to-end encrypted: whoever runs the server can reach the
   database.
+
+## Notifications
+
+The bell of the taskbar says how many you have not seen, and keeps the last 50:
+
+- something was shared with you or transferred to you: a document, a folder, a
+  form, a calendar or a folder of a workspace;
+- somebody commented on a document of yours, or on one you had commented on;
+- you were added to a group of the chat.
+
+They arrive at once in an open Grafito and wait there for whoever is away. A click opens what it
+is about, if you may still open it. Editing a document never notifies in the bell. They
+are deleted after 90 days, or with **Borrar todas**. They need no email: with it configured, what is shared
+is also emailed.
 
 ## MCP server
 

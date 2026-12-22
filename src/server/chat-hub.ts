@@ -32,9 +32,15 @@ export type Audience = { people: readonly string[] } | { org: string };
 
 type Wire = { from: string; to: Audience | "all"; event?: ChatEvent; end?: true };
 
+/** Whether the person may still listen, and still has the chat; undefined: not known now. */
+export type StillAllowed = (userId: string) => Promise<{ ok: boolean; chat?: boolean }>;
+
 type Listener = {
   controller: ReadableStreamDefaultController<Uint8Array>;
   checkAt: number;
+  /** Whether their role has the chat; without it they only hear of their notices. */
+  chat: boolean;
+  still: StillAllowed;
   /** What arrives before its `hello`, which would undo it with an older count. */
   early: Uint8Array[] | null;
 };
@@ -110,10 +116,12 @@ async function deliver({ to, event, end }: Wire): Promise<void> {
   const ids =
     to === "all" ? [...people.keys()] : "people" in to ? to.people : await openMembers(to.org);
   const bytes = event ? lineOf(event) : null;
+  const ofChat = event ? !["notice", "notices", "resync"].includes(event.type) : false;
   for (const id of ids)
     for (const listener of [...(people.get(id) ?? [])])
-      if (bytes) write(id, listener, bytes);
-      else if (end) drop(id, listener);
+      if (bytes) {
+        if (listener.chat || !ofChat) write(id, listener, bytes);
+      } else if (end) drop(id, listener);
 }
 
 /** Once more after a moment if Redis did not answer. When it was down, coming back resyncs all. */
@@ -191,27 +199,13 @@ function startBeat(): void {
         write(id, listener, BEAT);
         if (listener.checkAt > now) continue;
         listener.checkAt = now + CHECK_MS;
-        void stillAllowed(id).then((ok) => ok || drop(id, listener));
+        void listener.still(id).then(({ ok, chat }) => {
+          if (!ok) drop(id, listener);
+          else listener.chat = chat ?? listener.chat;
+        });
       }
   }, BEAT_MS);
   state.beat.unref?.();
-}
-
-async function stillAllowed(userId: string): Promise<boolean> {
-  try {
-    const [{ getSql }, { assertLease }, { readPermissionGrants }] = await Promise.all([
-      import("@/lib/db"),
-      import("./lease"),
-      import("./profile"),
-    ]);
-    const sql = await getSql();
-    if (!(await assertLease(sql, userId)).ok) return false;
-    const grants = await readPermissionGrants(sql, userId);
-    return grants.isAdmin || grants.permissions.includes("chat.use");
-  } catch {
-    // The database is away: asked again at the next check.
-    return true;
-  }
 }
 
 /**
@@ -221,6 +215,10 @@ async function stillAllowed(userId: string): Promise<boolean> {
 export function openStream(
   userId: string,
   hello: () => Promise<ChatEvent>,
+  {
+    chat = true,
+    still = async () => ({ ok: true }),
+  }: { chat?: boolean; still?: StillAllowed } = {},
 ): ReadableStream<Uint8Array> {
   const state = hub();
   let listener: Listener | undefined;
@@ -231,6 +229,8 @@ export function openStream(
         // Spread, so a restart does not make everybody check at the same time.
         checkAt: Date.now() + CHECK_MS * (0.5 + Math.random() / 2),
         early: [],
+        chat,
+        still,
       };
       const mine = state.people.get(userId) ?? new Set();
       mine.add(listener);

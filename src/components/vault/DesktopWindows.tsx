@@ -27,6 +27,7 @@ import { AdminScreen } from "@/components/admin/AdminScreen";
 import { CalendarNotices } from "@/components/calendar/CalendarNotices";
 import { CalendarScreen } from "@/components/calendar/CalendarScreen";
 import { ChatButton, ChatNotices } from "@/components/chat/ChatPresence";
+import { Bell, FreshNotices } from "@/components/notices/Bell";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
 import { MailScreen } from "@/components/mail/MailScreen";
 import { Toaster } from "@/components/ui/Toaster";
@@ -376,6 +377,7 @@ export function WindowDesktop({
           />
         ) : null}
         <ChatButton />
+        <Bell />
         <AccountMenu
           up
           withAdmin={false}
@@ -400,6 +402,7 @@ export function WindowDesktop({
       {/* One corner for both, so they never cover each other. */}
       <div className="pointer-events-none fixed right-4 bottom-18 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 *:pointer-events-auto">
         <ChatNotices />
+        <FreshNotices />
         <CalendarNotices />
       </div>
       <Toaster />

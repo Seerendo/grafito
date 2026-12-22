@@ -2971,6 +2971,21 @@ The last one was found looking into an intermittent failure of the chat suite, w
 
 Around it: chat with one and two replicas, table-tools, table-columns (5), table-references (7), table-drawing (2), share-table (1), extensions (4) and mail (52, before the last changes). Chat, table-tools and extensions again with Node 26.15.1.
 
+## Round 146: the bell, and what is unread on coming in
+
+A person who signed in for the first time had the messages of their workspace's channel counted as read, also those written after they joined. Joining now starts the count (migration 0079).
+
+| Checked in `notices.e2e.mjs` (5)                                                                     |     |
+| ---------------------------------------------------------------------------------------------------- | --- |
+| Shared, edited and said before the first sign-in: 1 in the bell, 2 in the chat, nothing for the edit | ✅  |
+| `+99` on the button and on the icon of the desktop                                                   | ✅  |
+| Opening the bell reads it, and a click opens the document                                            | ✅  |
+| A comment reaches its owner at once, and the answer whoever commented before; not who writes it      | ✅  |
+| What is no longer shared does not open                                                               | ✅  |
+| Without the chat's permission there is a bell, and nothing of the chat arrives                       | ✅  |
+
+Around it: chat (18), share-people (2), calendar (20).
+
 ## Useful commands
 
 ```bash

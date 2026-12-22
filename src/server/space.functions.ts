@@ -5,6 +5,7 @@ import { PERMISSION } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
 import { MAX_FILE_NAME, MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import type { Sql } from "@/lib/db";
+import { notice } from "@/server/notices";
 import { requireLease } from "@/server/lease";
 import { allows, isSystemAdmin, readUserProfile, systemAdminIds } from "@/server/profile";
 import { blobSize } from "@/server/blobs";
@@ -368,6 +369,21 @@ export const setWorkspaceAccess = createServerFn({ method: "POST" })
       data.access,
       data.replicate,
     );
+    if ((data.access === "read" || data.access === "edit") && person.access === null) {
+      const [names] = await ctx.sql<{ who: string; folder: string }>`
+        select (select name from "user" where id = ${context.userId}) as who, name as folder
+        from vault_portfolio where user_id = ${ctx.ownerId} and id = ${ctx.portfolioId}
+      `;
+      if (names)
+        await notice(ctx.sql, {
+          kind: "share",
+          actorId: context.userId,
+          actor: names.who,
+          title: names.folder,
+          people: [data.userId],
+          target: { item: { kind: "portfolio", ownerId: ctx.ownerId, id: ctx.portfolioId } },
+        });
+    }
     return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
   });
 

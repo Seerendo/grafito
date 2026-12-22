@@ -34,6 +34,7 @@ import {
   updateEvent,
 } from "@/server/calendar-events";
 import { extensionActive } from "@/server/extensions";
+import { ringPeople } from "@/server/notify";
 import * as mail from "@/server/mail/calendar";
 import { scheduledBetween, takeFailures } from "@/server/mail/scheduled";
 import { allows, readUserProfile, type UserProfile } from "@/server/profile";
@@ -451,11 +452,21 @@ export const calendarShare = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     try {
       const { sql, profile } = await open(context.userId);
-      await setCalendarShare(sql, context.userId, data.id, {
+      const given = await setCalendarShare(sql, context.userId, data.id, {
         kind: data.kind,
         id: data.subject,
         access: data.access,
       });
+      if (given.fresh)
+        await ringPeople(sql, {
+          kind: "calendar",
+          actorId: context.userId,
+          actor: profile.displayName || profile.loginName,
+          title: given.name,
+          userIds: data.kind === "user" ? [data.subject] : [],
+          orgIds: data.kind === "org" ? [data.subject] : [],
+          target: { view: { kind: "calendar" } },
+        });
       await recordAudit(sql, {
         actorId: context.userId,
         actorName: profile.loginName,

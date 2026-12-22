@@ -306,45 +306,48 @@ export async function searchSubjects(
   `;
 }
 
+/** Give or take away access. Whether it is new, and to what, for the notice. */
 export async function setCalendarShare(
   sql: Sql,
   userId: string,
   calendarId: string,
   input: { kind: "user" | "org"; id: string; access: "read" | "edit" | null },
-): Promise<void> {
+): Promise<{ name: string; fresh: boolean }> {
   const found = await calendarFor(sql, userId, calendarId, "manage");
   const now = Date.now();
+  const old = { name: found.name, fresh: false };
   if (input.kind === "user") {
     if (input.access === null) {
       await sql`delete from calendar_user_grant
         where calendar_id = ${calendarId} and user_id = ${input.id}`;
-      return;
+      return old;
     }
-    if (found.kind === "own" && input.id === userId) return;
+    if (found.kind === "own" && input.id === userId) return old;
     // Only people who can sign in, never the inner account of a workspace.
-    const rows = await sql`
+    const rows = await sql<{ fresh: boolean }>`
       insert into calendar_user_grant (calendar_id, user_id, access, granted_at)
       select ${calendarId}, u.id, ${input.access}, ${now}::bigint from "user" u
       where u.id = ${input.id}
         and (exists (select 1 from app_user_role r where r.user_id = u.id)
           or exists (select 1 from app_admin a where a.user_id = u.id))
       on conflict (calendar_id, user_id) do update set access = excluded.access
-      returning user_id
+      returning (xmax = 0) as fresh
     `;
     if (!rows.length) throw new CalendarError("Esa persona no existe.");
-    return;
+    return { name: found.name, fresh: rows[0]!.fresh === true };
   }
   if (input.access === null) {
     await sql`delete from calendar_org_grant
       where calendar_id = ${calendarId} and org_id = ${input.id}`;
-    return;
+    return old;
   }
-  const rows = await sql`
+  const rows = await sql<{ fresh: boolean }>`
     insert into calendar_org_grant (calendar_id, org_id, access, granted_at)
     select ${calendarId}, o.id, ${input.access}, ${now}::bigint from app_org o
     where o.id = ${input.id}
     on conflict (calendar_id, org_id) do update set access = excluded.access
-    returning org_id
+    returning (xmax = 0) as fresh
   `;
   if (!rows.length) throw new CalendarError("Esa organización no existe.");
+  return { name: found.name, fresh: rows[0]!.fresh === true };
 }

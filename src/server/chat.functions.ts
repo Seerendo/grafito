@@ -46,6 +46,7 @@ import { itemsToSend, viewItems } from "@/server/chat-items";
 import { deleteBlob } from "@/server/blobs";
 import { signToken } from "@/server/file-links";
 import { vaultChoices } from "@/server/vault-choices";
+import { readNotices } from "@/server/notices";
 import { requireLease } from "@/server/lease";
 import { peopleAllowed, peopleNames } from "@/server/people";
 import { allows, readPermissionGrants, readUserProfile } from "@/server/profile";
@@ -274,6 +275,7 @@ export const chatRead = createServerFn({ method: "POST" })
     try {
       const { sql } = await open(context.userId);
       const read = await markRead(sql, context.userId, data.conversationId, data.seq);
+      await readNotices(sql, context.userId, { conversationId: data.conversationId });
       // The person's other windows and devices stop counting it.
       if (read !== null)
         tell(
