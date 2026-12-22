@@ -1,6 +1,6 @@
 # The backup services (docker-compose.yml): pg_dump, rclone for the files and for the encryption,
 # and the same Postgres as the stack, to restore a copy into a throwaway database and check it.
-FROM docker.io/library/postgres:16-alpine
+FROM docker.io/library/postgres:19-alpine
 
 # The distribution's own fixes, often newer than the base image. The release workflow sets the date
 # so that its cache does not keep an old pass.
