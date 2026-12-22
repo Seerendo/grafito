@@ -2,7 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
-import { AGGREGATES, DATE_UNITS, MAX_WIDGETS, WIDGET_KINDS } from "@/domain/vault/pivot";
+import {
+  AGGREGATES,
+  DATE_UNITS,
+  MAX_TALL,
+  MAX_WIDE,
+  MIN_TALL,
+  MAX_WIDGETS,
+  WIDGET_KINDS,
+} from "@/domain/vault/pivot";
 import { FIELD_TYPES, VIEW_MODES } from "@/domain/vault/table";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -24,6 +32,7 @@ import {
   formActivity,
   invitedFormView,
   publicFormView,
+  moveField,
   readTable,
   revokeFormLink,
   rowHistory,
@@ -125,6 +134,19 @@ export const tableSaveField = createServerFn({ method: "POST" })
     return saveField(ctx.sql, ctx.ownerId, data.docId, data.field);
   });
 
+/** Move a column before or after another. */
+export const tableMoveField = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    where.extend({ fieldId: id, place: z.object({ id, after: z.boolean() }) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await access(context.userId, data, true);
+    if (!ctx) return denied;
+    await moveField(ctx.sql, ctx.ownerId, data.docId, data.fieldId, data.place);
+    return { ok: true as const };
+  });
+
 export const tableDeleteField = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.extend({ fieldId: id }).parse(input))
@@ -196,6 +218,8 @@ export const tableSaveLayout = createServerFn({ method: "POST" })
                 valueFieldId: id.nullable(),
                 aggregate: z.enum(AGGREGATES),
                 unit: z.enum(DATE_UNITS),
+                wide: z.number().int().min(1).max(MAX_WIDE).nullable().optional(),
+                tall: z.number().int().min(MIN_TALL).max(MAX_TALL).nullable().optional(),
               }),
             )
             .max(MAX_WIDGETS)

@@ -3025,6 +3025,21 @@ Found and fixed: the button to unlock did nothing, as it was inside the label of
 
 Unit tests: who may in direct conversations, groups and channels, asking twice sends one notice, an authorization that has ended, a refusal, and who is asked when nobody runs the workspace.
 
+## Round 150: security of the administration in submenus, and the search of a table
+
+Antivirus, Subida de archivos, Cifrado, Clasificación and Limpieza automática each have their own page. The suites that go through them (`admin-tools`, `antivirus-limit`, `chat`, `classification`, `encryption`, `encryption-existing`) pass, and `table-tools` with the new search box.
+
+## Round 151: moving columns, and moving and resizing the charts of a table
+
+| Checked in `table-move.e2e.mjs` (4)                                                                       |     |
+| --------------------------------------------------------------------------------------------------------- | --- |
+| A column is dragged or moved from its menu; the click that ends a drag opens nothing and Escape leaves it | ✅  |
+| Over MCP: columns by neighbour or position, charts added, changed, moved, resized and removed             | ✅  |
+| A chart is dragged and resized with the pointer and with the arrow keys                                   | ✅  |
+| At 390 px the charts go one under another, nothing overflows, and the width for wide windows is kept      | ✅  |
+
+`table-tools` (4) and `table-columns` (5) pass too. In `encryption` and `encryption-existing` the restore of a copy did not pass in this round: the backup service of the test stack was not set up to encrypt its copies. The rest of both passes.
+
 ## Useful commands
 
 ```bash

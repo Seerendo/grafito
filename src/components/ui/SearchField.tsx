@@ -6,15 +6,18 @@ export function SearchField({
   value,
   onChange,
   placeholder,
+  className = "h-11 flex-1",
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
+  /** Its height and how it takes the room. */
+  className?: string;
 }) {
   return (
     <label
       data-field
-      className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md border border-line bg-inset px-3 text-sm"
+      className={`flex min-w-0 items-center gap-2.5 rounded-md border border-line bg-inset px-3 text-sm ${className}`}
     >
       <Search className="size-4 shrink-0 text-faint" aria-hidden="true" />
       <input

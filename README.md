@@ -278,7 +278,7 @@ docker compose stop collabora latex
 ```
 
 Run `docker compose up -d` without it to bring everything back. To drop the
-antivirus as well, turn scanning off first in **Administración → Seguridad** and
+antivirus as well, turn scanning off first in **Administración → Seguridad → Antivirus** and
 then run `docker compose stop clamav`: while scanning is on, uploads are refused
 if the antivirus does not answer.
 
@@ -583,7 +583,7 @@ two machines can have different systems or processors.
    ```
 
 6. If the files were [encrypted](#encrypting-the-files), type that
-   `files-master-key` in **Administración → Seguridad**: they open from then on.
+   `files-master-key` in **Administración → Seguridad → Cifrado**: they open from then on.
    [Check it](#6-check-it), and point the domain at the new machine. Change
    `BETTER_AUTH_URL` if the address is another one.
 
@@ -744,7 +744,7 @@ The vault is a desktop, on a computer and on a phone.
   - Anything else is uploaded to the server in parts, with progress at the
     bottom of the directory. The limit is 100 MB per file by default
     (`GRAFITO_MAX_UPLOAD_MB`); an administrator changes it in **Administración
-    → Seguridad → Tamaño máximo por archivo**, up to 2000 MB while the
+    → Seguridad → Subida de archivos**, up to 2000 MB while the
     antivirus is on (ClamAV cannot check a larger file). When ClamAV is on, a file the scanner rejects
     is not kept.
   - The file is stored and shows up in that folder. It does not open.
@@ -961,7 +961,8 @@ work area.
   same table; what others change arrives every few seconds.
 - **Columns:** click a header to rename it, change its type (values are
   converted), set the options of a select, sort, filter or delete it. **+**
-  adds a column.
+  adds a column. Drag a header to move the column, or use **Mover a la izquierda** and
+  **Mover a la derecha** in its menu; the order is the same for everybody.
 - **Rows:** **Nueva fila** adds one; tick rows to delete them.
 - **Search** across all cells, and **Importar CSV** / **Exportar CSV**
   (commas or semicolons; columns are matched by name, and new ones are
@@ -1015,7 +1016,8 @@ work area.
   least or the most of a number column. It is drawn as a pivot table, bars,
   lines over time or a single number, and exports to CSV. It counts the rows
   that the table's search and filters leave. Whoever the table is shared with
-  sees it too.
+  sees it too. Drag a summary by its grip to move it, and by its corner to change its
+  size (or use the arrow keys on either). In a narrow window they go two to a row, and one on a phone.
 - **Formula:** a column type. It reads other columns of the same row, for
   example `{Precio} * {Cantidad}`. Also `si`, `redondear`, `hoy`, `dias`,
   `vacio`, `largo` and `contiene`. The cell is not edited; change the
@@ -1166,7 +1168,7 @@ one applies. What nobody classified is **Interno** and works as always.
 | Confidencial | No           | Yes          | Yes         | Yes                    |
 | Restringido  | No           | No           | No          | Yes                    |
 
-- An administrator changes this table in **Administración → Seguridad**.
+- An administrator changes this table in **Administración → Seguridad → Clasificación**.
 - Only the owner of the folder, or who administers it, changes its level. Who
   can only edit a shared folder cannot move things from it to a laxer one.
 - Without downloading, the Office editor does not export nor print either.
@@ -1339,7 +1341,7 @@ admin permissions. The section sidebar collapses to an icon rail.
 | **Usuarios y permisos**                      | Users (with their first sign-in, last activity and access state), roles with per-permission toggles, organizations and sub-organizations. A new user is created with an email instead of a password: they get a one-time temporary password by email, and **Reenviar acceso** sends a new one. With LDAP on, **Desde el directorio** searches the directory (names and surnames in any order, username or email) and adds the people picked, with a role, before their first sign-in. |
 | **Autenticación**                            | LDAP / Active Directory, OAuth (Google, GitHub, Microsoft) and SSO through OpenID Connect (Keycloak, Authentik, Okta…). Each provider sets the default role for new accounts and the allowed email domains.                                                                                                                                                                                                                                                                           |
 | **Correo electrónico**                       | The SMTP server for new users' access emails and change notifications, with a test button. See [docs/MAIL.md](docs/MAIL.md).                                                                                                                                                                                                                                                                                                                                                          |
-| **Seguridad**                                | ClamAV. Scanning is on by default at `clamav` port `3310`. This screen changes the server, the port and the timeout, or turns scanning off, and checks that it answers. Needs the `security.manage` permission.                                                                                                                                                                                                                                                                       |
+| **Seguridad**                                | Needs the `security.manage` permission. **Antivirus**: ClamAV, on by default at `clamav` port `3310`; its server, port and timeout, turning it off, and checking that it answers. **Subida de archivos**: the largest file, and the extensions that are refused or left out of the index. **Cifrado**: the encryption of files. **Clasificación**: what each level of folder allows. **Limpieza automática**: how long untouched files and the messages of the chat are kept.         |
 | **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), Mermaid, links and Git sync on or off (Git is off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                                                                                                                                            |
 | **Organizaciones**                           | Organizations and their members. Someone added to a sub-organization also joins every organization above it (removing them from one leaves the others). Right-click an organization for a sub-organization, renaming or deleting it, or the empty part of the tree for a new organization.                                                                                                                                                                                            |
 | **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and of personal space.                                                                                                                                                                                                                                                                                                |
@@ -1551,7 +1553,7 @@ Spanish or English. Titles, notes and mail are never translated.
 | Trash      | `delete_note`, `delete_file`, `delete_portfolio`, `list_trash`, `restore_from_trash`                                                                                                                                                                                                                                                                                                                                                                                             |
 | History    | `list_versions`, `read_version`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Comments   | `list_comments`, `add_comment`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Tables     | `create_table`, `query_table`, `add_table_row`, `set_table_cell`, `delete_table_row`                                                                                                                                                                                                                                                                                                                                                                                             |
+| Tables     | `create_table`, `query_table`, `add_table_row`, `set_table_cell`, `delete_table_row`, `move_table_column`, `list_table_charts`, `save_table_chart`, `move_table_chart`, `remove_table_chart`                                                                                                                                                                                                                                                                                     |
 | Graph      | `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` (with the graph on)                                                                                                                                                                                                                                                                                                                                                                                           |
 | Email      | `list_mail_accounts`, `list_mail_folders`, `search_mail`, `read_mail`, `read_mail_thread`, `mark_mail`, `create_mail_folder`, `move_mail` (to a folder by id or path; the trash with confirmation), `archive_mail` (Markdown, text or PDF), `save_mail_attachment`, `wait_for_mail` (new mail), `find_recipients`, `save_mail_draft` (never sends), `list_calendar_events`, `create_calendar_event` (accounts whose owner allows MCP; mail text comes back as untrusted content) |
 

@@ -476,7 +476,7 @@ the search service in the next minutes; turning it on indexes them again.
 
 ## File cleanup
 
-**Administración → Seguridad → Limpieza de archivos** (permission
+**Administración → Seguridad → Limpieza automática** (permission
 `security.manage`) deletes for good the documents that have gone longer than a
 period without changes: never (the default), minutes, hours, days, months or
 years, for uploaded files only or for notes too. It skips the trash and cannot be

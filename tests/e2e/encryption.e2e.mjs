@@ -10,6 +10,7 @@
  *   E2E_COMPOSE="docker compose -p grafito-e2e -f docker-compose.test.yml" \
  *   node --test tests/e2e/encryption.e2e.mjs
  */
+import { openAdmin } from "./vault-harness.mjs";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -81,8 +82,7 @@ let page;
 let code = "";
 
 async function openSecurity() {
-  await page.goto(`${base}/admin`);
-  await page.getByRole("button", { name: "Seguridad" }).first().click();
+  await openAdmin(page, "Seguridad", "Cifrado");
   const form = page.locator('[data-ui="file-encryption"]');
   await form.waitFor();
   return form;

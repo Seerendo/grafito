@@ -679,6 +679,10 @@ for (const engine of engines) {
       try {
         await page.goto(`${base}/admin`);
         await page.getByRole("button", { name: "Seguridad" }).first().click();
+        await page
+          .getByRole("button", { name: "Limpieza automática", exact: true })
+          .first()
+          .click();
         const form = page.locator('[data-ui="chat-retention"]');
         const most = form.getByLabel("Mensajes por conversación");
         await most.fill("20000");

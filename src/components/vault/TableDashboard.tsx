@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Table2 } from "lucide-react";
+import { Download, Pencil, Plus, Table2 } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -18,6 +18,7 @@ import {
   DATE_UNITS,
   dateBucket,
   filledBuckets,
+  usualWide,
   MAX_WIDGETS,
   OTHERS,
   pivot,
@@ -44,6 +45,7 @@ import {
   type VaultRef,
 } from "@/domain/vault/table";
 import { uuid } from "@/lib/uuid";
+import { WidgetGrid } from "./WidgetGrid";
 
 /**
  * The dashboard of a table: pivot tables, bars, lines and single numbers of its rows. It works
@@ -223,16 +225,12 @@ export function TableDashboard({
       valueFieldId: value?.id ?? null,
       aggregate: value ? "sum" : "count",
       unit: "month",
+      wide: null,
+      tall: null,
     });
   };
-  const move = (index: number, by: number) => {
-    const next = [...widgets];
-    const [widget] = next.splice(index, 1);
-    next.splice(index + by, 0, widget!);
-    onChange(next);
-  };
   return (
-    <div data-ui="table-dashboard" className="min-h-0 flex-1 overflow-auto p-3">
+    <div data-ui="table-dashboard" data-widget-scroll className="min-h-0 flex-1 overflow-auto p-3">
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
         {editable && widgets.length < MAX_WIDGETS && fields.length > 0 ? (
           <button
@@ -257,36 +255,31 @@ export function TableDashboard({
             : t("Esta tabla todavía no tiene resúmenes.")}
         </p>
       ) : null}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-3">
-        {widgets.map((widget, index) => (
+      <WidgetGrid
+        items={widgets}
+        editable={editable}
+        nameOf={(widget) => titleOf(widget, fields)}
+        wideOf={usualWide}
+        onChange={onChange}
+      >
+        {(widget, { grip, fill }) => (
           <WidgetCard
-            key={widget.id}
             widget={widget}
             fields={fields}
             rows={rows}
             read={read}
+            grip={grip}
+            fill={fill}
             actions={
               editable ? (
-                <>
-                  {index > 0 ? (
-                    <IconButton label={t("Mover antes")} onClick={() => move(index, -1)}>
-                      <ChevronLeft className="size-4" />
-                    </IconButton>
-                  ) : null}
-                  {index < widgets.length - 1 ? (
-                    <IconButton label={t("Mover después")} onClick={() => move(index, 1)}>
-                      <ChevronRight className="size-4" />
-                    </IconButton>
-                  ) : null}
-                  <IconButton label={t("Editar resumen")} onClick={() => setEditing(widget)}>
-                    <Pencil className="size-3.5" />
-                  </IconButton>
-                </>
+                <IconButton label={t("Editar resumen")} onClick={() => setEditing(widget)}>
+                  <Pencil className="size-3.5" />
+                </IconButton>
               ) : null
             }
           />
-        ))}
-      </div>
+        )}
+      </WidgetGrid>
       {editing ? (
         <WidgetEditor
           start={editing}
@@ -343,12 +336,18 @@ function WidgetCard({
   fields,
   rows,
   read,
+  grip,
+  fill = false,
   actions,
 }: {
   widget: Widget;
   fields: TableField[];
   rows: TableRow[];
   read: Reader;
+  /** What it is moved by. */
+  grip?: ReactNode;
+  /** It was given a height: what is inside takes it. */
+  fill?: boolean;
   actions?: ReactNode;
 }) {
   const [asTable, setAsTable] = useState(false);
@@ -406,9 +405,10 @@ function WidgetCard({
   return (
     <section
       aria-label={title}
-      className={`min-w-0 rounded-lg border border-line bg-surface ${kind === "pivot" && columns?.column ? "lg:col-span-2" : ""}`}
+      className="flex h-full min-w-0 flex-col rounded-lg border border-line bg-surface"
     >
-      <header className="flex items-center gap-0.5 px-3 pt-2">
+      <header className="flex shrink-0 items-center gap-0.5 px-3 pt-2">
+        {grip}
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium" title={title}>
           {title}
         </h3>
@@ -428,7 +428,7 @@ function WidgetCard({
         ) : null}
         {actions}
       </header>
-      <div className="p-3 pt-2">
+      <div className={`p-3 pt-2 ${fill ? "min-h-0 flex-1 overflow-auto" : ""}`}>
         {!data || !columns ? (
           <p className="py-6 text-center text-sm text-muted">
             {t("Una de sus columnas ya no está en la tabla.")}
@@ -443,12 +443,14 @@ function WidgetCard({
           <PivotTable
             data={data}
             aggregate={widget.aggregate}
+            fill={fill}
             rowName={columns.row?.name ?? ""}
             valueName={valueName(widget, fields)}
           />
         ) : (
           <Chart
             kind={kind}
+            fill={fill}
             data={data}
             widget={widget}
             row={columns.row!}
@@ -465,11 +467,13 @@ const columnLabel = (column: Group) => (column.key === OTHERS ? t("Otros") : col
 
 function PivotTable({
   data,
+  fill,
   aggregate,
   rowName,
   valueName,
 }: {
   data: Pivot;
+  fill: boolean;
   aggregate: Aggregate;
   rowName: string;
   valueName: string;
@@ -515,7 +519,7 @@ function PivotTable({
   );
   const cell = "h-8 border-b border-line px-2 text-right tabular-nums";
   return (
-    <div className="max-h-96 overflow-auto">
+    <div className={`overflow-auto ${fill ? "h-full" : "max-h-96"}`}>
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="text-xs text-muted">
           <tr>
@@ -587,12 +591,14 @@ type Tip = { x: number; y: number; title: string; lines: { series: Series; text:
 /** Bars or lines, with their legend and what each point says when it is pointed at. */
 function Chart({
   kind,
+  fill,
   data,
   widget,
   row,
   column,
   valueName,
 }: {
+  fill: boolean;
   kind: "bars" | "line";
   data: Pivot;
   widget: Widget;
@@ -632,7 +638,7 @@ function Chart({
       }),
     });
   return (
-    <div onPointerLeave={() => setTip(null)}>
+    <div onPointerLeave={() => setTip(null)} className={fill ? "flex h-full flex-col" : undefined}>
       {series.length > 1 ? (
         <ul className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
           {series.map((item) => (
@@ -648,6 +654,7 @@ function Chart({
       ) : null}
       {kind === "bars" ? (
         <Bars
+          fill={fill}
           data={data}
           series={series}
           // Sizes keep their order when they are named so; the rest go from most to least.
@@ -660,6 +667,7 @@ function Chart({
         />
       ) : (
         <Lines
+          fill={fill}
           data={data}
           series={series}
           unit={widget.unit}
@@ -708,6 +716,7 @@ type OnPoint = (at: { clientX: number; clientY: number }, key: string, title: st
 
 /** One line per group: bars from a common zero, or a single stacked one when they add up. */
 function Bars({
+  fill,
   data,
   series,
   ordered,
@@ -717,6 +726,7 @@ function Bars({
   onPoint,
   onLeave,
 }: {
+  fill: boolean;
   data: Pivot;
   series: Series[];
   ordered: boolean;
@@ -752,7 +762,7 @@ function Bars({
   const zero = (-low / range) * 100;
   return (
     <>
-      <ul className="max-h-96 space-y-0.5 overflow-y-auto">
+      <ul className={`space-y-0.5 overflow-y-auto ${fill ? "min-h-0 flex-1" : "max-h-96"}`}>
         {lines.map(({ row, total, values }) => (
           <li
             key={row.key}
@@ -828,6 +838,7 @@ const PAD = { top: 8, right: 12, bottom: 22, left: 52 };
 
 /** A value over time: one place for each day, month… between the first and the last. */
 function Lines({
+  fill,
   data,
   series,
   unit,
@@ -835,6 +846,7 @@ function Lines({
   valueOf,
   onPoint,
 }: {
+  fill: boolean;
   data: Pivot;
   series: Series[];
   unit: DateUnit;
@@ -844,14 +856,17 @@ function Lines({
   onPoint: OnPoint;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(360);
+  const [{ width, height }, setSize] = useState({ width: 360, height: HEIGHT });
   const [at, setAt] = useState<number | null>(null);
   useEffect(() => {
     if (!box.current) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => {
+      const room = entry!.contentRect;
+      setSize({ width: room.width, height: fill ? Math.max(120, room.height) : HEIGHT });
+    });
     observer.observe(box.current);
     return () => observer.disconnect();
-  }, []);
+  }, [fill]);
   const { buckets, lines, ticks } = useMemo(() => {
     const times = filledBuckets(data.rows.map((row) => row.key).filter(Boolean), unit);
     const drawn = series.map((item) =>
@@ -870,7 +885,7 @@ function Lines({
   const low = ticks[0]!;
   const high = ticks.at(-1)!;
   const y = (value: number) =>
-    PAD.top + (1 - (value - low) / (high - low)) * (HEIGHT - PAD.top - PAD.bottom);
+    PAD.top + (1 - (value - low) / (high - low)) * (height - PAD.top - PAD.bottom);
   const compact = new Intl.NumberFormat(intl(), {
     notation: high >= 10_000 || low <= -10_000 ? "compact" : "standard",
   });
@@ -889,13 +904,13 @@ function Lines({
   if (buckets.length === 0)
     return <p className="py-6 text-center text-sm text-muted">{t("No hay filas que resumir.")}</p>;
   return (
-    <div ref={box} className="min-w-0">
+    <div ref={box} className={`min-w-0 ${fill ? "min-h-0 flex-1" : ""}`}>
       <svg
         role="img"
         aria-label={`${series.map((item) => item.label).join(", ")}: ${bucketLabel(buckets[0]!, unit)} – ${bucketLabel(buckets.at(-1)!, unit)}`}
         tabIndex={0}
         width={width}
-        height={HEIGHT}
+        height={height}
         className="block text-[11px]"
         onPointerMove={track}
         onPointerLeave={() => setAt(null)}
@@ -906,7 +921,7 @@ function Lines({
           event.preventDefault();
           const index = Math.max(0, Math.min(buckets.length - 1, at === null ? 0 : at + by));
           const from = event.currentTarget.getBoundingClientRect();
-          show(index, { clientX: from.left + x(index), clientY: from.top + HEIGHT / 3 });
+          show(index, { clientX: from.left + x(index), clientY: from.top + height / 3 });
         }}
       >
         {ticks.map((tick) => (
@@ -934,7 +949,7 @@ function Lines({
             <text
               key={bucket}
               x={x(index)}
-              y={HEIGHT - 6}
+              y={height - 6}
               textAnchor={index === 0 && buckets.length > 1 ? "start" : "middle"}
               fill="var(--color-faint)"
             >
@@ -947,7 +962,7 @@ function Lines({
             x1={x(at)}
             x2={x(at)}
             y1={PAD.top}
-            y2={HEIGHT - PAD.bottom}
+            y2={height - PAD.bottom}
             stroke="var(--color-faint)"
           />
         ) : null}

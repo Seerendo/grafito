@@ -5,7 +5,7 @@
  * the server's state. Each test file creates its own members, with its own prefix.
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
@@ -431,4 +431,62 @@ export async function fetchOwnFile(page, docId, download = false) {
     },
     { docId, download },
   );
+}
+
+/** A key of the API and MCP for a member, kept in `who.api`. */
+export async function apiKey(who) {
+  const token = `gft_${randomBytes(32).toString("base64url")}`;
+  await query(
+    `insert into api_token (id, user_id, name, prefix, token_hash) values ($1, $2, 'e2e', $3, $4)`,
+    [
+      randomUUID(),
+      who.userId,
+      token.slice(0, 10),
+      createHash("sha256").update(token).digest("hex"),
+    ],
+  );
+  who.api = token;
+}
+
+/** What POST /api/v1<path> made. */
+export async function made(who, path, body) {
+  const answer = await fetch(`${base}/api/v1${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${who.api}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (answer.status !== 201) throw new Error(`${path}: ${await answer.text()}`);
+  return answer.json();
+}
+
+/** Call an MCP tool; { error, data } with its JSON answer. */
+export async function mcpTool(who, name, args = {}) {
+  const response = await fetch(`${base}/api/mcp`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${who.api}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: args },
+    }),
+  });
+  const answer = await response.json();
+  if (!answer.result) throw new Error(`${name}: ${JSON.stringify(answer.error)}`);
+  return { error: answer.result.isError, data: JSON.parse(answer.result.content[0].text) };
+}
+
+/** A page of the administration, wherever it was left. */
+export async function openAdmin(page, section, leaf) {
+  await page.goto(`${base}/admin`);
+  const sections = page.getByRole("button", { name: section });
+  await sections.first().waitFor();
+  const inside = leaf && page.getByRole("button", { name: leaf, exact: true });
+  // Loaded again, it is still where it was, and pressing the open section closes it.
+  if (!inside || !(await inside.count())) await sections.first().click();
+  if (inside) await inside.first().click();
 }

@@ -1,7 +1,11 @@
+import { placed, type Place } from "@/domain/vault/order";
+import { SearchField } from "@/components/ui/SearchField";
 import { openFolderWindow } from "@/app/desktop-windows";
 import { uuid } from "@/lib/uuid";
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Calendar,
   CalendarDays,
@@ -95,6 +99,7 @@ import {
   tableAttach,
   tableChanges,
   tableDeleteField,
+  tableMoveField,
   tableDeleteRows,
   tableOpen,
   tableShownColumns,
@@ -317,6 +322,8 @@ export function TableView({
   const [editing, setEditing] = useState<{ rowId: string; fieldId: string } | null>(null);
   const [fieldMenu, setFieldMenu] = useState<string | null>(null);
   /** The width of the column being dragged, until it is saved. */
+  const [moving, setMoving] = useState<{ id: string; to: Place | null } | null>(null);
+  const dragged = useRef(false);
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<
     null | { kind: "rows" } | { kind: "field"; id: string }
@@ -652,6 +659,67 @@ export function TableView({
     window.addEventListener("pointercancel", stop);
   };
 
+  /** Move a column; the others go along at once, for everybody. */
+  const moveField = async (id: string, place: Place) => {
+    const next = placed(fields, id, place);
+    if (next === fields) return;
+    setFields(next.map((field, position) => ({ ...field, position })));
+    const result = await tableMoveField({ data: { ...where, fieldId: id, place } }).catch(
+      () => null,
+    );
+    if (result?.ok) return;
+    setFields(fields);
+    report(result?.error ?? "No se pudo guardar la columna.");
+  };
+  const besides = (id: string, by: 1 | -1) => {
+    const other = fields[fields.findIndex((field) => field.id === id) + by];
+    return other ? () => void moveField(id, { id: other.id, after: by > 0 }) : undefined;
+  };
+
+  /** Drag a heading along its row. A finger scrolls the table: the menu moves it too. */
+  const startMove = (event: React.PointerEvent<HTMLElement>, id: string) => {
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    const from = event.clientX;
+    let to: Place | null = null;
+    let moving = false;
+    const move = (at: PointerEvent) => {
+      if (!moving && Math.abs(at.clientX - from) < 6) return;
+      moving = true;
+      const box = scrollRef.current!.getBoundingClientRect();
+      if (at.clientX > box.right - 40) scrollRef.current!.scrollBy(16, 0);
+      else if (at.clientX < box.left + 40) scrollRef.current!.scrollBy(-16, 0);
+      for (const head of scrollRef.current!.querySelectorAll<HTMLElement>("th[data-field]")) {
+        const { left, right } = head.getBoundingClientRect();
+        if (at.clientX < left || at.clientX > right) continue;
+        to = { id: head.dataset.field!, after: at.clientX > (left + right) / 2 };
+      }
+      setMoving({ id, to });
+    };
+    const stop = (kept: boolean) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key, true);
+      setMoving(null);
+      if (!moving) return;
+      // The click that ends a drag does not open the menu.
+      dragged.current = true;
+      setTimeout(() => (dragged.current = false));
+      if (kept && to) void moveField(id, to);
+    };
+    const up = () => stop(true);
+    const cancel = () => stop(false);
+    const key = (pressed: KeyboardEvent) => {
+      if (pressed.key !== "Escape") return;
+      pressed.stopPropagation();
+      stop(false);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key, true);
+  };
+
   const addField = () => {
     const position = Math.max(-1, ...fields.map((field) => field.position)) + 1;
     const field: TableField = {
@@ -930,16 +998,12 @@ export function TableView({
             );
           })}
         </div>
-        <label className="flex h-9 min-w-40 flex-1 items-center gap-2 rounded-md border border-line bg-inset px-2.5 text-sm sm:max-w-xs">
-          <Search className="size-4 shrink-0 text-faint" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("Buscar en la tabla")}
-            aria-label={t("Buscar en la tabla")}
-            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint"
-          />
-        </label>
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder={t("Buscar en la tabla")}
+          className="h-9 min-w-40 flex-1 sm:max-w-xs"
+        />
         <span className="text-xs text-faint">
           {shown.length === rows.length
             ? rows.length === 1
@@ -1057,11 +1121,21 @@ export function TableView({
                     <th
                       key={field.id}
                       data-field={field.id}
-                      className="relative h-9 border-b border-l border-line p-0 text-left font-medium"
+                      className={`relative h-9 border-b border-l border-line p-0 text-left font-medium ${moving?.id === field.id ? "opacity-50" : ""}`}
                     >
+                      {moving?.to?.id === field.id && moving.id !== field.id ? (
+                        <span
+                          aria-hidden
+                          className={`pointer-events-none absolute inset-y-0 z-20 w-1 bg-accent ${moving.to.after ? "right-0" : "left-0"}`}
+                        />
+                      ) : null}
                       <button
                         type="button"
-                        onClick={() => setFieldMenu(fieldMenu === field.id ? null : field.id)}
+                        onPointerDown={editable ? (event) => startMove(event, field.id) : undefined}
+                        onClick={() => {
+                          if (!dragged.current)
+                            setFieldMenu(fieldMenu === field.id ? null : field.id);
+                        }}
                         className="flex h-9 w-full items-center gap-1.5 px-2 text-left text-xs text-muted hover:bg-elevated hover:text-fg"
                       >
                         <Icon className="size-3.5 shrink-0 text-faint" />
@@ -1118,6 +1192,8 @@ export function TableView({
                             setFilters((current) => ({ ...current, [field.id]: value }))
                           }
                           onSave={(next) => void saveField(next)}
+                          onLeft={besides(field.id, -1)}
+                          onRight={besides(field.id, 1)}
                           onDelete={() => setConfirmDelete({ kind: "field", id: field.id })}
                           onClose={() => setFieldMenu(null)}
                         />
@@ -1391,6 +1467,8 @@ function FieldMenu({
   onSort,
   onFilter,
   onSave,
+  onLeft,
+  onRight,
   onDelete,
   onClose,
 }: {
@@ -1403,6 +1481,9 @@ function FieldMenu({
   onSort: (dir: 0 | 1 | -1) => void;
   onFilter: (value: string) => void;
   onSave: (field: TableField) => void;
+  /** Move it one place; missing at that end of the table. */
+  onLeft?: () => void;
+  onRight?: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
@@ -1641,6 +1722,28 @@ function FieldMenu({
           />
         )}
       </label>
+      {editable && (onLeft || onRight) ? (
+        <div className="flex gap-1">
+          <button
+            type="button"
+            disabled={!onLeft}
+            onClick={onLeft}
+            className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border border-line text-xs text-muted hover:text-fg disabled:opacity-40"
+          >
+            <ArrowLeft className="size-3.5" />
+            {t("Mover a la izquierda")}
+          </button>
+          <button
+            type="button"
+            disabled={!onRight}
+            onClick={onRight}
+            className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border border-line text-xs text-muted hover:text-fg disabled:opacity-40"
+          >
+            {t("Mover a la derecha")}
+            <ArrowRight className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
       {editable ? (
         <button
           type="button"

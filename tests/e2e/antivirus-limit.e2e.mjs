@@ -133,6 +133,7 @@ for (const engine of engines) {
       await page.goto(`${base}/admin`);
       const win = page.locator('[data-ui="window"][data-kind="admin"]');
       await win.getByRole("button", { name: "Seguridad" }).first().click();
+      await win.getByRole("button", { name: "Subida de archivos", exact: true }).first().click();
       const field = win.locator('[data-ui="upload-limit"]');
       await field.waitFor();
       await field.getByLabel("Unidad").selectOption("GB");

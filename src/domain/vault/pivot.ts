@@ -25,9 +25,24 @@ export type Widget = {
   aggregate: Aggregate;
   /** How dates are grouped. */
   unit: DateUnit;
+  /** Its size in the dashboard: columns of four, and steps of height. Null, the usual one. */
+  wide: number | null;
+  tall: number | null;
 };
 
 export const MAX_WIDGETS = 24;
+export const MAX_WIDE = 4;
+export const MIN_TALL = 2;
+export const MAX_TALL = 14;
+
+/** The width of a widget that was given none: what goes across needs more. */
+export const usualWide = (widget: Pick<Widget, "kind" | "columnFieldId">): number =>
+  widget.kind === "pivot" && widget.columnFieldId ? 2 : 1;
+
+const whole = (value: unknown, least: number, most: number): number | null =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.max(least, Math.min(most, Math.round(value)))
+    : null;
 
 const oneOf = <T extends string>(list: readonly T[], value: unknown, other: T): T =>
   (list as readonly unknown[]).includes(value) ? (value as T) : other;
@@ -52,6 +67,8 @@ export function cleanWidgets(value: unknown): Widget[] {
           valueFieldId: id(raw.valueFieldId),
           aggregate: oneOf(AGGREGATES, raw.aggregate, "count"),
           unit: oneOf(DATE_UNITS, raw.unit, "month"),
+          wide: whole(raw.wide, 1, MAX_WIDE),
+          tall: whole(raw.tall, MIN_TALL, MAX_TALL),
         },
       ];
     })

@@ -1,7 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
-import { ClassificationForm } from "./ClassificationForm";
-import { FileEncryptionForm } from "./FileEncryptionForm";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
 import { clamavAdminState, probeClamav, saveClamavSettings } from "@/server/clamav.functions";
@@ -16,7 +14,7 @@ import { RETENTION_UNITS, type RetentionPolicy, type RetentionUnit } from "@/dom
 type State = Extract<Awaited<ReturnType<typeof clamavAdminState>>, { ok: true }>;
 type Status = "off" | "up" | "down";
 
-export function SecurityBoard() {
+export function AntivirusBoard() {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState("");
 
@@ -38,11 +36,13 @@ export function SecurityBoard() {
 
   if (error) return <p className="text-sm text-danger">{error}</p>;
   if (!state) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
+  return <AntivirusForm state={state} onSaved={setState} />;
+}
+
+/** What is deleted by itself: old files, and old messages of the chat. */
+export function CleanupBoard() {
   return (
     <div className="space-y-6">
-      <AntivirusForm state={state} onSaved={setState} />
-      <FileEncryptionForm />
-      <ClassificationForm />
       <RetentionForm />
       <ChatRetentionForm />
     </div>

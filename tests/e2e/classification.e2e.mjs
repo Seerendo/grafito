@@ -317,6 +317,7 @@ describe("classified folders and personal data", () => {
     const { page: board } = await signIn(browser, admin);
     await board.goto(`${base}/admin`);
     await board.getByRole("button", { name: "Seguridad" }).first().click();
+    await board.getByRole("button", { name: "Clasificación", exact: true }).first().click();
     const form = board.locator('[data-ui="classification"]');
     await form.getByLabel("Restringido: Descargar").check();
     await form.getByLabel("Restringido: Buscar en el contenido").uncheck();

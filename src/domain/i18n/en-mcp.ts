@@ -654,4 +654,51 @@ export const enMcp: Record<string, string> = {
   administrador: "administrator",
   "sin acceso": "no access",
   "lo recibido ({0})": "what it received ({0})",
+  "Mueve una columna de una tabla que esta persona puede editar: indica before o after (el nombre de otra columna) o position (desde 1). Cambia el orden para todos los que abren la tabla. Si la tabla es de solo lectura, no cambia nada.":
+    "Moves a column of a table this person can edit: give before or after (the name of another column) or position (from 1). It changes the order for everyone who opens the table. If the table is read-only, it changes nothing.",
+  "Gráficos del panel de una tabla (.tabla) que esta persona puede abrir, en su orden: id, título, tipo, columnas que usa, cálculo y tamaño.":
+    "Charts of the dashboard of a table (.tabla) this person can open, in order: id, title, kind, the columns it uses, calculation and size.",
+  "Añade un gráfico al panel de una tabla que esta persona puede editar o, con chart, cambia uno: lo que no se escribe se queda como estaba. También cambia su tamaño. Si la tabla es de solo lectura, no cambia nada.":
+    "Adds a chart to the dashboard of a table this person can edit or, with chart, changes one: what is not written stays as it was. It also changes its size. If the table is read-only, it changes nothing.",
+  "Mueve un gráfico del panel de una tabla que esta persona puede editar a otra posición (desde 1).":
+    "Moves a chart of the dashboard of a table this person can edit to another position (from 1).",
+  "Quita un gráfico del panel de una tabla que esta persona puede editar. No borra ningún dato de la tabla.":
+    "Removes a chart from the dashboard of a table this person can edit. It deletes no data of the table.",
+  "Nombre o id de la columna que se mueve": "Name or id of the column to move",
+  "Columna delante de la que queda": "Column it ends up before",
+  "Columna detrás de la que queda": "Column it ends up after",
+  "Posición desde 1, si no hay before ni after":
+    "Position from 1, when there is no before or after",
+  "Id, título o posición del gráfico que se cambia; vacío para añadir uno":
+    "Id, title or position of the chart to change; empty to add one",
+  "Id, título o posición del gráfico": "Id, title or position of the chart",
+  "Título; vacío para el que sale de sus columnas": "Title; empty for the one its columns give",
+  "Tipo: KINDS. Vacío: bars": "Kind: KINDS. Empty: bars",
+  "Columna por la que se agrupan las filas (una fecha en line)":
+    "Column the rows are grouped by (a date for line)",
+  "Segunda columna, que separa en series o en columnas; ninguna para quitarla":
+    "Second column, which splits into series or columns; none to remove it",
+  "Columna de números que se calcula; no hace falta para contar":
+    "Column of numbers to calculate; not needed to count",
+  "Cálculo: count, sum, avg, min o max. Vacío: suma si hay value, y si no cuenta":
+    "Calculation: count, sum, avg, min or max. Empty: sum when there is a value, otherwise count",
+  "Cómo se agrupan las fechas: day, month, quarter o year":
+    "How dates are grouped: day, month, quarter or year",
+  "Ancho en columnas, de 1 a 4": "Width in columns, 1 to 4",
+  "Alto en pasos de 64 píxeles, de 2 a 14; 0 para el que pida su contenido":
+    "Height in steps of 64 pixels, 2 to 14; 0 for what its content needs",
+  "Posición nueva, desde 1": "New position, from 1",
+  "No cambió el gráfico": "Did not change the chart",
+  "Vio el panel de «{0}»": "Saw the dashboard of “{0}”",
+  "Cambió la columna de «{0}»": "Changed the column of “{0}”",
+  "Cambió el gráfico de «{0}»": "Changed the chart of “{0}”",
+  "No existe el gráfico «{0}».": "There is no chart “{0}”.",
+  "Como mucho {0} gráficos por tabla.": "At most {0} charts per table.",
+  "Falta group_by: la columna por la que se agrupan las filas.":
+    "group_by is missing: the column the rows are grouped by.",
+  "Una línea se agrupa por una columna de fecha.": "A line is grouped by a date column.",
+  "Falta value: una columna de números. Para contar filas, usa calculate = count.":
+    "value is missing: a column of numbers. To count rows, use calculate = count.",
+  "Indica before, after o position (desde 1).": "Give before, after or position (from 1).",
+  "No existe la columna «{0}». Hay: {1}.": "There is no column “{0}”. There are: {1}.",
 };

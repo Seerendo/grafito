@@ -2733,4 +2733,14 @@ export const en: Record<string, string> = {
   "Esa petición ya no está.": "That request is gone.",
   "Para guardar una copia hace falta que lo autorice quien la administra.":
     "To save a copy, whoever runs it has to allow it.",
+  "Subida de archivos": "File uploads",
+  Cifrado: "Encryption",
+  "Limpieza automática": "Automatic cleanup",
+  "Mover «{0}»": "Move “{0}”",
+  "Arrastra para moverlo, o usa las flechas": "Drag to move it, or use the arrow keys",
+  "Tamaño de «{0}»": "Size of “{0}”",
+  "Arrastra para cambiar el tamaño; doble clic lo devuelve al de siempre":
+    "Drag to change the size; double-click brings back the usual one",
+  "Mover a la izquierda": "Move left",
+  "Mover a la derecha": "Move right",
 };

@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
-import { openPlace, until } from "./vault-harness.mjs";
+import { openPlace, until, openAdmin } from "./vault-harness.mjs";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
@@ -136,12 +136,6 @@ async function signIn(browser, login, options = {}) {
   return { context, page };
 }
 
-async function openAdmin(page, section, leaf) {
-  await page.goto(`${base}/admin`);
-  await page.getByRole("button", { name: section }).first().click();
-  if (leaf) await page.getByRole("button", { name: leaf, exact: true }).first().click();
-}
-
 /** Visible log messages seeded by this test. */
 async function seededLogs(page) {
   await page.waitForFunction(() => !document.querySelector("form button[disabled]"));
@@ -241,7 +235,7 @@ for (const engine of engines) {
 
     test("the largest file is set in Seguridad and the server applies it", async () => {
       const { context, page } = await signIn(browser, ADMIN);
-      await openAdmin(page, "Seguridad");
+      await openAdmin(page, "Seguridad", "Subida de archivos");
       const field = page.locator('[data-ui="upload-limit"]');
       const amount = field.getByLabel("Tamaño máximo por archivo");
       const start = (size) =>
@@ -273,7 +267,7 @@ for (const engine of engines) {
       assert.match(JSON.stringify((await start(2 * 1024 * 1024)).body), /supera el límite de 1 MB/);
       assert.equal((await start(512 * 1024)).status, 200);
       // Reloaded, the field shows what was saved; emptied, the default comes back.
-      await openAdmin(page, "Seguridad");
+      await openAdmin(page, "Seguridad", "Subida de archivos");
       assert.equal(await amount.inputValue(), "1");
       assert.equal(await field.getByLabel("Unidad").inputValue(), "MB");
       await amount.fill("");
@@ -284,7 +278,7 @@ for (const engine of engines) {
 
     test("extensions blocked from upload and from indexing", async () => {
       const { context, page } = await signIn(browser, ADMIN);
-      await openAdmin(page, "Seguridad");
+      await openAdmin(page, "Seguridad", "Subida de archivos");
       const upload = page.locator('[data-extensions="upload"]');
       const index = page.locator('[data-extensions="index"]');
       await upload.getByLabel(".rar", { exact: true }).check();
@@ -404,7 +398,7 @@ for (const engine of engines) {
       }
       const { context, page } = await signIn(browser, ADMIN);
       try {
-        await openAdmin(page, "Seguridad");
+        await openAdmin(page, "Seguridad", "Limpieza automática");
         const form = page.locator('[data-ui="retention"]');
         await form.getByLabel("Unidad").selectOption({ label: "Minutos" });
         await form.getByLabel("Cantidad").fill("30");

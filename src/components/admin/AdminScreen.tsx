@@ -15,9 +15,13 @@ import {
   Database,
   HardDrive,
   KeyRound,
+  Lock,
   Puzzle,
   RefreshCw,
   ScrollText,
+  Tags,
+  Timer,
+  Upload,
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -60,7 +64,9 @@ import { QuotaBoard } from "./QuotaBoard";
 import { WorkspaceBoard } from "./WorkspaceBoard";
 import { AssignedSpaceBoard } from "./AssignedSpaceBoard";
 import { MailBoard } from "./MailBoard";
-import { SecurityBoard } from "./SecurityBoard";
+import { ClassificationForm } from "./ClassificationForm";
+import { FileEncryptionForm } from "./FileEncryptionForm";
+import { AntivirusBoard, CleanupBoard } from "./SecurityBoard";
 import { LdapPanel, OAuthPanel, SsoPanel } from "./AuthBoards";
 import { ExtensionsBoard } from "./ExtensionsBoard";
 import { t } from "@/app/i18n";
@@ -84,7 +90,12 @@ type Leaf =
   | "indexacion"
   | "grafo"
   | "espacio"
-  | "fuentes";
+  | "fuentes"
+  | "antivirus"
+  | "subidas"
+  | "cifrado"
+  | "clasificacion"
+  | "limpieza";
 type State = Awaited<ReturnType<typeof adminState>>;
 type StoreSpace = {
   id: string;
@@ -176,6 +187,15 @@ function leavesOf(
       { id: "ldap", label: "LDAP", icon: Network },
       { id: "oauth", label: "OAuth", icon: KeyRound },
       { id: "sso", label: "SSO", icon: ShieldCheck },
+    ];
+  }
+  if (section === "seguridad") {
+    return [
+      { id: "antivirus", label: "Antivirus", icon: ShieldCheck },
+      { id: "subidas", label: "Subida de archivos", icon: Upload },
+      { id: "cifrado", label: "Cifrado", icon: Lock },
+      { id: "clasificacion", label: "Clasificación", icon: Tags },
+      { id: "limpieza", label: "Limpieza automática", icon: Timer },
     ];
   }
   if (section === "monitor") {
@@ -492,12 +512,16 @@ export function AdminScreen() {
                   />
                 ) : null}
                 {current?.id === "correo" ? <MailBoard /> : null}
-                {current?.id === "seguridad" ? (
-                  <div className="space-y-8">
-                    <SecurityBoard />
-                    <ExtensionsBoard />
-                  </div>
+                {current?.id === "seguridad" && !leaf ? (
+                  <OptionGrid items={leavesOf(view, "seguridad")} onPick={(id) => setLeaf(id)} />
                 ) : null}
+                {current?.id === "seguridad" && leaf === "antivirus" ? <AntivirusBoard /> : null}
+                {current?.id === "seguridad" && leaf === "subidas" ? <ExtensionsBoard /> : null}
+                {current?.id === "seguridad" && leaf === "cifrado" ? <FileEncryptionForm /> : null}
+                {current?.id === "seguridad" && leaf === "clasificacion" ? (
+                  <ClassificationForm />
+                ) : null}
+                {current?.id === "seguridad" && leaf === "limpieza" ? <CleanupBoard /> : null}
                 {current?.id === "plugins" ? <Plugins view={view} reload={load} /> : null}
                 {current?.id === "sesion" ? <SessionPanel seconds={view.sessionTtl} /> : null}
               </div>
@@ -516,27 +540,12 @@ function heading(
   roleId: string | null,
 ) {
   if (!section) return t("Administración");
-  if (section === "usuarios" && leaf === "usuarios") return t("Usuarios");
-  if (section === "usuarios" && leaf === "roles") {
-    return view.roles.find((role) => role.id === roleId)?.name ?? t("Roles");
+  if (section === "usuarios" && leaf === "roles" && roleId) {
+    const role = view.roles.find((item) => item.id === roleId);
+    if (role) return role.name;
   }
-  if (section === "usuarios" && leaf === "organizaciones") return t("Organizaciones");
-  if (section === "usuarios" && leaf === "cuotas") return t("Espacio personal");
-  if (section === "usuarios" && leaf === "cuotas-portafolio") return t("Espacio por portafolio");
-  if (section === "usuarios" && leaf === "espacios-trabajo") return t("Espacios de trabajo");
-  if (section === "usuarios") return t("Usuarios y permisos");
-  if (section === "autenticacion" && leaf === "ldap") return "LDAP";
-  if (section === "autenticacion" && leaf === "oauth") return t("OAuth");
-  if (section === "autenticacion" && leaf === "sso") return "SSO";
-  if (section === "monitor" && leaf === "monitor") return t("Monitor de sistema");
-  if (section === "monitor" && leaf === "logs") return t("Logs de sistema");
-  if (section === "monitor" && leaf === "auditoria") return t("Auditoría");
-  if (section === "monitor" && leaf === "indexacion") return t("Indexación");
-  if (section === "monitor" && leaf === "grafo") return t("Grafo");
-  if (section === "monitor" && leaf === "espacio") return t("Espacio");
-  if (section === "monitor" && leaf === "asignado") return t("Espacio asignado");
-  if (section === "monitor" && leaf === "fuentes") return t("Fuentes");
-  if (section === "monitor") return t("Monitorización y logs");
+  const inside = leavesOf(view, section).find((item) => item.id === leaf);
+  if (inside) return t(inside.label);
   return t(NAV.find((item) => item.id === section)?.label ?? "Administración");
 }
 

@@ -43,6 +43,14 @@ import {
   saveColumn,
   type ColumnInput,
 } from "./table-columns.ts";
+import {
+  listCharts,
+  moveChart,
+  moveColumn,
+  removeChart,
+  saveChart,
+  type ChartInput,
+} from "./table-charts.ts";
 import { addComment, listComments, MAX_COMMENT } from "@/server/comments";
 import { listVersions, readVersion } from "@/server/history";
 import {
@@ -1864,6 +1872,32 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         multiple: input.multiple,
       });
     },
+    async tableCharts(ref: string): Promise<ToolResult> {
+      const picked = await pickTable(ref, false);
+      if (!("doc" in picked)) return picked;
+      const opened = await openReadable(sql, userId, picked.doc);
+      if (!opened)
+        return fail("No encontró la tabla", { error: "No lo encontré entre lo que puedes abrir." });
+      return {
+        result: {
+          ...showDoc(picked.doc),
+          charts: await listCharts(sql, opened.ownerId, picked.doc.id),
+        },
+        event: { label: `Vio el panel de «${picked.doc.title}»`, ok: true, docId: picked.doc.id },
+      };
+    },
+    moveTableColumn: (
+      ref: string,
+      input: { column: string; before: string; after: string; position: unknown },
+    ) => changeTable(ref, "la columna", (ownerId, docId) => moveColumn(sql, ownerId, docId, input)),
+    saveTableChart: (ref: string, input: ChartInput) =>
+      changeTable(ref, "el gráfico", (ownerId, docId) => saveChart(sql, ownerId, docId, input)),
+    moveTableChart: (ref: string, chart: string, position: number) =>
+      changeTable(ref, "el gráfico", (ownerId, docId) =>
+        moveChart(sql, ownerId, docId, chart, position),
+      ),
+    removeTableChart: (ref: string, chart: string) =>
+      changeTable(ref, "el gráfico", (ownerId, docId) => removeChart(sql, ownerId, docId, chart)),
     async deleteTableColumn(ref: string, column: string, confirm: string): Promise<ToolResult> {
       const picked = await pickTable(ref, true);
       if (!("doc" in picked)) return picked;
@@ -2060,6 +2094,33 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         label: adding
           ? `Añadió la columna «${saved.field.name}» a «${picked.doc.title}»`
           : `Cambió la columna «${saved.field.name}» de «${picked.doc.title}»`,
+        ok: true,
+        docId: picked.doc.id,
+        changed: true,
+      },
+    };
+  }
+
+  /** A change of a table this person can edit, and what it says when it cannot be made. */
+  async function changeTable(
+    ref: string,
+    what: "la columna" | "el gráfico",
+    change: (ownerId: string, docId: string) => Promise<{ ok: boolean; [key: string]: unknown }>,
+  ): Promise<ToolResult> {
+    const picked = await pickTable(ref, true);
+    if (!("doc" in picked)) return picked;
+    const ownerId = await writableOwner(sql, userId, picked.doc);
+    if (!ownerId)
+      return fail("No puede editarlo", {
+        error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
+      });
+    const { ok, ...result } = await change(ownerId, picked.doc.id);
+    if (!ok) return fail(`No cambió ${what}`, result);
+    invalidate();
+    return {
+      result: { ...showDoc(picked.doc), ...result },
+      event: {
+        label: `Cambió ${what} de «${picked.doc.title}»`,
         ok: true,
         docId: picked.doc.id,
         changed: true,

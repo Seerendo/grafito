@@ -1,4 +1,5 @@
 import { PERMISSION } from "@/domain/permissions";
+import { WIDGET_KINDS } from "@/domain/vault/pivot";
 import { namedCells, text } from "./args.ts";
 import type { Tool } from "./tool.ts";
 
@@ -384,5 +385,146 @@ export const tableTools: Tool[] = [
     },
     run: (vault, args) =>
       vault.deleteTableRow(text(args, "table"), text(args, "row_id"), text(args, "confirm")),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
+      name: "move_table_column",
+      description:
+        "Mueve una columna de una tabla que esta persona puede editar: indica before o after (el nombre de otra columna) o position (desde 1). Cambia el orden para todos los que abren la tabla. Si la tabla es de solo lectura, no cambia nada.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          column: { type: "string", description: "Nombre o id de la columna que se mueve" },
+          before: { type: "string", description: "Columna delante de la que queda" },
+          after: { type: "string", description: "Columna detrás de la que queda" },
+          position: { type: "number", description: "Posición desde 1, si no hay before ni after" },
+        },
+        required: ["table", "column"],
+      },
+    },
+    run: (vault, args) =>
+      vault.moveTableColumn(text(args, "table"), {
+        column: text(args, "column"),
+        before: text(args, "before"),
+        after: text(args, "after"),
+        position: args.position,
+      }),
+  },
+  {
+    permission: PERMISSION.notesRead,
+    spec: {
+      name: "list_table_charts",
+      description:
+        "Gráficos del panel de una tabla (.tabla) que esta persona puede abrir, en su orden: id, título, tipo, columnas que usa, cálculo y tamaño.",
+      parameters: {
+        type: "object",
+        properties: { table: { type: "string", description: "Id o título de la tabla" } },
+        required: ["table"],
+      },
+    },
+    run: (vault, args) => vault.tableCharts(text(args, "table")),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
+      name: "save_table_chart",
+      description:
+        "Añade un gráfico al panel de una tabla que esta persona puede editar o, con chart, cambia uno: lo que no se escribe se queda como estaba. También cambia su tamaño. Si la tabla es de solo lectura, no cambia nada.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          chart: {
+            type: "string",
+            description: "Id, título o posición del gráfico que se cambia; vacío para añadir uno",
+          },
+          title: { type: "string", description: "Título; vacío para el que sale de sus columnas" },
+          kind: { type: "string", description: `Tipo: ${WIDGET_KINDS.join(", ")}. Vacío: bars` },
+          group_by: {
+            type: "string",
+            description: "Columna por la que se agrupan las filas (una fecha en line)",
+          },
+          split_by: {
+            type: "string",
+            description:
+              "Segunda columna, que separa en series o en columnas; ninguna para quitarla",
+          },
+          value: {
+            type: "string",
+            description: "Columna de números que se calcula; no hace falta para contar",
+          },
+          calculate: {
+            type: "string",
+            description:
+              "Cálculo: count, sum, avg, min o max. Vacío: suma si hay value, y si no cuenta",
+          },
+          dates: {
+            type: "string",
+            description: "Cómo se agrupan las fechas: day, month, quarter o year",
+          },
+          width: { type: "number", description: "Ancho en columnas, de 1 a 4" },
+          height: {
+            type: "number",
+            description: "Alto en pasos de 64 píxeles, de 2 a 14; 0 para el que pida su contenido",
+          },
+        },
+        required: ["table"],
+      },
+    },
+    run: (vault, args) =>
+      vault.saveTableChart(text(args, "table"), {
+        chart: text(args, "chart"),
+        title: text(args, "title"),
+        kind: text(args, "kind"),
+        groupBy: text(args, "group_by"),
+        splitBy: text(args, "split_by"),
+        value: text(args, "value"),
+        calculate: text(args, "calculate"),
+        dates: text(args, "dates"),
+        width: args.width,
+        height: args.height,
+      }),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
+      name: "move_table_chart",
+      description:
+        "Mueve un gráfico del panel de una tabla que esta persona puede editar a otra posición (desde 1).",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          chart: { type: "string", description: "Id, título o posición del gráfico" },
+          position: { type: "number", description: "Posición nueva, desde 1" },
+        },
+        required: ["table", "chart", "position"],
+      },
+    },
+    run: (vault, args) =>
+      vault.moveTableChart(text(args, "table"), text(args, "chart"), Number(args.position) || 1),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
+      name: "remove_table_chart",
+      description:
+        "Quita un gráfico del panel de una tabla que esta persona puede editar. No borra ningún dato de la tabla.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          chart: { type: "string", description: "Id, título o posición del gráfico" },
+        },
+        required: ["table", "chart"],
+      },
+    },
+    run: (vault, args) => vault.removeTableChart(text(args, "table"), text(args, "chart")),
   },
 ];

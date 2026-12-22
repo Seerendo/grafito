@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { placed, type Place } from "../domain/vault/order.ts";
 import type { Sql } from "@/lib/db";
 import { storableText } from "@/domain/storable";
 import {
@@ -276,6 +277,23 @@ async function identifierTaken(
     if (identifierKey(cleanCell("identifier", raw)) === key) return true;
   }
   return false;
+}
+
+/** Move a column before or after another; every person who opens the table sees the new order. */
+export async function moveField(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  fieldId: string,
+  place: Place,
+): Promise<TableField[]> {
+  const fields = placed(await readFields(sql, ownerId, docId), fieldId, place);
+  await sql`
+    update data_field f set position = o.n - 1
+    from unnest(string_to_array(${fields.map((field) => field.id).join("\n")}, ${"\n"})) with ordinality o(id, n)
+    where f.owner_id = ${ownerId} and f.doc_id = ${docId} and f.id = o.id and f.position <> o.n - 1
+  `;
+  return fields.map((field, position) => ({ ...field, position }));
 }
 
 export async function deleteField(
