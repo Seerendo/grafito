@@ -140,6 +140,7 @@ for (const engine of engines) {
 
       await tools.getByRole("button", { name: "Gráfico" }).click();
       let dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Columnas" }).click();
       await dialog.getByLabel("Agrupar por").selectOption({ label: "Zona" });
       await dialog.getByRole("img", { name: /^Norte/ }).waitFor();
       await dialog.getByRole("button", { name: "Guardar" }).click();
@@ -330,12 +331,17 @@ for (const engine of engines) {
       await page.setViewportSize({ width: 390, height: 800 });
       await view().getByRole("button", { name: "Objetivos" }).click();
       await card("Vendido").waitFor();
-      const wide = await view().evaluate((node) =>
-        [...node.querySelectorAll("[data-widget-scroll]")].some(
-          (box) => box.scrollWidth > box.clientWidth + 1,
-        ),
+      // The drawings measure their card again once it is narrow.
+      await until(
+        () =>
+          view().evaluate((node) =>
+            [...node.querySelectorAll("[data-widget-scroll]")].every(
+              (box) => box.scrollWidth <= box.clientWidth + 1,
+            ),
+          ),
+        "nada más ancho que la pantalla",
+        2000,
       );
-      assert.equal(wide, false);
       const nav = await view().getByRole("navigation", { name: "Páginas" }).boundingBox();
       assert.ok(nav.height < 80);
       await shot("app-phone");

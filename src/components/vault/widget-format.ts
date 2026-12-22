@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { intl, t } from "@/app/i18n";
-import type { Aggregate, Widget } from "@/domain/vault/pivot";
+import type { Aggregate, Widget, WidgetKind } from "@/domain/vault/pivot";
 import type { TableField } from "@/domain/vault/table";
 
 /** What the drawings of a dashboard share. */
@@ -70,3 +70,16 @@ export function titleOf(widget: Widget, fields: TableField[]): string {
   const by = [columns?.row?.name, across].filter(Boolean).join(" × ");
   return by ? `${valueName(widget, fields)} · ${by}` : valueName(widget, fields);
 }
+
+/** The name of each chart. */
+export const KIND_LABEL: Record<WidgetKind, string> = {
+  pivot: "Tabla dinámica",
+  bars: "Barras",
+  columns: "Columnas",
+  line: "Líneas",
+  area: "Área",
+  donut: "Anillo",
+  heat: "Mapa de calor",
+  scatter: "Dispersión",
+  number: "Número",
+};

@@ -151,6 +151,7 @@ for (const engine of engines) {
       await grid.getByRole("button", { name: "Panel", exact: true }).click();
       await grid.getByRole("button", { name: "Añadir resumen" }).click();
       const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Tabla dinámica" }).click();
       // It proposes the sum of the first number by the first selection: 40 rows, 1 to 40.
       await dialog.getByLabel("Columnas").selectOption({ label: "Etiquetas" });
       const total = dialog.locator("tfoot td").last();

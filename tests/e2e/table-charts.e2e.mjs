@@ -150,6 +150,18 @@ for (const engine of engines) {
     test("el editor propone lo que cada gráfico necesita", async () => {
       await grid.getByRole("button", { name: "Añadir resumen" }).click();
       const dialog = page.getByRole("dialog");
+      // First they are chosen by what they look like, with nothing of the table in them.
+      const gallery = dialog.locator('[data-ui="chart-gallery"]');
+      assert.equal(await gallery.getByRole("button").count(), 9);
+      assert.equal(await gallery.getByRole("button").first().locator("svg rect").count(), 16);
+      assert.doesNotMatch(await gallery.innerText(), /Producto|Norte|Importe/);
+      assert.equal(await dialog.getByLabel("Agrupar por").count(), 0);
+      if (process.env.E2E_SHOTS)
+        await page.screenshot({ path: `${process.env.E2E_SHOTS}/gallery-charts.png` });
+      const change = async (name) => {
+        await dialog.getByRole("button", { name: "Cambiar de gráfico" }).click();
+        await dialog.getByRole("button", { name }).click();
+      };
       await dialog.getByRole("button", { name: "Dispersión" }).click();
       assert.equal(await dialog.getByLabel("Calcular").count(), 0);
       assert.notEqual(
@@ -157,11 +169,11 @@ for (const engine of engines) {
         await dialog.getByLabel("Eje vertical").inputValue(),
       );
       await dialog.locator("svg[role=img] circle").first().waitFor();
-      await dialog.getByRole("button", { name: "Mapa de calor" }).click();
-      await dialog.getByText("Elige por qué columna se agrupa.").count();
+      await change("Mapa de calor");
       await dialog.getByLabel("Agrupar por").selectOption({ label: "Zona" });
+      await dialog.getByLabel("Columnas").selectOption({ label: "Ninguna" });
       await dialog.getByText("Elige qué va en las columnas del mapa.").waitFor();
-      await dialog.getByRole("button", { name: "Área" }).click();
+      await change("Área");
       await dialog.locator("svg[role=img]").waitFor();
       await dialog.getByRole("button", { name: "Cancelar" }).click();
     });

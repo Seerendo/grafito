@@ -3119,6 +3119,13 @@ button of the conversation does.
 
 `table-columns`, `table-move`, `table-tools`, `table-references`, `share-table` and `everyday` pass.
 
+## Round 158: the charts of a panel are chosen by what they look like
+
+| Checked in `table-charts.e2e.mjs` (3), `table-tools.e2e.mjs` (4) and `app.e2e.mjs` (7)            |     |
+| ------------------------------------------------------------------------------------------------- | --- |
+| Nine examples with nothing of the table in them; one picked, its columns and its real drawing     | ✅  |
+| Changed for another kind without losing what still fits; the same in the charts of an application | ✅  |
+
 ## Useful commands
 
 ```bash

@@ -22,7 +22,6 @@ import {
   OTHERS,
   pivot,
   resultOf,
-  WIDGET_KINDS,
   type Aggregate,
   type DateUnit,
   type Group,
@@ -54,6 +53,7 @@ import {
   columnsOf,
   compactFor,
   isNumeric,
+  KIND_LABEL,
   numbers,
   titleOf,
   useRoom,
@@ -61,6 +61,7 @@ import {
 } from "./widget-format";
 import { bucketLabel, grouper, isDay } from "./row-groups";
 import { WidgetGrid } from "./WidgetGrid";
+import { ChartGallery, ChartSample } from "./ChartGallery";
 
 /**
  * The dashboard of a table: pivot tables, bars, lines and single numbers of its rows. It works
@@ -75,17 +76,6 @@ export type Reader = {
   labelOf: (ref: VaultRef) => string;
 };
 
-const KIND_LABEL: Record<WidgetKind, string> = {
-  pivot: "Tabla dinámica",
-  bars: "Barras",
-  columns: "Columnas",
-  line: "Líneas",
-  area: "Área",
-  donut: "Anillo",
-  heat: "Mapa de calor",
-  scatter: "Dispersión",
-  number: "Número",
-};
 const AGGREGATE_LABEL: Record<Aggregate, string> = {
   count: "Contar filas",
   sum: "Suma",
@@ -1152,6 +1142,9 @@ export function WidgetEditor({
   onSave: (widget: Widget) => void;
 }) {
   const [draft, setDraft] = useState(start);
+  /** Choosing which chart: first of all in a new one. */
+  const [choosing, setChoosing] = useState(isNew);
+  const [chosenOnce, setChosenOnce] = useState(false);
   const change = (patch: Partial<Widget>) => setDraft((now) => ({ ...now, ...patch }));
   const numeric = fields.filter(isNumeric);
   const dotted = draft.kind === "scatter";
@@ -1183,6 +1176,17 @@ export function WidgetEditor({
                 !numeric.some((field) => field.id === draft.valueFieldId)
               ? t("Elige una columna de números, o cuenta las filas.")
               : "";
+  const dated = fields.some(
+    (field) =>
+      field.type === "date" ||
+      (field.type === "formula" && rows.some((row) => isDay(read.cellOf(row, field)))),
+  );
+  const missing = (kind: WidgetKind) =>
+    overTime(kind) && !dated
+      ? t("Necesita una columna de fecha")
+      : kind === "scatter" && numeric.length < 2
+        ? t("Necesita dos columnas de números")
+        : "";
   const choose = (kind: WidgetKind) => {
     const row = fields.find((field) => field.id === draft.rowFieldId);
     const date = fields.find((field) => field.type === "date");
@@ -1196,7 +1200,15 @@ export function WidgetEditor({
       patch.valueFieldId = (y ?? numeric.find((field) => field !== x))?.id ?? null;
       patch.aggregate = "sum";
     }
+    // A map crosses two columns: a second one is offered, to be changed.
+    if (kind === "heat" && !draft.columnFieldId)
+      patch.columnFieldId =
+        fields.find((field) => field.type === "select" && field.id !== draft.rowFieldId)?.id ??
+        fields.find((field) => !isNumeric(field) && field.id !== draft.rowFieldId)?.id ??
+        null;
     change(patch);
+    setChosenOnce(true);
+    setChoosing(false);
   };
   const list = (options: TableField[], none?: string) => (
     <>
@@ -1208,6 +1220,19 @@ export function WidgetEditor({
       ))}
     </>
   );
+  if (choosing)
+    return (
+      <Modal title={t("Elige un gráfico")} wide onClose={onClose}>
+        <p className="mb-3 text-sm text-muted">
+          {t("Los dibujos son ejemplos: después eliges qué columnas de la tabla usa.")}
+        </p>
+        <ChartGallery
+          current={chosenOnce || !isNew ? draft.kind : undefined}
+          missing={missing}
+          onPick={choose}
+        />
+      </Modal>
+    );
   return (
     <Modal title={isNew ? t("Añadir resumen") : t("Editar resumen")} onClose={onClose}>
       <form
@@ -1217,18 +1242,16 @@ export function WidgetEditor({
           if (!problem) onSave({ ...draft, title: draft.title.trim() });
         }}
       >
-        <div role="group" aria-label={t("Tipo")} className="flex flex-wrap gap-1">
-          {WIDGET_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={draft.kind === kind}
-              onClick={() => choose(kind)}
-              className={`h-9 rounded-md border px-3 ${draft.kind === kind ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:text-fg"}`}
-            >
-              {t(KIND_LABEL[kind])}
-            </button>
-          ))}
+        <div className="flex items-center gap-3 rounded-lg border border-line p-2">
+          <ChartSample kind={draft.kind} className="h-12 shrink-0 rounded bg-inset" />
+          <span className="min-w-0 flex-1 font-medium">{t(KIND_LABEL[draft.kind])}</span>
+          <button
+            type="button"
+            onClick={() => setChoosing(true)}
+            className="h-9 shrink-0 rounded-md px-3 text-accent hover:bg-elevated"
+          >
+            {t("Cambiar de gráfico")}
+          </button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {draft.kind !== "number" ? (

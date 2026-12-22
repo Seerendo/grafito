@@ -1052,6 +1052,10 @@ work area.
   that the table's search and filters leave. Whoever the table is shared with
   sees it too. Drag a summary by its grip to move it, and by its corner to change its
   size (or use the arrow keys on either). In a narrow window they go two to a row, and one on a phone.
+  Adding one starts with a grid of the kinds there are, each one drawn with
+  made-up values and what it is good for; the one picked is then given the
+  columns of the table, with the result in sight, and can be changed for
+  another. A kind the table has no columns for says what it lacks.
 - **Formula:** a column type. It reads other columns of the same row, for
   example `{Precio} * {Cantidad}`. Also `si`, `redondear`, `hoy`, `dias`,
   `vacio`, `largo` and `contiene`. The cell is not edited; change the
