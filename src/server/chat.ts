@@ -1,0 +1,647 @@
+import { randomUUID } from "node:crypto";
+import {
+  MAX_MEMBERS,
+  MAX_NAME,
+  MAX_TEXT,
+  PAGE,
+  type ChatMessage,
+  type Conversation,
+  type ConversationKind,
+  type Mark,
+} from "../domain/chat.ts";
+import type { Sql } from "@/lib/db";
+import type { Audience } from "./chat-hub";
+
+/**
+ * Conversations, who is in them and their messages. Every call starts from what the person may
+ * see (`conversationFor`): nobody reads a conversation they are not in, administrators included.
+ * Telling the open browsers is chat.functions.ts's job, with what these functions give back.
+ */
+
+/** Said to the person as it is. */
+export class ChatError extends Error {}
+
+const GONE = "Esa conversación no existe o ya no estás en ella.";
+/** Conversations listed; older ones come back when somebody writes in them. */
+const MAX_LISTED = 500;
+
+export type Actor = { id: string; name: string };
+
+const flag = (value: unknown) => value === true || value === "t";
+const conflict = (error: unknown) => (error as { code?: string } | null)?.code === "23505";
+
+/** What a direct conversation is known by, whoever starts it. */
+export const directKey = (a: string, b: string) => [a, b].sort().join("\n");
+
+type Row = {
+  id: string;
+  kind: ConversationKind;
+  org_id: string | null;
+  name: string;
+  org_name: string | null;
+  peer_id: string | null;
+  peer_name: string | null;
+  role: string | null;
+  read_seq: number | null;
+  muted: unknown;
+  last_seq: number;
+  first_seq: number;
+  last_at: number;
+  author_id: string | null;
+  author_name: string | null;
+  message_kind: "text" | "system" | null;
+  body: string | null;
+  deleted: unknown;
+};
+
+export type Found = Conversation & { orgId: string | null; first: number };
+
+async function readConversations(sql: Sql, userId: string, only: string | null): Promise<Found[]> {
+  const read = () => sql<Row>`
+    with recursive mine(id) as (
+      select org_id from app_org_member where user_id = ${userId}
+      union
+      select o.parent_id from app_org o join mine m on o.id = m.id where o.parent_id is not null
+    ),
+    found(id) as (
+      select m.conversation_id from chat_member m
+        join chat_conversation c on c.id = m.conversation_id
+        where m.user_id = ${userId} and c.kind <> 'space'
+          and (${only}::text is null or c.id = ${only})
+      union all
+      select c.id from chat_conversation c join mine m on m.id = c.org_id
+        where ${only}::text is null or c.id = ${only}
+    )
+    select c.id, c.kind, c.org_id, c.name, c.last_seq, c.first_seq, c.last_at,
+      o.name as org_name, p.id as peer_id, p.name as peer_name, m.role, m.read_seq, m.muted,
+      l.author_id, l.author_name, l.kind as message_kind, left(l.body, 160) as body, l.deleted
+    from chat_conversation c
+    left join chat_member m on m.conversation_id = c.id and m.user_id = ${userId}
+    left join app_org o on o.id = c.org_id
+    left join lateral (
+      select u.id, u.name from chat_member x join "user" u on u.id = x.user_id
+      where c.kind = 'direct' and x.conversation_id = c.id and x.user_id <> ${userId} limit 1
+    ) p on true
+    left join chat_message l on l.conversation_id = c.id and l.seq = c.last_seq
+    where c.id = any(array(select id from found))
+    order by c.last_at desc, c.id limit ${MAX_LISTED}
+  `;
+  let rows = await read();
+  // The first time in a workspace's channel: what was said before counts as read.
+  if (rows.some((row) => row.read_seq === null)) {
+    const fresh = rows.filter((row) => row.read_seq === null).map((row) => row.id);
+    await sql`
+      insert into chat_member (conversation_id, user_id, read_seq, joined_at)
+      select c.id, ${userId}, c.last_seq, ${Date.now()}::bigint from chat_conversation c
+      where c.id = any(string_to_array(${fresh.join("\n")}, E'\\n'))
+      on conflict do nothing
+    `;
+    rows = await read();
+  }
+  return rows.map((row) => {
+    const last = Number(row.last_seq);
+    const first = Number(row.first_seq);
+    return {
+      id: row.id,
+      kind: row.kind,
+      orgId: row.org_id,
+      name:
+        (row.kind === "direct"
+          ? row.peer_name?.trim()
+          : row.kind === "space"
+            ? row.org_name
+            : "") || row.name,
+      peerId: row.peer_id,
+      admin: row.kind === "group" && row.role === "admin",
+      muted: flag(row.muted),
+      last,
+      first,
+      read: Math.min(last, Math.max(Number(row.read_seq ?? last), first - 1)),
+      lastAt: Number(row.last_at),
+      preview:
+        row.message_kind === null
+          ? null
+          : {
+              author: row.author_name ?? "",
+              authorId: row.author_id,
+              kind: row.message_kind,
+              text: row.body ?? "",
+              deleted: flag(row.deleted),
+            },
+    };
+  });
+}
+
+export const listConversations = (sql: Sql, userId: string) => readConversations(sql, userId, null);
+
+/** A conversation the person is in. */
+export async function conversationFor(sql: Sql, userId: string, id: string): Promise<Found> {
+  const found = (await readConversations(sql, userId, id))[0];
+  if (!found) throw new ChatError(GONE);
+  return found;
+}
+
+async function groupFor(sql: Sql, userId: string, id: string): Promise<Found> {
+  const found = await conversationFor(sql, userId, id);
+  if (found.kind !== "group") throw new ChatError("Eso solo se puede hacer en un grupo.");
+  if (!found.admin) throw new ChatError("Solo quien administra el grupo puede cambiarlo.");
+  return found;
+}
+
+/** What a browser needs to know with the chat closed: what is unread, and what is muted. */
+export async function marksOf(sql: Sql, userId: string): Promise<Record<string, Mark>> {
+  const marks: Record<string, Mark> = {};
+  for (const { id, last, read, muted } of await readConversations(sql, userId, null))
+    if (muted || last > read) marks[id] = { last, read, muted };
+  return marks;
+}
+
+/** Who hears of what happens in a conversation. */
+export async function audienceOf(
+  sql: Sql,
+  conversation: Pick<Found, "id" | "orgId">,
+): Promise<Audience> {
+  if (conversation.orgId) return { org: conversation.orgId };
+  const rows = await sql<{ user_id: string }>`
+    select user_id from chat_member where conversation_id = ${conversation.id}
+  `;
+  return { people: rows.map((row) => row.user_id) };
+}
+
+// ── Messages ─────────────────────────────────────────────────────────────────
+
+type MessageRow = {
+  conversation_id: string;
+  seq: number;
+  id: string;
+  author_id: string | null;
+  author_name: string;
+  kind: "text" | "system";
+  body: string;
+  created_at: number;
+  edited_at: number | null;
+  deleted: unknown;
+};
+
+const messageOf = (row: MessageRow): ChatMessage => ({
+  conversationId: row.conversation_id,
+  seq: Number(row.seq),
+  id: row.id,
+  authorId: row.author_id,
+  author: row.author_name,
+  kind: row.kind,
+  text: row.body,
+  at: Number(row.created_at),
+  editedAt: row.edited_at === null ? null : Number(row.edited_at),
+  deleted: flag(row.deleted),
+});
+
+/** The last messages before `before` (null: the last ones), oldest first. */
+export async function readMessages(
+  sql: Sql,
+  userId: string,
+  conversationId: string,
+  before: number | null,
+): Promise<{ messages: ChatMessage[]; more: boolean }> {
+  await conversationFor(sql, userId, conversationId);
+  const rows = await sql<MessageRow>`
+    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+    from chat_message
+    where conversation_id = ${conversationId} and seq < ${before ?? Number.MAX_SAFE_INTEGER}
+    order by seq desc limit ${PAGE + 1}
+  `;
+  return {
+    messages: rows.slice(0, PAGE).reverse().map(messageOf),
+    more: rows.length > PAGE,
+  };
+}
+
+const clean = (text: string) => {
+  // Postgres keeps no null characters.
+  const body = text.replaceAll("\0", "").trim();
+  if (!body) throw new ChatError("Escribe un mensaje.");
+  if (body.length > MAX_TEXT) throw new ChatError(`Como mucho ${MAX_TEXT} caracteres.`);
+  return body;
+};
+
+/** Number a message and keep it, in one statement: two at once never take the same number. */
+async function append(
+  sql: Sql,
+  conversationId: string,
+  actor: Actor,
+  message: { id: string; kind: "text" | "system"; body: string },
+): Promise<ChatMessage> {
+  const now = Date.now();
+  const rows = await sql<MessageRow>`
+    with numbered as (
+      update chat_conversation set last_seq = last_seq + 1, last_at = ${now}
+      where id = ${conversationId} returning id, last_seq
+    ),
+    seen as (
+      insert into chat_member (conversation_id, user_id, read_seq, joined_at)
+      select id, ${actor.id}, last_seq, ${now}::bigint from numbered
+      on conflict (conversation_id, user_id) do update set read_seq = excluded.read_seq
+    )
+    insert into chat_message (conversation_id, seq, id, author_id, author_name, kind, body, created_at)
+    select id, last_seq, ${message.id}, ${actor.id}, ${actor.name}, ${message.kind}, ${message.body},
+      ${now}::bigint
+    from numbered
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+  `;
+  if (!rows[0]) throw new ChatError(GONE);
+  return messageOf(rows[0]);
+}
+
+export async function sendMessage(
+  sql: Sql,
+  actor: Actor,
+  conversationId: string,
+  input: { id: string; text: string },
+): Promise<{ message: ChatMessage; conversation: Found; again: boolean }> {
+  const body = clean(input.text);
+  const conversation = await conversationFor(sql, actor.id, conversationId);
+  if (conversation.kind === "direct" && !conversation.peerId)
+    throw new ChatError("Esa cuenta ya no existe: solo puedes leer lo que se escribió.");
+  try {
+    const message = await append(sql, conversationId, actor, { id: input.id, kind: "text", body });
+    return { message, conversation, again: false };
+  } catch (error) {
+    if (!conflict(error)) throw error;
+    // The browser sent it again because it never got the answer.
+    const rows = await sql<MessageRow>`
+      select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+      from chat_message
+      where id = ${input.id} and conversation_id = ${conversationId} and author_id = ${actor.id}
+    `;
+    if (!rows[0]) throw new ChatError("No se pudo enviar el mensaje.");
+    return { message: messageOf(rows[0]), conversation, again: true };
+  }
+}
+
+/** Change (or, with null, delete) a message of one's own. Its number stays. */
+export async function changeMessage(
+  sql: Sql,
+  userId: string,
+  conversationId: string,
+  seq: number,
+  text: string | null,
+): Promise<{ message: ChatMessage; conversation: Found }> {
+  const body = text === null ? "" : clean(text);
+  const conversation = await conversationFor(sql, userId, conversationId);
+  const rows = await sql<MessageRow>`
+    update chat_message set body = ${body}, deleted = ${text === null},
+      edited_at = ${Date.now()}::bigint
+    where conversation_id = ${conversationId} and seq = ${seq} and author_id = ${userId}
+      and kind = 'text' and not deleted
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+  `;
+  if (!rows[0]) throw new ChatError("Solo puedes cambiar tus propios mensajes.");
+  return { message: messageOf(rows[0]), conversation };
+}
+
+/** What was read, never backwards nor past the end. Null when it was read already. */
+export async function markRead(
+  sql: Sql,
+  userId: string,
+  conversationId: string,
+  seq: number,
+): Promise<number | null> {
+  const rows = await sql<{ read_seq: number }>`
+    update chat_member m set read_seq = least(${seq}::bigint, c.last_seq)
+    from chat_conversation c
+    where c.id = m.conversation_id and m.conversation_id = ${conversationId}
+      and m.user_id = ${userId} and m.read_seq < least(${seq}::bigint, c.last_seq)
+    returning m.read_seq
+  `;
+  return rows[0] ? Number(rows[0].read_seq) : null;
+}
+
+// ── Conversations ────────────────────────────────────────────────────────────
+
+/** Which of these people may use the chat. */
+async function allowedAmong(sql: Sql, ids: readonly string[]) {
+  return sql<{ id: string; name: string }>`
+    select u.id, u.name from "user" u
+    where u.id = any(string_to_array(${ids.join("\n")}, E'\\n')) and (
+      exists (select 1 from app_admin a where a.user_id = u.id)
+      or exists (select 1 from app_user_role r join app_role_permission p on p.role_id = r.role_id
+        where r.user_id = u.id and p.permission_key = 'chat.use'))
+    order by u.name
+  `;
+}
+
+/** The conversation with a person: the one there is, or a new one. */
+export async function openDirect(sql: Sql, actor: Actor, peerId: string): Promise<string> {
+  if (peerId === actor.id) throw new ChatError("Elige a otra persona.");
+  const key = directKey(actor.id, peerId);
+  const there = await sql<{ id: string }>`
+    select id from chat_conversation where direct_key = ${key}
+  `;
+  if (there[0]) return there[0].id;
+  if (!(await allowedAmong(sql, [peerId])).length)
+    throw new ChatError("Esa persona no puede usar el chat.");
+  const now = Date.now();
+  return sql.transaction(async (tx) => {
+    const rows = await tx<{ id: string }>`
+      insert into chat_conversation (id, kind, direct_key, last_at, created_at)
+      values (${randomUUID()}, 'direct', ${key}, ${now}, ${now})
+      on conflict (direct_key) do update set direct_key = excluded.direct_key
+      returning id
+    `;
+    const id = rows[0]!.id;
+    await tx`
+      insert into chat_member (conversation_id, user_id, joined_at)
+      select ${id}, u.id, ${now}::bigint from "user" u where u.id in (${actor.id}, ${peerId})
+      on conflict do nothing
+    `;
+    return id;
+  });
+}
+
+const nameOf = (text: string) => {
+  const name = text.replaceAll("\0", "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
+  if (!name) throw new ChatError("Escribe un nombre.");
+  return name;
+};
+
+/** Say in the conversation what happened to it. */
+const note = (sql: Sql, id: string, actor: Actor, body: string) =>
+  append(sql, id, actor, { id: randomUUID(), kind: "system", body });
+
+export async function createGroup(
+  sql: Sql,
+  actor: Actor,
+  input: { name: string; people: readonly string[] },
+): Promise<{ id: string; message: ChatMessage }> {
+  const name = nameOf(input.name);
+  const people = await allowedAmong(
+    sql,
+    input.people.filter((id) => id !== actor.id),
+  );
+  if (!people.length) throw new ChatError("Elige al menos a una persona.");
+  if (people.length >= MAX_MEMBERS) throw new ChatError(`Como mucho ${MAX_MEMBERS} personas.`);
+  const id = randomUUID();
+  const now = Date.now();
+  const message = await sql.transaction(async (tx) => {
+    await tx`
+      insert into chat_conversation (id, kind, name, last_at, created_at)
+      values (${id}, 'group', ${name}, ${now}, ${now})
+    `;
+    await tx`
+      insert into chat_member (conversation_id, user_id, role, joined_at)
+      select ${id}, u.id, case when u.id = ${actor.id} then 'admin' else 'member' end, ${now}::bigint
+      from "user" u
+      where u.id = any(string_to_array(${[actor.id, ...people.map((p) => p.id)].join("\n")}, E'\\n'))
+    `;
+    return note(tx, id, actor, `${actor.name} creó el grupo.`);
+  });
+  return { id, message };
+}
+
+export async function renameGroup(
+  sql: Sql,
+  actor: Actor,
+  id: string,
+  text: string,
+): Promise<ChatMessage> {
+  const name = nameOf(text);
+  await groupFor(sql, actor.id, id);
+  return sql.transaction(async (tx) => {
+    await tx`update chat_conversation set name = ${name} where id = ${id}`;
+    return note(tx, id, actor, `${actor.name} llamó al grupo «${name}».`);
+  });
+}
+
+export type Member = { id: string; name: string; loginName: string; admin: boolean };
+
+/** The people of a conversation, by name; of a big channel, only the first ones. */
+export async function membersOf(
+  sql: Sql,
+  userId: string,
+  id: string,
+): Promise<{ members: Member[]; total: number }> {
+  const found = await conversationFor(sql, userId, id);
+  const rows = found.orgId
+    ? await sql<{ id: string; name: string; login: string | null; role: string; total: number }>`
+        with recursive tree(id) as (
+          select id from app_org where id = ${found.orgId}
+          union
+          select o.id from app_org o join tree t on o.parent_id = t.id
+        ),
+        everyone(id) as (select distinct m.user_id from app_org_member m join tree t on t.id = m.org_id)
+        select u.id, u.name, coalesce(r.login_name, a.login_name) as login, 'member' as role,
+          (select count(*)::int from everyone) as total
+        from everyone e join "user" u on u.id = e.id
+        left join app_user_role r on r.user_id = u.id
+        left join app_admin a on a.user_id = u.id
+        order by u.name, u.id limit ${MAX_MEMBERS}
+      `
+    : await sql<{ id: string; name: string; login: string | null; role: string; total: number }>`
+        select u.id, u.name, coalesce(r.login_name, a.login_name) as login, m.role,
+          (count(*) over ())::int as total
+        from chat_member m join "user" u on u.id = m.user_id
+        left join app_user_role r on r.user_id = u.id
+        left join app_admin a on a.user_id = u.id
+        where m.conversation_id = ${id}
+        order by u.name, u.id limit ${MAX_MEMBERS}
+      `;
+  return {
+    members: rows.map((row) => ({
+      id: row.id,
+      name: row.name.trim() || row.login || "",
+      loginName: row.login ?? "",
+      admin: row.role === "admin",
+    })),
+    total: Number(rows[0]?.total ?? 0),
+  };
+}
+
+export async function addMembers(
+  sql: Sql,
+  actor: Actor,
+  id: string,
+  ids: readonly string[],
+): Promise<ChatMessage | null> {
+  await groupFor(sql, actor.id, id);
+  const people = await allowedAmong(sql, ids);
+  if (!people.length) throw new ChatError("Elige al menos a una persona.");
+  return sql.transaction(async (tx) => {
+    // Held until the end: two people adding at once do not go past the limit together.
+    const rows = await tx<{ last_seq: number }>`
+      select last_seq from chat_conversation where id = ${id} for update
+    `;
+    const now = Date.now();
+    const added = await tx<{ user_id: string }>`
+      insert into chat_member (conversation_id, user_id, read_seq, joined_at)
+      select ${id}, u.id, ${Number(rows[0]?.last_seq ?? 0)}::bigint, ${now}::bigint from "user" u
+      where u.id = any(string_to_array(${people.map((p) => p.id).join("\n")}, E'\\n'))
+      on conflict do nothing returning user_id
+    `;
+    if (!added.length) return null;
+    const count = await tx<{ n: number }>`
+      select count(*)::int as n from chat_member where conversation_id = ${id}
+    `;
+    if (Number(count[0]?.n) > MAX_MEMBERS)
+      throw new ChatError(`Como mucho ${MAX_MEMBERS} personas.`);
+    const fresh = new Set(added.map((row) => row.user_id));
+    const names = people.filter((person) => fresh.has(person.id)).map((person) => person.name);
+    const said =
+      names.length > 5
+        ? `${names.slice(0, 5).join(", ")} (+${names.length - 5})`
+        : names.join(", ");
+    return note(tx, id, actor, `${actor.name} añadió a ${said}.`);
+  });
+}
+
+/** A group always has somebody who runs it while there is anybody left; empty, it goes. */
+async function settleGroup(sql: Sql, id: string): Promise<boolean> {
+  await sql`
+    update chat_member set role = 'admin'
+    where conversation_id = ${id} and user_id = (
+      select user_id from chat_member where conversation_id = ${id} order by joined_at, user_id limit 1
+    ) and not exists (select 1 from chat_member where conversation_id = ${id} and role = 'admin')
+  `;
+  const gone = await sql`
+    delete from chat_conversation c where c.id = ${id} and c.kind <> 'space'
+      and not exists (select 1 from chat_member m where m.conversation_id = c.id)
+    returning id
+  `;
+  return gone.length > 0;
+}
+
+/** Take somebody out, or leave. Null when nobody is left and the group is gone. */
+export async function removeMember(
+  sql: Sql,
+  actor: Actor,
+  id: string,
+  userId: string,
+): Promise<ChatMessage | null> {
+  const leaving = userId === actor.id;
+  const found = leaving
+    ? await conversationFor(sql, actor.id, id)
+    : await groupFor(sql, actor.id, id);
+  if (found.kind !== "group") throw new ChatError("Eso solo se puede hacer en un grupo.");
+  return sql.transaction(async (tx) => {
+    await tx`select id from chat_conversation where id = ${id} for update`;
+    const rows = await tx<{ name: string }>`
+      delete from chat_member m using "user" u
+      where m.conversation_id = ${id} and m.user_id = ${userId} and u.id = m.user_id
+      returning u.name
+    `;
+    if (!rows[0]) throw new ChatError("Esa persona ya no está en el grupo.");
+    if (await settleGroup(tx, id)) return null;
+    const message = await note(
+      tx,
+      id,
+      actor,
+      leaving ? `${actor.name} salió del grupo.` : `${actor.name} quitó a ${rows[0].name}.`,
+    );
+    // Writing it down put whoever leaves back in.
+    if (leaving)
+      await tx`delete from chat_member where conversation_id = ${id} and user_id = ${userId}`;
+    return message;
+  });
+}
+
+export async function setAdmin(
+  sql: Sql,
+  actor: Actor,
+  id: string,
+  userId: string,
+  admin: boolean,
+): Promise<void> {
+  await groupFor(sql, actor.id, id);
+  await sql.transaction(async (tx) => {
+    await tx`select id from chat_conversation where id = ${id} for update`;
+    await tx`
+      update chat_member set role = ${admin ? "admin" : "member"}
+      where conversation_id = ${id} and user_id = ${userId}
+    `;
+    const left = await tx`
+      select 1 from chat_member where conversation_id = ${id} and role = 'admin' limit 1
+    `;
+    if (!left.length) throw new ChatError("El grupo necesita a alguien que lo administre.");
+  });
+}
+
+export async function setMuted(
+  sql: Sql,
+  userId: string,
+  id: string,
+  muted: boolean,
+): Promise<Mark> {
+  const { last, read } = await conversationFor(sql, userId, id);
+  await sql`
+    update chat_member set muted = ${muted} where conversation_id = ${id} and user_id = ${userId}
+  `;
+  return { last, read, muted };
+}
+
+/**
+ * Before an account is deleted: whoever they wrote to still sees with whom, and the groups they
+ * ran get somebody else. Their messages stay with their name, as in a conversation on paper.
+ */
+export async function forgetPerson(sql: Sql, userId: string): Promise<void> {
+  await sql.transaction(async (tx) => {
+    const rows = await tx<{ id: string; kind: string }>`
+      select c.id, c.kind from chat_member m join chat_conversation c on c.id = m.conversation_id
+      where m.user_id = ${userId}
+    `;
+    await tx`
+      update chat_conversation c set name = u.name from chat_member m, "user" u
+      where m.conversation_id = c.id and m.user_id = ${userId} and u.id = ${userId}
+        and c.kind = 'direct'
+    `;
+    await tx`delete from chat_member where user_id = ${userId}`;
+    for (const { id, kind } of rows) if (kind !== "space") await settleGroup(tx, id);
+  });
+}
+
+// ── How long it is kept ──────────────────────────────────────────────────────
+
+const RETENTION = "chat_retention_days";
+const BATCH = 5000;
+
+/** Days a message is kept; 0: always. */
+export async function readRetentionDays(sql: Sql): Promise<number> {
+  const rows = await sql<{ value: string }>`select value from app_setting where key = ${RETENTION}`;
+  const days = Number(rows[0]?.value);
+  return Number.isInteger(days) && days > 0 ? days : 0;
+}
+
+export async function writeRetentionDays(sql: Sql, days: number): Promise<void> {
+  await sql`
+    insert into app_setting (key, value) values (${RETENTION}, ${String(days)})
+    on conflict (key) do update set value = excluded.value
+  `;
+}
+
+/** Delete for good the messages past their time, a few thousand at a time. */
+export async function sweepMessages(sql: Sql, now = Date.now()): Promise<number> {
+  const days = await readRetentionDays(sql);
+  if (!days) return 0;
+  const cutoff = now - days * 86_400_000;
+  let total = 0;
+  for (;;) {
+    const rows = await sql<{ n: number }>`
+      with old as (
+        select conversation_id, seq from chat_message where created_at < ${cutoff}
+        order by created_at limit ${BATCH}
+      ),
+      gone as (
+        delete from chat_message m using old
+        where m.conversation_id = old.conversation_id and m.seq = old.seq
+        returning m.conversation_id, m.seq
+      ),
+      moved as (
+        update chat_conversation c set first_seq = greatest(c.first_seq, g.seq + 1)
+        from (select conversation_id, max(seq) as seq from gone group by conversation_id) g
+        where c.id = g.conversation_id
+      )
+      select count(*)::int as n from gone
+    `;
+    const n = Number(rows[0]?.n ?? 0);
+    total += n;
+    if (n < BATCH) return total;
+  }
+}

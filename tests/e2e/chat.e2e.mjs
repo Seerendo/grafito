@@ -1,0 +1,360 @@
+/**
+ * The chat between people: direct conversations and groups live in two browsers, what is unread
+ * with the window closed, several tabs of one person, workspaces' channels and what each role may
+ * do. In a real browser against the local test stack (project grafito-e2e). Not part of `npm test`.
+ *
+ *   E2E_BASE_URL=http://127.0.0.1:18080 \
+ *   E2E_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
+ *   E2E_BROWSERS=chrome \
+ *   node --test tests/e2e/chat.e2e.mjs
+ *
+ * It passes the same with several copies of the app (`up -d --scale app=2`).
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, test } from "node:test";
+import {
+  base,
+  engines,
+  member,
+  openPlace,
+  playwright,
+  query,
+  signIn,
+  until,
+} from "./vault-harness.mjs";
+
+const stamp = Date.now().toString(36);
+const FAST = 8000;
+
+for (const engine of engines) {
+  describe(`chat (${engine})`, () => {
+    let browser;
+    const people = {};
+    const pages = {};
+
+    before(async () => {
+      for (const key of ["ana", "luis", "eva"]) {
+        const who = await member(`e2echat-${key}`);
+        who.name = `${key[0].toUpperCase()}${key.slice(1)} ${stamp}`;
+        await query(`update "user" set name = $1 where id = $2`, [who.name, who.userId]);
+        people[key] = who;
+      }
+      browser = await playwright.chromium.launch(engine === "chrome" ? { channel: "chrome" } : {});
+      for (const key of ["ana", "luis", "eva"]) {
+        const { page } = await signIn(browser, people[key]);
+        page.setDefaultTimeout(FAST);
+        page.on("pageerror", (error) => assert.fail(`${key}: ${error.message}`));
+        pages[key] = page;
+        // Listening before anybody writes: what came earlier is counted, but gives no notice.
+        const listening = page.waitForResponse("**/api/chat/stream", { timeout: 20_000 });
+        await page.reload();
+        await listening;
+      }
+    });
+    after(() => browser?.close());
+
+    const chat = (page) => page.locator('[data-ui="chat"]');
+    const entryOf = (page, name) =>
+      chat(page).getByRole("button", { name: new RegExp(`^${name}`) });
+    const messages = (page) => page.locator('[data-ui="chat-messages"]');
+    const unread = (page) => page.locator('[data-ui="chat-button"]').getAttribute("data-unread");
+    const write = async (page, text) => {
+      await page.locator('[data-ui="chat-text"]').fill(text);
+      await page.keyboard.press("Enter");
+    };
+    const showsUnread = async (page, count) => {
+      let now;
+      try {
+        await until(async () => (now = await unread(page)) === String(count), "", FAST);
+      } catch {
+        assert.fail(`sin leer: ${now}, y no ${count}`);
+      }
+    };
+    const talkTo = async (page, name) => {
+      await page.getByRole("button", { name: "Nueva conversación" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("searchbox").fill(name);
+      await dialog.locator('[data-ui="chat-people"]').getByRole("button", { name }).click();
+      await dialog.waitFor({ state: "detached" });
+    };
+
+    test("la ventana del chat no se descarga hasta abrirla", async () => {
+      const page = pages.ana;
+      const scripts = () =>
+        page.evaluate(
+          () =>
+            performance
+              .getEntriesByType("resource")
+              .filter((entry) => /ChatScreen/.test(entry.name)).length,
+        );
+      assert.equal(await scripts(), 0);
+      await openPlace(page, "Chat");
+      await chat(page).waitFor();
+      assert.ok((await scripts()) > 0);
+    });
+
+    test("un mensaje llega al momento, avisa y se cuenta con el chat cerrado", async () => {
+      const { ana, luis } = pages;
+      await talkTo(ana, people.luis.name);
+      await write(ana, "Hola, Luis: https://grafito.test/x");
+      const notice = luis.locator('[data-ui="chat-notices"]').getByText("Hola, Luis");
+      await notice.waitFor();
+      await showsUnread(luis, 1);
+      await until(async () => (await luis.title()).startsWith("(1) "), "el título lo dice", FAST);
+      await notice.click();
+      await messages(luis).getByText("Hola, Luis").waitFor();
+      assert.equal(
+        await messages(luis).getByRole("link").getAttribute("href"),
+        "https://grafito.test/x",
+      );
+      await showsUnread(luis, 0);
+      await until(
+        async () =>
+          (
+            await query(
+              `select 1 from chat_member m join chat_conversation c on c.id = m.conversation_id
+               where m.user_id = $1 and m.read_seq = c.last_seq and c.last_seq > 0`,
+              [people.luis.userId],
+            )
+          ).length === 1,
+        "queda leído en el servidor",
+        FAST,
+      );
+      const start = Date.now();
+      await write(luis, "Hola, Ana");
+      await messages(ana).getByText("Hola, Ana").waitFor();
+      assert.ok(Date.now() - start < 2000, `tardó ${Date.now() - start} ms`);
+      assert.equal(await luis.locator('[data-ui="chat-notices"]').count(), 0);
+    });
+
+    test("varios seguidos llegan en orden y una sola vez", async () => {
+      const { ana, luis } = pages;
+      for (let index = 1; index <= 12; index += 1) await write(ana, `seguido ${index}`);
+      await messages(luis).getByText("seguido 12", { exact: true }).waitFor();
+      const seen = (await messages(luis).locator('[data-ui="chat-message"]').allInnerTexts())
+        .map((text) => /seguido (\d+)/.exec(text)?.[1])
+        .filter(Boolean)
+        .map(Number);
+      assert.deepEqual(
+        seen,
+        Array.from({ length: 12 }, (_, index) => index + 1),
+      );
+      await until(
+        async () => (await ana.locator('[data-ui="chat-pending"]').count()) === 0,
+        "enviados",
+        FAST,
+      );
+    });
+
+    test("editar y borrar se ven en el otro lado, y solo lo propio", async () => {
+      const { ana, luis } = pages;
+      await write(ana, "con erata");
+      const mine = messages(ana).locator('[data-ui="chat-message"]').last();
+      await mine.getByText("con erata").click({ button: "right" });
+      await ana.getByRole("menuitem", { name: "Editar" }).click();
+      await write(ana, "sin errata");
+      await messages(luis).getByText("sin errata").waitFor();
+      await messages(luis).getByText("editado").waitFor();
+      await messages(luis).getByText("sin errata").click({ button: "right" });
+      assert.equal(await luis.getByRole("menuitem", { name: "Eliminar" }).count(), 0);
+      await luis.keyboard.press("Escape");
+      await messages(ana).getByText("sin errata").click({ button: "right" });
+      await ana.getByRole("menuitem", { name: "Eliminar" }).click();
+      await ana.getByRole("dialog").getByRole("button", { name: "Eliminar" }).click();
+      await messages(luis).getByText("Mensaje eliminado").waitFor();
+      assert.equal(await messages(luis).getByText("sin errata").count(), 0);
+    });
+
+    test("un grupo: se crea, se habla, se silencia y se saca a alguien", async () => {
+      const { ana, luis, eva } = pages;
+      const name = `Obra ${stamp}`;
+      await ana.getByRole("button", { name: "Nueva conversación" }).click();
+      const dialog = ana.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Nuevo grupo" }).click();
+      await dialog.getByLabel("Nombre del grupo").fill(name);
+      for (const key of ["luis", "eva"]) {
+        await dialog.getByRole("searchbox").fill(people[key].name);
+        await dialog
+          .locator('[data-ui="chat-people"]')
+          .getByRole("button", { name: people[key].name })
+          .click();
+      }
+      await dialog.getByRole("button", { name: "Crear grupo" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await write(ana, "Reunión a las diez");
+      await showsUnread(eva, 2);
+      await openPlace(eva, "Chat");
+      await entryOf(eva, name).click();
+      await messages(eva).getByText("Reunión a las diez").waitFor();
+      await messages(eva).getByText("Mensajes nuevos").waitFor();
+      await showsUnread(eva, 0);
+
+      // Luis lo silencia: le llega, pero ni avisa ni cuenta.
+      await entryOf(luis, name).click();
+      await luis.getByRole("button", { name: "Opciones de la conversación" }).click();
+      await luis.getByRole("menuitem", { name: "Silenciar" }).click();
+      await chat(luis).getByLabel("Silenciada").first().waitFor();
+      await entryOf(luis, people.ana.name).click();
+      await write(ana, "¿Venís?");
+      await chat(luis).getByText(`${people.ana.name}: ¿Venís?`).waitFor();
+      assert.equal(await unread(luis), "0");
+      assert.equal(await luis.locator('[data-ui="chat-notices"]').count(), 0);
+
+      await ana.getByRole("button", { name: "Opciones de la conversación" }).click();
+      await ana.getByRole("menuitem", { name: "Personas" }).click();
+      await ana.getByRole("button", { name: `Quitar a ${people.eva.name} del grupo` }).click();
+      await chat(eva).getByText("Esa conversación no existe o ya no estás en ella.").waitFor();
+      await ana.keyboard.press("Escape");
+      await messages(ana).getByText(`${people.ana.name} quitó a ${people.eva.name}.`).waitFor();
+    });
+
+    test("lo de antes se lee hacia arriba sin que salte lo que se mira", async () => {
+      const { ana } = pages;
+      const [{ id }] = await query(`select id from chat_conversation where direct_key = $1`, [
+        [people.ana.userId, people.luis.userId].sort().join("\n"),
+      ]);
+      await query(
+        `with c as (update chat_conversation set last_seq = last_seq + 200 where id = $1 returning last_seq - 200 as base)
+         insert into chat_message (conversation_id, seq, id, author_id, author_name, body, created_at)
+         select $1, c.base + i, gen_random_uuid()::text, $2, 'Luis', 'relleno ' || i, $3 from c, generate_series(1, 200) i`,
+        [id, people.luis.userId, Date.now()],
+      );
+      await query(
+        `update chat_member set read_seq = (select last_seq from chat_conversation where id = $1) where conversation_id = $1`,
+        [id],
+      );
+      // Written in the database behind the server's back: nobody was told.
+      await pages.luis.reload();
+      await ana.goto(`${base}/chat?conversation=${id}`);
+      await messages(ana).getByText("relleno 200", { exact: true }).waitFor();
+      assert.equal(await messages(ana).locator('[data-ui="chat-message"]').count(), 50);
+      const box = messages(ana);
+      await box.evaluate((element) => {
+        element.scrollTop = 350;
+      });
+      const top = () =>
+        box.evaluate((element) => {
+          const edge = element.getBoundingClientRect().top;
+          for (const item of element.querySelectorAll('[data-ui="chat-message"]')) {
+            const at = item.getBoundingClientRect().top - edge;
+            if (at >= 0) return { seq: item.getAttribute("data-seq"), at: Math.round(at) };
+          }
+        });
+      const was = await top();
+      await until(
+        async () => (await box.locator('[data-ui="chat-message"]').count()) === 100,
+        "la página anterior",
+        FAST,
+      );
+      const now = await top();
+      assert.equal(now.seq, was.seq);
+      assert.ok(Math.abs(now.at - was.at) <= 24, `se movió ${now.at - was.at} px`);
+    });
+
+    test("dos pestañas de una persona usan una sola conexión y saben lo mismo", async () => {
+      const { ana, luis } = pages;
+      await luis.locator('[data-ui="window"][data-kind="chat"] [data-ui="window-close"]').click();
+      let streams = 0;
+      luis.context().on("request", (request) => {
+        if (request.url().endsWith("/api/chat/stream")) streams += 1;
+      });
+      const second = await luis.context().newPage();
+      await second.goto(`${base}/`);
+      await second.locator('[data-ui="chat-button"]').waitFor();
+      await second.waitForTimeout(3500);
+      assert.equal(streams, 0);
+      await openPlace(ana, "Chat");
+      await write(ana, "para las dos");
+      await showsUnread(luis, 1);
+      await showsUnread(second, 1);
+      await second.locator('[data-ui="chat-button"]').click();
+      await entryOf(second, people.ana.name).click();
+      await showsUnread(second, 0);
+      await showsUnread(luis, 0);
+      // La que escuchaba se cierra: la otra sigue.
+      await luis.close();
+      pages.luis = second;
+      second.setDefaultTimeout(FAST);
+      await until(() => streams === 1, "la otra pestaña toma la conexión", FAST);
+      await second.waitForTimeout(500);
+      await write(ana, "¿sigues?");
+      await messages(second).getByText("¿sigues?").waitFor();
+    });
+
+    test("sin conexión lo escrito no se pierde ni se repite", async () => {
+      const { ana, luis } = pages;
+      await ana.route("**/_serverFn/**", async (route) => {
+        const sending =
+          route.request().method() === "POST" && route.request().postData()?.includes("a medias");
+        if (!sending) return route.continue();
+        // Llega al servidor, pero la respuesta se pierde.
+        await route.fetch();
+        await route.abort();
+      });
+      await write(ana, "a medias");
+      const again = ana.getByRole("button", { name: "Reintentar" });
+      // El aviso del servidor puede llegar antes que el fallo: entonces ya está enviado.
+      await Promise.race([again.waitFor(), messages(luis).getByText("a medias").waitFor()]);
+      await ana.unroute("**/_serverFn/**");
+      if (await again.count()) await again.click();
+      await messages(luis).getByText("a medias").waitFor();
+      await ana.waitForTimeout(500);
+      assert.equal(await messages(luis).getByText("a medias").count(), 1);
+      assert.equal(await messages(ana).getByText("a medias").count(), 1);
+    });
+
+    test("el canal del espacio es de los miembros de su organización", async () => {
+      const org = `e2echat-org-${stamp}`;
+      await query(`insert into app_org (id, name) values ($1, $2)`, [org, `Dirección ${stamp}`]);
+      await query(
+        `insert into chat_conversation (id, kind, org_id, last_at, created_at) values ($1, 'space', $2, $3, $3)`,
+        [randomUUID(), org, Date.now()],
+      );
+      await query(`insert into app_org_member (org_id, user_id) values ($1, $2), ($1, $3)`, [
+        org,
+        people.ana.userId,
+        people.eva.userId,
+      ]);
+      const { ana, eva } = pages;
+      await eva.reload();
+      await ana.reload();
+      const entry = (page) =>
+        chat(page)
+          .locator('[data-ui="chat-entry"]')
+          .filter({ hasText: `Dirección ${stamp}` });
+      await entry(eva).waitFor();
+      await entry(ana).click();
+      await write(ana, "a toda la organización");
+      await chat(eva).getByText("a toda la organización").waitFor();
+      assert.equal(await entry(pages.luis).count(), 0);
+    });
+
+    test("sin el permiso no hay chat, ni siquiera por su dirección", async () => {
+      const role = `e2echat-${stamp}`;
+      await query(`insert into app_role (id, name) values ($1, $1)`, [role]);
+      await query(
+        `insert into app_role_permission (role_id, permission_key)
+         select $1, permission_key from app_role_permission where role_id = 'miembro' and permission_key <> 'chat.use'`,
+        [role],
+      );
+      await query(`update app_user_role set role_id = $1 where user_id = $2`, [
+        role,
+        people.eva.userId,
+      ]);
+      const { eva } = pages;
+      await eva.goto(`${base}/`);
+      await eva.locator('[data-ui="start"]').click();
+      await eva.getByRole("menuitem", { name: "Calendario" }).waitFor();
+      assert.equal(await eva.getByRole("menuitem", { name: "Chat" }).count(), 0);
+      assert.equal(await eva.locator('[data-ui="chat-button"]').count(), 0);
+      const status = await eva.evaluate(async () => {
+        const token = localStorage.getItem("grafito-auth.bearer-token");
+        return (await fetch("/api/chat/stream", { headers: { authorization: `Bearer ${token}` } }))
+          .status;
+      });
+      assert.equal(status, 403);
+      assert.equal((await fetch(`${base}/api/chat/stream`)).status, 401);
+    });
+  });
+}

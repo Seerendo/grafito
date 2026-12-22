@@ -1,0 +1,244 @@
+import { randomUUID } from "node:crypto";
+import type { ChatEvent } from "@/domain/chat";
+import type { Sql } from "@/lib/db";
+import { LISTEN_WAIT_MS, redisConfigured, redisListen, redisPublish } from "./redis.ts";
+
+/**
+ * The open browsers of this process and what they are told. Each one holds a single answer that
+ * never ends (server-sent events, routes/api/chat/stream.ts): nothing is asked while nothing
+ * happens. An event goes at once to the browsers here and, through Redis, to those of the other
+ * replicas. Nothing is kept: whoever was not listening reads it from the database on coming back.
+ */
+
+const CHANNEL = "grafito:chat";
+/** Proxies close an answer that says nothing for a minute. */
+const BEAT_MS = 25_000;
+/** How often an open answer checks that its session and its permission are still there. */
+const CHECK_MS = 5 * 60_000;
+/** Events waiting for a browser that does not read them; past this it starts again. */
+const MAX_WAITING = 500;
+
+/** Who hears it: these people, or everyone in an organization (a workspace's channel). */
+export type Audience = { people: readonly string[] } | { org: string };
+
+type Wire = { from: string; to: Audience | "all"; event?: ChatEvent; end?: true };
+
+type Listener = {
+  controller: ReadableStreamDefaultController<Uint8Array>;
+  checkAt: number;
+  /** What arrives before its `hello`, which would undo it with an older count. */
+  early: Uint8Array[] | null;
+};
+
+type Hub = {
+  id: string;
+  people: Map<string, Set<Listener>>;
+  beat?: ReturnType<typeof setInterval>;
+  listening?: Promise<void>;
+};
+
+const globalRef = globalThis as typeof globalThis & { __grafitoChat__?: Hub };
+const hub = (): Hub => (globalRef.__grafitoChat__ ??= { id: randomUUID(), people: new Map() });
+
+const encoder = new TextEncoder();
+const BEAT = encoder.encode(": \n\n");
+const lineOf = (event: ChatEvent) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
+
+function drop(userId: string, listener: Listener): void {
+  const { people } = hub();
+  const mine = people.get(userId);
+  if (!mine?.delete(listener)) return;
+  if (!mine.size) people.delete(userId);
+  try {
+    listener.controller.close();
+  } catch {
+    // The browser had gone already.
+  }
+}
+
+function write(userId: string, listener: Listener, bytes: Uint8Array): void {
+  if (listener.early) {
+    listener.early.push(bytes);
+    return;
+  }
+  if ((listener.controller.desiredSize ?? 0) < -MAX_WAITING) return drop(userId, listener);
+  try {
+    listener.controller.enqueue(bytes);
+  } catch {
+    drop(userId, listener);
+  }
+}
+
+/** Those of `org` who have Grafito open here. */
+async function openMembers(org: string): Promise<string[]> {
+  const open = [...hub().people.keys()];
+  if (!open.length) return [];
+  const { getSql } = await import("@/lib/db");
+  return membersAmong(await getSql(), org, open);
+}
+
+/** Which of `people` are in an organization or in one below it. */
+export async function membersAmong(
+  sql: Sql,
+  org: string,
+  people: readonly string[],
+): Promise<string[]> {
+  const rows = await sql<{ user_id: string }>`
+    with recursive tree(id) as (
+      select id from app_org where id = ${org}
+      union
+      select o.id from app_org o join tree t on o.parent_id = t.id
+    )
+    select distinct m.user_id from app_org_member m join tree t on t.id = m.org_id
+    where m.user_id = any(string_to_array(${people.join("\n")}, E'\\n'))
+  `;
+  return rows.map((row) => row.user_id);
+}
+
+async function deliver({ to, event, end }: Wire): Promise<void> {
+  const { people } = hub();
+  if (!people.size) return;
+  const ids =
+    to === "all" ? [...people.keys()] : "people" in to ? to.people : await openMembers(to.org);
+  const bytes = event ? lineOf(event) : null;
+  for (const id of ids)
+    for (const listener of [...(people.get(id) ?? [])])
+      if (bytes) write(id, listener, bytes);
+      else if (end) drop(id, listener);
+}
+
+/** Once more after a moment if Redis did not answer. When it was down, coming back resyncs all. */
+async function publish(text: string): Promise<void> {
+  if (!redisConfigured() || (await redisPublish(CHANNEL, text))) return;
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  if (!(await redisPublish(CHANNEL, text))) console.error("[chat] Redis did not take a message");
+}
+
+async function send(wire: Omit<Wire, "from">): Promise<void> {
+  const full: Wire = { from: hub().id, ...wire };
+  await Promise.all([
+    deliver(full).catch((error) => console.error("[chat]", error)),
+    publish(JSON.stringify(full)),
+  ]);
+}
+
+/** Tell something to whoever has Grafito open. It never fails nor holds what caused it. */
+export function tell(to: Audience, event: ChatEvent): void {
+  void send({ to, event });
+}
+
+/** Close what a person has open (null: everybody): their session was ended. */
+export function hangUp(userId: string | null): void {
+  void send({ to: userId === null ? "all" : { people: [userId] }, end: true });
+}
+
+function listen(): Promise<void> {
+  const state = hub();
+  state.listening ??= redisListen(
+    CHANNEL,
+    (text) => {
+      try {
+        const wire = JSON.parse(text) as Wire;
+        if (wire.from !== state.id)
+          void deliver(wire).catch((error) => console.error("[chat]", error));
+      } catch {
+        // Not ours.
+      }
+    },
+    () => void deliver({ from: state.id, to: "all", event: { type: "resync" } }),
+  ).catch(() => {
+    // Without Redis at the start: the next browser that opens tries again.
+    state.listening = undefined;
+  });
+  return state.listening;
+}
+
+function startBeat(): void {
+  const state = hub();
+  state.beat ??= setInterval(() => {
+    if (!state.people.size) {
+      clearInterval(state.beat);
+      state.beat = undefined;
+      return;
+    }
+    const now = Date.now();
+    for (const [id, mine] of state.people)
+      for (const listener of [...mine]) {
+        write(id, listener, BEAT);
+        if (listener.checkAt > now) continue;
+        listener.checkAt = now + CHECK_MS;
+        void stillAllowed(id).then((ok) => ok || drop(id, listener));
+      }
+  }, BEAT_MS);
+  state.beat.unref?.();
+}
+
+async function stillAllowed(userId: string): Promise<boolean> {
+  try {
+    const [{ getSql }, { assertLease }, { readPermissionGrants }] = await Promise.all([
+      import("@/lib/db"),
+      import("./lease"),
+      import("./profile"),
+    ]);
+    const sql = await getSql();
+    if (!(await assertLease(sql, userId)).ok) return false;
+    const grants = await readPermissionGrants(sql, userId);
+    return grants.isAdmin || grants.permissions.includes("chat.use");
+  } catch {
+    // The database is away: asked again at the next check.
+    return true;
+  }
+}
+
+/**
+ * The answer for a browser. It hears from before `hello` is read, so nothing falls in between:
+ * what arrives twice is told apart by its number.
+ */
+export function openStream(
+  userId: string,
+  hello: () => Promise<ChatEvent>,
+): ReadableStream<Uint8Array> {
+  const state = hub();
+  let listener: Listener | undefined;
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      listener = {
+        controller,
+        // Spread, so a restart does not make everybody check at the same time.
+        checkAt: Date.now() + CHECK_MS * (0.5 + Math.random() / 2),
+        early: [],
+      };
+      const mine = state.people.get(userId) ?? new Set();
+      mine.add(listener);
+      state.people.set(userId, mine);
+      startBeat();
+      const hearing = listen().then(() => true);
+      const inTime = await Promise.race([
+        hearing,
+        new Promise<false>((resolve) => setTimeout(resolve, LISTEN_WAIT_MS, false)),
+      ]);
+      // Greeted without hearing the other replicas yet: it starts again once they are heard.
+      if (!inTime) {
+        const late = listener;
+        void hearing.then(() => write(userId, late, lineOf({ type: "resync" })));
+      }
+      try {
+        const first = lineOf(await hello());
+        const early = listener.early ?? [];
+        listener.early = null;
+        for (const bytes of [first, ...early]) write(userId, listener, bytes);
+      } catch (error) {
+        console.error("[chat]", error);
+        drop(userId, listener);
+      }
+    },
+    cancel() {
+      if (listener) drop(userId, listener);
+    },
+  });
+}
+
+/** The server is stopping: let go of every browser, which comes back by itself. */
+export function closeAll(): void {
+  for (const [id, mine] of hub().people) for (const listener of [...mine]) drop(id, listener);
+}

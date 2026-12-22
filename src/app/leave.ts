@@ -1,5 +1,6 @@
 import { clearAccountProfile } from "@/app/account-profile";
 import { forgetAlerts } from "@/app/calendar/alerts";
+import { stopChat } from "@/app/chat/live";
 import { clearPermissions } from "@/app/permissions";
 import { clearMyShares } from "@/app/shares";
 import { useSharedView } from "@/app/shared-view";
@@ -45,6 +46,7 @@ export async function leaveApp(forget?: string): Promise<boolean> {
     forgetSync(forget);
     forgetAlerts(forget);
   }
+  stopChat();
   clearPermissions();
   clearMyShares();
   useSharedView.getState().closeShared();

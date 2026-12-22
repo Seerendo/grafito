@@ -1,0 +1,358 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { MAX_MEMBERS, MAX_TEXT, type ChatMessage, type Conversation } from "@/domain/chat";
+import type { Sql } from "@/lib/db";
+import { authMiddleware } from "@/lib/auth/middleware";
+import { logActivity } from "@/server/audit";
+import {
+  addMembers,
+  audienceOf,
+  changeMessage,
+  ChatError,
+  conversationFor,
+  createGroup,
+  listConversations,
+  markRead,
+  membersOf,
+  openDirect,
+  readMessages,
+  readRetentionDays,
+  removeMember,
+  renameGroup,
+  sendMessage,
+  setAdmin,
+  setMuted,
+  writeRetentionDays,
+  type Actor,
+  type Found,
+} from "@/server/chat";
+import { tell } from "@/server/chat-hub";
+import { requireLease } from "@/server/lease";
+import { peopleAllowed, peopleNames } from "@/server/people";
+import { allows, readPermissionGrants, readUserProfile } from "@/server/profile";
+
+/**
+ * Server functions of the chat. Each one needs chat.use, looks up again what the person may see
+ * (server/chat.ts) and tells the browsers of the others (server/chat-hub.ts).
+ */
+
+const id = z.string().min(1).max(80);
+const seq = z.number().int().min(0);
+
+async function open(userId: string): Promise<{ sql: Sql; actor: Actor }> {
+  const sql = await requireLease(userId);
+  // Not the whole profile: it is several queries, and a message is written often.
+  const [grants, rows] = await Promise.all([
+    readPermissionGrants(sql, userId),
+    sql<{ name: string }>`select name from "user" where id = ${userId}`,
+  ]);
+  if (!allows(grants, "chat.use")) throw new ChatError("No tienes permiso para usar el chat.");
+  return { sql, actor: { id: userId, name: rows[0]?.name?.trim() || "Alguien" } };
+}
+
+function failure(error: unknown): { ok: false; error: string } {
+  if (error instanceof ChatError) return { ok: false, error: error.message };
+  console.error("[chat]", error);
+  return { ok: false, error: "No se pudo completar." };
+}
+
+/** What a person writes in half a minute; past this it is a script. */
+const BURST = 60;
+const BURST_MS = 30_000;
+const written = new Map<string, { from: number; count: number }>();
+
+function notTooFast(userId: string): void {
+  const now = Date.now();
+  const mine = written.get(userId);
+  if (!mine || now - mine.from > BURST_MS) {
+    if (written.size > 10_000) written.clear();
+    written.set(userId, { from: now, count: 1 });
+  } else if (++mine.count > BURST)
+    throw new ChatError("Vas demasiado rápido: espera unos segundos.");
+}
+
+const shown = ({ orgId: _org, first: _first, ...conversation }: Found): Conversation =>
+  conversation;
+
+async function tellMessage(
+  sql: Sql,
+  conversation: Pick<Found, "id" | "orgId" | "kind" | "name">,
+  message: ChatMessage,
+): Promise<void> {
+  tell(await audienceOf(sql, conversation), {
+    type: "message",
+    message,
+    // Whom a direct one is with depends on who looks: the author says it.
+    name: conversation.kind === "direct" ? "" : conversation.name,
+  });
+}
+
+/** A change of a group: what was written about it, and that its people or its name are others. */
+async function tellGroup(sql: Sql, conversationId: string, message: ChatMessage | null) {
+  const rows = await sql<{ name: string }>`
+    select name from chat_conversation where id = ${conversationId}
+  `;
+  const conversation = {
+    id: conversationId,
+    orgId: null,
+    kind: "group" as const,
+    name: rows[0]?.name ?? "",
+  };
+  if (message) await tellMessage(sql, conversation, message);
+  tell(await audienceOf(sql, conversation), { type: "conversation", conversationId });
+}
+
+export const chatList = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const conversations = (await listConversations(sql, context.userId)).map(shown);
+      return { ok: true as const, conversations };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatMessages = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ conversationId: id, before: seq.nullable() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const page = await readMessages(sql, context.userId, data.conversationId, data.before);
+      return { ok: true as const, ...page };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatSend = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        conversationId: id,
+        id: z.string().uuid(),
+        text: z.string().max(MAX_TEXT * 2),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      notTooFast(context.userId);
+      const sent = await sendMessage(sql, actor, data.conversationId, data);
+      if (!sent.again) await tellMessage(sql, sent.conversation, sent.message);
+      return { ok: true as const, message: sent.message };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Change what one wrote; without text, delete it. */
+export const chatChange = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        conversationId: id,
+        seq,
+        text: z
+          .string()
+          .max(MAX_TEXT * 2)
+          .nullable(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const { message, conversation } = await changeMessage(
+        sql,
+        context.userId,
+        data.conversationId,
+        data.seq,
+        data.text,
+      );
+      tell(await audienceOf(sql, conversation), { type: "changed", message });
+      return { ok: true as const, message };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatRead = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id, seq }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const read = await markRead(sql, context.userId, data.conversationId, data.seq);
+      // The person's other windows and devices stop counting it.
+      if (read !== null)
+        tell(
+          { people: [context.userId] },
+          { type: "read", conversationId: data.conversationId, seq: read },
+        );
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** People to write to: those whose role has the chat. */
+export const chatPeople = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ query: z.string().max(120) }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const ids = await peopleAllowed(sql, "chat.use", data.query, [context.userId]);
+      return { ok: true as const, people: await peopleNames(sql, ids) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatOpenDirect = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ userId: id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      const conversationId = await openDirect(sql, actor, data.userId);
+      const found = await conversationFor(sql, context.userId, conversationId);
+      return { ok: true as const, conversation: shown(found) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatCreateGroup = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ name: z.string().max(200), people: z.array(id).max(MAX_MEMBERS) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      const made = await createGroup(sql, actor, data);
+      await tellGroup(sql, made.id, made.message);
+      const found = await conversationFor(sql, context.userId, made.id);
+      return { ok: true as const, conversation: shown(found) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatMembers = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      return { ok: true as const, ...(await membersOf(sql, context.userId, data.conversationId)) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Everything that can be done to a group, and muting any conversation. */
+const groupChange = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("rename"), name: z.string().max(200) }),
+  z.object({ do: z.literal("add"), people: z.array(id).min(1).max(MAX_MEMBERS) }),
+  z.object({ do: z.literal("remove"), userId: id }),
+  z.object({ do: z.literal("admin"), userId: id, admin: z.boolean() }),
+  z.object({ do: z.literal("leave") }),
+  z.object({ do: z.literal("mute"), muted: z.boolean() }),
+]);
+
+export type GroupChange = z.output<typeof groupChange>;
+
+export const chatChangeGroup = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id, change: groupChange }).parse(input))
+  .handler(async ({ context, data }) => {
+    const { conversationId, change } = data;
+    try {
+      const { sql, actor } = await open(context.userId);
+      switch (change.do) {
+        case "mute":
+          tell(
+            { people: [actor.id] },
+            {
+              type: "conversation",
+              conversationId,
+              mark: await setMuted(sql, actor.id, conversationId, change.muted),
+            },
+          );
+          break;
+        case "rename":
+          await tellGroup(
+            sql,
+            conversationId,
+            await renameGroup(sql, actor, conversationId, change.name),
+          );
+          break;
+        case "add":
+          await tellGroup(
+            sql,
+            conversationId,
+            await addMembers(sql, actor, conversationId, change.people),
+          );
+          break;
+        case "admin":
+          await setAdmin(sql, actor, conversationId, change.userId, change.admin);
+          await tellGroup(sql, conversationId, null);
+          break;
+        case "remove":
+        case "leave": {
+          const who = change.do === "leave" ? actor.id : change.userId;
+          const message = await removeMember(sql, actor, conversationId, who);
+          tell({ people: [who] }, { type: "gone", conversationId });
+          if (message) await tellGroup(sql, conversationId, message);
+        }
+      }
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+// ── Administration ───────────────────────────────────────────────────────────
+
+const MAX_DAYS = 3650;
+
+/** How many days messages are kept; needs security.manage. */
+export const chatRetention = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await requireLease(context.userId);
+    if (!allows(await readUserProfile(sql, context.userId), "security.manage"))
+      return { ok: false as const };
+    return { ok: true as const, days: await readRetentionDays(sql) };
+  });
+
+export const saveChatRetention = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ days: z.number().int().min(0).max(MAX_DAYS) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    const profile = await readUserProfile(sql, context.userId);
+    if (!allows(profile, "security.manage")) return { ok: false as const, error: "Sin permiso." };
+    await writeRetentionDays(sql, data.days);
+    await logActivity(sql, {
+      actorId: context.userId,
+      actorName: profile.loginName || profile.displayName,
+      area: "Seguridad",
+      message: data.days
+        ? `Los mensajes del chat se borran a los ${data.days} días`
+        : "Los mensajes del chat se guardan siempre",
+    });
+    return { ok: true as const };
+  });

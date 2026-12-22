@@ -29,11 +29,7 @@ export function CalendarNotices() {
     windows.setView(windows.open(view), view);
   };
   return (
-    <div
-      data-ui="calendar-notices"
-      role="status"
-      className="fixed right-4 bottom-18 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
-    >
+    <div data-ui="calendar-notices" role="status" className="flex flex-col gap-2">
       {notices.map((notice) => {
         const failed = notice.kind === "failed";
         const title = failed ? notice.message.subject || t("(Sin asunto)") : notice.event.title;

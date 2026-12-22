@@ -124,10 +124,26 @@ const SUBJECTS: Subject[] = [
           from calendar_org_grant g join app_org o on o.id = g.org_id where g.calendar_id = c.id) as organizations
       from calendar c where c.owner_id = $1 order by c.created_at`,
   },
+  {
+    file: "chat/conversaciones",
+    query: `select c.id, c.kind, coalesce(nullif(c.name, ''), o.name,
+          (select u.name from chat_member x join "user" u on u.id = x.user_id
+            where x.conversation_id = c.id and c.kind = 'direct' and x.user_id <> $1 limit 1)) as name,
+        m.role, m.muted, m.joined_at
+      from chat_member m join chat_conversation c on c.id = m.conversation_id
+        left join app_org o on o.id = c.org_id
+      where m.user_id = $1 order by c.created_at`,
+  },
 ];
 
 /** Too many, or too big, to read at once: pages by id, one JSON object per line. */
 const LONG: Subject[] = [
+  {
+    // What they wrote; what others wrote to them is theirs.
+    file: "chat/mensajes",
+    query: `select id, conversation_id, body, created_at, edited_at from chat_message
+      where author_id = $1 and id > $2 and kind = 'text' and not deleted order by id limit 500`,
+  },
   {
     // What is in their calendars, and what they wrote in others'.
     file: "calendario/eventos",

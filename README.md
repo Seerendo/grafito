@@ -30,6 +30,7 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 - [Administration](#administration)
 - [Email](#email)
 - [Calendar](#calendar)
+- [Chat](#chat)
 - [MCP server](#mcp-server)
 - [REST API](#rest-api)
 - [Configuration](#configuration)
@@ -1418,6 +1419,29 @@ organizations' and those shared with you, by day, week, month or list.
 - **Email calendars:** those of your email accounts can be shown beside them.
   They are off until you turn them on.
 - **.ics files** go in and out. The role needs the **Calendario** permission.
+
+## Chat
+
+The **Chat** icon of the desktop opens the conversations between the people of
+this Grafito. Anyone whose role has the **Chat** permission can find and write
+to anyone else who has it.
+
+- **Direct conversations and groups:** the pencil starts one. Whoever makes a
+  group administers it: its name, who is in it and who else administers it.
+  Whoever is added also reads what was written before.
+- **Workspace channels:** every workspace has one, always with the members of
+  its organization.
+- Messages arrive at once. With the window closed, the chat button of the
+  taskbar and the title of the tab say how many are unread, and a notice shows
+  the message. A conversation can be muted. From its menu, the browser can also
+  give notices while Grafito is behind other windows.
+- What you wrote can be edited or deleted. A message that could not be sent
+  stays there to try again, and is never written twice.
+- Messages are kept forever, unless **Administración → Seguridad → Mensajes del
+  chat** sets after how many days they are deleted.
+- Administrators have no way in Grafito to read the conversations of others.
+  Messages are not end-to-end encrypted: whoever runs the server can reach the
+  database.
 
 ## MCP server
 

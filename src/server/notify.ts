@@ -294,6 +294,14 @@ async function mailAlerts(sql: Sql): Promise<void> {
   );
 }
 
+/** Chat messages past the days they are kept; one replica looks every ten minutes. */
+async function sweepChat(sql: Sql): Promise<void> {
+  const { claimJob } = await import("./jobs");
+  if (!(await claimJob(sql, "chat-retention", 10 * 60_000))) return;
+  const { sweepMessages } = await import("./chat");
+  await sweepMessages(sql);
+}
+
 const globalRef = globalThis as typeof globalThis & {
   __grafitoNotifier__?: ReturnType<typeof setInterval>;
 };
@@ -312,6 +320,7 @@ export function startNotifier(): void {
         // File retention (Administración → Seguridad), throttled by its own period.
         const { sweepRetention } = await import("./retention");
         await sweepRetention(sql);
+        await sweepChat(sql).catch((error) => console.error("[chat]", error));
         const { tendFiles } = await import("./blob-migration");
         await tendFiles(sql);
       } catch (error) {

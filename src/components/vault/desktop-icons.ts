@@ -11,6 +11,7 @@ import {
   Folder,
   House,
   Mail,
+  MessagesSquare,
   PenTool,
   Presentation,
   Shield,
@@ -125,6 +126,9 @@ export function useStartIcons(): DesktopIcon[] {
             icon: CalendarDays,
           },
         ]
+      : []),
+    ...(can(PERMISSION.chatUse)
+      ? [{ key: "place:chat", name: t("Chat"), kind: "file" as const, icon: MessagesSquare }]
       : []),
     ...(reads
       ? [{ key: "place:trash", name: t("Papelera"), kind: "file" as const, icon: Trash2 }]

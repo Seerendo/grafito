@@ -5,6 +5,7 @@ import { filterInstant, likePattern } from "@/domain/log-filter";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { providerReady, readProvider } from "@/lib/auth/providers.server";
+import { forgetPerson } from "@/server/chat";
 import { removeUserFiles } from "@/server/files";
 import { requireLease, readTtl } from "@/server/lease";
 import {
@@ -824,6 +825,7 @@ export const deleteVaultUser = createServerFn({ method: "POST" })
       }
     }
     await removeUserFiles(sql, data.userId);
+    await forgetPerson(sql, data.userId);
     await sql`delete from "user" where id = ${data.userId}`;
     await writeLog(
       sql,

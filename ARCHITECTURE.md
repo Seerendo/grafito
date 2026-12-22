@@ -117,6 +117,8 @@ routes ─▶ components ─▶ app ─▶ domain
 | `api/mail/oauth/callback.ts`                                               | `/api/mail/oauth/callback`                                       | Back from Google or Microsoft: forwards code and state to `/account?section=mailboxes`                             |
 | `mail.tsx`, `mail.index.tsx`, `mail.calendar.tsx`                          | `/mail?box=…&folder=…&account=…`, `/mail/calendar?view=…&date=…` | Correo electrónico and its Agenda (`components/mail/`); the mailbox, the Agenda's view and date are in the address |
 | `calendar.tsx`                                                             | `/calendar`                                                      | Opens the desktop with the calendar's window (`calendar` in `domain/vault/windows.ts`)                             |
+| `chat.tsx`                                                                 | `/chat?conversation=…`                                           | Opens the desktop with the chat's window (`components/chat/`)                                                      |
+| `api/chat/stream.ts`                                                       | `/api/chat/stream`                                               | What an open browser hears of the chat, as server-sent events (see [Chat](#chat))                                  |
 | `cuenta.tsx`, `correo.tsx`, `acceso.tsx`, `compartidos/*`, `formularios/*` | the old Spanish paths                                            | Redirects to `/account`, `/mail`, `/access`, `/shared`, `/forms` (links already sent keep working)                 |
 | `api/files/$id.ts`                                                         | `/api/files/<id>`                                                | A document's file: signed link, public `token`, or API token / session                                             |
 | `api/files/uploads*.ts`                                                    | `/api/files/uploads`, `…/part`, `…/complete`                     | Chunked upload (start, parts, finish or abort). Finish scans with ClamAV when scanning is on (the default).        |
@@ -228,6 +230,7 @@ The `vault/` pieces:
 | `mcp/`                                                                                | MCP server: `protocol` (JSON-RPC), `access` and `corpus` (what the token's owner can open and change), `tools` (split into `tools/account.ts`, `tools/notes.ts`, `tools/organize.ts`, `tools/tables.ts` and the read-only `tools/graph.ts`)                                                                                                                                                                                                                                                                                                                        |
 | `mail/`                                                                               | Email accounts: `settings` (limits, OAuth apps and trusted hosts from the environment, sealed secrets, IMAP and SMTP host checks), `accounts`, `compose` (vault documents and dropped files as attachments, sending), `directory` (recipients: contacts and Zimbra's GAL), `calendar` (CalDAV Agenda), `web` (checked HTTPS to a mail server's web side), `messages`, `archive`, `queue` (Postgres jobs with leases), `store` (idempotent upserts and cursors), `worker` (the mail-sync process), `providers/` (`imap`, `gmail`, `microsoft`). See docs/MAILBOX.md |
 | `calendar.ts` / `calendar-events.ts` / `calendar-alerts.ts` / `calendar.functions.ts` | Calendars and what each person may do in them; events, series (one row with its rule, a changed day in a row of its own) and `.ics`; alerts on screen and by email; server functions. Dates and rules without a database in `domain/calendar/`; the views, shared with the mail's Agenda, in `components/calendar/`. Scheduled mail is `mail/scheduled.ts`, sent by `mail-sync`                                                                                                                                                                                    |
+| `chat.ts` / `chat-hub.ts` / `chat.functions.ts`                                       | Conversations, members, messages and unread marks; who is listening and what they are told, here and in the other replicas; server functions (see [Chat](#chat))                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `index/` / `index.functions.ts`                                                       | Background content index (`run.ts`) and the query used by search and by `search_notes` (`query.ts`). Monitorización → Indexación reads the status and can reindex.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `orgs.ts` / `orgs.functions.ts`                                                       | Organizations: data and functions (`orgs.manage` permission)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `auth.functions.ts`                                                                   | Administration → Authentication (`authState`, `saveAuthProvider`, `testLdap`, `testSso`), plus `authMethods` (public: which buttons the sign-in shows)                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -319,6 +322,7 @@ The `vault/` pieces:
 | `0054_mail_threads.sql`       | Conversations: index on mail_message (account_id, thread_id); IMAP threads from References                                                                                                                                                                                                                    |
 | `0071_calendar.sql`           | Calendars (`calendar`, one per person at first and one per workspace), who they are shared with (`calendar_user_grant`, `calendar_org_grant`), what each person shows (`calendar_pref`), `calendar_event` and the scheduled mail (`mail_scheduled`)                                                           |
 | `0072_people_search.sql`      | Indexes to find people by a piece of their name or login                                                                                                                                                                                                                                                      |
+| `0076_chat.sql`               | Permission `chat.use`; `chat_conversation` (direct, group, or the channel of a workspace's organization), `chat_member` (role, read up to, muted) and `chat_message`, numbered within its conversation                                                                                                        |
 
 ## Access flow
 
@@ -1541,6 +1545,34 @@ See [docs/MAILBOX.md](docs/MAILBOX.md): the mail-sync worker (`src/mail-worker`,
 by `vite.mail.config.ts` into `.output-mail/main.mjs` and run from the same image),
 the Postgres job queue, the providers' sync strategies, the data model and the
 security measures.
+
+## Chat
+
+`domain/chat.ts` (types, unread, how an event changes what is shown), `server/chat.ts` (data),
+`server/chat-hub.ts` (delivery), `app/chat/live.ts` (always loaded), `app/chat/store.ts` and
+`components/chat/` (downloaded when the window opens).
+
+- **Transport.** Each browser holds one answer that never ends (`/api/chat/stream`, server-sent
+  events), read with `fetch` because the session may travel in a header. Measured with 1,000 open
+  browsers: 44 ms of CPU per second and 85 KB each, against 955 ms per second when each one asks
+  every 5 seconds. A message is heard by the first in about 30 ms and by all 1,000 in about 150.
+  WebSocket would add a protocol to the gateway and to every proxy for a direction that is not
+  needed: what a browser says is an ordinary server function.
+- **One per browser.** Over HTTP/1.1 a browser opens six connections to a site, so one tab holds
+  the stream (Web Locks) and passes it on to the others (`BroadcastChannel`). At an address without
+  HTTPS there are no locks: each tab holds its own only while it is on screen.
+- **Replicas.** An event goes at once to who listens in this process, and through Redis
+  (`grafito:chat`) to the others. Nothing is queued: a browser that comes back is greeted with its
+  marks (`hello`) and reads the rest again; when the connection with Redis comes back everybody
+  does (`resync`). What arrives before the greeting is said after it.
+- **Unread costs no count.** Messages are numbered inside their conversation by the same statement
+  that writes them, so what is unread is `last_seq - read_seq`. The same numbers put events in
+  order, tell repeated ones apart and show when one is missing.
+- **No repeats.** The browser names each message before sending it; sent again, it is the same row.
+- A workspace's channel has no list of members: who is in it is asked of the organization each
+  time. `chat_member` only keeps what each one read and muted there.
+- An open stream checks its session and its permission every few minutes, and is closed at once
+  when the session is ended by an administrator.
 
 ## MCP server
 

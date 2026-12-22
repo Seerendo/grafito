@@ -15,6 +15,7 @@ export type WindowView =
   | { kind: "admin" }
   | ({ kind: "mail" } & MailPlace)
   | ({ kind: "calendar" } & CalendarPlace)
+  | ({ kind: "chat" } & ChatPlace)
   | { kind: "account"; section: string | null }
   /** The graph of the personal vault, or of a shared portfolio or workspace. */
   | { kind: "graph"; shareId: string | null };
@@ -33,6 +34,9 @@ export type MailPlace = {
 
 /** What the calendar shows: day, week (default), month or list, and its date (YYYY-MM-DD). */
 export type CalendarPlace = { view?: string; date?: string };
+
+/** What the chat shows: a conversation, or only their list. */
+export type ChatPlace = { conversation?: string };
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
@@ -66,7 +70,9 @@ export function sameTarget(a: WindowView, b: WindowView): boolean {
   if (a.kind === "shares" && b.kind === "shares") return a.workspaces === b.workspaces;
   if (a.kind === "share" && b.kind === "share")
     return a.shareId === b.shareId && a.portfolioId === b.portfolioId;
-  return a.kind === b.kind && ["trash", "admin", "mail", "calendar", "account"].includes(a.kind);
+  return (
+    a.kind === b.kind && ["trash", "admin", "mail", "calendar", "chat", "account"].includes(a.kind)
+  );
 }
 
 /**
@@ -232,6 +238,12 @@ export function parseMailPlace(raw: Record<string, unknown>): MailPlace {
   return place;
 }
 
+/** A chat place from storage or the address. */
+export function parseChatPlace(raw: Record<string, unknown>): ChatPlace {
+  const { conversation } = raw;
+  return typeof conversation === "string" && id.test(conversation) ? { conversation } : {};
+}
+
 function parseView(raw: unknown): WindowView | null {
   if (!raw || typeof raw !== "object") return null;
   const view = raw as Record<string, unknown>;
@@ -266,6 +278,8 @@ function parseView(raw: unknown): WindowView | null {
       return { kind: "mail", ...parseMailPlace(view) };
     case "calendar":
       return { kind: "calendar", ...parseCalendarPlace(view) };
+    case "chat":
+      return { kind: "chat", ...parseChatPlace(view) };
     case "account":
       return { kind: "account", section: ok(view.section) ? view.section : null };
     case "graph":

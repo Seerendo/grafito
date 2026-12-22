@@ -2864,6 +2864,35 @@ Speed, medians in Chrome, the version before round 138 against this one, same da
 | What is pointed at shows its value beside the pointer, over the dialog                                                       | ✅     |
 | Right click on a table has its actions and not the views, which have their tabs                                              | ✅     |
 
+## Round 141: chat between people, first part
+
+New suite `chat.e2e.mjs` (10) in Chrome against the rebuilt test stack, with one and with two copies of the app; unit tests `tests/domain/chat.test.ts` (6) and `tests/server/chat.test.ts` (12). Run again around it: `desktop` (10), `live-editing` (6), `admin-people` (6), `access` (11) and `two-factor` (11) pass. `security` (8 of 9), `everyday` (9 of 11) and `desktop-windows` (17 of 19) fail the same tests with the version before the chat. `calendar` (20) failed once, in the test where a form open since before must be refused, and passed when repeated.
+
+| Check                                                                                                             | Result |
+| ----------------------------------------------------------------------------------------------------------------- | ------ |
+| A message arrives at once, gives a notice, and is counted with the window closed                                  | ✅     |
+| Twelve in a row arrive in order and once                                                                          | ✅     |
+| Editing and deleting show on the other side; what others wrote cannot be changed                                  | ✅     |
+| A group: made, muted, somebody taken out while looking at it                                                      | ✅     |
+| What is typed right after making a group goes to the group (it went to the conversation that was open: corrected) | ✅     |
+| Older messages load upwards without moving what is being read                                                     | ✅     |
+| Two tabs hold one connection and agree on what is unread; closing the one that listens, the other takes over      | ✅     |
+| A message whose answer is lost is not repeated on trying again                                                    | ✅     |
+| A workspace's channel is seen by the members of its organization only                                             | ✅     |
+| Without the permission: no icon, no button, 403 on the stream (401 without a session)                             | ✅     |
+| Redis stopped and started in the middle of a conversation: nothing is lost                                        | ✅     |
+| The chat's code is not downloaded until its window opens                                                          | ✅     |
+
+How messages travel, 1,000 open browsers against one copy of the app:
+
+|                                 | Asking every 5 s | One open answer each |
+| ------------------------------- | ---------------- | -------------------- |
+| CPU of the app, per second      | 955 ms           | 44 ms                |
+| A message is heard by the first | up to 5 s        | 32 ms                |
+| A message is heard by all       | up to 5 s        | 149 ms               |
+
+With the chat closed, the app downloads 15 KB more at the start (1,726 KB) and makes no more requests while idle than before.
+
 ## Useful commands
 
 ```bash

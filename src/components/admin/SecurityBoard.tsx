@@ -5,6 +5,7 @@ import { FileEncryptionForm } from "./FileEncryptionForm";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
 import { clamavAdminState, probeClamav, saveClamavSettings } from "@/server/clamav.functions";
+import { chatRetention, saveChatRetention } from "@/server/chat.functions";
 import { retentionPreview, retentionState, saveRetention } from "@/server/retention.functions";
 import { RETENTION_UNITS, type RetentionPolicy, type RetentionUnit } from "@/domain/retention";
 
@@ -41,6 +42,7 @@ export function SecurityBoard() {
       <FileEncryptionForm />
       <ClassificationForm />
       <RetentionForm />
+      <ChatRetentionForm />
     </div>
   );
 }
@@ -364,6 +366,87 @@ function AntivirusForm({ state, onSaved }: { state: State; onSaved: (next: State
           <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`}>
             {t(message.text)}
           </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+/** For how many days the chat keeps its messages. */
+function ChatRetentionForm() {
+  const [saved, setSaved] = useState<number | null>(null);
+  const [days, setDays] = useState("");
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void chatRetention()
+      .then((answer) => {
+        if (!alive || !answer.ok) return;
+        setSaved(answer.days);
+        setDays(answer.days ? String(answer.days) : "");
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (saved === null) return null;
+  const wanted = Math.min(3650, Math.max(0, Math.round(Number(days) || 0)));
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    const answer = await saveChatRetention({ data: { days: wanted } }).catch(() => null);
+    if (answer?.ok) setSaved(wanted);
+    setMessage(
+      answer?.ok
+        ? { ok: true, text: "Guardado." }
+        : { ok: false, text: answer?.error ?? "No se pudo guardar." },
+    );
+  };
+  return (
+    <form
+      data-ui="chat-retention"
+      onSubmit={(event) => void save(event)}
+      className="space-y-4 rounded-lg border border-line bg-surface p-4"
+    >
+      <div>
+        <h2 className="text-base font-semibold">{t("Mensajes del chat")}</h2>
+        <p className="mt-1 text-sm text-muted">
+          {t(
+            "Los mensajes más antiguos que este plazo se borran definitivamente de todas las conversaciones. Vacío: se guardan siempre.",
+          )}
+        </p>
+      </div>
+      <label className="flex max-w-48 flex-col gap-1 text-sm">
+        {t("Días que se guardan")}
+        <input
+          type="number"
+          min={1}
+          max={3650}
+          value={days}
+          onChange={(event) => {
+            setDays(event.target.value);
+            setMessage(null);
+          }}
+          className="h-11 rounded-md border border-line bg-inset px-3"
+        />
+      </label>
+      {wanted && (!saved || wanted < saved) ? (
+        <p className="text-sm text-danger">
+          {t("Al guardar, lo anterior a {0} días se borra y no se puede recuperar.", { 0: wanted })}
+        </p>
+      ) : null}
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={wanted === saved}
+          className="h-10 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50"
+        >
+          {t("Guardar")}
+        </button>
+        {message ? (
+          <span role="status" className={`text-sm ${message.ok ? "text-muted" : "text-danger"}`}>
+            {t(message.text)}
+          </span>
         ) : null}
       </div>
     </form>

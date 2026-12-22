@@ -16,6 +16,7 @@ export const PERMISSION = {
   apiUse: "api.use",
   mailboxUse: "mailbox.use",
   calendarUse: "calendar.use",
+  chatUse: "chat.use",
 } as const;
 
 export type PermissionKey = (typeof PERMISSION)[keyof typeof PERMISSION];

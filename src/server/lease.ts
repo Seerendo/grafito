@@ -1,6 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { DEFAULT_SESSION_TTL } from "@/domain/session";
 import { UnauthorizedError } from "@/lib/auth/verify.server";
+import { hangUp } from "@/server/chat-hub";
 import { redisDropAllLeases, redisDropLease, redisHasLease, redisSetLease } from "@/server/redis";
 
 const MAX_TTL = 30 * 24 * 60 * 60;
@@ -46,12 +47,14 @@ export async function revokeUser(sql: Sql, userId: string): Promise<void> {
   await sql`delete from "session" where "userId" = ${userId}`;
   await sql`delete from app_lease where user_id = ${userId}`;
   await redisDropLease(userId);
+  hangUp(userId);
 }
 
 export async function revokeAll(sql: Sql): Promise<void> {
   await sql`delete from "session"`;
   await sql`delete from app_lease`;
   await redisDropAllLeases();
+  hangUp(null);
 }
 
 function asDate(value: unknown): Date | null {

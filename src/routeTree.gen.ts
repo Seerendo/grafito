@@ -15,6 +15,7 @@ import { Route as AccessRouteImport } from './routes/access'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CorreoRouteImport } from './routes/correo'
 import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as LoginRouteImport } from './routes/login'
@@ -35,6 +36,7 @@ import { Route as SharedIndexRouteImport } from './routes/shared/index'
 import { Route as SharedShareIdRouteImport } from './routes/shared/$shareId'
 import { Route as ApiAccountDataRouteImport } from './routes/api/account/data'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiChatStreamRouteImport } from './routes/api/chat/stream'
 import { Route as ApiDrawingsIdRouteImport } from './routes/api/drawings/$id'
 import { Route as ApiFilesIdRouteImport } from './routes/api/files/$id'
 import { Route as ApiFilesUploadsRouteImport } from './routes/api/files/uploads'
@@ -88,6 +90,11 @@ const AdminRoute = AdminRouteImport.update({
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoute = ChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CorreoRoute = CorreoRouteImport.update({
@@ -188,6 +195,11 @@ const ApiAccountDataRoute = ApiAccountDataRouteImport.update({
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChatStreamRoute = ApiChatStreamRouteImport.update({
+  id: '/api/chat/stream',
+  path: '/api/chat/stream',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDrawingsIdRoute = ApiDrawingsIdRouteImport.update({
@@ -319,6 +331,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/chat': typeof ChatRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -339,6 +352,7 @@ export interface FileRoutesByFullPath {
   '/shared/': typeof SharedIndexRoute
   '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
   '/api/files/uploads': typeof ApiFilesUploadsRouteWithChildren
@@ -371,6 +385,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/chat': typeof ChatRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -390,6 +405,7 @@ export interface FileRoutesByTo {
   '/shared': typeof SharedIndexRoute
   '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
   '/api/files/uploads': typeof ApiFilesUploadsRouteWithChildren
@@ -423,6 +439,7 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/chat': typeof ChatRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -443,6 +460,7 @@ export interface FileRoutesById {
   '/shared/': typeof SharedIndexRoute
   '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
   '/api/files/uploads': typeof ApiFilesUploadsRouteWithChildren
@@ -477,6 +495,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/calendar'
+    | '/chat'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -497,6 +516,7 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/api/account/data'
     | '/api/auth/$'
+    | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/files/$id'
     | '/api/files/uploads'
@@ -529,6 +549,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/calendar'
+    | '/chat'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -548,6 +569,7 @@ export interface FileRouteTypes {
     | '/shared'
     | '/api/account/data'
     | '/api/auth/$'
+    | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/files/$id'
     | '/api/files/uploads'
@@ -580,6 +602,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/calendar'
+    | '/chat'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -600,6 +623,7 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/api/account/data'
     | '/api/auth/$'
+    | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/files/$id'
     | '/api/files/uploads'
@@ -633,6 +657,7 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   CalendarRoute: typeof CalendarRoute
+  ChatRoute: typeof ChatRoute
   CorreoRoute: typeof CorreoRoute
   CuentaRoute: typeof CuentaRoute
   LoginRoute: typeof LoginRoute
@@ -651,6 +676,7 @@ export interface RootRouteChildren {
   SharedIndexRoute: typeof SharedIndexRoute
   ApiAccountDataRoute: typeof ApiAccountDataRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiChatStreamRoute: typeof ApiChatStreamRoute
   ApiDrawingsIdRoute: typeof ApiDrawingsIdRoute
   ApiFilesIdRoute: typeof ApiFilesIdRoute
   ApiFilesUploadsRoute: typeof ApiFilesUploadsRouteWithChildren
@@ -709,6 +735,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof CalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/correo': {
@@ -849,6 +882,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat/stream': {
+      id: '/api/chat/stream'
+      path: '/api/chat/stream'
+      fullPath: '/api/chat/stream'
+      preLoaderRoute: typeof ApiChatStreamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/drawings/$id': {
@@ -1142,6 +1182,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   CalendarRoute: CalendarRoute,
+  ChatRoute: ChatRoute,
   CorreoRoute: CorreoRoute,
   CuentaRoute: CuentaRoute,
   LoginRoute: LoginRoute,
@@ -1160,6 +1201,7 @@ const rootRouteChildren: RootRouteChildren = {
   SharedIndexRoute: SharedIndexRoute,
   ApiAccountDataRoute: ApiAccountDataRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiChatStreamRoute: ApiChatStreamRoute,
   ApiDrawingsIdRoute: ApiDrawingsIdRoute,
   ApiFilesIdRoute: ApiFilesIdRoute,
   ApiFilesUploadsRoute: ApiFilesUploadsRouteWithChildren,

@@ -14,6 +14,12 @@ const MARGIN_MS = 3_000;
 const IDLE_MS = 200;
 
 let installed = false;
+const letGo = new Set<() => void>();
+
+/** Run when asked to stop: answers that never end by themselves would hold the server. */
+export function onStop(run: () => void): void {
+  letGo.add(run);
+}
 
 export function exitWhenStopped(
   exit: () => void = () => process.exit(0),
@@ -29,6 +35,7 @@ export function exitWhenStopped(
   const stop = () => {
     if (stopping) return;
     stopping = true;
+    for (const run of letGo) run();
     // Also when no request was seen, or a connection never lets the server close.
     setTimeout(exit, seconds * 1000 + MARGIN_MS);
     if (!server) return;

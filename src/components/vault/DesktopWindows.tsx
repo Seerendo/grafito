@@ -1,5 +1,14 @@
 import { Monitor, Search } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@/app/i18n";
 import { keepOAuthReturn, launchView, type Launch } from "@/app/desktop-launch";
@@ -17,6 +26,7 @@ import { AccountScreen } from "@/components/account/AccountScreen";
 import { AdminScreen } from "@/components/admin/AdminScreen";
 import { CalendarNotices } from "@/components/calendar/CalendarNotices";
 import { CalendarScreen } from "@/components/calendar/CalendarScreen";
+import { ChatButton, ChatNotices } from "@/components/chat/ChatPresence";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
 import { MailScreen } from "@/components/mail/MailScreen";
 import { Toaster } from "@/components/ui/Toaster";
@@ -35,6 +45,11 @@ import { StartMenu, TabMenu, TaskbarButton } from "./Taskbar";
 import { TrashBoard } from "./TrashBoard";
 import { WindowFrame } from "./WindowFrame";
 import { closeWindow } from "./window-label";
+
+// Its own download: whoever never opens the chat never gets it.
+const ChatScreen = lazy(() =>
+  import("@/components/chat/ChatScreen").then((module) => ({ default: module.ChatScreen })),
+);
 
 /**
  * The desktop with floating windows: the start icons on the background; folders, shares,
@@ -219,6 +234,7 @@ export function WindowDesktop({
     if (
       view.kind === "mail" ||
       view.kind === "calendar" ||
+      view.kind === "chat" ||
       Object.values(launch).filter(Boolean).length > 1
     )
       windows.setView(id, view);
@@ -235,6 +251,7 @@ export function WindowDesktop({
     if (folder) open(folder);
     else if (key === "place:mail") open({ kind: "mail" });
     else if (key === "place:calendar") open({ kind: "calendar" });
+    else if (key === "place:chat") open({ kind: "chat" });
     else if (key === "place:trash") open({ kind: "trash" });
     else if (key === "place:admin") open({ kind: "admin" });
   };
@@ -358,6 +375,7 @@ export function WindowDesktop({
             onClose={closeTabMenu}
           />
         ) : null}
+        <ChatButton />
         <AccountMenu
           up
           withAdmin={false}
@@ -379,7 +397,11 @@ export function WindowDesktop({
           {phone ? <Monitor className="size-5" /> : null}
         </button>
       </nav>
-      <CalendarNotices />
+      {/* One corner for both, so they never cover each other. */}
+      <div className="pointer-events-none fixed right-4 bottom-18 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 *:pointer-events-auto">
+        <ChatNotices />
+        <CalendarNotices />
+      </div>
       <Toaster />
     </div>
   );
@@ -483,6 +505,12 @@ function WindowBody({
       return <AdminScreen />;
     case "calendar":
       return <CalendarScreen />;
+    case "chat":
+      return (
+        <Suspense fallback={<Waiting text={t("Cargando…")} />}>
+          <ChatScreen />
+        </Suspense>
+      );
     case "mail":
       return <MailScreen />;
     case "account":

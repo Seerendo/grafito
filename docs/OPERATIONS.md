@@ -305,6 +305,12 @@ docker compose up -d --scale app=4
 - The gateway spreads requests over all of them (it follows the containers'
   addresses as they change).
 - Who is editing a note is kept in Redis, so every instance sees it.
+- The chat needs Redis with several instances: it carries messages from one to
+  the others. Without it they are saved all the same, and are seen on opening
+  the conversation again.
+- Each open browser keeps one connection for the chat (about 85 KB in the app).
+  A proxy in front must allow long answers without buffering them: with nginx,
+  the `proxy_read_timeout 1h` of the README is enough.
 - Scheduled jobs (Git sync, mail notices) run once per round, not once per
   instance; migrations are applied by the first instance that starts while
   the others wait.

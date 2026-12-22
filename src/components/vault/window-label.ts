@@ -4,6 +4,7 @@ import {
   FileText,
   Folder,
   Mail,
+  MessagesSquare,
   Network,
   Shield,
   Trash2,
@@ -103,6 +104,8 @@ export function useWindowLabel(view: WindowView): {
       return { title: t("Correo electrónico"), icon: Mail, tint: "text-muted" };
     case "calendar":
       return { title: t("Calendario"), icon: CalendarDays, tint: "text-muted" };
+    case "chat":
+      return { title: t("Chat"), icon: MessagesSquare, tint: "text-muted" };
     case "account":
       return { title: t("Cuenta"), icon: UserRound, tint: "text-muted" };
     case "graph":

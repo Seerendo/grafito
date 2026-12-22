@@ -138,6 +138,28 @@ export async function peopleBelow(
   );
 }
 
+/** The first people whose role has a permission, but for some. */
+export async function peopleAllowed(
+  sql: Sql,
+  permission: string,
+  query: string,
+  except: readonly string[],
+): Promise<string[]> {
+  return idsOf(
+    sql,
+    [
+      (param) => `(exists (
+          select 1 from app_user_role r join app_role_permission p on p.role_id = r.role_id
+          where r.user_id = u.id and p.permission_key = ${param(permission)})
+        or exists (select 1 from app_admin a where a.user_id = u.id))`,
+      (param) => `u.id <> all(string_to_array(${param(except.join("\n"))}, E'\\n'))`,
+      ...(await named(sql, query)),
+    ],
+    PAGE,
+    0,
+  );
+}
+
 /** Name and login of some people, in the order given. */
 export async function peopleNames(
   sql: Sql,

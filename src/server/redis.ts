@@ -214,3 +214,47 @@ export async function redisTreeChecked(key: string, at: number, ttlMs: number): 
   if (!redis) return;
   await redis.set(`${TREE}${key}:checked`, String(at), { PX: ttlMs });
 }
+
+// Messages between replicas; see server/chat-hub.ts.
+
+/** Tell every replica; false when Redis is not there. */
+export async function redisPublish(channel: string, text: string): Promise<boolean> {
+  try {
+    const redis = await client();
+    if (!redis) return false;
+    await redis.publish(channel, text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How long whoever starts listening waits for Redis; it goes on trying afterwards. */
+export const LISTEN_WAIT_MS = 1000;
+
+/**
+ * Hear a channel for as long as the process lives, on a connection of its own that comes back by
+ * itself. `onBack` runs when it does: what was said meanwhile was not heard. Whoever stopped
+ * waiting for it the first time finds out when this resolves.
+ */
+export async function redisListen(
+  channel: string,
+  onText: (text: string) => void,
+  onBack: () => void,
+): Promise<void> {
+  const url = process.env.REDIS_URL?.trim();
+  if (!url) return;
+  const { createClient } = await import("redis");
+  const listener = createClient({
+    url,
+    socket: { reconnectStrategy: (tries) => Math.min(10_000, 250 * 2 ** Math.min(tries, 6)) },
+  });
+  let ready = false;
+  listener.on("error", () => undefined);
+  listener.on("ready", () => {
+    if (ready) onBack();
+    ready = true;
+  });
+  await listener.connect();
+  await listener.subscribe(channel, onText);
+}

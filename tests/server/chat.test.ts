@@ -1,0 +1,294 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { after, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import type { Sql } from "../../src/lib/db.ts";
+import {
+  addMembers,
+  audienceOf,
+  changeMessage,
+  ChatError,
+  createGroup,
+  forgetPerson,
+  listConversations,
+  markRead,
+  marksOf,
+  membersOf,
+  openDirect,
+  readMessages,
+  removeMember,
+  renameGroup,
+  sendMessage,
+  setAdmin,
+  setMuted,
+  sweepMessages,
+  writeRetentionDays,
+} from "../../src/server/chat.ts";
+import { hangUp, membersAmong, openStream, tell } from "../../src/server/chat-hub.ts";
+import { peopleAllowed } from "../../src/server/people.ts";
+
+const db = new PGlite();
+const wrap = (on: Pick<PGlite, "query">): Sql => {
+  const query = async (text: string, values: unknown[] = []) => (await on.query(text, values)).rows;
+  return Object.assign(
+    (strings: TemplateStringsArray, ...values: unknown[]) =>
+      query(
+        strings.reduce((text, part, index) => `${text}$${index}${part}`),
+        values,
+      ),
+    {
+      query,
+      transaction: (run: (sql: Sql) => Promise<unknown>) =>
+        db.transaction((tx) => run(wrap(tx as unknown as PGlite))),
+    },
+  ) as unknown as Sql;
+};
+const sql = wrap(db);
+after(() => db.close());
+
+await db.exec(`
+  create table "user" (id text primary key, name text not null);
+  create table app_admin (user_id text primary key references "user"(id), login_name text);
+  create table app_user_role (user_id text primary key references "user"(id) on delete cascade, role_id text, login_name text);
+  create table app_permission (key text primary key, label text, description text, area text, sort int);
+  create table app_role_permission (role_id text, permission_key text, primary key (role_id, permission_key));
+  create table app_setting (key text primary key, value text);
+  create table app_org (id text primary key, name text not null, parent_id text);
+  create table app_org_member (org_id text not null, user_id text not null references "user"(id) on delete cascade);
+  create table workspace (org_id text primary key, owner_id text);
+  insert into "user" values ('root','Root'),('ana','Ana'),('luis','Luis'),('eva','Eva'),
+    ('leo','Leo'),('sin','Sin Chat'),('ws','Cuenta interna');
+  insert into app_admin values ('root','root');
+  insert into app_user_role values ('ana','miembro','ana'),('luis','miembro','luis'),
+    ('eva','miembro','eva'),('leo','miembro','leo'),('sin','lector','sin');
+  insert into app_org values ('org','Dirección',null),('sub','Obras','org');
+  insert into app_org_member values ('org','ana'),('sub','eva');
+  insert into workspace values ('org','ws');
+`);
+await db.exec(await readFile(new URL("../../migrations/0076_chat.sql", import.meta.url), "utf8"));
+await db.exec("insert into workspace values ('sub','ws')");
+
+const who = (id: string) => ({ id, name: id });
+const write = (author: string, conversation: string, text: string, id: string = randomUUID()) =>
+  sendMessage(sql, who(author), conversation, { id, text });
+const unread = async (user: string, id: string) => {
+  const found = (await listConversations(sql, user)).find((item) => item.id === id)!;
+  return found.last - found.read;
+};
+const refuses = (work: Promise<unknown>) => assert.rejects(work, ChatError);
+const channel = async (user: string, name: string) =>
+  (await listConversations(sql, user)).find((item) => item.kind === "space" && item.name === name)!;
+
+test("entre dos personas hay una sola conversación, la empiece quien la empiece", async () => {
+  const [a, b] = await Promise.all([
+    openDirect(sql, who("ana"), "luis"),
+    openDirect(sql, who("luis"), "ana"),
+  ]);
+  assert.equal(a, b);
+  assert.equal((await listConversations(sql, "ana")).find((item) => item.id === a)?.name, "Luis");
+  assert.equal((await listConversations(sql, "luis")).find((item) => item.id === a)?.name, "Ana");
+  await refuses(openDirect(sql, who("ana"), "ana"));
+  await refuses(openDirect(sql, who("ana"), "sin"));
+  await refuses(openDirect(sql, who("ana"), "nadie"));
+});
+
+test("los mensajes se numeran, y uno enviado dos veces es el mismo", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  const same = randomUUID();
+  const first = await write("ana", id, "  hola  ", same);
+  const second = await write("ana", id, "hola", same);
+  assert.equal(first.message.text, "hola");
+  assert.equal(second.again, true);
+  assert.equal(second.message.seq, first.message.seq);
+  assert.equal(await unread("luis", id), 1);
+  assert.equal(await unread("ana", id), 0);
+  // El identificador de un mensaje de otra persona no da a leer nada.
+  await refuses(write("luis", id, "x", same));
+  await refuses(write("ana", id, "   "));
+  await refuses(write("ana", id, "x".repeat(8001)));
+});
+
+test("nadie lee ni escribe donde no está, tampoco quien administra", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  for (const outsider of ["eva", "root"]) {
+    await refuses(readMessages(sql, outsider, id, null));
+    await refuses(write(outsider, id, "hola"));
+    await refuses(membersOf(sql, outsider, id));
+    assert.equal(await markRead(sql, outsider, id, 1), null);
+    assert.ok(!(await listConversations(sql, outsider)).some((item) => item.id === id));
+  }
+  assert.equal(await channel("root", "Dirección"), undefined);
+});
+
+test("se lee por páginas, y leer no va hacia atrás ni más allá del final", async () => {
+  const id = await openDirect(sql, who("ana"), "eva");
+  for (let index = 1; index <= 120; index += 1) await write("ana", id, `n${index}`);
+  const last = await readMessages(sql, "eva", id, null);
+  assert.equal(last.messages.length, 50);
+  assert.equal(last.messages.at(-1)?.text, "n120");
+  assert.equal(last.more, true);
+  const middle = await readMessages(sql, "eva", id, last.messages[0]!.seq);
+  const first = await readMessages(sql, "eva", id, middle.messages[0]!.seq);
+  assert.equal(first.messages.length, 20);
+  assert.equal(first.more, false);
+  assert.deepEqual((await marksOf(sql, "eva"))[id], { last: 120, read: 0, muted: false });
+  assert.equal(await markRead(sql, "eva", id, 100), 100);
+  assert.equal(await markRead(sql, "eva", id, 50), null);
+  assert.equal(await markRead(sql, "eva", id, 9999), 120);
+  assert.equal((await marksOf(sql, "eva"))[id], undefined);
+  await setMuted(sql, "eva", id, true);
+  assert.equal((await marksOf(sql, "eva"))[id]?.muted, true);
+});
+
+test("cada persona cambia y borra solo lo suyo", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  const { message } = await write("ana", id, "con erata");
+  await refuses(changeMessage(sql, "luis", id, message.seq, "otra cosa"));
+  const edited = (await changeMessage(sql, "ana", id, message.seq, "sin errata")).message;
+  assert.equal(edited.text, "sin errata");
+  assert.ok(edited.editedAt);
+  const gone = (await changeMessage(sql, "ana", id, message.seq, null)).message;
+  assert.deepEqual([gone.text, gone.deleted], ["", true]);
+  await refuses(changeMessage(sql, "ana", id, message.seq, "de vuelta"));
+});
+
+test("un grupo: quien lo administra manda, y siempre queda alguien que lo haga", async () => {
+  const { id } = await createGroup(sql, who("ana"), {
+    name: " Obra  norte ",
+    people: ["luis", "sin"],
+  });
+  const names = async () => (await membersOf(sql, "luis", id)).members.map((item) => item.id);
+  assert.deepEqual(await names(), ["ana", "luis"]);
+  assert.equal(
+    (await listConversations(sql, "luis")).find((item) => item.id === id)?.name,
+    "Obra norte",
+  );
+  await refuses(renameGroup(sql, who("luis"), id, "Mío"));
+  await refuses(addMembers(sql, who("luis"), id, ["eva"]));
+  await refuses(removeMember(sql, who("luis"), id, "ana"));
+  await refuses(setAdmin(sql, who("ana"), id, "ana", false));
+
+  await write("ana", id, "antes de Eva");
+  await addMembers(sql, who("ana"), id, ["eva", "luis"]);
+  // Lo de antes lo ve, pero no como sin leer: solo el aviso de que entró.
+  assert.equal(await unread("eva", id), 1);
+  assert.equal(
+    (await readMessages(sql, "eva", id, null)).messages.at(-1)?.text,
+    "ana añadió a Eva.",
+  );
+
+  await removeMember(sql, who("ana"), id, "eva");
+  await refuses(readMessages(sql, "eva", id, null));
+  await removeMember(sql, who("ana"), id, "ana");
+  await refuses(readMessages(sql, "ana", id, null));
+  assert.equal((await membersOf(sql, "luis", id)).members[0]?.admin, true);
+  assert.equal(await removeMember(sql, who("luis"), id, "luis"), null);
+  assert.equal(
+    (await db.query("select 1 from chat_conversation where id = $1", [id])).rows.length,
+    0,
+  );
+});
+
+test("el canal de un espacio es de su organización y de las de debajo", async () => {
+  const main = await channel("ana", "Dirección");
+  assert.equal((await channel("eva", "Dirección")).id, main.id);
+  assert.equal(await channel("luis", "Dirección"), undefined);
+  assert.equal(await channel("ana", "Obras"), undefined);
+  assert.ok(await channel("eva", "Obras"));
+  await write("ana", main.id, "a todos");
+  assert.equal(await unread("eva", main.id), 1);
+  assert.deepEqual(await audienceOf(sql, main), { org: "org" });
+  assert.deepEqual((await membersAmong(sql, "org", ["ana", "eva", "luis"])).sort(), ["ana", "eva"]);
+  assert.equal((await membersOf(sql, "ana", main.id)).total, 2);
+  await refuses(removeMember(sql, who("ana"), main.id, "ana"));
+
+  // Quien llega después no tiene pendiente lo anterior; quien se va deja de verlo.
+  await db.exec("insert into app_org_member values ('org','leo')");
+  assert.equal(await unread("leo", main.id), 0);
+  await write("ana", main.id, "hola, Leo");
+  assert.equal(await unread("leo", main.id), 1);
+  await db.exec("delete from app_org_member where user_id = 'leo'");
+  await refuses(readMessages(sql, "leo", main.id, null));
+});
+
+test("solo se ofrece a quien puede usar el chat", async () => {
+  assert.deepEqual(await peopleAllowed(sql, "chat.use", "", ["ana"]), [
+    "eva",
+    "leo",
+    "luis",
+    "root",
+  ]);
+  assert.deepEqual(await peopleAllowed(sql, "chat.use", "sin", []), []);
+});
+
+test("pasado el plazo los mensajes se borran y no cuentan como pendientes", async () => {
+  const id = await openDirect(sql, who("luis"), "eva");
+  for (const text of ["viejo", "viejo", "nuevo"]) await write("luis", id, text);
+  await db.query(
+    "update chat_message set created_at = 1000 where conversation_id = $1 and seq < 3",
+    [id],
+  );
+  assert.equal(await sweepMessages(sql), 0);
+  await writeRetentionDays(sql, 30);
+  assert.equal(await sweepMessages(sql), 2);
+  assert.equal(await unread("eva", id), 1);
+  assert.deepEqual(
+    (await readMessages(sql, "eva", id, null)).messages.map((item) => item.text),
+    ["nuevo"],
+  );
+  await writeRetentionDays(sql, 0);
+});
+
+test("al borrar una cuenta, lo que escribió se queda con su nombre", async () => {
+  const direct = await openDirect(sql, who("leo"), "luis");
+  await write("leo", direct, "me voy");
+  const { id: group } = await createGroup(sql, who("leo"), { name: "De Leo", people: ["luis"] });
+  await forgetPerson(sql, "leo");
+  await db.exec(`delete from "user" where id = 'leo'`);
+  const found = (await listConversations(sql, "luis")).find((item) => item.id === direct)!;
+  assert.deepEqual([found.name, found.peerId], ["Leo", null]);
+  const last = (await readMessages(sql, "luis", direct, null)).messages.at(-1)!;
+  assert.deepEqual([last.author, last.authorId], ["leo", null]);
+  await refuses(write("luis", direct, "¿sigues ahí?"));
+  assert.equal((await membersOf(sql, "luis", group)).members[0]?.admin, true);
+});
+
+test("cada navegador abierto oye lo suyo, y se cuelga al cerrar la sesión", async () => {
+  const reader = (user: string) =>
+    openStream(user, async () => ({ type: "hello", marks: {} }))
+      .pipeThrough(new TextDecoderStream() as unknown as TransformStream<Uint8Array, string>)
+      .getReader();
+  const ana = reader("ana");
+  const luis = reader("luis");
+  const next = async (from: typeof ana) => (await from.read()).value ?? "(fin)";
+  assert.match(await next(ana), /"hello"/);
+  assert.match(await next(luis), /"hello"/);
+  tell({ people: ["ana"] }, { type: "gone", conversationId: "uno" });
+  tell({ people: ["ana", "luis"] }, { type: "gone", conversationId: "dos" });
+  assert.match(await next(ana), /"uno"/);
+  assert.match(await next(ana), /"dos"/);
+  assert.match(await next(luis), /"dos"/);
+  hangUp("ana");
+  assert.equal(await next(ana), "(fin)");
+  tell({ people: ["luis"] }, { type: "gone", conversationId: "tres" });
+  assert.match(await next(luis), /"tres"/);
+  await luis.cancel();
+});
+
+test("lo que llega antes del saludo se dice después, para que no lo deshaga", async () => {
+  let greet!: () => void;
+  const ready = new Promise<void>((resolve) => (greet = resolve));
+  const reader = openStream("ana", async () => {
+    await ready;
+    return { type: "hello", marks: {} };
+  })
+    .pipeThrough(new TextDecoderStream() as unknown as TransformStream<Uint8Array, string>)
+    .getReader();
+  tell({ people: ["ana"] }, { type: "gone", conversationId: "pronto" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  greet();
+  assert.match((await reader.read()).value ?? "", /"hello"/);
+  assert.match((await reader.read()).value ?? "", /"pronto"/);
+  await reader.cancel();
+});
