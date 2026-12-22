@@ -29,7 +29,7 @@ import {
   setAdmin,
   setMuted,
   sweepMessages,
-  writeRetentionDays,
+  writeKeep,
 } from "../../src/server/chat.ts";
 import {
   dropFiles,
@@ -249,14 +249,14 @@ test("pasado el plazo los mensajes se borran y no cuentan como pendientes", asyn
     [id],
   );
   assert.equal(await sweepMessages(sql), 0);
-  await writeRetentionDays(sql, 30);
+  await writeKeep(sql, { days: 30, messages: 0 });
   assert.equal(await sweepMessages(sql), 2);
   assert.equal(await unread("eva", id), 1);
   assert.deepEqual(
     (await readMessages(sql, "eva", id, null)).messages.map((item) => item.text),
     ["nuevo"],
   );
-  await writeRetentionDays(sql, 0);
+  await writeKeep(sql, { days: 0, messages: 0 });
 });
 
 test("al borrar una cuenta, lo que escribió se queda con su nombre", async () => {
@@ -428,6 +428,7 @@ test("las reacciones: una de cada por persona, dichas a cada cual como suyas o n
   assert.equal((await seen("ana"))?.[0]?.mine, false);
   await refuses(react(sql, "eva", id, seq, "👍", true));
   await refuses(react(sql, "luis", id, seq, "x", true));
+  await refuses(react(sql, "luis", id, seq, "👍👍", true));
   await changeMessage(sql, "ana", id, seq, null, erase);
   await react(sql, "luis", id, seq, "🎉", true);
   assert.equal(await seen("luis"), undefined);
@@ -472,4 +473,29 @@ test("quién escribe se dice a los demás de la conversación, no a un espacio e
   const space = (await listConversations(sql, "ana")).find((item) => item.kind === "space")!;
   assert.deepEqual(await othersIn(sql, "ana", space.id), []);
   assert.ok((await peersOf(sql, "luis")).includes("ana"));
+});
+
+test("con un límite de mensajes, en cada conversación quedan los últimos", async () => {
+  const { id: long } = await createGroup(sql, who("ana"), { name: "Límite", people: ["eva"] });
+  const { id: short } = await createGroup(sql, who("ana"), { name: "Corto", people: ["eva"] });
+  for (let index = 1; index <= 25; index += 1) await write("ana", long, `m${index}`);
+  await write("ana", short, "uno");
+  const asked = (await readMessages(sql, "eva", long, null)).messages.at(-1)!.seq;
+  await sendMessage(sql, who("eva"), long, { id: randomUUID(), text: "último", reply: asked - 20 });
+  await writeKeep(sql, { days: 0, messages: 10 });
+  assert.ok((await sweepMessages(sql)) >= 17);
+  const { messages, more } = await readMessages(sql, "eva", long, null);
+  assert.equal(more, false);
+  assert.equal(messages.length, 10);
+  assert.deepEqual([messages[0]!.text, messages.at(-1)!.text], ["m17", "último"]);
+  // What it answered is gone, and is no longer quoted.
+  assert.equal(messages.at(-1)!.reply, undefined);
+  assert.equal((await readMessages(sql, "eva", short, null)).messages.length, 2);
+  assert.ok((await unread("eva", long)) <= 10);
+  assert.equal(await sweepMessages(sql), 0);
+  // One more pushes out the oldest.
+  await write("ana", long, "otro");
+  await sweepMessages(sql);
+  assert.equal((await readMessages(sql, "eva", long, null)).messages[0]!.text, "m18");
+  await writeKeep(sql, { days: 0, messages: 0 });
 });

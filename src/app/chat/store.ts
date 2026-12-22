@@ -10,7 +10,6 @@ import {
   type ChatFile,
   type ChatMessage,
   type Conversation,
-  type Emoji,
   type Quote,
 } from "@/domain/chat";
 import type { ItemPick } from "@/server/chat-items";
@@ -476,7 +475,7 @@ export async function change(message: ChatMessage, text: string | null): Promise
 }
 
 /** Put or take away a reaction. Returns what went wrong. */
-export async function react(message: ChatMessage, emoji: Emoji, on: boolean): Promise<string> {
+export async function react(message: ChatMessage, emoji: string, on: boolean): Promise<string> {
   const { conversationId, seq } = message;
   const answer = await chatReact({ data: { conversationId, seq, emoji, on } }).catch(() => null);
   if (!answer?.ok) return answer?.error ?? FAILED;

@@ -245,19 +245,6 @@ html[data-design="modern"] [data-ui="toast"] {
   backdrop-filter: blur(18px);
 }
 
-html[data-design="modern"] [data-ui="chat"] {
-  border: 1px solid var(--m-border);
-  background: var(--m-panel-solid);
-  box-shadow: var(--m-shadow-pop);
-  backdrop-filter: blur(24px);
-}
-
-@media (min-width: 768px) {
-  html[data-design="modern"] [data-ui="chat"] {
-    border-radius: 24px;
-  }
-}
-
 html[data-design="modern"] [data-ui="fab"] {
   background-image: linear-gradient(135deg, var(--color-accent), var(--m-accent-2));
   box-shadow: var(--m-glow);

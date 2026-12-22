@@ -5,6 +5,8 @@ import { FileEncryptionForm } from "./FileEncryptionForm";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
 import { clamavAdminState, probeClamav, saveClamavSettings } from "@/server/clamav.functions";
+import { MAX_KEEP_DAYS, MAX_KEEP_MESSAGES, MIN_KEEP_MESSAGES } from "@/domain/chat";
+import type { Keep } from "@/server/chat";
 import { chatRetention, saveChatRetention } from "@/server/chat.functions";
 import { retentionPreview, retentionState, saveRetention } from "@/server/retention.functions";
 import { RETENTION_UNITS, type RetentionPolicy, type RetentionUnit } from "@/domain/retention";
@@ -372,18 +374,21 @@ function AntivirusForm({ state, onSaved }: { state: State; onSaved: (next: State
   );
 }
 
-/** For how many days the chat keeps its messages. */
+/** How long the chat keeps its messages, and how many of each conversation. */
 function ChatRetentionForm() {
-  const [saved, setSaved] = useState<number | null>(null);
+  const [saved, setSaved] = useState<Keep | null>(null);
   const [days, setDays] = useState("");
+  const [most, setMost] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
     let alive = true;
     void chatRetention()
       .then((answer) => {
         if (!alive || !answer.ok) return;
-        setSaved(answer.days);
-        setDays(answer.days ? String(answer.days) : "");
+        const { keep } = answer;
+        setSaved(keep);
+        setDays(keep.days ? String(keep.days) : "");
+        setMost(keep.messages ? String(keep.messages) : "");
       })
       .catch(() => undefined);
     return () => {
@@ -391,10 +396,11 @@ function ChatRetentionForm() {
     };
   }, []);
   if (saved === null) return null;
-  const wanted = Math.min(3650, Math.max(0, Math.round(Number(days) || 0)));
+  const wanted = { days: Number(days) || 0, messages: Number(most) || 0 };
+  const less = (now: number, before: number) => now > 0 && (!before || now < before);
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    const answer = await saveChatRetention({ data: { days: wanted } }).catch(() => null);
+    const answer = await saveChatRetention({ data: wanted }).catch(() => null);
     if (answer?.ok) setSaved(wanted);
     setMessage(
       answer?.ok
@@ -402,6 +408,30 @@ function ChatRetentionForm() {
         : { ok: false, text: answer?.error ?? "No se pudo guardar." },
     );
   };
+  const field = (
+    label: string,
+    value: string,
+    set: (value: string) => void,
+    min: number,
+    max: number,
+  ) => (
+    <label className="flex w-56 flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        placeholder={t("Sin límite")}
+        onChange={(event) => {
+          set(event.target.value);
+          setMessage(null);
+        }}
+        className="h-11 rounded-md border border-line bg-inset px-3"
+      />
+    </label>
+  );
   return (
     <form
       data-ui="chat-retention"
@@ -412,33 +442,33 @@ function ChatRetentionForm() {
         <h2 className="text-base font-semibold">{t("Mensajes del chat")}</h2>
         <p className="mt-1 text-sm text-muted">
           {t(
-            "Los mensajes más antiguos que este plazo se borran definitivamente de todas las conversaciones. Vacío: se guardan siempre.",
+            "Lo que pase de estos límites se borra definitivamente, con sus archivos, empezando por lo más antiguo. Vacío: sin límite.",
           )}
         </p>
       </div>
-      <label className="flex max-w-48 flex-col gap-1 text-sm">
-        {t("Días que se guardan")}
-        <input
-          type="number"
-          min={1}
-          max={3650}
-          value={days}
-          onChange={(event) => {
-            setDays(event.target.value);
-            setMessage(null);
-          }}
-          className="h-11 rounded-md border border-line bg-inset px-3"
-        />
-      </label>
-      {wanted && (!saved || wanted < saved) ? (
+      <div className="flex flex-wrap gap-4">
+        {field(t("Mensajes por conversación"), most, setMost, MIN_KEEP_MESSAGES, MAX_KEEP_MESSAGES)}
+        {field(t("Días que se guardan"), days, setDays, 1, MAX_KEEP_DAYS)}
+      </div>
+      {less(wanted.messages, saved.messages) ? (
         <p className="text-sm text-danger">
-          {t("Al guardar, lo anterior a {0} días se borra y no se puede recuperar.", { 0: wanted })}
+          {t(
+            "Al guardar, en cada conversación quedan los últimos {0} mensajes. Los demás no se pueden recuperar.",
+            { 0: wanted.messages },
+          )}
+        </p>
+      ) : null}
+      {less(wanted.days, saved.days) ? (
+        <p className="text-sm text-danger">
+          {t("Al guardar, lo anterior a {0} días se borra y no se puede recuperar.", {
+            0: wanted.days,
+          })}
         </p>
       ) : null}
       <div className="flex items-center gap-3">
         <button
           type="submit"
-          disabled={wanted === saved}
+          disabled={wanted.days === saved.days && wanted.messages === saved.messages}
           className="h-10 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50"
         >
           {t("Guardar")}

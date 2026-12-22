@@ -5,8 +5,9 @@ import {
   MAX_TEXT,
   MIN_SEARCH,
   PAGE,
-  EMOJIS,
+  isEmoji,
   MAX_NAMED,
+  MAX_REACTIONS,
   quoteOf,
   type ChatEvent,
   type ChatFile,
@@ -287,14 +288,17 @@ export async function react(
   emoji: string,
   on: boolean,
 ): Promise<{ event: Extract<ChatEvent, { type: "reactions" }>; conversation: Found }> {
-  if (!(EMOJIS as readonly string[]).includes(emoji))
-    throw new ChatError("Esa reacción no existe.");
+  if (!isEmoji(emoji)) throw new ChatError("Esa reacción no existe.");
   const conversation = await conversationFor(sql, userId, conversationId);
   if (on)
     await sql`
       insert into chat_reaction (conversation_id, seq, user_id, emoji, created_at)
       select conversation_id, seq, ${userId}, ${emoji}, ${Date.now()}::bigint from chat_message
       where conversation_id = ${conversationId} and seq = ${seq} and kind = 'text' and not deleted
+        and (
+          select count(distinct r.emoji) from chat_reaction r
+          where r.conversation_id = ${conversationId} and r.seq = ${seq} and r.emoji <> ${emoji}
+        ) < ${MAX_REACTIONS}
       on conflict do nothing
     `;
   else
@@ -858,35 +862,61 @@ export async function forgetPerson(sql: Sql, userId: string): Promise<void> {
 
 // ── How long it is kept ──────────────────────────────────────────────────────
 
-const RETENTION = "chat_retention_days";
+const DAYS = "chat_retention_days";
+const MOST = "chat_max_messages";
 const BATCH = 5000;
 
-/** Days a message is kept; 0: always. */
-export async function readRetentionDays(sql: Sql): Promise<number> {
-  const rows = await sql<{ value: string }>`select value from app_setting where key = ${RETENTION}`;
-  const days = Number(rows[0]?.value);
-  return Number.isInteger(days) && days > 0 ? days : 0;
+/** How long messages are kept, and how many in each conversation; 0: without a limit. */
+export type Keep = { days: number; messages: number };
+
+export async function readKeep(sql: Sql): Promise<Keep> {
+  const rows = await sql<{ key: string; value: string }>`
+    select key, value from app_setting where key in (${DAYS}, ${MOST})
+  `;
+  const of = (key: string) => {
+    const value = Number(rows.find((row) => row.key === key)?.value);
+    return Number.isInteger(value) && value > 0 ? value : 0;
+  };
+  return { days: of(DAYS), messages: of(MOST) };
 }
 
-export async function writeRetentionDays(sql: Sql, days: number): Promise<void> {
+export async function writeKeep(sql: Sql, keep: Keep): Promise<void> {
   await sql`
-    insert into app_setting (key, value) values (${RETENTION}, ${String(days)})
+    insert into app_setting (key, value)
+    values (${DAYS}, ${String(keep.days)}), (${MOST}, ${String(keep.messages)})
     on conflict (key) do update set value = excluded.value
   `;
 }
 
-/** Delete for good the messages past their time, a few thousand at a time. */
+/** Delete for good the messages past their time or past how many are kept, some at a time. */
 export async function sweepMessages(sql: Sql, now = Date.now()): Promise<number> {
-  const days = await readRetentionDays(sql);
-  if (!days) return 0;
-  const cutoff = now - days * 86_400_000;
+  const { days, messages } = await readKeep(sql);
+  let total = 0;
+  if (days)
+    total += await sweep(
+      sql,
+      `select conversation_id, seq from chat_message where created_at < $1
+       order by created_at limit ${BATCH}`,
+      now - days * 86_400_000,
+    );
+  // They are numbered without gaps, so how many there are is known without counting them.
+  if (messages)
+    total += await sweep(
+      sql,
+      `select m.conversation_id, m.seq from chat_conversation c
+         join chat_message m on m.conversation_id = c.id and m.seq <= c.last_seq - $1
+       where c.last_seq - c.first_seq >= $1
+       order by m.conversation_id, m.seq limit ${BATCH}`,
+      messages,
+    );
+  return total;
+}
+
+async function sweep(sql: Sql, old: string, value: number): Promise<number> {
   let total = 0;
   for (;;) {
-    const rows = await sql<{ n: number }>`
-      with old as (
-        select conversation_id, seq from chat_message where created_at < ${cutoff}
-        order by created_at limit ${BATCH}
-      ),
+    const rows = await sql.query<{ n: number }>(
+      `with old as (${old}),
       gone as (
         delete from chat_message m using old
         where m.conversation_id = old.conversation_id and m.seq = old.seq
@@ -897,8 +927,9 @@ export async function sweepMessages(sql: Sql, now = Date.now()): Promise<number>
         from (select conversation_id, max(seq) as seq from gone group by conversation_id) g
         where c.id = g.conversation_id
       )
-      select count(*)::int as n from gone
-    `;
+      select count(*)::int as n from gone`,
+      [value],
+    );
     const n = Number(rows[0]?.n ?? 0);
     total += n;
     if (n < BATCH) return total;

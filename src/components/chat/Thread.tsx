@@ -3,9 +3,16 @@ import {
   ArrowLeft,
   BellOff,
   EllipsisVertical,
-  Plus,
+  Building2,
+  Folder,
+  Hash,
+  ImagePlus,
+  Paperclip,
+  Reply,
   SendHorizontal,
+  Smile,
   SmilePlus,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -45,18 +52,21 @@ import { useCan } from "@/app/permissions";
 import { chatChoices } from "@/server/chat.functions";
 import { VaultPicker } from "@/components/vault/VaultPicker";
 import {
+  EMOJIS,
   linkPieces,
+  onlyEmojis,
   MAX_TEXT,
   quoteOf,
   type ChatMessage,
   type Conversation,
-  type Emoji,
   type Quote,
 } from "@/domain/chat";
 import { chatChangeGroup, type GroupChange } from "@/server/chat.functions";
 import { Members, RenameGroup } from "./ChatDialogs";
 import { Attached, Extras } from "./Extras";
-import { EmojiMenu, Reactions } from "./Reactions";
+import { Avatar } from "./Avatar";
+import { Reactions } from "./Reactions";
+import { useEmojiPicker } from "./use-emoji-picker";
 
 /** This close to the end counts as being at the end. */
 const NEAR_PX = 80;
@@ -85,11 +95,12 @@ export function Thread({
   const later = thread?.later ?? false;
   const loading = thread?.loading ?? false;
   const uploads = useCan("files.upload");
+  const touch = useCoarsePointer();
   const target = useChatStore((state) =>
     state.target?.conversationId === id ? state.target : null,
   );
   const [replying, setReplying] = useState<Quote | null>(null);
-  const [picker, setPicker] = useState<{ x: number; y: number; message: ChatMessage } | null>(null);
+  const emojis = useEmojiPicker(t("Reaccionar"));
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [dialog, setDialog] = useState<"members" | "rename" | "leave" | null>(null);
@@ -189,7 +200,7 @@ export function Thread({
       if (end) trimThread(id);
       look();
     }
-    if (picker) setPicker(null);
+    emojis.close();
     reach();
   };
   const toEnd = () => {
@@ -208,6 +219,13 @@ export function Thread({
       const mine = message.authorId === me;
       menu.open(event, [
         { label: t("Responder"), onClick: () => setReplying(quoteOf(message)) },
+        // On a touch screen this is the only button of the message.
+        ...(touch
+          ? EMOJIS.slice(0, 4).map((emoji) => ({
+              label: t("Reaccionar con {0}", { 0: emoji }),
+              onClick: () => void putReaction(message, emoji, true),
+            }))
+          : []),
         ...(message.text
           ? [
               {
@@ -226,17 +244,23 @@ export function Thread({
       ]);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me],
+    [me, touch],
   );
 
-  const openPicker = useCallback((event: React.MouseEvent, message: ChatMessage) => {
-    const { left, top } = event.currentTarget.getBoundingClientRect();
-    setPicker({ x: left, y: top, message });
-  }, []);
-  const putReaction = useCallback(async (message: ChatMessage, emoji: Emoji, on: boolean) => {
+  const putReaction = useCallback(async (message: ChatMessage, emoji: string, on: boolean) => {
     const problem = await react(message, emoji, on);
     if (problem) toast(problem, "danger");
   }, []);
+  const openPicker = useCallback(
+    (event: React.MouseEvent, message: ChatMessage) =>
+      emojis.open(event, (emoji) => {
+        const mine = message.reactions?.some((item) => item.emoji === emoji && item.mine);
+        void putReaction(message, emoji, !mine);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [putReaction],
+  );
+  const reply = useCallback((message: ChatMessage) => setReplying(quoteOf(message)), []);
 
   const act = async (what: GroupChange) => {
     const answer = await chatChangeGroup({ data: { conversationId: id, change: what } }).catch(
@@ -296,8 +320,9 @@ export function Thread({
         >
           <ArrowLeft className="size-4" />
         </button>
+        <KindIcon conversation={conversation} />
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold">
+          <h2 className="truncate text-base leading-tight font-semibold">
             {conversation.name || t("Cuenta eliminada")}
           </h2>
           <Presence conversation={conversation} />
@@ -305,12 +330,24 @@ export function Thread({
         {conversation.muted ? (
           <BellOff aria-label={t("Silenciada")} className="size-4 shrink-0 text-faint" />
         ) : null}
+        <span className="flex-1" />
+        {conversation.kind === "direct" ? null : (
+          <button
+            type="button"
+            aria-label={t("Personas")}
+            title={t("Personas")}
+            onClick={() => setDialog("members")}
+            className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          >
+            <Users className="size-4" />
+          </button>
+        )}
         <button
           type="button"
           aria-label={t("Opciones de la conversación")}
           title={t("Opciones de la conversación")}
           onClick={options}
-          className="ml-auto grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
         >
           <EllipsisVertical className="size-4" />
         </button>
@@ -329,10 +366,15 @@ export function Thread({
           aria-label={t("Mensajes")}
           tabIndex={0}
           onScroll={onScroll}
-          className="h-full overflow-y-auto px-4 py-3 outline-none [overflow-anchor:none]"
+          className="h-full overflow-y-auto pt-3 pb-4 outline-none [overflow-anchor:none]"
         >
           {messages && !messages.length && !pending?.length && !loading ? (
             <p className="py-6 text-center text-sm text-faint">{t("Escribe el primer mensaje.")}</p>
+          ) : null}
+          {messages?.length && messages[0]!.seq > 1 && !thread?.more ? (
+            <p data-ui="chat-kept" className="px-5 py-3 text-center text-xs text-faint">
+              {t("Los mensajes anteriores ya no se guardan.")}
+            </p>
           ) : null}
           {messages?.map((message, index) => {
             const previous = messages[index - 1];
@@ -342,7 +384,6 @@ export function Thread({
               <Message
                 key={message.seq}
                 message={message}
-                mine={message.authorId === me}
                 day={day}
                 isNew={isNew}
                 headed={
@@ -355,13 +396,14 @@ export function Thread({
                 pass={message.files ? pass : ""}
                 onMenu={openMenu}
                 onPick={openPicker}
+                onReply={reply}
                 onReact={putReaction}
               />
             );
           })}
           {pending?.map((item) => (
-            <div key={item.id} data-ui="chat-pending" className="mt-1 flex flex-col items-end">
-              <p className="max-w-[80%] rounded-2xl bg-accent/20 px-3 py-1.5 text-sm break-words whitespace-pre-wrap text-fg opacity-70">
+            <div key={item.id} data-ui="chat-pending" className="px-5 py-0.5 pl-17">
+              <p className="text-[15px] leading-normal break-words whitespace-pre-wrap text-fg opacity-60">
                 {[
                   item.text,
                   ...(item.files ?? []).map((file) => file.name),
@@ -371,7 +413,7 @@ export function Thread({
                   .join("\n")}
               </p>
               {item.error ? (
-                <span className="mt-0.5 text-xs text-danger">
+                <span className="text-xs text-danger">
                   {t(item.error)}{" "}
                   <button type="button" onClick={() => retry(id, item)} className="underline">
                     {t("Reintentar")}
@@ -407,6 +449,11 @@ export function Thread({
         <Composer
           key={editing?.id ?? "new"}
           conversationId={id}
+          placeholder={
+            conversation.name
+              ? t("Mensaje para {0}", { 0: conversation.name })
+              : t("Escribe un mensaje")
+          }
           editing={editing}
           replying={editing ? null : replying}
           onReplied={() => setReplying(null)}
@@ -418,19 +465,7 @@ export function Thread({
         />
       )}
       {menu.element}
-      {picker ? (
-        <EmojiMenu
-          x={picker.x}
-          y={picker.y}
-          onClose={() => setPicker(null)}
-          onPick={(emoji) => {
-            const { message } = picker;
-            const mine = message.reactions?.some((item) => item.emoji === emoji && item.mine);
-            setPicker(null);
-            void putReaction(message, emoji, !mine);
-          }}
-        />
-      ) : null}
+      {emojis.element}
       {deleting ? (
         <Sure
           title={t("¿Eliminar el mensaje?")}
@@ -501,17 +536,16 @@ const hour = (at: number) =>
 /** One message. Memoized: a new one, or a letter written below, does not draw the others again. */
 const Message = memo(function Message({
   message,
-  mine,
   day,
   isNew,
   headed,
   pass,
   onMenu,
   onPick,
+  onReply,
   onReact,
 }: {
   message: ChatMessage;
-  mine: boolean;
   day: boolean;
   isNew: boolean;
   /** It starts with who wrote it and when. */
@@ -520,110 +554,142 @@ const Message = memo(function Message({
   pass: string;
   onMenu: (event: React.MouseEvent, message: ChatMessage) => void;
   onPick: (event: React.MouseEvent, message: ChatMessage) => void;
-  onReact: (message: ChatMessage, emoji: Emoji, on: boolean) => void;
+  onReply: (message: ChatMessage) => void;
+  onReact: (message: ChatMessage, emoji: string, on: boolean) => void;
 }) {
   return (
     <>
       {day ? (
-        <p className="my-3 text-center text-xs text-faint first-letter:uppercase">
-          {dayWords(message.at)}
+        <p className="my-3 flex items-center gap-3 px-5 text-xs font-medium text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+          <span className="rounded-full border border-line px-3 py-1 first-letter:uppercase">
+            {dayWords(message.at)}
+          </span>
         </p>
       ) : null}
       {isNew ? (
         <p
           data-ui="chat-new"
-          className="my-2 flex items-center gap-2 text-xs text-accent before:h-px before:flex-1 before:bg-accent/40 after:h-px after:flex-1 after:bg-accent/40"
+          className="my-1 flex items-center gap-2 px-5 text-xs font-medium text-accent before:h-px before:flex-1 before:bg-accent/50"
         >
           {t("Mensajes nuevos")}
         </p>
       ) : null}
       {message.kind === "system" ? (
-        <p className="my-2 text-center text-xs text-faint">{t(message.text)}</p>
+        <p className="px-5 py-1 pl-17 text-sm text-faint">{t(message.text)}</p>
       ) : (
         <div
           data-ui="chat-message"
           data-seq={message.seq}
-          className={`group/message flex flex-col ${mine ? "items-end" : "items-start"} ${headed ? "mt-3" : "mt-0.5"}`}
+          onContextMenu={(event) => {
+            // Selected text or a link: the browser's own menu.
+            if (
+              message.deleted ||
+              !window.getSelection()?.isCollapsed ||
+              (event.target as Element).closest("a:not([data-ui=chat-picture])")
+            )
+              return;
+            onMenu(event, message);
+          }}
+          className={`group/message relative flex gap-3 px-5 hover:bg-elevated/50 has-[button:focus-visible]:bg-elevated/50 ${headed ? "mt-2 pt-1.5 pb-0.5" : "py-0.5"}`}
         >
           {headed ? (
-            <span className="mb-0.5 px-1 text-xs text-faint">
-              {mine ? null : <span className="font-medium text-muted">{message.author} · </span>}
+            <Avatar id={message.authorId ?? message.author} name={message.author} />
+          ) : (
+            <span className="w-9 shrink-0 pt-1 text-right text-[10px] text-faint tabular-nums opacity-0 select-none group-hover/message:opacity-100">
               {hour(message.at)}
             </span>
-          ) : null}
-          <span className={`flex max-w-[85%] items-center gap-1 ${mine ? "flex-row-reverse" : ""}`}>
+          )}
+          <div className="min-w-0 flex-1">
+            {headed ? (
+              <p className="flex items-baseline gap-2 leading-tight">
+                <span className="truncate text-[15px] font-semibold text-fg">{message.author}</span>
+                <span className="shrink-0 text-xs text-faint">{hour(message.at)}</span>
+              </p>
+            ) : null}
             {message.deleted ? (
-              <span className="rounded-2xl border border-line px-3 py-1.5 text-sm text-faint italic">
-                {t("Mensaje eliminado")}
-              </span>
+              <p className="text-sm text-faint italic">{t("Mensaje eliminado")}</p>
             ) : (
-              <>
-                <span
-                  data-ui="chat-bubble"
-                  title={hour(message.at)}
-                  onContextMenu={(event) => {
-                    // Selected text or a link: the browser's own menu.
-                    if (
-                      !window.getSelection()?.isCollapsed ||
-                      (event.target as Element).closest("a:not([data-ui=chat-picture])")
-                    )
-                      return;
-                    onMenu(event, message);
-                  }}
-                  className={`min-w-0 rounded-2xl px-3 py-1.5 text-sm break-words whitespace-pre-wrap text-fg [overflow-wrap:anywhere] ${mine ? "bg-accent/20" : "bg-elevated"}`}
-                >
-                  {message.reply ? (
-                    <Quoted
-                      quote={message.reply}
-                      onClick={() => void goTo(message.conversationId, message.reply!.seq)}
-                    />
-                  ) : null}
-                  {linkPieces(message.text).map((piece, index) =>
-                    piece.href ? (
-                      <a
-                        key={index}
-                        href={piece.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-accent underline"
-                      >
-                        {piece.text}
-                      </a>
-                    ) : (
-                      piece.text
-                    ),
-                  )}
-                  <Extras message={message} pass={pass} />
-                  {message.editedAt ? (
-                    <span className="ml-2 text-xs text-faint">{t("editado")}</span>
-                  ) : null}
-                </span>
-                <button
-                  type="button"
-                  aria-label={t("Reaccionar")}
-                  title={t("Reaccionar")}
-                  onClick={(event) => onPick(event, message)}
-                  className="grid size-7 shrink-0 place-items-center rounded-md text-faint opacity-0 group-hover/message:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
-                >
-                  <SmilePlus className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("Opciones del mensaje")}
-                  onClick={(event) => onMenu(event, message)}
-                  className="grid size-7 shrink-0 place-items-center rounded-md text-faint opacity-0 group-hover/message:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
-                >
-                  <EllipsisVertical className="size-4" />
-                </button>
-              </>
+              <div
+                data-ui="chat-body"
+                className={`leading-normal break-words whitespace-pre-wrap text-fg [overflow-wrap:anywhere] ${onlyEmojis(message.text) ? "text-3xl" : "text-[15px]"}`}
+              >
+                {message.reply ? (
+                  <Quoted
+                    quote={message.reply}
+                    onClick={() => void goTo(message.conversationId, message.reply!.seq)}
+                  />
+                ) : null}
+                {linkPieces(message.text).map((piece, index) =>
+                  piece.href ? (
+                    <a
+                      key={index}
+                      href={piece.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      {piece.text}
+                    </a>
+                  ) : (
+                    piece.text
+                  ),
+                )}
+                {message.editedAt ? (
+                  <span className="ml-1.5 text-xs text-faint">({t("editado")})</span>
+                ) : null}
+                <Extras message={message} pass={pass} />
+              </div>
             )}
-          </span>
-          {message.reactions ? <Reactions message={message} onReact={onReact} /> : null}
+            {message.reactions ? (
+              <Reactions message={message} onReact={onReact} onPick={onPick} />
+            ) : null}
+          </div>
+          {message.deleted ? null : (
+            <div className="absolute -top-3.5 right-4 z-10 flex rounded-md border border-line bg-surface p-0.5 opacity-0 shadow-md group-hover/message:opacity-100 focus-within:opacity-100 pointer-coarse:top-0.5 pointer-coarse:right-1 pointer-coarse:border-transparent pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none">
+              <button
+                type="button"
+                aria-label={t("Reaccionar")}
+                title={t("Reaccionar")}
+                onClick={(event) => onPick(event, message)}
+                className={`${TOOL} pointer-coarse:hidden`}
+              >
+                <SmilePlus className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={t("Responder")}
+                title={t("Responder")}
+                onClick={() => onReply(message)}
+                className={`${TOOL} pointer-coarse:hidden`}
+              >
+                <Reply className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={t("Opciones del mensaje")}
+                title={t("Opciones del mensaje")}
+                onClick={(event) => onMenu(event, message)}
+                className={TOOL}
+              >
+                <EllipsisVertical className="size-4" />
+              </button>
+            </div>
+          )}
         </div>
       )}
     </>
   );
 });
+
+const TOOL =
+  "grid size-8 shrink-0 place-items-center rounded text-muted hover:bg-elevated hover:text-fg";
+
+/** What kind of conversation it is, at the left of its name. */
+function KindIcon({ conversation: { kind, peerId, name, id } }: { conversation: Conversation }) {
+  if (kind === "direct") return <Avatar id={peerId ?? id} name={name} className="size-8 text-xs" />;
+  const Icon = kind === "space" ? Hash : Users;
+  return <Icon aria-hidden className="ml-1 size-5 shrink-0 text-muted" />;
+}
 
 /** What a message answers. */
 function Quoted({ quote, onClick }: { quote: Quote; onClick?: () => void }) {
@@ -635,13 +701,13 @@ function Quoted({ quote, onClick }: { quote: Quote; onClick?: () => void }) {
       </span>
     </>
   );
-  const look = "block border-l-2 border-accent pl-2 text-left text-xs whitespace-normal text-faint";
+  const look = "block border-l-4 border-line pl-2.5 text-left text-xs whitespace-normal text-faint";
   return onClick ? (
     <button
       type="button"
       data-ui="chat-quote"
       onClick={onClick}
-      className={`${look} mb-1 w-full hover:text-muted`}
+      className={`${look} mb-1 max-w-full hover:border-accent hover:text-muted`}
     >
       {inside}
     </button>
@@ -653,6 +719,7 @@ function Quoted({ quote, onClick }: { quote: Quote; onClick?: () => void }) {
 /** Where a message is written, or one already sent is changed. */
 function Composer({
   conversationId,
+  placeholder,
   editing,
   replying,
   onReplied,
@@ -660,6 +727,7 @@ function Composer({
   onSent,
 }: {
   conversationId: string;
+  placeholder: string;
   editing: ChatMessage | null;
   replying: Quote | null;
   onReplied: () => void;
@@ -668,13 +736,14 @@ function Composer({
 }) {
   const [text, setText] = useState(editing?.text ?? drafts.get(conversationId) ?? "");
   const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<"own" | "org" | null>(null);
+  const emojis = useEmojiPicker(t("Emojis"));
   const [give, setGive] = useState(true);
   const attached = useAttached(conversationId);
   const mayUpload = useCan("files.upload");
   const mayShare = useCan("notes.share");
   const input = useRef<HTMLInputElement>(null);
-  const menu = useContextMenu();
+  const pictures = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const touch = useCoarsePointer();
   useEffect(() => {
@@ -695,6 +764,18 @@ function Composer({
     if (value.trim()) tellTyping(conversationId);
     if (value) drafts.set(conversationId, value);
     else drafts.delete(conversationId);
+  };
+  /** Where the cursor is, as if it had been typed. */
+  const insert = (emoji: string) => {
+    const element = field.current;
+    const start = element?.selectionStart ?? text.length;
+    const next = text.slice(0, start) + emoji + text.slice(element?.selectionEnd ?? start);
+    if (next.length > MAX_TEXT) return;
+    write(next);
+    requestAnimationFrame(() => {
+      element?.focus();
+      element?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
   };
   const uploading = attached.uploads.some((item) => !item.file && !item.error);
   const extras = attached.uploads.some((item) => item.file) || attached.items.length > 0;
@@ -743,13 +824,22 @@ function Composer({
     event.preventDefault();
     void submit();
   };
+  const onFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
+    attachFiles(conversationId, [...(event.target.files ?? [])]);
+    event.target.value = "";
+  };
+  const tool = (label: string, Icon: typeof Smile, onClick: (event: React.MouseEvent) => void) => (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={TOOL}>
+      <Icon className="size-4.5" />
+    </button>
+  );
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
-      className="shrink-0 border-t border-line p-3"
+      className="shrink-0 px-5 pb-4 @max-2xl:px-3 @max-2xl:pb-3"
     >
       {editing ? (
         <p className="mb-2 flex items-center gap-2 text-xs text-muted">
@@ -775,35 +865,23 @@ function Composer({
       {editing ? null : (
         <Attached conversationId={conversationId} give={mayShare ? give : null} onGive={setGive} />
       )}
-      <div className="flex items-end gap-2">
-        {editing ? null : (
-          <button
-            type="button"
-            aria-label={t("Adjuntar")}
-            title={t("Adjuntar")}
-            onClick={(event) =>
-              menu.open(event, [
-                ...(mayUpload
-                  ? [{ label: t("Archivos del equipo"), onClick: () => input.current?.click() }]
-                  : []),
-                { label: t("Algo de Grafito"), onClick: () => setPicking(true) },
-              ])
-            }
-            className="grid size-11 shrink-0 place-items-center rounded-md border border-line text-muted hover:bg-elevated hover:text-fg"
-          >
-            <Plus className="size-4" />
-          </button>
-        )}
+      <div data-field className="rounded-lg border border-line bg-inset focus-within:border-muted">
         <input
           ref={input}
           type="file"
           multiple
           hidden
           aria-label={t("Archivos del equipo")}
-          onChange={(event) => {
-            attachFiles(conversationId, [...(event.target.files ?? [])]);
-            event.target.value = "";
-          }}
+          onChange={onFiles}
+        />
+        <input
+          ref={pictures}
+          type="file"
+          accept="image/*,video/*"
+          multiple
+          hidden
+          aria-label={t("Imágenes del equipo")}
+          onChange={onFiles}
         />
         <textarea
           ref={field}
@@ -821,32 +899,49 @@ function Composer({
             event.preventDefault();
             attachFiles(conversationId, files);
           }}
-          placeholder={t("Escribe un mensaje")}
+          placeholder={placeholder}
           aria-label={t("Escribe un mensaje")}
-          className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line bg-inset px-3 py-2.5 text-sm text-fg outline-none placeholder:text-faint"
+          className="field-sizing-content block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-[15px] leading-normal text-fg outline-none placeholder:text-faint"
         />
-        <button
-          type="submit"
-          disabled={!ready || busy}
-          aria-label={editing ? t("Guardar") : t("Enviar")}
-          title={editing ? t("Guardar") : t("Enviar")}
-          className="grid size-11 shrink-0 place-items-center rounded-md bg-accent text-accent-fg disabled:opacity-50"
-        >
-          <SendHorizontal className="size-4" />
-        </button>
+        <div className="flex items-center gap-0.5 p-1.5">
+          {editing ? null : (
+            <>
+              {mayUpload ? (
+                <>
+                  {tool(t("Adjuntar archivos"), Paperclip, () => input.current?.click())}
+                  {tool(t("Adjuntar imágenes"), ImagePlus, () => pictures.current?.click())}
+                </>
+              ) : null}
+              {tool(t("De la Carpeta Personal"), Folder, () => setPicking("own"))}
+              {tool(t("De una organización"), Building2, () => setPicking("org"))}
+              <span className="mx-1 h-5 w-px bg-line" />
+            </>
+          )}
+          {tool(t("Emojis"), Smile, (event) => emojis.open(event, insert))}
+          <button
+            type="submit"
+            disabled={!ready || busy}
+            aria-label={editing ? t("Guardar") : t("Enviar")}
+            title={editing ? t("Guardar") : t("Enviar")}
+            className="ml-auto grid h-8 w-10 shrink-0 place-items-center rounded-md bg-accent text-accent-fg disabled:opacity-40"
+          >
+            <SendHorizontal className="size-4" />
+          </button>
+        </div>
       </div>
-      {menu.element}
+      {emojis.element}
       {picking ? (
         <VaultPicker
           ui="chat-vault-picker"
           title={t("Compartir algo de Grafito")}
           folders
           load={(query) => chatChoices({ data: { query } })}
+          start={picking}
           chosen={attached.items}
-          onClose={() => setPicking(false)}
+          onClose={() => setPicking(null)}
           onPick={(items) => {
             setItems(conversationId, items);
-            setPicking(false);
+            setPicking(null);
             field.current?.focus();
           }}
         />

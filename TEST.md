@@ -2934,6 +2934,20 @@ Speed in Chrome with the computer idle, two runs of each: the version before the
 
 `mail.e2e.mjs` (52) also passes: its picker is now the one the chat uses. `encryption.e2e.mjs` passes 6 of 7; the test of the copies could not finish, as `rclone` fails three times with a file left in the test storage by the antivirus suite. What changed in the script of the copies was checked apart: a deleted file that a message still names is not dropped, and one that nobody names is.
 
+## Round 144: the chat like a team messenger, all the emojis and how many messages are kept
+
+`chat.e2e.mjs` (16) in Chrome against the rebuilt test stack, with one and with two copies of the app; unit tests `tests/domain/chat.test.ts` (11) and `tests/server/chat.test.ts` (21). Run again around it: `mail` (52, it shares the picker) and `admin-people` (6). Looked at in screenshots of a desktop and of a phone.
+
+| Check                                                                                                     | Result |
+| --------------------------------------------------------------------------------------------------------- | ------ |
+| The window has no rounded box inside: a rule of an old floating panel was left over                       | ✅     |
+| An emoji found by its name is written where the cursor is, and the cursor stays after it                  | ✅     |
+| All 445 emojis are accepted as a reaction; two together, letters and markup are not                       | ✅     |
+| The organization button opens the organization's folder; what is sent from it is opened by another member | ✅     |
+| A member without access to the documents of that folder does not see them in the picker                   | ✅     |
+| With a limit of 10, a conversation of 27 messages keeps its last 10 and a short one is not touched        | ✅     |
+| The limit is saved in Administración after telling what will be deleted, and is there after reloading     | ✅     |
+
 ## Useful commands
 
 ```bash

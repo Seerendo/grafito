@@ -1426,8 +1426,9 @@ The **Chat** icon of the desktop opens the conversations between the people of
 this Grafito. Anyone whose role has the **Chat** permission can find and write
 to anyone else who has it.
 
-- **Direct conversations and groups:** the pencil starts one. Whoever makes a
-  group administers it: its name, who is in it and who else administers it.
+- **Direct conversations and groups:** the list has the channels and groups first
+  and the direct messages after them; the **+** of each part, or the pencil,
+  starts one. Whoever makes a group administers it: its name, who is in it and who else administers it.
   Whoever is added also reads what was written before.
 - **Workspace channels:** every workspace has one, always with the members of
   its organization.
@@ -1437,23 +1438,30 @@ to anyone else who has it.
   give notices while Grafito is behind other windows.
 - What you wrote can be edited or deleted. A message that could not be sent
   stays there to try again, and is never written twice.
-- Right click on a message to answer it; the answer quotes it, and a click on the
-  quote goes to it. The face next to a message reacts to it.
+- The buttons that appear over a message (on a touch screen, its three dots) react
+  to it, answer it and open its options. An answer quotes the message, and a click
+  on the quote goes to it.
+- **Emojis:** the face under the box opens all of them, by groups and with a
+  search in Spanish and English, to write them or to react with any. A message
+  of only a few emojis is shown big.
 - **Search:** three letters or more in the box over the list also look for
   messages, without minding accents or capitals. A click goes to the message,
   however old it is.
 - **Who is there:** a dot marks who has Grafito open, and the conversation says
   who is writing (not in the workspace channels).
-- **Files:** the **+** button, dropping them on the conversation or pasting a
+- **Files:** the clip and the picture under the box, dropping them on the conversation or pasting a
   picture. Up to 10 in a message, with the same limits, space, blocked
   extensions and antivirus as any other upload. Pictures are shown; the rest is
   opened or downloaded. Deleting the message deletes its files.
-- **Something from Grafito:** **+ → Algo de Grafito** puts documents and folders
-  in a message. What is yours can be shared, to read, with whoever is in the
+- **Something from Grafito:** the folder button opens the Carpeta Personal, and the
+  building the folders of your organizations, to put documents and folders in a
+  message. What is yours can be shared, to read, with whoever is in the
   conversation at that moment. Each person sees it only if they may open it: to
   the others, not even its name is told.
 - Messages are kept forever, unless **Administración → Seguridad → Mensajes del
-  chat** sets after how many days they are deleted.
+  chat** sets how many are kept in each conversation (10 or more), for how many
+  days, or both. What goes past a limit is deleted for good within a minute or
+  so, the oldest first, and its files a day later.
 - Administrators have no way in Grafito to read the conversations of others.
   Messages are not end-to-end encrypted: whoever runs the server can reach the
   database.

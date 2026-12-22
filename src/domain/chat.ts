@@ -4,6 +4,10 @@ import type { WindowView } from "./vault/windows";
 
 export const MAX_TEXT = 8000;
 export const MAX_NAME = 80;
+/** What Administration may set about how long messages are kept. */
+export const MAX_KEEP_DAYS = 3650;
+export const MIN_KEEP_MESSAGES = 10;
+export const MAX_KEEP_MESSAGES = 1_000_000;
 /** Letters to look for: with fewer no index helps, as half of what was written has them. */
 export const MIN_SEARCH = 3;
 /** People in a group. A workspace's channel has everyone in its organization. */
@@ -46,9 +50,25 @@ export type ItemView = {
 /** The message another one answers, as it is now. */
 export type Quote = { seq: number; author: string; text: string; deleted: boolean };
 
-/** What a message can be answered with, without writing. */
+/** The usual ones to answer a message with, before the person has used others. */
 export const EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🙏", "✅"] as const;
-export type Emoji = (typeof EMOJIS)[number];
+/** Different ones in one message. */
+export const MAX_REACTIONS = 30;
+
+let emoji: RegExp | undefined;
+/** One emoji and nothing else. */
+export const isEmoji = (text: string) =>
+  text.length <= 32 && (emoji ??= new RegExp("^\\p{RGI_Emoji}$", "v")).test(text);
+
+/** Up to this many emojis alone are shown big. */
+const FEW = 6;
+/** The message is only a few emojis. */
+export const onlyEmojis = (text: string) =>
+  text.length <= FEW * 12 &&
+  /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\s)+$/u.test(text) &&
+  /\p{Extended_Pictographic}/u.test(text) &&
+  [...new Intl.Segmenter().segment(text.replace(/\s/g, ""))].length <= FEW;
+
 /** Names said of who reacted; the rest are counted. */
 export const MAX_NAMED = 12;
 

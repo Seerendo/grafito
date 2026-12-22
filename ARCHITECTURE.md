@@ -1469,7 +1469,7 @@ The look has two independent axes:
 - **Targets:** components expose stable `data-ui` markers: `shell`, `topbar`,
   `panes`, `sidebar`, `rail`, `workspace`, `editor`, `modebar`, `context`,
   `context-slot`, `inspector`, `dialog`, `popover`, `overlay`, `auth`,
-  `auth-card`, `chat`, `fab`, `tabbar`, `toast`. Use these instead of utility
+  `auth-card`, `fab`, `tabbar`, `toast`. Use these instead of utility
   classes when styling a design.
 
 **Text and cursors** (`styles.css`, both designs):
@@ -1579,6 +1579,13 @@ security measures.
   `chat/<person>/<uuid>`, so no document can name one. `chat_file` says whose they are; without a
   message (never sent, deleted, past the retention, of a group that is gone) they are swept a day
   later, bytes included. A picture's measures are stored, so its room is kept before it arrives.
+- **What is kept** (`readKeep`: days, and messages per conversation) is swept every minute by one
+  replica, in batches. Messages are numbered without gaps, so those past the limit are the ones up to
+  `last_seq - limit`: nothing is counted, and the messages of a
+  conversation under it are not even read.
+  `first_seq` moves with them, and unread marks never count what is gone.
+- **Emojis** (`domain/emojis.ts`) are downloaded when the picker is first opened. The server takes
+  any single emoji as a reaction, up to 30 different ones in a message.
 - **Items of Grafito** are kept as a kind, an owner and an id, never a title: `viewItems` tells each
   reader the title and the window that opens it, with the same rules as what is shared with them.
 - **Search** uses a trigram index over the text without accents or capitals (`chat_plain`), and only

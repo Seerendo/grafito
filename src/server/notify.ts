@@ -294,12 +294,13 @@ async function mailAlerts(sql: Sql): Promise<void> {
   );
 }
 
-/** Chat messages past the days they are kept; one replica looks every ten minutes. */
+/** Chat messages past what is kept (days, or how many); one replica looks every minute. */
 async function sweepChat(sql: Sql): Promise<void> {
   const { claimJob } = await import("./jobs");
-  if (!(await claimJob(sql, "chat-retention", 10 * 60_000))) return;
+  if (!(await claimJob(sql, "chat-retention", 60_000))) return;
   const { sweepMessages } = await import("./chat");
   await sweepMessages(sql);
+  if (!(await claimJob(sql, "chat-files", 10 * 60_000))) return;
   const { sweepFiles } = await import("./chat-files");
   const { deleteBlob } = await import("./blobs");
   await sweepFiles(sql, deleteBlob);

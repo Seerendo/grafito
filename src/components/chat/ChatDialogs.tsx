@@ -105,13 +105,15 @@ function useChosen() {
 
 /** Write to somebody, or make a group. */
 export function NewChat({
+  start,
   onClose,
   onOpen,
 }: {
+  start: "direct" | "group";
   onClose: () => void;
   onOpen: (conversation: Conversation) => void;
 }) {
-  const [group, setGroup] = useState(false);
+  const [group, setGroup] = useState(start === "group");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

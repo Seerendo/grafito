@@ -22,7 +22,12 @@ export type PickerFolder = {
   name: string;
 };
 
-export type PickerPlace = { shareId: string | null; label: string };
+export type PickerPlace = {
+  shareId: string | null;
+  label: string;
+  /** Whose it is: the person's, of a workspace of their organization, or of somebody else. */
+  from: "own" | "org" | "shared";
+};
 
 export type VaultChoices = { places: PickerPlace[]; folders: PickerFolder[]; docs: PickerDoc[] };
 
@@ -31,15 +36,23 @@ export async function vaultChoices(sql: Sql, userId: string, query: string): Pro
   const view = await vaultSnapshot(sql, userId);
   const shares = await sharedWith(sql, userId);
   const labels = new Map(
-    shares.map((share) => [share.id, `${share.title} · ${share.ownerName}`] as const),
+    shares.map((share) => [
+      share.id,
+      // The owner of a workspace is an account of nobody.
+      share.workspace ? share.title : `${share.title} · ${share.ownerName}`,
+    ]),
   );
-  const places: PickerPlace[] = [{ shareId: null, label: "Carpeta Personal" }];
+  const places: PickerPlace[] = [{ shareId: null, label: "Carpeta Personal", from: "own" }];
   for (const share of shares)
     if (
       view.docs.some((doc) => doc.shareId === share.id) ||
       view.folders.some((f) => f.shareId === share.id)
     )
-      places.push({ shareId: share.id, label: labels.get(share.id) ?? share.title });
+      places.push({
+        shareId: share.id,
+        label: labels.get(share.id) ?? share.title,
+        from: share.workspace ? "org" : "shared",
+      });
   const pick = (doc: {
     id: string;
     shareId: string | null;

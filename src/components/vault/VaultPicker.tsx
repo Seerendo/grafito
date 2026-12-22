@@ -16,6 +16,12 @@ export type Picked = {
 type Found = VaultChoices & { ok: true };
 type Choices = Found | { ok: false; error: string };
 
+const PLACES = [
+  { from: "own", title: "" },
+  { from: "org", title: "Organizaciones" },
+  { from: "shared", title: "Compartido conmigo" },
+] as const;
+
 const field = "h-10 w-full rounded-md border border-line bg-inset px-3 text-sm";
 
 export function VaultPicker({
@@ -23,6 +29,7 @@ export function VaultPicker({
   title,
   chosen,
   folders = false,
+  start = "own",
   load,
   onClose,
   onPick,
@@ -32,6 +39,8 @@ export function VaultPicker({
   chosen: Picked[];
   /** A folder can be picked too, not only opened. */
   folders?: boolean;
+  /** Where it opens: the person's own folder, or the first of their organizations. */
+  start?: "own" | "org";
   /** What there is to pick from; with a query, only the documents that match. */
   load: (query: string) => Promise<Choices>;
   onClose: () => void;
@@ -40,7 +49,8 @@ export function VaultPicker({
   const [choices, setChoices] = useState<Found | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [place, setPlace] = useState<string | null>(null);
+  // Not chosen yet: where it starts, once it is known what there is.
+  const [chosenPlace, setPlace] = useState<string | null | undefined>(undefined);
   const [path, setPath] = useState<{ id: string; name: string }[]>([]);
   const [picked, setPicked] = useState<Picked[]>(chosen);
 
@@ -64,14 +74,33 @@ export function VaultPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
+  const organizations = useMemo(
+    () => choices?.places.filter((item) => item.from === "org") ?? [],
+    [choices],
+  );
+  const nowhere = chosenPlace === undefined && start === "org" && !organizations.length;
+  const place =
+    chosenPlace !== undefined
+      ? chosenPlace
+      : start === "org"
+        ? (organizations[0]?.shareId ?? null)
+        : null;
   const folder = path.at(-1)?.id ?? null;
   const listing = useMemo(() => {
     if (!choices) return { folders: [], docs: [] };
     if (query.trim()) return { folders: [], docs: choices.docs };
+    if (nowhere) return { folders: [], docs: [] };
     const here = choices.folders.filter((item) => item.shareId === place);
     const known = new Set(here.map((item) => item.id));
+    // All of an organization is in one folder with its name: that folder is where it starts.
+    const tops = here.filter((item) => item.parentId === null || !known.has(item.parentId));
+    const root =
+      organizations.some((item) => item.shareId === place) && tops.length === 1
+        ? tops[0]!.id
+        : null;
+    const parentShown = folder ?? root;
     const inside = (parent: string | null) =>
-      folder === null ? parent === null || !known.has(parent) : parent === folder;
+      parentShown === null ? parent === null || !known.has(parent) : parent === parentShown;
     return {
       folders: here
         .filter((item) => inside(item.parentId))
@@ -80,7 +109,7 @@ export function VaultPicker({
         .filter((item) => item.shareId === place && inside(item.portfolioId))
         .sort((a, b) => a.title.localeCompare(b.title, intl())),
     };
-  }, [choices, query, place, folder]);
+  }, [choices, query, place, folder, nowhere, organizations]);
 
   const key = (item: { docId?: string; id?: string; shareId: string | null }) =>
     `${item.shareId ?? ""}:${item.docId ?? item.id}`;
@@ -110,21 +139,29 @@ export function VaultPicker({
           className={field}
         />
         {!query.trim() && choices ? (
-          <div className="flex flex-wrap gap-2">
-            {choices.places.map((item) => (
-              <button
-                key={item.shareId ?? "own"}
-                type="button"
-                aria-pressed={item.shareId === place}
-                onClick={() => {
-                  setPlace(item.shareId);
-                  setPath([]);
-                }}
-                className={`h-8 rounded-md border px-2.5 text-sm ${item.shareId === place ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:bg-elevated"}`}
-              >
-                {t(item.label)}
-              </button>
-            ))}
+          <div className="flex max-h-32 flex-col gap-2 overflow-y-auto">
+            {PLACES.map(({ from, title: heading }) => {
+              const places = choices.places.filter((item) => item.from === from);
+              return places.length ? (
+                <div key={from} className="flex flex-wrap items-center gap-2">
+                  {heading ? <span className="text-xs text-faint">{t(heading)}</span> : null}
+                  {places.map((item) => (
+                    <button
+                      key={item.shareId ?? "own"}
+                      type="button"
+                      aria-pressed={item.shareId === place && !nowhere}
+                      onClick={() => {
+                        setPlace(item.shareId);
+                        setPath([]);
+                      }}
+                      className={`h-8 rounded-md border px-2.5 text-sm ${item.shareId === place && !nowhere ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:bg-elevated"}`}
+                    >
+                      {t(item.label)}
+                    </button>
+                  ))}
+                </div>
+              ) : null;
+            })}
           </div>
         ) : null}
         {!query.trim() && path.length ? (
@@ -149,6 +186,15 @@ export function VaultPicker({
         <div className="max-h-[45vh] min-h-48 overflow-y-auto rounded-md border border-line">
           {error ? <p className="p-4 text-sm text-danger">{t(error)}</p> : null}
           {!choices && !error ? <p className="p-4 text-sm text-faint">{t("Cargando…")}</p> : null}
+          {choices && !error && !listing.folders.length && !listing.docs.length ? (
+            <p className="p-4 text-sm text-faint">
+              {query.trim()
+                ? t("Nada se llama así.")
+                : nowhere
+                  ? t("No hay documentos de ninguna organización a los que puedas llegar.")
+                  : t("Aquí no hay nada.")}
+            </p>
+          ) : null}
           {listing.folders.map((item) => (
             <div
               key={item.id}

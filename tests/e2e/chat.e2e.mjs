@@ -202,7 +202,9 @@ for (const engine of engines) {
       await chat(luis).getByLabel("Silenciada").first().waitFor();
       await entryOf(luis, people.ana.name).click();
       await write(ana, "¿Venís?");
-      await chat(luis).getByText(`${people.ana.name}: ¿Venís?`).waitFor();
+      await chat(luis)
+        .locator(`[data-ui="chat-entry"][title^="${people.ana.name}: ¿Venís?"]`)
+        .waitFor();
       assert.equal(await unread(luis), "0");
       assert.equal(await luis.locator('[data-ui="chat-notices"]').count(), 0);
 
@@ -360,8 +362,7 @@ for (const engine of engines) {
       await ana.reload();
       await chat(ana).getByRole("button", { name: people.luis.name }).first().click();
       const send = async (title, give) => {
-        await ana.getByRole("button", { name: "Adjuntar" }).click();
-        await ana.getByRole("menuitem", { name: "Algo de Grafito" }).click();
+        await ana.getByRole("button", { name: "De la Carpeta Personal" }).click();
         const picker = ana.locator('[data-ui="chat-vault-picker"]');
         await picker.getByRole("searchbox").fill(`${title} ${stamp}`);
         await picker.locator(`[data-doc="${title} ${stamp}"]`).click();
@@ -414,14 +415,14 @@ for (const engine of engines) {
       await ana.locator('[data-ui="chat-presence"]').getByText("Con Grafito abierto").waitFor();
 
       await answer.hover();
-      await answer.getByRole("button", { name: "Reaccionar" }).click();
-      await ana.locator('[data-ui="chat-emojis"]').getByRole("menuitem", { name: "🎉" }).click();
-      const put = messages(luis).locator('[data-ui="chat-reactions"]').getByRole("button");
+      await answer.getByRole("button", { name: "Reaccionar", exact: true }).click();
+      await ana.locator('[data-ui="chat-emojis"]').locator('[data-emoji="🎉"]').first().click();
+      const put = messages(luis).locator('[data-ui="chat-reactions"] [aria-pressed]');
       await put.waitFor();
       assert.equal(await put.getAttribute("aria-pressed"), "false");
       assert.match(await put.getAttribute("title"), new RegExp(people.ana.name));
       await put.click();
-      const seen = answer.locator('[data-ui="chat-reactions"]').getByRole("button");
+      const seen = answer.locator('[data-ui="chat-reactions"] [aria-pressed]');
       await until(async () => /2/.test(await seen.innerText()), "dos reacciones", FAST);
       assert.equal(await seen.getAttribute("aria-pressed"), "true");
       await seen.click();
@@ -486,11 +487,50 @@ for (const engine of engines) {
 
     test("el canal del espacio es de los miembros de su organización", async () => {
       const org = `e2echat-org-${stamp}`;
-      await query(`insert into app_org (id, name) values ($1, $2)`, [org, `Dirección ${stamp}`]);
-      await query(
-        `insert into chat_conversation (id, kind, org_id, last_at, created_at) values ($1, 'space', $2, $3, $3)`,
-        [randomUUID(), org, Date.now()],
-      );
+      const owner = `ws-${randomUUID()}`;
+      const [name, root, share, now] = [
+        `Dirección ${stamp}`,
+        `${org}-raiz`,
+        randomUUID(),
+        Date.now(),
+      ];
+      for (const [text, values] of [
+        [`insert into app_org (id, name) values ($1, $2)`, [org, name]],
+        [
+          `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+           values ($1, $2, $3, false, now(), now())`,
+          [owner, name, `${owner}@workspace.invalid`],
+        ],
+        [`insert into vault_state (user_id, revision) values ($1, 1)`, [owner]],
+        [
+          `insert into vault_portfolio (user_id, id, name, parent_id, rev) values ($1, $2, $3, null, 1)`,
+          [owner, root, name],
+        ],
+        [
+          `insert into vault_doc (user_id, id, portfolio_id, title, kind, content, created_at, updated_at, created_by, updated_by, rev)
+           values ($1, $2, $3, $4, 'markdown', 'Normas', $5, $5, '', '', $5)`,
+          [owner, `${org}-doc`, root, `Reglamento ${stamp}`, now],
+        ],
+        [
+          `insert into share_item (id, owner_id, kind, target_id, title, visibility, access)
+           values ($1, $2, 'portfolio', $3, $4, 'shared', 'read')`,
+          [share, owner, root, name],
+        ],
+        [
+          `insert into share_org_grant (share_id, org_id, granted_at) values ($1, $2, $3)`,
+          [share, org, now],
+        ],
+        [
+          `insert into workspace (org_id, owner_id, root_portfolio_id, share_id, bytes, created_at)
+           values ($1, $2, $3, $4, null, $5)`,
+          [org, owner, root, share, now],
+        ],
+        [
+          `insert into workspace_default_access (owner_id, portfolio_id, access) values ($1, $2, 'read')`,
+          [owner, root],
+        ],
+      ])
+        await query(text, values);
       await query(`insert into app_org_member (org_id, user_id) values ($1, $2), ($1, $3)`, [
         org,
         people.ana.userId,
@@ -506,8 +546,67 @@ for (const engine of engines) {
       await entry(eva).waitFor();
       await entry(ana).click();
       await write(ana, "a toda la organización");
-      await chat(eva).getByText("a toda la organización").waitFor();
+      await chat(eva).locator('[data-ui="chat-entry"][title*="a toda la organización"]').waitFor();
       assert.equal(await entry(pages.luis).count(), 0);
+
+      // Un documento de la organización: el botón abre directamente su carpeta.
+      await ana.getByRole("button", { name: "De una organización" }).click();
+      const picker = ana.locator('[data-ui="chat-vault-picker"]');
+      await picker.locator(`button[aria-pressed="true"]`).getByText(name).waitFor();
+      await picker.locator(`[data-doc="Reglamento ${stamp}"]`).click();
+      await picker.getByRole("button", { name: /Adjuntar \(1\)/ }).click();
+      await ana.getByRole("button", { name: "Enviar", exact: true }).click();
+      await entry(eva).click();
+      await messages(eva)
+        .getByRole("button", { name: `Reglamento ${stamp}` })
+        .click();
+      await eva
+        .locator('[data-ui="window"][data-kind="shared-doc"]')
+        .getByText("Normas")
+        .first()
+        .waitFor();
+    });
+
+    test("los emojis se buscan y se escriben donde está el cursor", async () => {
+      const { ana } = pages;
+      const text = ana.locator('[data-ui="chat-text"]');
+      await text.fill("bien hecho");
+      await text.evaluate((element) => element.setSelectionRange(4, 4));
+      await ana.getByRole("button", { name: "Emojis", exact: true }).click();
+      const picker = ana.locator('[data-ui="chat-emojis"]');
+      await picker.getByRole("searchbox").fill("cohete");
+      await picker.locator('[data-emoji="🚀"]').click();
+      await picker.waitFor({ state: "detached" });
+      await until(async () => (await text.inputValue()) === "bien🚀 hecho", "en su sitio", FAST);
+      await text.pressSequentially("!");
+      await ana.keyboard.press("Enter");
+      await messages(ana).getByText("bien🚀! hecho").waitFor();
+    });
+
+    test("Administración pone cuántos mensajes se guardan por conversación", async () => {
+      const boss = await member("e2echat-jefa");
+      await query(`update app_user_role set role_id = 'admin' where user_id = $1`, [boss.userId]);
+      const kept = await query(`select key, value from app_setting where key like 'chat_%'`);
+      const { page } = await signIn(browser, boss);
+      try {
+        await page.goto(`${base}/admin`);
+        await page.getByRole("button", { name: "Seguridad" }).first().click();
+        const form = page.locator('[data-ui="chat-retention"]');
+        const most = form.getByLabel("Mensajes por conversación");
+        await most.fill("20000");
+        await form.getByText("quedan los últimos 20000 mensajes").waitFor();
+        await form.getByRole("button", { name: "Guardar" }).click();
+        await form.getByText("Guardado.").waitFor();
+        await page.reload();
+        await page.locator('[data-ui="chat-retention"]').waitFor();
+        assert.equal(await most.inputValue(), "20000");
+      } finally {
+        await query(
+          `delete from app_setting where key in ('chat_max_messages', 'chat_retention_days')`,
+        );
+        for (const { key, value } of kept)
+          await query(`insert into app_setting (key, value) values ($1, $2)`, [key, value]);
+      }
     });
 
     test("sin el permiso no hay chat, ni siquiera por su dirección", async () => {

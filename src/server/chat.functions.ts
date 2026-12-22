@@ -1,10 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
-  EMOJIS,
   MAX_EXTRAS,
+  MAX_KEEP_DAYS,
+  MAX_KEEP_MESSAGES,
   MAX_MEMBERS,
   MAX_TEXT,
+  MIN_KEEP_MESSAGES,
   type ChatMessage,
   type Conversation,
 } from "@/domain/chat";
@@ -27,14 +29,14 @@ import {
   react,
   readLater,
   readMessages,
-  readRetentionDays,
+  readKeep,
   removeMember,
   renameGroup,
   searchMessages,
   sendMessage,
   setAdmin,
   setMuted,
-  writeRetentionDays,
+  writeKeep,
   type Actor,
   type Found,
 } from "@/server/chat";
@@ -288,7 +290,7 @@ export const chatRead = createServerFn({ method: "POST" })
 export const chatReact = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    z.object({ conversationId: id, seq, emoji: z.enum(EMOJIS), on: z.boolean() }).parse(input),
+    z.object({ conversationId: id, seq, emoji: z.string().max(32), on: z.boolean() }).parse(input),
   )
   .handler(async ({ context, data }) => {
     try {
@@ -529,34 +531,44 @@ export const chatChangeGroup = createServerFn({ method: "POST" })
 
 // ── Administration ───────────────────────────────────────────────────────────
 
-const MAX_DAYS = 3650;
-
-/** How many days messages are kept; needs security.manage. */
+/** How long and how many messages are kept; needs security.manage. */
 export const chatRetention = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const sql = await requireLease(context.userId);
     if (!allows(await readUserProfile(sql, context.userId), "security.manage"))
       return { ok: false as const };
-    return { ok: true as const, days: await readRetentionDays(sql) };
+    return { ok: true as const, keep: await readKeep(sql) };
   });
 
 export const saveChatRetention = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    z.object({ days: z.number().int().min(0).max(MAX_DAYS) }).parse(input),
+    z
+      .object({
+        days: z.number().int().min(0).max(MAX_KEEP_DAYS),
+        messages: z.union([
+          z.literal(0),
+          z.number().int().min(MIN_KEEP_MESSAGES).max(MAX_KEEP_MESSAGES),
+        ]),
+      })
+      .parse(input),
   )
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
     if (!allows(profile, "security.manage")) return { ok: false as const, error: "Sin permiso." };
-    await writeRetentionDays(sql, data.days);
+    await writeKeep(sql, data);
+    const limits = [
+      ...(data.days ? [`a los ${data.days} días`] : []),
+      ...(data.messages ? [`al pasar de ${data.messages} en una conversación`] : []),
+    ];
     await logActivity(sql, {
       actorId: context.userId,
       actorName: profile.loginName || profile.displayName,
       area: "Seguridad",
-      message: data.days
-        ? `Los mensajes del chat se borran a los ${data.days} días`
+      message: limits.length
+        ? `Los mensajes del chat se borran ${limits.join(" y ")}`
         : "Los mensajes del chat se guardan siempre",
     });
     return { ok: true as const };

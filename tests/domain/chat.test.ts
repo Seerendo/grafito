@@ -6,13 +6,16 @@ import {
   applyQuote,
   applyReactions,
   linkPieces,
+  isEmoji,
   mergeMessages,
+  onlyEmojis,
   shortOf,
   takeEvents,
   totalUnread,
   type ChatMessage,
   type Mark,
 } from "../../src/domain/chat.ts";
+import { EMOJI_GROUPS, findEmojis } from "../../src/domain/emojis.ts";
 
 const message = (seq: number, authorId = "ana", conversationId = "c"): ChatMessage => ({
   conversationId,
@@ -131,4 +134,22 @@ test("un mensaje sin texto se resume con su archivo", () => {
   assert.equal(shortOf({ text: "", files: [file] }), "plano.pdf");
   assert.equal(shortOf({ text: "", files: [file, file] }), "plano.pdf (+1)");
   assert.equal(shortOf({ text: "hola", files: [file] }), "hola");
+});
+
+test("los emojis para elegir valen como reacción, no se repiten y se encuentran sin acentos", () => {
+  const all = EMOJI_GROUPS.flatMap((group) => group.emojis);
+  assert.equal(new Set(all.map((item) => item.emoji)).size, all.length);
+  assert.deepEqual(
+    all.filter((item) => !isEmoji(item.emoji) || !item.words),
+    [],
+  );
+  assert.deepEqual(findEmojis("corazon rojo"), ["❤️"]);
+  assert.deepEqual(findEmojis("DONE"), ["✅"]);
+  for (const no of ["", "a", "1", "👍👍", "<b>"]) assert.equal(isEmoji(no), false);
+});
+
+test("un mensaje de pocos emojis se ve grande, y uno con letras o cifras no", () => {
+  for (const yes of ["👍", "🎉 🎉", "🧑‍💻👨‍👩‍👧", "❤️"]) assert.equal(onlyEmojis(yes), true, yes);
+  for (const no of ["", "12", "#", "ok 👍", "👍".repeat(7)])
+    assert.equal(onlyEmojis(no), false, no);
 });

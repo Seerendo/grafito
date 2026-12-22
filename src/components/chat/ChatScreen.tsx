@@ -1,4 +1,4 @@
-import { BellOff, Briefcase, MessagesSquare, SquarePen, UserRound, Users } from "lucide-react";
+import { BellOff, ChevronDown, Hash, MessagesSquare, Plus, SquarePen, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useChatLive } from "@/app/chat/live";
 import {
@@ -17,10 +17,9 @@ import { SearchField } from "@/components/ui/SearchField";
 import { MIN_SEARCH, shortOf, unreadOf, type Conversation } from "@/domain/chat";
 import { chatSearch } from "@/server/chat.functions";
 import type { Hit } from "@/server/chat";
+import { Avatar } from "./Avatar";
 import { NewChat } from "./ChatDialogs";
 import { Thread } from "./Thread";
-
-const ICON = { direct: UserRound, group: Users, space: Briefcase };
 
 /** How often it is asked who is there, while the window is on screen. */
 const ONLINE_MS = 30_000;
@@ -32,7 +31,7 @@ export function ChatScreen() {
   const conversations = useChatStore((state) => state.conversations);
   const error = useChatStore((state) => state.error);
   const [filter, setFilter] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"direct" | "group" | null>(null);
   const go = useCallback(
     (conversation: string | null) =>
       setPlace({ kind: "chat", ...(conversation ? { conversation } : {}) }),
@@ -75,16 +74,16 @@ export function ChatScreen() {
       <div data-ui="chat" className="flex min-h-0 flex-1">
         <section
           aria-label={t("Conversaciones")}
-          className={`min-h-0 w-full flex-col border-line @2xl:flex @2xl:w-72 @2xl:shrink-0 @2xl:border-r @5xl:w-80 ${id ? "hidden" : "flex"}`}
+          className={`min-h-0 w-full flex-col border-line bg-surface @2xl:flex @2xl:w-72 @2xl:shrink-0 @2xl:border-r @5xl:w-80 ${id ? "hidden" : "flex"}`}
         >
-          <div className="flex shrink-0 items-center gap-2 p-3">
+          <div className="flex shrink-0 items-center gap-1 p-3">
             <SearchField value={filter} onChange={setFilter} placeholder={t("Buscar en el chat")} />
             <button
               type="button"
               title={t("Nueva conversación")}
               aria-label={t("Nueva conversación")}
-              onClick={() => setAdding(true)}
-              className="grid size-11 shrink-0 place-items-center rounded-md bg-accent text-accent-fg"
+              onClick={() => setAdding("direct")}
+              className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
             >
               <SquarePen className="size-4" />
             </button>
@@ -101,13 +100,24 @@ export function ChatScreen() {
                   : t("Todavía no hablaste con nadie. Empieza una conversación.")}
               </p>
             ) : (
-              <ul>
-                {shown.map((item) => (
-                  <li key={item.id}>
-                    <Entry item={item} open={item.id === id} onOpen={() => go(item.id)} />
-                  </li>
-                ))}
-              </ul>
+              <>
+                <Group
+                  title={t("Canales y grupos")}
+                  add={t("Nuevo grupo")}
+                  onAdd={() => setAdding("group")}
+                  items={shown.filter((item) => item.kind !== "direct")}
+                  current={id}
+                  onOpen={go}
+                />
+                <Group
+                  title={t("Mensajes directos")}
+                  add={t("Nuevo mensaje directo")}
+                  onAdd={() => setAdding("direct")}
+                  items={shown.filter((item) => item.kind === "direct")}
+                  current={id}
+                  onOpen={go}
+                />
+              </>
             )}
             {hits ? (
               <Hits
@@ -161,12 +171,13 @@ export function ChatScreen() {
       </div>
       {adding ? (
         <NewChat
-          onClose={() => setAdding(false)}
+          start={adding}
+          onClose={() => setAdding(null)}
           onOpen={(conversation) => {
             // All at once: what is typed next must never go to the one that was open.
             putConversation(conversation);
             go(conversation.id);
-            setAdding(false);
+            setAdding(null);
             setFilter("");
           }}
         />
@@ -256,61 +267,107 @@ function previewOf({ preview, kind }: Conversation, me: string): string {
   return kind === "direct" ? text : `${preview.author}: ${text}`;
 }
 
+/** A part of the list, that folds. Folded, what has something unread is still there. */
+function Group({
+  title,
+  add,
+  items,
+  current,
+  onAdd,
+  onOpen,
+}: {
+  title: string;
+  add: string;
+  items: Conversation[];
+  current: string | null;
+  onAdd: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const [folded, setFolded] = useState(false);
+  const shown = folded
+    ? items.filter((item) => item.id === current || (unreadOf(item) && !item.muted))
+    : items;
+  return (
+    <section aria-label={title} className="mb-3">
+      <div className="group/title flex h-8 items-center">
+        <button
+          type="button"
+          aria-expanded={!folded}
+          onClick={() => setFolded(!folded)}
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-left text-xs font-semibold text-muted hover:text-fg"
+        >
+          <ChevronDown className={`size-3.5 shrink-0 ${folded ? "-rotate-90" : ""}`} />
+          <span className="truncate">{title}</span>
+        </button>
+        <button
+          type="button"
+          aria-label={add}
+          title={add}
+          onClick={onAdd}
+          className="grid size-7 shrink-0 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+        >
+          <Plus className="size-4" />
+        </button>
+      </div>
+      <ul>
+        {shown.map((item) => (
+          <li key={item.id}>
+            <Entry item={item} open={item.id === current} onOpen={() => onOpen(item.id)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Entry({ item, open, onOpen }: { item: Conversation; open: boolean; onOpen: () => void }) {
   const me = useChatLive((state) => state.me);
   const online = useChatStore((state) => Boolean(item.peerId && state.online.has(item.peerId)));
   const writing = useChatStore((state) => state.typing[item.id]?.length ?? 0);
-  const Icon = ICON[item.kind];
   const unread = unreadOf(item);
+  const Icon = item.kind === "space" ? Hash : Users;
+  const loud = unread > 0 && !item.muted;
   return (
     <button
       type="button"
       data-ui="chat-entry"
       data-conversation={item.id}
       aria-current={open}
+      title={item.preview ? `${previewOf(item, me)} · ${shortWhen(item.lastAt)}` : undefined}
       onClick={onOpen}
-      className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left ${open ? "bg-elevated" : "hover:bg-elevated/60"}`}
+      className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-[15px] pointer-coarse:h-11 ${open ? "bg-accent/20 text-fg" : `hover:bg-elevated ${loud ? "text-fg" : "text-muted"}`}`}
     >
-      <span
-        aria-hidden
-        className="relative grid size-9 shrink-0 place-items-center rounded-full bg-inset text-muted"
-      >
-        <Icon className="size-4" />
-        {online ? (
+      {item.kind === "direct" ? (
+        <span aria-hidden className="relative shrink-0">
+          <Avatar id={item.peerId ?? item.id} name={item.name} className="size-6 text-[10px]" />
           <span
-            data-ui="chat-online"
-            title={t("Con Grafito abierto")}
-            className="absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-surface bg-accent"
+            data-ui={online ? "chat-online" : undefined}
+            title={online ? t("Con Grafito abierto") : undefined}
+            className={`absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-surface ${online ? "bg-emerald-500" : "bg-faint"}`}
           />
-        ) : null}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2">
-          <span className={`truncate text-sm text-fg ${unread ? "font-semibold" : ""}`}>
-            {item.name || t("Cuenta eliminada")}
-          </span>
-          {online ? <span className="sr-only">{t("Con Grafito abierto")}</span> : null}
-          {item.muted ? (
-            <BellOff aria-label={t("Silenciada")} className="size-3 shrink-0 text-faint" />
-          ) : null}
-          <span className="ml-auto shrink-0 text-xs text-faint">
-            {item.preview ? shortWhen(item.lastAt) : ""}
-          </span>
         </span>
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-xs text-muted">
-            {writing ? t("Escribiendo…") : previewOf(item, me)}
-          </span>
-          {unread ? (
-            <span
-              data-ui="chat-unread"
-              className={`grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${item.muted ? "bg-inset text-muted" : "bg-accent text-accent-fg"}`}
-            >
-              {unread > 99 ? "99+" : unread}
-            </span>
-          ) : null}
-        </span>
+      ) : (
+        <Icon aria-hidden className="mx-1 size-4 shrink-0" />
+      )}
+      <span className={`min-w-0 truncate ${loud ? "font-semibold" : ""}`}>
+        {item.name || t("Cuenta eliminada")}
       </span>
+      {online ? <span className="sr-only">{t("Con Grafito abierto")}</span> : null}
+      {writing ? (
+        <span className="shrink-0 truncate text-xs text-faint italic">{t("Escribiendo…")}</span>
+      ) : null}
+      <span className="flex-1" />
+      {item.muted ? (
+        <BellOff aria-label={t("Silenciada")} className="size-3.5 shrink-0 text-faint" />
+      ) : null}
+      {unread ? (
+        <span
+          data-ui="chat-unread"
+          className={`grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${item.muted ? "bg-inset text-muted" : "bg-accent text-accent-fg"}`}
+        >
+          {unread > 99 ? "99+" : unread}
+        </span>
+      ) : null}
     </button>
   );
 }
