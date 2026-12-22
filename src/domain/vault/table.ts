@@ -6,6 +6,7 @@
  */
 
 import { storableText } from "../storable.ts";
+import { cleanWidgets, type Widget } from "./pivot.ts";
 
 export const TABLE_MIME = "application/vnd.grafito.table+json";
 export const TABLE_EXTENSION = ".tabla";
@@ -217,14 +218,15 @@ export function clampWidth(width: number): number {
   return Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
 }
 
-export const VIEW_MODES = ["grid", "kanban", "gallery", "calendar"] as const;
+export const VIEW_MODES = ["grid", "kanban", "gallery", "calendar", "dashboard"] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 
-/** Table layout: boards group by selection and calendars by date. */
+/** Table layout: boards group by selection, calendars by date and dashboards hold widgets. */
 export type TableLayout = {
   mode: ViewMode;
   kanbanFieldId: string | null;
   calendarFieldId: string | null;
+  widgets: Widget[];
 };
 
 export function cleanLayout(value: unknown): TableLayout {
@@ -234,7 +236,12 @@ export function cleanLayout(value: unknown): TableLayout {
     : "grid";
   const id = (item: unknown) =>
     typeof item === "string" && item.length > 0 && item.length <= 80 ? item : null;
-  return { mode, kanbanFieldId: id(raw.kanbanFieldId), calendarFieldId: id(raw.calendarFieldId) };
+  return {
+    mode,
+    kanbanFieldId: id(raw.kanbanFieldId),
+    calendarFieldId: id(raw.calendarFieldId),
+    widgets: cleanWidgets(raw.widgets),
+  };
 }
 
 export function isVaultRef(value: unknown): value is VaultRef {

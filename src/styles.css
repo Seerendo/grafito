@@ -35,6 +35,18 @@ html {
   color-scheme: dark;
 }
 
+/* Series of a chart, in this order: neighbors are told apart with any color vision. */
+:root {
+  --chart-1: light-dark(#257de0, #338ced);
+  --chart-2: light-dark(#f47230, #e76624);
+  --chart-3: light-dark(#00b894, #00a888);
+  --chart-4: light-dark(#f2a600, #d28e05);
+  --chart-5: light-dark(#ee7fac, #e24d8b);
+  --chart-6: light-dark(#008a17, #0aac23);
+  --chart-7: light-dark(#6a4ce2, #9887ef);
+  --chart-8: light-dark(#ec4647, #eb6263);
+}
+
 html[data-theme="grafito"] {
   color-scheme: dark;
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;

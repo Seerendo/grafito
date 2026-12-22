@@ -1395,9 +1395,11 @@ export async function saveLayout(
   sql: Sql,
   ownerId: string,
   docId: string,
-  input: TableLayout,
+  input: Omit<TableLayout, "widgets"> & { widgets?: unknown },
 ): Promise<{ ok: true; layout: TableLayout }> {
-  const layout = cleanLayout(input);
+  // Who only changes the view does not send the dashboard: another person may have edited it.
+  const widgets = input.widgets ?? (await readLayout(sql, ownerId, docId)).widgets;
+  const layout = cleanLayout({ ...input, widgets });
   await sql`
     insert into data_meta (owner_id, doc_id, derived_links, layout)
     values (${ownerId}, ${docId}, '[]', ${JSON.stringify(layout)})

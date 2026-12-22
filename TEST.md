@@ -2809,6 +2809,24 @@ New suite `mcp-sharing.e2e.mjs` (3) against the rebuilt test stack, tools called
 | Regression `mcp` (15, with Grafeno), `org-share` (2)                                                                                          | ✅     |
 | `npm run typecheck`, `npm run lint`, `npm test`, prettier                                                                                     | ✅     |
 
+## Round 138: shared tables, directory search, dashboards
+
+New suites `share-table.e2e.mjs` (1) and `table-tools.e2e.mjs` (3) in Chrome against the rebuilt test stack; unit tests `tests/domain/popover.test.ts` (4), `tests/domain/pivot.test.ts` (7) and `tests/server/ldap-directory.test.ts` (3). The directory search was also run against the OpenLDAP of the test stack.
+
+| Check                                                                                                                                    | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A table shared from its window with «Puede editar»: the other person opens /shared/<id> and changes a cell (it opened read-only before)  | ✅     |
+| Neither side sees an error, in the page, the console or the network                                                                      | ✅     |
+| Shared with email off: the window says it was shared and that no email went out, as a note and not as an error (by reading)              | —      |
+| Directory: «directorio carla», «Carla Directorio», «externo» and a username with a piece of the email find the person                    | ✅     |
+| What is typed still cannot change the LDAP filter                                                                                        | ✅     |
+| In the last row and column, the lists of people and options and the column menu are whole on the screen, also when the search finds more | ✅     |
+| Panel: a pivot table (sum by zone and tag), bars and an average; saved, and there when the table is opened again                         | ✅     |
+| Totals are of the rows: one with two tags counts once, an average is not of averages                                                     | ✅     |
+| The search of the table narrows the dashboard; changing the view does not touch it                                                       | ✅     |
+| Form: a selection of several values takes several, a required column is asked for before sending                                         | ✅     |
+| Chart colors validated for color vision on the light and dark surfaces                                                                   | ✅     |
+
 ## Useful commands
 
 ```bash

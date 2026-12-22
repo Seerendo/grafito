@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Calendar,
   CalendarDays,
+  ChartColumn,
   Check,
   CheckSquare,
   ClipboardList,
@@ -32,13 +33,15 @@ import {
   X,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { rememberTableText } from "@/app/table-index";
 import { openEventDay, refText, withChoices } from "@/app/table-refs";
@@ -53,6 +56,7 @@ import { syncVault } from "@/app/vault/sync";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/ui/Modal";
 import { useContextMenu } from "@/components/ui/use-context-menu";
+import { usePlacement } from "@/components/ui/use-placement";
 import { uploadVaultFile } from "@/app/files";
 import {
   allowsMultiple,
@@ -101,7 +105,13 @@ import {
 import { RowHistoryDialog, TableBoards } from "./TableBoards";
 import { RefChooser } from "./RefChooser";
 import { FormDialog } from "./TableForm";
+import type { Reader } from "./TableDashboard";
 import { intl, t } from "@/app/i18n";
+
+/** Most tables have none: its code comes when it is opened. */
+const TableDashboard = lazy(() =>
+  import("./TableDashboard").then((module) => ({ default: module.TableDashboard })),
+);
 
 /**
  * Typed data-table columns and rows, edited cell by cell. Save each change immediately and
@@ -279,6 +289,7 @@ export function TableView({
     mode: "grid",
     kanbanFieldId: null,
     calendarFieldId: null,
+    widgets: [],
   });
   const [formOpen, setFormOpen] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
@@ -330,11 +341,15 @@ export function TableView({
         .then((result) => {
           if (!alive || !result.ok) return;
           sinceRef.current = result.at;
-          setFields(result.fields);
-          setRefs((current) => ({
-            labels: { ...current.labels, ...result.labels },
-            events: { ...current.events, ...result.events },
-          }));
+          // Nothing new, nothing to calculate again.
+          setFields((current) =>
+            JSON.stringify(current) === JSON.stringify(result.fields) ? current : result.fields,
+          );
+          if (Object.keys(result.labels).length || Object.keys(result.events).length)
+            setRefs((current) => ({
+              labels: { ...current.labels, ...result.labels },
+              events: { ...current.events, ...result.events },
+            }));
           if (result.rows.length || result.deleted.length) {
             const gone = new Set(result.deleted);
             setRows((current) => {
@@ -376,6 +391,13 @@ export function TableView({
     field.type === "formula"
       ? (formulas.get(row.id)?.values[field.id] ?? null)
       : (row.cells[field.id] ?? null);
+
+  const read = useMemo<Reader>(
+    () => ({ cellOf, refTextOf, labelOf }),
+    // What they read: formulas, texts of references and names of documents.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [formulas, refs, names, targets],
+  );
 
   // Visible rows after search, column filters and sorting.
   const shown = useMemo(() => {
@@ -783,13 +805,20 @@ export function TableView({
   const updateLayout = (patch: Partial<TableLayout>) => {
     const next = { ...layout, ...patch };
     setLayout(next);
-    if (editable) void tableSaveLayout({ data: { ...where, layout: next } }).catch(() => undefined);
+    const { widgets, ...view } = next;
+    if (editable)
+      void tableSaveLayout({
+        data: { ...where, layout: patch.widgets ? { ...view, widgets } : view },
+      })
+        .then((result) => report(result.ok ? undefined : result.error))
+        .catch(() => report("No se pudo guardar."));
   };
   const modes: { id: ViewMode; label: string; icon: typeof Table2 }[] = [
     { id: "grid", label: "Tabla", icon: Table2 },
     { id: "kanban", label: "Tablero", icon: Columns3 },
     { id: "gallery", label: "Galería", icon: LayoutGrid },
     { id: "calendar", label: "Calendario", icon: Calendar },
+    { id: "dashboard", label: "Panel", icon: ChartColumn },
   ];
   // View buttons use aria-pressed so automatic context menus omit them.
   const onTableMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -976,6 +1005,7 @@ export function TableView({
                   return (
                     <th
                       key={field.id}
+                      data-field={field.id}
                       className="relative h-9 border-b border-l border-line p-0 text-left font-medium"
                     >
                       <button
@@ -1166,6 +1196,18 @@ export function TableView({
             </p>
           ) : null}
         </div>
+      ) : layout.mode === "dashboard" ? (
+        <Suspense fallback={<p className="p-4 text-sm text-muted">{t("Cargando…")}</p>}>
+          <TableDashboard
+            widgets={layout.widgets}
+            fields={fields}
+            rows={shown}
+            filtered={shown.length !== rows.length}
+            read={read}
+            editable={editable}
+            onChange={(widgets) => updateLayout({ widgets })}
+          />
+        </Suspense>
       ) : (
         <TableBoards
           mode={layout.mode}
@@ -1331,8 +1373,9 @@ function FieldMenu({
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      if (target && ref.current?.parentElement?.contains(target)) return;
+      const { target } = event;
+      // The heading itself opens and closes it.
+      if (target instanceof Element && target.closest(`[data-field="${field.id}"]`)) return;
       // Options render outside the menu to avoid table clipping; clicks there still count as inside.
       if (target instanceof Element && target.closest("[data-ui=popover]")) return;
       const active = document.activeElement;
@@ -1348,7 +1391,7 @@ function FieldMenu({
       window.removeEventListener("mousedown", close);
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [onClose, field.id]);
   const commitName = () => {
     if (name.trim() && name.trim() !== field.name) onSave({ ...field, name: name.trim() });
   };
@@ -1360,11 +1403,7 @@ function FieldMenu({
     if (list.join(",") !== (field.choices ?? []).join(",")) onSave({ ...field, choices: list });
   };
   return (
-    <div
-      ref={ref}
-      data-ui="popover"
-      className="absolute top-full left-0 z-20 mt-1 w-64 space-y-3 rounded-lg border border-line bg-surface p-3 text-left text-sm font-normal shadow-2xl"
-    >
+    <CellPanel panel={ref} className="w-64 space-y-3 p-3 text-left text-sm font-normal">
       {editable ? (
         <>
           <label className="block">
@@ -1553,7 +1592,7 @@ function FieldMenu({
           {t("Borrar la columna")}
         </button>
       ) : null}
-    </div>
+    </CellPanel>
   );
 }
 
@@ -1933,20 +1972,7 @@ function PickList({
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ top: 0, left: 0, width: 180 });
-  useLayoutEffect(() => {
-    if (!open) return;
-    const rect = button.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = Math.max(rect.width, 180);
-    let left = rect.left;
-    if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
-    let top = rect.bottom + 4;
-    const height = menu.current?.getBoundingClientRect().height ?? 0;
-    if (height > 0 && top + height > window.innerHeight - 8)
-      top = Math.max(8, rect.top - height - 4);
-    setPlace({ top, left, width });
-  }, [open, options.length]);
+  const place = usePlacement(() => button.current, menu, open, 256);
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => {
@@ -1984,8 +2010,8 @@ function PickList({
               tabIndex={-1}
               role="listbox"
               data-ui="popover"
-              className="fixed z-50 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
-              style={{ top: place.top, left: place.left, width: place.width }}
+              className="fixed z-50 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
+              style={{ ...place, width: Math.max(button.current?.offsetWidth ?? 0, 180) }}
               onMouseDown={(event) => event.stopPropagation()}
             >
               {options.map((option) => (
@@ -2048,7 +2074,7 @@ function SelectEditor({
       options.findIndex((option) => option.value === (current[0] ?? "")),
     ),
   );
-  const [place, setPlace] = useState({ top: 0, left: 0, width: 180, ready: false });
+  const place = usePlacement(() => anchor.current, menu, true, 256);
   const latest = useRef(chosen);
   latest.current = chosen;
   /** Several values are saved together when the list closes. */
@@ -2062,24 +2088,6 @@ function SelectEditor({
       list.includes(option) ? list.filter((item) => item !== option) : [...list, option],
     );
   };
-  const placeMenu = () => {
-    const rect = anchor.current?.getBoundingClientRect();
-    const box = menu.current?.getBoundingClientRect();
-    if (!rect) return;
-    const margin = 8;
-    const width = Math.min(280, Math.max(rect.width, 180));
-    let left = rect.left;
-    if (left + width > window.innerWidth - margin)
-      left = Math.max(margin, window.innerWidth - width - margin);
-    let top = rect.bottom + 4;
-    const height = box?.height ?? 0;
-    if (height > 0 && top + height > window.innerHeight - margin)
-      top = Math.max(margin, rect.top - height - 4);
-    setPlace({ top, left, width, ready: true });
-  };
-  useLayoutEffect(() => {
-    placeMenu();
-  }, []);
   useEffect(() => {
     const close = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -2115,11 +2123,9 @@ function SelectEditor({
     };
     window.addEventListener("mousedown", close);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", placeMenu);
     return () => {
       window.removeEventListener("mousedown", close);
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", placeMenu);
     };
     // finish and pick read the latest choice through refs and state setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2140,12 +2146,10 @@ function SelectEditor({
           role="listbox"
           aria-multiselectable={many || undefined}
           data-ui="popover"
-          className="fixed z-50 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
+          className="fixed z-50 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
           style={{
-            top: place.top,
-            left: place.left,
-            width: place.width,
-            visibility: place.ready ? "visible" : "hidden",
+            ...place,
+            width: Math.min(280, Math.max(anchor.current?.offsetWidth ?? 0, 180)),
           }}
           onMouseDown={(event) => event.stopPropagation()}
         >
@@ -2221,10 +2225,8 @@ function LinkPicker({
     .filter((target) => !has(target) && (!needle || target.title.toLowerCase().includes(needle)))
     .slice(0, 40);
   return (
-    <div
-      ref={ref}
-      data-ui="popover"
-      className="absolute top-full left-0 z-20 mt-1 w-80 rounded-lg border border-line bg-surface p-2 text-sm shadow-2xl"
+    <CellPanel
+      panel={ref}
       onKeyDown={(event) => {
         if (event.key === "Escape") onCancel();
       }}
@@ -2297,7 +2299,7 @@ function LinkPicker({
           {t("Listo")}
         </button>
       </div>
-    </div>
+    </CellPanel>
   );
 }
 
@@ -2332,19 +2334,17 @@ function RefPicker({
   }, [onCommit]);
   if (field.type === "relation" && !field.relatedTableId) {
     return (
-      <div className="absolute top-full left-0 z-20 mt-1 w-64 rounded-lg border border-line bg-surface p-3 text-xs text-muted shadow-2xl">
-        {t("Elige una tabla en la columna.")}
-        <button type="button" onClick={onCancel} className="mt-2 block text-accent">
+      <CellPanel panel={box}>
+        <p className="text-xs text-muted">{t("Elige una tabla en la columna.")}</p>
+        <button type="button" onClick={onCancel} className="mt-2 block text-xs text-accent">
           {t("Cerrar")}
         </button>
-      </div>
+      </CellPanel>
     );
   }
   return (
-    <div
-      ref={box}
-      data-ui="popover"
-      className="absolute top-full left-0 z-20 mt-1 w-80 rounded-lg border border-line bg-surface p-2 text-sm shadow-2xl"
+    <CellPanel
+      panel={box}
       onKeyDown={(event) => {
         if (event.key === "Escape") onCancel();
       }}
@@ -2368,6 +2368,42 @@ function RefPicker({
           {t("Listo")}
         </button>
       </div>
-    </div>
+    </CellPanel>
+  );
+}
+
+/**
+ * What a cell or heading opens to choose in, over the page and not inside the table: the table
+ * scrolls and would cut it at its last rows and columns.
+ */
+function CellPanel({
+  panel,
+  className = "w-80 p-2 text-sm",
+  onKeyDown,
+  children,
+}: {
+  panel: RefObject<HTMLDivElement | null>;
+  className?: string;
+  onKeyDown?: (event: React.KeyboardEvent) => void;
+  children: ReactNode;
+}) {
+  const mark = useRef<HTMLSpanElement>(null);
+  const place = usePlacement(() => mark.current?.parentElement, panel);
+  return (
+    <>
+      <span ref={mark} hidden />
+      {createPortal(
+        <div
+          ref={panel}
+          data-ui="popover"
+          className={`fixed z-50 overflow-y-auto rounded-lg border border-line bg-surface shadow-2xl ${className}`}
+          style={place}
+          onKeyDown={onKeyDown}
+        >
+          {children}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

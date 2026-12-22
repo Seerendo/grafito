@@ -47,6 +47,12 @@ import {
 
 type Where = { docId: string; shareId?: string };
 
+/** Whether the form itself asks for the column; the rest are completed in the table. */
+const fillable = (field: Pick<TableField, "type" | "relatedTableId">) =>
+  field.type !== "link" &&
+  field.type !== "formula" &&
+  (field.type !== "relation" || Boolean(field.relatedTableId));
+
 /** Public form link. */
 function formHref(token: string): string {
   return `${window.location.origin}/f/${token}`;
@@ -114,7 +120,9 @@ export function FormDialog({
       ),
   );
   const [who, setWho] = useState("");
-  const selected = fields.filter((field) => field.id in picked);
+  // A formula is worked out by itself: nobody answers it.
+  const askable = fields.filter((field) => field.type !== "formula");
+  const selected = askable.filter((field) => field.id in picked);
   const link = current?.publicToken && current.enabled ? formHref(current.publicToken) : "";
   const linkExisting = current?.enabled && current.publicToken ? (current.expiresAt ?? null) : null;
 
@@ -223,6 +231,16 @@ export function FormDialog({
   };
 
   const submit = async () => {
+    // As the server does with those filled from a link; what is completed in the table is not here.
+    const missing = selected.find((field) => {
+      if (!picked[field.id] || !fillable(field)) return false;
+      const value = values[field.id];
+      return value === undefined || value === null || value === "" || value === false;
+    });
+    if (missing) {
+      setMessage(t("Falta «{0}».", { 0: missing.name }));
+      return;
+    }
     setBusy(true);
     const cells: Record<string, unknown> = {};
     for (const field of selected) {
@@ -360,7 +378,7 @@ export function FormDialog({
             />
           </label>
           <ul className="max-h-48 space-y-1 overflow-y-auto">
-            {fields.map((field) => (
+            {askable.map((field) => (
               <li key={field.id} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -375,7 +393,7 @@ export function FormDialog({
                   }
                 />
                 <span className="min-w-0 flex-1 truncate">{field.name}</span>
-                {field.id in picked ? (
+                {field.id in picked && fillable(field) ? (
                   <label className="flex items-center gap-1 text-xs text-faint">
                     <input
                       type="checkbox"
@@ -511,6 +529,7 @@ export function FormDialog({
             name: field.name,
             type: field.type,
             choices: field.choices,
+            multiple: isMultiple(field),
             required: picked[field.id] ?? false,
             relatedTableId: field.relatedTableId,
             shownFieldId: field.shownFieldId,
@@ -536,7 +555,6 @@ function FillForm({
   values,
   where,
   busy,
-  token,
   onChange,
   onFile,
   onSubmit,
@@ -546,7 +564,6 @@ function FillForm({
   values: Record<string, CellValue>;
   where?: Where;
   busy: boolean;
-  token?: string;
   onChange: (id: string, value: CellValue) => void;
   onFile: (id: string, file: File) => void;
   onSubmit: () => void;
@@ -566,7 +583,6 @@ function FillForm({
           field={field}
           value={values[field.id] ?? null}
           where={where}
-          token={token}
           onChange={(value) => onChange(field.id, value)}
           onFile={(file) => onFile(field.id, file)}
         />
@@ -586,14 +602,12 @@ function FieldInput({
   field,
   value,
   where,
-  token,
   onChange,
   onFile,
 }: {
   field: FormFieldView;
   value: CellValue;
   where?: Where;
-  token?: string;
   onChange: (value: CellValue) => void;
   onFile: (file: File) => void;
 }) {
@@ -687,26 +701,6 @@ function FieldInput({
             const file = event.target.files?.[0];
             event.target.value = "";
             if (!file) return;
-            if (token) {
-              void fileToBase64(file).then((base64) =>
-                publicFormFile({
-                  data: {
-                    token,
-                    name: file.name,
-                    mime: file.type || "application/octet-stream",
-                    base64,
-                  },
-                }).then((result) => {
-                  if (result.ok) {
-                    const previous = Array.isArray(value)
-                      ? (value as unknown[]).filter(isVaultRef)
-                      : [];
-                    onChange([...previous, { id: result.id, kind: "document" }]);
-                  }
-                }),
-              );
-              return;
-            }
             onFile(file);
           }}
         />
@@ -860,6 +854,21 @@ export function PublicFormScreen({ token }: { token: string }) {
     }
     setDone(true);
   };
+  const upload = async (id: string, file: File) => {
+    const base64 = await fileToBase64(file);
+    const result = await publicFormFile({
+      data: { token, name: file.name, mime: file.type || "application/octet-stream", base64 },
+    }).catch(() => null);
+    if (!result?.ok) {
+      setError(t(result?.error ?? "No se pudo subir."));
+      return;
+    }
+    setValues((current) => {
+      const previous = current[id];
+      const refs = Array.isArray(previous) ? (previous as unknown[]).filter(isVaultRef) : [];
+      return { ...current, [id]: [...refs, { id: result.id, kind: "document" as const }] };
+    });
+  };
   return (
     <div className="grid min-h-dvh place-items-center bg-bg px-4 py-10 text-fg">
       <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl">
@@ -880,10 +889,9 @@ export function PublicFormScreen({ token }: { token: string }) {
                   (field) => isPublicField(field.type) || field.type === "file",
                 )}
                 values={values}
-                token={token}
                 busy={busy}
                 onChange={(id, value) => setValues((current) => ({ ...current, [id]: value }))}
-                onFile={() => undefined}
+                onFile={(id, file) => void upload(id, file)}
                 onSubmit={() => void send()}
               />
             </div>

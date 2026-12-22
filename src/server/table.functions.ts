@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
+import { AGGREGATES, DATE_UNITS, MAX_WIDGETS, WIDGET_KINDS } from "@/domain/vault/pivot";
 import { FIELD_TYPES, VIEW_MODES } from "@/domain/vault/table";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -184,6 +185,21 @@ export const tableSaveLayout = createServerFn({ method: "POST" })
           mode: z.enum(VIEW_MODES),
           kanbanFieldId: z.string().max(80).nullable(),
           calendarFieldId: z.string().max(80).nullable(),
+          widgets: z
+            .array(
+              z.object({
+                id,
+                title: z.string().max(120),
+                kind: z.enum(WIDGET_KINDS),
+                rowFieldId: id.nullable(),
+                columnFieldId: id.nullable(),
+                valueFieldId: id.nullable(),
+                aggregate: z.enum(AGGREGATES),
+                unit: z.enum(DATE_UNITS),
+              }),
+            )
+            .max(MAX_WIDGETS)
+            .optional(),
         }),
       })
       .parse(input),
