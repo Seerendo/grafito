@@ -28,6 +28,7 @@ import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
 import { report, uploadFolderToShared } from "@/app/shared-actions";
+import { copyKeys, pasteInto } from "@/app/vault/clipboard";
 import { useVault } from "@/app/vault/store";
 import { PERMISSION } from "@/domain/permissions";
 import {
@@ -312,6 +313,11 @@ export function PersonalDesktop({
           else openMenu(event, { kind: "document", id: key.slice(4), ...many });
         }}
         onDelete={(keys) => useVault.getState().setDialog({ type: "delete-many", keys })}
+        onClipboard={(action, keys) => {
+          if (!can(PERMISSION.notesCreate) || !canUpload) return;
+          if (action === "copy") copyKeys(keys);
+          else void pasteInto(folderId);
+        }}
         onRename={(key) => {
           if (key.startsWith("port:")) {
             if (canManage)
@@ -668,6 +674,7 @@ export function IconGrid({
   onOpen,
   onMenu,
   onDelete,
+  onClipboard,
   onRename,
   onDragStart,
   acceptsDrop,
@@ -686,6 +693,8 @@ export function IconGrid({
   /** Right click on an icon, or on the background with null. */
   onMenu?: (event: MenuEvent, key: string | null) => void;
   onDelete?: (keys: string[]) => void;
+  /** Ctrl+C with something selected, and Ctrl+V. */
+  onClipboard?: (action: "copy" | "paste", keys: string[]) => void;
   onRename?: (key: string) => void;
   onDragStart?: (event: DragEvent, key: string) => void;
   acceptsDrop?: (data: DataTransfer) => boolean;
@@ -815,6 +824,14 @@ export function IconGrid({
       event.preventDefault();
       onRename(selected[0]!);
       return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && onClipboard) {
+      const action = key.toLowerCase();
+      if ((action === "c" && selected.length > 0) || action === "v") {
+        event.preventDefault();
+        onClipboard(action === "c" ? "copy" : "paste", selected);
+        return;
+      }
     }
     if (key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();

@@ -714,6 +714,17 @@ The vault is a desktop, on a computer and on a phone.
     passing over a portfolio doesn't select it (and with it, everything
     inside). Add a whole portfolio with Ctrl+click.
   - What is inside a selected portfolio travels with it and isn't taken out.
+- **Copy and paste:** right-click → **Copiar**, then **Pegar** in a folder or on
+  the background; also Ctrl+C and Ctrl+V. Copies files, notes, tables (columns,
+  rows and views) and whole portfolios of your Carpeta Personal. History,
+  comments, signatures, forms and shares stay with the original. A paste takes
+  up to 1,000 documents and 2 GB.
+- **Give to somebody else:** right-click → **Transferir a otro usuario…** makes
+  another person the owner. It leaves your Carpeta Personal and appears in
+  theirs, with its history, comments and table rows. Whoever it was shared
+  with keeps it; you stop seeing it, unless they share it with you. What you
+  keep loses its links to it. It counts against the other person's space, and needs the
+  permissions to share and to delete.
 - **Portfolio links:** a portfolio's page has its own links, like a note's.
 - **Links to anything:** **Vincular** offers your notes, files and
   portfolios, and what is shared with you (a note, file or portfolio of

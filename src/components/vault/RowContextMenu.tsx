@@ -5,6 +5,7 @@ import { downloadFile } from "@/app/files";
 import { t } from "@/app/i18n";
 import { usePermissions } from "@/app/permissions";
 import { usePluginEnabled } from "@/app/plugins";
+import { copyKeys, pasteInto, useVaultClipboard } from "@/app/vault/clipboard";
 import { useVault } from "@/app/vault/store";
 import { PERMISSION, deletePermission, exportPermission } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
@@ -61,6 +62,7 @@ export function RowContextMenu({
   const gitOn = usePluginEnabled("git");
   const latexOn = usePluginEnabled("latex");
   const officeOn = useOfficeEnabled();
+  const copied = useVaultClipboard((state) => state.keys.length > 0);
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: menu.x, top: menu.y, tallest: 0, ready: false });
   const document = menu.kind === "document" ? documents.find((item) => item.id === menu.id) : null;
@@ -155,6 +157,29 @@ export function RowContextMenu({
     items.push({ label: t("Subir archivo"), onClick: () => onUpload(portfolioId, false) });
     items.push({ label: t("Subir carpeta"), onClick: () => onUpload(portfolioId, true) });
   }
+  const canCopy = can(PERMISSION.notesCreate) && can(PERMISSION.filesUpload);
+  const canGive =
+    can(PERMISSION.notesShare) &&
+    can(deletePermission("markdown")) &&
+    can(deletePermission("file"));
+  const copy = (keys: string[]): MenuItem[] =>
+    canCopy && (can(PERMISSION.portfoliosManage) || !keys.some((key) => key.startsWith("port:")))
+      ? [{ label: t("Copiar"), onClick: act(() => copyKeys(keys)) }]
+      : [];
+  const give = (keys: string[]): MenuItem[] =>
+    canGive && (can(PERMISSION.portfoliosManage) || !keys.some((key) => key.startsWith("port:")))
+      ? [
+          {
+            label: t("Transferir a otro usuario…"),
+            onClick: act(() => vault().setDialog({ type: "transfer", keys })),
+          },
+        ]
+      : [];
+  if ((menu.kind === "document" || menu.kind === "portfolio") && !menu.background)
+    items.push(...copy([`${menu.kind === "document" ? "doc" : "port"}:${menu.id}`]));
+  // Into the folder, or beside the document.
+  if (copied && canCopy)
+    items.push({ label: t("Pegar"), onClick: act(() => void pasteInto(portfolioId)) });
   if (menu.kind === "document" && document) {
     const id = document.id;
     if (can(PERMISSION.notesShare)) {
@@ -163,6 +188,7 @@ export function RowContextMenu({
         onClick: act(() => vault().setDialog({ type: "share", kind: "document", id })),
       });
     }
+    items.push(...give([`doc:${id}`]));
     if (can(PERMISSION.notesEdit)) {
       items.push({
         label: t("Renombrar"),
@@ -241,6 +267,7 @@ export function RowContextMenu({
         onClick: act(() => vault().setDialog({ type: "share", kind: "portfolio", id })),
       });
     }
+    items.push(...give([`port:${id}`]));
     if (can(PERMISSION.portfoliosManage)) {
       items.push({
         label: t("Renombrar"),
@@ -260,7 +287,7 @@ export function RowContextMenu({
   // For a multi-selection, expose actions applicable to all selected rows.
   if (menu.many && menu.many.length > 1) {
     const keys = menu.many;
-    items.splice(0, items.length, {
+    items.splice(0, items.length, ...copy(keys), ...give(keys), {
       label: t("Eliminar {n} elementos", { n: keys.length }),
       danger: true,
       onClick: act(() => vault().setDialog({ type: "delete-many", keys })),

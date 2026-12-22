@@ -2452,4 +2452,29 @@ export const en: Record<string, string> = {
   "De la columna": "Of the column",
   "Fechas por": "Dates by",
   "Falta «{0}».": "«{0}» is missing.",
+  "Ahora es tuyo: «{0}»": "Now it's yours: «{0}»",
+  "Hola, {0}. {1} te transfirió «{2}» en Grafito: está en tu Carpeta Personal.":
+    "Hi {0}. {1} transferred «{2}» to you in Grafito: it's in your Carpeta Personal.",
+  Pegar: "Paste",
+  "Copiado.": "Copied.",
+  "{n} elementos copiados.": "{n} items copied.",
+  "Pegado.": "Pasted.",
+  "No se pudo pegar.": "It couldn't be pasted.",
+  "Transferir a otro usuario…": "Transfer to another user…",
+  Transferir: "Transfer",
+  "Transfiriendo…": "Transferring…",
+  "Transferir «{0}»": "Transfer «{0}»",
+  "Transferir {n} elementos": "Transfer {n} items",
+  "Transferido a {0}.": "Transferred to {0}.",
+  "No se pudo transferir.": "It couldn't be transferred.",
+  "Pasa a ser de la persona que elijas: sale de tu Carpeta Personal y aparece en la suya, con su historial y sus comentarios. Quien ya lo tenía compartido lo conserva; tú dejas de verlo.":
+    "It becomes the chosen person's: it leaves your Carpeta Personal and appears in theirs, with its history and comments. Those it was shared with keep it; you stop seeing it.",
+  "Tu rol no permite copiar esto.": "Your role doesn't allow copying this.",
+  "Tu rol no permite transferir esto.": "Your role doesn't allow transferring this.",
+  "Está en una carpeta clasificada: transfiere la carpeta, para que conserve su clasificación.":
+    "It's in a classified folder: transfer the folder, so it keeps its classification.",
+  "No le queda espacio personal: usa {0} de {1}.":
+    "They have no personal space left: using {0} of {1}.",
+  "Es demasiado para copiarlo de una vez. Cópialo por partes.":
+    "It's too much to copy at once. Copy it in parts.",
 };

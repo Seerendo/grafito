@@ -113,6 +113,8 @@ for (const engine of engines) {
         element.parentElement.scrollLeft = element.parentElement.scrollWidth;
       });
       const last = grid.locator("tbody tr:not([aria-hidden])").last();
+      // Only the rows on the screen exist: until the scroll is drawn, the last one is another.
+      await last.getByText("40", { exact: true }).waitFor();
       await last.getByText("Elegir usuario…").click();
       const people = await whole("la búsqueda de usuarios");
       await people.getByRole("textbox").fill(stamp);

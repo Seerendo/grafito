@@ -83,7 +83,7 @@ for (const engine of engines) {
     /** Add a column with the + button, name it and give it its type. */
     const addColumn = async (page, name, type) => {
       await grid(page).getByRole("button", { name: "Nueva columna", exact: true }).click();
-      const menu = grid(page).locator('thead [data-ui="popover"]');
+      const menu = page.locator('[data-ui="popover"]:not([role="listbox"])');
       if (!(await menu.isVisible().catch(() => false)))
         await head(page, /Columna \d/)
           .getByRole("button")
@@ -185,7 +185,7 @@ for (const engine of engines) {
 
       // Without choosing, the first text column.
       await (await td(page, "Artículo")).click();
-      const picker = grid(page).locator('tbody [data-ui="popover"]');
+      const picker = page.locator('[data-ui="popover"]:not([role="listbox"])');
       await picker.getByLabel("Buscar filas").fill("K290");
       await picker.getByRole("button", { name: "K290", exact: true }).click();
       await picker.getByRole("button", { name: "Listo" }).click();
@@ -224,7 +224,7 @@ for (const engine of engines) {
             .catch(() => undefined);
       });
       await (await td(page, "Encargado")).click();
-      const picker = grid(page).locator('tbody [data-ui="popover"]');
+      const picker = page.locator('[data-ui="popover"]:not([role="listbox"])');
       const search = picker.getByLabel("Buscar usuarios");
       await search.waitFor();
       await page.waitForTimeout(600);
@@ -261,7 +261,7 @@ for (const engine of engines) {
       await addColumn(page, "Entrega", "Evento");
       await page.keyboard.press("Escape");
       await (await td(page, "Entrega")).click();
-      const picker = grid(page).locator('tbody [data-ui="popover"]');
+      const picker = page.locator('[data-ui="popover"]:not([role="listbox"])');
       // The next ones are offered before anything is written.
       await picker.getByRole("button", { name: new RegExp(eventTitle) }).waitFor();
       await shot(page, "event");

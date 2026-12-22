@@ -346,6 +346,18 @@ export function shareMail(
   });
 }
 
+export function transferMail(
+  locale: Locale,
+  input: { to: string; name: string; actor: string; title: string; url: string },
+): Mail {
+  return noticeMail(locale, {
+    ...input,
+    subject: "Ahora es tuyo: «{0}»",
+    line: "Hola, {0}. {1} te transfirió «{2}» en Grafito: está en tu Carpeta Personal.",
+    button: "Abrir",
+  });
+}
+
 /** Alert of an event or reminder, to whoever wrote it. */
 export function alertMail(
   locale: Locale,

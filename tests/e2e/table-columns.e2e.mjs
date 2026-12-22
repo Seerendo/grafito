@@ -165,7 +165,7 @@ for (const engine of engines) {
       assert.match(await (await td(page, "Etiquetas")).innerText(), /Urgente\s+Interno/);
       // The filter finds a row by any of its options.
       await head(page, "Etiquetas").getByRole("button").first().click();
-      const menu = grid(page).locator('thead [data-ui="popover"]');
+      const menu = page.locator('[data-ui="popover"]:not([role="listbox"])');
       await menu.locator("label").filter({ hasText: "Filtrar" }).getByRole("button").click();
       await page
         .locator('[role="listbox"][data-ui="popover"]')
@@ -192,7 +192,7 @@ for (const engine of engines) {
       await page.reload();
       await grid(page).waitFor();
       await head(page, "Personas").getByRole("button").first().click();
-      const menu = grid(page).locator('thead [data-ui="popover"]');
+      const menu = page.locator('[data-ui="popover"]:not([role="listbox"])');
       const several = menu.locator('[data-ui="field-multiple"]');
       assert.equal(await several.isChecked(), true);
       await several.uncheck();

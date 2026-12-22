@@ -196,6 +196,7 @@ export function IconList({
   onOpen,
   onMenu,
   onDelete,
+  onClipboard,
   onRename,
   onDragStart,
   acceptsDrop,
@@ -210,6 +211,8 @@ export function IconList({
   onOpen: (key: string) => void;
   onMenu?: (event: MenuEvent, key: string | null) => void;
   onDelete?: (keys: string[]) => void;
+  /** Ctrl+C with something selected, and Ctrl+V. */
+  onClipboard?: (action: "copy" | "paste", keys: string[]) => void;
   onRename?: (key: string) => void;
   onDragStart?: (event: DragEvent, key: string) => void;
   acceptsDrop?: (data: DataTransfer) => boolean;
@@ -287,6 +290,14 @@ export function IconList({
     } else if (key === "F2" && onRename && selected.length === 1) {
       event.preventDefault();
       onRename(selected[0]!);
+    } else if (
+      onClipboard &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      ((key.toLowerCase() === "c" && selected.length > 0) || key.toLowerCase() === "v")
+    ) {
+      event.preventDefault();
+      onClipboard(key.toLowerCase() === "c" ? "copy" : "paste", selected);
     } else if (key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       onSelect(order, order[0] ?? null);

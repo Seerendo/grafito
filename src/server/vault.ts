@@ -325,27 +325,23 @@ export async function pushChanges(
       else if (result !== "missing" && result !== "written") conflicts.push(result);
       if (result !== "missing") continue;
     }
-    const stored =
-      incoming.kind === "file" ? await storeIncomingFile(sql, userId, incoming.file) : null;
-    let doc = stored ? { ...incoming, file: stored.file } : incoming;
-    // File content changes only server-side; browser renames/moves must not restore an obsolete storage key.
+    let doc: Document = incoming;
     if (doc.kind === "file" && doc.file) {
-      const current = await sql<{ file_key: string | null; file_size: unknown }>`
+      // File content changes only server-side: a browser's rename or move keeps the stored file,
+      // whose key is another person's when they gave the document (see transfer.ts).
+      const [current] = await sql<{ file_key: string | null; file_size: unknown }>`
         select file_key, file_size from vault_doc where user_id = ${userId} and id = ${doc.id} and not deleted limit 1
       `;
-      if (current[0]?.file_key) {
-        doc = {
-          ...doc,
-          file: {
-            ...doc.file,
-            key: current[0].file_key,
-            size: Number(current[0].file_size ?? 0),
-            dataUrl: undefined,
-          },
-        };
+      if (current?.file_key) {
+        const { name, mime } = doc.file;
+        const size = Number(current.file_size ?? 0);
+        doc = { ...doc, file: { name, mime, key: current.file_key, size } };
+      } else {
+        const stored = await storeIncomingFile(sql, userId, doc.file);
+        doc = { ...doc, file: stored.file };
+        if (stored.converted) converted.push(doc.id);
       }
     }
-    if (stored?.converted) converted.push(doc.id);
     await writeDoc(sql, userId, doc, rev, true);
   }
   // Trash retains content until purge or expiry.
@@ -565,7 +561,7 @@ async function portfolioExists(sql: Sql, userId: string, id: string): Promise<bo
 }
 
 /** Choose an unused title because wiki links resolve by title. */
-async function freeTitle(
+export async function freeTitle(
   sql: Sql,
   userId: string,
   base: string,
@@ -1066,7 +1062,7 @@ async function writeLinks(
  * keep them in trash_link, so restoring it puts them back (reattachLinks). Links into someone
  * else's share are not about this vault and stay.
  */
-async function detachLinks(
+export async function detachLinks(
   sql: Sql,
   userId: string,
   targets: string[],

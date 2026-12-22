@@ -2827,6 +2827,33 @@ New suites `share-table.e2e.mjs` (1) and `table-tools.e2e.mjs` (3) in Chrome aga
 | Form: a selection of several values takes several, a required column is asked for before sending                                         | ✅     |
 | Chart colors validated for color vision on the light and dark surfaces                                                                   | ✅     |
 
+## Round 139: copy and paste, giving to another person, speed
+
+New suite `transfer-copy.e2e.mjs` (4) in Chrome against the rebuilt test stack; unit test `tests/domain/copy-name.test.ts` (1). Run again around it: desktop-explorer (7), desktop (10), trash (9), uploads (3), vault-pages (2), table-tools (3), table-columns (5), table-references (7), share-table (1), share-people (2), org-share (2), signature-copy (5), classification (9), everyday (11), workspaces (8) and mcp (15): all pass. table-columns and table-references looked for the column menus where they were before round 138, and table-tools clicked before the scroll was drawn: the tests were corrected, not the app.
+
+| Check                                                                                             | Result |
+| ------------------------------------------------------------------------------------------------- | ------ |
+| Ctrl+C and Ctrl+V on a file: a copy with a file of its own                                        | ✅     |
+| Right click, Copiar and Pegar on a portfolio: its subportfolio, note and table with its rows      | ✅     |
+| A portfolio given to somebody: gone from one vault (not in its trash), in the other with its rows | ✅     |
+| Who had it shared keeps it; the new owner needs no share on it; links of what stays are taken out | ✅     |
+| The API answers 404 to the previous owner, and refuses to write to the file they gave             | ✅     |
+| The new owner renames and downloads the file                                                      | ✅     |
+| An id or a name that already exists there: nothing is overwritten                                 | ✅     |
+| Limits of space and folders with a classification when copying or giving (by reading)             | —      |
+
+Speed, medians in Chrome, the version before round 138 against this one, same data:
+
+|                                               | Before  | Now     |
+| --------------------------------------------- | ------- | ------- |
+| Reload the app                                | 188 ms  | 184 ms  |
+| Open a table of 20,000 rows                   | 1438 ms | 1416 ms |
+| Scroll it, time per frame (p95)               | 18 ms   | 20 ms   |
+| JavaScript downloaded to open it              | 2448 KB | 2457 KB |
+| Open those 20,000 rows as a dashboard of four | —       | 1518 ms |
+| Paste a portfolio of 1,000 notes              | —       | 2.7 s   |
+| Give a portfolio of 1,000 notes               | —       | 2.0 s   |
+
 ## Useful commands
 
 ```bash

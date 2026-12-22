@@ -1,5 +1,5 @@
 import type { Sql } from "@/lib/db";
-import { ownsKey } from "./files";
+import { holdsKey, ownsKey } from "./files";
 import { mayWriteInPortfolio, shareForUser } from "./share";
 import { subtree } from "./space";
 import { workspaceByOwner } from "./workspace";
@@ -65,7 +65,7 @@ export async function mayUpload(
   shareId: string | null,
   portfolioId?: string | null,
 ): Promise<boolean> {
-  if (ownsKey(userId, key)) return true;
+  if (ownsKey(userId, key)) return holdsKey(sql, userId, key);
   if (!shareId) return false;
   const share = await shareForUser(sql, userId, shareId);
   if (!share || share.kind !== "portfolio" || !ownsKey(share.ownerId, key)) return false;

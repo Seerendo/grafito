@@ -8,6 +8,7 @@ import {
   readMailSettings,
   sendMail,
   shareMail,
+  transferMail,
 } from "./mail";
 import { purgeNotes } from "./secret-note";
 
@@ -204,7 +205,7 @@ export async function deliverNotice(
     path: string;
     userIds: string[];
     orgIds: string[];
-    kind: "share" | "form";
+    kind: "share" | "form" | "transfer";
   },
 ): Promise<MailNoticeResult> {
   const quiet = { missing: [] as string[], mailed: 0, failed: 0, mailOff: false };
@@ -249,7 +250,10 @@ export async function deliverNotice(
       try {
         await sendMail(
           sql,
-          input.kind === "form" ? formMail(locale, mailInput) : shareMail(locale, mailInput),
+          { share: shareMail, form: formMail, transfer: transferMail }[input.kind](
+            locale,
+            mailInput,
+          ),
         );
         mailed += 1;
       } catch (error) {

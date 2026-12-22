@@ -19,6 +19,21 @@ export function ownsKey(userId: string, key: string): boolean {
 }
 
 /**
+ * Whether userId may still use a key of their own: what they gave to somebody else keeps the key
+ * it had (see transfer.ts) and is no longer theirs to read, change or delete.
+ */
+export async function holdsKey(sql: Sql, userId: string, key: string): Promise<boolean> {
+  if (!ownsKey(userId, key)) return false;
+  const others = await sql`
+    select 1 from vault_doc where file_key = ${key} and user_id <> ${userId}
+    union all
+    select 1 from vault_doc_version where file_key = ${key} and user_id <> ${userId}
+    limit 1
+  `;
+  return others.length === 0;
+}
+
+/**
  * Decode data URLs with optional parameters and base64; non-base64 content is normally
  * percent-escaped text.
  */
@@ -48,7 +63,7 @@ export async function storeIncomingFile(
 ): Promise<{ file: VaultFile | null; converted: boolean }> {
   if (!file) return { file: null, converted: false };
   if (file.key) {
-    if (!ownsKey(userId, file.key)) throw new Error("Ese archivo no es tuyo.");
+    if (!(await holdsKey(sql, userId, file.key))) throw new Error("Ese archivo no es tuyo.");
     return {
       file: { name: file.name, mime: file.mime, key: file.key, size: file.size },
       converted: false,
@@ -103,7 +118,10 @@ export async function removeFile(sql: Sql, key: string | null | undefined): Prom
   if (key) await deleteBlob(sql, key);
 }
 
-/** Delete account file objects before account deletion cascades its documents. */
+/**
+ * Delete account file objects before account deletion cascades its documents. Files of what they
+ * gave to somebody else (see transfer.ts) keep their name and are that person's now.
+ */
 export async function removeUserFiles(sql: Sql, userId: string): Promise<void> {
   const rows = await sql<{ file_key: string }>`
     select file_key from vault_doc where user_id = ${userId} and file_key is not null
@@ -112,11 +130,22 @@ export async function removeUserFiles(sql: Sql, userId: string): Promise<void> {
   `;
   for (const row of rows) await deleteBlob(sql, row.file_key);
   // Encrypted files no document names, such as an upload that was never used.
-  const left = await sql<{ storage_key: string }>`
-    select storage_key from blob_crypto where storage_key like ${`vault/${userId}/%`}
+  const mine = `vault/${userId}/%`;
+  const given = new Set(
+    (
+      await sql<{ key: string }>`
+        select file_key as key from vault_doc where file_key like ${mine} and user_id <> ${userId}
+        union select file_key from vault_doc_version where file_key like ${mine} and user_id <> ${userId}
+        union select file_before from doc_signature where file_before like ${mine} and owner_id <> ${userId}
+        union select file_after from doc_signature where file_after like ${mine} and owner_id <> ${userId}
+      `
+    ).map((row) => row.key),
+  );
+  const left = await sql<{ key: string }>`
+    select storage_key as key from blob_crypto where storage_key like ${mine}
+    union select key from file_blob where key like ${mine}
   `;
-  for (const row of left) await deleteBlob(sql, row.storage_key);
-  await sql`delete from file_blob where key like ${`vault/${userId}/%`}`;
+  for (const row of left) if (!given.has(row.key)) await deleteBlob(sql, row.key);
 }
 
 const TEXTUAL = /json|xml|svg|csv|markdown|javascript|yaml/;

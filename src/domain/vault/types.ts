@@ -76,6 +76,8 @@ export type DialogState =
   | { type: "delete-portfolio"; id: string; shareId?: string; name?: string }
   /** Ctrl/Shift multiselection keys: doc:<id> and port:<id>. */
   | { type: "delete-many"; keys: string[] }
+  /** Give what the same keys name to another person. */
+  | { type: "transfer"; keys: string[] }
   /** Signature tracking for owned or shared documents. */
   | { type: "signatures"; docId: string; shareId?: string }
   | { type: "rename-document"; id: string }
