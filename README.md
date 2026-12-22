@@ -1434,6 +1434,11 @@ to anyone else who has it.
   Whoever is added also reads what was written before.
 - **Workspace channels:** every workspace has one, always with the members of
   its organization.
+- **Format:** `**bold**`, `*italic*` or `_italic_`, `__underlined__`, `~~struck~~`, `` `code` ``,
+  `> quote`, and code between three backticks, with its language after the first ones
+  (` ```sql `) to colour it. The **T** button shows them, and Ctrl+B, I, U and E work.
+- **@** names somebody in a group or a workspace's channel, and `@everyone` a whole group. They
+  are told in the bell, also with the conversation muted.
 - Messages arrive at once. With the window closed, the chat button of the
   taskbar, its icon on the desktop and the title of the tab say how many are
   unread (**+99** past that), also those written while you were away, and a notice shows

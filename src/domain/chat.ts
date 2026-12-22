@@ -48,6 +48,12 @@ export type ItemView = {
   href?: string;
 };
 
+/** Somebody named in a message with @: the text says `@name`, and this says who it is. */
+export type ChatMention = { id: string; name: string };
+/** Everybody in a group. */
+export const EVERYBODY = "*";
+export const MAX_MENTIONS = 50;
+
 /** The message another one answers, as it is now. */
 export type Quote = { seq: number; author: string; text: string; deleted: boolean };
 
@@ -91,6 +97,7 @@ export type ChatMessage = {
   deleted: boolean;
   files?: ChatFile[];
   items?: ChatItem[];
+  mentions?: ChatMention[];
   reply?: Quote;
   reactions?: Reaction[];
 };

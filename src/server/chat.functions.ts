@@ -5,6 +5,7 @@ import {
   MAX_KEEP_DAYS,
   MAX_KEEP_MESSAGES,
   MAX_MEMBERS,
+  MAX_MENTIONS,
   MAX_TEXT,
   MIN_KEEP_MESSAGES,
   type ChatMessage,
@@ -23,6 +24,7 @@ import {
   listConversations,
   markRead,
   membersOf,
+  noteMentions,
   openDirect,
   othersIn,
   peersOf,
@@ -188,6 +190,10 @@ export const chatMessages = createServerFn({ method: "GET" })
   });
 
 const measure = z.number().int().min(1).max(100_000).nullable();
+const mentions = z
+  .array(z.object({ id, name: z.string().max(200) }))
+  .max(MAX_MENTIONS)
+  .default([]);
 const pick = z.object({ kind: z.enum(["document", "portfolio"]), id, shareId: id.nullable() });
 
 export const chatSend = createServerFn({ method: "POST" })
@@ -203,6 +209,7 @@ export const chatSend = createServerFn({ method: "POST" })
           .max(MAX_EXTRAS)
           .default([]),
         items: z.array(pick).max(MAX_EXTRAS).default([]),
+        mentions,
         /** The number of the message it answers. */
         reply: z.number().int().min(1).optional(),
         /** Also share the items of one's own with whoever is in the conversation. */
@@ -228,7 +235,10 @@ export const chatSend = createServerFn({ method: "POST" })
           )
         : [];
       const sent = await sendMessage(sql, actor, data.conversationId, { ...data, files, items });
-      if (!sent.again) await tellMessage(sql, sent.conversation, sent.message);
+      if (!sent.again) {
+        await tellMessage(sql, sent.conversation, sent.message);
+        await noteMentions(sql, actor, sent.conversation, sent.message);
+      }
       return { ok: true as const, message: sent.message };
     } catch (error) {
       return failure(error);
@@ -247,6 +257,7 @@ export const chatChange = createServerFn({ method: "POST" })
           .string()
           .max(MAX_TEXT * 2)
           .nullable(),
+        mentions,
       })
       .parse(input),
   )
@@ -260,6 +271,7 @@ export const chatChange = createServerFn({ method: "POST" })
         data.seq,
         data.text,
         deleteBlob,
+        data.mentions,
       );
       tell(await audienceOf(sql, conversation), { type: "changed", message });
       return { ok: true as const, message };
@@ -453,11 +465,18 @@ export const chatCreateGroup = createServerFn({ method: "POST" })
 
 export const chatMembers = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ conversationId: id }).parse(input))
+  .validator((input: unknown) =>
+    z.object({ conversationId: id, query: z.string().max(100).default("") }).parse(input),
+  )
   .handler(async ({ context, data }) => {
     try {
       const { sql } = await open(context.userId);
-      const { members, total } = await membersOf(sql, context.userId, data.conversationId);
+      const { members, total } = await membersOf(
+        sql,
+        context.userId,
+        data.conversationId,
+        data.query,
+      );
       const online = new Set(await onlineAmong(members.map((member) => member.id)));
       return {
         ok: true as const,

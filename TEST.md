@@ -2986,6 +2986,20 @@ A person who signed in for the first time had the messages of their workspace's 
 
 Around it: chat (18), share-people (2), calendar (20).
 
+## Round 147: format, code and mentions in the chat
+
+| Checked in `chat-format.e2e.mjs` (6)                                                                                 |     |
+| -------------------------------------------------------------------------------------------------------------------- | --- |
+| Bold, italic, underlined, struck, code and quotes; `snake_case` stays; the list and the notices say it without signs | ✅  |
+| Buttons and shortcuts put and take the signs, and can be undone                                                      | ✅  |
+| Code with its language and colours, copied whole, never as HTML; its colours are downloaded with the first block     | ✅  |
+| Enter inside an open block does not send it                                                                          | ✅  |
+| `@` tells who was chosen, also in a muted group, and reading the conversation reads the notice                       | ✅  |
+| `@everyone` tells the group; a name typed by hand of somebody who is not there tells nobody                          | ✅  |
+| 375 px wide                                                                                                          | ✅  |
+
+Found and fixed: a letter typed right after a button went to the wrong place, as the cursor moved one frame late.
+
 ## Useful commands
 
 ```bash

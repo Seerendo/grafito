@@ -1418,3 +1418,45 @@ body:has([data-ui="taskbar"]) :is([data-ui="upload-queue"], [data-ui="toaster"])
 body:has([data-ui="taskbar"] [data-ui="popover"]) [data-ui="upload-queue"] {
   right: 15.5rem;
 }
+
+/* Code in the chat (highlight.js): the same colours as the editor. */
+[data-ui="chat-code"] {
+  .hljs-comment,
+  .hljs-quote,
+  .hljs-meta {
+    color: var(--color-muted);
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-literal,
+  .hljs-type,
+  .hljs-doctag {
+    color: var(--md-tag);
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-addition,
+  .hljs-symbol {
+    color: var(--md-code);
+  }
+  .hljs-title,
+  .hljs-section,
+  .hljs-name,
+  .hljs-selector-id,
+  .hljs-selector-class,
+  .hljs-link {
+    color: var(--md-link);
+  }
+  .hljs-number,
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-built_in,
+  .hljs-variable,
+  .hljs-template-variable,
+  .hljs-property {
+    color: var(--md-em);
+  }
+  .hljs-deletion {
+    color: var(--color-danger);
+  }
+}

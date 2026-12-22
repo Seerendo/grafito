@@ -15,6 +15,7 @@ import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
 import { MIN_SEARCH, shortOf, unreadOf, type Conversation } from "@/domain/chat";
+import { plainOf } from "@/domain/chat-format";
 import { countLabel } from "@/domain/notices";
 import { chatSearch } from "@/server/chat.functions";
 import type { Hit } from "@/server/chat";
@@ -243,7 +244,7 @@ function Hits({
                   <span className="ml-auto shrink-0">{shortWhen(message.at)}</span>
                 </span>
                 <span className="line-clamp-2 text-sm break-words text-fg">
-                  {message.author}: {message.text}
+                  {message.author}: {plainOf(message.text)}
                 </span>
               </button>
             </li>
@@ -270,7 +271,7 @@ function previewOf({ preview, kind }: Conversation, me: string): string {
   if (!preview) return t("Sin mensajes");
   if (preview.deleted) return t("Mensaje eliminado");
   if (preview.kind === "system") return t(preview.text);
-  const text = preview.text || t(shortOf(preview));
+  const text = plainOf(preview.text) || t(shortOf(preview));
   if (preview.authorId === me) return t("Tú: {0}", { 0: text });
   return kind === "direct" ? text : `${preview.author}: ${text}`;
 }

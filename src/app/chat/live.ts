@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { plainOf } from "@/domain/chat-format";
 import { t } from "@/app/i18n";
 import {
   applyEvent,
@@ -74,7 +75,7 @@ function notice(event: Extract<ChatEvent, { type: "message" }>): void {
   if (message.authorId === me || message.kind === "system" || marks[message.conversationId]?.muted)
     return;
   const title = name ? `${message.author} · ${name}` : message.author;
-  const text = message.text.slice(0, 200) || t(shortOf(message));
+  const text = plainOf(message.text).slice(0, 200) || t(shortOf(message));
   if (visible()) {
     channel?.postMessage({ seen: message.id } satisfies Passed);
     if (watching === message.conversationId) return;

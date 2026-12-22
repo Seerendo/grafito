@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  EVERYBODY,
   MAX_MEMBERS,
   MAX_NAME,
   MAX_TEXT,
@@ -12,6 +13,7 @@ import {
   type ChatEvent,
   type ChatFile,
   type ChatItem,
+  type ChatMention,
   type ChatMessage,
   type Conversation,
   type ConversationKind,
@@ -20,7 +22,7 @@ import {
 } from "../domain/chat.ts";
 import type { Sql } from "@/lib/db";
 import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
-import type { Audience } from "./chat-hub";
+import { membersAmong, type Audience } from "./chat-hub.ts";
 import { notice } from "./notices.ts";
 
 /**
@@ -70,7 +72,7 @@ type Row = {
   extras: Extras | null;
 };
 
-type Extras = { files?: ChatFile[]; items?: ChatItem[] };
+type Extras = { files?: ChatFile[]; items?: ChatItem[]; mentions?: ChatMention[] };
 
 export type Found = Conversation & { orgId: string | null; first: number };
 
@@ -489,28 +491,87 @@ async function append(
   return whole(sql, rows[0]);
 }
 
+/** Of the people a message says it names, those who are in the conversation, as they are called. */
+async function mentioned(
+  sql: Sql,
+  { id, kind, orgId }: Found,
+  asked: readonly ChatMention[] = [],
+): Promise<ChatMention[]> {
+  if (!asked.length || kind === "direct") return [];
+  const all = kind === "group" ? asked.filter((one) => one.id === EVERYBODY).slice(0, 1) : [];
+  let ids = asked.map((one) => one.id).filter((one) => one !== EVERYBODY);
+  if (orgId) ids = await membersAmong(sql, orgId, ids);
+  if (!ids.length) return all;
+  const rows = await sql<ChatMention>`
+    select u.id, coalesce(nullif(trim(u.name), ''), r.login_name, a.login_name, '') as name
+    from "user" u
+    left join app_user_role r on r.user_id = u.id
+    left join app_admin a on a.user_id = u.id
+    where u.id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+      and (${orgId !== null} or exists (
+        select 1 from chat_member m where m.conversation_id = ${id} and m.user_id = u.id
+      ))
+  `;
+  return [...all, ...rows.filter((row) => row.name).map(({ id, name }) => ({ id, name }))];
+}
+
+/** Tell whoever a message names. It does not say what was written. */
+export async function noteMentions(
+  sql: Sql,
+  actor: Actor,
+  { id, name }: Pick<Found, "id" | "name">,
+  { mentions = [] }: ChatMessage,
+): Promise<void> {
+  if (!mentions.length) return;
+  const people = mentions.some((one) => one.id === EVERYBODY)
+    ? (
+        await sql<{ user_id: string }>`
+          select user_id from chat_member where conversation_id = ${id}
+        `
+      ).map((row) => row.user_id)
+    : mentions.map((one) => one.id);
+  await notice(sql, {
+    kind: "mention",
+    actorId: actor.id,
+    actor: actor.name,
+    title: name,
+    people,
+    target: { view: { kind: "chat", conversation: id } },
+    conversationId: id,
+  });
+}
+
 export async function sendMessage(
   sql: Sql,
   actor: Actor,
   conversationId: string,
-  input: { id: string; text: string; files?: ChatFile[]; items?: ChatItem[]; reply?: number },
+  input: {
+    id: string;
+    text: string;
+    files?: ChatFile[];
+    items?: ChatItem[];
+    mentions?: ChatMention[];
+    reply?: number;
+  },
 ): Promise<{ message: ChatMessage; conversation: Found; again: boolean }> {
   const { files = [], items = [] } = input;
-  const extras = {
-    ...(files.length ? { files } : {}),
-    ...(items.length ? { items } : {}),
-  };
   const some = files.length + items.length > 0;
   const body = clean(input.text, some);
   const conversation = await conversationFor(sql, actor.id, conversationId);
   if (conversation.kind === "direct" && !conversation.peerId)
     throw new ChatError("Esa cuenta ya no existe: solo puedes leer lo que se escribió.");
+  const mentions = await mentioned(sql, conversation, input.mentions);
+  const extras = {
+    ...(files.length ? { files } : {}),
+    ...(items.length ? { items } : {}),
+    ...(mentions.length ? { mentions } : {}),
+  };
   try {
     const row = {
       id: input.id,
       kind: "text" as const,
       body,
-      extras: some ? extras : null,
+      extras: some || mentions.length ? extras : null,
       reply: input.reply,
     };
     const message = files.length
@@ -542,14 +603,21 @@ export async function changeMessage(
   seq: number,
   text: string | null,
   erase: Erase,
+  asked: readonly ChatMention[] = [],
 ): Promise<{ message: ChatMessage; conversation: Found }> {
   const body = text === null ? "" : clean(text, true);
   const conversation = await conversationFor(sql, userId, conversationId);
+  const mentions = JSON.stringify(await mentioned(sql, conversation, asked));
   const rows = await sql<MessageRow>`
     update chat_message set body = ${body}, deleted = ${text === null},
-      edited_at = ${Date.now()}::bigint, extras = case when ${text === null} then null else extras end
+      edited_at = ${Date.now()}::bigint, extras = case
+        when ${text === null} then null
+        when ${mentions} = '[]' then nullif(extras - 'mentions', '{}'::jsonb)
+        else coalesce(extras, '{}'::jsonb) || jsonb_build_object('mentions', ${mentions}::jsonb)
+      end
     where conversation_id = ${conversationId} and seq = ${seq} and author_id = ${userId}
-      and kind = 'text' and not deleted and (${text === null || body !== ""} or extras is not null)
+      and kind = 'text' and not deleted and (${text === null || body !== ""} or extras -> 'files' is not null
+        or extras -> 'items' is not null)
     returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
   `;
   if (!rows[0]) throw new ChatError("Solo puedes cambiar tus propios mensajes.");
@@ -705,8 +773,11 @@ export async function membersOf(
   sql: Sql,
   userId: string,
   id: string,
+  /** Only those whose name has this. The total is still of everybody. */
+  query = "",
 ): Promise<{ members: Member[]; total: number }> {
   const found = await conversationFor(sql, userId, id);
+  const like = `%${query.trim().replace(/[\\%_]/g, "\\$&")}%`;
   const rows = found.orgId
     ? await sql<{ id: string; name: string; login: string | null; role: string; total: number }>`
         with recursive tree(id) as (
@@ -720,15 +791,17 @@ export async function membersOf(
         from everyone e join "user" u on u.id = e.id
         left join app_user_role r on r.user_id = u.id
         left join app_admin a on a.user_id = u.id
+        where concat_ws(' ', u.name, r.login_name, a.login_name) ilike ${like}
         order by u.name, u.id limit ${MAX_MEMBERS}
       `
     : await sql<{ id: string; name: string; login: string | null; role: string; total: number }>`
         select u.id, u.name, coalesce(r.login_name, a.login_name) as login, m.role,
-          (count(*) over ())::int as total
+          (select count(*)::int from chat_member where conversation_id = ${id}) as total
         from chat_member m join "user" u on u.id = m.user_id
         left join app_user_role r on r.user_id = u.id
         left join app_admin a on a.user_id = u.id
         where m.conversation_id = ${id}
+          and concat_ws(' ', u.name, r.login_name, a.login_name) ilike ${like}
         order by u.name, u.id limit ${MAX_MEMBERS}
       `;
   return {

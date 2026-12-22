@@ -51,6 +51,7 @@
     "d3-force-3d": "^3.0.6",
     "dompurify": "^3.5.1",
     "fast-xml-parser": "5.12.1",
+    "highlight.js": "^11.13.0",
     "html2canvas-pro": "^2.6.7",
     "ical.js": "2.2.1",
     "imapflow": "2.11.0",

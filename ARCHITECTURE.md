@@ -1554,7 +1554,7 @@ security measures.
 
 ## Chat
 
-`domain/chat.ts` (types, unread, how an event changes what is shown), `server/chat.ts` (data),
+`domain/chat-format.ts` (how a message is written), `domain/chat.ts` (types, unread, how an event changes what is shown), `server/chat.ts` (data),
 `server/chat-hub.ts` (delivery), `app/chat/live.ts` (always loaded), `app/chat/store.ts` and
 `components/chat/` (downloaded when the window opens).
 

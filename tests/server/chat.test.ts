@@ -16,6 +16,7 @@ import {
   markRead,
   marksOf,
   membersOf,
+  noteMentions,
   openDirect,
   othersIn,
   peersOf,
@@ -551,4 +552,46 @@ test("los avisos: a cada uno el suyo, nunca a quien lo hace, y se leen y se borr
   await sweepNotices(sql, Date.now() + 91 * 86_400_000);
   assert.equal(await unreadNotices(sql, "eva"), 0);
   for (const user of ["eva", "luis", "ana"]) await removeMember(sql, who(user), group.id, user);
+});
+
+test("una mención llega solo a quien está en la conversación, y se puede cambiar", async () => {
+  await db.exec("delete from notice");
+  const group = await createGroup(sql, who("ana"), { name: "Menciones", people: ["luis", "eva"] });
+  await db.exec("delete from notice");
+  const say = (text: string, mentions: { id: string; name: string }[], id = group.id) =>
+    sendMessage(sql, who("ana"), id, { id: randomUUID(), text, mentions });
+  const { message, conversation } = await say("@Luis y @Leo", [
+    { id: "luis", name: "otro" },
+    { id: "leo", name: "Leo" },
+  ]);
+  assert.deepEqual(message.mentions, [{ id: "luis", name: "Luis" }]);
+  await noteMentions(sql, who("ana"), conversation, message);
+  assert.equal(await unreadNotices(sql, "luis"), 1);
+  assert.equal(await unreadNotices(sql, "eva"), 0);
+
+  const all = await say("@todos", [{ id: "*", name: "todos" }]);
+  await noteMentions(sql, who("ana"), all.conversation, all.message);
+  assert.equal(await unreadNotices(sql, "eva"), 1);
+  assert.equal(await unreadNotices(sql, "ana"), 0);
+
+  const change = (text: string, mentions: { id: string; name: string }[]) =>
+    changeMessage(sql, "ana", group.id, message.seq, text, async () => {}, mentions);
+  assert.deepEqual((await change("@Eva", [{ id: "eva", name: "Eva" }])).message.mentions, [
+    { id: "eva", name: "Eva" },
+  ]);
+  assert.equal((await change("nadie", [])).message.mentions, undefined);
+  await refuses(change("", [{ id: "eva", name: "Eva" }]));
+
+  const main = await channel("ana", "Dirección");
+  const there = await say(
+    "@Luis @todos",
+    [
+      { id: "luis", name: "Luis" },
+      { id: "*", name: "todos" },
+    ],
+    main.id,
+  );
+  assert.equal(there.message.mentions, undefined);
+  const found = await membersOf(sql, "ana", group.id, "lui");
+  assert.deepEqual([found.members.map((one) => one.id), found.total], [["luis"], 3]);
 });

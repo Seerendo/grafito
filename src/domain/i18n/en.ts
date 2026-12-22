@@ -2638,4 +2638,11 @@ export const en: Record<string, string> = {
   "{0} te mencionó en «{1}»": "{0} mentioned you in “{1}”",
   "{0} te mencionó": "{0} mentioned you",
   "{0} te añadió al grupo «{1}»": "{0} added you to the group “{1}”",
+  todos: "everyone",
+  "Copiar código": "Copy code",
+  Código: "Code",
+  Itálica: "Italic",
+  Subrayado: "Underline",
+  "Mencionar a alguien": "Mention somebody",
+  "Avisa a todo el grupo": "Tells the whole group",
 };

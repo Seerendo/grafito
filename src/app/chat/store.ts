@@ -8,6 +8,7 @@ import {
   mergeMessages,
   type ChatEvent,
   type ChatFile,
+  type ChatMention,
   type ChatMessage,
   type Conversation,
   type Quote,
@@ -36,6 +37,7 @@ import {
 /** What is being sent: the files already stored, and what was picked from Grafito. */
 export type Outgoing = {
   text: string;
+  mentions?: ChatMention[];
   files?: ChatFile[];
   items?: (ItemPick & { title: string })[];
   /** Share the items of one's own with whoever is in the conversation. */
@@ -422,6 +424,7 @@ async function deliver(conversationId: string, item: Pending) {
       files: item.files?.map(({ id, width, height }) => ({ id, width, height })),
       items: item.items?.map(({ kind, id, shareId }) => ({ kind, id, shareId })),
       give: item.give,
+      mentions: item.mentions,
       reply: item.reply?.seq,
     },
   }).catch(() => null);
@@ -480,9 +483,15 @@ export function discard(conversationId: string, id: string): void {
 }
 
 /** Change a message of one's own, or delete it with null. Returns what went wrong. */
-export async function change(message: ChatMessage, text: string | null): Promise<string> {
+export async function change(
+  message: ChatMessage,
+  text: string | null,
+  mentions: ChatMention[] = [],
+): Promise<string> {
   const { conversationId, seq } = message;
-  const answer = await chatChange({ data: { conversationId, seq, text } }).catch(() => null);
+  const answer = await chatChange({ data: { conversationId, seq, text, mentions } }).catch(
+    () => null,
+  );
   if (!answer?.ok) return answer?.error ?? FAILED;
   hear({ type: "changed", message: answer.message });
   return "";
