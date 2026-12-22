@@ -33,6 +33,7 @@ import {
   sweepMessages,
   writeKeep,
 } from "../../src/server/chat.ts";
+import { answerBackup, askBackup, backupPage, backupState } from "../../src/server/chat-backup.ts";
 import {
   createIdentity,
   keysOf,
@@ -90,7 +91,8 @@ await db.exec(`
   create table app_setting (key text primary key, value text);
   create table app_org (id text primary key, name text not null, parent_id text);
   create table app_org_member (org_id text not null, user_id text not null references "user"(id) on delete cascade);
-  create table workspace (org_id text primary key, owner_id text);
+  create table workspace (org_id text primary key, owner_id text, share_id text);
+  create table share_grant (share_id text, user_id text, access text, expires_at bigint);
   insert into "user" values ('root','Root'),('ana','Ana'),('luis','Luis'),('eva','Eva'),
     ('leo','Leo'),('sin','Sin Chat'),('ws','Cuenta interna');
   insert into app_admin values ('root','root');
@@ -98,7 +100,7 @@ await db.exec(`
     ('eva','miembro','eva'),('leo','miembro','leo'),('sin','lector','sin');
   insert into app_org values ('org','Dirección',null),('sub','Obras','org');
   insert into app_org_member values ('org','ana'),('sub','eva');
-  insert into workspace values ('org','ws');
+  insert into workspace values ('org','ws','share');
 `);
 for (const file of [
   "0076_chat",
@@ -106,6 +108,7 @@ for (const file of [
   "0078_chat_more",
   "0079_notices",
   "0080_chat_keys",
+  "0081_chat_backup",
 ])
   await db.exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
 await db.exec("insert into workspace values ('sub','ws')");
@@ -691,4 +694,36 @@ test("cifrado: el servidor solo guarda lo cerrado y reparte las claves a quien t
   await refuses(
     sendMessage(sql, who("ana"), main.id, { id: randomUUID(), text: closed, epoch: 1 }),
   );
+});
+
+test("una copia: de lo directo cualquiera; de un grupo o un canal, con permiso de quien lo lleva", async () => {
+  await db.exec("delete from notice");
+  const direct = await openDirect(sql, who("ana"), "luis");
+  assert.equal((await backupState(sql, "luis", direct)).may, true);
+  const group = await createGroup(sql, who("ana"), { name: "Copias", people: ["luis"] });
+  await db.exec("delete from notice");
+  assert.equal((await backupState(sql, "ana", group.id)).may, true);
+  await refuses(backupPage(sql, "luis", group.id, 0));
+  await askBackup(sql, who("luis"), group.id);
+  await askBackup(sql, who("luis"), group.id);
+  assert.equal(await unreadNotices(sql, "ana"), 1);
+  assert.deepEqual(
+    (await backupState(sql, "ana", group.id)).requests.map((one) => one.userId),
+    ["luis"],
+  );
+  assert.equal((await backupState(sql, "luis", group.id)).asked, true);
+  await refuses(answerBackup(sql, who("luis"), group.id, "luis", true));
+  await answerBackup(sql, who("ana"), group.id, "luis", true);
+  assert.equal(await unreadNotices(sql, "luis"), 1);
+  assert.equal((await backupPage(sql, "luis", group.id, 0)).messages.length, 1);
+  await db.exec("update chat_backup_request set until = 1");
+  await refuses(backupPage(sql, "luis", group.id, 0));
+
+  const main = await channel("eva", "Dirección");
+  await askBackup(sql, who("eva"), main.id);
+  assert.equal(await unreadNotices(sql, "root"), 1, "sin nadie que lo lleve, la administración");
+  await db.exec("insert into share_grant values ('share','ana','admin',null)");
+  assert.equal((await backupState(sql, "ana", main.id)).runs, true);
+  await answerBackup(sql, who("ana"), main.id, "eva", false);
+  await refuses(backupPage(sql, "eva", main.id, 0));
 });

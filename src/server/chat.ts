@@ -439,16 +439,17 @@ export async function readLater(
   userId: string,
   conversationId: string,
   after: number,
+  size = PAGE,
 ): Promise<{ messages: ChatMessage[]; later: boolean }> {
   await conversationFor(sql, userId, conversationId);
   const rows = await sql<MessageRow>`
     select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to, epoch
     from chat_message
-    where conversation_id = ${conversationId} and seq > ${after} order by seq limit ${PAGE + 1}
+    where conversation_id = ${conversationId} and seq > ${after} order by seq limit ${size + 1}
   `;
   return {
-    messages: await complete(sql, userId, rows.slice(0, PAGE)),
-    later: rows.length > PAGE,
+    messages: await complete(sql, userId, rows.slice(0, size)),
+    later: rows.length > size,
   };
 }
 

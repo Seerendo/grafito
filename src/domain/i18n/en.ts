@@ -2699,4 +2699,38 @@ export const en: Record<string, string> = {
   "Los canales no van cifrados de punto a punto.": "Channels are not end-to-end encrypted.",
   Continuar: "Continue",
   Desbloquear: "Unlock",
+  "{0} pide guardar una copia de «{1}»": "{0} asks to save a copy of “{1}”",
+  "{0} te autorizó a guardar una copia de «{1}»": "{0} let you save a copy of “{1}”",
+  "Copias del chat": "Chat copies",
+  "No se pudo guardar la copia.": "The copy could not be saved.",
+  "Copia de «{0}»": "Copy of “{0}”",
+  "Guardada en «Copias del chat»: {0} mensajes.": "Saved in “Chat copies”: {0} messages.",
+  "No hay mensajes que guardar.": "There are no messages to save.",
+  "{0} no se pudieron abrir en este navegador.": "{0} could not be opened in this browser.",
+  "Se guarda en tu Carpeta Personal como una nota, con el texto de todos los mensajes y los nombres de los archivos.":
+    "It is saved in your Personal Folder as a note, with the text of all the messages and the names of the files.",
+  "La nota no va cifrada de punto a punto, como el resto de tus notas.":
+    "The note is not end-to-end encrypted, like the rest of your notes.",
+  "Sin tu código de recuperación, los mensajes cifrados no se podrán leer en la copia.":
+    "Without your recovery code, the encrypted messages cannot be read in the copy.",
+  "Autorizado hasta el {0}.": "Allowed until {0}.",
+  "Ya lo pediste. Te avisará la campana cuando lo autoricen.":
+    "You already asked. The bell will tell you when it is allowed.",
+  "Para guardar una copia tiene que autorizarlo quien administra el espacio de trabajo.":
+    "To save a copy, whoever runs the workspace has to allow it.",
+  "Para guardar una copia tiene que autorizarlo quien administra el grupo.":
+    "To save a copy, whoever runs the group has to allow it.",
+  "Piden guardar una copia": "They ask to save a copy",
+  "Rechazar a {0}": "Refuse {0}",
+  "Autorizar a {0}": "Allow {0}",
+  Autorizar: "Allow",
+  "Guardar copia": "Save copy",
+  "Guardando… {0} mensajes": "Saving… {0} messages",
+  "Pedir autorización": "Ask for permission",
+  "Guardar una copia": "Save a copy",
+  "Solo quien administra la conversación puede autorizarlo.":
+    "Only whoever runs the conversation can allow it.",
+  "Esa petición ya no está.": "That request is gone.",
+  "Para guardar una copia hace falta que lo autorice quien la administra.":
+    "To save a copy, whoever runs it has to allow it.",
 };

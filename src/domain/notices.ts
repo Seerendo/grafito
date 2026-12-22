@@ -13,6 +13,8 @@ export const NOTICE_KINDS = [
   "comment",
   "mention",
   "group",
+  "backup",
+  "backup-given",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -42,6 +44,8 @@ const SAYS: Record<NoticeKind, string> = {
   comment: "{0} comentó en «{1}»",
   mention: "{0} te mencionó en «{1}»",
   group: "{0} te añadió al grupo «{1}»",
+  backup: "{0} pide guardar una copia de «{1}»",
+  "backup-given": "{0} te autorizó a guardar una copia de «{1}»",
 };
 
 /** The sentence of a notice, to be translated with its two values. */

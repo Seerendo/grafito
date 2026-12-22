@@ -3016,6 +3016,15 @@ Unit tests: a key or a text moved to another message, conversation, key or autho
 
 Found and fixed: the button to unlock did nothing, as it was inside the label of its field.
 
+## Round 149: copies of the chat
+
+| Checked in `chat-backup.e2e.mjs` (2)                                                         |     |
+| -------------------------------------------------------------------------------------------- | --- |
+| The administrator of a group saves its 701 messages in two notes, the encrypted one readable | ✅  |
+| A member asks, the administrator gets the notice and authorizes, and the member saves it     | ✅  |
+
+Unit tests: who may in direct conversations, groups and channels, asking twice sends one notice, an authorization that has ended, a refusal, and who is asked when nobody runs the workspace.
+
 ## Useful commands
 
 ```bash

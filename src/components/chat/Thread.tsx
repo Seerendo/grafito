@@ -42,6 +42,7 @@ import {
   type Quote,
 } from "@/domain/chat";
 import { chatChangeGroup, type GroupChange } from "@/server/chat.functions";
+import { BackupDialog } from "./BackupDialog";
 import { Members, RenameGroup } from "./ChatDialogs";
 import { Extras } from "./Extras";
 import { Avatar } from "./Avatar";
@@ -86,7 +87,7 @@ export function Thread({
   const emojis = useEmojiPicker(t("Reaccionar"));
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
-  const [dialog, setDialog] = useState<"members" | "rename" | "leave" | null>(null);
+  const [dialog, setDialog] = useState<"members" | "rename" | "leave" | "backup" | null>(null);
   const menu = useContextMenu();
   // Where the new ones began when it was opened.
   const [firstNew] = useState(conversation.last > conversation.read ? conversation.read + 1 : null);
@@ -280,6 +281,7 @@ export function Thread({
       ...(conversation.admin
         ? [{ label: t("Cambiar el nombre"), onClick: () => setDialog("rename") }]
         : []),
+      { label: t("Guardar una copia"), onClick: () => setDialog("backup") },
       ...(conversation.kind === "group"
         ? [{ label: t("Salir del grupo"), danger: true, onClick: () => setDialog("leave") }]
         : []),
@@ -488,6 +490,9 @@ export function Thread({
       ) : null}
       {dialog === "members" ? (
         <Members conversation={conversation} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog === "backup" ? (
+        <BackupDialog conversation={conversation} onClose={() => setDialog(null)} />
       ) : null}
       {dialog === "rename" ? (
         <RenameGroup conversation={conversation} onClose={() => setDialog(null)} />

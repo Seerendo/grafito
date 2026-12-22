@@ -1483,6 +1483,12 @@ to anyone else who has it.
     what was written before, and who writes to whom, when, their reactions and mentions.
   - It needs https (or localhost). It protects from whoever reads the database or a backup, and from
     administrators in Grafito; not from somebody who changes the code that the server sends.
+- **Copies:** **Guardar una copia**, in the options of a conversation, writes it as notes in the
+  folder _Copias del chat_ of the Carpeta Personal: every message, with what that browser can
+  decrypt, and the names of the files. Those notes are not end-to-end encrypted. Of a direct
+  conversation either person can. Of a group or a channel, its administrators can, and others ask
+  them; the authorization lasts 7 days. If nobody runs the workspace, the administrators of Grafito
+  are asked.
 - Administrators have no way in Grafito to read the conversations of others. What is not encrypted
   end to end can be read by whoever reaches the database.
 

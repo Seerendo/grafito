@@ -1,4 +1,5 @@
 import {
+  Archive,
   AtSign,
   Bell as BellIcon,
   CalendarDays,
@@ -33,6 +34,8 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   comment: MessageSquare,
   mention: AtSign,
   group: Users,
+  backup: Archive,
+  "backup-given": Archive,
 };
 
 const when = (at: number) => {

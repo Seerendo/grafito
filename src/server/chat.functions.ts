@@ -44,6 +44,7 @@ import {
   type Found,
 } from "@/server/chat";
 import { dropFiles, filesToSend } from "@/server/chat-files";
+import { answerBackup, askBackup, backupPage, backupState } from "@/server/chat-backup";
 import {
   createIdentity,
   keyHolders,
@@ -561,6 +562,68 @@ export const chatChangeGroup = createServerFn({ method: "POST" })
         }
       }
       return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+// ── Copies ───────────────────────────────────────────────────────────────────
+
+export const chatBackup = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      return {
+        ok: true as const,
+        state: await backupState(sql, context.userId, data.conversationId),
+      };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Ask to be let save a copy, or answer somebody who asked. */
+export const chatChangeBackup = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        conversationId: id,
+        what: z.discriminatedUnion("do", [
+          z.object({ do: z.literal("ask") }),
+          z.object({ do: z.literal("answer"), userId: id, yes: z.boolean() }),
+        ]),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data: { conversationId, what } }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      if (what.do === "ask") await askBackup(sql, actor, conversationId);
+      else
+        await logActivity(sql, {
+          actorId: actor.id,
+          actorName: actor.name,
+          area: "Chat",
+          message: await answerBackup(sql, actor, conversationId, what.userId, what.yes),
+        });
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatBackupPage = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id, after: seq }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const { conversationId, after } = data;
+      const page = await backupPage(sql, context.userId, conversationId, after);
+      return { ok: true as const, ...page };
     } catch (error) {
       return failure(error);
     }
