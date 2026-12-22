@@ -2967,9 +2967,9 @@ A table of ten columns and a conversation were gone through by hand in Chrome (d
 | A message that arrived while the list of conversations was being read did not show in the list                    | ✅  |
 | With an optional service stopped (LaTeX, Collabora…) everything could wait up to 8 s for the database             | ✅  |
 
-The last one came from an intermittent failure of the chat suite. Looking up the name of a container that is not running holds one of Node's four threads for about 4 s, and the connections to Postgres look up theirs in the same place. The check of a service is now shared by those who ask at once, and the image runs with 16 threads (`UV_THREADPOOL_SIZE`). Reloading and sending once a second with those services stopped, 4 of 68 messages were late before and none of 67 after.
+The last one was found looking into an intermittent failure of the chat suite, which had a cause of its own: a second tab opened before the first one had saved that its chat was closed, so it opened the chat and read the message. The test now waits for that. Looking up the name of a container that is not running holds one of Node's four threads for about 4 s, and the connections to Postgres look up theirs in the same place. The check of a service is now shared by those who ask at once, and the image runs with 16 threads (`UV_THREADPOOL_SIZE`). Reloading and sending once a second with those services stopped, 4 of 68 messages were late before and none of 67 after.
 
-Around it: chat with one and two replicas, table-tools, table-columns (5), table-references (7), table-drawing (2), share-table (1), extensions (4) and mail (52, before the last changes).
+Around it: chat with one and two replicas, table-tools, table-columns (5), table-references (7), table-drawing (2), share-table (1), extensions (4) and mail (52, before the last changes). Chat, table-tools and extensions again with Node 26.15.1.
 
 ## Useful commands
 

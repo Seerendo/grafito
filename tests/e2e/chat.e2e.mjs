@@ -262,6 +262,16 @@ for (const engine of engines) {
     test("dos pestañas de una persona usan una sola conexión y saben lo mismo", async () => {
       const { ana, luis } = pages;
       await luis.locator('[data-ui="window"][data-kind="chat"] [data-ui="window-close"]').click();
+      // The windows are saved a moment later, and another tab opens those that were saved.
+      await until(
+        () =>
+          luis.evaluate(
+            (key) => !/"kind":"chat"/.test(localStorage.getItem(key) ?? ""),
+            `grafito.windows:${people.luis.userId}`,
+          ),
+        "el chat cerrado queda guardado",
+        FAST,
+      );
       let streams = 0;
       luis.context().on("request", (request) => {
         if (request.url().endsWith("/api/chat/stream")) streams += 1;
