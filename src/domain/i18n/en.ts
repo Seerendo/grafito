@@ -2514,6 +2514,11 @@ export const en: Record<string, string> = {
   "Opciones de la conversación": "Conversation options",
   "Escribe el primer mensaje.": "Write the first message.",
   "Ir al final": "Go to the end",
+  "Marcar como leída": "Mark as read",
+  "Ver la imagen": "View the picture",
+  "Ir al mensaje": "Go to the message",
+  "Buscando más imágenes…": "Looking for more pictures…",
+  "No se pudo mostrar la imagen.": "The picture could not be shown.",
   "Esa cuenta ya no existe: solo puedes leer lo que se escribió.":
     "That account no longer exists: you can only read what was written.",
   "¿Eliminar el mensaje?": "Delete the message?",

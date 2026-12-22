@@ -1,6 +1,7 @@
 import { Download, FileText, Folder, Loader2, Lock, Paperclip, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { detachFile, setItems, useAttached } from "@/app/chat/attach";
+import { fileUrl, isPicture, type Picture } from "@/app/chat/files";
 import { itemKey, useItemViews, wantItem } from "@/app/chat/items";
 import { renewPass } from "@/app/chat/store";
 import { useDesktopWindows } from "@/app/desktop-windows";
@@ -8,7 +9,6 @@ import { t } from "@/app/i18n";
 import type { ChatFile, ChatItem, ChatMessage } from "@/domain/chat";
 import { formatBytes } from "@/domain/space";
 
-const PICTURE = /^image\/(png|jpe?g|gif|webp|avif|bmp)$/i;
 /** What the browser shows by itself; the rest is saved. */
 const SHOWN = /^(image\/(?!svg)|video\/|audio\/)|^application\/pdf$/i;
 /** A bigger picture is shown as a file, so opening a conversation does not download it. */
@@ -17,13 +17,27 @@ const WIDE = 320;
 const HIGH = 260;
 
 /** The files and items of a message. */
-export function Extras({ message, pass }: { message: ChatMessage; pass: string }) {
+export function Extras({
+  message,
+  pass,
+  onPicture,
+}: {
+  message: ChatMessage;
+  pass: string;
+  onPicture: (picture: Picture) => void;
+}) {
   const { files, items } = message;
   if (!files && !items) return null;
   return (
     <span className="mt-1 flex flex-col gap-1 first:mt-0">
       {files?.map((file) => (
-        <File key={file.id} file={file} conversationId={message.conversationId} pass={pass} />
+        <File
+          key={file.id}
+          file={file}
+          conversationId={message.conversationId}
+          pass={pass}
+          onView={() => onPicture({ file, message })}
+        />
       ))}
       {items?.map((item) => (
         <Item key={itemKey(item)} item={item} />
@@ -32,9 +46,6 @@ export function Extras({ message, pass }: { message: ChatMessage; pass: string }
   );
 }
 
-const urlOf = (id: string, pass: string, download = false) =>
-  `/api/chat/files/${encodeURIComponent(id)}?t=${encodeURIComponent(pass)}${download ? "&download" : ""}`;
-
 const card =
   "flex min-w-0 max-w-80 items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm text-fg";
 
@@ -42,24 +53,26 @@ function File({
   file,
   conversationId,
   pass,
+  onView,
 }: {
   file: ChatFile;
   conversationId: string;
   pass: string;
+  onView: () => void;
 }) {
   // A picture keeps the pass it was drawn with: a new one would download it again.
   const [own, setOwn] = useState(pass);
   const [failed, setFailed] = useState(0);
   if ((!own || failed === 1) && pass && pass !== own) setOwn(pass);
   const { width, height } = file;
-  if (PICTURE.test(file.mime) && width && height && file.size <= MAX_PICTURE && failed < 2) {
+  if (isPicture(file) && width && height && file.size <= MAX_PICTURE && failed < 2) {
     const scale = Math.min(1, WIDE / width, HIGH / height);
     return (
-      <a
-        href={urlOf(file.id, pass)}
-        target="_blank"
-        rel="noopener noreferrer"
+      <button
+        type="button"
+        onClick={onView}
         title={file.name}
+        data-file={file.id}
         data-ui="chat-picture"
         className="block max-w-full overflow-hidden rounded-lg bg-inset"
         style={{
@@ -69,7 +82,7 @@ function File({
       >
         {own ? (
           <img
-            src={urlOf(file.id, own)}
+            src={fileUrl(file.id, own)}
             alt={file.name}
             loading="lazy"
             decoding="async"
@@ -80,23 +93,34 @@ function File({
             className="size-full object-contain"
           />
         ) : null}
-      </a>
+      </button>
     );
   }
   const shown = SHOWN.test(file.mime);
+  const name = (
+    <>
+      <span className="block truncate">{file.name}</span>
+      <span className="block text-xs text-faint">{formatBytes(file.size)}</span>
+    </>
+  );
   return (
     <span data-ui="chat-file" className={card}>
       <Paperclip className="size-4 shrink-0 text-faint" />
+      {isPicture(file) ? (
+        <button type="button" onClick={onView} className="min-w-0 flex-1 text-left hover:underline">
+          {name}
+        </button>
+      ) : (
+        <a
+          href={fileUrl(file.id, pass, !shown)}
+          {...(shown ? { target: "_blank", rel: "noopener noreferrer" } : { download: file.name })}
+          className="min-w-0 flex-1 hover:underline"
+        >
+          {name}
+        </a>
+      )}
       <a
-        href={urlOf(file.id, pass, !shown)}
-        {...(shown ? { target: "_blank", rel: "noopener noreferrer" } : { download: file.name })}
-        className="min-w-0 flex-1 hover:underline"
-      >
-        <span className="block truncate">{file.name}</span>
-        <span className="block text-xs text-faint">{formatBytes(file.size)}</span>
-      </a>
-      <a
-        href={urlOf(file.id, pass, true)}
+        href={fileUrl(file.id, pass, true)}
         download={file.name}
         aria-label={t("Descargar {0}", { 0: file.name })}
         title={t("Descargar")}

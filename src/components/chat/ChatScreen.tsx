@@ -23,6 +23,7 @@ import { intl, t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
+import { useContextMenu } from "@/components/ui/use-context-menu";
 import { forgetRead, ready, searchSealed, useKeys } from "@/app/chat/keys";
 import { MIN_SEARCH, shortOf, unreadOf, type ChatMessage, type Conversation } from "@/domain/chat";
 import { plainOf } from "@/domain/chat-format";
@@ -32,6 +33,7 @@ import { Avatar } from "./Avatar";
 import { NewChat } from "./ChatDialogs";
 import { EncryptionDialog, Protect, UnlockBar } from "./Encryption";
 import { Thread } from "./Thread";
+import { useConversationMenu } from "./conversation-menu";
 
 /** How often it is asked who is there, while the window is on screen. */
 const ONLINE_MS = 30_000;
@@ -73,6 +75,14 @@ export function ChatScreen() {
     };
   }, []);
   const hits = useHits(filter);
+  const menu = useContextMenu();
+  const room = useConversationMenu((gone) => gone === id && go(null));
+  const onMenu = (event: React.MouseEvent, item: Conversation) =>
+    room.open(
+      event,
+      item,
+      item.id === id ? [] : [{ label: t("Abrir"), onClick: () => go(item.id) }],
+    );
   useEffect(() => {
     useChatStore.setState({ current: id });
     const thread = id ? useChatStore.getState().threads[id] : null;
@@ -133,7 +143,16 @@ export function ChatScreen() {
               <SquarePen className="size-4" />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          <div
+            data-ui="chat-list"
+            onContextMenu={(event) =>
+              menu.open(event, [
+                { label: t("Nuevo mensaje directo"), onClick: () => setAdding("direct") },
+                { label: t("Nuevo grupo"), onClick: () => setAdding("group") },
+              ])
+            }
+            className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+          >
             {error && !conversations ? (
               <p className="p-3 text-sm text-danger">{t(error)}</p>
             ) : shown === null ? (
@@ -149,6 +168,7 @@ export function ChatScreen() {
                   items={shown.filter((item) => item.kind !== "direct")}
                   current={id}
                   onOpen={go}
+                  onMenu={onMenu}
                 />
                 <Group
                   title={t("Mensajes directos")}
@@ -157,6 +177,7 @@ export function ChatScreen() {
                   items={shown.filter((item) => item.kind === "direct")}
                   current={id}
                   onOpen={go}
+                  onMenu={onMenu}
                 />
               </>
             )}
@@ -221,6 +242,8 @@ export function ChatScreen() {
           )}
         </section>
       </div>
+      {menu.element}
+      {room.element}
       {encryption ? <EncryptionDialog onClose={() => setEncryption(false)} /> : null}
       {adding ? (
         <NewChat
@@ -358,6 +381,7 @@ function Group({
   current,
   onAdd,
   onOpen,
+  onMenu,
 }: {
   title: string;
   add: string;
@@ -365,6 +389,7 @@ function Group({
   current: string | null;
   onAdd: () => void;
   onOpen: (id: string) => void;
+  onMenu: (event: React.MouseEvent, item: Conversation) => void;
 }) {
   const [folded, setFolded] = useState(false);
   const shown = folded
@@ -395,7 +420,12 @@ function Group({
       <ul>
         {shown.map((item) => (
           <li key={item.id}>
-            <Entry item={item} open={item.id === current} onOpen={() => onOpen(item.id)} />
+            <Entry
+              item={item}
+              open={item.id === current}
+              onOpen={() => onOpen(item.id)}
+              onMenu={(event) => onMenu(event, item)}
+            />
           </li>
         ))}
       </ul>
@@ -403,7 +433,17 @@ function Group({
   );
 }
 
-function Entry({ item, open, onOpen }: { item: Conversation; open: boolean; onOpen: () => void }) {
+function Entry({
+  item,
+  open,
+  onOpen,
+  onMenu,
+}: {
+  item: Conversation;
+  open: boolean;
+  onOpen: () => void;
+  onMenu: (event: React.MouseEvent) => void;
+}) {
   const me = useChatLive((state) => state.me);
   const online = useChatStore((state) => Boolean(item.peerId && state.online.has(item.peerId)));
   const writing = useChatStore((state) => state.typing[item.id]?.length ?? 0);
@@ -418,6 +458,7 @@ function Entry({ item, open, onOpen }: { item: Conversation; open: boolean; onOp
       aria-current={open}
       title={item.preview ? `${previewOf(item, me)} · ${shortWhen(item.lastAt)}` : undefined}
       onClick={onOpen}
+      onContextMenu={onMenu}
       className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-[15px] pointer-coarse:h-11 ${open ? "bg-accent/20 text-fg" : `hover:bg-elevated ${loud ? "text-fg" : "text-muted"}`}`}
     >
       {item.kind === "direct" ? (

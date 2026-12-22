@@ -1509,6 +1509,9 @@ to anyone else who has it.
 - The buttons that appear over a message (on a touch screen, its three dots) react
   to it, answer it and open its options. An answer quotes the message, and a click
   on the quote goes to it.
+- A right click on a conversation, in the list, on its heading or between its messages, gives
+  its options: mark it as read, mute it, its people, its name, a copy of it or leaving it. On
+  the background of the list it starts a new one.
 - **Emojis:** the face under the box opens all of them, by groups and with a
   search in Spanish and English, to write them or to react with any. A message
   of only a few emojis is shown big.
@@ -1519,8 +1522,10 @@ to anyone else who has it.
   who is writing (not in the workspace channels).
 - **Files:** the clip and the picture under the box, dropping them on the conversation or pasting a
   picture. Up to 10 in a message, with the same limits, space, blocked
-  extensions and antivirus as any other upload. Pictures are shown; the rest is
-  opened or downloaded. Deleting the message deletes its files.
+  extensions and antivirus as any other upload. Pictures are shown, and a click opens them
+  over the chat: the arrows, the keys or a swipe go through the ones of the whole
+  conversation, a click shows one at its size, and from there it is downloaded or its
+  message found. The rest is opened or downloaded. Deleting the message deletes its files.
 - **Something from Grafito:** the folder button opens the Carpeta Personal, and the
   building the folders of your organizations, to put documents and folders in a
   message. What is yours can be shared, to read, with whoever is in the

@@ -28,9 +28,9 @@ import { intl, t } from "@/app/i18n";
 import { toast } from "@/app/toast";
 import { useCoarsePointer } from "@/app/touch";
 import { useWindowInfo } from "@/app/window-context";
-import { Modal } from "@/components/ui/Modal";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { attachFiles } from "@/app/chat/attach";
+import { fileUrl, type Picture } from "@/app/chat/files";
 import { useCan } from "@/app/permissions";
 import {
   EMOJIS,
@@ -41,15 +41,15 @@ import {
   type Conversation,
   type Quote,
 } from "@/domain/chat";
-import { chatChangeGroup, type GroupChange } from "@/server/chat.functions";
-import { BackupDialog } from "./BackupDialog";
-import { Members, RenameGroup } from "./ChatDialogs";
 import { Extras } from "./Extras";
 import { Avatar } from "./Avatar";
 import { Composer, Quoted, TOOL } from "./Composer";
 import { Padlock } from "./Encryption";
 import { Formatted } from "./Formatted";
 import { Reactions } from "./Reactions";
+import { PictureViewer } from "./PictureViewer";
+import { Sure } from "./Sure";
+import { useConversationMenu } from "./conversation-menu";
 import { useEmojiPicker } from "./use-emoji-picker";
 
 /** This close to the end counts as being at the end. */
@@ -87,7 +87,7 @@ export function Thread({
   const emojis = useEmojiPicker(t("Reaccionar"));
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
-  const [dialog, setDialog] = useState<"members" | "rename" | "leave" | "backup" | null>(null);
+  const [picture, setPicture] = useState<Picture | null>(null);
   const menu = useContextMenu();
   // Where the new ones began when it was opened.
   const [firstNew] = useState(conversation.last > conversation.read ? conversation.read + 1 : null);
@@ -207,7 +207,28 @@ export function Thread({
   const openMenu = useCallback(
     (event: React.MouseEvent, message: ChatMessage) => {
       const mine = message.authorId === me;
+      const id = (event.target as Element).closest<HTMLElement>("[data-ui=chat-picture]")?.dataset
+        .file;
+      const file = message.files?.find((item) => item.id === id);
       menu.open(event, [
+        ...(file
+          ? [
+              { label: t("Ver la imagen"), onClick: () => setPicture({ file, message }) },
+              {
+                label: t("Descargar"),
+                onClick: () => {
+                  const link = document.createElement("a");
+                  link.href = fileUrl(
+                    file.id,
+                    useChatStore.getState().threads[message.conversationId]?.pass ?? "",
+                    true,
+                  );
+                  link.download = file.name;
+                  link.click();
+                },
+              },
+            ]
+          : []),
         { label: t("Responder"), onClick: () => setReplying(quoteOf(message)) },
         // On a touch screen this is the only button of the message.
         ...(touch
@@ -254,38 +275,7 @@ export function Thread({
   );
   const reply = useCallback((message: ChatMessage) => setReplying(quoteOf(message)), []);
 
-  const act = async (what: GroupChange) => {
-    const answer = await chatChangeGroup({ data: { conversationId: id, change: what } }).catch(
-      () => null,
-    );
-    if (!answer?.ok) toast(answer?.error ?? "No se pudo completar.", "danger");
-    return Boolean(answer?.ok);
-  };
-  const options = (event: React.MouseEvent) =>
-    menu.open(event, [
-      {
-        label: conversation.muted ? t("Activar avisos") : t("Silenciar"),
-        onClick: () => void act({ do: "mute", muted: !conversation.muted }),
-      },
-      ...(typeof Notification !== "undefined" && Notification.permission === "default"
-        ? [
-            {
-              label: t("Avisar también fuera de Grafito"),
-              onClick: () => void Notification.requestPermission().catch(() => undefined),
-            },
-          ]
-        : []),
-      ...(conversation.kind === "direct"
-        ? []
-        : [{ label: t("Personas"), onClick: () => setDialog("members") }]),
-      ...(conversation.admin
-        ? [{ label: t("Cambiar el nombre"), onClick: () => setDialog("rename") }]
-        : []),
-      { label: t("Guardar una copia"), onClick: () => setDialog("backup") },
-      ...(conversation.kind === "group"
-        ? [{ label: t("Salir del grupo"), danger: true, onClick: () => setDialog("leave") }]
-        : []),
-    ]);
+  const room = useConversationMenu(onGone);
 
   const orphan = conversation.kind === "direct" && !conversation.peerId;
   return (
@@ -304,7 +294,10 @@ export function Thread({
         attachFiles(id, [...event.dataTransfer.files]);
       }}
     >
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
+      <header
+        onContextMenu={(event) => room.open(event, conversation)}
+        className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3"
+      >
         <button
           type="button"
           aria-label={t("Atrás")}
@@ -330,7 +323,7 @@ export function Thread({
             type="button"
             aria-label={t("Personas")}
             title={t("Personas")}
-            onClick={() => setDialog("members")}
+            onClick={() => room.members(id)}
             className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
           >
             <Users className="size-4" />
@@ -340,7 +333,7 @@ export function Thread({
           type="button"
           aria-label={t("Opciones de la conversación")}
           title={t("Opciones de la conversación")}
-          onClick={options}
+          onClick={(event) => room.open(event, conversation)}
           className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
         >
           <EllipsisVertical className="size-4" />
@@ -360,6 +353,12 @@ export function Thread({
           aria-label={t("Mensajes")}
           tabIndex={0}
           onScroll={onScroll}
+          onContextMenu={(event) => {
+            // Between the messages, where there is nothing else to ask about.
+            const at = event.target as Element;
+            if (!at.closest("[data-ui=chat-message], [data-ui=chat-pending], a"))
+              room.open(event, conversation);
+          }}
           className="h-full overflow-y-auto pt-3 pb-4 outline-none [overflow-anchor:none]"
         >
           {messages && !messages.length && !pending?.length && !loading ? (
@@ -392,6 +391,7 @@ export function Thread({
                 onPick={openPicker}
                 onReply={reply}
                 onReact={putReaction}
+                onPicture={setPicture}
                 me={me}
               />
             );
@@ -476,26 +476,9 @@ export function Thread({
           }}
         />
       ) : null}
-      {dialog === "leave" ? (
-        <Sure
-          title={t("¿Salir de «{0}»?", { 0: conversation.name })}
-          text={t("Dejas de ver sus mensajes hasta que alguien te vuelva a añadir.")}
-          action={t("Salir del grupo")}
-          onClose={() => setDialog(null)}
-          onYes={async () => {
-            if (await act({ do: "leave" })) onGone();
-            setDialog(null);
-          }}
-        />
-      ) : null}
-      {dialog === "members" ? (
-        <Members conversation={conversation} onClose={() => setDialog(null)} />
-      ) : null}
-      {dialog === "backup" ? (
-        <BackupDialog conversation={conversation} onClose={() => setDialog(null)} />
-      ) : null}
-      {dialog === "rename" ? (
-        <RenameGroup conversation={conversation} onClose={() => setDialog(null)} />
+      {room.element}
+      {picture ? (
+        <PictureViewer conversationId={id} start={picture} onClose={() => setPicture(null)} />
       ) : null}
     </div>
   );
@@ -544,6 +527,7 @@ const Message = memo(function Message({
   onPick,
   onReply,
   onReact,
+  onPicture,
   me,
 }: {
   me: string;
@@ -558,6 +542,7 @@ const Message = memo(function Message({
   onPick: (event: React.MouseEvent, message: ChatMessage) => void;
   onReply: (message: ChatMessage) => void;
   onReact: (message: ChatMessage, emoji: string, on: boolean) => void;
+  onPicture: (picture: Picture) => void;
 }) {
   const named =
     message.authorId !== me && message.mentions?.some(({ id }) => id === me || id === EVERYBODY);
@@ -589,7 +574,7 @@ const Message = memo(function Message({
             if (
               message.deleted ||
               !window.getSelection()?.isCollapsed ||
-              (event.target as Element).closest("a:not([data-ui=chat-picture])")
+              (event.target as Element).closest("a")
             )
               return;
             onMenu(event, message);
@@ -638,7 +623,7 @@ const Message = memo(function Message({
                 {message.editedAt ? (
                   <span className="ml-1.5 text-xs text-faint">({t("editado")})</span>
                 ) : null}
-                <Extras message={message} pass={pass} />
+                <Extras message={message} pass={pass} onPicture={onPicture} />
               </div>
             )}
             {message.reactions ? (
@@ -687,45 +672,4 @@ function KindIcon({ conversation: { kind, peerId, name, id } }: { conversation: 
   if (kind === "direct") return <Avatar id={peerId ?? id} name={name} className="size-8 text-xs" />;
   const Icon = kind === "space" ? Hash : Users;
   return <Icon aria-hidden className="ml-1 size-5 shrink-0 text-muted" />;
-}
-
-function Sure({
-  title,
-  text,
-  action,
-  onClose,
-  onYes,
-}: {
-  title: string;
-  text: string;
-  action: string;
-  onClose: () => void;
-  onYes: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Modal title={title} onClose={onClose}>
-      <p className="text-sm text-muted">{text}</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-10 rounded-md px-4 text-sm text-muted hover:text-fg"
-        >
-          {t("Cancelar")}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void onYes();
-          }}
-          className="h-10 rounded-md border border-danger/50 px-4 text-sm text-danger disabled:opacity-50"
-        >
-          {action}
-        </button>
-      </div>
-    </Modal>
-  );
 }

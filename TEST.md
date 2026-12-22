@@ -3094,6 +3094,19 @@ front when its tree arrived, over the window opened meanwhile; it no longer does
 the policy of classification must not run next to others, and several suites at once meet the limit
 of requests per address (429), which looks like a desktop that never loads.
 
+## Round 156: pictures of the chat without leaving it, and menus of its rooms
+
+| Checked in `chat-pictures.e2e.mjs` (6)                                                                 |     |
+| ------------------------------------------------------------------------------------------------------ | --- |
+| A picture opens over the chat, in no other tab; arrows, keys, its real size, and downloading it        | ✅  |
+| Before what is on screen: 160 messages back, the next picture is found, and its message gone to        | ✅  |
+| At 390 px, with a swipe                                                                                | ✅  |
+| The menu of a room from the list, its heading and its background; who does not run it cannot rename it | ✅  |
+| Marked as read from the list, also on the server                                                       | ✅  |
+
+`chat`, `chat-format` and `chat-backup` pass as before. Safari's long press gives no menu: there, the
+button of the conversation does.
+
 ## Useful commands
 
 ```bash
