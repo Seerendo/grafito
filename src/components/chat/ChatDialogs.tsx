@@ -304,9 +304,17 @@ export function Members({
         <ul data-ui="chat-members" className="max-h-80 overflow-y-auto">
           {found.members.map((member) => (
             <li key={member.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
+              <span
+                aria-hidden
+                title={member.online ? t("Con Grafito abierto") : undefined}
+                className={`size-2 shrink-0 rounded-full ${member.online ? "bg-accent" : "bg-line"}`}
+              />
               <span className="min-w-0 flex-1 truncate text-fg">
                 {member.name}
                 {member.id === me ? ` (${t("tú")})` : ""}
+                {member.online ? (
+                  <span className="sr-only"> {t("Con Grafito abierto")}</span>
+                ) : null}
                 {member.admin ? (
                   <span className="ml-2 text-xs text-faint">{t("Administra")}</span>
                 ) : null}

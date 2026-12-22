@@ -229,6 +229,26 @@ export async function redisPublish(channel: string, text: string): Promise<boole
   }
 }
 
+const ONLINE = "grafito:chat:online";
+
+/** These people have Grafito open in this replica; the old ones are taken out on the way. */
+export async function redisSetOnline(ids: readonly string[], now: number, ttlMs: number) {
+  const redis = await client();
+  if (!redis || !ids.length) return;
+  await redis.zAdd(
+    ONLINE,
+    ids.map((value) => ({ value, score: now })),
+  );
+  await redis.zRemRangeByScore(ONLINE, 0, now - ttlMs);
+}
+
+/** When each of them was last known to have it open; null without Redis. */
+export async function redisOnline(ids: readonly string[]): Promise<(number | null)[] | null> {
+  const redis = await client();
+  if (!redis) return null;
+  return ids.length ? redis.zmScore(ONLINE, [...ids]) : [];
+}
+
 /** How long whoever starts listening waits for Redis; it goes on trying afterwards. */
 export const LISTEN_WAIT_MS = 1000;
 

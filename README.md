@@ -1437,6 +1437,13 @@ to anyone else who has it.
   give notices while Grafito is behind other windows.
 - What you wrote can be edited or deleted. A message that could not be sent
   stays there to try again, and is never written twice.
+- Right click on a message to answer it; the answer quotes it, and a click on the
+  quote goes to it. The face next to a message reacts to it.
+- **Search:** three letters or more in the box over the list also look for
+  messages, without minding accents or capitals. A click goes to the message,
+  however old it is.
+- **Who is there:** a dot marks who has Grafito open, and the conversation says
+  who is writing (not in the workspace channels).
 - **Files:** the **+** button, dropping them on the conversation or pasting a
   picture. Up to 10 in a message, with the same limits, space, blocked
   extensions and antivirus as any other upload. Pictures are shown; the rest is

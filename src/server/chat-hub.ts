@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { ChatEvent } from "@/domain/chat";
 import type { Sql } from "@/lib/db";
-import { LISTEN_WAIT_MS, redisConfigured, redisListen, redisPublish } from "./redis.ts";
+import {
+  LISTEN_WAIT_MS,
+  redisConfigured,
+  redisListen,
+  redisOnline,
+  redisPublish,
+  redisSetOnline,
+} from "./redis.ts";
 
 /**
  * The open browsers of this process and what they are told. Each one holds a single answer that
@@ -15,6 +22,8 @@ const CHANNEL = "grafito:chat";
 const BEAT_MS = 25_000;
 /** How often an open answer checks that its session and its permission are still there. */
 const CHECK_MS = 5 * 60_000;
+/** Said to be online for this long after the last beat of whoever holds their stream. */
+const ONLINE_MS = 60_000;
 /** Events waiting for a browser that does not read them; past this it starts again. */
 const MAX_WAITING = 500;
 
@@ -153,6 +162,20 @@ function listen(): Promise<void> {
   return state.listening;
 }
 
+const noteOnline = (ids: string[]) =>
+  void redisSetOnline(ids, Date.now(), ONLINE_MS).catch(() => undefined);
+
+/**
+ * Which of these people have Grafito open, here or in another replica. It is asked for, not
+ * announced: telling everybody of everyone who comes and goes would grow with the square of them.
+ */
+export async function onlineAmong(ids: readonly string[]): Promise<string[]> {
+  const { people } = hub();
+  const seen = await redisOnline(ids).catch(() => null);
+  const since = Date.now() - ONLINE_MS;
+  return ids.filter((id, index) => people.has(id) || (seen?.[index] ?? 0) > since);
+}
+
 function startBeat(): void {
   const state = hub();
   state.beat ??= setInterval(() => {
@@ -162,6 +185,7 @@ function startBeat(): void {
       return;
     }
     const now = Date.now();
+    noteOnline([...state.people.keys()]);
     for (const [id, mine] of state.people)
       for (const listener of [...mine]) {
         write(id, listener, BEAT);
@@ -212,6 +236,7 @@ export function openStream(
       mine.add(listener);
       state.people.set(userId, mine);
       startBeat();
+      if (mine.size === 1) noteOnline([userId]);
       const hearing = listen().then(() => true);
       const inTime = await Promise.race([
         hearing,

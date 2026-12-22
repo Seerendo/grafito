@@ -326,6 +326,7 @@ The `vault/` pieces:
 | `0072_people_search.sql`      | Indexes to find people by a piece of their name or login                                                                                                                                                                                                                                                      |
 | `0076_chat.sql`               | Permission `chat.use`; `chat_conversation` (direct, group, or the channel of a workspace's organization), `chat_member` (role, read up to, muted) and `chat_message`, numbered within its conversation                                                                                                        |
 | `0077_chat_attachments.sql`   | What goes with a message (`chat_message.extras`) and the files sent (`chat_file`)                                                                                                                                                                                                                             |
+| `0078_chat_more.sql`          | Answers (`chat_message.reply_to`), reactions (`chat_reaction`) and the index that finds words in messages                                                                                                                                                                                                     |
 
 ## Access flow
 
@@ -1580,6 +1581,15 @@ security measures.
   later, bytes included. A picture's measures are stored, so its room is kept before it arrives.
 - **Items of Grafito** are kept as a kind, an owner and an id, never a title: `viewItems` tells each
   reader the title and the window that opens it, with the same rules as what is shared with them.
+- **Search** uses a trigram index over the text without accents or capitals (`chat_plain`), and only
+  looks in the conversations the person is in. The latest messages are read first: a word that is
+  everywhere would make the index bring half of what was ever written.
+- **Who is there** is asked, not announced: telling everybody of everyone who comes and goes would
+  grow with the square of them. The window asks every 30 seconds while it is on screen, about those
+  it has a direct conversation with. Who is **writing** passes through the hub without touching the
+  database beyond checking who is in the conversation, at most every 3 seconds.
+- **From far back.** A search or a quote loads a piece around the message (`later`), and going down
+  loads the rest; meanwhile what is new is not added, as it would leave a hole.
 - An open stream checks its session and its permission every few minutes, and is closed at once
   when the session is ended by an administrator.
 

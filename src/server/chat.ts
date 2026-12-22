@@ -3,13 +3,19 @@ import {
   MAX_MEMBERS,
   MAX_NAME,
   MAX_TEXT,
+  MIN_SEARCH,
   PAGE,
+  EMOJIS,
+  MAX_NAMED,
+  quoteOf,
+  type ChatEvent,
   type ChatFile,
   type ChatItem,
   type ChatMessage,
   type Conversation,
   type ConversationKind,
   type Mark,
+  type Reaction,
 } from "../domain/chat.ts";
 import type { Sql } from "@/lib/db";
 import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
@@ -27,6 +33,9 @@ export class ChatError extends Error {}
 const GONE = "Esa conversación no existe o ya no estás en ella.";
 /** Conversations listed; older ones come back when somebody writes in them. */
 const MAX_LISTED = 500;
+const MAX_HITS = 50;
+/** Messages looked at one by one before asking the index. */
+const LOOKED = 4000;
 
 export type Actor = { id: string; name: string };
 
@@ -190,6 +199,7 @@ type MessageRow = {
   edited_at: number | null;
   deleted: unknown;
   extras: Extras | null;
+  reply_to: number | null;
 };
 
 const messageOf = (row: MessageRow): ChatMessage => ({
@@ -206,6 +216,174 @@ const messageOf = (row: MessageRow): ChatMessage => ({
   ...row.extras,
 });
 
+/** Put in what these messages answer and how people reacted to them. */
+async function complete(sql: Sql, userId: string, rows: MessageRow[]): Promise<ChatMessage[]> {
+  const id = rows[0]?.conversation_id;
+  if (!id) return [];
+  const answered = [
+    ...new Set(rows.flatMap((row) => (row.reply_to ? [Number(row.reply_to)] : []))),
+  ];
+  const [quoted, reacted] = await Promise.all([
+    answered.length
+      ? sql<MessageRow>`
+          select conversation_id, seq, id, author_id, author_name, kind, left(body, 160) as body,
+            created_at, edited_at, deleted, extras, null::bigint as reply_to
+          from chat_message where conversation_id = ${id}
+            and seq = any(string_to_array(${answered.join("\n")}, E'\\n')::bigint[])
+        `
+      : [],
+    reactionsOf(
+      sql,
+      userId,
+      id,
+      rows.map((row) => Number(row.seq)),
+    ),
+  ]);
+  const quotes = new Map(quoted.map((row) => [Number(row.seq), quoteOf(messageOf(row))]));
+  return rows.map((row) => {
+    const message = messageOf(row);
+    const reactions = reacted.get(message.seq);
+    // One past the retention is gone: nothing is left to quote.
+    const reply = row.reply_to ? quotes.get(Number(row.reply_to)) : undefined;
+    return { ...message, ...(reply ? { reply } : {}), ...(reactions ? { reactions } : {}) };
+  });
+}
+
+async function reactionsOf(
+  sql: Sql,
+  userId: string,
+  conversationId: string,
+  seqs: readonly number[],
+): Promise<Map<number, Reaction[]>> {
+  const rows = await sql<{
+    seq: number;
+    emoji: string;
+    count: number;
+    mine: unknown;
+    names: string | null;
+  }>`
+    select r.seq, r.emoji, count(*)::int as count, bool_or(r.user_id = ${userId}) as mine,
+      array_to_string((array_agg(u.name order by r.created_at))[1:${MAX_NAMED}::int], E'\n') as names
+    from chat_reaction r join "user" u on u.id = r.user_id
+    where r.conversation_id = ${conversationId}
+      and r.seq = any(string_to_array(${seqs.join("\n")}, E'\\n')::bigint[])
+    group by r.seq, r.emoji order by r.seq, min(r.created_at), r.emoji
+  `;
+  const found = new Map<number, Reaction[]>();
+  for (const { seq, emoji, count, mine, names } of rows)
+    found.set(Number(seq), [
+      ...(found.get(Number(seq)) ?? []),
+      { emoji, count: Number(count), mine: flag(mine), names: names?.split("\n") ?? [] },
+    ]);
+  return found;
+}
+
+/** Put one's reaction to a message, or take it away. */
+export async function react(
+  sql: Sql,
+  userId: string,
+  conversationId: string,
+  seq: number,
+  emoji: string,
+  on: boolean,
+): Promise<{ event: Extract<ChatEvent, { type: "reactions" }>; conversation: Found }> {
+  if (!(EMOJIS as readonly string[]).includes(emoji))
+    throw new ChatError("Esa reacción no existe.");
+  const conversation = await conversationFor(sql, userId, conversationId);
+  if (on)
+    await sql`
+      insert into chat_reaction (conversation_id, seq, user_id, emoji, created_at)
+      select conversation_id, seq, ${userId}, ${emoji}, ${Date.now()}::bigint from chat_message
+      where conversation_id = ${conversationId} and seq = ${seq} and kind = 'text' and not deleted
+      on conflict do nothing
+    `;
+  else
+    await sql`
+      delete from chat_reaction where conversation_id = ${conversationId} and seq = ${seq}
+        and user_id = ${userId} and emoji = ${emoji}
+    `;
+  const now = (await reactionsOf(sql, userId, conversationId, [seq])).get(seq) ?? [];
+  return {
+    conversation,
+    event: {
+      type: "reactions",
+      conversationId,
+      seq,
+      reactions: now.map(({ emoji: one, count, names }) => ({ emoji: one, count, names })),
+      who: userId,
+      emojis: now.filter((item) => item.mine).map((item) => item.emoji),
+    },
+  };
+}
+
+export type Hit = { message: ChatMessage; name: string };
+
+/** What was written with these words where the person is, the newest first. */
+export async function searchMessages(sql: Sql, userId: string, text: string): Promise<Hit[]> {
+  const words = text.replaceAll("\0", "").trim().slice(0, 100);
+  if (words.length < MIN_SEARCH) return [];
+  const found = await listConversations(sql, userId);
+  if (!found.length) return [];
+  const names = new Map(found.map((item) => [item.id, item.name]));
+  const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
+  // A word that is everywhere would make the index bring half of what was ever written, to show
+  // the last few. So first the latest of each conversation, and the index only if that is not
+  // enough: then the word is rare, and the index is quick.
+  const select = `
+    select conversation_id, seq, id, author_id, author_name, kind,
+      case when strpos(chat_plain(body), chat_plain($1)) > 80
+        then '…' || substr(body, strpos(chat_plain(body), chat_plain($1)) - 40, 300)
+        else left(body, 300) end as body,
+      created_at, edited_at, deleted, extras, null::bigint as reply_to`;
+  const where = "kind = 'text' and body <> '' and chat_plain(body) like chat_plain($2)";
+  const ids = [...names.keys()].join("\n");
+  let rows = await sql.query<MessageRow>(
+    `${select} from unnest(string_to_array($3, E'\\n')) c(one)
+      cross join lateral (
+        select * from chat_message where conversation_id = c.one order by seq desc limit $4::int
+      ) m
+      where ${where} order by created_at desc limit ${MAX_HITS}`,
+    [words, like, ids, Math.ceil(LOOKED / found.length)],
+  );
+  if (rows.length < MAX_HITS)
+    rows = await sql.query<MessageRow>(
+      `${select} from chat_message
+        where ${where} and conversation_id = any(string_to_array($3, E'\\n'))
+        order by created_at desc limit ${MAX_HITS}`,
+      [words, like, ids],
+    );
+  return rows.map((row) => ({
+    message: messageOf(row),
+    name: names.get(row.conversation_id) ?? "",
+  }));
+}
+
+/** Who else hears that somebody is writing: not in a workspace's channel, which may be everybody. */
+export async function othersIn(
+  sql: Sql,
+  userId: string,
+  conversationId: string,
+): Promise<string[]> {
+  const rows = await sql<{ user_id: string }>`
+    select m.user_id from chat_member m join chat_conversation c on c.id = m.conversation_id
+    where m.conversation_id = ${conversationId} and c.kind <> 'space'
+      and exists (select 1 from chat_member x
+        where x.conversation_id = m.conversation_id and x.user_id = ${userId})
+  `;
+  return rows.map((row) => row.user_id).filter((id) => id !== userId);
+}
+
+/** The people one has a direct conversation with. */
+export async function peersOf(sql: Sql, userId: string): Promise<string[]> {
+  const rows = await sql<{ user_id: string }>`
+    select o.user_id from chat_member m
+      join chat_conversation c on c.id = m.conversation_id and c.kind = 'direct'
+      join chat_member o on o.conversation_id = m.conversation_id and o.user_id <> m.user_id
+    where m.user_id = ${userId}
+  `;
+  return rows.map((row) => row.user_id);
+}
+
 /** The last messages before `before` (null: the last ones), oldest first. */
 export async function readMessages(
   sql: Sql,
@@ -215,14 +393,33 @@ export async function readMessages(
 ): Promise<{ messages: ChatMessage[]; more: boolean }> {
   await conversationFor(sql, userId, conversationId);
   const rows = await sql<MessageRow>`
-    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
+    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
     from chat_message
     where conversation_id = ${conversationId} and seq < ${before ?? Number.MAX_SAFE_INTEGER}
     order by seq desc limit ${PAGE + 1}
   `;
   return {
-    messages: rows.slice(0, PAGE).reverse().map(messageOf),
+    messages: await complete(sql, userId, rows.slice(0, PAGE).reverse()),
     more: rows.length > PAGE,
+  };
+}
+
+/** The messages after `after`, oldest first: going down from one found far back. */
+export async function readLater(
+  sql: Sql,
+  userId: string,
+  conversationId: string,
+  after: number,
+): Promise<{ messages: ChatMessage[]; later: boolean }> {
+  await conversationFor(sql, userId, conversationId);
+  const rows = await sql<MessageRow>`
+    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
+    from chat_message
+    where conversation_id = ${conversationId} and seq > ${after} order by seq limit ${PAGE + 1}
+  `;
+  return {
+    messages: await complete(sql, userId, rows.slice(0, PAGE)),
+    later: rows.length > PAGE,
   };
 }
 
@@ -234,12 +431,30 @@ const clean = (text: string, extras = false) => {
   return body;
 };
 
+/** A message with what it answers, for whoever is told of it. */
+async function whole(sql: Sql, row: MessageRow): Promise<ChatMessage> {
+  const message = messageOf(row);
+  if (!row.reply_to) return message;
+  const quoted = await sql<MessageRow>`
+    select conversation_id, seq, id, author_id, author_name, kind, left(body, 160) as body,
+      created_at, edited_at, deleted, extras, null::bigint as reply_to
+    from chat_message where conversation_id = ${row.conversation_id} and seq = ${Number(row.reply_to)}
+  `;
+  return quoted[0] ? { ...message, reply: quoteOf(messageOf(quoted[0])) } : message;
+}
+
 /** Number a message and keep it, in one statement: two at once never take the same number. */
 async function append(
   sql: Sql,
   conversationId: string,
   actor: Actor,
-  message: { id: string; kind: "text" | "system"; body: string; extras?: Extras | null },
+  message: {
+    id: string;
+    kind: "text" | "system";
+    body: string;
+    extras?: Extras | null;
+    reply?: number;
+  },
 ): Promise<ChatMessage> {
   const now = Date.now();
   const rows = await sql<MessageRow>`
@@ -253,21 +468,22 @@ async function append(
       on conflict (conversation_id, user_id) do update set read_seq = excluded.read_seq
     )
     insert into chat_message (conversation_id, seq, id, author_id, author_name, kind, body, created_at,
-      extras)
+      extras, reply_to)
     select id, last_seq, ${message.id}, ${actor.id}, ${actor.name}, ${message.kind}, ${message.body},
-      ${now}::bigint, ${message.extras ? JSON.stringify(message.extras) : null}::jsonb
+      ${now}::bigint, ${message.extras ? JSON.stringify(message.extras) : null}::jsonb,
+      ${message.reply ?? null}::bigint
     from numbered
-    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
   `;
   if (!rows[0]) throw new ChatError(GONE);
-  return messageOf(rows[0]);
+  return whole(sql, rows[0]);
 }
 
 export async function sendMessage(
   sql: Sql,
   actor: Actor,
   conversationId: string,
-  input: { id: string; text: string; files?: ChatFile[]; items?: ChatItem[] },
+  input: { id: string; text: string; files?: ChatFile[]; items?: ChatItem[]; reply?: number },
 ): Promise<{ message: ChatMessage; conversation: Found; again: boolean }> {
   const { files = [], items = [] } = input;
   const extras = {
@@ -280,7 +496,13 @@ export async function sendMessage(
   if (conversation.kind === "direct" && !conversation.peerId)
     throw new ChatError("Esa cuenta ya no existe: solo puedes leer lo que se escribió.");
   try {
-    const row = { id: input.id, kind: "text" as const, body, extras: some ? extras : null };
+    const row = {
+      id: input.id,
+      kind: "text" as const,
+      body,
+      extras: some ? extras : null,
+      reply: input.reply,
+    };
     const message = files.length
       ? await sql.transaction(async (tx) => {
           const made = await append(tx, conversationId, actor, row);
@@ -293,12 +515,12 @@ export async function sendMessage(
     if (!conflict(error)) throw error;
     // The browser sent it again because it never got the answer.
     const rows = await sql<MessageRow>`
-      select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
+      select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
       from chat_message
       where id = ${input.id} and conversation_id = ${conversationId} and author_id = ${actor.id}
     `;
     if (!rows[0]) throw new ChatError("No se pudo enviar el mensaje.");
-    return { message: messageOf(rows[0]), conversation, again: true };
+    return { message: await whole(sql, rows[0]), conversation, again: true };
   }
 }
 
@@ -318,11 +540,15 @@ export async function changeMessage(
       edited_at = ${Date.now()}::bigint, extras = case when ${text === null} then null else extras end
     where conversation_id = ${conversationId} and seq = ${seq} and author_id = ${userId}
       and kind = 'text' and not deleted and (${text === null || body !== ""} or extras is not null)
-    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras, reply_to
   `;
   if (!rows[0]) throw new ChatError("Solo puedes cambiar tus propios mensajes.");
+  if (text === null)
+    await sql`
+      delete from chat_reaction where conversation_id = ${conversationId} and seq = ${seq}
+    `;
   if (text === null) await dropFiles(sql, { messageId: rows[0].id }, erase);
-  return { message: messageOf(rows[0]), conversation };
+  return { message: await whole(sql, rows[0]), conversation };
 }
 
 /** What was read, never backwards nor past the end. Null when it was read already. */
@@ -438,7 +664,14 @@ export async function renameGroup(
   });
 }
 
-export type Member = { id: string; name: string; loginName: string; admin: boolean };
+export type Member = {
+  id: string;
+  name: string;
+  loginName: string;
+  admin: boolean;
+  /** Has Grafito open; chat.functions.ts puts it in. */
+  online?: boolean;
+};
 
 /** The people of a conversation, by name; of a big channel, only the first ones. */
 export async function membersOf(

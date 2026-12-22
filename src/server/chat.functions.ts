@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
+  EMOJIS,
   MAX_EXTRAS,
   MAX_MEMBERS,
   MAX_TEXT,
@@ -21,10 +22,15 @@ import {
   markRead,
   membersOf,
   openDirect,
+  othersIn,
+  peersOf,
+  react,
+  readLater,
   readMessages,
   readRetentionDays,
   removeMember,
   renameGroup,
+  searchMessages,
   sendMessage,
   setAdmin,
   setMuted,
@@ -33,7 +39,7 @@ import {
   type Found,
 } from "@/server/chat";
 import { dropFiles, filesToSend } from "@/server/chat-files";
-import { tell } from "@/server/chat-hub";
+import { onlineAmong, tell } from "@/server/chat-hub";
 import { itemsToSend, viewItems } from "@/server/chat-items";
 import { deleteBlob } from "@/server/blobs";
 import { signToken } from "@/server/file-links";
@@ -154,12 +160,24 @@ export const chatPass = createServerFn({ method: "GET" })
 export const chatMessages = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    z.object({ conversationId: id, before: seq.nullable() }).parse(input),
+    z
+      .object({
+        conversationId: id,
+        /** The page before this one, */
+        before: seq.nullable(),
+        /** or the one after this other. */
+        after: seq.optional(),
+      })
+      .parse(input),
   )
   .handler(async ({ context, data }) => {
     try {
       const { sql } = await open(context.userId);
-      const page = await readMessages(sql, context.userId, data.conversationId, data.before);
+      const { conversationId, before, after } = data;
+      const page =
+        after === undefined
+          ? { ...(await readMessages(sql, context.userId, conversationId, before)), later: false }
+          : { ...(await readLater(sql, context.userId, conversationId, after)), more: false };
       return { ok: true as const, ...page, ...passFor(context.userId, data.conversationId) };
     } catch (error) {
       return failure(error);
@@ -182,6 +200,8 @@ export const chatSend = createServerFn({ method: "POST" })
           .max(MAX_EXTRAS)
           .default([]),
         items: z.array(pick).max(MAX_EXTRAS).default([]),
+        /** The number of the message it answers. */
+        reply: z.number().int().min(1).optional(),
         /** Also share the items of one's own with whoever is in the conversation. */
         give: z.boolean().default(false),
       })
@@ -259,6 +279,69 @@ export const chatRead = createServerFn({ method: "POST" })
           { type: "read", conversationId: data.conversationId, seq: read },
         );
       return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Put or take away one's reaction to a message. */
+export const chatReact = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ conversationId: id, seq, emoji: z.enum(EMOJIS), on: z.boolean() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      notTooFast(context.userId);
+      const { conversationId, seq: at, emoji, on } = data;
+      const done = await react(sql, context.userId, conversationId, at, emoji, on);
+      tell(await audienceOf(sql, done.conversation), done.event);
+      return { ok: true as const, event: done.event };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** What was written with these words in all of one's conversations. */
+export const chatSearch = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ query: z.string().max(200) }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const hits = await searchMessages(sql, context.userId, data.query);
+      return { ok: true as const, hits };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Say that one is writing. The browser asks at most every few seconds. */
+export const chatTyping = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      const { conversationId } = data;
+      const people = await othersIn(sql, actor.id, conversationId);
+      const { id: userId, name } = actor;
+      if (people.length) tell({ people }, { type: "typing", conversationId, userId, name });
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Of the people one has a direct conversation with, who has Grafito open. */
+export const chatOnline = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const online = await onlineAmong(await peersOf(sql, context.userId));
+      return { ok: true as const, online };
     } catch (error) {
       return failure(error);
     }
@@ -370,7 +453,13 @@ export const chatMembers = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     try {
       const { sql } = await open(context.userId);
-      return { ok: true as const, ...(await membersOf(sql, context.userId, data.conversationId)) };
+      const { members, total } = await membersOf(sql, context.userId, data.conversationId);
+      const online = new Set(await onlineAmong(members.map((member) => member.id)));
+      return {
+        ok: true as const,
+        members: members.map((member) => ({ ...member, online: online.has(member.id) })),
+        total,
+      };
     } catch (error) {
       return failure(error);
     }

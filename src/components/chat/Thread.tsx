@@ -5,6 +5,8 @@ import {
   EllipsisVertical,
   Plus,
   SendHorizontal,
+  SmilePlus,
+  X,
 } from "lucide-react";
 import {
   memo,
@@ -20,11 +22,15 @@ import {
   change,
   discard,
   drafts,
+  goTo,
+  loadLater,
   loadThread,
+  react,
   renewPass,
   retry,
   sawUpTo,
   send,
+  tellTyping,
   trimThread,
   useChatStore,
 } from "@/app/chat/store";
@@ -38,10 +44,19 @@ import { attachedOf, attachFiles, clearAttached, setItems, useAttached } from "@
 import { useCan } from "@/app/permissions";
 import { chatChoices } from "@/server/chat.functions";
 import { VaultPicker } from "@/components/vault/VaultPicker";
-import { linkPieces, MAX_TEXT, type ChatMessage, type Conversation } from "@/domain/chat";
+import {
+  linkPieces,
+  MAX_TEXT,
+  quoteOf,
+  type ChatMessage,
+  type Conversation,
+  type Emoji,
+  type Quote,
+} from "@/domain/chat";
 import { chatChangeGroup, type GroupChange } from "@/server/chat.functions";
 import { Members, RenameGroup } from "./ChatDialogs";
 import { Attached, Extras } from "./Extras";
+import { EmojiMenu, Reactions } from "./Reactions";
 
 /** This close to the end counts as being at the end. */
 const NEAR_PX = 80;
@@ -67,7 +82,14 @@ export function Thread({
   const messages = thread?.messages;
   const pending = thread?.pending;
   const { pass = "", passUntil = 0 } = thread ?? {};
+  const later = thread?.later ?? false;
+  const loading = thread?.loading ?? false;
   const uploads = useCan("files.upload");
+  const target = useChatStore((state) =>
+    state.target?.conversationId === id ? state.target : null,
+  );
+  const [replying, setReplying] = useState<Quote | null>(null);
+  const [picker, setPicker] = useState<{ x: number; y: number; message: ChatMessage } | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [dialog, setDialog] = useState<"members" | "rename" | "leave" | null>(null);
@@ -100,14 +122,28 @@ export function Thread({
     return () => observer.disconnect();
   }, []);
 
+  // Where a search or an answer led.
+  useEffect(() => {
+    if (!target) return;
+    const found = box.current?.querySelector<HTMLElement>(`[data-seq="${target.seq}"]`);
+    useChatStore.setState({ target: null });
+    if (!found) return;
+    atEnd.current = false;
+    found.scrollIntoView({ block: "center" });
+    found.animate(
+      [{ backgroundColor: "color-mix(in srgb, var(--color-accent) 30%, transparent)" }, {}],
+      { duration: 2000, easing: "ease-in" },
+    );
+  }, [target]);
+
   // Read while it is in front of the person, and at the end.
   const last = conversation.last;
   const unread = last > conversation.read;
   const look = useCallback(() => {
     const shown = focused && document.visibilityState === "visible";
     watchConversation(shown && atEnd.current ? id : null);
-    if (shown && atEnd.current && unread && messages?.length) sawUpTo(id, last);
-  }, [focused, id, last, unread, messages]);
+    if (shown && atEnd.current && unread && !later && messages?.length) sawUpTo(id, last);
+  }, [focused, id, last, unread, later, messages]);
   useEffect(() => {
     look();
     document.addEventListener("visibilitychange", look);
@@ -127,19 +163,42 @@ export function Thread({
     return () => clearTimeout(timer);
   }, [id, passUntil]);
 
+  /** At an edge with more beyond it: read it. */
+  const reach = () => {
+    const element = box.current;
+    // With the window minimized everything is an edge.
+    if (!element?.clientHeight || !messages?.length || loading) return;
+    const below = element.scrollHeight - element.scrollTop - element.clientHeight;
+    if (later && below < OLDER_PX) void loadLater(id);
+    else if (thread?.more && element.scrollTop < OLDER_PX) void loadThread(id, true);
+  };
+  // Whoever got to the edge while something else was being read does not have to move again. Only
+  // when there are new messages: after a failure it would ask without end.
+  useEffect(() => {
+    reach();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
   const onScroll = () => {
     const element = box.current;
     if (!element) return;
-    const end = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_PX;
+    const below = element.scrollHeight - element.scrollTop - element.clientHeight;
+    const end = below < NEAR_PX && !later;
     if (end !== atEnd.current) {
       atEnd.current = end;
       setAway(!end);
       if (end) trimThread(id);
       look();
     }
-    if (element.scrollTop < OLDER_PX && thread?.more && !thread.loading) void loadThread(id, true);
+    if (picker) setPicker(null);
+    reach();
   };
   const toEnd = () => {
+    if (later) {
+      atEnd.current = true;
+      setAway(false);
+      void loadThread(id);
+      return;
+    }
     const element = box.current;
     if (element) element.scrollTop = element.scrollHeight;
   };
@@ -148,6 +207,7 @@ export function Thread({
     (event: React.MouseEvent, message: ChatMessage) => {
       const mine = message.authorId === me;
       menu.open(event, [
+        { label: t("Responder"), onClick: () => setReplying(quoteOf(message)) },
         ...(message.text
           ? [
               {
@@ -168,6 +228,15 @@ export function Thread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [me],
   );
+
+  const openPicker = useCallback((event: React.MouseEvent, message: ChatMessage) => {
+    const { left, top } = event.currentTarget.getBoundingClientRect();
+    setPicker({ x: left, y: top, message });
+  }, []);
+  const putReaction = useCallback(async (message: ChatMessage, emoji: Emoji, on: boolean) => {
+    const problem = await react(message, emoji, on);
+    if (problem) toast(problem, "danger");
+  }, []);
 
   const act = async (what: GroupChange) => {
     const answer = await chatChangeGroup({ data: { conversationId: id, change: what } }).catch(
@@ -227,9 +296,12 @@ export function Thread({
         >
           <ArrowLeft className="size-4" />
         </button>
-        <h2 className="min-w-0 truncate text-base font-semibold">
-          {conversation.name || t("Cuenta eliminada")}
-        </h2>
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-semibold">
+            {conversation.name || t("Cuenta eliminada")}
+          </h2>
+          <Presence conversation={conversation} />
+        </div>
         {conversation.muted ? (
           <BellOff aria-label={t("Silenciada")} className="size-4 shrink-0 text-faint" />
         ) : null}
@@ -245,7 +317,7 @@ export function Thread({
       </header>
       <div className="relative min-h-0 flex-1">
         {/* Over the messages: in the middle of them it would move what is being read. */}
-        {thread?.loading ? (
+        {loading ? (
           <p className="pointer-events-none absolute inset-x-0 top-1 z-10 text-center text-xs text-faint">
             {t("Cargando…")}
           </p>
@@ -259,7 +331,7 @@ export function Thread({
           onScroll={onScroll}
           className="h-full overflow-y-auto px-4 py-3 outline-none [overflow-anchor:none]"
         >
-          {messages && !messages.length && !pending?.length && !thread?.loading ? (
+          {messages && !messages.length && !pending?.length && !loading ? (
             <p className="py-6 text-center text-sm text-faint">{t("Escribe el primer mensaje.")}</p>
           ) : null}
           {messages?.map((message, index) => {
@@ -282,6 +354,8 @@ export function Thread({
                 }
                 pass={message.files ? pass : ""}
                 onMenu={openMenu}
+                onPick={openPicker}
+                onReact={putReaction}
               />
             );
           })}
@@ -334,6 +408,8 @@ export function Thread({
           key={editing?.id ?? "new"}
           conversationId={id}
           editing={editing}
+          replying={editing ? null : replying}
+          onReplied={() => setReplying(null)}
           onDone={() => setEditing(null)}
           onSent={() => {
             atEnd.current = true;
@@ -342,6 +418,19 @@ export function Thread({
         />
       )}
       {menu.element}
+      {picker ? (
+        <EmojiMenu
+          x={picker.x}
+          y={picker.y}
+          onClose={() => setPicker(null)}
+          onPick={(emoji) => {
+            const { message } = picker;
+            const mine = message.reactions?.some((item) => item.emoji === emoji && item.mine);
+            setPicker(null);
+            void putReaction(message, emoji, !mine);
+          }}
+        />
+      ) : null}
       {deleting ? (
         <Sure
           title={t("¿Eliminar el mensaje?")}
@@ -377,6 +466,27 @@ export function Thread({
   );
 }
 
+/** Under the name: who is writing, or that the other person has Grafito open. */
+function Presence({ conversation }: { conversation: Conversation }) {
+  const typing = useChatStore((state) => state.typing[conversation.id]);
+  const online = useChatStore((state) =>
+    Boolean(conversation.peerId && state.online.has(conversation.peerId)),
+  );
+  const names = (typing ?? []).map((item) => item.name);
+  const said = names.length
+    ? names.length > 1
+      ? t("{0} están escribiendo…", { 0: names.join(", ") })
+      : t("{0} está escribiendo…", { 0: names[0]! })
+    : online
+      ? t("Con Grafito abierto")
+      : "";
+  return said ? (
+    <p data-ui="chat-presence" className="truncate text-xs text-faint">
+      {said}
+    </p>
+  ) : null;
+}
+
 const dayOf = (at: number) => new Date(at).toDateString();
 
 function dayWords(at: number): string {
@@ -397,6 +507,8 @@ const Message = memo(function Message({
   headed,
   pass,
   onMenu,
+  onPick,
+  onReact,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -407,6 +519,8 @@ const Message = memo(function Message({
   /** Opens its files. */
   pass: string;
   onMenu: (event: React.MouseEvent, message: ChatMessage) => void;
+  onPick: (event: React.MouseEvent, message: ChatMessage) => void;
+  onReact: (message: ChatMessage, emoji: Emoji, on: boolean) => void;
 }) {
   return (
     <>
@@ -458,6 +572,12 @@ const Message = memo(function Message({
                   }}
                   className={`min-w-0 rounded-2xl px-3 py-1.5 text-sm break-words whitespace-pre-wrap text-fg [overflow-wrap:anywhere] ${mine ? "bg-accent/20" : "bg-elevated"}`}
                 >
+                  {message.reply ? (
+                    <Quoted
+                      quote={message.reply}
+                      onClick={() => void goTo(message.conversationId, message.reply!.seq)}
+                    />
+                  ) : null}
                   {linkPieces(message.text).map((piece, index) =>
                     piece.href ? (
                       <a
@@ -480,6 +600,15 @@ const Message = memo(function Message({
                 </span>
                 <button
                   type="button"
+                  aria-label={t("Reaccionar")}
+                  title={t("Reaccionar")}
+                  onClick={(event) => onPick(event, message)}
+                  className="grid size-7 shrink-0 place-items-center rounded-md text-faint opacity-0 group-hover/message:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
+                >
+                  <SmilePlus className="size-4" />
+                </button>
+                <button
+                  type="button"
                   aria-label={t("Opciones del mensaje")}
                   onClick={(event) => onMenu(event, message)}
                   className="grid size-7 shrink-0 place-items-center rounded-md text-faint opacity-0 group-hover/message:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
@@ -489,21 +618,51 @@ const Message = memo(function Message({
               </>
             )}
           </span>
+          {message.reactions ? <Reactions message={message} onReact={onReact} /> : null}
         </div>
       )}
     </>
   );
 });
 
+/** What a message answers. */
+function Quoted({ quote, onClick }: { quote: Quote; onClick?: () => void }) {
+  const inside = (
+    <>
+      <span className="block truncate font-medium text-muted">{quote.author}</span>
+      <span className={`line-clamp-2 ${quote.deleted ? "italic" : ""}`}>
+        {quote.deleted ? t("Mensaje eliminado") : quote.text}
+      </span>
+    </>
+  );
+  const look = "block border-l-2 border-accent pl-2 text-left text-xs whitespace-normal text-faint";
+  return onClick ? (
+    <button
+      type="button"
+      data-ui="chat-quote"
+      onClick={onClick}
+      className={`${look} mb-1 w-full hover:text-muted`}
+    >
+      {inside}
+    </button>
+  ) : (
+    <span className={`${look} min-w-0 flex-1`}>{inside}</span>
+  );
+}
+
 /** Where a message is written, or one already sent is changed. */
 function Composer({
   conversationId,
   editing,
+  replying,
+  onReplied,
   onDone,
   onSent,
 }: {
   conversationId: string;
   editing: ChatMessage | null;
+  replying: Quote | null;
+  onReplied: () => void;
   onDone: () => void;
   onSent: () => void;
 }) {
@@ -527,9 +686,13 @@ function Composer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (replying) field.current?.focus();
+  }, [replying]);
   const write = (value: string) => {
     setText(value);
     if (editing) return;
+    if (value.trim()) tellTyping(conversationId);
     if (value) drafts.set(conversationId, value);
     else drafts.delete(conversationId);
   };
@@ -553,7 +716,9 @@ function Composer({
           title: item.title,
         })),
         give: give && mayShare,
+        ...(replying ? { reply: replying } : {}),
       });
+      onReplied();
       clearAttached(conversationId);
       write("");
       field.current?.focus();
@@ -568,9 +733,10 @@ function Composer({
     onDone();
   };
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && editing) {
+    if (event.key === "Escape" && (editing || replying)) {
       event.stopPropagation();
-      onDone();
+      if (editing) onDone();
+      else onReplied();
     }
     // While an accent or a character is being composed, Enter is not «send».
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || touch) return;
@@ -592,6 +758,19 @@ function Composer({
             {t("Cancelar")}
           </button>
         </p>
+      ) : null}
+      {replying ? (
+        <div data-ui="chat-replying" className="mb-2 flex items-center gap-2">
+          <Quoted quote={replying} />
+          <button
+            type="button"
+            aria-label={t("No responder a ese mensaje")}
+            onClick={onReplied}
+            className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
       ) : null}
       {editing ? null : (
         <Attached conversationId={conversationId} give={mayShare ? give : null} onGive={setGive} />

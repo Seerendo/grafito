@@ -2481,7 +2481,7 @@ export const en: Record<string, string> = {
   Chat: "Chat",
   "Chat: {0} sin leer": "Chat: {0} unread",
   Conversaciones: "Conversations",
-  "Buscar conversaciones": "Search conversations",
+  "Buscar en el chat": "Search the chat",
   "Nueva conversación": "New conversation",
   "Ninguna conversación se llama así.": "No conversation has that name.",
   "Todavía no hablaste con nadie. Empieza una conversación.":
@@ -2584,4 +2584,13 @@ export const en: Record<string, string> = {
     "The link expired. Open the conversation again.",
   "Tu rol no permite descargar archivos.": "Your role does not allow downloading files.",
   "Descarga un archivo del chat": "Downloads a chat file",
+  "Esa reacción no existe.": "That reaction does not exist.",
+  "Mensajes encontrados": "Messages found",
+  "Ningún mensaje dice eso.": "No message says that.",
+  "Con Grafito abierto": "Has Grafito open",
+  "Escribiendo…": "Typing…",
+  "{0} están escribiendo…": "{0} are typing…",
+  "{0} está escribiendo…": "{0} is typing…",
+  Reaccionar: "React",
+  "No responder a ese mensaje": "Do not reply to that message",
 };

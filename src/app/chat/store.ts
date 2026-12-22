@@ -2,11 +2,16 @@ import { create } from "zustand";
 import { onChatEvent, takeEvent, useChatLive } from "@/app/chat/live";
 import { loadMyShares } from "@/app/shares";
 import {
+  applyChange,
+  applyQuote,
+  applyReactions,
   mergeMessages,
   type ChatEvent,
   type ChatFile,
   type ChatMessage,
   type Conversation,
+  type Emoji,
+  type Quote,
 } from "@/domain/chat";
 import type { ItemPick } from "@/server/chat-items";
 import { uuid } from "@/lib/uuid";
@@ -15,9 +20,12 @@ import {
   chatDropFile,
   chatList,
   chatMessages,
+  chatOnline,
   chatPass,
+  chatReact,
   chatRead,
   chatSend,
+  chatTyping,
 } from "@/server/chat.functions";
 
 /**
@@ -33,12 +41,16 @@ export type Outgoing = {
   items?: (ItemPick & { title: string })[];
   /** Share the items of one's own with whoever is in the conversation. */
   give?: boolean;
+  /** The message it answers. */
+  reply?: Quote;
 };
 export type Pending = Outgoing & { id: string; error: string };
 type Thread = {
   messages: ChatMessage[];
   /** There are older ones. */
   more: boolean;
+  /** There are newer ones: it shows a piece from far back, where a search or an answer led. */
+  later: boolean;
   loading: boolean;
   /** Written here and not yet on the server. */
   pending: Pending[];
@@ -53,14 +65,29 @@ type State = {
   /** The conversation on screen, kept when everything is read again. */
   current: string | null;
   error: string;
+  /** Who is writing where, and until when it is believed. */
+  typing: Record<string, { userId: string; name: string; until: number }[]>;
+  /** Those with a direct conversation who have Grafito open. */
+  online: ReadonlySet<string>;
+  /** The message to go to. Each time it is another object. */
+  target: { conversationId: string; seq: number } | null;
 };
 
-const EMPTY: State = { conversations: null, threads: {}, current: null, error: "" };
+const EMPTY: State = {
+  conversations: null,
+  threads: {},
+  current: null,
+  error: "",
+  typing: {},
+  online: new Set(),
+  target: null,
+};
 export const useChatStore = create<State>(() => EMPTY);
 
 const NO_THREAD: Thread = {
   messages: [],
   more: false,
+  later: false,
   loading: false,
   pending: [],
   pass: "",
@@ -148,15 +175,103 @@ export async function loadThread(id: string, older = false): Promise<void> {
     const last = page.at(-1)?.seq ?? 0;
     const newer = now.messages.filter((message) => message.seq > last);
     const sent = new Set(page.map((message) => message.id));
+    // What was loaded going up stays, if nothing is missing between it and the page.
+    const start = page[0]?.seq ?? 0;
+    const above = now.later ? [] : now.messages.filter((message) => message.seq < start);
+    const joined = above.at(-1)?.seq === start - 1;
     return {
       loading: false,
-      more: answer.more,
+      more: joined ? now.more : answer.more,
+      later: false,
       pass,
       passUntil,
-      messages: mergeMessages(page, newer),
+      messages: mergeMessages(joined ? above : [], [...page, ...newer]),
       pending: now.pending.filter((item) => !sent.has(item.id)),
     };
   });
+}
+
+/** Going down from a piece far back: the messages after it. */
+export async function loadLater(id: string): Promise<void> {
+  const thread = get().threads[id];
+  const after = thread?.messages.at(-1)?.seq;
+  if (!thread?.later || thread.loading || after === undefined) return;
+  setThread(id, () => ({ loading: true }));
+  const answer = await chatMessages({
+    data: { conversationId: id, before: null, after },
+  }).catch(() => null);
+  setThread(id, ({ messages, later }) =>
+    answer?.ok && later
+      ? { loading: false, later: answer.later, messages: mergeMessages(messages, answer.messages) }
+      : { loading: false },
+  );
+}
+
+const AROUND = 20;
+
+/** Show a message, however far back it is, with some of what came before and after it. */
+export async function goTo(conversationId: string, seq: number): Promise<void> {
+  const there = () => get().threads[conversationId]?.messages.some((item) => item.seq === seq);
+  if (!there()) {
+    setThread(conversationId, () => ({ loading: true }));
+    const answer = await chatMessages({
+      data: { conversationId, before: seq + AROUND },
+    }).catch(() => null);
+    if (!answer?.ok) {
+      setThread(conversationId, () => ({ loading: false }));
+      set({ error: answer?.error ?? FAILED });
+      return;
+    }
+    const { messages, more, pass, passUntil } = answer;
+    const last = get().conversations?.find((item) => item.id === conversationId)?.last ?? 0;
+    const later = (messages.at(-1)?.seq ?? 0) < last;
+    setThread(conversationId, () => ({ loading: false, messages, more, later, pass, passUntil }));
+  }
+  set({ target: { conversationId, seq } });
+}
+
+/** Ask again who is there. */
+export async function loadOnline(): Promise<void> {
+  const answer = await chatOnline().catch(() => null);
+  if (!answer?.ok) return;
+  const now = get().online;
+  // The same people: nothing is drawn again.
+  if (answer.online.length !== now.size || answer.online.some((id) => !now.has(id)))
+    set({ online: new Set(answer.online) });
+}
+
+const TYPING_MS = 5000;
+
+function setTyping(conversationId: string, userId: string, name: string | null): void {
+  const now = Date.now();
+  const all = get().typing;
+  const others = (all[conversationId] ?? []).filter(
+    (item) => item.userId !== userId && item.until > now,
+  );
+  if (name === null && others.length === (all[conversationId] ?? []).length) return;
+  if (name !== null) {
+    others.push({ userId, name, until: now + TYPING_MS });
+    setTimeout(() => {
+      const one = get().typing[conversationId]?.find((item) => item.userId === userId);
+      if (one && one.until <= Date.now()) setTyping(conversationId, userId, null);
+    }, TYPING_MS + 50);
+  }
+  set({ typing: { ...all, [conversationId]: others } });
+}
+
+const TELL_MS = 3000;
+let told = { at: 0, conversationId: "" };
+
+/** Say that one is writing here, now and then. */
+export function tellTyping(conversationId: string): void {
+  const now = Date.now();
+  if (told.conversationId === conversationId && now - told.at < TELL_MS) return;
+  const conversation = get().conversations?.find((item) => item.id === conversationId);
+  // Nobody would see it, or it may be the whole organization.
+  if (!conversation || conversation.kind === "space") return;
+  if (conversation.peerId && !get().online.has(conversation.peerId)) return;
+  told = { at: now, conversationId };
+  void chatTyping({ data: { conversationId } }).catch(() => undefined);
 }
 
 /** A new pass for the files of a conversation, when the one there is has expired or is about to. */
@@ -168,7 +283,7 @@ export async function renewPass(id: string): Promise<void> {
 /** At the end of a long conversation, keep only its last messages. */
 export function trimThread(id: string): void {
   const thread = get().threads[id];
-  if (thread && thread.messages.length > MAX_SHOWN)
+  if (thread && !thread.later && thread.messages.length > MAX_SHOWN)
     setThread(id, ({ messages }) => ({ messages: messages.slice(-KEEP_SHOWN), more: true }));
 }
 
@@ -178,7 +293,11 @@ function putMessage(message: ChatMessage): void {
   const { conversationId: id, seq } = message;
   const state = get();
   const thread = state.threads[id];
-  if (thread) {
+  if (message.authorId) setTyping(id, message.authorId, null);
+  // Looking far back, what is new is read on coming down.
+  if (thread?.later)
+    setThread(id, ({ pending }) => ({ pending: pending.filter((item) => item.id !== message.id) }));
+  else if (thread) {
     const last = thread.messages.at(-1)?.seq;
     // One is missing in between: read them again.
     if (last !== undefined && seq > last + 1) void loadThread(id);
@@ -218,7 +337,7 @@ function hear(event: ChatEvent): void {
       const { current, threads } = get();
       set({ threads: current && threads[current] ? { [current]: threads[current] } : {} });
       void loadList();
-      if (current) void loadThread(current);
+      if (current && !threads[current]?.later) void loadThread(current);
       return;
     }
     case "message":
@@ -229,11 +348,28 @@ function hear(event: ChatEvent): void {
       const id = message.conversationId;
       if (get().threads[id])
         setThread(id, ({ messages }) => ({
-          messages: messages.map((item) => (item.seq === message.seq ? message : item)),
+          messages: messages.map((item) =>
+            item.seq === message.seq ? applyChange(item, message) : applyQuote(item, message),
+          ),
         }));
       setConversation(id, (item) => (item.last === message.seq ? { preview: message } : {}));
       return;
     }
+    case "reactions": {
+      const { me } = useChatLive.getState();
+      if (get().threads[event.conversationId])
+        setThread(event.conversationId, ({ messages }) => ({
+          messages: messages.map((item) =>
+            item.seq === event.seq
+              ? { ...item, reactions: applyReactions(item.reactions, event, me) }
+              : item,
+          ),
+        }));
+      return;
+    }
+    case "typing":
+      setTyping(event.conversationId, event.userId, event.name);
+      return;
     case "read":
       setConversation(event.conversationId, (item) => ({ read: Math.max(item.read, event.seq) }));
       return;
@@ -273,6 +409,7 @@ async function deliver(conversationId: string, item: Pending) {
       files: item.files?.map(({ id, width, height }) => ({ id, width, height })),
       items: item.items?.map(({ kind, id, shareId }) => ({ kind, id, shareId })),
       give: item.give,
+      reply: item.reply?.seq,
     },
   }).catch(() => null);
   if (answer?.ok) {
@@ -306,6 +443,9 @@ export function send(conversationId: string, what: Outgoing): void {
   const item = { ...what, id: uuid(), text: what.text.trim(), error: "" };
   if (!item.text && !item.files?.length && !item.items?.length) return;
   setThread(conversationId, ({ pending }) => ({ pending: [...pending, item] }));
+  // Written while looking far back: down to where it goes.
+  if (get().threads[conversationId]?.later) void loadThread(conversationId);
+  told = { at: 0, conversationId: "" };
   enqueue(conversationId, item);
 }
 
@@ -332,6 +472,15 @@ export async function change(message: ChatMessage, text: string | null): Promise
   const answer = await chatChange({ data: { conversationId, seq, text } }).catch(() => null);
   if (!answer?.ok) return answer?.error ?? FAILED;
   hear({ type: "changed", message: answer.message });
+  return "";
+}
+
+/** Put or take away a reaction. Returns what went wrong. */
+export async function react(message: ChatMessage, emoji: Emoji, on: boolean): Promise<string> {
+  const { conversationId, seq } = message;
+  const answer = await chatReact({ data: { conversationId, seq, emoji, on } }).catch(() => null);
+  if (!answer?.ok) return answer?.error ?? FAILED;
+  hear(answer.event);
   return "";
 }
 

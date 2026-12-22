@@ -394,6 +394,96 @@ for (const engine of engines) {
       assert.deepEqual(given, [{ target_id: `Presupuesto-${stamp}`, user_id: people.luis.userId }]);
     });
 
+    test("responder, reaccionar y saber quién está y quién escribe", async () => {
+      const { ana, luis } = pages;
+      await write(ana, "¿comemos?");
+      const asked = messages(luis).getByText("¿comemos?", { exact: true });
+      await asked.click({ button: "right" });
+      await luis.getByRole("menuitem", { name: "Responder" }).click();
+      await luis.locator('[data-ui="chat-replying"]').getByText("¿comemos?").waitFor();
+      // Ana ve que Luis está y que escribe.
+      await ana.locator('[data-ui="chat-presence"]').getByText("Con Grafito abierto").waitFor();
+      await luis.locator('[data-ui="chat-text"]').pressSequentially("vale", { delay: 40 });
+      await ana
+        .locator('[data-ui="chat-presence"]')
+        .getByText(`${people.luis.name} está escribiendo…`)
+        .waitFor();
+      await luis.keyboard.press("Enter");
+      const answer = messages(ana).locator('[data-ui="chat-message"]').last();
+      await answer.locator('[data-ui="chat-quote"]').getByText("¿comemos?").waitFor();
+      await ana.locator('[data-ui="chat-presence"]').getByText("Con Grafito abierto").waitFor();
+
+      await answer.hover();
+      await answer.getByRole("button", { name: "Reaccionar" }).click();
+      await ana.locator('[data-ui="chat-emojis"]').getByRole("menuitem", { name: "🎉" }).click();
+      const put = messages(luis).locator('[data-ui="chat-reactions"]').getByRole("button");
+      await put.waitFor();
+      assert.equal(await put.getAttribute("aria-pressed"), "false");
+      assert.match(await put.getAttribute("title"), new RegExp(people.ana.name));
+      await put.click();
+      const seen = answer.locator('[data-ui="chat-reactions"]').getByRole("button");
+      await until(async () => /2/.test(await seen.innerText()), "dos reacciones", FAST);
+      assert.equal(await seen.getAttribute("aria-pressed"), "true");
+      await seen.click();
+      await until(async () => /1/.test(await put.innerText()), "una se quita", FAST);
+
+      // Lo que contesta se cambia: la respuesta lo cita como está ahora.
+      await messages(ana)
+        .getByText("¿comemos?", { exact: true })
+        .first()
+        .click({ button: "right" });
+      await ana.getByRole("menuitem", { name: "Eliminar" }).click();
+      await ana.getByRole("dialog").getByRole("button", { name: "Eliminar" }).click();
+      await messages(luis)
+        .locator('[data-ui="chat-quote"]')
+        .getByText("Mensaje eliminado")
+        .waitFor();
+      assert.equal(await messages(luis).getByText("¿comemos?").count(), 0);
+    });
+
+    test("buscar un mensaje de hace tiempo lleva a él, y de ahí se baja hasta el último", async () => {
+      const { ana } = pages;
+      const [{ last_seq: last }] = await query(
+        `select last_seq from chat_conversation where direct_key = $1`,
+        [[people.ana.userId, people.luis.userId].sort().join("\n")],
+      );
+      await query(
+        `update chat_message set body = 'La LICITACIÓN salió' where body = 'relleno 20' and conversation_id =
+           (select id from chat_conversation where direct_key = $1)`,
+        [[people.ana.userId, people.luis.userId].sort().join("\n")],
+      );
+      await ana.reload();
+      const search = chat(ana).getByRole("searchbox");
+      await search.fill("licitacion");
+      await ana.locator('[data-ui="chat-hits"]').getByText("La LICITACIÓN salió").click();
+      const found = messages(ana).getByText("La LICITACIÓN salió");
+      await found.waitFor();
+      await until(
+        () =>
+          found.evaluate((element) => {
+            const box = element.closest('[data-ui="chat-messages"]').getBoundingClientRect();
+            const { top, bottom } = element.getBoundingClientRect();
+            return top >= box.top && bottom <= box.bottom;
+          }),
+        "a la vista",
+        FAST,
+      );
+      const end = messages(ana).locator(`[data-seq="${last}"]`);
+      assert.equal(await end.count(), 0);
+      await until(
+        async () => {
+          await messages(ana).evaluate((element) => element.scrollTo(0, element.scrollHeight));
+          return (await end.count()) === 1;
+        },
+        "hasta el último",
+        20_000,
+      );
+      await search.fill("");
+      await write(ana, "ya bajé");
+      await messages(pages.luis).getByText("ya bajé").waitFor();
+      await messages(ana).getByText("ya bajé").waitFor();
+    });
+
     test("el canal del espacio es de los miembros de su organización", async () => {
       const org = `e2echat-org-${stamp}`;
       await query(`insert into app_org (id, name) values ($1, $2)`, [org, `Dirección ${stamp}`]);

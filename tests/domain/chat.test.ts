@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  applyChange,
   applyEvent,
+  applyQuote,
+  applyReactions,
   linkPieces,
   mergeMessages,
+  shortOf,
   takeEvents,
   totalUnread,
   type ChatMessage,
@@ -82,4 +86,49 @@ test("los eventos se leen aunque lleguen partidos, y el latido no es uno", () =>
   const second = takeEvents(`${first.rest}pe":"gone","conversationId":"c"}\n\n`);
   assert.deepEqual(second.events, [{ type: "gone", conversationId: "c" }]);
   assert.equal(second.rest, "");
+});
+
+test("lo que dicen las reacciones no depende de cuántas veces llegue", () => {
+  const event = {
+    type: "reactions" as const,
+    conversationId: "c",
+    seq: 1,
+    reactions: [{ emoji: "👍", count: 2, names: ["Ana", "Yo"] }],
+    who: "yo",
+    emojis: ["👍"],
+  };
+  const once = applyReactions(undefined, event, "yo");
+  assert.equal(once?.[0]?.mine, true);
+  assert.deepEqual(applyReactions(once, event, "yo"), once);
+  // Somebody else's change keeps mine.
+  assert.deepEqual(applyReactions(once, { ...event, who: "ana" }, "yo"), once);
+  assert.equal(applyReactions(once, { ...event, reactions: [] }, "yo"), undefined);
+});
+
+test("al cambiar un mensaje siguen sus reacciones, y sus respuestas lo citan como está", () => {
+  const reactions = [{ emoji: "👍", count: 1, mine: true, names: ["Yo"] }];
+  const old = { ...message(3), reactions };
+  const edited = { ...message(3), text: "otra cosa" };
+  assert.deepEqual(applyChange(old, edited), { ...edited, reactions });
+  const gone = { ...message(3), text: "", deleted: true };
+  assert.equal(applyChange(old, gone).reactions, undefined);
+  const answer = {
+    ...message(4),
+    reply: { seq: 3, author: "ana", text: "mensaje 3", deleted: false },
+  };
+  assert.equal(applyQuote(answer, edited).reply?.text, "otra cosa");
+  assert.deepEqual(applyQuote(answer, gone).reply, {
+    seq: 3,
+    author: "ana",
+    text: "",
+    deleted: true,
+  });
+  assert.equal(applyQuote(message(5), edited).reply, undefined);
+});
+
+test("un mensaje sin texto se resume con su archivo", () => {
+  const file = { id: "f", name: "plano.pdf", mime: "", size: 1, width: null, height: null };
+  assert.equal(shortOf({ text: "", files: [file] }), "plano.pdf");
+  assert.equal(shortOf({ text: "", files: [file, file] }), "plano.pdf (+1)");
+  assert.equal(shortOf({ text: "hola", files: [file] }), "hola");
 });

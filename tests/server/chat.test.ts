@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { Sql } from "../../src/lib/db.ts";
 import {
   addMembers,
@@ -16,9 +17,14 @@ import {
   marksOf,
   membersOf,
   openDirect,
+  othersIn,
+  peersOf,
+  react,
+  readLater,
   readMessages,
   removeMember,
   renameGroup,
+  searchMessages,
   sendMessage,
   setAdmin,
   setMuted,
@@ -37,7 +43,7 @@ import {
 import { hangUp, membersAmong, openStream, tell } from "../../src/server/chat-hub.ts";
 import { peopleAllowed } from "../../src/server/people.ts";
 
-const db = new PGlite();
+const db = new PGlite({ extensions: { pg_trgm } });
 const wrap = (on: Pick<PGlite, "query">): Sql => {
   const query = async (text: string, values: unknown[] = []) => (await on.query(text, values)).rows;
   return Object.assign(
@@ -75,7 +81,7 @@ await db.exec(`
   insert into app_org_member values ('org','ana'),('sub','eva');
   insert into workspace values ('org','ws');
 `);
-for (const file of ["0076_chat", "0077_chat_attachments"])
+for (const file of ["0076_chat", "0077_chat_attachments", "0078_chat_more"])
   await db.exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
 await db.exec("insert into workspace values ('sub','ws')");
 
@@ -386,4 +392,84 @@ test("se barren los archivos sin mensaje: sin mandar, vencidos o de un grupo que
   await removeMember(sql, who("ana"), id, "ana");
   assert.equal(await sweepFiles(sql, erase, Date.now() + 2 * day), 1);
   assert.deepEqual(erased.splice(0), [sent]);
+});
+
+test("una respuesta lleva lo que contesta como está ahora", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  const asked = (await write("ana", id, "¿a qué hora?")).message;
+  const { message } = await sendMessage(sql, who("luis"), id, {
+    id: randomUUID(),
+    text: "a las diez",
+    reply: asked.seq,
+  });
+  const quote = { seq: asked.seq, author: "ana", text: "¿a qué hora?", deleted: false };
+  assert.deepEqual(message.reply, quote);
+  const last = async () => (await readMessages(sql, "ana", id, null)).messages.at(-1)!;
+  assert.deepEqual((await last()).reply, quote);
+  // Deleted, what it said is not left in the answer.
+  await changeMessage(sql, "ana", id, asked.seq, null, erase);
+  assert.deepEqual((await last()).reply, { ...quote, text: "", deleted: true });
+  const edited = await changeMessage(sql, "luis", id, message.seq, "a las once", erase);
+  assert.equal(edited.message.reply?.seq, asked.seq);
+});
+
+test("las reacciones: una de cada por persona, dichas a cada cual como suyas o no", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  const { seq } = (await write("ana", id, "aprobado")).message;
+  await react(sql, "luis", id, seq, "👍", true);
+  await react(sql, "luis", id, seq, "👍", true);
+  const { event } = await react(sql, "ana", id, seq, "👍", true);
+  assert.deepEqual(event.reactions, [{ emoji: "👍", count: 2, names: ["Luis", "Ana"] }]);
+  assert.deepEqual([event.who, event.emojis], ["ana", ["👍"]]);
+  await react(sql, "ana", id, seq, "👍", false);
+  const seen = async (user: string) =>
+    (await readMessages(sql, user, id, null)).messages.at(-1)!.reactions;
+  assert.deepEqual(await seen("luis"), [{ emoji: "👍", count: 1, mine: true, names: ["Luis"] }]);
+  assert.equal((await seen("ana"))?.[0]?.mine, false);
+  await refuses(react(sql, "eva", id, seq, "👍", true));
+  await refuses(react(sql, "luis", id, seq, "x", true));
+  await changeMessage(sql, "ana", id, seq, null, erase);
+  await react(sql, "luis", id, seq, "🎉", true);
+  assert.equal(await seen("luis"), undefined);
+});
+
+test("se busca sin acentos ni mayúsculas, y solo donde se está", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  await write("ana", id, "La LICITACIÓN del 50% está lista");
+  const find = async (user: string, text: string) =>
+    (await searchMessages(sql, user, text)).map((hit) => [hit.name, hit.message.text]);
+  const there = "La LICITACIÓN del 50% está lista";
+  assert.deepEqual(await find("ana", "licitacion"), [["Luis", there]]);
+  assert.deepEqual(await find("luis", "Está L"), [["Ana", there]]);
+  assert.deepEqual(await find("ana", "50%"), [["Luis", there]]);
+  assert.deepEqual(await find("ana", "del_50"), []);
+  assert.deepEqual(await find("eva", "licitacion"), []);
+  assert.deepEqual(await find("root", "licitacion"), []);
+  assert.deepEqual(await find("ana", "li"), []);
+  // One that is everywhere: the last fifty.
+  for (let index = 0; index < 60; index += 1) await write("ana", id, `común ${index}`);
+  const common = await find("luis", "comun");
+  assert.deepEqual([common.length, common[0]![1]], [50, "común 59"]);
+  // Of a long one, the piece that has the words.
+  await write("ana", id, `${"relleno ".repeat(100)}la Póliza nueva`);
+  assert.match((await find("luis", "poliza"))[0]![1]!, /^….{30,}la Póliza nueva$/);
+});
+
+test("desde un mensaje de hace tiempo se sigue hacia abajo hasta el último", async () => {
+  const { id } = await createGroup(sql, who("ana"), { name: "Largo", people: ["luis"] });
+  for (let index = 0; index < 60; index += 1) await write("ana", id, `n${index}`);
+  const first = await readLater(sql, "luis", id, 5);
+  assert.deepEqual([first.messages[0]?.seq, first.messages.length, first.later], [6, 50, true]);
+  const rest = await readLater(sql, "luis", id, first.messages.at(-1)!.seq);
+  assert.deepEqual([rest.messages.at(-1)?.seq, rest.later], [61, false]);
+  await refuses(readLater(sql, "eva", id, 0));
+});
+
+test("quién escribe se dice a los demás de la conversación, no a un espacio entero", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  assert.deepEqual(await othersIn(sql, "ana", id), ["luis"]);
+  assert.deepEqual(await othersIn(sql, "eva", id), []);
+  const space = (await listConversations(sql, "ana")).find((item) => item.kind === "space")!;
+  assert.deepEqual(await othersIn(sql, "ana", space.id), []);
+  assert.ok((await peersOf(sql, "luis")).includes("ana"));
 });

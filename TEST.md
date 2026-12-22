@@ -2866,7 +2866,7 @@ Speed, medians in Chrome, the version before round 138 against this one, same da
 
 ## Round 141: chat between people, first part
 
-New suite `chat.e2e.mjs` (10) in Chrome against the rebuilt test stack, with one and with two copies of the app; unit tests `tests/domain/chat.test.ts` (6) and `tests/server/chat.test.ts` (12). Run again around it: `desktop` (10), `live-editing` (6), `admin-people` (6), `access` (11) and `two-factor` (11) pass. `security` (8 of 9), `everyday` (9 of 11) and `desktop-windows` (17 of 19) fail the same tests with the version before the chat. `calendar` (20) failed once, in the test where a form open since before must be refused, and passed when repeated.
+New suite `chat.e2e.mjs` (10) in Chrome against the rebuilt test stack, with one and with two copies of the app; unit tests `tests/domain/chat.test.ts` (6) and `tests/server/chat.test.ts` (12). Run again around it: `desktop` (10), `live-editing` (6), `admin-people` (6), `access` (11), `two-factor` (11), and, with `clamav` and `grafeno` running, `security` (9), `everyday` (11) and `desktop-windows` (19). `calendar` (20) passed four of six times; the other two were a form that must be refused for being old and a database connection that took over 8 seconds, with the computer busy with something else.
 
 | Check                                                                                                             | Result |
 | ----------------------------------------------------------------------------------------------------------------- | ------ |
@@ -2905,6 +2905,21 @@ With the chat closed, the app downloads 15 KB more at the start (1,726 KB) and m
 | A document of one's own is shared, to read, with whoever is in the conversation, and opens from the message | ✅     |
 | One that is not shared: the other person is not told its name                                               | ✅     |
 | A file can only be sent once, by whoever uploaded it and where it was uploaded for                          | ✅     |
+
+## Round 143: search, answers, reactions and who is there
+
+`chat.e2e.mjs` (14) in Chrome against the rebuilt test stack; unit tests `tests/domain/chat.test.ts` (9) and `tests/server/chat.test.ts` (20). The browser suite passes with one and with two copies of the app. Run again around it: `security` (9), `everyday` (11), `desktop-windows` (19), `calendar` (20), `uploads` (3), `space` (5), `share-people` (2) and `gallery` (3). While `chat` and the rest ran, no connection to the database was left inside a transaction, and the longest one took 0.4 s.
+
+With 300,000 messages, 150,000 of them in the person's conversations: a word that is nowhere is answered in 90 ms, and one that is in every message in 70 ms (2.5 s with the index alone, which is why the latest messages are looked at first).
+
+| Check                                                                                                         | Result |
+| ------------------------------------------------------------------------------------------------------------- | ------ |
+| An answer quotes the message; when that one is deleted, the quote no longer says what it said                 | ✅     |
+| Reactions arrive at once, say who put them, and are taken away with a second click                            | ✅     |
+| The other person is seen to have Grafito open, and to be writing                                              | ✅     |
+| A message from long ago is found without its accents, shown where it was, and going down reaches the last one | ✅     |
+| Search only looks in the conversations the person is in; an administrator finds nothing of others             | ✅     |
+| Whoever goes up to the edge while the conversation is being read again gets the older ones without moving     | ✅     |
 
 ## Useful commands
 

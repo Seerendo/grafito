@@ -4,6 +4,8 @@ import type { WindowView } from "./vault/windows";
 
 export const MAX_TEXT = 8000;
 export const MAX_NAME = 80;
+/** Letters to look for: with fewer no index helps, as half of what was written has them. */
+export const MIN_SEARCH = 3;
 /** People in a group. A workspace's channel has everyone in its organization. */
 export const MAX_MEMBERS = 500;
 /** Messages one answer carries. */
@@ -41,6 +43,17 @@ export type ItemView = {
   href?: string;
 };
 
+/** The message another one answers, as it is now. */
+export type Quote = { seq: number; author: string; text: string; deleted: boolean };
+
+/** What a message can be answered with, without writing. */
+export const EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🙏", "✅"] as const;
+export type Emoji = (typeof EMOJIS)[number];
+/** Names said of who reacted; the rest are counted. */
+export const MAX_NAMED = 12;
+
+export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] };
+
 export type ConversationKind = "direct" | "group" | "space";
 
 export type ChatMessage = {
@@ -57,6 +70,8 @@ export type ChatMessage = {
   deleted: boolean;
   files?: ChatFile[];
   items?: ChatItem[];
+  reply?: Quote;
+  reactions?: Reaction[];
 };
 
 export type Conversation = {
@@ -88,6 +103,17 @@ export type ChatEvent =
   | { type: "resync" }
   | { type: "message"; message: ChatMessage; name: string }
   | { type: "changed"; message: ChatMessage }
+  /** How the reactions of a message are now, and which ones are of whoever changed theirs. */
+  | {
+      type: "reactions";
+      conversationId: string;
+      seq: number;
+      reactions: Omit<Reaction, "mine">[];
+      who: string;
+      emojis: string[];
+    }
+  /** Somebody is writing. */
+  | { type: "typing"; conversationId: string; userId: string; name: string }
   | { type: "read"; conversationId: string; seq: number }
   /** Its name or its people changed; or, with `mark`, what the person chose for it. */
   | { type: "conversation"; conversationId: string; mark?: Mark }
@@ -157,6 +183,39 @@ export function applyEvent(
       return marks;
   }
 }
+
+/** The reactions of a message after somebody changed theirs. Said twice, it is the same. */
+export function applyReactions(
+  now: readonly Reaction[] | undefined,
+  event: Extract<ChatEvent, { type: "reactions" }>,
+  me: string,
+): Reaction[] | undefined {
+  if (!event.reactions.length) return undefined;
+  const mine =
+    event.who === me
+      ? new Set(event.emojis)
+      : new Set(now?.filter((item) => item.mine).map((item) => item.emoji));
+  return event.reactions.map((item) => ({ ...item, mine: mine.has(item.emoji) }));
+}
+
+/** A message as it was changed. The event is for everybody: it does not say what each one put. */
+export function applyChange(old: ChatMessage, now: ChatMessage): ChatMessage {
+  const { reactions } = old;
+  return reactions && !now.deleted ? { ...now, reactions } : now;
+}
+
+/** What answers a message that was changed shows it as it is now. */
+export function applyQuote(message: ChatMessage, changed: ChatMessage): ChatMessage {
+  if (message.reply?.seq !== changed.seq) return message;
+  return { ...message, reply: quoteOf(changed) };
+}
+
+export const quoteOf = (message: ChatMessage): Quote => ({
+  seq: message.seq,
+  author: message.author,
+  text: message.deleted ? "" : shortOf(message).slice(0, 160),
+  deleted: message.deleted,
+});
 
 /** Messages by number, without repeats; the newest version of each one stays. */
 export function mergeMessages(
