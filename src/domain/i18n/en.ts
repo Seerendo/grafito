@@ -2413,8 +2413,6 @@ export const en: Record<string, string> = {
   "Editar resumen": "Edit summary",
   "Solo cuenta las filas que dejan la búsqueda y los filtros.":
     "Only counts the rows the search and filters leave.",
-  "Resume las filas de la tabla: agrúpalas por una columna y cuenta, suma o promedia, en tablas dinámicas, barras, líneas o números.":
-    "Sum up the table's rows: group them by a column and count, add up or average, as pivot tables, bars, lines or numbers.",
   "Esta tabla todavía no tiene resúmenes.": "This table has no summaries yet.",
   "Mover antes": "Move earlier",
   "Mover después": "Move later",
@@ -2443,7 +2441,6 @@ export const en: Record<string, string> = {
   Total: "Total",
   Otros: "Others",
   "Se ven {0} de {1}; al exportar salen todos.": "Showing {0} of {1}; the export has them all.",
-  "Las líneas necesitan una columna de fecha.": "Lines need a date column.",
   "Elige por qué columna se agrupa.": "Choose the column to group by.",
   "Elige una columna de números, o cuenta las filas.": "Choose a number column, or count the rows.",
   Columnas: "Columns",
@@ -2743,4 +2740,29 @@ export const en: Record<string, string> = {
     "Drag to change the size; double-click brings back the usual one",
   "Mover a la izquierda": "Move left",
   "Mover a la derecha": "Move right",
+  Área: "Area",
+  Anillo: "Donut",
+  "Mapa de calor": "Heat map",
+  Dispersión: "Scatter",
+  "Con números negativos no hay partes de un total: usa barras o columnas.":
+    "With negative numbers there are no parts of a total: use bars or columns.",
+  "Las líneas y las áreas necesitan una columna de fecha.": "Lines and areas need a date column.",
+  "La dispersión necesita dos columnas de números.": "A scatter needs two columns of numbers.",
+  "Elige la columna de números del eje horizontal.":
+    "Choose the column of numbers for the horizontal axis.",
+  "Elige qué va en las columnas del mapa.": "Choose what goes in the columns of the map.",
+  "Eje horizontal": "Horizontal axis",
+  "Eje vertical": "Vertical axis",
+  "Se ven {0} de {1} puntos, repartidos por igual.": "{0} of {1} points are shown, evenly spread.",
+  "Exportar PDF": "Export PDF",
+  "Gráficos del panel": "Charts of the dashboard",
+  "Columnas de la tabla": "Columns of the table",
+  Hoja: "Page",
+  Vertical: "Portrait",
+  Horizontal: "Landscape",
+  "Quitar todos": "Clear all",
+  "Elegir todos": "Choose all",
+  "Escribiendo filas… {0} de {1}": "Writing rows… {0} of {1}",
+  "Resume las filas de la tabla: agrúpalas por una columna y cuenta, suma o promedia, en tablas dinámicas, gráficos o números.":
+    "Sum up the rows of the table: group them by a column and count, add up or average, in pivot tables, charts or numbers.",
 };

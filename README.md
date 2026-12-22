@@ -1013,8 +1013,10 @@ work area.
 - **Panel:** a dashboard of the table, as Excel's pivot tables do. Each
   summary groups the rows by a column (and by a second one across; dates by
   day, month, quarter or year) and counts, adds up, averages or takes the
-  least or the most of a number column. It is drawn as a pivot table, bars,
-  lines over time or a single number, and exports to CSV. It counts the rows
+  least or the most of a number column. It is drawn as a pivot table, bars, columns,
+  lines or areas over time, a donut, a heat map, points by two number columns or a single number,
+  and exports to CSV. **Exportar PDF** makes a document with the charts and the columns you choose,
+  on a portrait or landscape page, in the browser. It counts the rows
   that the table's search and filters leave. Whoever the table is shared with
   sees it too. Drag a summary by its grip to move it, and by its corner to change its
   size (or use the arrow keys on either). In a narrow window they go two to a row, and one on a phone.

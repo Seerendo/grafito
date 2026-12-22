@@ -3040,6 +3040,16 @@ Antivirus, Subida de archivos, Cifrado, Clasificación and Limpieza automática 
 
 `table-tools` (4) and `table-columns` (5) pass too. In `encryption` and `encryption-existing` the restore of a copy did not pass in this round: the backup service of the test stack was not set up to encrypt its copies. The rest of both passes.
 
+## Round 152: more charts, and tables to PDF
+
+| Checked in `table-charts.e2e.mjs` (3), on a table of 3,001 rows                                                        |     |
+| ---------------------------------------------------------------------------------------------------------------------- | --- |
+| Columns, area, donut, heat map and points: what each says when it is pointed at, and as a table                        | ✅  |
+| The editor offers what each chart can use, and says what is missing                                                    | ✅  |
+| A PDF with only the charts, and another with two chosen columns in landscape and all the rows, in about 3 seconds each | ✅  |
+
+Looking at them brought out, and fixed: names cut to the same letters under the columns, a heat map of one tone, and the colors of the dark theme on paper.
+
 ## Useful commands
 
 ```bash

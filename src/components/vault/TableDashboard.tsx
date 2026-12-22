@@ -1,6 +1,5 @@
-import { Download, Pencil, Plus, Table2 } from "lucide-react";
+import { Download, FileDown, Pencil, Plus, Table2 } from "lucide-react";
 import {
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -18,6 +17,7 @@ import {
   DATE_UNITS,
   dateBucket,
   filledBuckets,
+  overTime,
   usualWide,
   MAX_WIDGETS,
   OTHERS,
@@ -45,6 +45,25 @@ import {
   type VaultRef,
 } from "@/domain/vault/table";
 import { uuid } from "@/lib/uuid";
+import {
+  Columns,
+  Dots,
+  Heat,
+  Ring,
+  type Dot,
+  type OnTip,
+  type Series,
+  type TipLine,
+} from "./WidgetCharts";
+import {
+  columnsOf,
+  compactFor,
+  isNumeric,
+  numbers,
+  titleOf,
+  useRoom,
+  valueName,
+} from "./widget-format";
 import { WidgetGrid } from "./WidgetGrid";
 
 /**
@@ -63,7 +82,12 @@ export type Reader = {
 const KIND_LABEL: Record<WidgetKind, string> = {
   pivot: "Tabla dinámica",
   bars: "Barras",
+  columns: "Columnas",
   line: "Líneas",
+  area: "Área",
+  donut: "Anillo",
+  heat: "Mapa de calor",
+  scatter: "Dispersión",
   number: "Número",
 };
 const AGGREGATE_LABEL: Record<Aggregate, string> = {
@@ -85,8 +109,14 @@ const SERIES = 8;
 const MAX_COLUMNS = 40;
 const MAX_LINES = 500;
 const MAX_BARS = 100;
+/** Points past these say no more, and each one is drawn. */
+const MAX_DOTS = 2000;
+/** Groups that are told apart wherever they fall. */
+const DOT_SERIES = 3;
 
-const isNumeric = (field: TableField) => field.type === "number" || field.type === "formula";
+/** What makes a whole of its parts. */
+const ADDS: readonly Aggregate[] = ["count", "sum"];
+
 const isDay = (value: CellValue): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
@@ -154,43 +184,6 @@ function grouper(field: TableField, unit: DateUnit, read: Reader): (row: TableRo
   };
 }
 
-function numbers(): (value: number | null) => string {
-  const format = new Intl.NumberFormat(intl(), { maximumFractionDigits: 2 });
-  return (value) => (value === null ? "" : format.format(value));
-}
-
-/** The columns a widget uses, or null when one of them is no longer in the table. */
-function columnsOf(widget: Widget, fields: TableField[]) {
-  const find = (id: string | null) => (id ? fields.find((field) => field.id === id) : null);
-  const row = widget.kind === "number" ? null : find(widget.rowFieldId);
-  const column = widget.kind === "number" ? null : find(widget.columnFieldId);
-  const value = widget.aggregate === "count" ? null : find(widget.valueFieldId);
-  if (row === undefined || column === undefined || value === undefined) return null;
-  if (widget.aggregate !== "count" && !value) return null;
-  return { row, column, value };
-}
-
-const VALUE_NAME: Record<Aggregate, string> = {
-  count: "Filas",
-  sum: "Suma de {0}",
-  avg: "Promedio de {0}",
-  min: "Mínimo de {0}",
-  max: "Máximo de {0}",
-};
-
-function valueName(widget: Widget, fields: TableField[]): string {
-  return t(VALUE_NAME[widget.aggregate], {
-    0: fields.find((field) => field.id === widget.valueFieldId)?.name ?? "",
-  });
-}
-
-function titleOf(widget: Widget, fields: TableField[]): string {
-  if (widget.title) return widget.title;
-  const columns = columnsOf(widget, fields);
-  const by = [columns?.row?.name, columns?.column?.name].filter(Boolean).join(" × ");
-  return by ? `${valueName(widget, fields)} · ${by}` : valueName(widget, fields);
-}
-
 export function TableDashboard({
   widgets,
   fields,
@@ -198,6 +191,7 @@ export function TableDashboard({
   filtered,
   read,
   editable,
+  onPdf,
   onChange,
 }: {
   widgets: Widget[];
@@ -206,6 +200,7 @@ export function TableDashboard({
   filtered: boolean;
   read: Reader;
   editable: boolean;
+  onPdf: () => void;
   onChange: (widgets: Widget[]) => void;
 }) {
   const [editing, setEditing] = useState<Widget | null>(null);
@@ -242,6 +237,16 @@ export function TableDashboard({
             {t("Añadir resumen")}
           </button>
         ) : null}
+        {widgets.length ? (
+          <button
+            type="button"
+            onClick={onPdf}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-sm text-fg hover:bg-elevated"
+          >
+            <FileDown className="size-4" />
+            {t("Exportar PDF")}
+          </button>
+        ) : null}
         {filtered ? (
           <span>{t("Solo cuenta las filas que dejan la búsqueda y los filtros.")}</span>
         ) : null}
@@ -250,7 +255,7 @@ export function TableDashboard({
         <p className="mx-auto max-w-md py-16 text-center text-sm text-muted">
           {editable
             ? t(
-                "Resume las filas de la tabla: agrúpalas por una columna y cuenta, suma o promedia, en tablas dinámicas, barras, líneas o números.",
+                "Resume las filas de la tabla: agrúpalas por una columna y cuenta, suma o promedia, en tablas dinámicas, gráficos o números.",
               )
             : t("Esta tabla todavía no tiene resúmenes.")}
         </p>
@@ -331,13 +336,14 @@ function IconButton({
   );
 }
 
-function WidgetCard({
+export function WidgetCard({
   widget,
   fields,
   rows,
   read,
   grip,
   fill = false,
+  whole = false,
   actions,
 }: {
   widget: Widget;
@@ -348,20 +354,25 @@ function WidgetCard({
   grip?: ReactNode;
   /** It was given a height: what is inside takes it. */
   fill?: boolean;
+  /** On paper: nothing scrolls. */
+  whole?: boolean;
   actions?: ReactNode;
 }) {
   const [asTable, setAsTable] = useState(false);
   const columns = useMemo(() => columnsOf(widget, fields), [widget, fields]);
-  const chart = widget.kind === "bars" || widget.kind === "line";
-  const kind = chart && (asTable || !columns?.row) ? "pivot" : widget.kind;
+  const dotted = widget.kind === "scatter";
+  const chart = widget.kind !== "pivot" && widget.kind !== "number" && !dotted;
+  const bare = !columns?.row || (widget.kind === "heat" && !columns.column);
+  const kind = chart && (asTable || bare) ? "pivot" : widget.kind;
   const data = useMemo(() => {
     if (!columns) return null;
-    const { row, column, value } = columns;
+    const { row, value } = columns;
+    const column = widget.kind === "donut" ? null : columns.column;
     const one = [{ key: "all", label: t("Total"), order: "" }];
     return pivot(
       rows,
       {
-        row: row ? grouper(row, widget.unit, read) : () => one,
+        row: row && !dotted ? grouper(row, widget.unit, read) : () => one,
         ...(column ? { column: grouper(column, widget.unit, read) } : {}),
         value: value
           ? (item: TableRow) => {
@@ -370,9 +381,9 @@ function WidgetCard({
             }
           : () => null,
       },
-      kind === "pivot" ? MAX_COLUMNS : SERIES,
+      kind === "pivot" || kind === "heat" ? MAX_COLUMNS : dotted ? DOT_SERIES + 1 : SERIES,
     );
-  }, [columns, rows, read, widget.unit, kind]);
+  }, [columns, rows, read, widget.unit, widget.kind, kind, dotted]);
   const title = titleOf(widget, fields);
   const exportCsv = () => {
     if (!data) return;
@@ -412,7 +423,7 @@ function WidgetCard({
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium" title={title}>
           {title}
         </h3>
-        {chart && data ? (
+        {chart && data && !whole ? (
           <IconButton
             label={t("Ver como tabla")}
             pressed={asTable}
@@ -421,7 +432,7 @@ function WidgetCard({
             <Table2 className="size-3.5" />
           </IconButton>
         ) : null}
-        {data && widget.kind !== "number" ? (
+        {data && widget.kind !== "number" && !dotted && !whole ? (
           <IconButton label={t("Exportar CSV")} onClick={exportCsv}>
             <Download className="size-3.5" />
           </IconButton>
@@ -439,8 +450,30 @@ function WidgetCard({
           </p>
         ) : data.rows.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted">{t("No hay filas que resumir.")}</p>
+        ) : kind === "scatter" ? (
+          <Scatter
+            fill={fill}
+            data={data}
+            rows={rows}
+            fields={fields}
+            read={read}
+            x={columns.row!}
+            y={columns.value!}
+            column={columns.column ?? null}
+          />
+        ) : kind === "heat" ? (
+          <Heat
+            fill={fill}
+            whole={whole}
+            data={data}
+            aggregate={widget.aggregate}
+            rowName={columns.row!.name}
+            columnLabel={columnLabel}
+            most={MAX_LINES}
+          />
         ) : kind === "pivot" ? (
           <PivotTable
+            whole={whole}
             data={data}
             aggregate={widget.aggregate}
             fill={fill}
@@ -450,6 +483,7 @@ function WidgetCard({
         ) : (
           <Chart
             kind={kind}
+            whole={whole}
             fill={fill}
             data={data}
             widget={widget}
@@ -468,12 +502,14 @@ const columnLabel = (column: Group) => (column.key === OTHERS ? t("Otros") : col
 function PivotTable({
   data,
   fill,
+  whole,
   aggregate,
   rowName,
   valueName,
 }: {
   data: Pivot;
   fill: boolean;
+  whole: boolean;
   aggregate: Aggregate;
   rowName: string;
   valueName: string;
@@ -519,7 +555,7 @@ function PivotTable({
   );
   const cell = "h-8 border-b border-line px-2 text-right tabular-nums";
   return (
-    <div className={`overflow-auto ${fill ? "h-full" : "max-h-96"}`}>
+    <div className={`overflow-auto ${fill ? "h-full" : whole ? "" : "max-h-96"}`}>
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="text-xs text-muted">
           <tr>
@@ -585,13 +621,153 @@ function PivotTable({
   );
 }
 
-type Series = { key: string | null; label: string; color: string };
-type Tip = { x: number; y: number; title: string; lines: { series: Series; text: string }[] };
+type Tip = { x: number; y: number; title: string; lines: TipLine[] };
+
+const GREY = "var(--color-faint)";
+
+/** A color for each group. An option keeps its own when a filter leaves others out. */
+function colorsOf(field: TableField, groups: Group[]): (group: Group) => string {
+  const fixed =
+    field.type === "select" && (field.choices?.length ?? 0) <= SERIES ? field.choices! : null;
+  const places = new Map(groups.map((group, index) => [group.key, index]));
+  return ({ key }) => {
+    const place = fixed ? fixed.indexOf(key) : (places.get(key) ?? -1);
+    return key === OTHERS || key === "" || place < 0
+      ? GREY
+      : `var(--chart-${(place % SERIES) + 1})`;
+  };
+}
+
+function seriesOf(data: Pivot, column: TableField | null, valueName: string): Series[] {
+  if (!column) return [{ key: null, label: valueName, color: "var(--chart-1)" }];
+  const color = colorsOf(column, data.columns);
+  return data.columns.map((item) => ({
+    key: item.key,
+    label: columnLabel(item),
+    color: color(item),
+  }));
+}
+
+/** The parts of a ring: the largest, and the rest in one. */
+function partsOf(data: Pivot, field: TableField, aggregate: Aggregate) {
+  const all = data.rows
+    .map((row) => ({ row, value: resultOf(data.rowTotal(row.key), aggregate) ?? 0 }))
+    .sort((a, b) => b.value - a.value);
+  const kept = all.length > SERIES ? all.slice(0, SERIES - 1) : all;
+  const names = new Set(kept.map(({ row }) => row.key));
+  const color = colorsOf(
+    field,
+    data.rows.filter((row) => names.has(row.key)),
+  );
+  const parts = kept.map(({ row, value }) => ({
+    series: { key: row.key, label: row.label, color: color(row) },
+    value,
+  }));
+  if (all.length > kept.length)
+    parts.push({
+      series: { key: OTHERS, label: t("Otros"), color: "var(--color-muted)" },
+      value: all.slice(kept.length).reduce((sum, { value }) => sum + value, 0),
+    });
+  return parts;
+}
+
+function Legend({ series, flat }: { series: Series[]; flat: boolean }) {
+  if (series.length < 2) return null;
+  return (
+    <ul className="mb-2 flex shrink-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+      {series.map((item) => (
+        <li key={item.key} className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`shrink-0 rounded-sm ${flat ? "h-0.5 w-3" : "size-2.5"}`}
+            style={{ background: item.color }}
+          />
+          <span className="max-w-40 truncate">{item.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Each row as a point, by two of its numbers. */
+function Scatter({
+  fill,
+  data,
+  rows,
+  fields,
+  read,
+  x,
+  y,
+  column,
+}: {
+  fill: boolean;
+  data: Pivot;
+  rows: TableRow[];
+  fields: TableField[];
+  read: Reader;
+  x: TableField;
+  y: TableField;
+  column: TableField | null;
+}) {
+  const [tip, setTip] = useState<Tip | null>(null);
+  const series = useMemo(() => seriesOf(data, column, y.name), [data, column, y.name]);
+  const { dots, all } = useMemo(() => {
+    const titled = fields.find((field) => field !== x && field !== y && field !== column);
+    const nameOf = titled ? grouper(titled, "day", read) : null;
+    const groupOf = column ? grouper(column, "month", read) : null;
+    const known = new Map(series.map((item) => [item.key, item]));
+    const found: { row: TableRow; x: number; y: number }[] = [];
+    for (const row of rows) {
+      const [across, up] = [read.cellOf(row, x), read.cellOf(row, y)];
+      if (typeof across === "number" && typeof up === "number")
+        found.push({ row, x: across, y: up });
+    }
+    const step = Math.max(1, found.length / MAX_DOTS);
+    const drawn: Dot[] = [];
+    for (let at = 0; at < found.length; at += step) {
+      const one = found[Math.floor(at)]!;
+      const group = groupOf?.(one.row)[0];
+      const mine = group ? (known.get(group.key) ?? known.get(OTHERS)!) : series[0]!;
+      const name = nameOf?.(one.row)[0]?.label ?? "";
+      drawn.push({
+        x: one.x,
+        y: one.y,
+        series: mine,
+        name: group ? [name, group.label].filter(Boolean).join(" · ") : name,
+      });
+    }
+    return { dots: drawn, all: found.length };
+  }, [rows, fields, read, x, y, column, series]);
+  if (!dots.length)
+    return <p className="py-6 text-center text-sm text-muted">{t("No hay filas que resumir.")}</p>;
+  return (
+    <div className={fill ? "flex h-full flex-col" : undefined}>
+      <Legend series={series} flat={false} />
+      <Dots
+        fill={fill}
+        dots={dots}
+        xName={x.name}
+        yName={y.name}
+        onTip={(at, title, lines) => setTip({ x: at.clientX, y: at.clientY, title, lines })}
+        onLeave={() => setTip(null)}
+      />
+      {all > dots.length ? (
+        <p className="pt-1 text-xs text-faint">
+          {t("Se ven {0} de {1} puntos, repartidos por igual.", {
+            0: String(dots.length),
+            1: String(all),
+          })}
+        </p>
+      ) : null}
+      {tip ? <TipBox tip={tip} /> : null}
+    </div>
+  );
+}
 
 /** Bars or lines, with their legend and what each point says when it is pointed at. */
 function Chart({
   kind,
   fill,
+  whole,
   data,
   widget,
   row,
@@ -599,7 +775,8 @@ function Chart({
   valueName,
 }: {
   fill: boolean;
-  kind: "bars" | "line";
+  whole: boolean;
+  kind: "bars" | "columns" | "line" | "area" | "donut";
   data: Pivot;
   widget: Widget;
   row: TableField;
@@ -608,23 +785,7 @@ function Chart({
 }) {
   const [tip, setTip] = useState<Tip | null>(null);
   const format = numbers();
-  const series = useMemo<Series[]>(() => {
-    if (!column) return [{ key: null, label: valueName, color: "var(--chart-1)" }];
-    // An option keeps its color when a filter leaves others out.
-    const fixed =
-      column.type === "select" && (column.choices?.length ?? 0) <= SERIES ? column.choices! : null;
-    return data.columns.map((item, index) => {
-      const place = fixed ? fixed.indexOf(item.key) : index;
-      return {
-        key: item.key,
-        label: columnLabel(item),
-        color:
-          item.key === OTHERS || item.key === "" || place < 0
-            ? "var(--color-faint)"
-            : `var(--chart-${(place % SERIES) + 1})`,
-      };
-    });
-  }, [column, data, valueName]);
+  const series = useMemo(() => seriesOf(data, column, valueName), [column, data, valueName]);
   const valueOf = (key: string, item: Series) =>
     resultOf(item.key === null ? data.rowTotal(key) : data.cell(key, item.key), widget.aggregate);
   const point = (event: { clientX: number; clientY: number }, key: string, title: string) =>
@@ -637,37 +798,45 @@ function Chart({
         return value === null ? [] : [{ series: item, text: format(value) }];
       }),
     });
+  const onTip: OnTip = (at, title, lines) => setTip({ x: at.clientX, y: at.clientY, title, lines });
+  const bars = useMemo(
+    () => barsOf(data, series, row, widget.aggregate),
+    [data, series, row, widget.aggregate],
+  );
   return (
     <div onPointerLeave={() => setTip(null)} className={fill ? "flex h-full flex-col" : undefined}>
-      {series.length > 1 ? (
-        <ul className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-          {series.map((item) => (
-            <li key={item.key} className="flex min-w-0 items-center gap-1.5">
-              <span
-                className={`shrink-0 rounded-sm ${kind === "line" ? "h-0.5 w-3" : "size-2.5"}`}
-                style={{ background: item.color }}
-              />
-              <span className="max-w-40 truncate">{item.label}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {kind === "bars" ? (
+      {kind === "donut" ? null : <Legend series={series} flat={kind === "line"} />}
+      {kind === "donut" ? (
+        <Ring
+          fill={fill}
+          parts={partsOf(data, row, widget.aggregate)}
+          name={titleOf(widget, [row])}
+          onTip={onTip}
+          onLeave={() => setTip(null)}
+        />
+      ) : kind === "columns" ? (
+        <Columns
+          fill={fill}
+          whole={whole}
+          lines={bars.lines}
+          series={series}
+          stacked={bars.stacked}
+          onTip={onTip}
+          onLeave={() => setTip(null)}
+        />
+      ) : kind === "bars" ? (
         <Bars
           fill={fill}
-          data={data}
+          whole={whole}
+          {...bars}
           series={series}
-          // Sizes keep their order when they are named so; the rest go from most to least.
-          ordered={row.type !== "text" && row.type !== "identifier" && !isRefType(row.type)}
-          stacked={widget.aggregate === "count" || widget.aggregate === "sum"}
-          aggregate={widget.aggregate}
-          valueOf={valueOf}
           onPoint={point}
           onLeave={() => setTip(null)}
         />
       ) : (
         <Lines
           fill={fill}
+          area={kind === "area"}
           data={data}
           series={series}
           unit={widget.unit}
@@ -676,6 +845,14 @@ function Chart({
           onPoint={point}
         />
       )}
+      {(kind === "bars" || kind === "columns") && data.rows.length > MAX_BARS ? (
+        <p className="pt-2 text-xs text-faint">
+          {t("Se ven {0} de {1}; al exportar salen todos.", {
+            0: String(MAX_BARS),
+            1: String(data.rows.length),
+          })}
+        </p>
+      ) : null}
       {tip ? <TipBox tip={tip} /> : null}
     </div>
   );
@@ -714,131 +891,127 @@ function TipBox({ tip }: { tip: Tip }) {
 type ValueOf = (key: string, series: Series) => number | null;
 type OnPoint = (at: { clientX: number; clientY: number }, key: string, title: string) => void;
 
+/** What bars and columns draw: each group with its values, from most to least unless it has order. */
+function barsOf(data: Pivot, series: Series[], row: TableField, aggregate: Aggregate) {
+  // Sizes keep their order when they are named so; the rest go from most to least.
+  const ordered = row.type !== "text" && row.type !== "identifier" && !isRefType(row.type);
+  const total = (group: Group) => resultOf(data.rowTotal(group.key), aggregate) ?? -Infinity;
+  const all = ordered
+    ? data.rows
+    : [...data.rows].sort((a, b) => Number(!a.key) - Number(!b.key) || total(b) - total(a));
+  const lines = all.slice(0, MAX_BARS).map((group) => ({
+    row: group,
+    total: resultOf(data.rowTotal(group.key), aggregate),
+    values: series.map((item) =>
+      resultOf(
+        item.key === null ? data.rowTotal(group.key) : data.cell(group.key, item.key),
+        aggregate,
+      ),
+    ),
+  }));
+  // Only what adds up is stacked, and parts under zero do not stack on the others.
+  const stacked =
+    (aggregate === "count" || aggregate === "sum") &&
+    series.length > 1 &&
+    lines.every((line) => line.values.every((value) => (value ?? 0) >= 0));
+  return { lines, stacked };
+}
+
 /** One line per group: bars from a common zero, or a single stacked one when they add up. */
 function Bars({
   fill,
-  data,
+  whole,
+  lines,
+  stacked,
   series,
-  ordered,
-  stacked: adds,
-  aggregate,
-  valueOf,
   onPoint,
   onLeave,
-}: {
+}: ReturnType<typeof barsOf> & {
   fill: boolean;
-  data: Pivot;
+  whole: boolean;
   series: Series[];
-  ordered: boolean;
-  stacked: boolean;
-  aggregate: Aggregate;
-  valueOf: ValueOf;
   onPoint: OnPoint;
   onLeave: () => void;
 }) {
   const format = numbers();
-  const { lines, stacked, low, range } = useMemo(() => {
-    const total = (row: Group) => resultOf(data.rowTotal(row.key), aggregate) ?? -Infinity;
-    const all = ordered
-      ? data.rows
-      : [...data.rows].sort((a, b) => Number(!a.key) - Number(!b.key) || total(b) - total(a));
-    const shown = all.slice(0, MAX_BARS).map((row) => ({
-      row,
-      total: resultOf(data.rowTotal(row.key), aggregate),
-      values: series.map((item) => valueOf(row.key, item)),
-    }));
-    const cells = shown.flatMap((line) => line.values.map((value) => value ?? 0));
-    // Parts under zero do not stack on the others.
-    const together = adds && series.length > 1 && cells.every((value) => value >= 0);
-    const sizes = together
-      ? shown.map((line) => line.values.reduce<number>((sum, value) => sum + (value ?? 0), 0))
-      : cells;
+  const { low, range } = useMemo(() => {
+    const sizes = lines.flatMap((line) =>
+      stacked
+        ? [line.values.reduce<number>((sum, value) => sum + (value ?? 0), 0)]
+        : line.values.map((value) => value ?? 0),
+    );
     const from = sizes.reduce((least, value) => Math.min(least, value), 0);
     const to = sizes.reduce((most, value) => Math.max(most, value), 0);
-    return { lines: shown, stacked: together, low: from, range: to - from || 1 };
-    // valueOf only reads data and the widget's aggregate.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, series, ordered, adds, aggregate]);
+    return { low: from, range: to - from || 1 };
+  }, [lines, stacked]);
   const zero = (-low / range) * 100;
   return (
-    <>
-      <ul className={`space-y-0.5 overflow-y-auto ${fill ? "min-h-0 flex-1" : "max-h-96"}`}>
-        {lines.map(({ row, total, values }) => (
-          <li
-            key={row.key}
-            tabIndex={0}
-            aria-label={`${row.label}: ${format(total)}`}
-            onPointerMove={(event) => onPoint(event, row.key, row.label)}
-            onFocus={(event) => {
-              const box = event.currentTarget.getBoundingClientRect();
-              onPoint(
-                { clientX: box.left + box.width / 3, clientY: box.bottom },
-                row.key,
-                row.label,
-              );
-            }}
-            onBlur={onLeave}
-            className="flex min-h-7 items-center gap-2 rounded text-xs hover:bg-elevated/60"
-          >
-            <span className="w-[30%] shrink-0 truncate text-right text-muted">{row.label}</span>
-            <span className="min-w-0 flex-1 py-1">
-              {stacked ? (
-                <span className="flex h-3.5 gap-0.5">
-                  {values.map((value, index) =>
-                    value ? (
-                      <span
-                        key={series[index]!.key}
-                        className="min-w-0.5 last:rounded-r"
-                        style={{
-                          width: `${(value / range) * 100}%`,
-                          background: series[index]!.color,
-                        }}
-                      />
-                    ) : null,
+    <ul
+      className={`space-y-0.5 overflow-y-auto ${fill ? "min-h-0 flex-1" : whole ? "" : "max-h-96"}`}
+    >
+      {lines.map(({ row, total, values }) => (
+        <li
+          key={row.key}
+          tabIndex={0}
+          aria-label={`${row.label}: ${format(total)}`}
+          onPointerMove={(event) => onPoint(event, row.key, row.label)}
+          onFocus={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            onPoint({ clientX: box.left + box.width / 3, clientY: box.bottom }, row.key, row.label);
+          }}
+          onBlur={onLeave}
+          className="flex min-h-7 items-center gap-2 rounded text-xs hover:bg-elevated/60"
+        >
+          <span className="w-[30%] shrink-0 truncate text-right text-muted">{row.label}</span>
+          <span className="min-w-0 flex-1 py-1">
+            {stacked ? (
+              <span className="flex h-3.5 gap-0.5">
+                {values.map((value, index) =>
+                  value ? (
+                    <span
+                      key={series[index]!.key}
+                      className="min-w-0.5 last:rounded-r"
+                      style={{
+                        width: `${(value / range) * 100}%`,
+                        background: series[index]!.color,
+                      }}
+                    />
+                  ) : null,
+                )}
+              </span>
+            ) : (
+              values.map((value, index) => (
+                <span
+                  key={series[index]!.key}
+                  className={`relative mb-0.5 block last:mb-0 ${series.length > 1 ? "h-2" : "h-3.5"}`}
+                >
+                  {value === null ? null : (
+                    <span
+                      className={`absolute inset-y-0 min-w-px ${value < 0 ? "rounded-l" : "rounded-r"}`}
+                      style={{
+                        left: `${value < 0 ? zero + (value / range) * 100 : zero}%`,
+                        width: `${(Math.abs(value) / range) * 100}%`,
+                        background: series[index]!.color,
+                      }}
+                    />
                   )}
                 </span>
-              ) : (
-                values.map((value, index) => (
-                  <span
-                    key={series[index]!.key}
-                    className={`relative mb-0.5 block last:mb-0 ${series.length > 1 ? "h-2" : "h-3.5"}`}
-                  >
-                    {value === null ? null : (
-                      <span
-                        className={`absolute inset-y-0 min-w-px ${value < 0 ? "rounded-l" : "rounded-r"}`}
-                        style={{
-                          left: `${value < 0 ? zero + (value / range) * 100 : zero}%`,
-                          width: `${(Math.abs(value) / range) * 100}%`,
-                          background: series[index]!.color,
-                        }}
-                      />
-                    )}
-                  </span>
-                ))
-              )}
-            </span>
-            <span className="w-16 shrink-0 truncate tabular-nums">{format(total)}</span>
-          </li>
-        ))}
-      </ul>
-      {data.rows.length > MAX_BARS ? (
-        <p className="pt-2 text-xs text-faint">
-          {t("Se ven {0} de {1}; al exportar salen todos.", {
-            0: String(MAX_BARS),
-            1: String(data.rows.length),
-          })}
-        </p>
-      ) : null}
-    </>
+              ))
+            )}
+          </span>
+          <span className="w-16 shrink-0 truncate tabular-nums">{format(total)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-const HEIGHT = 220;
 const PAD = { top: 8, right: 12, bottom: 22, left: 52 };
 
 /** A value over time: one place for each day, month… between the first and the last. */
 function Lines({
   fill,
+  area,
   data,
   series,
   unit,
@@ -847,6 +1020,8 @@ function Lines({
   onPoint,
 }: {
   fill: boolean;
+  /** With a wash down to zero. */
+  area: boolean;
   data: Pivot;
   series: Series[];
   unit: DateUnit;
@@ -855,18 +1030,8 @@ function Lines({
   valueOf: ValueOf;
   onPoint: OnPoint;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [{ width, height }, setSize] = useState({ width: 360, height: HEIGHT });
+  const [box, width, height] = useRoom(fill);
   const [at, setAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (!box.current) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const room = entry!.contentRect;
-      setSize({ width: room.width, height: fill ? Math.max(120, room.height) : HEIGHT });
-    });
-    observer.observe(box.current);
-    return () => observer.disconnect();
-  }, [fill]);
   const { buckets, lines, ticks } = useMemo(() => {
     const times = filledBuckets(data.rows.map((row) => row.key).filter(Boolean), unit);
     const drawn = series.map((item) =>
@@ -886,9 +1051,7 @@ function Lines({
   const high = ticks.at(-1)!;
   const y = (value: number) =>
     PAD.top + (1 - (value - low) / (high - low)) * (height - PAD.top - PAD.bottom);
-  const compact = new Intl.NumberFormat(intl(), {
-    notation: high >= 10_000 || low <= -10_000 ? "compact" : "standard",
-  });
+  const compact = compactFor(low, high);
   const every = Math.max(1, Math.ceil(buckets.length / Math.max(1, Math.floor(inner / 80))));
   const show = (index: number, event: { clientX: number; clientY: number }) => {
     const bucket = buckets[index];
@@ -966,6 +1129,16 @@ function Lines({
             stroke="var(--color-faint)"
           />
         ) : null}
+        {area
+          ? lines.map((values, line) => (
+              <path
+                key={`wash:${series[line]!.key}`}
+                d={washOf(values, x, y)}
+                fill={series[line]!.color}
+                fillOpacity={0.14}
+              />
+            ))
+          : null}
         {lines.map((values, line) => (
           <path
             key={series[line]!.key}
@@ -1014,6 +1187,22 @@ function pathOf(
   return path;
 }
 
+/** What is under each stretch of a line, down to zero. */
+function washOf(
+  values: (number | null)[],
+  x: (index: number) => number,
+  y: (value: number) => number,
+): string {
+  let path = "";
+  values.forEach((value, index) => {
+    if (value === null) return;
+    if ((values[index - 1] ?? null) === null) path += `M${x(index).toFixed(1)} ${y(0).toFixed(1)}`;
+    path += `L${x(index).toFixed(1)} ${y(value).toFixed(1)}`;
+    if ((values[index + 1] ?? null) === null) path += `L${x(index).toFixed(1)} ${y(0).toFixed(1)}Z`;
+  });
+  return path;
+}
+
 function WidgetEditor({
   start,
   isNew,
@@ -1036,24 +1225,50 @@ function WidgetEditor({
   const [draft, setDraft] = useState(start);
   const change = (patch: Partial<Widget>) => setDraft((now) => ({ ...now, ...patch }));
   const numeric = fields.filter(isNumeric);
-  // A line goes over time.
-  const groups = fields.filter(
-    (field) =>
-      draft.kind !== "line" ||
-      field.type === "date" ||
-      (field.type === "formula" && rows.some((row) => isDay(read.cellOf(row, field)))),
-  );
-  const byDate = [draft.rowFieldId, draft.columnFieldId].some((id) =>
-    ["date", "formula"].includes(fields.find((field) => field.id === id)?.type ?? ""),
-  );
+  const dotted = draft.kind === "scatter";
+  const groups = dotted
+    ? numeric
+    : fields.filter(
+        (field) =>
+          !overTime(draft.kind) ||
+          field.type === "date" ||
+          (field.type === "formula" && rows.some((row) => isDay(read.cellOf(row, field)))),
+      );
+  const byDate =
+    !dotted &&
+    [draft.rowFieldId, draft.columnFieldId].some((id) =>
+      ["date", "formula"].includes(fields.find((field) => field.id === id)?.type ?? ""),
+    );
   const problem =
-    draft.kind === "line" && groups.length === 0
-      ? t("Las líneas necesitan una columna de fecha.")
-      : draft.kind !== "number" && !groups.some((field) => field.id === draft.rowFieldId)
-        ? t("Elige por qué columna se agrupa.")
-        : draft.aggregate !== "count" && !numeric.some((field) => field.id === draft.valueFieldId)
-          ? t("Elige una columna de números, o cuenta las filas.")
-          : "";
+    overTime(draft.kind) && groups.length === 0
+      ? t("Las líneas y las áreas necesitan una columna de fecha.")
+      : dotted && numeric.length < 2
+        ? t("La dispersión necesita dos columnas de números.")
+        : draft.kind !== "number" && !groups.some((field) => field.id === draft.rowFieldId)
+          ? dotted
+            ? t("Elige la columna de números del eje horizontal.")
+            : t("Elige por qué columna se agrupa.")
+          : draft.kind === "heat" && !draft.columnFieldId
+            ? t("Elige qué va en las columnas del mapa.")
+            : draft.aggregate !== "count" &&
+                !numeric.some((field) => field.id === draft.valueFieldId)
+              ? t("Elige una columna de números, o cuenta las filas.")
+              : "";
+  const choose = (kind: WidgetKind) => {
+    const row = fields.find((field) => field.id === draft.rowFieldId);
+    const date = fields.find((field) => field.type === "date");
+    const patch: Partial<Widget> = { kind };
+    if (overTime(kind) && row?.type !== "date" && date) patch.rowFieldId = date.id;
+    if (kind === "donut" && !ADDS.includes(draft.aggregate)) patch.aggregate = "sum";
+    if (kind === "scatter") {
+      const x = row && isNumeric(row) ? row : numeric[0];
+      const y = numeric.find((field) => field.id === draft.valueFieldId && field !== x);
+      patch.rowFieldId = x?.id ?? null;
+      patch.valueFieldId = (y ?? numeric.find((field) => field !== x))?.id ?? null;
+      patch.aggregate = "sum";
+    }
+    change(patch);
+  };
   const list = (options: TableField[], none?: string) => (
     <>
       {none !== undefined ? <option value="">{none}</option> : null}
@@ -1079,15 +1294,7 @@ function WidgetEditor({
               key={kind}
               type="button"
               aria-pressed={draft.kind === kind}
-              onClick={() => {
-                const date = fields.find((field) => field.type === "date");
-                const dated =
-                  fields.find((field) => field.id === draft.rowFieldId)?.type === "date";
-                change({
-                  kind,
-                  ...(kind === "line" && !dated && date ? { rowFieldId: date.id } : {}),
-                });
-              }}
+              onClick={() => choose(kind)}
               className={`h-9 rounded-md border px-3 ${draft.kind === kind ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:text-fg"}`}
             >
               {t(KIND_LABEL[kind])}
@@ -1098,43 +1305,51 @@ function WidgetEditor({
           {draft.kind !== "number" ? (
             <>
               <Choice
-                label={t("Agrupar por")}
+                label={dotted ? t("Eje horizontal") : t("Agrupar por")}
                 value={draft.rowFieldId ?? ""}
                 onChange={(id) => change({ rowFieldId: id || null })}
               >
                 {list(groups, "—")}
               </Choice>
-              <Choice
-                label={draft.kind === "pivot" ? t("Columnas") : t("Separar por")}
-                value={draft.columnFieldId ?? ""}
-                onChange={(id) => change({ columnFieldId: id || null })}
-              >
-                {list(
-                  fields.filter((field) => field.id !== draft.rowFieldId),
-                  t("Ninguna"),
-                )}
-              </Choice>
+              {draft.kind === "donut" ? null : (
+                <Choice
+                  label={
+                    draft.kind === "pivot" || draft.kind === "heat"
+                      ? t("Columnas")
+                      : t("Separar por")
+                  }
+                  value={draft.columnFieldId ?? ""}
+                  onChange={(id) => change({ columnFieldId: id || null })}
+                >
+                  {list(
+                    fields.filter((field) => field.id !== draft.rowFieldId),
+                    t("Ninguna"),
+                  )}
+                </Choice>
+              )}
             </>
           ) : null}
-          <Choice
-            label={t("Calcular")}
-            value={draft.aggregate}
-            onChange={(aggregate) =>
-              change({
-                aggregate: aggregate as Aggregate,
-                ...(draft.valueFieldId ? {} : { valueFieldId: numeric[0]?.id ?? null }),
-              })
-            }
-          >
-            {AGGREGATES.map((aggregate) => (
-              <option key={aggregate} value={aggregate}>
-                {t(AGGREGATE_LABEL[aggregate])}
-              </option>
-            ))}
-          </Choice>
+          {dotted ? null : (
+            <Choice
+              label={t("Calcular")}
+              value={draft.aggregate}
+              onChange={(aggregate) =>
+                change({
+                  aggregate: aggregate as Aggregate,
+                  ...(draft.valueFieldId ? {} : { valueFieldId: numeric[0]?.id ?? null }),
+                })
+              }
+            >
+              {(draft.kind === "donut" ? ADDS : AGGREGATES).map((aggregate) => (
+                <option key={aggregate} value={aggregate}>
+                  {t(AGGREGATE_LABEL[aggregate])}
+                </option>
+              ))}
+            </Choice>
+          )}
           {draft.aggregate !== "count" ? (
             <Choice
-              label={t("De la columna")}
+              label={dotted ? t("Eje vertical") : t("De la columna")}
               value={draft.valueFieldId ?? ""}
               onChange={(id) => change({ valueFieldId: id || null })}
             >

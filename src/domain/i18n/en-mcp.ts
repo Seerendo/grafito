@@ -674,8 +674,8 @@ export const enMcp: Record<string, string> = {
   "Id, título o posición del gráfico": "Id, title or position of the chart",
   "Título; vacío para el que sale de sus columnas": "Title; empty for the one its columns give",
   "Tipo: KINDS. Vacío: bars": "Kind: KINDS. Empty: bars",
-  "Columna por la que se agrupan las filas (una fecha en line)":
-    "Column the rows are grouped by (a date for line)",
+  "Columna por la que se agrupan las filas (una fecha en line y area; números en scatter)":
+    "Column the rows are grouped by (a date for line and area; numbers for scatter)",
   "Segunda columna, que separa en series o en columnas; ninguna para quitarla":
     "Second column, which splits into series or columns; none to remove it",
   "Columna de números que se calcula; no hace falta para contar":
@@ -696,9 +696,16 @@ export const enMcp: Record<string, string> = {
   "Como mucho {0} gráficos por tabla.": "At most {0} charts per table.",
   "Falta group_by: la columna por la que se agrupan las filas.":
     "group_by is missing: the column the rows are grouped by.",
-  "Una línea se agrupa por una columna de fecha.": "A line is grouped by a date column.",
+  "Una línea o un área se agrupan por una columna de fecha.":
+    "A line or an area is grouped by a date column.",
   "Falta value: una columna de números. Para contar filas, usa calculate = count.":
     "value is missing: a column of numbers. To count rows, use calculate = count.",
   "Indica before, after o position (desde 1).": "Give before, after or position (from 1).",
   "No existe la columna «{0}». Hay: {1}.": "There is no column “{0}”. There are: {1}.",
+  "Una dispersión necesita dos columnas de números: group_by (horizontal) y value (vertical).":
+    "A scatter needs two columns of numbers: group_by (horizontal) and value (vertical).",
+  "Falta split_by: lo que va en las columnas del mapa de calor.":
+    "split_by is missing: what goes in the columns of the heat map.",
+  "Un anillo solo cuenta o suma: usa calculate = count o sum.":
+    "A donut only counts or adds up: use calculate = count or sum.",
 };

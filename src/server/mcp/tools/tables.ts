@@ -446,7 +446,8 @@ export const tableTools: Tool[] = [
           kind: { type: "string", description: `Tipo: ${WIDGET_KINDS.join(", ")}. Vacío: bars` },
           group_by: {
             type: "string",
-            description: "Columna por la que se agrupan las filas (una fecha en line)",
+            description:
+              "Columna por la que se agrupan las filas (una fecha en line y area; números en scatter)",
           },
           split_by: {
             type: "string",

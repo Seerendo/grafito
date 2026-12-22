@@ -6,7 +6,17 @@
 export const AGGREGATES = ["count", "sum", "avg", "min", "max"] as const;
 export type Aggregate = (typeof AGGREGATES)[number];
 
-export const WIDGET_KINDS = ["pivot", "bars", "line", "number"] as const;
+export const WIDGET_KINDS = [
+  "pivot",
+  "bars",
+  "columns",
+  "line",
+  "area",
+  "donut",
+  "heat",
+  "scatter",
+  "number",
+] as const;
 export type WidgetKind = (typeof WIDGET_KINDS)[number];
 
 export const DATE_UNITS = ["day", "month", "quarter", "year"] as const;
@@ -37,7 +47,10 @@ export const MAX_TALL = 14;
 
 /** The width of a widget that was given none: what goes across needs more. */
 export const usualWide = (widget: Pick<Widget, "kind" | "columnFieldId">): number =>
-  widget.kind === "pivot" && widget.columnFieldId ? 2 : 1;
+  (widget.kind === "pivot" || widget.kind === "heat") && widget.columnFieldId ? 2 : 1;
+
+/** Those that go over time: grouped by a date. */
+export const overTime = (kind: WidgetKind) => kind === "line" || kind === "area";
 
 const whole = (value: unknown, least: number, most: number): number | null =>
   typeof value === "number" && Number.isFinite(value)
@@ -236,11 +249,11 @@ export function filledBuckets(buckets: string[], unit: DateUnit, limit = 800): s
   return all;
 }
 
-/** Round numbers for an axis from low to high, with zero in it. */
-export function axisTicks(low: number, high: number, wanted = 4): number[] {
-  const from = Math.min(0, low);
-  const to = Math.max(0, high);
-  if (from === to) return [0, 1];
+/** Round numbers for an axis from low to high, with zero in it unless it is not wanted. */
+export function axisTicks(low: number, high: number, wanted = 4, zero = true): number[] {
+  const from = zero ? Math.min(0, low) : low;
+  const to = zero ? Math.max(0, high) : high;
+  if (from === to) return from ? axisTicks(from, from, wanted) : [0, 1];
   const rough = (to - from) / wanted;
   const power = 10 ** Math.floor(Math.log10(rough));
   const step = [1, 2, 5, 10].map((times) => times * power).find((size) => size >= rough)!;

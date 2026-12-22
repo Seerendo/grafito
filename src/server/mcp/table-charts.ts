@@ -5,6 +5,7 @@ import {
   cleanWidgets,
   DATE_UNITS,
   MAX_WIDGETS,
+  overTime,
   usualWide,
   WIDGET_KINDS,
   type Widget,
@@ -156,10 +157,18 @@ function chartProblem(widget: Widget, fields: TableField[]): string | null {
   const row = of(widget.rowFieldId);
   if (widget.kind !== "number" && !row)
     return "Falta group_by: la columna por la que se agrupan las filas.";
-  if (widget.kind === "line" && row && row.type !== "date" && row.type !== "formula")
-    return "Una línea se agrupa por una columna de fecha.";
+  const numeric = (field: TableField | undefined) =>
+    field?.type === "number" || field?.type === "formula";
+  if (overTime(widget.kind) && row?.type !== "date" && row?.type !== "formula")
+    return "Una línea o un área se agrupan por una columna de fecha.";
+  if (widget.kind === "scatter" && !(numeric(row) && widget.valueFieldId))
+    return "Una dispersión necesita dos columnas de números: group_by (horizontal) y value (vertical).";
+  if (widget.kind === "heat" && !of(widget.columnFieldId))
+    return "Falta split_by: lo que va en las columnas del mapa de calor.";
+  if (widget.kind === "donut" && widget.aggregate !== "count" && widget.aggregate !== "sum")
+    return "Un anillo solo cuenta o suma: usa calculate = count o sum.";
   const value = of(widget.valueFieldId);
-  if (widget.aggregate !== "count" && value?.type !== "number" && value?.type !== "formula")
+  if (widget.aggregate !== "count" && !numeric(value))
     return "Falta value: una columna de números. Para contar filas, usa calculate = count.";
   return null;
 }

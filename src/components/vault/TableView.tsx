@@ -114,6 +114,7 @@ import type { Reader } from "./TableDashboard";
 import { intl, t } from "@/app/i18n";
 
 /** Most tables have none: its code comes when it is opened. */
+const TablePdf = lazy(() => import("./TablePdf").then((module) => ({ default: module.TablePdf })));
 const TableDashboard = lazy(() =>
   import("./TableDashboard").then((module) => ({ default: module.TableDashboard })),
 );
@@ -322,6 +323,7 @@ export function TableView({
   const [editing, setEditing] = useState<{ rowId: string; fieldId: string } | null>(null);
   const [fieldMenu, setFieldMenu] = useState<string | null>(null);
   /** The width of the column being dragged, until it is saved. */
+  const [pdf, setPdf] = useState(false);
   const [moving, setMoving] = useState<{ id: string; to: Place | null } | null>(null);
   const dragged = useRef(false);
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
@@ -966,6 +968,7 @@ export function TableView({
         ? [{ label: t("Importar CSV"), onClick: () => importRef.current?.click() }]
         : []),
       { label: t("Exportar CSV"), onClick: exportCsv },
+      ...(fields.length ? [{ label: t("Exportar PDF"), onClick: () => setPdf(true) }] : []),
       { label: t("Formulario"), onClick: () => setFormOpen(true) },
       ...(editable
         ? [
@@ -1340,6 +1343,7 @@ export function TableView({
             filtered={shown.length !== rows.length}
             read={read}
             editable={editable}
+            onPdf={() => setPdf(true)}
             onChange={(widgets) => updateLayout({ widgets })}
           />
         </Suspense>
@@ -1358,6 +1362,20 @@ export function TableView({
         />
       )}
 
+      {pdf ? (
+        <Suspense fallback={null}>
+          <TablePdf
+            title={title.replace(/\.tabla$/i, "")}
+            fields={fields}
+            rows={shown}
+            total={rows.length}
+            widgets={layout.widgets}
+            read={read}
+            textOf={(row, field) => display(field, cellOf(row, field))}
+            onClose={() => setPdf(false)}
+          />
+        </Suspense>
+      ) : null}
       {confirmDelete ? (
         <Modal
           title={
