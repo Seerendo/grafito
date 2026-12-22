@@ -1,4 +1,11 @@
-import { ArrowDown, ArrowLeft, BellOff, EllipsisVertical, SendHorizontal } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  BellOff,
+  EllipsisVertical,
+  Plus,
+  SendHorizontal,
+} from "lucide-react";
 import {
   memo,
   useCallback,
@@ -14,6 +21,7 @@ import {
   discard,
   drafts,
   loadThread,
+  renewPass,
   retry,
   sawUpTo,
   send,
@@ -26,9 +34,14 @@ import { useCoarsePointer } from "@/app/touch";
 import { useWindowInfo } from "@/app/window-context";
 import { Modal } from "@/components/ui/Modal";
 import { useContextMenu } from "@/components/ui/use-context-menu";
+import { attachedOf, attachFiles, clearAttached, setItems, useAttached } from "@/app/chat/attach";
+import { useCan } from "@/app/permissions";
+import { chatChoices } from "@/server/chat.functions";
+import { VaultPicker } from "@/components/vault/VaultPicker";
 import { linkPieces, MAX_TEXT, type ChatMessage, type Conversation } from "@/domain/chat";
 import { chatChangeGroup, type GroupChange } from "@/server/chat.functions";
 import { Members, RenameGroup } from "./ChatDialogs";
+import { Attached, Extras } from "./Extras";
 
 /** This close to the end counts as being at the end. */
 const NEAR_PX = 80;
@@ -53,6 +66,8 @@ export function Thread({
   const { focused } = useWindowInfo();
   const messages = thread?.messages;
   const pending = thread?.pending;
+  const { pass = "", passUntil = 0 } = thread ?? {};
+  const uploads = useCan("files.upload");
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [dialog, setDialog] = useState<"members" | "rename" | "leave" | null>(null);
@@ -102,6 +117,16 @@ export function Thread({
     };
   }, [look]);
 
+  // A little before the files of the conversation stop opening.
+  useEffect(() => {
+    if (!passUntil) return;
+    const timer = setTimeout(
+      () => void renewPass(id),
+      Math.max(30_000, passUntil - Date.now() - 5 * 60_000),
+    );
+    return () => clearTimeout(timer);
+  }, [id, passUntil]);
+
   const onScroll = () => {
     const element = box.current;
     if (!element) return;
@@ -123,10 +148,15 @@ export function Thread({
     (event: React.MouseEvent, message: ChatMessage) => {
       const mine = message.authorId === me;
       menu.open(event, [
-        {
-          label: t("Copiar"),
-          onClick: () => void navigator.clipboard?.writeText(message.text).catch(() => undefined),
-        },
+        ...(message.text
+          ? [
+              {
+                label: t("Copiar"),
+                onClick: () =>
+                  void navigator.clipboard?.writeText(message.text).catch(() => undefined),
+              },
+            ]
+          : []),
         ...(mine
           ? [
               { label: t("Editar"), onClick: () => setEditing(message) },
@@ -173,7 +203,21 @@ export function Thread({
 
   const orphan = conversation.kind === "direct" && !conversation.peerId;
   return (
-    <>
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      onDragOver={(event) => {
+        if (uploads && !orphan && event.dataTransfer.types.includes("Files")) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onDrop={(event) => {
+        if (!uploads || orphan || !event.dataTransfer.files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        attachFiles(id, [...event.dataTransfer.files]);
+      }}
+    >
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
         <button
           type="button"
@@ -236,6 +280,7 @@ export function Thread({
                   previous.authorId !== message.authorId ||
                   message.at - previous.at > TOGETHER_MS
                 }
+                pass={message.files ? pass : ""}
                 onMenu={openMenu}
               />
             );
@@ -243,7 +288,13 @@ export function Thread({
           {pending?.map((item) => (
             <div key={item.id} data-ui="chat-pending" className="mt-1 flex flex-col items-end">
               <p className="max-w-[80%] rounded-2xl bg-accent/20 px-3 py-1.5 text-sm break-words whitespace-pre-wrap text-fg opacity-70">
-                {item.text}
+                {[
+                  item.text,
+                  ...(item.files ?? []).map((file) => file.name),
+                  ...(item.items ?? []).map((one) => one.title),
+                ]
+                  .filter(Boolean)
+                  .join("\n")}
               </p>
               {item.error ? (
                 <span className="mt-0.5 text-xs text-danger">
@@ -322,7 +373,7 @@ export function Thread({
       {dialog === "rename" ? (
         <RenameGroup conversation={conversation} onClose={() => setDialog(null)} />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -344,6 +395,7 @@ const Message = memo(function Message({
   day,
   isNew,
   headed,
+  pass,
   onMenu,
 }: {
   message: ChatMessage;
@@ -352,6 +404,8 @@ const Message = memo(function Message({
   isNew: boolean;
   /** It starts with who wrote it and when. */
   headed: boolean;
+  /** Opens its files. */
+  pass: string;
   onMenu: (event: React.MouseEvent, message: ChatMessage) => void;
 }) {
   return (
@@ -391,12 +445,13 @@ const Message = memo(function Message({
             ) : (
               <>
                 <span
+                  data-ui="chat-bubble"
                   title={hour(message.at)}
                   onContextMenu={(event) => {
                     // Selected text or a link: the browser's own menu.
                     if (
                       !window.getSelection()?.isCollapsed ||
-                      (event.target as Element).closest("a")
+                      (event.target as Element).closest("a:not([data-ui=chat-picture])")
                     )
                       return;
                     onMenu(event, message);
@@ -418,6 +473,7 @@ const Message = memo(function Message({
                       piece.text
                     ),
                   )}
+                  <Extras message={message} pass={pass} />
                   {message.editedAt ? (
                     <span className="ml-2 text-xs text-faint">{t("editado")}</span>
                   ) : null}
@@ -453,6 +509,13 @@ function Composer({
 }) {
   const [text, setText] = useState(editing?.text ?? drafts.get(conversationId) ?? "");
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [give, setGive] = useState(true);
+  const attached = useAttached(conversationId);
+  const mayUpload = useCan("files.upload");
+  const mayShare = useCan("notes.share");
+  const input = useRef<HTMLInputElement>(null);
+  const menu = useContextMenu();
   const field = useRef<HTMLTextAreaElement>(null);
   const touch = useCoarsePointer();
   useEffect(() => {
@@ -470,11 +533,28 @@ function Composer({
     if (value) drafts.set(conversationId, value);
     else drafts.delete(conversationId);
   };
+  const uploading = attached.uploads.some((item) => !item.file && !item.error);
+  const extras = attached.uploads.some((item) => item.file) || attached.items.length > 0;
+  const ready = editing
+    ? Boolean(text.trim() || editing.files || editing.items)
+    : !uploading && Boolean(text.trim() || extras);
   const submit = async () => {
-    if (!text.trim() || busy) return;
+    if (!ready || busy) return;
     if (!editing) {
       onSent();
-      send(conversationId, text);
+      const { uploads, items } = attachedOf(conversationId);
+      send(conversationId, {
+        text,
+        files: uploads.flatMap((item) => (item.file ? [item.file] : [])),
+        items: items.map((item) => ({
+          kind: item.kind === "portfolio" ? "portfolio" : "document",
+          id: item.docId,
+          shareId: item.shareId,
+          title: item.title,
+        })),
+        give: give && mayShare,
+      });
+      clearAttached(conversationId);
       write("");
       field.current?.focus();
       return;
@@ -513,7 +593,39 @@ function Composer({
           </button>
         </p>
       ) : null}
+      {editing ? null : (
+        <Attached conversationId={conversationId} give={mayShare ? give : null} onGive={setGive} />
+      )}
       <div className="flex items-end gap-2">
+        {editing ? null : (
+          <button
+            type="button"
+            aria-label={t("Adjuntar")}
+            title={t("Adjuntar")}
+            onClick={(event) =>
+              menu.open(event, [
+                ...(mayUpload
+                  ? [{ label: t("Archivos del equipo"), onClick: () => input.current?.click() }]
+                  : []),
+                { label: t("Algo de Grafito"), onClick: () => setPicking(true) },
+              ])
+            }
+            className="grid size-11 shrink-0 place-items-center rounded-md border border-line text-muted hover:bg-elevated hover:text-fg"
+          >
+            <Plus className="size-4" />
+          </button>
+        )}
+        <input
+          ref={input}
+          type="file"
+          multiple
+          hidden
+          aria-label={t("Archivos del equipo")}
+          onChange={(event) => {
+            attachFiles(conversationId, [...(event.target.files ?? [])]);
+            event.target.value = "";
+          }}
+        />
         <textarea
           ref={field}
           data-ui="chat-text"
@@ -522,13 +634,21 @@ function Composer({
           maxLength={MAX_TEXT}
           onChange={(event) => write(event.target.value)}
           onKeyDown={onKey}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files];
+            // Copied from a document, a picture of the text comes along: the text is what is meant.
+            if (editing || !mayUpload || !files.length || event.clipboardData.getData("text"))
+              return;
+            event.preventDefault();
+            attachFiles(conversationId, files);
+          }}
           placeholder={t("Escribe un mensaje")}
           aria-label={t("Escribe un mensaje")}
           className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line bg-inset px-3 py-2.5 text-sm text-fg outline-none placeholder:text-faint"
         />
         <button
           type="submit"
-          disabled={!text.trim() || busy}
+          disabled={!ready || busy}
           aria-label={editing ? t("Guardar") : t("Enviar")}
           title={editing ? t("Guardar") : t("Enviar")}
           className="grid size-11 shrink-0 place-items-center rounded-md bg-accent text-accent-fg disabled:opacity-50"
@@ -536,6 +656,22 @@ function Composer({
           <SendHorizontal className="size-4" />
         </button>
       </div>
+      {menu.element}
+      {picking ? (
+        <VaultPicker
+          ui="chat-vault-picker"
+          title={t("Compartir algo de Grafito")}
+          folders
+          load={(query) => chatChoices({ data: { query } })}
+          chosen={attached.items}
+          onClose={() => setPicking(false)}
+          onPick={(items) => {
+            setItems(conversationId, items);
+            setPicking(false);
+            field.current?.focus();
+          }}
+        />
+      ) : null}
     </form>
   );
 }

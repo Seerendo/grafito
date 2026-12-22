@@ -1437,6 +1437,14 @@ to anyone else who has it.
   give notices while Grafito is behind other windows.
 - What you wrote can be edited or deleted. A message that could not be sent
   stays there to try again, and is never written twice.
+- **Files:** the **+** button, dropping them on the conversation or pasting a
+  picture. Up to 10 in a message, with the same limits, space, blocked
+  extensions and antivirus as any other upload. Pictures are shown; the rest is
+  opened or downloaded. Deleting the message deletes its files.
+- **Something from Grafito:** **+ → Algo de Grafito** puts documents and folders
+  in a message. What is yours can be shared, to read, with whoever is in the
+  conversation at that moment. Each person sees it only if they may open it: to
+  the others, not even its name is told.
 - Messages are kept forever, unless **Administración → Seguridad → Mensajes del
   chat** sets after how many days they are deleted.
 - Administrators have no way in Grafito to read the conversations of others.

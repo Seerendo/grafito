@@ -26,11 +26,12 @@ const SETTING = "file_encryption_key_id";
 /** Set once an administrator asks to encrypt the files from before too. */
 const EXISTING = "file_encryption_existing";
 
-/** Every storage key something names: documents, trash included, versions and mail. */
+/** Every storage key something names: documents, trash included, versions, mail and chat. */
 export const namedFiles = `
   select file_key as key from vault_doc where file_key is not null
   union select file_key from vault_doc_version where file_key is not null
-  union select storage_key from mail_attachment where storage_key is not null`;
+  union select storage_key from mail_attachment where storage_key is not null
+  union select storage_key from chat_file`;
 
 function keyFile(): string {
   return join(secretsDir(), "files-master-key");

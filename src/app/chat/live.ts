@@ -1,5 +1,13 @@
 import { create } from "zustand";
-import { applyEvent, takeEvents, totalUnread, type ChatEvent, type Mark } from "@/domain/chat";
+import { t } from "@/app/i18n";
+import {
+  applyEvent,
+  shortOf,
+  takeEvents,
+  totalUnread,
+  type ChatEvent,
+  type Mark,
+} from "@/domain/chat";
 import { bearerHeader } from "@/lib/auth/bearer";
 
 /**
@@ -61,7 +69,7 @@ function notice(event: Extract<ChatEvent, { type: "message" }>): void {
   if (message.authorId === me || message.kind === "system" || marks[message.conversationId]?.muted)
     return;
   const title = name ? `${message.author} · ${name}` : message.author;
-  const text = message.text.slice(0, 200);
+  const text = message.text.slice(0, 200) || t(shortOf(message));
   if (visible()) {
     channel?.postMessage({ seen: message.id } satisfies Passed);
     if (watching === message.conversationId) return;

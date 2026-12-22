@@ -1,6 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { MAX_MEMBERS, MAX_TEXT, type ChatMessage, type Conversation } from "@/domain/chat";
+import {
+  MAX_EXTRAS,
+  MAX_MEMBERS,
+  MAX_TEXT,
+  type ChatMessage,
+  type Conversation,
+} from "@/domain/chat";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { logActivity } from "@/server/audit";
@@ -26,7 +32,12 @@ import {
   type Actor,
   type Found,
 } from "@/server/chat";
+import { dropFiles, filesToSend } from "@/server/chat-files";
 import { tell } from "@/server/chat-hub";
+import { itemsToSend, viewItems } from "@/server/chat-items";
+import { deleteBlob } from "@/server/blobs";
+import { signToken } from "@/server/file-links";
+import { vaultChoices } from "@/server/vault-choices";
 import { requireLease } from "@/server/lease";
 import { peopleAllowed, peopleNames } from "@/server/people";
 import { allows, readPermissionGrants, readUserProfile } from "@/server/profile";
@@ -39,7 +50,11 @@ import { allows, readPermissionGrants, readUserProfile } from "@/server/profile"
 const id = z.string().min(1).max(80);
 const seq = z.number().int().min(0);
 
-async function open(userId: string): Promise<{ sql: Sql; actor: Actor }> {
+async function open(userId: string): Promise<{
+  sql: Sql;
+  actor: Actor;
+  grants: Awaited<ReturnType<typeof readPermissionGrants>>;
+}> {
   const sql = await requireLease(userId);
   // Not the whole profile: it is several queries, and a message is written often.
   const [grants, rows] = await Promise.all([
@@ -47,7 +62,7 @@ async function open(userId: string): Promise<{ sql: Sql; actor: Actor }> {
     sql<{ name: string }>`select name from "user" where id = ${userId}`,
   ]);
   if (!allows(grants, "chat.use")) throw new ChatError("No tienes permiso para usar el chat.");
-  return { sql, actor: { id: userId, name: rows[0]?.name?.trim() || "Alguien" } };
+  return { sql, grants, actor: { id: userId, name: rows[0]?.name?.trim() || "Alguien" } };
 }
 
 function failure(error: unknown): { ok: false; error: string } {
@@ -114,6 +129,28 @@ export const chatList = createServerFn({ method: "GET" })
     }
   });
 
+const PASS_SECONDS = 60 * 60;
+
+/** Opens the files of one conversation to one person: pictures cannot carry the session. */
+const passFor = (userId: string, conversationId: string) => {
+  const { token, expiresAt } = signToken({ chat: conversationId, u: userId }, PASS_SECONDS);
+  return { pass: token, passUntil: expiresAt };
+};
+
+/** Another one, when the conversation has been open for so long that the first one expired. */
+export const chatPass = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ conversationId: id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      await conversationFor(sql, context.userId, data.conversationId);
+      return { ok: true as const, ...passFor(context.userId, data.conversationId) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
 export const chatMessages = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
@@ -123,11 +160,14 @@ export const chatMessages = createServerFn({ method: "GET" })
     try {
       const { sql } = await open(context.userId);
       const page = await readMessages(sql, context.userId, data.conversationId, data.before);
-      return { ok: true as const, ...page };
+      return { ok: true as const, ...page, ...passFor(context.userId, data.conversationId) };
     } catch (error) {
       return failure(error);
     }
   });
+
+const measure = z.number().int().min(1).max(100_000).nullable();
+const pick = z.object({ kind: z.enum(["document", "portfolio"]), id, shareId: id.nullable() });
 
 export const chatSend = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -137,14 +177,34 @@ export const chatSend = createServerFn({ method: "POST" })
         conversationId: id,
         id: z.string().uuid(),
         text: z.string().max(MAX_TEXT * 2),
+        files: z
+          .array(z.object({ id, width: measure, height: measure }))
+          .max(MAX_EXTRAS)
+          .default([]),
+        items: z.array(pick).max(MAX_EXTRAS).default([]),
+        /** Also share the items of one's own with whoever is in the conversation. */
+        give: z.boolean().default(false),
       })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
     try {
-      const { sql, actor } = await open(context.userId);
+      const { sql, actor, grants } = await open(context.userId);
       notTooFast(context.userId);
-      const sent = await sendMessage(sql, actor, data.conversationId, data);
+      const files = await filesToSend(sql, actor.id, data.conversationId, data.id, data.files);
+      if (files.length < data.files.length)
+        throw new ChatError("Uno de los archivos ya no está: súbelo otra vez.");
+      const items = data.items.length
+        ? await itemsToSend(
+            sql,
+            actor.id,
+            await conversationFor(sql, actor.id, data.conversationId),
+            data.items,
+            data.give,
+            grants,
+          )
+        : [];
+      const sent = await sendMessage(sql, actor, data.conversationId, { ...data, files, items });
       if (!sent.again) await tellMessage(sql, sent.conversation, sent.message);
       return { ok: true as const, message: sent.message };
     } catch (error) {
@@ -176,6 +236,7 @@ export const chatChange = createServerFn({ method: "POST" })
         data.conversationId,
         data.seq,
         data.text,
+        deleteBlob,
       );
       tell(await audienceOf(sql, conversation), { type: "changed", message });
       return { ok: true as const, message };
@@ -197,6 +258,61 @@ export const chatRead = createServerFn({ method: "POST" })
           { people: [context.userId] },
           { type: "read", conversationId: data.conversationId, seq: read },
         );
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** How the person sees the items of the messages on screen; null for those they may not open. */
+export const chatItems = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        items: z
+          .array(
+            z.object({
+              kind: z.enum(["document", "portfolio"]),
+              ownerId: id,
+              id,
+              link: z.string().max(100).optional(),
+            }),
+          )
+          .max(MAX_EXTRAS * 50),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      return { ok: true as const, views: await viewItems(sql, context.userId, data.items) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Documents and folders to put in a message. */
+export const chatChoices = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ query: z.string().max(200) }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      return { ok: true as const, ...(await vaultChoices(sql, context.userId, data.query)) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Take away a file that was uploaded and in the end is not sent. */
+export const chatDropFile = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      await dropFiles(sql, { id: data.id, userId: context.userId }, deleteBlob);
       return { ok: true as const };
     } catch (error) {
       return failure(error);

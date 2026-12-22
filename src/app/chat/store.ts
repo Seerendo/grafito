@@ -1,8 +1,24 @@
 import { create } from "zustand";
 import { onChatEvent, takeEvent, useChatLive } from "@/app/chat/live";
-import { mergeMessages, type ChatEvent, type ChatMessage, type Conversation } from "@/domain/chat";
+import { loadMyShares } from "@/app/shares";
+import {
+  mergeMessages,
+  type ChatEvent,
+  type ChatFile,
+  type ChatMessage,
+  type Conversation,
+} from "@/domain/chat";
+import type { ItemPick } from "@/server/chat-items";
 import { uuid } from "@/lib/uuid";
-import { chatChange, chatList, chatMessages, chatRead, chatSend } from "@/server/chat.functions";
+import {
+  chatChange,
+  chatDropFile,
+  chatList,
+  chatMessages,
+  chatPass,
+  chatRead,
+  chatSend,
+} from "@/server/chat.functions";
 
 /**
  * What the open chat window shows: the conversations and the messages of those looked at. It
@@ -10,7 +26,15 @@ import { chatChange, chatList, chatMessages, chatRead, chatSend } from "@/server
  * but for what was being written.
  */
 
-export type Pending = { id: string; text: string; error: string };
+/** What is being sent: the files already stored, and what was picked from Grafito. */
+export type Outgoing = {
+  text: string;
+  files?: ChatFile[];
+  items?: (ItemPick & { title: string })[];
+  /** Share the items of one's own with whoever is in the conversation. */
+  give?: boolean;
+};
+export type Pending = Outgoing & { id: string; error: string };
 type Thread = {
   messages: ChatMessage[];
   /** There are older ones. */
@@ -18,6 +42,9 @@ type Thread = {
   loading: boolean;
   /** Written here and not yet on the server. */
   pending: Pending[];
+  /** Opens the files of the conversation (routes/api/chat/files.$id.ts), until then. */
+  pass: string;
+  passUntil: number;
 };
 
 type State = {
@@ -31,7 +58,14 @@ type State = {
 const EMPTY: State = { conversations: null, threads: {}, current: null, error: "" };
 export const useChatStore = create<State>(() => EMPTY);
 
-const NO_THREAD: Thread = { messages: [], more: false, loading: false, pending: [] };
+const NO_THREAD: Thread = {
+  messages: [],
+  more: false,
+  loading: false,
+  pending: [],
+  pass: "",
+  passUntil: 0,
+};
 const FAILED = "No se pudo completar.";
 /** Past this many, the oldest leave the screen while the person is at the end. */
 const MAX_SHOWN = 300;
@@ -105,6 +139,7 @@ export async function loadThread(id: string, older = false): Promise<void> {
     set({ error: answer?.error ?? FAILED });
     return;
   }
+  const { pass, passUntil } = answer;
   setThread(id, (now) => {
     const page = answer.messages;
     if (older)
@@ -116,10 +151,18 @@ export async function loadThread(id: string, older = false): Promise<void> {
     return {
       loading: false,
       more: answer.more,
+      pass,
+      passUntil,
       messages: mergeMessages(page, newer),
       pending: now.pending.filter((item) => !sent.has(item.id)),
     };
   });
+}
+
+/** A new pass for the files of a conversation, when the one there is has expired or is about to. */
+export async function renewPass(id: string): Promise<void> {
+  const answer = await chatPass({ data: { conversationId: id } }).catch(() => null);
+  if (answer?.ok) setThread(id, () => ({ pass: answer.pass, passUntil: answer.passUntil }));
 }
 
 /** At the end of a long conversation, keep only its last messages. */
@@ -221,12 +264,21 @@ export function attachChat(): () => void {
   };
 }
 
-async function deliver(conversationId: string, item: Pick<Pending, "id" | "text">) {
+async function deliver(conversationId: string, item: Pending) {
   const answer = await chatSend({
-    data: { conversationId, id: item.id, text: item.text },
+    data: {
+      conversationId,
+      id: item.id,
+      text: item.text,
+      files: item.files?.map(({ id, width, height }) => ({ id, width, height })),
+      items: item.items?.map(({ kind, id, shareId }) => ({ kind, id, shareId })),
+      give: item.give,
+    },
   }).catch(() => null);
-  if (answer?.ok) putMessage(answer.message);
-  else
+  if (answer?.ok) {
+    putMessage(answer.message);
+    if (item.give && item.items?.length) void loadMyShares();
+  } else
     setThread(conversationId, ({ pending }) => ({
       pending: pending.map((other) =>
         other.id === item.id
@@ -239,7 +291,7 @@ async function deliver(conversationId: string, item: Pick<Pending, "id" | "text"
 /** Each conversation's messages leave in the order they were written. */
 const queues = new Map<string, Promise<void>>();
 
-function enqueue(conversationId: string, item: Pick<Pending, "id" | "text">): void {
+function enqueue(conversationId: string, item: Pending): void {
   const next = (queues.get(conversationId) ?? Promise.resolve()).then(() =>
     deliver(conversationId, item),
   );
@@ -250,9 +302,9 @@ function enqueue(conversationId: string, item: Pick<Pending, "id" | "text">): vo
 }
 
 /** Shown at once; it settles when the server numbers it. */
-export function send(conversationId: string, text: string): void {
-  const item = { id: uuid(), text: text.trim(), error: "" };
-  if (!item.text) return;
+export function send(conversationId: string, what: Outgoing): void {
+  const item = { ...what, id: uuid(), text: what.text.trim(), error: "" };
+  if (!item.text && !item.files?.length && !item.items?.length) return;
   setThread(conversationId, ({ pending }) => ({ pending: [...pending, item] }));
   enqueue(conversationId, item);
 }
@@ -266,6 +318,9 @@ export function retry(conversationId: string, item: Pending): void {
 }
 
 export function discard(conversationId: string, id: string): void {
+  const item = get().threads[conversationId]?.pending.find((other) => other.id === id);
+  for (const file of item?.files ?? [])
+    void chatDropFile({ data: { id: file.id } }).catch(() => undefined);
   setThread(conversationId, ({ pending }) => ({
     pending: pending.filter((item) => item.id !== id),
   }));

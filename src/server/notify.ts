@@ -300,6 +300,9 @@ async function sweepChat(sql: Sql): Promise<void> {
   if (!(await claimJob(sql, "chat-retention", 10 * 60_000))) return;
   const { sweepMessages } = await import("./chat");
   await sweepMessages(sql);
+  const { sweepFiles } = await import("./chat-files");
+  const { deleteBlob } = await import("./blobs");
+  await sweepFiles(sql, deleteBlob);
 }
 
 const globalRef = globalThis as typeof globalThis & {

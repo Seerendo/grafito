@@ -4,12 +4,15 @@ import {
   MAX_NAME,
   MAX_TEXT,
   PAGE,
+  type ChatFile,
+  type ChatItem,
   type ChatMessage,
   type Conversation,
   type ConversationKind,
   type Mark,
 } from "../domain/chat.ts";
 import type { Sql } from "@/lib/db";
+import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
 import type { Audience } from "./chat-hub";
 
 /**
@@ -52,7 +55,10 @@ type Row = {
   message_kind: "text" | "system" | null;
   body: string | null;
   deleted: unknown;
+  extras: Extras | null;
 };
+
+type Extras = { files?: ChatFile[]; items?: ChatItem[] };
 
 export type Found = Conversation & { orgId: string | null; first: number };
 
@@ -74,7 +80,8 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
     )
     select c.id, c.kind, c.org_id, c.name, c.last_seq, c.first_seq, c.last_at,
       o.name as org_name, p.id as peer_id, p.name as peer_name, m.role, m.read_seq, m.muted,
-      l.author_id, l.author_name, l.kind as message_kind, left(l.body, 160) as body, l.deleted
+      l.author_id, l.author_name, l.kind as message_kind, left(l.body, 160) as body, l.deleted,
+      l.extras
     from chat_conversation c
     left join chat_member m on m.conversation_id = c.id and m.user_id = ${userId}
     left join app_org o on o.id = c.org_id
@@ -127,6 +134,7 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
               kind: row.message_kind,
               text: row.body ?? "",
               deleted: flag(row.deleted),
+              ...row.extras,
             },
     };
   });
@@ -181,6 +189,7 @@ type MessageRow = {
   created_at: number;
   edited_at: number | null;
   deleted: unknown;
+  extras: Extras | null;
 };
 
 const messageOf = (row: MessageRow): ChatMessage => ({
@@ -194,6 +203,7 @@ const messageOf = (row: MessageRow): ChatMessage => ({
   at: Number(row.created_at),
   editedAt: row.edited_at === null ? null : Number(row.edited_at),
   deleted: flag(row.deleted),
+  ...row.extras,
 });
 
 /** The last messages before `before` (null: the last ones), oldest first. */
@@ -205,7 +215,7 @@ export async function readMessages(
 ): Promise<{ messages: ChatMessage[]; more: boolean }> {
   await conversationFor(sql, userId, conversationId);
   const rows = await sql<MessageRow>`
-    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+    select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
     from chat_message
     where conversation_id = ${conversationId} and seq < ${before ?? Number.MAX_SAFE_INTEGER}
     order by seq desc limit ${PAGE + 1}
@@ -216,10 +226,10 @@ export async function readMessages(
   };
 }
 
-const clean = (text: string) => {
+const clean = (text: string, extras = false) => {
   // Postgres keeps no null characters.
   const body = text.replaceAll("\0", "").trim();
-  if (!body) throw new ChatError("Escribe un mensaje.");
+  if (!body && !extras) throw new ChatError("Escribe un mensaje.");
   if (body.length > MAX_TEXT) throw new ChatError(`Como mucho ${MAX_TEXT} caracteres.`);
   return body;
 };
@@ -229,7 +239,7 @@ async function append(
   sql: Sql,
   conversationId: string,
   actor: Actor,
-  message: { id: string; kind: "text" | "system"; body: string },
+  message: { id: string; kind: "text" | "system"; body: string; extras?: Extras | null },
 ): Promise<ChatMessage> {
   const now = Date.now();
   const rows = await sql<MessageRow>`
@@ -242,11 +252,12 @@ async function append(
       select id, ${actor.id}, last_seq, ${now}::bigint from numbered
       on conflict (conversation_id, user_id) do update set read_seq = excluded.read_seq
     )
-    insert into chat_message (conversation_id, seq, id, author_id, author_name, kind, body, created_at)
+    insert into chat_message (conversation_id, seq, id, author_id, author_name, kind, body, created_at,
+      extras)
     select id, last_seq, ${message.id}, ${actor.id}, ${actor.name}, ${message.kind}, ${message.body},
-      ${now}::bigint
+      ${now}::bigint, ${message.extras ? JSON.stringify(message.extras) : null}::jsonb
     from numbered
-    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
   `;
   if (!rows[0]) throw new ChatError(GONE);
   return messageOf(rows[0]);
@@ -256,20 +267,33 @@ export async function sendMessage(
   sql: Sql,
   actor: Actor,
   conversationId: string,
-  input: { id: string; text: string },
+  input: { id: string; text: string; files?: ChatFile[]; items?: ChatItem[] },
 ): Promise<{ message: ChatMessage; conversation: Found; again: boolean }> {
-  const body = clean(input.text);
+  const { files = [], items = [] } = input;
+  const extras = {
+    ...(files.length ? { files } : {}),
+    ...(items.length ? { items } : {}),
+  };
+  const some = files.length + items.length > 0;
+  const body = clean(input.text, some);
   const conversation = await conversationFor(sql, actor.id, conversationId);
   if (conversation.kind === "direct" && !conversation.peerId)
     throw new ChatError("Esa cuenta ya no existe: solo puedes leer lo que se escribió.");
   try {
-    const message = await append(sql, conversationId, actor, { id: input.id, kind: "text", body });
+    const row = { id: input.id, kind: "text" as const, body, extras: some ? extras : null };
+    const message = files.length
+      ? await sql.transaction(async (tx) => {
+          const made = await append(tx, conversationId, actor, row);
+          await attachFiles(tx, input.id, files);
+          return made;
+        })
+      : await append(sql, conversationId, actor, row);
     return { message, conversation, again: false };
   } catch (error) {
     if (!conflict(error)) throw error;
     // The browser sent it again because it never got the answer.
     const rows = await sql<MessageRow>`
-      select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+      select conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
       from chat_message
       where id = ${input.id} and conversation_id = ${conversationId} and author_id = ${actor.id}
     `;
@@ -285,17 +309,19 @@ export async function changeMessage(
   conversationId: string,
   seq: number,
   text: string | null,
+  erase: Erase,
 ): Promise<{ message: ChatMessage; conversation: Found }> {
-  const body = text === null ? "" : clean(text);
+  const body = text === null ? "" : clean(text, true);
   const conversation = await conversationFor(sql, userId, conversationId);
   const rows = await sql<MessageRow>`
     update chat_message set body = ${body}, deleted = ${text === null},
-      edited_at = ${Date.now()}::bigint
+      edited_at = ${Date.now()}::bigint, extras = case when ${text === null} then null else extras end
     where conversation_id = ${conversationId} and seq = ${seq} and author_id = ${userId}
-      and kind = 'text' and not deleted
-    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted
+      and kind = 'text' and not deleted and (${text === null || body !== ""} or extras is not null)
+    returning conversation_id, seq, id, author_id, author_name, kind, body, created_at, edited_at, deleted, extras
   `;
   if (!rows[0]) throw new ChatError("Solo puedes cambiar tus propios mensajes.");
+  if (text === null) await dropFiles(sql, { messageId: rows[0].id }, erase);
   return { message: messageOf(rows[0]), conversation };
 }
 

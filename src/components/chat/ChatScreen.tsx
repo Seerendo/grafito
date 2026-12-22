@@ -6,7 +6,7 @@ import { intl, t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
-import { unreadOf, type Conversation } from "@/domain/chat";
+import { shortOf, unreadOf, type Conversation } from "@/domain/chat";
 import { NewChat } from "./ChatDialogs";
 import { Thread } from "./Thread";
 
@@ -156,8 +156,9 @@ function previewOf({ preview, kind }: Conversation, me: string): string {
   if (!preview) return t("Sin mensajes");
   if (preview.deleted) return t("Mensaje eliminado");
   if (preview.kind === "system") return t(preview.text);
-  if (preview.authorId === me) return t("Tú: {0}", { 0: preview.text });
-  return kind === "direct" ? preview.text : `${preview.author}: ${preview.text}`;
+  const text = preview.text || t(shortOf(preview));
+  if (preview.authorId === me) return t("Tú: {0}", { 0: text });
+  return kind === "direct" ? text : `${preview.author}: ${text}`;
 }
 
 function Entry({ item, open, onOpen }: { item: Conversation; open: boolean; onOpen: () => void }) {

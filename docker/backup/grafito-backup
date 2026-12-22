@@ -141,7 +141,8 @@ drop_deleted() {
       and (exists (select 1 from blob_crypto where storage_key = b.key) or
         not exists (select 1 from vault_doc where file_key = b.key)
         and not exists (select 1 from vault_doc_version where file_key = b.key)
-        and not exists (select 1 from mail_attachment where storage_key = b.key))" >"$list" &&
+        and not exists (select 1 from mail_attachment where storage_key = b.key)
+        and not exists (select 1 from chat_file where storage_key = b.key))" >"$list" &&
     [ -s "$list" ] && rclone lsf "$FILES" --max-depth 1 >/dev/null 2>&1; then
     rclone delete "$FILES" --files-from-raw "$list" || fail "deleted files could not be dropped from the copy"
   fi

@@ -2566,4 +2566,22 @@ export const en: Record<string, string> = {
     "On saving, anything older than {0} days is deleted and cannot be recovered.",
   "Los mensajes del chat se borran a los {0} días": "Chat messages are deleted after {0} days",
   "Los mensajes del chat se guardan siempre": "Chat messages are kept forever",
+  "Algo de Grafito que no está compartido contigo":
+    "Something from Grafito that is not shared with you",
+  "Abrir en Grafito": "Open in Grafito",
+  "Compartir lo mío, para leer, con quienes están en la conversación":
+    "Share what is mine, to read, with the people in the conversation",
+  "Archivos del equipo": "Files from the computer",
+  "Algo de Grafito": "Something from Grafito",
+  "Compartir algo de Grafito": "Share something from Grafito",
+  "Compartió algo de Grafito": "Shared something from Grafito",
+  "Como mucho {0} archivos en un mensaje.": "At most {0} files in a message.",
+  "Uno de los elementos ya no está, o no puedes abrirlo.":
+    "One of the items is gone, or you cannot open it.",
+  "Uno de los archivos ya no está: súbelo otra vez.": "One of the files is gone: upload it again.",
+  "Un archivo del chat se guarda en su conversación.": "A chat file is stored in its conversation.",
+  "El enlace caducó. Vuelve a abrir la conversación.":
+    "The link expired. Open the conversation again.",
+  "Tu rol no permite descargar archivos.": "Your role does not allow downloading files.",
+  "Descarga un archivo del chat": "Downloads a chat file",
 };

@@ -1,6 +1,7 @@
 import { uuid } from "@/lib/uuid";
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
+import type { ChatFile } from "@/domain/chat";
 import type { Document, VaultFile } from "@/domain/vault/types";
 import { bearerHeader } from "@/lib/auth/bearer";
 import { readAnswer } from "@/lib/http-answer";
@@ -73,8 +74,16 @@ export type UploadDoc = {
 export async function uploadVaultFile(
   file: File,
   target: { portfolioId?: string | null; shareId?: string } = {},
-  options: { signal?: AbortSignal; importId?: string; doc?: UploadDoc; name?: string } = {},
-): Promise<{ key: string; size: number; doc?: Document; revision?: number }> {
+  options: {
+    signal?: AbortSignal;
+    importId?: string;
+    doc?: UploadDoc;
+    name?: string;
+    /** A file sent in the chat: its conversation, and its measures when it is a picture. */
+    chat?: { conversationId: string; width: number | null; height: number | null };
+    onSent?: (bytes: number) => void;
+  } = {},
+): Promise<{ key: string; size: number; doc?: Document; revision?: number; file?: ChatFile }> {
   const signal = options.signal;
   const name = options.name ?? file.name;
   // Every request of one import carries its id, so the server's events can be followed.
@@ -83,7 +92,11 @@ export async function uploadVaultFile(
     : {};
   const id = uuid();
   const mime = file.type || "application/octet-stream";
-  track({ id, name, sent: 0, total: file.size }, id);
+  const chat = options.chat;
+  // The chat shows its own, beside what is being written.
+  const progress = (sent: number) =>
+    chat ? options.onSent?.(sent) : track({ id, name, sent, total: file.size }, id);
+  progress(0);
   let started: { key: string; uploadId: string; partSize: number } | null = null;
   try {
     started = await call<{ key: string; uploadId: string; partSize: number }>(
@@ -91,7 +104,13 @@ export async function uploadVaultFile(
       {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify({ name, mime, size: file.size, ...target }),
+        body: JSON.stringify({
+          name,
+          mime,
+          size: file.size,
+          ...target,
+          ...(chat ? { chat: chat.conversationId } : {}),
+        }),
         signal,
       },
     );
@@ -115,25 +134,23 @@ export async function uploadVaultFile(
       parts.push({ part, etag });
       offset += chunk.size;
       part += 1;
-      track({ id, name, sent: offset, total: file.size }, id);
+      progress(offset);
     } while (offset < file.size);
-    return await call<{ key: string; size: number; doc?: Document; revision?: number }>(
-      "/api/files/uploads/complete",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify({
-          key: started.key,
-          uploadId: started.uploadId,
-          parts,
-          ...target,
-          ...(options.doc ? { doc: options.doc } : {}),
-        }),
-        // Not cut by a pause or a cancel: once the parts are sent, the server finishes the file
-        // (scan, document) either way, and the answer says which, so nothing stored goes
-        // unreported. Only the transfer above stops at once.
-      },
-    );
+    return await call<Awaited<ReturnType<typeof uploadVaultFile>>>("/api/files/uploads/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({
+        key: started.key,
+        uploadId: started.uploadId,
+        parts,
+        ...target,
+        ...(options.doc ? { doc: options.doc } : {}),
+        ...(chat ? { chat: { ...chat, name, mime } } : {}),
+      }),
+      // Not cut by a pause or a cancel: once the parts are sent, the server finishes the file
+      // (scan, document) either way, and the answer says which, so nothing stored goes
+      // unreported. Only the transfer above stops at once.
+    });
   } catch (error) {
     if (started) {
       void call("/api/files/uploads/complete", {

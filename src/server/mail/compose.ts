@@ -6,10 +6,10 @@ import { exportPermission } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
 import { deleteBlob, readBlob } from "@/server/blobs";
 import { decodeDataUrl, ownsKey } from "@/server/files";
-import { vaultSnapshot } from "@/server/mcp/corpus";
 import { allows, type UserProfile } from "@/server/profile";
-import { grantedDocOwner, sharedWith } from "@/server/share";
-import { getDoc, listDocs } from "@/server/vault";
+import { grantedDocOwner } from "@/server/share";
+import { getDoc } from "@/server/vault";
+import { vaultChoices, type VaultChoices } from "@/server/vault-choices";
 import { buildConnector, connectorAccount } from "./accounts";
 import { MailError } from "./providers/types";
 import { getMessage, listThread } from "./messages";
@@ -27,85 +27,19 @@ export const MAX_SEND_BYTES = 20 * 1024 * 1024;
 export const MAX_SEND_ATTACHMENTS = 20;
 const MAX_RECIPIENTS = 100;
 
-export type PickerDoc = {
-  id: string;
-  /** null for the person's own vault. */
-  shareId: string | null;
-  portfolioId: string | null;
-  title: string;
-  kind: "markdown" | "file";
-  fileName: string | null;
-};
-
-export type PickerFolder = {
-  id: string;
-  shareId: string | null;
-  parentId: string | null;
-  name: string;
-};
-
-export type PickerPlace = { shareId: string | null; label: string };
-
 function attachable(profile: UserProfile, kind: "markdown" | "file"): boolean {
   return allows(profile, exportPermission(kind));
 }
 
-/** Folders and documents to pick from; with a query, the matching documents only. */
+/** What of it may go out as an attachment. */
 export async function attachmentChoices(
   sql: Sql,
   userId: string,
   profile: UserProfile,
   query: string,
-): Promise<{ places: PickerPlace[]; folders: PickerFolder[]; docs: PickerDoc[] }> {
-  const view = await vaultSnapshot(sql, userId);
-  const shares = await sharedWith(sql, userId);
-  const labels = new Map(
-    shares.map((share) => [share.id, `${share.title} · ${share.ownerName}`] as const),
-  );
-  const places: PickerPlace[] = [{ shareId: null, label: "Carpeta Personal" }];
-  for (const share of shares)
-    if (
-      view.docs.some((doc) => doc.shareId === share.id) ||
-      view.folders.some((f) => f.shareId === share.id)
-    )
-      places.push({ shareId: share.id, label: labels.get(share.id) ?? share.title });
-  const pick = (doc: {
-    id: string;
-    shareId: string | null;
-    portfolioId: string | null;
-    title: string;
-    kind: "markdown" | "file";
-    fileName: string | null;
-  }): PickerDoc => ({
-    id: doc.id,
-    shareId: doc.shareId,
-    portfolioId: doc.portfolioId,
-    title: doc.title,
-    kind: doc.kind,
-    fileName: doc.fileName,
-  });
-  const term = query.trim().toLowerCase();
-  let docs: PickerDoc[];
-  if (term) {
-    // Own documents beyond the snapshot's limit are found by the vault's own search.
-    const own = await listDocs(sql, userId, { query: term, limit: 100 });
-    docs = [
-      ...own.map((doc) => pick({ ...doc, shareId: null, fileName: doc.fileName ?? null })),
-      ...view.docs.filter((doc) => doc.shareId && doc.title.toLowerCase().includes(term)).map(pick),
-    ].slice(0, 200);
-  } else docs = view.docs.map(pick);
-  return {
-    places,
-    folders: view.folders
-      .filter((folder): folder is typeof folder & { id: string } => folder.id !== null)
-      .map((folder) => ({
-        id: folder.id,
-        shareId: folder.shareId,
-        parentId: folder.parentId,
-        name: folder.name,
-      })),
-    docs: docs.filter((doc) => attachable(profile, doc.kind)),
-  };
+): Promise<VaultChoices> {
+  const found = await vaultChoices(sql, userId, query);
+  return { ...found, docs: found.docs.filter((doc) => attachable(profile, doc.kind)) };
 }
 
 type Attachment = { filename: string; contentType: string; content: Buffer; docId: string };

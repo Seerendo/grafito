@@ -2893,6 +2893,19 @@ How messages travel, 1,000 open browsers against one copy of the app:
 
 With the chat closed, the app downloads 15 KB more at the start (1,726 KB) and makes no more requests while idle than before.
 
+## Round 142: files and documents in the chat
+
+`chat.e2e.mjs` (12) in Chrome against the rebuilt test stack; unit test `tests/server/chat.test.ts` (15).
+
+| Check                                                                                                       | Result |
+| ----------------------------------------------------------------------------------------------------------- | ------ |
+| Three files uploaded, one taken away before sending: the other two arrive, the picture is shown             | ✅     |
+| Whoever is in the conversation reads the file; a pass that is not theirs answers 403                        | ✅     |
+| Deleting the message deletes its files, and what was taken away before sending is deleted too               | ✅     |
+| A document of one's own is shared, to read, with whoever is in the conversation, and opens from the message | ✅     |
+| One that is not shared: the other person is not told its name                                               | ✅     |
+| A file can only be sent once, by whoever uploaded it and where it was uploaded for                          | ✅     |
+
 ## Useful commands
 
 ```bash

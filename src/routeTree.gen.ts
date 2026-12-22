@@ -45,6 +45,7 @@ import { Route as ApiV1NotesRouteImport } from './routes/api/v1/notes'
 import { Route as ApiV1PortfoliosRouteImport } from './routes/api/v1/portfolios'
 import { Route as ApiV1TablesRouteImport } from './routes/api/v1/tables'
 import { Route as WopiFilesIdRouteImport } from './routes/wopi/files/$id'
+import { Route as ApiChatFilesIdRouteImport } from './routes/api/chat/files.$id'
 import { Route as ApiFilesUploadsCompleteRouteImport } from './routes/api/files/uploads.complete'
 import { Route as ApiFilesUploadsPartRouteImport } from './routes/api/files/uploads.part'
 import { Route as ApiGitHookIdRouteImport } from './routes/api/git/hook/$id'
@@ -242,6 +243,11 @@ const WopiFilesIdRoute = WopiFilesIdRouteImport.update({
   path: '/wopi/files/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiChatFilesIdRoute = ApiChatFilesIdRouteImport.update({
+  id: '/api/chat/files/$id',
+  path: '/api/chat/files/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFilesUploadsCompleteRoute = ApiFilesUploadsCompleteRouteImport.update({
   id: '/complete',
   path: '/complete',
@@ -361,6 +367,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/portfolios': typeof ApiV1PortfoliosRoute
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
+  '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/files/uploads/complete': typeof ApiFilesUploadsCompleteRoute
   '/api/files/uploads/part': typeof ApiFilesUploadsPartRoute
   '/api/git/hook/$id': typeof ApiGitHookIdRoute
@@ -414,6 +421,7 @@ export interface FileRoutesByTo {
   '/api/v1/portfolios': typeof ApiV1PortfoliosRoute
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
+  '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/files/uploads/complete': typeof ApiFilesUploadsCompleteRoute
   '/api/files/uploads/part': typeof ApiFilesUploadsPartRoute
   '/api/git/hook/$id': typeof ApiGitHookIdRoute
@@ -469,6 +477,7 @@ export interface FileRoutesById {
   '/api/v1/portfolios': typeof ApiV1PortfoliosRoute
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
+  '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/files/uploads/complete': typeof ApiFilesUploadsCompleteRoute
   '/api/files/uploads/part': typeof ApiFilesUploadsPartRoute
   '/api/git/hook/$id': typeof ApiGitHookIdRoute
@@ -525,6 +534,7 @@ export interface FileRouteTypes {
     | '/api/v1/portfolios'
     | '/api/v1/tables'
     | '/wopi/files/$id'
+    | '/api/chat/files/$id'
     | '/api/files/uploads/complete'
     | '/api/files/uploads/part'
     | '/api/git/hook/$id'
@@ -578,6 +588,7 @@ export interface FileRouteTypes {
     | '/api/v1/portfolios'
     | '/api/v1/tables'
     | '/wopi/files/$id'
+    | '/api/chat/files/$id'
     | '/api/files/uploads/complete'
     | '/api/files/uploads/part'
     | '/api/git/hook/$id'
@@ -632,6 +643,7 @@ export interface FileRouteTypes {
     | '/api/v1/portfolios'
     | '/api/v1/tables'
     | '/wopi/files/$id'
+    | '/api/chat/files/$id'
     | '/api/files/uploads/complete'
     | '/api/files/uploads/part'
     | '/api/git/hook/$id'
@@ -685,6 +697,7 @@ export interface RootRouteChildren {
   ApiV1PortfoliosRoute: typeof ApiV1PortfoliosRoute
   ApiV1TablesRoute: typeof ApiV1TablesRouteWithChildren
   WopiFilesIdRoute: typeof WopiFilesIdRouteWithChildren
+  ApiChatFilesIdRoute: typeof ApiChatFilesIdRoute
   ApiGitHookIdRoute: typeof ApiGitHookIdRoute
   ApiMailAttachmentsIdRoute: typeof ApiMailAttachmentsIdRoute
   ApiMailOauthCallbackRoute: typeof ApiMailOauthCallbackRoute
@@ -945,6 +958,13 @@ declare module '@tanstack/react-router' {
       path: '/wopi/files/$id'
       fullPath: '/wopi/files/$id'
       preLoaderRoute: typeof WopiFilesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat/files/$id': {
+      id: '/api/chat/files/$id'
+      path: '/api/chat/files/$id'
+      fullPath: '/api/chat/files/$id'
+      preLoaderRoute: typeof ApiChatFilesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/files/uploads/complete': {
@@ -1210,6 +1230,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1PortfoliosRoute: ApiV1PortfoliosRoute,
   ApiV1TablesRoute: ApiV1TablesRouteWithChildren,
   WopiFilesIdRoute: WopiFilesIdRouteWithChildren,
+  ApiChatFilesIdRoute: ApiChatFilesIdRoute,
   ApiGitHookIdRoute: ApiGitHookIdRoute,
   ApiMailAttachmentsIdRoute: ApiMailAttachmentsIdRoute,
   ApiMailOauthCallbackRoute: ApiMailOauthCallbackRoute,

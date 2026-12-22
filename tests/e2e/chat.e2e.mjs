@@ -26,6 +26,11 @@ import {
 
 const stamp = Date.now().toString(36);
 const FAST = 8000;
+/** A picture of two pixels by one. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 for (const engine of engines) {
   describe(`chat (${engine})`, () => {
@@ -302,6 +307,91 @@ for (const engine of engines) {
       await ana.waitForTimeout(500);
       assert.equal(await messages(luis).getByText("a medias").count(), 1);
       assert.equal(await messages(ana).getByText("a medias").count(), 1);
+    });
+
+    test("archivos: se mandan, se ven y se guardan, y solo en su conversación", async () => {
+      const { ana, luis } = pages;
+      await ana.locator('input[type="file"][aria-label="Archivos del equipo"]').setInputFiles([
+        { name: "foto.png", mimeType: "image/png", buffer: PNG },
+        { name: "acta.txt", mimeType: "text/plain", buffer: Buffer.from("Acta de la reunión") },
+        { name: "sobra.txt", mimeType: "text/plain", buffer: Buffer.from("no va") },
+      ]);
+      const ready = ana.locator('[data-ui="chat-attached"] li[data-ready="true"]');
+      await until(async () => (await ready.count()) === 3, "subidos", 20_000);
+      await ana.getByRole("button", { name: "Quitar sobra.txt" }).click();
+      await write(ana, "ahí van");
+      const got = messages(luis).locator('[data-ui="chat-message"]').last();
+      await got.getByText("ahí van").waitFor();
+      const picture = got.locator('[data-ui="chat-picture"] img');
+      await until(() => picture.evaluate((image) => image.naturalWidth === 2), "la foto", FAST);
+      const file = got.getByRole("link", { name: "acta.txt", exact: false }).first();
+      const href = await file.getAttribute("href");
+      const read = (page, url) =>
+        page.evaluate(async (at) => {
+          const answer = await fetch(at, { cache: "no-store" });
+          return [answer.status, await answer.text()];
+        }, url);
+      assert.deepEqual(await read(luis, href), [200, "Acta de la reunión"]);
+      assert.equal((await read(luis, href.replace(/t=[^&]+/, "t=x")))[0], 403);
+      assert.equal(await got.getByText("sobra.txt").count(), 0);
+      await until(
+        async () => (await query(`select 1 from chat_file where name = 'sobra.txt'`)).length === 0,
+        "lo quitado se borra",
+        FAST,
+      );
+      // Al borrar el mensaje se van también los archivos.
+      await messages(ana).getByText("ahí van").click({ button: "right" });
+      await ana.getByRole("menuitem", { name: "Eliminar" }).click();
+      await ana.getByRole("dialog").getByRole("button", { name: "Eliminar" }).click();
+      await messages(luis).getByText("Mensaje eliminado").last().waitFor();
+      await until(async () => (await read(luis, href))[0] === 404, "ya no está", FAST);
+    });
+
+    test("algo de Grafito: quien puede lo abre, y quien no, ni sabe cómo se llama", async () => {
+      const { ana, luis } = pages;
+      const now = Date.now();
+      for (const title of ["Presupuesto", "Reservado"])
+        await query(
+          `insert into vault_doc (user_id, id, title, kind, content, created_at, updated_at, created_by, updated_by, rev)
+           values ($1, $2, $3, 'markdown', 'Texto', $4, $4, '', '', $4)`,
+          [people.ana.userId, `${title}-${stamp}`, `${title} ${stamp}`, now],
+        );
+      // El navegador de Ana tiene que saber de ellos: lo que no conoce lo deja de compartir.
+      await ana.reload();
+      await chat(ana).getByRole("button", { name: people.luis.name }).first().click();
+      const send = async (title, give) => {
+        await ana.getByRole("button", { name: "Adjuntar" }).click();
+        await ana.getByRole("menuitem", { name: "Algo de Grafito" }).click();
+        const picker = ana.locator('[data-ui="chat-vault-picker"]');
+        await picker.getByRole("searchbox").fill(`${title} ${stamp}`);
+        await picker.locator(`[data-doc="${title} ${stamp}"]`).click();
+        await picker.getByRole("button", { name: /Adjuntar \(1\)/ }).click();
+        const share = ana.locator('[data-ui="chat-attached"]').getByRole("checkbox");
+        if (!give) await share.uncheck();
+        await ana.getByRole("button", { name: "Enviar" }).click();
+        await messages(ana)
+          .getByRole("button", { name: `${title} ${stamp}` })
+          .waitFor();
+      };
+      await send("Presupuesto", true);
+      const item = messages(luis).getByRole("button", { name: `Presupuesto ${stamp}` });
+      await item.click();
+      await luis
+        .locator('[data-ui="window"][data-kind="shared-doc"]')
+        .getByText("Texto")
+        .first()
+        .waitFor();
+      await luis
+        .locator('[data-ui="window"][data-kind="shared-doc"] [data-ui="window-close"]')
+        .click();
+      await send("Reservado", false);
+      await messages(luis).getByText("Algo de Grafito que no está compartido contigo").waitFor();
+      assert.equal(await luis.getByText(`Reservado ${stamp}`).count(), 0);
+      const given = await query(
+        `select s.target_id, g.user_id from share_item s join share_grant g on g.share_id = s.id where s.owner_id = $1`,
+        [people.ana.userId],
+      );
+      assert.deepEqual(given, [{ target_id: `Presupuesto-${stamp}`, user_id: people.luis.userId }]);
     });
 
     test("el canal del espacio es de los miembros de su organización", async () => {

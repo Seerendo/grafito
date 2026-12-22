@@ -141,7 +141,7 @@ const LONG: Subject[] = [
   {
     // What they wrote; what others wrote to them is theirs.
     file: "chat/mensajes",
-    query: `select id, conversation_id, body, created_at, edited_at from chat_message
+    query: `select id, conversation_id, body, extras, created_at, edited_at from chat_message
       where author_id = $1 and id > $2 and kind = 'text' and not deleted order by id limit 500`,
   },
   {
@@ -246,6 +246,18 @@ export async function planPersonalData(
     total += Number(item.size ?? 0);
     entries.push({
       path: uniqueName(`datos/correo/adjuntos/${safeName(item.filename, "adjunto")}`, names),
+      modified: now,
+      read: async () => (await getBlob(sql, item.storage_key))?.body ?? null,
+    });
+  }
+  const sent = await sql<{ name: string; storage_key: string; size: unknown }>`
+    select name, storage_key, size from chat_file
+    where uploader_id = ${userId} and message_id is not null order by id
+  `;
+  for (const item of sent) {
+    total += Number(item.size ?? 0);
+    entries.push({
+      path: uniqueName(`datos/chat/adjuntos/${safeName(item.name, "adjunto")}`, names),
       modified: now,
       read: async () => (await getBlob(sql, item.storage_key))?.body ?? null,
     });

@@ -25,6 +25,15 @@ import {
   sweepMessages,
   writeRetentionDays,
 } from "../../src/server/chat.ts";
+import {
+  dropFiles,
+  fileOf,
+  filesToSend,
+  keepFile,
+  mayUploadChat,
+  newChatKey,
+  sweepFiles,
+} from "../../src/server/chat-files.ts";
 import { hangUp, membersAmong, openStream, tell } from "../../src/server/chat-hub.ts";
 import { peopleAllowed } from "../../src/server/people.ts";
 
@@ -66,9 +75,13 @@ await db.exec(`
   insert into app_org_member values ('org','ana'),('sub','eva');
   insert into workspace values ('org','ws');
 `);
-await db.exec(await readFile(new URL("../../migrations/0076_chat.sql", import.meta.url), "utf8"));
+for (const file of ["0076_chat", "0077_chat_attachments"])
+  await db.exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
 await db.exec("insert into workspace values ('sub','ws')");
 
+/** The keys whose bytes were asked to be deleted. */
+const erased: string[] = [];
+const erase = async (_sql: Sql, key: string) => void erased.push(key);
 const who = (id: string) => ({ id, name: id });
 const write = (author: string, conversation: string, text: string, id: string = randomUUID()) =>
   sendMessage(sql, who(author), conversation, { id, text });
@@ -144,13 +157,13 @@ test("se lee por páginas, y leer no va hacia atrás ni más allá del final", a
 test("cada persona cambia y borra solo lo suyo", async () => {
   const id = await openDirect(sql, who("ana"), "luis");
   const { message } = await write("ana", id, "con erata");
-  await refuses(changeMessage(sql, "luis", id, message.seq, "otra cosa"));
-  const edited = (await changeMessage(sql, "ana", id, message.seq, "sin errata")).message;
+  await refuses(changeMessage(sql, "luis", id, message.seq, "otra cosa", erase));
+  const edited = (await changeMessage(sql, "ana", id, message.seq, "sin errata", erase)).message;
   assert.equal(edited.text, "sin errata");
   assert.ok(edited.editedAt);
-  const gone = (await changeMessage(sql, "ana", id, message.seq, null)).message;
+  const gone = (await changeMessage(sql, "ana", id, message.seq, null, erase)).message;
   assert.deepEqual([gone.text, gone.deleted], ["", true]);
-  await refuses(changeMessage(sql, "ana", id, message.seq, "de vuelta"));
+  await refuses(changeMessage(sql, "ana", id, message.seq, "de vuelta", erase));
 });
 
 test("un grupo: quien lo administra manda, y siempre queda alguien que lo haga", async () => {
@@ -291,4 +304,86 @@ test("lo que llega antes del saludo se dice después, para que no lo deshaga", a
   assert.match((await reader.read()).value ?? "", /"hello"/);
   assert.match((await reader.read()).value ?? "", /"pronto"/);
   await reader.cancel();
+});
+
+test("un archivo es de quien lo sube, se manda una vez y se va con su mensaje", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  const other = await openDirect(sql, who("ana"), "eva");
+  const key = newChatKey("ana");
+  assert.equal(await mayUploadChat(sql, "ana", key), true);
+  assert.equal(await mayUploadChat(sql, "luis", key), false);
+  const base = { conversationId: id, name: "plano.png", mime: "image/png", size: 10 };
+  const file = await keepFile(sql, "ana", { ...base, key, width: 4, height: 3 });
+  // Written down, its bytes are not changed any more.
+  assert.equal(await mayUploadChat(sql, "ana", key), false);
+  const message = randomUUID();
+  const ask = (user: string, conversation: string, of = message) =>
+    filesToSend(sql, user, conversation, of, [file]);
+  assert.deepEqual(await ask("luis", id), []);
+  assert.deepEqual(await ask("ana", other), []);
+  // Neither its name nor its size are what the browser says.
+  const lie = { ...file, name: "otro.exe", size: 1 };
+  const files = await filesToSend(sql, "ana", id, message, [lie]);
+  assert.deepEqual(files, [file]);
+  assert.equal(await fileOf(sql, id, file.id), null);
+  const send = () => sendMessage(sql, who("ana"), id, { id: message, text: "", files });
+  const sent = await send();
+  assert.deepEqual(sent.message.files, [file]);
+  assert.equal((await fileOf(sql, id, file.id))?.key, key);
+  assert.equal(await fileOf(sql, other, file.id), null);
+  // Sent again after losing the answer: the same message; in another one, no.
+  assert.equal((await ask("ana", id)).length, 1);
+  assert.equal((await send()).again, true);
+  assert.deepEqual(await ask("ana", id, randomUUID()), []);
+  assert.deepEqual((await listConversations(sql, "luis"))[0]?.preview?.files, [file]);
+  await dropFiles(sql, { id: file.id, userId: "ana" }, erase);
+  assert.ok(await fileOf(sql, id, file.id), "un archivo mandado no se descarta");
+  const { seq } = sent.message;
+  const gone = await changeMessage(sql, "ana", id, seq, null, erase);
+  assert.equal(gone.message.files, undefined);
+  assert.deepEqual(erased.splice(0), [key]);
+  assert.equal(await fileOf(sql, id, file.id), null);
+});
+
+test("sin texto ni nada más no hay mensaje, y al editar no se queda vacío", async () => {
+  const id = await openDirect(sql, who("ana"), "luis");
+  await refuses(write("ana", id, "  "));
+  const plain = (await write("ana", id, "algo")).message;
+  await refuses(changeMessage(sql, "ana", id, plain.seq, " ", erase));
+  const items = [{ kind: "document" as const, ownerId: "ana", id: "doc" }];
+  const { message } = await sendMessage(sql, who("ana"), id, {
+    id: randomUUID(),
+    text: "mira",
+    items,
+  });
+  const edited = (await changeMessage(sql, "ana", id, message.seq, "", erase)).message;
+  assert.deepEqual([edited.text, edited.items], ["", items]);
+});
+
+test("se barren los archivos sin mensaje: sin mandar, vencidos o de un grupo que ya no está", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const { id } = await createGroup(sql, who("ana"), { name: "Fotos", people: ["luis"] });
+  const add = async (send: boolean) => {
+    const key = newChatKey("ana");
+    const file = await keepFile(sql, "ana", {
+      conversationId: id,
+      key,
+      name: "a.txt",
+      mime: "text/plain",
+      size: 1,
+      width: null,
+      height: null,
+    });
+    if (send) await sendMessage(sql, who("ana"), id, { id: randomUUID(), text: "", files: [file] });
+    return key;
+  };
+  const loose = await add(false);
+  const sent = await add(true);
+  assert.equal(await sweepFiles(sql, erase), 0);
+  assert.equal(await sweepFiles(sql, erase, Date.now() + 2 * day), 1);
+  assert.deepEqual(erased.splice(0), [loose]);
+  await removeMember(sql, who("luis"), id, "luis");
+  await removeMember(sql, who("ana"), id, "ana");
+  assert.equal(await sweepFiles(sql, erase, Date.now() + 2 * day), 1);
+  assert.deepEqual(erased.splice(0), [sent]);
 });

@@ -1,3 +1,5 @@
+import type { WindowView } from "./vault/windows";
+
 /** What the chat's server and browser share: its shapes, its limits and how unread is told. */
 
 export const MAX_TEXT = 8000;
@@ -6,6 +8,38 @@ export const MAX_NAME = 80;
 export const MAX_MEMBERS = 500;
 /** Messages one answer carries. */
 export const PAGE = 50;
+
+/** Files and items of Grafito one message takes, each. */
+export const MAX_EXTRAS = 10;
+
+/** A file sent in a message (server/chat-files.ts). */
+export type ChatFile = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  /** Of a picture: its room is kept before it arrives. */
+  width: number | null;
+  height: number | null;
+};
+
+/** A document or a folder of Grafito in a message; its title is asked for by each reader. */
+export type ChatItem = {
+  kind: "document" | "portfolio";
+  ownerId: string;
+  id: string;
+  /** Its public link, when it had one. */
+  link?: string;
+};
+
+/** How somebody who may open an item sees it. */
+export type ItemView = {
+  title: string;
+  type: "note" | "file" | "folder";
+  /** The window that shows it (domain/vault/windows.ts), or the page of its public link. */
+  view?: WindowView;
+  href?: string;
+};
 
 export type ConversationKind = "direct" | "group" | "space";
 
@@ -21,6 +55,8 @@ export type ChatMessage = {
   at: number;
   editedAt: number | null;
   deleted: boolean;
+  files?: ChatFile[];
+  items?: ChatItem[];
 };
 
 export type Conversation = {
@@ -36,7 +72,10 @@ export type Conversation = {
   read: number;
   lastAt: number;
   /** The last message, shortened. */
-  preview: Pick<ChatMessage, "author" | "authorId" | "kind" | "text" | "deleted"> | null;
+  preview: Pick<
+    ChatMessage,
+    "author" | "authorId" | "kind" | "text" | "deleted" | "files" | "items"
+  > | null;
 };
 
 /** How far a conversation goes, how far the person read, and whether it tells them. */
@@ -53,6 +92,14 @@ export type ChatEvent =
   /** Its name or its people changed; or, with `mark`, what the person chose for it. */
   | { type: "conversation"; conversationId: string; mark?: Mark }
   | { type: "gone"; conversationId: string };
+
+/** What a message says in one line when it has no text: the name of its file, or that it is an item. */
+export function shortOf(message: Pick<ChatMessage, "text" | "files" | "items">): string {
+  if (message.text) return message.text;
+  const { files = [], items = [] } = message;
+  if (files[0]) return files.length > 1 ? `${files[0].name} (+${files.length - 1})` : files[0].name;
+  return items.length ? "Compartió algo de Grafito" : "";
+}
 
 export const unreadOf = (mark: Mark) => Math.max(0, mark.last - mark.read);
 

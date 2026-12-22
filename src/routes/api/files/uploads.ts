@@ -8,6 +8,8 @@ import { maxUploadBytes, PART_SIZE, startUpload } from "@/server/blobs";
 import { scanTooLarge } from "@/domain/clamav";
 import { tooLargeToScan } from "@/server/clamav";
 import { readExtensionRules } from "@/server/file-rules";
+import { newChatKey } from "@/server/chat-files";
+import { requireConversation } from "@/server/chat-items";
 import { newFileKey } from "@/server/files";
 import { checkSpace } from "@/server/space";
 import { importIdOf, logEvent } from "@/server/telemetry";
@@ -17,7 +19,8 @@ import { claimUpload, uploadTarget } from "@/server/upload-target";
  * Multipart protocol: POST uploads with name/mime/size returns key/uploadId/partSize; PUT part
  * bytes returns etag; POST complete with parts finalizes or abort=true cancels. Synchronization
  * later supplies the referencing document. shareId selects an editable shared destination;
- * portfolioId enables quota checks through upload-target.ts and space.ts.
+ * portfolioId enables quota checks through upload-target.ts and space.ts. chat names the
+ * conversation of a file sent in the chat (server/chat-files.ts), charged to who sends it.
  */
 
 const start = z.object({
@@ -26,6 +29,7 @@ const start = z.object({
   size: z.number().int().min(0),
   portfolioId: z.string().min(1).max(80).nullable().optional(),
   shareId: z.string().min(1).max(80).nullable().optional(),
+  chat: z.string().min(1).max(80).optional(),
 });
 
 function megabytes(bytes: number): string {
@@ -57,7 +61,12 @@ export const Route = createFileRoute("/api/files/uploads")({
             return apiError(413, `«${body.data.name}» supera el límite de ${megabytes(max)}.`);
           if (await tooLargeToScan(sql, body.data.size))
             return apiError(413, scanTooLarge(body.data.name));
-          const target = await uploadTarget(sql, userId, body.data);
+          const { chat } = body.data;
+          if (chat) {
+            requirePermission(profile, PERMISSION.chatUse, "No tienes permiso para usar el chat.");
+            await requireConversation(sql, userId, chat);
+          }
+          const target = await uploadTarget(sql, userId, chat ? {} : body.data);
           if (typeof target === "string") return apiError(403, target);
           const full = await checkSpace(sql, {
             ...target,
@@ -65,7 +74,7 @@ export const Route = createFileRoute("/api/files/uploads")({
             bytes: body.data.size,
           });
           if (full) return apiError(413, full);
-          const key = newFileKey(target.ownerId);
+          const key = chat ? newChatKey(userId) : newFileKey(target.ownerId);
           if (target.shared && body.data.shareId)
             await claimUpload(sql, {
               key,
