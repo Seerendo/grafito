@@ -7,6 +7,7 @@ import type { VaultCaps } from "./access.ts";
 import { accountTools } from "./tools/account.ts";
 import { noteTools } from "./tools/notes.ts";
 import { organizeTools } from "./tools/organize.ts";
+import { appTools } from "./tools/apps.ts";
 import { tableTools } from "./tools/tables.ts";
 import { graphTools } from "./tools/graph.ts";
 import { calendarTools } from "./tools/calendar.ts";
@@ -27,6 +28,7 @@ export const ALL_TOOLS: Tool[] = [
   ...noteTools,
   ...organizeTools,
   ...tableTools,
+  ...appTools,
   ...graphTools,
   ...mailTools,
   ...mailMoreTools,

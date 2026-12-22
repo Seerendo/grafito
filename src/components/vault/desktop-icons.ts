@@ -10,6 +10,7 @@ import {
   Film,
   Folder,
   House,
+  LayoutDashboard,
   Mail,
   MessagesSquare,
   PenTool,
@@ -48,6 +49,7 @@ export const ICONS: Record<IconKind, LucideIcon> = {
   folder: Folder,
   note: FileText,
   table: Sheet,
+  app: LayoutDashboard,
   drawing: PenTool,
   latex: Sigma,
   pdf: FileType,
@@ -68,6 +70,7 @@ export const TINT: Partial<Record<IconKind, string>> = {
   word: "text-sky-400",
   excel: "text-emerald-400",
   table: "text-emerald-400",
+  app: "text-amber-400",
   powerpoint: "text-orange-400",
   drawing: "text-violet-400",
   latex: "text-teal-400",
@@ -149,6 +152,8 @@ export function typeLabel(kind: IconKind, fileName?: string): string {
       return t("Nota");
     case "table":
       return t("Tabla");
+    case "app":
+      return t("Aplicación");
     case "drawing":
       return t("Dibujo");
     case "latex":

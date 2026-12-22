@@ -1,5 +1,5 @@
 import { Download, PenLine } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { reportViewer, useFileLinks, type FileLinks, type LinkState } from "@/app/files";
 import { isOfficeFile, useOfficeEnabled, useOfficeReload } from "@/app/office";
 import { useVault } from "@/app/vault/store";
@@ -9,6 +9,7 @@ import { OfficeEditor } from "./OfficeEditor";
 import { PdfView } from "./PdfView";
 import { PdfSignatures } from "./PdfSignatures";
 import { DrawingView } from "./DrawingView";
+import { isAppName } from "@/domain/vault/app";
 import { isDrawingName } from "@/domain/vault/drawing";
 import { isLatexName } from "@/domain/vault/latex";
 import { isPicture } from "@/domain/vault/gallery";
@@ -23,6 +24,8 @@ import { PERMISSION } from "@/domain/permissions";
 import type { TextAnchor } from "@/domain/vault/anchor";
 import type { ManualLink } from "@/domain/vault/types";
 import { getLocale, t } from "@/app/i18n";
+
+const AppView = lazy(() => import("./AppView").then((module) => ({ default: module.AppView })));
 
 type Kind = "image" | "pdf" | "drawing" | "latex" | "video" | "audio" | "email" | "other";
 
@@ -91,6 +94,28 @@ export function FileView({
         canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
         onOpenNote={onOpenNote}
       />
+    );
+  }
+  if (isAppName(file.name)) {
+    if (links && !shareId)
+      return (
+        <p className="grid flex-1 place-items-center px-6 text-center text-sm text-muted">
+          {t("Las aplicaciones no se pueden ver por enlace público.")}
+        </p>
+      );
+    return (
+      <Suspense
+        fallback={
+          <p className="grid flex-1 place-items-center px-6 text-sm text-muted">{t("Cargando…")}</p>
+        }
+      >
+        <AppView
+          key={docId}
+          docId={docId}
+          shareId={links ? shareId : undefined}
+          canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
+        />
+      </Suspense>
     );
   }
   return links ? (

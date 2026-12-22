@@ -3,6 +3,7 @@ import type { Sql } from "@/lib/db";
 import type { ManualLink } from "@/domain/vault/types";
 import { copyName } from "@/domain/vault/copy-name";
 import { descendantIds } from "@/domain/vault/portfolios";
+import { isAppName } from "@/domain/vault/app";
 import { isTableName } from "@/domain/vault/table";
 import { LEVELS } from "@/domain/classification";
 import { deleteBlob, putBlob, readBlob } from "./blobs";
@@ -15,7 +16,8 @@ import { freeTitle, nextRevision, VaultError } from "./vault";
 
 /**
  * Copy documents and folders of a vault into one of its folders, as copy and paste does: the
- * copies have files of their own, and tables their columns, rows and views. Versions, comments,
+ * copies have files of their own, and tables their columns, rows and views, and applications
+ * their pages. Versions, comments,
  * signatures, forms and shares stay with the originals.
  */
 
@@ -167,7 +169,9 @@ export async function copyItems(
       await copyTables(
         tx,
         ownerId,
-        docs.filter((doc) => isTableName(doc.file_name ?? "")).map((doc) => doc.id),
+        docs
+          .filter(({ file_name: name }) => isTableName(name ?? "") || isAppName(name ?? ""))
+          .map((doc) => doc.id),
         docIds,
         folderIds,
         actor,

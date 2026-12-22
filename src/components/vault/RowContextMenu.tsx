@@ -15,6 +15,7 @@ import {
   createDrawing,
   createLatex,
   createOffice,
+  createApp,
   createTable,
   NEW_OFFICE_ITEMS,
 } from "./ingest-files";
@@ -148,6 +149,7 @@ export function RowContextMenu({
     if (latexOn)
       fresh.push({ label: t("Documento LaTeX"), onClick: create(() => createLatex(portfolioId)) });
     fresh.push({ label: t("Tabla"), onClick: create(() => createTable(portfolioId)) });
+    fresh.push({ label: t("Aplicación"), onClick: create(() => createApp(portfolioId)) });
     if (officeOn)
       for (const { kind, label } of NEW_OFFICE_ITEMS)
         fresh.push({ label: t(label), onClick: create(() => createOffice(kind, portfolioId)) });

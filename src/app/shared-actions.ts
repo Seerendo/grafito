@@ -7,6 +7,7 @@ import { addSharedFile, createSharedNote, createSharedPortfolio } from "@/server
 import { deleteSharedDoc, deleteSharedPortfolio } from "@/server/workspace-trash.functions";
 import { t } from "@/app/i18n";
 import { ignoredUpload } from "@/domain/vault/folders";
+import { APP_EXTENSION, APP_MIME, emptyAppFile } from "@/domain/vault/app";
 import { emptyTableFile, TABLE_EXTENSION, TABLE_MIME } from "@/domain/vault/table";
 import type { Dropped, IncomingFile } from "@/components/vault/ingest-files";
 import { enqueueUpload, type UploadDestination } from "@/app/upload-queue";
@@ -185,6 +186,17 @@ export async function newSharedTable(
 ): Promise<string | null> {
   const file = new File([emptyTableFile()], `${t("Tabla")}${TABLE_EXTENSION}`, {
     type: TABLE_MIME,
+  });
+  return uploadToShared(shareId, portfolioId, [file], true);
+}
+
+/** Create an application inside a shared portfolio or workspace. */
+export async function newSharedApp(
+  shareId: string,
+  portfolioId: string | null,
+): Promise<string | null> {
+  const file = new File([emptyAppFile()], `${t("Aplicación")}${APP_EXTENSION}`, {
+    type: APP_MIME,
   });
   return uploadToShared(shareId, portfolioId, [file], true);
 }

@@ -1199,6 +1199,17 @@ portfolio at that moment, and the note's text as the merge base).
   toolbar switches to a **kanban** (group a select column; drag a card to
   change it), a **gallery** of cards or a **month calendar** (a date
   column). The choice is stored in `data_meta.layout` (migration 0028).
+- **Applications:** a `.aplicacion` file (`domain/vault/app.ts`) has no data:
+  its design (pages, cards, filters) is JSON in `data_meta.layout` of its own
+  document, with a revision that goes up on each save, so a save made from an
+  older one is refused (`server/app.ts`). `appOpen` returns the design and the
+  columns of its tables; `appRows` the rows of one table with only the columns
+  asked for, and unlike `tableOpen` it writes nothing and does not index. Each
+  table is checked against the share the application was opened through. The
+  browser (`AppView.tsx`, `use-app-tables.ts`) asks for one table at a time,
+  draws a chart when it comes into sight, filters in memory and does not poll.
+  Copies and transfers rename the tables in it as they do in relations
+  (`table-ids.ts`).
 - **Formulas:** a column of type `formula` stores an expression in
   `options.formula` (`domain/vault/formula.ts`), not a cell value. It can
   name other columns in the same row (`{Precio} * {Cantidad}`), with
@@ -1648,6 +1659,7 @@ assistants through MCP.
 | `list_comments`, `add_comment`                                     | `notes.read`        | Comments, as in the app: readers of a share may comment                                                                                                          |
 | `link_documents`, `link_pdf_phrase`                                | `links.manage`      | A manual link from an editable document; a link anchored on a PDF phrase                                                                                         |
 | `create_table`, `query_table`, `add_table_row`, `set_table_cell`   | upload, read, edit  | Tables by column name; formulas already calculated                                                                                                               |
+| `create_app`, `read_app`, `save_app_page`, `remove_app_page`       | upload, read, edit  | Pages of an application by the names of tables and columns; removing a page asks first                                                                           |
 | `delete_table_row`                                                 | `notes.edit`        | Deletes a row (kept in its history); `confirm` must repeat the row id                                                                                            |
 | `create_office_file`                                               | `files.upload`      | A blank `.docx`, `.xlsx` or `.pptx` from `domain/vault/office-blank.ts` (quota checked, stored like an upload), in the account's language unless `language` says |
 | `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` | `graph.view`        | Read-only walks over Grafeno's links within what the person can open                                                                                             |

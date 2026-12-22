@@ -7,6 +7,7 @@ import { locatePhrase, MAX_EXACT, type PhraseLocation } from "@/domain/vault/anc
 import type { Document, ManualKind, ManualLink } from "@/domain/vault/types";
 import { unpackTree } from "@/domain/share-pack";
 import { isPdfFile } from "@/domain/signature-box";
+import { isAppName } from "@/domain/vault/app";
 import { isTableName, tableColumnNames } from "@/domain/vault/table";
 import {
   blankOfficeFile,
@@ -15,6 +16,7 @@ import {
   type OfficeLang,
 } from "@/domain/vault/office-blank";
 import { safeFileName } from "@/domain/mail/message";
+import { createApp as saveApp } from "@/server/app";
 import { deleteBlob, putBlob } from "@/server/blobs";
 import { BLOCKED, classesOf, refuseLowering, type Classes } from "@/server/classification";
 import { newFileKey } from "@/server/files";
@@ -51,6 +53,7 @@ import {
   saveChart,
   type ChartInput,
 } from "./table-charts.ts";
+import { readPages, removePage, savePage, type FindTable, type PageInput } from "./app-pages.ts";
 import { addComment, listComments, MAX_COMMENT } from "@/server/comments";
 import { listVersions, readVersion } from "@/server/history";
 import {
@@ -692,6 +695,11 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
           ...showDoc(picked.doc),
         });
       }
+      if (isAppName(picked.doc.fileName ?? ""))
+        return fail("Es una aplicación", {
+          error: "Eso es una aplicación. Usa read_app para ver sus páginas.",
+          ...showDoc(picked.doc),
+        });
       const opened = await openReadable(sql, userId, picked.doc);
       if (!opened)
         return fail("No encontró el documento", {
@@ -1886,6 +1894,48 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         event: { label: `Vio el panel de «${picked.doc.title}»`, ok: true, docId: picked.doc.id },
       };
     },
+    async createApplication(input: { title: string; portfolio?: string }): Promise<ToolResult> {
+      const title = input.title.trim();
+      if (!title) return fail("No creó la aplicación", { error: "Escribe un título." });
+      const picked = await pickFolder(input.portfolio ?? "", "No encontró el portafolio");
+      if (!("folder" in picked)) return picked;
+      const write = (ownerId: string, portfolioId: string | null) =>
+        saveApp(sql, ownerId, { title, portfolioId, actor });
+      const made = picked.folder.shareId
+        ? await createShared(picked.folder, write)
+        : await write(userId, picked.folder.id);
+      if (typeof made === "string") return fail("No puede crear ahí", { error: made });
+      invalidate();
+      return {
+        result: { ...made, portfolio: picked.folder.name },
+        event: {
+          label: `Creó la aplicación «${made.title}»`,
+          ok: true,
+          docId: made.id,
+          changed: true,
+        },
+      };
+    },
+    async readApplication(ref: string): Promise<ToolResult> {
+      const picked = await pickApp(ref);
+      if (!("doc" in picked)) return picked;
+      const opened = await openReadable(sql, userId, picked.doc);
+      if (!opened)
+        return fail("No encontró la aplicación", {
+          error: "No lo encontré entre lo que puedes abrir.",
+        });
+      return {
+        result: {
+          ...showDoc(picked.doc),
+          pages: await readPages(sql, opened.ownerId, picked.doc.id, besides(picked.doc)),
+        },
+        event: { label: `Vio la aplicación «${picked.doc.title}»`, ok: true, docId: picked.doc.id },
+      };
+    },
+    saveApplicationPage: (ref: string, input: PageInput) =>
+      changeApp(ref, (ownerId, doc) => savePage(sql, ownerId, doc.id, input, besides(doc))),
+    removeApplicationPage: (ref: string, page: string) =>
+      changeApp(ref, (ownerId, doc) => removePage(sql, ownerId, doc.id, page)),
     moveTableColumn: (
       ref: string,
       input: { column: string; before: string; after: string; position: unknown },
@@ -2102,6 +2152,54 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
   }
 
   /** A change of a table this person can edit, and what it says when it cannot be made. */
+  async function pickApp(ref: string): Promise<{ doc: CorpusDoc } | ToolResult> {
+    const picked = await pickDoc(ref, "No encontró la aplicación");
+    if (!("doc" in picked)) return picked;
+    return isAppName(picked.doc.fileName ?? "")
+      ? picked
+      : fail("No encontró la aplicación", { error: "Eso no es una aplicación (.aplicacion)." });
+  }
+
+  async function changeApp(
+    ref: string,
+    change: (ownerId: string, doc: CorpusDoc) => Promise<{ ok: boolean; [key: string]: unknown }>,
+  ): Promise<ToolResult> {
+    const picked = await pickApp(ref);
+    if (!("doc" in picked)) return picked;
+    if (!caps.editNotes) return fail("No puede editar", { error: "No puedes editar notas." });
+    const ownerId = await writableOwner(sql, userId, picked.doc);
+    if (!ownerId)
+      return fail("No puede editarlo", {
+        error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
+      });
+    const { ok, ...result } = await change(ownerId, picked.doc);
+    if (!ok) return fail("No cambió la aplicación", result);
+    invalidate();
+    return {
+      result: { ...showDoc(picked.doc), ...result },
+      event: {
+        label: `Cambió la aplicación «${picked.doc.title}»`,
+        ok: true,
+        docId: picked.doc.id,
+        changed: true,
+      },
+    };
+  }
+
+  /** The tables an application can show: those of its vault or, shared, of its same share. */
+  function besides(app: CorpusDoc): FindTable {
+    return async (ref) => {
+      const picked = await pickTable(ref, false);
+      if (!("doc" in picked))
+        return { error: String((picked.result as { error?: unknown }).error ?? "") };
+      if (picked.doc.shareId !== app.shareId)
+        return {
+          error: `«${picked.doc.title}» no está junto a la aplicación: una aplicación solo muestra tablas de su misma carpeta compartida o de tu Carpeta Personal.`,
+        };
+      return { id: picked.doc.id, title: picked.doc.title };
+    };
+  }
+
   async function changeTable(
     ref: string,
     what: "la columna" | "el gráfico",

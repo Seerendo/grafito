@@ -9,6 +9,9 @@ async function namedIn(sql: Sql, ownerId: string, tables: string): Promise<Set<s
       union all
       select regexp_matches(options, '"tableId": *"([^"]+)"', 'g') from data_field
       where owner_id = ${ownerId} and doc_id = any(string_to_array(${tables}, ${"\n"}))
+      union all
+      select regexp_matches(layout, '"tableId": *"([^"]+)"', 'g') from data_meta
+      where owner_id = ${ownerId} and doc_id = any(string_to_array(${tables}, ${"\n"}))
     ) named
   `;
   return new Set(rows.map((row) => row.id));
@@ -16,7 +19,8 @@ async function namedIn(sql: Sql, ownerId: string, tables: string): Promise<Set<s
 
 /**
  * Tables whose documents changed id (copied, or given to someone who had one with that id):
- * their cells and columns name the new ones.
+ * their cells and columns, and the pages of applications,
+ * name the new ones.
  */
 export async function renameInTables(
   sql: Sql,
@@ -41,6 +45,11 @@ export async function renameInTables(
       update data_field set options = replace(options, ${before}, ${after})
       where owner_id = ${ownerId} and doc_id = any(string_to_array(${here}, ${"\n"}))
         and options like ${pattern}
+    `;
+    await sql`
+      update data_meta set layout = replace(layout, ${before}, ${after})
+      where owner_id = ${ownerId} and doc_id = any(string_to_array(${here}, ${"\n"}))
+        and layout like ${pattern}
     `;
   }
 }

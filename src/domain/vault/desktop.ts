@@ -1,4 +1,5 @@
 import { extensionOf } from "../file-extensions.ts";
+import { isAppName } from "./app.ts";
 import { isDrawingName } from "./drawing.ts";
 import { isLatexName } from "./latex.ts";
 import { isTableName } from "./table.ts";
@@ -13,6 +14,7 @@ export type IconKind =
   | "folder"
   | "note"
   | "table"
+  | "app"
   | "drawing"
   | "latex"
   | "pdf"
@@ -57,6 +59,7 @@ export function iconKind(document: {
   if (document.kind === "markdown") return "note";
   const name = document.file?.name ?? "";
   if (isTableName(name)) return "table";
+  if (isAppName(name)) return "app";
   if (isDrawingName(name)) return "drawing";
   if (isLatexName(name)) return "latex";
   const extension = extensionOf(name);

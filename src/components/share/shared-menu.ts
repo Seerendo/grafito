@@ -2,6 +2,7 @@ import { t } from "@/app/i18n";
 import {
   deleteFromShared,
   newSharedNote,
+  newSharedApp,
   newSharedTable,
   pickAndUpload,
   report,
@@ -107,6 +108,10 @@ export function sharedMenu(
               {
                 label: t("Tabla"),
                 onClick: () => void newSharedTable(shareId, here).then(done),
+              },
+              {
+                label: t("Aplicación"),
+                onClick: () => void newSharedApp(shareId, here).then(done),
               },
             ],
           },

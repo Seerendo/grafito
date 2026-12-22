@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { PERMISSION } from "@/domain/permissions";
 import {
   AGGREGATES,
   DATE_UNITS,
@@ -13,15 +12,10 @@ import {
 } from "@/domain/vault/pivot";
 import { FIELD_TYPES, VIEW_MODES } from "@/domain/vault/table";
 import { requireLease } from "@/server/lease";
-import { allows, readUserProfile } from "@/server/profile";
+import { tableAccess } from "@/server/table-access";
+import { readUserProfile } from "@/server/profile";
 import { deliverNotice } from "@/server/notify";
-import {
-  editableTarget,
-  grantedDocOwner,
-  peopleQuery,
-  shareCandidates,
-  shareOrgCandidates,
-} from "@/server/share";
+import { peopleQuery, shareCandidates, shareOrgCandidates } from "@/server/share";
 import {
   addRows,
   attachFile,
@@ -46,13 +40,7 @@ import {
   tableDigests,
   updateCell,
 } from "@/server/table";
-import {
-  eventChoices,
-  personChoices,
-  rowChoices,
-  shownColumns,
-  type Viewer,
-} from "@/server/table-refs";
+import { eventChoices, personChoices, rowChoices, shownColumns } from "@/server/table-refs";
 
 /**
  * Table server functions authorize reads with notes.read and mutations with notes.edit plus
@@ -62,34 +50,13 @@ import {
 const id = z.string().min(1).max(80);
 const where = z.object({ docId: id, shareId: id.optional() });
 
-async function access(userId: string, input: { docId: string; shareId?: string }, write: boolean) {
-  const sql = await requireLease(userId);
-  const profile = await readUserProfile(sql, userId);
-  const actor = profile.displayName || profile.loginName;
-  const mayRead = allows(profile, PERMISSION.notesRead);
-  const mayEdit = allows(profile, PERMISSION.notesEdit);
-  if (!mayRead || (write && !mayEdit)) return null;
-  const viewer: Viewer = { userId, calendar: allows(profile, PERMISSION.calendarUse) };
-  if (!input.shareId) return { sql, ownerId: userId, canEdit: mayEdit, actor, viewer };
-  const { shareId } = input;
-  // Another table its relations point to: only what this person can open through the same share.
-  viewer.reads = async (tableId: string) =>
-    tableId === input.docId || (await grantedDocOwner(sql, userId, shareId, tableId)) !== null;
-  const editable = mayEdit ? await editableTarget(sql, userId, input.shareId, input.docId) : null;
-  if (write)
-    return editable ? { sql, ownerId: editable.ownerId, canEdit: true, actor, viewer } : null;
-  const ownerId =
-    editable?.ownerId ?? (await grantedDocOwner(sql, userId, input.shareId, input.docId));
-  return ownerId ? { sql, ownerId, canEdit: Boolean(editable), actor, viewer } : null;
-}
-
 const denied = { ok: false as const, error: "No puedes cambiar esta tabla." };
 
 export const tableOpen = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, false);
+    const ctx = await tableAccess(context.userId, data, false);
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
     const table = await readTable(ctx.sql, ctx.ownerId, data.docId, ctx.viewer);
     return { ok: true as const, canEdit: ctx.canEdit, ...table };
@@ -100,7 +67,7 @@ export const tableChanges = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.extend({ since: z.number() }).parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, false);
+    const ctx = await tableAccess(context.userId, data, false);
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
     return {
       ok: true as const,
@@ -129,7 +96,7 @@ export const tableSaveField = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     return saveField(ctx.sql, ctx.ownerId, data.docId, data.field);
   });
@@ -141,7 +108,7 @@ export const tableMoveField = createServerFn({ method: "POST" })
     where.extend({ fieldId: id, place: z.object({ id, after: z.boolean() }) }).parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     await moveField(ctx.sql, ctx.ownerId, data.docId, data.fieldId, data.place);
     return { ok: true as const };
@@ -151,7 +118,7 @@ export const tableDeleteField = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.extend({ fieldId: id }).parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     await deleteField(ctx.sql, ctx.ownerId, data.docId, data.fieldId);
     return { ok: true as const };
@@ -170,7 +137,7 @@ export const tableAddRows = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     return addRows(ctx.sql, ctx.ownerId, data.docId, data.rows, ctx.actor);
   });
@@ -181,7 +148,7 @@ export const tableUpdateCell = createServerFn({ method: "POST" })
     where.extend({ rowId: id, fieldId: id, value: z.unknown() }).parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     return updateCell(ctx.sql, ctx.ownerId, data.docId, data, ctx.actor);
   });
@@ -192,7 +159,7 @@ export const tableDeleteRows = createServerFn({ method: "POST" })
     where.extend({ rowIds: z.array(id).min(1).max(1000) }).parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     await deleteRows(ctx.sql, ctx.ownerId, data.docId, data.rowIds, ctx.actor);
     return { ok: true as const };
@@ -229,7 +196,7 @@ export const tableSaveLayout = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     return saveLayout(ctx.sql, ctx.ownerId, data.docId, data.layout);
   });
@@ -238,7 +205,7 @@ export const tableRowHistory = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.extend({ rowId: id }).parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, false);
+    const ctx = await tableAccess(context.userId, data, false);
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
     return {
       ok: true as const,
@@ -262,7 +229,7 @@ export const tableSaveForm = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     const saved = await saveForm(ctx.sql, ctx.ownerId, data.docId, data, ctx.actor);
     if (!saved.ok || (data.userIds === undefined && data.orgIds === undefined)) return saved;
@@ -292,7 +259,7 @@ export const tableFormPeople = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.extend(peopleQuery.shape).parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return { users: [], orgs: [] };
     return {
       users: await shareCandidates(ctx.sql, context.userId, data.query, data.keep),
@@ -305,7 +272,7 @@ export const tableRevokeForm = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     const form = await revokeFormLink(ctx.sql, ctx.ownerId, data.docId, ctx.actor);
     if (!form) return { ok: false as const, error: "No hay un enlace que revocar." };
@@ -316,7 +283,7 @@ export const tableFormActivity = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return { periods: [], events: [] };
     return formActivity(ctx.sql, ctx.ownerId, data.docId);
   });
@@ -335,7 +302,7 @@ export const tableRefChoices = createServerFn({ method: "GET" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     if (data.type === "user")
       return { ok: true as const, choices: await personChoices(ctx.sql, data.query) };
@@ -359,7 +326,7 @@ export const tableShownColumns = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.extend({ tableId: z.string().max(80) }).parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx || (ctx.viewer.reads && !(await ctx.viewer.reads(data.tableId)))) return [];
     return shownColumns(ctx.sql, ctx.ownerId, data.tableId);
   });
@@ -377,7 +344,7 @@ export const tableAttach = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await access(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     const { mayUpload } = await import("@/server/upload-target");
     if (!(await mayUpload(ctx.sql, context.userId, data.key, data.shareId ?? null)))

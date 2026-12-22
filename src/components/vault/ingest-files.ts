@@ -14,6 +14,7 @@ import { LATEX_EXTENSION, LATEX_MIME, latexTemplate } from "@/domain/vault/latex
 import { ignoredUpload } from "@/domain/vault/folders";
 import { uploadTitleBase } from "@/domain/vault/upload-names";
 import { asIncoming, type Dropped, type IncomingFile } from "@/domain/vault/dropped-entries";
+import { APP_EXTENSION, APP_MIME, emptyAppFile } from "@/domain/vault/app";
 import { emptyTableFile, TABLE_EXTENSION, TABLE_MIME } from "@/domain/vault/table";
 import { blankOfficeFile, OFFICE_KINDS, type OfficeKind } from "@/domain/vault/office-blank";
 
@@ -266,6 +267,14 @@ export async function createOffice(kind: OfficeKind, portfolioId: string | null)
 export async function createTable(portfolioId: string | null): Promise<void> {
   const file = new File([emptyTableFile()], `${t("Tabla")}${TABLE_EXTENSION}`, {
     type: TABLE_MIME,
+  });
+  await ingestExternalFiles([file], portfolioId, { open: true });
+}
+
+/** Create and open an application without pages in portfolioId; see domain/vault/app.ts. */
+export async function createApp(portfolioId: string | null): Promise<void> {
+  const file = new File([emptyAppFile()], `${t("Aplicación")}${APP_EXTENSION}`, {
+    type: APP_MIME,
   });
   await ingestExternalFiles([file], portfolioId, { open: true });
 }

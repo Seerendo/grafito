@@ -124,7 +124,7 @@ export async function queryContent(
     select d.id as doc_id, d.title, d.kind, d.portfolio_id,
       case
         when d.kind = 'markdown' then coalesce(d.content, '')
-        when d.file_name ilike '%.tabla' then coalesce(nullif(m.search_text, ''), i.body, '')
+        when (d.file_name ilike '%.tabla' or d.file_name ilike '%.aplicacion') then coalesce(nullif(m.search_text, ''), i.body, '')
         when coalesce(i.body, '') <> '' then i.body
         else coalesce(m.search_text, '')
       end as body
@@ -169,7 +169,7 @@ export async function indexedBody(
 ): Promise<string | null> {
   const rows = await sql<{ body: string }>`
     select case
-      when d.file_name ilike '%.tabla' then coalesce(nullif(m.search_text, ''), nullif(i.body, ''), '')
+      when (d.file_name ilike '%.tabla' or d.file_name ilike '%.aplicacion') then coalesce(nullif(m.search_text, ''), nullif(i.body, ''), '')
       else coalesce(nullif(i.body, ''), '')
     end as body
     from vault_doc d

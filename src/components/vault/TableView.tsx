@@ -1,6 +1,5 @@
 import { placed, type Place } from "@/domain/vault/order";
 import { SearchField } from "@/components/ui/SearchField";
-import { openFolderWindow } from "@/app/desktop-windows";
 import { uuid } from "@/lib/uuid";
 import {
   ArrowDown,
@@ -74,7 +73,6 @@ import {
   guessType,
   isMultiple,
   isRefType,
-  isTableName,
   isVaultRef,
   parseCsv,
   pickerValue,
@@ -111,7 +109,9 @@ import { RowHistoryDialog, TableBoards } from "./TableBoards";
 import { RefChooser } from "./RefChooser";
 import { FormDialog } from "./TableForm";
 import type { Reader } from "./TableDashboard";
-import { intl, t } from "@/app/i18n";
+import { cellText } from "./cell-text";
+import { useTargets, type Target } from "./table-targets";
+import { t } from "@/app/i18n";
 
 /** Most tables have none: its code comes when it is opened. */
 const TablePdf = lazy(() => import("./TablePdf").then((module) => ({ default: module.TablePdf })));
@@ -197,92 +197,6 @@ const REF_EMPTY: Record<RefType, string> = {
   user: "Elegir usuario…",
   event: "Elegir evento…",
 };
-
-type Target = {
-  id: string;
-  title: string;
-  kind: "document" | "portfolio";
-  file: boolean;
-  table: boolean;
-  place: string;
-};
-
-/** Available link targets and navigation for the personal or shared vault. */
-function useTargets(
-  shareId: string | undefined,
-  selfId: string,
-  onOpenNote?: (id: string) => void,
-) {
-  const documents = useVault((state) => state.documents);
-  const portfolios = useVault((state) => state.portfolios);
-  const tree = useSharedView((state) =>
-    shareId && state.tree?.share.id === shareId ? state.tree : null,
-  );
-  const targets = useMemo<Target[]>(() => {
-    const folderName = (list: { id: string; name: string }[], id: string | null) =>
-      list.find((item) => item.id === id)?.name ?? "";
-    if (shareId) {
-      if (!tree) return [];
-      return [
-        ...tree.portfolios.map((portfolio) => ({
-          id: portfolio.id,
-          title: portfolio.name,
-          kind: "portfolio" as const,
-          file: false,
-          table: false,
-          place: folderName(tree.portfolios, portfolio.parentId),
-        })),
-        ...tree.documents
-          .filter((document) => document.id !== selfId)
-          .map((document) => ({
-            id: document.id,
-            title: document.title,
-            kind: "document" as const,
-            file: document.kind === "file",
-            table: isTableName(document.file?.name ?? ""),
-            place: folderName(tree.portfolios, document.portfolioId),
-          })),
-      ];
-    }
-    return [
-      ...portfolios.map((portfolio) => ({
-        id: portfolio.id,
-        title: portfolio.name,
-        kind: "portfolio" as const,
-        file: false,
-        table: false,
-        place: folderName(portfolios, portfolio.parentId),
-      })),
-      ...documents
-        .filter((document) => document.id !== selfId)
-        .map((document) => ({
-          id: document.id,
-          title: document.title,
-          kind: "document" as const,
-          file: document.kind === "file",
-          table: isTableName(document.file?.name ?? ""),
-          place: folderName(portfolios, document.portfolioId) || t("Carpeta Personal"),
-        })),
-    ];
-  }, [shareId, tree, documents, portfolios, selfId]);
-  const byKey = useMemo(
-    () => new Map(targets.map((target) => [`${target.kind}:${target.id}`, target])),
-    [targets],
-  );
-  const title = (ref: VaultRef) => byKey.get(`${ref.kind}:${ref.id}`)?.title ?? t("(ya no está)");
-  const open = (ref: VaultRef) => {
-    if (shareId) {
-      if (!tree) return;
-      if (ref.kind === "portfolio") useSharedView.getState().openSharedPortfolio(tree, ref.id);
-      else useSharedView.getState().openShared(tree, ref.id);
-      return;
-    }
-    if (ref.kind === "portfolio") openFolderWindow(ref.id);
-    else if (onOpenNote) onOpenNote(ref.id);
-    else useVault.getState().setActive(ref.id);
-  };
-  return { targets, title, open, byKey };
-}
 
 export function TableView({
   docId,
@@ -764,31 +678,7 @@ export function TableView({
       );
   };
 
-  const display = (field: TableField, value: CellValue): string => {
-    if (value === null || value === undefined) return "";
-    if ((field.type === "number" || field.type === "formula") && typeof value === "number")
-      return new Intl.NumberFormat(intl()).format(value);
-    if (
-      typeof value === "string" &&
-      (field.type === "date" || (field.type === "formula" && /^\d{4}-\d{2}-\d{2}$/.test(value)))
-    ) {
-      const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-      return Number.isNaN(date.getTime())
-        ? value
-        : new Intl.DateTimeFormat(intl(), {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }).format(date);
-    }
-    if (field.type === "checkbox" || (field.type === "formula" && typeof value === "boolean"))
-      return value ? t("Sí") : "";
-    if ((field.type === "link" || field.type === "file") && Array.isArray(value))
-      return (value as unknown[]).filter(isVaultRef).map(labelOf).join(", ");
-    if (isRefType(field.type)) return cellRefs(value).map(refTextOf(field)).join(", ");
-    if (field.type === "select") return chosenOptions(value).join(", ");
-    return String(value);
-  };
+  const display = (field: TableField, value: CellValue) => cellText(field, value, read);
 
   const exportCsv = () => {
     const header = fields.map((field) => field.name);

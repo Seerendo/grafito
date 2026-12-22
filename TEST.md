@@ -3050,6 +3050,20 @@ Antivirus, Subida de archivos, Cifrado, Clasificación and Limpieza automática 
 
 Looking at them brought out, and fixed: names cut to the same letters under the columns, a heat map of one tone, and the colors of the dark theme on paper.
 
+## Round 153: applications on the data of tables
+
+| Checked in `app.e2e.mjs` (7), on a table of 20,000 rows                                                                                         |     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| Created from the menu and designed by hand: chart, list, text, filter, pages and buttons                                                        | ✅  |
+| Over MCP: read, pages added, changed, moved and removed; what is wrong is said and changes nothing                                              | ✅  |
+| Going through pages and filtering, two tables at once; the sums match the database, no rows are asked for again and unused columns are not sent | ✅  |
+| At 390 px nothing overflows and the pages go above                                                                                              | ✅  |
+| Shared for reading: a table out of the share is not shown, and neither its name nor its data reach the browser                                  | ✅  |
+| A change made meanwhile by someone else is not written over                                                                                     | ✅  |
+| A copied folder has an application that uses the copied tables                                                                                  | ✅  |
+
+With the 20,000 rows and four columns, the first page took 0.8 s (opening its folder included) and 1.1 MB before compression; it was 9.2 MB until the rows travelled without the names of their columns. Another page took 0.07 s and a filter on two tables 0.2 s, with no task over 50 ms holding up the page. `table-charts`, `table-columns`, `table-references`, `share-table`, `transfer-copy`, `table-tools` and `mcp` pass too.
+
 ## Useful commands
 
 ```bash

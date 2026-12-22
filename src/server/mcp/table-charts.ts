@@ -33,7 +33,7 @@ export type ChartInput = {
   height?: unknown;
 };
 
-const present = (widget: Widget, fields: TableField[], position: number) => {
+export const present = (widget: Widget, fields: TableField[], position: number) => {
   const name = (id: string | null) =>
     id ? (fields.find((field) => field.id === id)?.name ?? null) : null;
   return {
@@ -88,6 +88,25 @@ export async function saveChart(sql: Sql, ownerId: string, docId: string, input:
   if (input.chart?.trim() && !before) return unknownChart(input.chart, widgets, fields);
   if (!before && widgets.length >= MAX_WIDGETS)
     return { ok: false as const, error: `Como mucho ${MAX_WIDGETS} gráficos por tabla.` };
+  const made = chartFrom(before, input, fields);
+  if ("error" in made) return { ok: false as const, error: made.error };
+  const next = made.widget;
+  const saved = await saveLayout(sql, ownerId, docId, {
+    ...layout,
+    widgets: cleanWidgets(
+      before ? widgets.map((widget) => (widget === before ? next : widget)) : [...widgets, next],
+    ),
+  });
+  const at = saved.layout.widgets.findIndex((widget) => widget.id === next.id);
+  return { ok: true as const, chart: present(saved.layout.widgets[at]!, fields, at + 1) };
+}
+
+/** A chart as it is written: what is not said stays as it was, or as it usually is. */
+export function chartFrom(
+  before: Widget | undefined,
+  input: ChartInput,
+  fields: TableField[],
+): { widget: Widget } | { error: string } {
   const next: Widget = before
     ? { ...before }
     : {
@@ -132,7 +151,7 @@ export async function saveChart(sql: Sql, ownerId: string, docId: string, input:
       (!before && next.valueFieldId ? "sum" : next.aggregate);
     next.unit = choice(input.dates, DATE_UNITS, "dates tiene que ser uno de") ?? next.unit;
   } catch (error) {
-    return { ok: false as const, error: (error as Error).message };
+    return { error: (error as Error).message };
   }
   if (input.title?.trim()) next.title = input.title.trim();
   const size = (value: unknown, now: number | null) =>
@@ -140,15 +159,8 @@ export async function saveChart(sql: Sql, ownerId: string, docId: string, input:
   next.wide = size(input.width, next.wide);
   next.tall = size(input.height, next.tall);
   const problem = chartProblem(next, fields);
-  if (problem) return { ok: false as const, error: problem };
-  const saved = await saveLayout(sql, ownerId, docId, {
-    ...layout,
-    widgets: cleanWidgets(
-      before ? widgets.map((widget) => (widget === before ? next : widget)) : [...widgets, next],
-    ),
-  });
-  const at = saved.layout.widgets.findIndex((widget) => widget.id === next.id);
-  return { ok: true as const, chart: present(saved.layout.widgets[at]!, fields, at + 1) };
+  if (problem) return { error: problem };
+  return { widget: next };
 }
 
 /** What a chart is missing to be drawn, in words. */
