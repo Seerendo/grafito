@@ -518,6 +518,70 @@ describe("MCP server", () => {
     assert.match(guide.data.guide, /update_note_section/);
   });
 
+  test("changes sent together to one note are all kept", async () => {
+    const { data: note } = await tool(owner.token, "create_note", {
+      title: `A la vez ${stamp}`,
+      content: "# Uno\n\nx\n\n# Dos\n\ny\n\n# Tres\n\nz",
+    });
+    const answers = await Promise.all([
+      ...Array.from({ length: 8 }, (_, index) =>
+        tool(owner.token, "update_note", {
+          id: note.id,
+          content: `añadido-${index}.`,
+          append: true,
+        }),
+      ),
+      ...["Uno", "Dos", "Tres"].map((section) =>
+        tool(owner.token, "update_note_section", {
+          id: note.id,
+          section,
+          content: `nuevo-${section}.`,
+        }),
+      ),
+    ]);
+    for (const answer of answers) assert.ok(!answer.error, JSON.stringify(answer.data));
+    const [{ content }] = await query(`select content from vault_doc where id = $1`, [note.id]);
+    // The last section goes to the end of the note, so it may replace what was added before.
+    for (const text of ["nuevo-Uno.", "nuevo-Dos.", "nuevo-Tres."])
+      assert.ok(content.includes(text), `${text} in\n${content}`);
+
+    const { data: plain } = await tool(owner.token, "create_note", {
+      title: `Diario ${stamp}`,
+      content: "Primera línea.",
+    });
+    await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        tool(owner.token, "update_note", {
+          id: plain.id,
+          content: `añadido-${index}.`,
+          append: true,
+        }),
+      ),
+    );
+    const [{ content: diary }] = await query(`select content from vault_doc where id = $1`, [
+      plain.id,
+    ]);
+    assert.equal(diary.match(/añadido-/g)?.length, 10, diary);
+  });
+
+  test("charts sent together to one table are all kept", async () => {
+    const { data: table } = await tool(owner.token, "create_table", { title: `Tablero ${stamp}` });
+    await tool(owner.token, "add_table_column", { table: table.id, name: "Tipo", type: "texto" });
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, (_, index) =>
+        tool(owner.token, "save_table_chart", {
+          table: table.id,
+          title: `Gráfico ${index}`,
+          kind: "bars",
+          group_by: "Tipo",
+        }),
+      ),
+    );
+    for (const answer of answers) assert.ok(!answer.error, JSON.stringify(answer.data));
+    const { data } = await tool(owner.token, "list_table_charts", { table: table.id });
+    assert.equal(data.charts.length, 6, JSON.stringify(data.charts.map((chart) => chart.title)));
+  });
+
   test("deleting needs the exact name in confirm; the trash restores it", async () => {
     const note = await tool(owner.token, "create_note", { title: "Borrador MCP", content: "x" });
     const unconfirmed = await tool(owner.token, "delete_note", { id: note.data.id, confirm: "sí" });

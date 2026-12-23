@@ -74,10 +74,8 @@ const unknownChart = (ref: string, widgets: Widget[], fields: TableField[]): Ref
 });
 
 async function read(sql: Sql, ownerId: string, docId: string) {
-  const [layout, fields] = await Promise.all([
-    readLayout(sql, ownerId, docId),
-    readFields(sql, ownerId, docId),
-  ]);
+  const layout = await readLayout(sql, ownerId, docId);
+  const fields = await readFields(sql, ownerId, docId);
   return { layout, fields };
 }
 

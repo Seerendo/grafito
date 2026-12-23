@@ -68,6 +68,7 @@ import { addComment, listComments, MAX_COMMENT } from "@/server/comments";
 import { listVersions, readVersion } from "@/server/history";
 import {
   addNamedRow,
+  alone,
   createTable as saveTable,
   deleteRows,
   queryRows,
@@ -1968,14 +1969,19 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       ref: string,
       input: { column: string; before: string; after: string; position: unknown },
     ) => changeTable(ref, "la columna", (ownerId, docId) => moveColumn(sql, ownerId, docId, input)),
+    // The dashboard is written whole: one change at a time, or two sent together would lose one.
     saveTableChart: (ref: string, input: ChartInput) =>
-      changeTable(ref, "el gráfico", (ownerId, docId) => saveChart(sql, ownerId, docId, input)),
+      changeTable(ref, "el gráfico", (ownerId, docId) =>
+        alone(sql, ownerId, docId, (tx) => saveChart(tx, ownerId, docId, input)),
+      ),
     moveTableChart: (ref: string, chart: string, position: number) =>
       changeTable(ref, "el gráfico", (ownerId, docId) =>
-        moveChart(sql, ownerId, docId, chart, position),
+        alone(sql, ownerId, docId, (tx) => moveChart(tx, ownerId, docId, chart, position)),
       ),
     removeTableChart: (ref: string, chart: string) =>
-      changeTable(ref, "el gráfico", (ownerId, docId) => removeChart(sql, ownerId, docId, chart)),
+      changeTable(ref, "el gráfico", (ownerId, docId) =>
+        alone(sql, ownerId, docId, (tx) => removeChart(tx, ownerId, docId, chart)),
+      ),
     async deleteTableColumn(ref: string, column: string, confirm: string): Promise<ToolResult> {
       const picked = await pickTable(ref, true);
       if (!("doc" in picked)) return picked;

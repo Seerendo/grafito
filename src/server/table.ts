@@ -320,7 +320,7 @@ const turns = new Map<string, Promise<unknown>>();
  * Change a table alone, also among several instances: two rows checked at once would both find
  * their identifier free, and both would be written.
  */
-async function alone<T>(
+export async function alone<T>(
   sql: Sql,
   ownerId: string,
   docId: string,
