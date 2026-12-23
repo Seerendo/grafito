@@ -1412,26 +1412,34 @@ async function purgeDocs(sql: Sql, userId: string, ids: readonly string[]): Prom
   let gone = 0;
   const keys = new Set<string>();
   for (let at = 0; at < ids.length; at += 500) {
-    const batch = idList(ids.slice(at, at + 500));
-    const rows = await sql<{ file_key: string | null; trashed: unknown }>`
-      select file_key, deleted_at is not null as trashed from vault_doc
-      where user_id = ${userId} and deleted
-        and id = any(string_to_array(${batch}, E'\\n'))
-      union all
-      select file_key, false as trashed from vault_doc_version
-      where user_id = ${userId} and file_key is not null
-        and doc_id = any(string_to_array(${batch}, E'\\n'))
+    const asked = idList(ids.slice(at, at + 500));
+    // Emptied and read in one statement: only what is still deleted. One restored meanwhile (the
+    // list a browser shows may be old) keeps its versions, comments, signatures and rows.
+    const rows = await sql<{ id: string; file_key: string | null; trashed: unknown }>`
+      with old as (
+        select id, file_key, deleted_at is not null as trashed from vault_doc
+        where user_id = ${userId} and deleted
+          and id = any(string_to_array(${asked}, E'\\n'))
+        for update
+      )
+      update vault_doc d set content = '', file_data = null, file_key = null, file_size = null,
+        links_json = '[]', deleted_at = null
+      from old
+      where d.user_id = ${userId} and d.id = old.id
+      returning d.id, old.file_key, old.trashed
     `;
+    if (rows.length === 0) continue;
     for (const row of rows) {
       if (row.file_key) keys.add(row.file_key);
       if (row.trashed === true || row.trashed === "t" || row.trashed === 1) gone += 1;
     }
-    await sql`
-      update vault_doc set content = '', file_data = null, file_key = null, file_size = null,
-        links_json = '[]', deleted_at = null
-      where user_id = ${userId} and deleted and id = any(string_to_array(${batch}, E'\\n'))
+    const batch = idList(rows.map((row) => row.id));
+    const versions = await sql<{ file_key: string | null }>`
+      delete from vault_doc_version
+      where user_id = ${userId} and doc_id = any(string_to_array(${batch}, E'\\n'))
+      returning file_key
     `;
-    await sql`delete from vault_doc_version where user_id = ${userId} and doc_id = any(string_to_array(${batch}, E'\\n'))`;
+    for (const version of versions) if (version.file_key) keys.add(version.file_key);
     await sql`
       delete from trash_link where user_id = ${userId}
         and (target_id = any(string_to_array(${batch}, E'\\n'))

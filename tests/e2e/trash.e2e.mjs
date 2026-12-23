@@ -11,6 +11,7 @@
  *
  * Each run creates fresh "e2etr-" members. T21 restarts the test stack's app container.
  */
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { after, before, describe, test } from "node:test";
@@ -311,6 +312,45 @@ for (const engine of engines) {
       assert.equal(doc[0].portfolio_id, ids.planos);
       assert.equal(doc[0].title, "p2");
       assert.ok(doc[0].file_key);
+      await context.close();
+    });
+
+    test("T20b an old trash list cannot empty what another session already restored", async () => {
+      const { who, context, page, ids } = await stocked(browser, person);
+      const id = ids["suelta-1"];
+      await query(
+        `insert into vault_doc_version (id, user_id, doc_id, title, content, author, created_at)
+         values ($1, $2, $3, 'suelta-1', '# Antes', '', 1)`,
+        [randomUUID(), who.userId, id],
+      );
+      await query(
+        `insert into data_row (owner_id, doc_id, id, position, created_at, updated_at)
+         values ($1, $2, 'fila', 1, 1, 1)`,
+        [who.userId, id],
+      );
+      const kept = async () =>
+        (
+          await query(
+            `select (select count(*)::int from vault_doc_version where user_id = $1 and doc_id = $2) as versions,
+                    (select count(*)::int from data_row where owner_id = $1 and doc_id = $2) as rows`,
+            [who.userId, id],
+          )
+        )[0];
+      await openTrash(page);
+      await deleteRows(page, [`doc:${id}`]);
+      await row(page, id).waitFor();
+      const other = await signIn(browser, who, { fresh: true });
+      await openTrash(other.page);
+      await row(other.page, id).getByRole("button", { name: "Recuperar" }).click();
+      await until(async () => (await deletedOnServer(who.userId, [id])) === 0, "restored");
+      const before = await kept();
+      assert.ok(before.versions >= 1 && before.rows === 1);
+      // The first session still lists it.
+      await row(page, id).getByRole("button", { name: "Eliminar" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Eliminar para siempre" }).click();
+      await row(page, id).waitFor({ state: "detached" });
+      assert.deepEqual(await kept(), before, "its history and its rows are still there");
+      await other.context.close();
       await context.close();
     });
 
