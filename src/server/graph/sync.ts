@@ -1,6 +1,7 @@
 import type { BatchOp } from "@grafenodb/client";
 import type { Sql } from "@/lib/db";
 import { claimJob } from "@/server/jobs";
+import { nextMark, SETTLE_MS, type IndexMark } from "@/server/index/mark";
 import { parseLinks } from "@/server/vault-index";
 import {
   grafeno,
@@ -21,6 +22,10 @@ import { analysisPass, clearAnalyses } from "./analysis";
  * the links between notes, files and portfolios so the graph and mentions are read without
  * scanning every document. Each owner's vault_state revision says what changed: a pass writes
  * the rows with a newer rev and records the revision in graph_sync. One replica syncs at a time.
+ *
+ * A revision is reserved before its rows are written, so a pass can go by one that is not there
+ * yet: a minute after a change (index/mark.ts) a pass looks again at everything since the last
+ * time it did.
  */
 
 const TICK_MS = 2_000;
@@ -31,10 +36,12 @@ const LOCK_MS = 120_000;
 const OWNERS_PER_PASS = 25;
 const PAGE = 1_000;
 /**
- * A revision is reserved before its rows are written, so a pass can read the revision while a
- * write is still running. Each pass re-reads this many revisions back; rewriting is harmless.
+ * Each pass re-reads this many revisions back, for the writes that end soon after it; rewriting
+ * is harmless.
  */
 const OVERLAP = 20;
+/** Revisions that may still be being written when a vault is copied whole. */
+const IN_FLIGHT = 200;
 const HEAL_MS = 5 * 60_000;
 
 type DocRow = {
@@ -73,22 +80,42 @@ async function writeOps(namespace: string, groups: BatchOp[][]): Promise<void> {
   for (const batch of chunkOps(groups)) await ns.batch(batch);
 }
 
-/** Write one owner's changes since a revision; a negative revision copies the whole vault. */
+/** Where the copy of one owner's vault is: the last revision read, and what to look at again. */
+type SyncRow = {
+  rev: unknown;
+  mark_rev: unknown;
+  settle_rev: unknown;
+  settle_at: unknown;
+};
+
+function markOf(row: SyncRow): IndexMark {
+  const rev = Number(row.rev);
+  return {
+    rev: row.mark_rev === null ? Math.max(0, rev - IN_FLIGHT) : Number(row.mark_rev),
+    settleRev: row.settle_rev === null ? null : Number(row.settle_rev),
+    settleAt: Number(row.settle_at),
+    readRev: rev,
+  };
+}
+
+/** Write one owner's changes; without a mark, copies the whole vault. */
 export async function syncOwner(
   sql: Sql,
   ownerId: string,
-  since: number,
+  mark: IndexMark | null,
   revision: number,
 ): Promise<void> {
   const engine = grafeno();
   if (!engine) return;
   const namespace = ownerNamespace(ownerId);
-  const whole = since < 0;
+  const whole = mark === null;
+  const askedAt = Date.now();
   if (whole) {
     // Start clean: the engine may hold an older copy of this vault.
     await engine.dropNamespace(namespace).catch(() => undefined);
   }
-  const from = whole ? -1 : Math.max(-1, since - OVERLAP);
+  const settling = mark !== null && mark.settleRev !== null && askedAt - mark.settleAt >= SETTLE_MS;
+  const from = !mark ? -1 : settling ? mark.rev : Math.max(-1, mark.readRev - OVERLAP);
 
   const portfolios = await sql<PortfolioRow>`
     select id, links_json, deleted from vault_portfolio where user_id = ${ownerId} and rev > ${from}
@@ -138,9 +165,18 @@ export async function syncOwner(
   }
 
   const now = Date.now();
+  const start = Math.max(0, revision - IN_FLIGHT);
+  const next = nextMark(
+    mark ?? { rev: start, settleRev: null, settleAt: 0, readRev: 0 },
+    revision,
+    askedAt,
+  );
   await sql`
-    insert into graph_sync (owner_id, rev, synced_at, last_error) values (${ownerId}, ${revision}, ${now}, '')
-    on conflict (owner_id) do update set rev = excluded.rev, synced_at = excluded.synced_at, last_error = ''
+    insert into graph_sync (owner_id, rev, synced_at, last_error, mark_rev, settle_rev, settle_at)
+    values (${ownerId}, ${revision}, ${now}, '', ${next.rev}, ${next.settleRev}, ${next.settleAt})
+    on conflict (owner_id) do update set rev = excluded.rev, synced_at = excluded.synced_at,
+      last_error = '', mark_rev = excluded.mark_rev, settle_rev = excluded.settle_rev,
+      settle_at = excluded.settle_at
   `;
 }
 
@@ -211,17 +247,18 @@ export async function graphPass(sql: Sql): Promise<void> {
     if (!(await claimJob(sql, LOCK, LOCK_MS))) return;
     try {
       await heal(sql);
-      const owners = await sql<{ user_id: string; revision: unknown; rev: unknown }>`
-        select s.user_id, s.revision, g.rev
+      const owners = await sql<SyncRow & { user_id: string; revision: unknown }>`
+        select s.user_id, s.revision, g.rev, g.mark_rev, g.settle_rev, g.settle_at
         from vault_state s left join graph_sync g on g.owner_id = s.user_id
         where g.owner_id is null or s.revision > g.rev
+          or (g.settle_rev is not null and g.settle_at <= ${Date.now() - SETTLE_MS})
         order by g.owner_id is not null, s.user_id
         limit ${OWNERS_PER_PASS}
       `;
       for (const owner of owners) {
-        const since = owner.rev === null || owner.rev === undefined ? -1 : Number(owner.rev);
+        const whole = owner.rev === null || owner.rev === undefined || Number(owner.rev) < 0;
         try {
-          await syncOwner(sql, owner.user_id, since, Number(owner.revision));
+          await syncOwner(sql, owner.user_id, whole ? null : markOf(owner), Number(owner.revision));
         } catch (error) {
           await noteError(sql, owner.user_id, error);
           // The engine stopped answering: wait for the next health check instead of failing

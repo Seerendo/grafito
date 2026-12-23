@@ -341,6 +341,7 @@ The `vault/` pieces:
 | `0081_chat_backup.sql`        | `chat_backup_request`: who asked to save a copy of a conversation, and until when they may                                                                                                                                                                                                                    |
 | `0083_calls.sql`              | Permissions `calls.use` and `calls.record`; `call_room`, `call_person`, `call_message` (until the call ends), `call_recording` and `call_recording_part`                                                                                                                                                      |
 | `0084_data_changed.sql`       | `data_meta.changed_at`: when the pages of an application, or the views of a table, last changed, for the file retention                                                                                                                                                                                       |
+| `0085_graph_settle.sql`       | `graph_sync`: up to where the copy to Grafeno is whole, and what it has to look at again                                                                                                                                                                                                                      |
 
 ## Access flow
 
@@ -1010,7 +1011,8 @@ vault with the links already resolved. Details: [docs/GRAPH.md](docs/GRAPH.md).
 - **Copy:** `nextRevision` (every vault write) nudges `server/graph/sync.ts`,
   which writes the records whose `rev` is newer than `graph_sync.rev`
   (migration 0038), re-reading 20 revisions back because a revision is
-  reserved before its rows are written. One replica copies at a time
+  reserved before its rows are written, and once more a minute after a change
+  for the writes that took longer (migration 0085). One replica copies at a time
   (`claimJob`). A vault Grafeno lost is copied again, and namespaces of
   deleted owners are dropped, every five minutes.
 - **Model:** ids become UUIDs (`nodeId`); links point at a `Title` node

@@ -298,6 +298,42 @@ describe("MCP server", () => {
     assert.equal(overview.error, false, JSON.stringify(overview.data));
   });
 
+  test("a note whose writing ends after the graph was copied reaches it too", async () => {
+    const who = await member("grafotarde");
+    const first = await tool(who.token, "create_note", { title: "Grafo tarde A", content: "." });
+    assert.equal(first.error, false, JSON.stringify(first.data));
+    // A long import: the revision is reserved, and the copy goes by before the note is written.
+    const [{ revision }] = await query(
+      `update vault_state set revision = revision + 1 where user_id = $1 returning revision`,
+      [who.id],
+    );
+    const wait = async (check, label, ms) => {
+      for (const end = Date.now() + ms; !(await check());) {
+        assert.ok(Date.now() < end, label);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    };
+    const copied = async () =>
+      (
+        await query(`select 1 from graph_sync where owner_id = $1 and rev >= $2`, [
+          who.id,
+          revision,
+        ])
+      ).length > 0;
+    await wait(copied, "the copy went by", 60_000);
+    await query(
+      `insert into vault_doc (user_id, id, title, kind, content, created_at, updated_at,
+         created_by, updated_by, rev)
+       values ($1, $2, 'Grafo tarde B', 'markdown', 'Va a [[Grafo tarde A]].', $3, $3, $1, $1, $4)`,
+      [who.id, `${who.id}-tarde`, Date.now(), revision],
+    );
+    const linked = async () => {
+      const around = await tool(who.token, "graph_neighbors", { id: "Grafo tarde A" });
+      return !around.error && around.data.found === 1;
+    };
+    await wait(linked, "the late note is in the graph", 120_000);
+  });
+
   test("search_notes limited to a portfolio: its subfolders, and nothing lost or added", async () => {
     const who = await member("ambito");
     const word = `colibri${stamp}`;
