@@ -175,6 +175,34 @@ describe("LaTeX documents", () => {
     await view.getByText("Cambios sin guardar").waitFor({ state: "detached" });
   });
 
+  test("two people at once: neither covers what the other saved without knowing", async () => {
+    const view = page.locator('[data-ui="latex"]');
+    const source = view.getByLabel("Código LaTeX");
+    const other = await page.context().newPage();
+    // The windows that were open come back.
+    await other.goto(`${base}/`);
+    const theirs = other.getByLabel("Código LaTeX");
+    await theirs.waitFor();
+    const start = await theirs.inputValue();
+    await theirs.fill(`${start}\n% de la otra persona`);
+    await other.keyboard.press("Control+s");
+    await other.getByText("Cambios sin guardar").waitFor({ state: "detached" });
+    await source.fill(`${start}\n% lo mío`);
+    await source.press("Control+s");
+    const said = view.locator('[data-ui="latex-stale"]');
+    await said.getByText("Otra persona guardó este documento").waitFor();
+    await said.getByRole("button", { name: "Abrir lo suyo" }).click();
+    await until(
+      async () => (await source.inputValue().catch(() => "")).endsWith("% de la otra persona"),
+      "what the other saved",
+    );
+    await source.fill(`${start}\n% lo mío`);
+    await source.press("Control+s");
+    await view.getByText("Cambios sin guardar").waitFor({ state: "detached" });
+    assert.equal(await said.count(), 0);
+    await other.close();
+  });
+
   test("a bibliography (biblatex + biber) and XeLaTeX compile from the browser", async () => {
     const view = page.locator('[data-ui="latex"]');
     const source = view.getByLabel("Código LaTeX");

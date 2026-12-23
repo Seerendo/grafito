@@ -7,6 +7,7 @@ import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 import { editableTarget, grantedDocOwner } from "@/server/share";
 import { readBlob } from "@/server/blobs";
+import { fileMark } from "@/server/file-mark";
 import { getDoc } from "@/server/vault";
 import { compileLatex, storeLatex } from "@/server/latex";
 import { checkExtension, extensionChosen } from "@/server/extensions";
@@ -36,14 +37,23 @@ export const readLatex = createServerFn({ method: "GET" })
     if (!found) return { ok: false as const, error: "Ese documento LaTeX no existe." };
     const bytes = await readBlob(found.sql, found.doc.file!.key!);
     if (!bytes) return { ok: false as const, error: "No se pudo abrir el documento." };
-    return { ok: true as const, content: new TextDecoder().decode(bytes) };
+    return {
+      ok: true as const,
+      content: new TextDecoder().decode(bytes),
+      mark: fileMark(found.doc.file!.key!),
+    };
   });
 
 export const saveLatex = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
     z
-      .object({ docId: id, shareId: id.optional(), content: z.string().max(LATEX_MAX_BYTES) })
+      .object({
+        docId: id,
+        shareId: id.optional(),
+        content: z.string().max(LATEX_MAX_BYTES),
+        mark: id.optional(),
+      })
       .parse(input),
   )
   .handler(async ({ context, data }) => {

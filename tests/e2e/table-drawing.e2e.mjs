@@ -15,6 +15,7 @@ import {
   base,
   engines,
   folderMenu,
+  openDocument,
   pickNew,
   member,
   playwright,
@@ -165,6 +166,50 @@ for (const engine of engines) {
       await page.locator('[data-ui="table-view"] thead').click({ position: { x: 5, y: 5 } });
       await editor.waitFor({ state: "detached" });
       assert.equal(await cell(who, doc.id, rowId, fieldId), "2026-12-25");
+    });
+
+    test("dos personas en el mismo dibujo: queda lo de las dos", async () => {
+      const session = await signIn(browser, who);
+      opened.push(session.context);
+      const { page, token } = session;
+      const board = (on) => on.locator('[data-ui="drawing"] canvas.interactive');
+      const draws = async (on, tool, x, y) => {
+        const frame = await board(on).boundingBox();
+        await on.locator(`label:has([data-testid="toolbar-${tool}"])`).click();
+        await on.mouse.move(frame.x + frame.width * x, frame.y + frame.height * y);
+        await on.mouse.down();
+        await on.mouse.move(frame.x + frame.width * (x + 0.1), frame.y + frame.height * (y + 0.1), {
+          steps: 6,
+        });
+        await on.mouse.up();
+        await on.keyboard.press("Escape");
+      };
+      await folderMenu(page);
+      await pickNew(page, "Dibujo");
+      await board(page).waitFor();
+      const doc = await newest(who, ".excalidraw");
+      await draws(page, "rectangle", 0.35, 0.3);
+      await until(async () => (await storedElements(token, doc.id)) === 1, "the first");
+      const other = await session.context.newPage();
+      await other.goto(`${base}/`);
+      await other.locator('[data-ui="taskbar"]').waitFor();
+      await openDocument(other, doc.id);
+      await board(other).waitFor();
+      await draws(other, "ellipse", 0.6, 0.3);
+      await until(async () => (await storedElements(token, doc.id)) === 2, "the other's");
+      await draws(page, "diamond", 0.35, 0.6);
+      await until(async () => (await storedElements(token, doc.id)) === 3, "all of them");
+      // What the first one erases goes, also for the other.
+      await page.keyboard.press("Control+a");
+      await page.keyboard.press("Delete");
+      await until(async () => (await storedElements(token, doc.id)) === 0, "erased");
+      await draws(other, "rectangle", 0.6, 0.6);
+      await until(async () => (await storedElements(token, doc.id)) === 1, "only the new one");
+      await page.waitForTimeout(3_000);
+      assert.equal(await storedElements(token, doc.id), 1);
+      await page.locator('[data-ui="drawing"]').getByText("No se pudo guardar").waitFor({
+        state: "detached",
+      });
     });
 
     test("restaurar una versión del dibujo muestra ese dibujo y no vuelve el anterior", async () => {

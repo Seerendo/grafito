@@ -35,6 +35,9 @@ export function LatexView({
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<{ error: string; log: string } | null>(null);
   const [loadError, setLoadError] = useState("");
+  /** Somebody else saved it since it was read. */
+  const [stale, setStale] = useState(false);
+  const mark = useRef<string | undefined>(undefined);
   const urlRef = useRef<string | null>(null);
   // Off or its service down: the source still opens and saves; compiling waits.
   const latexOn = usePluginEnabled("latex");
@@ -72,10 +75,12 @@ export function LatexView({
     [docId, shareId],
   );
 
+  const [reading, setReading] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setSource(null);
     setLoadError("");
+    setStale(false);
     void readLatex({ data: { docId, ...scope } })
       .then((result) => {
         if (cancelled) return;
@@ -83,6 +88,7 @@ export function LatexView({
           setLoadError(result.error);
           return;
         }
+        mark.current = result.mark;
         setSource(result.content);
         setSaved(result.content);
         if (latexOnRef.current) void compile(result.content);
@@ -95,7 +101,7 @@ export function LatexView({
     };
     // scope is derived from shareId.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, shareId, compile]);
+  }, [docId, shareId, compile, reading]);
 
   useEffect(
     () => () => {
@@ -104,13 +110,21 @@ export function LatexView({
     [],
   );
 
-  const save = async () => {
+  const save = async (over = false) => {
     if (source === null || !canEdit) return;
     setSaving(true);
     try {
-      const result = await saveLatex({ data: { docId, content: source, ...scope } });
-      if (!result.ok) setProblem({ error: result.error, log: "" });
-      else {
+      const from = over ? undefined : mark.current;
+      const result = await saveLatex({
+        data: { docId, content: source, ...scope, ...(from ? { mark: from } : {}) },
+      });
+      if (!result.ok) {
+        if (result.stale) setStale(true);
+        else setProblem({ error: result.error, log: "" });
+        return;
+      } else {
+        mark.current = result.mark;
+        setStale(false);
         setSaved(source);
         setProblem(null);
         onSaved?.();
@@ -132,8 +146,17 @@ export function LatexView({
     const flush = async () => {
       const content = unsaved.current;
       if (content === null) return;
-      const result = await saveLatex({ data: { docId, content, ...scope } });
+      const send = (from?: string) =>
+        saveLatex({ data: { docId, content, ...scope, ...(from ? { mark: from } : {}) } });
+      let result = await send(mark.current);
+      if (!result.ok && result.stale) {
+        // Nobody is left to choose: this one goes on top, and the other stays in the history.
+        result = await send();
+        if (result.ok)
+          toast(t("Otra persona también lo cambió: lo suyo está en el historial de versiones."));
+      }
       if (!result.ok) throw new Error(result.error);
+      mark.current = result.mark;
       setSaved(content);
     };
     const stop = onBeforeRestore(docId, flush);
@@ -190,6 +213,34 @@ export function LatexView({
         ) : null}
         {dirty ? <span className="text-xs text-faint">{t("Cambios sin guardar")}</span> : null}
       </div>
+      {stale ? (
+        <div
+          role="alert"
+          data-ui="latex-stale"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-danger/40 p-3 text-sm"
+        >
+          <p className="min-w-0 flex-1 basis-60">
+            {t(
+              "Otra persona guardó este documento mientras lo cambiabas. Si guardas lo tuyo, lo suyo queda en el historial de versiones; si abres lo suyo, pierdes lo que no guardaste.",
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => void save(true)}
+            disabled={saving}
+            className="h-10 rounded-md border border-line px-3 hover:bg-elevated"
+          >
+            {t("Guardar lo mío")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setReading((now) => now + 1)}
+            className="h-10 rounded-md border border-line px-3 hover:bg-elevated"
+          >
+            {t("Abrir lo suyo")}
+          </button>
+        </div>
+      ) : null}
       {problem ? (
         <div data-ui="latex-error" className="rounded-md border border-danger/40 p-3 text-sm">
           <p className="text-danger">{t(problem.error)}</p>

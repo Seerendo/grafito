@@ -4,6 +4,7 @@ import { useVault } from "@/app/vault/store";
 import { onBeforeRestore } from "@/app/office";
 import { createSaveQueue, type FlushResult, type SaveQueue } from "@/app/save-queue";
 import { bearerHeader } from "@/lib/auth/bearer";
+import { mergeDrawing, type Piece } from "@/domain/vault/drawing-merge";
 import { findByTitle } from "@/domain/vault/links";
 import { getLocale, t } from "@/app/i18n";
 import { printPicture, usePrinter } from "@/app/print";
@@ -17,14 +18,23 @@ import { printPicture, usePrinter } from "@/app/print";
  * restore waits for them (it is aborted if they cannot be saved); the canvas then stays read-only
  * until the restore remounts this view (FileView keys it on the reload generation, bumped on
  * success and failure alike), so an autosave cannot write the old scene over the restored one.
+ * When somebody else saved meanwhile, what both did is put together on the board and saved.
  */
 
 type Lib = typeof import("@excalidraw/excalidraw");
 /** What Excalidraw says of what is on the board. */
 type Board = {
   getSceneElements: () => readonly unknown[];
+  getSceneElementsIncludingDeleted: () => readonly Piece[];
+  updateScene: (scene: { elements: readonly unknown[]; captureUpdate: string }) => void;
+  addFiles: (files: unknown[]) => void;
   getAppState: () => Record<string, unknown>;
   getFiles: () => Record<string, unknown>;
+};
+type SavedScene = {
+  elements: Piece[];
+  appState?: Record<string, unknown>;
+  files?: Record<string, unknown>;
 };
 type Scene = {
   elements: readonly unknown[];
@@ -101,6 +111,8 @@ export function DrawingView({
   const [restoring, setRestoring] = useState(false);
   const frozen = useRef(false);
   const queue = useRef<SaveQueue<string>>(createSaveQueue(async () => false));
+  const start = useRef<{ mark?: string; pieces: readonly Piece[] }>({ pieces: [] });
+  const board = useRef<Board | null>(null);
   const waitingSince = useRef(0);
   const timer = useRef(0);
 
@@ -109,14 +121,58 @@ export function DrawingView({
     setScene(null);
     setError("");
     setStatus("");
+    const where = { docId, ...(shareId ? { shareId } : {}) };
+    /** What the server has, as far as this board knows. */
+    const known = start.current;
+    known.mark = undefined;
+    known.pieces = [];
+    /** Both drawings in one, on the board too while it is there. */
+    const together = async (content: string): Promise<string | null> => {
+      const [loaded, now] = await Promise.all([loadExcalidraw(), readDrawing({ data: where })]);
+      if (!now.ok) return null;
+      const theirs = JSON.parse(now.content) as SavedScene;
+      const mine = JSON.parse(content) as SavedScene;
+      const theirPieces = loaded.restoreElements(theirs.elements as never, null) as Piece[];
+      const files = { ...theirs.files, ...mine.files };
+      const on = cancelled ? null : board.current;
+      const elements = mergeDrawing(
+        known.pieces,
+        on ? on.getSceneElementsIncludingDeleted() : mine.elements,
+        theirPieces,
+      );
+      if (on) {
+        on.addFiles(Object.values(theirs.files ?? {}));
+        on.updateScene({ elements, captureUpdate: loaded.CaptureUpdateAction.NEVER });
+      }
+      known.mark = now.mark;
+      known.pieces = theirs.elements;
+      return loaded.serializeAsJSON(
+        elements as never,
+        mine.appState as never,
+        files as never,
+        "local",
+      );
+    };
     // A new queue per drawing; the previous one finishes its own saves with its own docId.
     const drawing = createSaveQueue<string>(async (content) => {
       setStatus("saving");
-      const result = await saveDrawing({
-        data: { docId, content, ...(shareId ? { shareId } : {}) },
-      });
-      if (!result.ok) setError(result.error);
-      return result.ok;
+      let next = content;
+      for (let left = 3; ; left -= 1) {
+        const result = await saveDrawing({
+          data: { ...where, content: next, ...(known.mark ? { mark: known.mark } : {}) },
+        });
+        if (result.ok) {
+          known.mark = result.mark;
+          known.pieces = (JSON.parse(next) as SavedScene).elements;
+          return true;
+        }
+        const both = "stale" in result && result.stale && left ? await together(next) : null;
+        if (both === null) {
+          setError(t(result.error));
+          return false;
+        }
+        next = both;
+      }
     });
     queue.current = drawing;
     void (async () => {
@@ -128,6 +184,8 @@ export function DrawingView({
         if (!result.ok) throw new Error(result.error);
         const restored = loaded.restore(JSON.parse(result.content) as never, null, null);
         if (cancelled) return;
+        known.mark = result.mark;
+        known.pieces = (JSON.parse(result.content) as SavedScene).elements;
         drawing.markSaved(
           sceneKey(loaded, restored.elements, restored.appState as never, restored.files as never),
         );
@@ -179,7 +237,11 @@ export function DrawingView({
         keepalive: true,
         credentials: "include",
         headers: { "content-type": "application/json", ...bearerHeader() },
-        body: JSON.stringify({ content: next.value, ...(shareId ? { shareId } : {}) }),
+        body: JSON.stringify({
+          content: next.value,
+          ...(shareId ? { shareId } : {}),
+          ...(start.current.mark ? { mark: start.current.mark } : {}),
+        }),
       }).catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onHidden);
@@ -200,7 +262,6 @@ export function DrawingView({
     };
   }, [docId, shareId]);
 
-  const board = useRef<Board | null>(null);
   usePrinter(
     printAs ?? "",
     printAs && lib && scene

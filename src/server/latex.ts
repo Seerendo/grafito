@@ -2,6 +2,7 @@ import type { Sql } from "@/lib/db";
 import { PERMISSION } from "@/domain/permissions";
 import { isLatexName, LATEX_MAX_BYTES, LATEX_MIME } from "@/domain/vault/latex";
 import { blockUnsafeBlob } from "./clamav";
+import { fileMark } from "./file-mark";
 import { newFileKey } from "./files";
 import { putBlob } from "./blobs";
 import type { UserProfile } from "./profile";
@@ -62,8 +63,16 @@ export async function compileLatex(userId: string, source: string): Promise<Comp
 export async function storeLatex(
   sql: Sql,
   user: { id: string; profile: UserProfile },
-  input: { docId: string; shareId?: string; content: string },
-): Promise<{ ok: true; updatedAt: number } | { ok: false; error: string }> {
+  input: {
+    docId: string;
+    shareId?: string;
+    content: string;
+    /** The version it was made from (`fileMark`): another one saved meanwhile is not covered. */
+    mark?: string;
+  },
+): Promise<
+  { ok: true; updatedAt: number; mark: string } | { ok: false; error: string; stale?: boolean }
+> {
   if (!allows(user.profile, PERMISSION.notesEdit))
     return { ok: false, error: "Tu rol no puede editar." };
   const ownerId = input.shareId
@@ -73,6 +82,12 @@ export async function storeLatex(
   const doc = await getDoc(sql, ownerId, input.docId);
   if (!doc?.file?.key || !isLatexName(doc.file.name))
     return { ok: false, error: "Ese documento LaTeX no existe." };
+  const stale = {
+    ok: false as const,
+    stale: true,
+    error: "Otra persona lo cambió mientras tanto.",
+  };
+  if (input.mark && input.mark !== fileMark(doc.file.key)) return stale;
   const bytes = new TextEncoder().encode(input.content);
   if (bytes.byteLength > LATEX_MAX_BYTES)
     return { ok: false, error: "El documento es demasiado grande." };
@@ -87,9 +102,11 @@ export async function storeLatex(
       actor: user.profile.displayName || "Alguien",
       actorId: user.id,
       autosave: true,
+      ...(input.mark ? { expectedKey: doc.file.key } : {}),
     });
-    return { ok: true, updatedAt: saved.updatedAt };
+    return { ok: true, updatedAt: saved.updatedAt, mark: fileMark(key) };
   } catch (error) {
+    if (input.mark && error instanceof VaultError && error.status === 409) return stale;
     if (error instanceof VaultError) return { ok: false, error: error.message };
     throw error;
   }

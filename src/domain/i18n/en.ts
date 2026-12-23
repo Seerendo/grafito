@@ -250,6 +250,13 @@ export const en: Record<string, string> = {
   "Documento LaTeX": "LaTeX document",
   Compilar: "Compile",
   "Compilando…": "Compiling…",
+  "Otra persona lo cambió mientras tanto.": "Somebody else changed it meanwhile.",
+  "Otra persona también lo cambió: lo suyo está en el historial de versiones.":
+    "Somebody else changed it too: theirs is in the version history.",
+  "Otra persona guardó este documento mientras lo cambiabas. Si guardas lo tuyo, lo suyo queda en el historial de versiones; si abres lo suyo, pierdes lo que no guardaste.":
+    "Somebody else saved this document while you were changing it. If you save yours, theirs stays in the version history; if you open theirs, you lose what you did not save.",
+  "Guardar lo mío": "Save mine",
+  "Abrir lo suyo": "Open theirs",
   "Cambios sin guardar": "Unsaved changes",
   "Ver registro de LaTeX": "Show the LaTeX log",
   "Código LaTeX": "LaTeX source",

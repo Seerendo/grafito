@@ -828,6 +828,8 @@ The vault is a desktop, on a computer and on a phone.
     when you close it, switch tabs or reload the page.
   - In a shape's link (Ctrl+K), a note's title (or `[[Title]]`) opens that
     note in Grafito.
+  - If somebody else draws on it at the same time, what both did is put together when
+    it is saved.
   - Excalidraw and its fonts are served by Grafito, so drawings work offline.
 - **Linking a phrase in a PDF:** select a word or phrase in a PDF (a document
   number, for example), right-click it and choose **Vincular**. Then pick the

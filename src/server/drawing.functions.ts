@@ -7,6 +7,7 @@ import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 import { editableTarget, grantedDocOwner } from "@/server/share";
 import { readBlob } from "@/server/blobs";
+import { fileMark } from "@/server/file-mark";
 import { getDoc } from "@/server/vault";
 import { storeDrawing } from "@/server/drawing";
 
@@ -35,14 +36,23 @@ export const readDrawing = createServerFn({ method: "GET" })
       return { ok: false as const, error: "Ese dibujo no existe." };
     const bytes = await readBlob(sql, doc.file.key);
     if (!bytes) return { ok: false as const, error: "No se pudo abrir el dibujo." };
-    return { ok: true as const, content: new TextDecoder().decode(bytes) };
+    return {
+      ok: true as const,
+      content: new TextDecoder().decode(bytes),
+      mark: fileMark(doc.file.key),
+    };
   });
 
 export const saveDrawing = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
     z
-      .object({ docId: id, shareId: id.optional(), content: z.string().min(2).max(60_000_000) })
+      .object({
+        docId: id,
+        shareId: id.optional(),
+        content: z.string().min(2).max(60_000_000),
+        mark: id.optional(),
+      })
       .parse(input),
   )
   .handler(async ({ context, data }) => {

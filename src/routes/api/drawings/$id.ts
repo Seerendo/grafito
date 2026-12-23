@@ -6,10 +6,11 @@ import { storeDrawing } from "@/server/drawing";
 const body = z.object({
   shareId: z.string().min(1).max(80).optional(),
   content: z.string().min(2).max(60_000_000),
+  mark: z.string().max(80).optional(),
 });
 
 /**
- * POST /api/drawings/:id accepts content and optional shareId, matching saveDrawing. This
+ * POST /api/drawings/:id accepts content and optional shareId and mark, matching saveDrawing. This
  * endpoint enables keepalive saves on unload, which server functions cannot provide.
  */
 export const Route = createFileRoute("/api/drawings/$id")({
