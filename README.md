@@ -1046,8 +1046,9 @@ work area.
   summary groups the rows by a column (and by a second one across; dates by
   day, month, quarter or year) and counts, adds up, averages or takes the
   least or the most of a number column. It is drawn as a pivot table, bars, columns,
-  lines or areas over time, a donut, a heat map, points by two number columns or a single number,
-  and exports to CSV. **Exportar PDF** makes a document with the charts and the columns you choose,
+  lines or areas over time, a donut, a heat map, points by two number columns, a single number, an indicator (the last period against the one
+  before, with a goal if you like), a gauge (how much of a goal there is), 100% columns, a treemap,
+  a funnel or a waterfall, and exports to CSV. **Exportar PDF** makes a document with the charts and the columns you choose,
   on a portrait or landscape page, in the browser. It counts the rows
   that the table's search and filters leave. Whoever the table is shared with
   sees it too. Drag a summary by its grip to move it, and by its corner to change its
@@ -1088,6 +1089,15 @@ without touching the tables:
   another in the order they are read. New pages have one; those made before
   keep their cards in rows until you add it, and taking it away puts them back
   in rows.
+- **Other components:** a **slicer** (a filter of the page among its components, with its values
+  in sight as a list, buttons or a drop-down), a **picture** (made smaller and kept inside the
+  application, up to 8) and **shapes** (boxes, circles and lines, with a color and a text) to
+  group what goes together.
+- **Right button:** on a component, to edit, duplicate, copy, see as a table, export, send to the
+  front or back, take to another page or remove it; on the canvas, to add a component right there,
+  paste, or change the background; on a page, to rename, duplicate, move or delete it. What is
+  copied can be pasted in another application. With the keyboard: Ctrl+C, Ctrl+V, Ctrl+D (duplicate),
+  Ctrl+Z and Delete. When it is only being looked at, it offers the table, the CSV and printing.
 - **Text** is written as it will look, with a bar like that of a word processor:
   three sizes of heading, bold, italic, underline, strikethrough, colors, lists,
   quotes and alignment. Texts from before are read with their format.

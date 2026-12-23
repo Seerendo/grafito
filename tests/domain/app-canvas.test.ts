@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asRead, cleanDesign } from "../../src/domain/vault/app.ts";
+import { asRead, cleanDesign, columnsNeeded, filtersOf } from "../../src/domain/vault/app.ts";
 import { cleanSpot, freeSpot, inLines, within } from "../../src/domain/vault/app-canvas.ts";
+import { shareOut, steps } from "../../src/domain/vault/pivot.ts";
 import { blocksFromText, cleanBlocks, textFromBlocks } from "../../src/domain/vault/app-text.ts";
 
 test("text with signs becomes text with format, and goes back", () => {
@@ -116,4 +117,65 @@ test("the tables chosen are kept, with those in use first and up to twelve", () 
   const design = cleanDesign({ pages: [{ id: "p", items }], tables: [null, ...tables] });
   assert.equal(design.tables.length, 12);
   assert.equal(design.tables[0]!.tableId, "used");
+});
+
+test("pictures, shapes and slicers are cleaned, and a slicer filters its page", () => {
+  const src = "data:image/png;base64,iVBORw0KGgo=";
+  const items = [
+    { id: "a", type: "image", src: "https://example.org/x.png" },
+    { id: "b", type: "image", src: 'data:image/svg+xml;base64,PHN2Zz4=" onload="x' },
+    ...Array.from({ length: 10 }, (_, index) => ({ id: `i${index}`, type: "image", src })),
+    { id: "s", type: "shape", shape: "star", color: 40, text: " x " },
+    { id: "f", type: "slicer", tableId: "t", fieldId: "z", look: "?" },
+    { id: "g", type: "slicer", tableId: "t" },
+  ];
+  const [page] = cleanDesign({ pages: [{ id: "p", items }] }).pages;
+  assert.equal(page!.items.filter((item) => item.type === "image").length, 8);
+  assert.deepEqual(page!.items.at(-2), {
+    id: "s",
+    wide: null,
+    tall: null,
+    type: "shape",
+    shape: "box",
+    color: 8,
+    text: "x",
+  });
+  assert.deepEqual(filtersOf(page!), [{ id: "f", tableId: "t", fieldId: "z" }]);
+});
+
+test("a chart asks only for the columns its kind reads", () => {
+  const widget = {
+    rowFieldId: "name",
+    columnFieldId: "zone",
+    valueFieldId: "salary",
+    aggregate: "count",
+  };
+  const asked = (kind: string) => {
+    const items = [{ id: "a", type: "chart", tableId: "t", widget: { ...widget, kind } }];
+    return columnsNeeded(cleanDesign({ pages: [{ id: "p", items }] }).pages[0]!, "t", () => []);
+  };
+  assert.deepEqual(asked("gauge"), []);
+  assert.deepEqual(asked("treemap"), ["name"]);
+  assert.deepEqual(asked("columns"), ["name", "zone"]);
+});
+
+test("a rectangle is shared out by size without gaps or overlaps", () => {
+  const boxes = shareOut([6, 6, 4, 3, 2, 2, 1], { x: 0, y: 0, w: 600, h: 400 });
+  const areas = boxes.map((box) => Math.round((box.w * box.h) / 10_000));
+  assert.deepEqual(areas, [6, 6, 4, 3, 2, 2, 1]);
+  for (const [index, a] of boxes.entries()) {
+    assert.ok(a.x + a.w < 600.01 && a.y + a.h < 400.01);
+    for (const b of boxes.slice(index + 1))
+      assert.ok(
+        a.x + a.w <= b.x + 0.01 ||
+          b.x + b.w <= a.x + 0.01 ||
+          a.y + a.h <= b.y + 0.01 ||
+          b.y + b.h <= a.y + 0.01,
+      );
+  }
+  assert.deepEqual(steps([10, -4, 0.1]), [
+    { from: 0, to: 10 },
+    { from: 10, to: 6 },
+    { from: 6, to: 6.1 },
+  ]);
 });

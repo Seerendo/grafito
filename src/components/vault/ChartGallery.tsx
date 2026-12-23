@@ -19,6 +19,12 @@ const KIND_USE: Record<WidgetKind, string> = {
   heat: "Encontrar dónde se junta más",
   scatter: "Ver si dos números van juntos",
   number: "Un solo dato, en grande",
+  kpi: "El último periodo frente al anterior",
+  gauge: "Cuánto se lleva de una meta",
+  full: "Comparar cómo se reparte cada grupo",
+  treemap: "Ver qué ocupa más, con muchos grupos",
+  funnel: "Ver cuánto queda en cada paso",
+  waterfall: "Ver qué suma y qué resta hasta el total",
 };
 
 const color = (n: number) => `var(--chart-${n})`;
@@ -174,6 +180,104 @@ const SAMPLE: Record<WidgetKind, ReactNode> = {
         128
       </text>
       <rect x={36} y={52} width={48} height={4} rx={2} fill={INK} opacity={0.45} />
+    </>
+  ),
+  kpi: (
+    <>
+      <text x={12} y={30} fontSize={22} fontWeight={600} fill="var(--color-fg)">
+        128
+      </text>
+      <text x={62} y={29} fontSize={11} fill={INK}>
+        ▲ 12 %
+      </text>
+      <path
+        d="M12 58L30 50L48 54L66 44L84 46L108 36"
+        fill="none"
+        stroke={color(1)}
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+    </>
+  ),
+  gauge: (
+    <>
+      <g fill="none" strokeWidth={11} strokeLinecap="round">
+        <path d="M26 58A34 34 0 0 1 94 58" stroke={LINE} />
+        <path d="M26 58A34 34 0 0 1 77 28.6" stroke={color(1)} />
+      </g>
+      <text x={60} y={58} textAnchor="middle" fontSize={14} fontWeight={600} fill="var(--color-fg)">
+        66 %
+      </text>
+    </>
+  ),
+  full: (
+    <>
+      {[30, 22, 38, 16].map((height, index) => (
+        <g key={index}>
+          <rect x={14 + index * 25} y={8} width={16} height={54 - height} rx={2} fill={color(2)} />
+          <rect x={14 + index * 25} y={64 - height} width={16} height={height} fill={color(1)} />
+        </g>
+      ))}
+      <path d="M8 64.5H112" stroke={LINE} />
+    </>
+  ),
+  treemap: (
+    <>
+      {[
+        [8, 8, 50, 56, 0.9],
+        [60, 8, 30, 32, 0.65],
+        [92, 8, 20, 32, 0.5],
+        [60, 42, 24, 22, 0.4],
+        [86, 42, 26, 22, 0.28],
+      ].map(([x, y, w, h, opacity]) => (
+        <rect
+          key={`${x} ${y}`}
+          x={x}
+          y={y}
+          width={w}
+          height={h}
+          rx={2}
+          fill={color(1)}
+          opacity={opacity}
+        />
+      ))}
+    </>
+  ),
+  funnel: (
+    <>
+      {[100, 72, 46, 26].map((width, index) => (
+        <rect
+          key={width}
+          x={60 - width / 2}
+          y={8 + index * 15}
+          width={width}
+          height={12}
+          rx={2}
+          fill={color(1)}
+        />
+      ))}
+    </>
+  ),
+  waterfall: (
+    <>
+      {[
+        [40, 24, 1],
+        [22, 18, 1],
+        [22, 12, 2],
+        [16, 18, 1],
+      ].map(([y, height, tone], index) => (
+        <rect
+          key={index}
+          x={10 + index * 21}
+          y={y}
+          width={15}
+          height={height}
+          rx={2}
+          fill={color(tone!)}
+        />
+      ))}
+      <rect x={94} y={16} width={15} height={48} rx={2} fill={INK} />
+      <path d="M8 64.5H112" stroke={LINE} />
     </>
   ),
 };

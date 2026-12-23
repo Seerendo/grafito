@@ -265,7 +265,8 @@ export function TablePdf({
 
 /** What does not fit in half a sheet. */
 const isWide = (widget: Widget) =>
-  widget.wide === null && (widget.kind === "columns" || Boolean(widget.columnFieldId));
+  widget.wide === null &&
+  (["columns", "full", "waterfall"].includes(widget.kind) || Boolean(widget.columnFieldId));
 
 type Page = { width: number; height: number };
 

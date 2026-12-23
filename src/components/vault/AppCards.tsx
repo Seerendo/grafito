@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
+import type { AppItem } from "@/domain/vault/app";
 import type { TextBlock } from "@/domain/vault/app-text";
 import { compareKeys, sortKey, type TableField, type TableRow } from "@/domain/vault/table";
 import { RichText } from "./AppRichText";
@@ -208,6 +209,77 @@ export function LinkCard({
         <ArrowRight className="size-4 shrink-0 text-accent" />
       </button>
       {actions}
+    </section>
+  );
+}
+
+type Of<T extends AppItem["type"]> = Extract<AppItem, { type: T }>;
+
+export function ImageCard({
+  item,
+  grip,
+  actions,
+}: {
+  item: Of<"image">;
+  grip: ReactNode;
+  actions: ReactNode;
+}) {
+  return (
+    <section className="flex h-full min-w-0 flex-col">
+      {grip || actions ? (
+        <span className="flex justify-between">
+          {grip}
+          {actions}
+        </span>
+      ) : null}
+      <img
+        src={item.src}
+        alt={item.alt}
+        draggable={false}
+        className={`min-h-0 w-full flex-1 rounded-lg ${item.fit === "cover" ? "object-cover" : "object-contain"}`}
+      />
+    </section>
+  );
+}
+
+export function ShapeCard({
+  item,
+  grip,
+  actions,
+}: {
+  item: Of<"shape">;
+  grip: ReactNode;
+  actions: ReactNode;
+}) {
+  const color = item.color ? `var(--chart-${item.color})` : "var(--color-faint)";
+  return (
+    <section className="flex h-full min-h-4 min-w-0 flex-col">
+      {grip || actions ? (
+        <span className="flex justify-between">
+          {grip}
+          {actions}
+        </span>
+      ) : null}
+      {item.shape === "line" ? (
+        // It lies along its longer side.
+        <div className="@container-size flex min-h-4 flex-1 items-center justify-center">
+          <div
+            role="separator"
+            className="h-0.5 w-full [@container_(orientation:portrait)]:h-full [@container_(orientation:portrait)]:w-0.5"
+            style={{ background: color }}
+          />
+        </div>
+      ) : (
+        <div
+          className={`grid min-h-24 flex-1 place-items-center overflow-hidden border p-3 text-center text-sm font-medium break-words ${item.shape === "circle" ? "rounded-[50%]" : "rounded-lg"}`}
+          style={{
+            borderColor: color,
+            background: `color-mix(in oklab, ${color} 18%, transparent)`,
+          }}
+        >
+          {item.text}
+        </div>
+      )}
     </section>
   );
 }

@@ -3141,6 +3141,19 @@ button of the conversation does.
 While something was dragged up, the canvas shrank and the page moved under the pointer; it keeps its
 height until it is let go. The editor of text was checked in Chrome only, not in Safari or Firefox.
 
+## Round 160: right button and more components in applications
+
+| Checked in `app-parts.e2e.mjs` (5), `app.e2e.mjs` (9) and `app-canvas.test.ts` (9)                                |     |
+| ----------------------------------------------------------------------------------------------------------------- | --- |
+| Indicator, gauge, funnel, waterfall, treemap and 100% columns say what the rows add up to                         | ✅  |
+| Chosen by hand with a goal; over MCP, what is missing is said (goal, split_by, a date)                            | ✅  |
+| A slicer filters every card of its page without asking the server; a picture and a shape are kept                 | ✅  |
+| Right button on a component, the canvas and the pages, designing and only looking; text fields keep the browser's | ✅  |
+| Ctrl+C, Ctrl+V, Delete and Ctrl+Z                                                                                 | ✅  |
+| At 390 px nothing sticks out, and there are no errors in the console                                              | ✅  |
+
+A long press on a touch screen was not checked on a real device, nor were Safari and Firefox.
+
 ## Useful commands
 
 ```bash

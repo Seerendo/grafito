@@ -674,8 +674,8 @@ export const enMcp: Record<string, string> = {
   "Id, título o posición del gráfico": "Id, title or position of the chart",
   "Título; vacío para el que sale de sus columnas": "Title; empty for the one its columns give",
   "Tipo: KINDS. Vacío: bars": "Kind: KINDS. Empty: bars",
-  "Columna por la que se agrupan las filas (una fecha en line y area; números en scatter)":
-    "Column the rows are grouped by (a date for line and area; numbers for scatter)",
+  "Columna por la que se agrupan las filas (una fecha en line, area y kpi; números en scatter)":
+    "Column the rows are grouped by (a date for line, area and kpi; numbers for scatter)",
   "Segunda columna, que separa en series o en columnas; ninguna para quitarla":
     "Second column, which splits into series or columns; none to remove it",
   "Columna de números que se calcula; no hace falta para contar":
@@ -696,18 +696,28 @@ export const enMcp: Record<string, string> = {
   "Como mucho {0} gráficos por tabla.": "At most {0} charts per table.",
   "Falta group_by: la columna por la que se agrupan las filas.":
     "group_by is missing: the column the rows are grouped by.",
-  "Una línea o un área se agrupan por una columna de fecha.":
-    "A line or an area is grouped by a date column.",
+  "Una línea, un área o un indicador se agrupan por una columna de fecha.":
+    "A line, an area or an indicator is grouped by a date column.",
   "Falta value: una columna de números. Para contar filas, usa calculate = count.":
     "value is missing: a column of numbers. To count rows, use calculate = count.",
   "Indica before, after o position (desde 1).": "Give before, after or position (from 1).",
   "No existe la columna «{0}». Hay: {1}.": "There is no column “{0}”. There are: {1}.",
   "Una dispersión necesita dos columnas de números: group_by (horizontal) y value (vertical).":
     "A scatter needs two columns of numbers: group_by (horizontal) and value (vertical).",
-  "Falta split_by: lo que va en las columnas del mapa de calor.":
-    "split_by is missing: what goes in the columns of the heat map.",
-  "Un anillo solo cuenta o suma: usa calculate = count o sum.":
-    "A donut only counts or adds up: use calculate = count or sum.",
+  "Falta split_by: la segunda columna, que separa cada grupo en partes.":
+    "split_by is missing: the second column, which splits each group into parts.",
+  "Falta goal: la meta del medidor, un número mayor que cero.":
+    "goal is missing: what the gauge should reach, a number above zero.",
+  "Meta: gauge la necesita y kpi puede llevarla": "Goal: gauge needs it and kpi may have it",
+  "Una imagen se añade desde Grafito: aquí solo se cambia una que ya esté.":
+    "A picture is added from Grafito: here only one already there can be changed.",
+  "color tiene que ser un número de 0 (gris) a {0}.":
+    "color has to be a number from 0 (grey) to {0}.",
+  "fit tiene que ser uno de: {0}.": "fit has to be one of: {0}.",
+  "shape tiene que ser uno de: {0}.": "shape has to be one of: {0}.",
+  "look tiene que ser uno de: {0}.": "look has to be one of: {0}.",
+  "Las partes de un total solo cuentan o suman: usa calculate = count o sum.":
+    "The parts of a total only count or add up: use calculate = count or sum.",
   "Crea una aplicación (.aplicacion) vacía: páginas navegables con gráficos, listas y filtros sobre los datos de las tablas. Después se le añaden páginas con save_app_page. Créala junto a sus tablas: quien la abra compartida solo ve las tablas que también tenga compartidas. Si el sitio es de solo lectura, no la crea.":
     "Creates an empty application (.aplicacion): pages to go through, with charts, lists and filters on the data of the tables. Pages are then added with save_app_page. Create it beside its tables: whoever opens it shared only sees the tables also shared with them. If the place is read-only, it does not create it.",
   "Título de la aplicación": "Title of the application",
@@ -719,8 +729,8 @@ export const enMcp: Record<string, string> = {
   "Nombre, id o posición de la página": "Name, id or position of the page",
   "Nombre nuevo, para cambiárselo": "New name, to change it",
   "Posición desde 1; vacío para no moverla": "Position from 1; empty to leave it where it is",
-  'JSON: lista de tarjetas en orden. Gráfico: {"type":"chart","table":"Ventas","kind":"columns","group_by":"Zona","split_by":"","value":"Importe","calculate":"sum","dates":"month","title":""}; kind es pivot, bars, columns, line, area, donut, heat, scatter, number. Lista de filas: {"type":"list","table":"Ventas","columns":["Zona","Importe"]}. Texto: {"type":"text","text":"# Título"}. Botón a otra página que ya existe: {"type":"button","page":"Detalle","title":""}. En una página con lienzo, x, y, w y h dicen dónde está y qué tamaño tiene: x y w de 0 a 48 columnas, y y h en filas de 16 píxeles; sin ellos se le busca sitio. Sin lienzo van una tras otra, con width (1 a 4) y height (2 a 14, en pasos de 64 píxeles). Con el id de una que ya estaba, se conserva lo que no se diga':
-    'JSON: list of cards in order. Chart: {"type":"chart","table":"Sales","kind":"columns","group_by":"Area","split_by":"","value":"Amount","calculate":"sum","dates":"month","title":""}; kind is pivot, bars, columns, line, area, donut, heat, scatter, number. List of rows: {"type":"list","table":"Sales","columns":["Area","Amount"]}. Text: {"type":"text","text":"# Heading"}. Button to another page that already exists: {"type":"button","page":"Detail","title":""}. On a page with a canvas, x, y, w and h say where it is and how large: x and w from 0 to 48 columns, y and h in rows of 16 pixels; without them a place is found for it. Without a canvas they follow each other, with width (1 to 4) and height (2 to 14, in steps of 64 pixels). With the id of one that was there, what is not said is kept',
+  'JSON: lista de tarjetas en orden. Gráfico: {"type":"chart","table":"Ventas","kind":"columns","group_by":"Zona","split_by":"","value":"Importe","calculate":"sum","dates":"month","title":""}; kind es pivot, bars, columns, line, area, donut, heat, scatter, number, kpi, gauge, full, treemap, funnel, waterfall; gauge necesita goal, la meta, y kpi puede llevarla. Lista de filas: {"type":"list","table":"Ventas","columns":["Zona","Importe"]}. Segmentación, un filtro a la vista: {"type":"slicer","table":"Ventas","column":"Zona","look":"list"}; look es list, buttons o menu. Texto: {"type":"text","text":"# Título"}. Forma: {"type":"shape","shape":"box","color":1,"text":""}; shape es box, circle o line y color va de 0 (gris) a 8. Botón a otra página que ya existe: {"type":"button","page":"Detalle","title":""}. En una página con lienzo, x, y, w y h dicen dónde está y qué tamaño tiene: x y w de 0 a 48 columnas, y y h en filas de 16 píxeles; sin ellos se le busca sitio. Sin lienzo van una tras otra, con width (1 a 4) y height (2 a 14, en pasos de 64 píxeles). Con el id de una que ya estaba, se conserva lo que no se diga':
+    'JSON: list of cards in order. Chart: {"type":"chart","table":"Sales","kind":"columns","group_by":"Area","split_by":"","value":"Amount","calculate":"sum","dates":"month","title":""}; kind is pivot, bars, columns, line, area, donut, heat, scatter, number, kpi, gauge, full, treemap, funnel, waterfall; gauge needs goal, and kpi may have it. List of rows: {"type":"list","table":"Sales","columns":["Area","Amount"]}. Slicer, a filter in sight: {"type":"slicer","table":"Sales","column":"Area","look":"list"}; look is list, buttons or menu. Text: {"type":"text","text":"# Heading"}. Shape: {"type":"shape","shape":"box","color":1,"text":""}; shape is box, circle or line and color goes from 0 (grey) to 8. Button to another page that already exists: {"type":"button","page":"Detail","title":""}. On a page with a canvas, x, y, w and h say where it is and how large: x and w from 0 to 48 columns, y and h in rows of 16 pixels; without them a place is found for it. Without a canvas they follow each other, with width (1 to 4) and height (2 to 14, in steps of 64 pixels). With the id of one that was there, what is not said is kept',
   'JSON: columnas por las que quien la abre puede filtrar, por ejemplo [{"table":"Ventas","column":"Zona"}]. También filtran las otras tablas con una columna del mismo nombre y tipo':
     'JSON: columns whoever opens it can filter by, for example [{"table":"Sales","column":"Area"}]. They also filter the other tables with a column of the same name and type',
   "Quita una página de una aplicación que esta persona puede editar. Las tablas no cambian. No se puede deshacer.":
@@ -779,8 +789,8 @@ export const enMcp: Record<string, string> = {
   "No existe la página «{0}» a la que lleva el botón: créala antes.":
     "The page “{0}” the button goes to does not exist: create it first.",
   "A una tarjeta de texto le falta text.": "A text card is missing text.",
-  "type tiene que ser uno de: chart, list, text, button.":
-    "type has to be one of: chart, list, text, button.",
+  "type tiene que ser uno de: chart, list, slicer, text, button, image, shape.":
+    "type has to be one of: chart, list, slicer, text, button, image, shape.",
   "cards no es JSON válido.": "cards is not valid JSON.",
   "filters no es JSON válido.": "filters is not valid JSON.",
   "cards tiene que ser una lista de objetos.": "cards has to be a list of objects.",

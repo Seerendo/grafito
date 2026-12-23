@@ -4,7 +4,14 @@ import { createPortal } from "react-dom";
 import { t } from "@/app/i18n";
 import { SearchField } from "@/components/ui/SearchField";
 import { usePlacement } from "@/components/ui/use-placement";
-import { filterKind, isBlank, valueKey, type AppFilter, type Chosen } from "@/domain/vault/app";
+import {
+  filterKind,
+  isBlank,
+  valueKey,
+  type AppFilter,
+  type Chosen,
+  type SlicerLook,
+} from "@/domain/vault/app";
 import type { TableField } from "@/domain/vault/table";
 import { grouper } from "./row-groups";
 import type { AppRows } from "./use-app-tables";
@@ -169,6 +176,95 @@ function Values({
   );
 }
 
+/** Every value of a column, in order. */
+function useValues(field: TableField, table: AppRows) {
+  return useMemo(() => {
+    const groupsOf = grouper(field, "day", table.read);
+    const found = new Map<string, { label: string; order: string | number }>();
+    for (const row of table.rows)
+      for (const group of groupsOf(row))
+        if (!found.has(valueKey(group))) found.set(valueKey(group), group);
+    return [...found]
+      .map(([key, { label, order }]) => ({ key, label, order }))
+      .sort((a, b) =>
+        typeof a.order === "number" && typeof b.order === "number"
+          ? a.order - b.order
+          : a.label.localeCompare(b.label, undefined, { numeric: true }),
+      );
+  }, [field, table]);
+}
+
+const pressed = (chosen: string[], label: string) =>
+  chosen.includes(label) ? chosen.filter((one) => one !== label) : [...chosen, label];
+
+function Option({ label, on, onChange }: { label: string; on: boolean; onChange: () => void }) {
+  return (
+    <label className="flex min-h-9 items-center gap-2 rounded px-2 text-sm hover:bg-elevated">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={onChange}
+        className="size-4 shrink-0 accent-[var(--color-accent)]"
+      />
+      <span className="truncate" title={label}>
+        {label}
+      </span>
+    </label>
+  );
+}
+
+type SlicerProps = {
+  field: TableField;
+  table: AppRows;
+  value: Chosen | undefined;
+  onChange: (value: Chosen) => void;
+};
+
+/** A filter among the components of a page, with its values in sight. */
+export function Slicer({ look, ...props }: SlicerProps & { look: SlicerLook }) {
+  if (filterKind(props.field) === "range") return <Range {...props} />;
+  return look === "menu" ? (
+    <Values {...props} />
+  ) : (
+    <InSight buttons={look === "buttons"} {...props} />
+  );
+}
+
+function InSight({ field, table, value, onChange, buttons }: SlicerProps & { buttons: boolean }) {
+  const all = useValues(field, table);
+  const chosen = value && "values" in value ? value.values : [];
+  const press = (label: string) => onChange({ values: pressed(chosen, label) });
+  return (
+    <div role="group" aria-label={field.name} className={buttons ? "flex flex-wrap gap-1.5" : ""}>
+      {all.slice(0, MOST).map(({ key, label }) =>
+        buttons ? (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={chosen.includes(label)}
+            onClick={() => press(label)}
+            className="h-9 max-w-full truncate rounded-md border border-line px-3 text-sm text-muted hover:bg-elevated hover:text-fg aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-fg"
+          >
+            {label}
+          </button>
+        ) : (
+          <Option
+            key={key}
+            label={label}
+            on={chosen.includes(label)}
+            onChange={() => press(label)}
+          />
+        ),
+      )}
+      {all.length > MOST ? (
+        <p className="p-2 text-xs text-faint">
+          {t("Hay {n} más: usa la lista desplegable para buscarlos.", { n: all.length - MOST })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Every value of the column; they are only looked for once it is open. */
 function Options({
   anchor,
@@ -208,20 +304,7 @@ function Options({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const all = useMemo(() => {
-    const groupsOf = grouper(field, "day", table.read);
-    const found = new Map<string, { label: string; order: string | number }>();
-    for (const row of table.rows)
-      for (const group of groupsOf(row))
-        if (!found.has(valueKey(group))) found.set(valueKey(group), group);
-    return [...found]
-      .map(([key, { label, order }]) => ({ key, label, order }))
-      .sort((a, b) =>
-        typeof a.order === "number" && typeof b.order === "number"
-          ? a.order - b.order
-          : a.label.localeCompare(b.label, undefined, { numeric: true }),
-      );
-  }, [field, table]);
+  const all = useValues(field, table);
   const needle = plain(search.trim());
   const shown = needle ? all.filter((item) => plain(item.label).includes(needle)) : all;
   return createPortal(
@@ -243,26 +326,12 @@ function Options({
       ) : null}
       {shown.length === 0 ? <p className="p-2 text-sm text-muted">{t("Sin resultados.")}</p> : null}
       {shown.slice(0, MOST).map((item) => (
-        <label
+        <Option
           key={item.key}
-          className="flex min-h-9 items-center gap-2 rounded px-2 text-sm hover:bg-elevated"
-        >
-          <input
-            type="checkbox"
-            checked={chosen.includes(item.label)}
-            onChange={() =>
-              onChange(
-                chosen.includes(item.label)
-                  ? chosen.filter((label) => label !== item.label)
-                  : [...chosen, item.label],
-              )
-            }
-            className="size-4 shrink-0 accent-[var(--color-accent)]"
-          />
-          <span className="truncate" title={item.label}>
-            {item.label}
-          </span>
-        </label>
+          label={item.label}
+          on={chosen.includes(item.label)}
+          onChange={() => onChange(pressed(chosen, item.label))}
+        />
       ))}
       {shown.length > MOST ? (
         <p className="p-2 text-xs text-faint">

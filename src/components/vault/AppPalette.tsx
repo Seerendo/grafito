@@ -2,7 +2,7 @@ import { Table2, X } from "lucide-react";
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/app/i18n";
-import { MAX_TABLES, type AppItem } from "@/domain/vault/app";
+import { MAX_TABLES } from "@/domain/vault/app";
 import {
   CANVAS_COLORS,
   CANVAS_PATTERNS,
@@ -12,13 +12,12 @@ import {
 } from "@/domain/vault/app-canvas";
 import { followPointer } from "@/lib/follow-pointer";
 import { CardForm } from "./AppEditors";
+import { PARTS, type Part } from "./app-parts";
 import { canvasLook } from "./canvas-look";
 import { ChartSample } from "./ChartGallery";
 import type { Target } from "./table-targets";
 
 /** What a page can be made of, each thing drawn as it looks, and the tables it takes data from. */
-
-export type Part = AppItem["type"] | "filter" | "canvas";
 
 const INK = "var(--color-muted)";
 const LINE = "var(--color-line)";
@@ -84,6 +83,43 @@ const DRAWN: Record<Exclude<Part, "chart">, ReactNode> = {
       ))}
     </>
   ),
+  slicer: (
+    <>
+      <rect x={10} y={10} width={44} height={4} rx={2} fill={INK} opacity={0.6} />
+      {[
+        [10, 22, 1],
+        [44, 22, 0],
+        [78, 22, 0],
+        [10, 44, 0],
+        [44, 44, 1],
+      ].map(([x, y, on]) => (
+        <rect
+          key={`${x} ${y}`}
+          x={x}
+          y={y}
+          width={30}
+          height={16}
+          rx={4}
+          fill={on ? ACCENT : "none"}
+          stroke={on ? ACCENT : INK}
+        />
+      ))}
+    </>
+  ),
+  image: (
+    <>
+      <rect x={16} y={8} width={88} height={56} rx={4} fill="none" stroke={INK} />
+      <circle cx={36} cy={24} r={6} fill={ACCENT} opacity={0.7} />
+      <path d="M18 62L46 36L62 50L78 32L102 56V62Z" fill={INK} opacity={0.5} />
+    </>
+  ),
+  shape: (
+    <>
+      <rect x={10} y={12} width={48} height={34} rx={4} fill={ACCENT} opacity={0.25} />
+      <circle cx={86} cy={29} r={18} fill="var(--chart-2)" opacity={0.3} />
+      <path d="M10 58H110" stroke={INK} strokeWidth={2} />
+    </>
+  ),
   text: (
     <>
       <text x={12} y={30} fontSize={22} fontWeight={600} fill="var(--color-fg)">
@@ -112,15 +148,6 @@ const DRAWN: Record<Exclude<Part, "chart">, ReactNode> = {
     </>
   ),
 };
-
-const PARTS: readonly { part: Part; name: string; use: string }[] = [
-  { part: "canvas", name: "Lienzo", use: "El fondo de la página" },
-  { part: "chart", name: "Gráfico", use: "Barras, líneas, anillo…" },
-  { part: "list", name: "Lista", use: "Filas de una tabla" },
-  { part: "filter", name: "Filtro", use: "Elegir qué se ve" },
-  { part: "text", name: "Texto", use: "Títulos y párrafos" },
-  { part: "link", name: "Botón", use: "Ir a otra página" },
-];
 
 function Drawn({ part, className }: { part: Part; className?: string }) {
   return part === "chart" ? (
@@ -168,7 +195,7 @@ export function AppPalette({
     );
   };
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
       {PARTS.map(({ part, name, use }) => {
         const why = blocked(part);
         return (

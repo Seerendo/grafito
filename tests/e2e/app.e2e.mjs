@@ -152,7 +152,7 @@ for (const engine of engines) {
       let dialog = page.getByRole("dialog");
       // Another table, and back, without choosing the chart again.
       assert.equal(await dialog.locator("select").first().inputValue(), sales.id);
-      await dialog.getByRole("button", { name: "Columnas" }).click();
+      await dialog.getByRole("button", { name: "Columnas", exact: true }).click();
       await dialog.locator("select").first().selectOption(goals.id);
       await dialog
         .getByLabel("De la columna")

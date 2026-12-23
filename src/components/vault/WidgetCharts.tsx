@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { axisTicks, resultOf, type Aggregate, type Group, type Pivot } from "@/domain/vault/pivot";
-import { compactFor, numbers, useRoom } from "./widget-format";
+import { compactFor, numbers, short, useRoom } from "./widget-format";
 
 /**
  * More ways to draw what a widget sums up: columns, rings, heat maps and points. Each says what it
@@ -16,17 +16,17 @@ export type OnTip = (
   lines: TipLine[],
 ) => void;
 
-/** A name in the room it has, some six pixels a letter. */
-const short = (text: string, room: number) => {
-  const letters = Math.max(1, Math.floor(room / 6.2));
-  return text.length > letters ? `${text.slice(0, letters - 1)}…` : text;
-};
-
 const PAD = { top: 16, right: 8, bottom: 22, left: 52 };
 /** The least room of a group of columns: past it, the chart scrolls. */
 const BAND = 44;
 
-type Line = { row: Group; total: number | null; values: (number | null)[] };
+type Line = {
+  row: Group;
+  total: number | null;
+  values: (number | null)[];
+  /** What each value is said as, when it is not the value itself. */
+  texts?: string[];
+};
 
 /** A bar with its far end rounded, from the line of zero. */
 function barPath(x: number, zero: number, end: number, width: number, round: boolean): string {
@@ -42,10 +42,13 @@ export function Columns({
   lines,
   series,
   stacked,
+  percent = false,
   onTip,
   onLeave,
 }: {
   fill: boolean;
+  /** The values are parts of a hundred. */
+  percent?: boolean;
   /** On paper nothing scrolls. */
   whole: boolean;
   lines: Line[];
@@ -63,6 +66,7 @@ export function Columns({
   const slanted = lines.some(({ row }) => row.label.length * 6.2 > band - 4);
   const bottom = slanted ? 66 : PAD.bottom;
   const ticks = useMemo(() => {
+    if (percent) return [0, 25, 50, 75, 100];
     const sizes = lines.flatMap((line) =>
       stacked
         ? [line.values.reduce<number>((sum, value) => sum + (value ?? 0), 0)]
@@ -72,7 +76,7 @@ export function Columns({
       sizes.reduce((a, b) => Math.min(a, b), 0),
       sizes.reduce((a, b) => Math.max(a, b), 0),
     );
-  }, [lines, stacked]);
+  }, [lines, stacked, percent]);
   const [low, high] = [ticks[0]!, ticks.at(-1)!];
   const y = (value: number) =>
     PAD.top + (1 - (value - low) / (high - low)) * (height - PAD.top - bottom);
@@ -80,7 +84,8 @@ export function Columns({
   const across = stacked ? 1 : series.length;
   const thick = Math.max(1, Math.min(24, (band * 0.75 - 2 * (across - 1)) / across));
   // Beside a few columns, their number; with more, the axis and the tip say it.
-  const named = series.length === 1 && band >= BAND && !lines.some(({ total }) => (total ?? 0) < 0);
+  const named =
+    !percent && series.length === 1 && band >= BAND && !lines.some(({ total }) => (total ?? 0) < 0);
   return (
     <div
       ref={box}
@@ -104,16 +109,19 @@ export function Columns({
               fill="var(--color-faint)"
             >
               {compact.format(tick)}
+              {percent ? " %" : ""}
             </text>
           </g>
         ))}
-        {lines.map(({ row, total, values }, index) => {
+        {lines.map(({ row, total, values, texts }, index) => {
           const left = PAD.left + band * index;
           const start = left + (band - (thick * across + 2 * (across - 1))) / 2;
           const last = values.reduce<number>((at, value, place) => (value ? place : at), -1);
           let sum = 0;
           const tip = values.flatMap((value, place) =>
-            value === null ? [] : [{ series: series[place]!, text: format(value) }],
+            value === null
+              ? []
+              : [{ series: series[place]!, text: texts?.[place] ?? format(value) }],
           );
           return (
             <g

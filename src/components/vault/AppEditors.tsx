@@ -1,13 +1,36 @@
 import { useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
-import { MAX_LIST_COLUMNS, type AppItem, type AppPage } from "@/domain/vault/app";
-import { MAX_TEXT, plainText } from "@/domain/vault/app-text";
+import { smallPicture } from "@/app/small-picture";
+import {
+  filterKind,
+  isPicture,
+  MAX_LIST_COLUMNS,
+  SHAPES,
+  SLICER_LOOKS,
+  type AppItem,
+  type AppPage,
+  type Shape,
+  type SlicerLook,
+} from "@/domain/vault/app";
+import { MAX_TEXT, plainText, TEXT_COLORS } from "@/domain/vault/app-text";
 import type { TableField } from "@/domain/vault/table";
 import { RichTextEditor } from "./AppRichText";
+import { COLOR_NAMES } from "./app-parts";
 import { Choice } from "./TableDashboard";
 
 /** What each card of an application is made of, except charts, which have the dashboard's own. */
+
+const LOOK_NAME: Record<SlicerLook, string> = {
+  list: "Lista con casillas",
+  buttons: "Botones",
+  menu: "Lista desplegable",
+};
+const SHAPE_NAME: Record<Shape, string> = {
+  box: "Recuadro",
+  circle: "Círculo",
+  line: "Línea",
+};
 
 type Of<T extends AppItem["type"]> = Extract<AppItem, { type: T }>;
 
@@ -79,14 +102,16 @@ function TitleField({
   value,
   placeholder,
   onChange,
+  label,
 }: {
+  label?: string;
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
 }) {
   return (
     <label className="block">
-      <span className="text-xs text-faint">{t("Título")}</span>
+      <span className="text-xs text-faint">{label ?? t("Título")}</span>
       <input
         value={value}
         maxLength={120}
@@ -203,6 +228,166 @@ export function LinkEditor({
         placeholder={page?.name ?? ""}
         onChange={(title) => setDraft({ ...draft, title })}
       />
+    </CardForm>
+  );
+}
+
+export function SlicerEditor({
+  start,
+  fields,
+  table,
+  onSave,
+  ...rest
+}: Editor<"slicer"> & { fields: TableField[]; table: ReactNode }) {
+  const [draft, setDraft] = useState(start);
+  const field = fields.find((one) => one.id === draft.fieldId);
+  return (
+    <CardForm
+      title={t("Segmentación")}
+      ready={Boolean(field)}
+      onSave={() => onSave(draft)}
+      {...rest}
+    >
+      <p className="text-muted">
+        {t("Filtra toda la página, también las otras tablas con una columna igual.")}
+      </p>
+      {table}
+      <Choice
+        label={t("Columna")}
+        value={draft.fieldId}
+        onChange={(fieldId) => setDraft({ ...draft, fieldId })}
+      >
+        {field ? null : <option value="">—</option>}
+        {fields.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.name}
+          </option>
+        ))}
+      </Choice>
+      {field && filterKind(field) === "range" ? null : (
+        <Choice
+          label={t("Aspecto")}
+          value={draft.look}
+          onChange={(look) => setDraft({ ...draft, look: look as SlicerLook })}
+        >
+          {SLICER_LOOKS.map((look) => (
+            <option key={look} value={look}>
+              {t(LOOK_NAME[look])}
+            </option>
+          ))}
+        </Choice>
+      )}
+      <TitleField
+        value={draft.title}
+        placeholder={field?.name ?? ""}
+        onChange={(title) => setDraft({ ...draft, title })}
+      />
+    </CardForm>
+  );
+}
+
+export function ImageEditor({ start, onSave, ...rest }: Editor<"image">) {
+  const [draft, setDraft] = useState(start);
+  const [message, setMessage] = useState("");
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setMessage("");
+    try {
+      const src = await smallPicture(file);
+      setDraft((now) => ({ ...now, src }));
+    } catch {
+      setMessage(t("No se pudo leer esa imagen."));
+    }
+  };
+  return (
+    <CardForm
+      title={t("Imagen")}
+      ready={isPicture(draft.src)}
+      onSave={() => onSave(draft)}
+      {...rest}
+    >
+      <label className="block">
+        <span className="text-xs text-faint">{t("Archivo de imagen")}</span>
+        <input
+          type="file"
+          accept="image/*"
+          onChange={(event) => void pick(event.target.files?.[0])}
+          className="mt-1 block w-full text-sm text-muted file:mr-3 file:h-10 file:rounded-md file:border file:border-line file:bg-inset file:px-3 file:text-fg"
+        />
+      </label>
+      {message ? (
+        <p role="alert" className="text-danger">
+          {message}
+        </p>
+      ) : null}
+      {draft.src ? (
+        <img
+          src={draft.src}
+          alt={draft.alt}
+          className="h-40 w-full rounded-md border border-line object-contain"
+        />
+      ) : null}
+      <TitleField
+        label={t("Qué se ve, para quien no la ve")}
+        value={draft.alt}
+        placeholder=""
+        onChange={(alt) => setDraft({ ...draft, alt })}
+      />
+      <Choice
+        label={t("Ajuste")}
+        value={draft.fit}
+        onChange={(fit) => setDraft({ ...draft, fit: fit === "cover" ? "cover" : "contain" })}
+      >
+        <option value="contain">{t("Entera")}</option>
+        <option value="cover">{t("Llenar el hueco")}</option>
+      </Choice>
+    </CardForm>
+  );
+}
+
+export function ShapeEditor({ start, onSave, ...rest }: Editor<"shape">) {
+  const [draft, setDraft] = useState(start);
+  return (
+    <CardForm title={t("Forma")} ready onSave={() => onSave(draft)} {...rest}>
+      <Choice
+        label={t("Forma")}
+        value={draft.shape}
+        onChange={(shape) => setDraft({ ...draft, shape: shape as Shape })}
+      >
+        {SHAPES.map((shape) => (
+          <option key={shape} value={shape}>
+            {t(SHAPE_NAME[shape])}
+          </option>
+        ))}
+      </Choice>
+      <fieldset>
+        <legend className="mb-1 text-xs text-faint">{t("Color")}</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {Array.from({ length: TEXT_COLORS + 1 }, (_, color) => (
+            <button
+              key={color}
+              type="button"
+              aria-label={color ? t(COLOR_NAMES[color - 1]!) : t("Gris")}
+              aria-pressed={draft.color === color}
+              onClick={() => setDraft({ ...draft, color })}
+              className="grid size-10 place-items-center rounded-md border border-line aria-pressed:border-accent aria-pressed:bg-elevated"
+            >
+              <span
+                className="size-5 rounded"
+                style={{ background: color ? `var(--chart-${color})` : "var(--color-faint)" }}
+              />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      {draft.shape === "line" ? null : (
+        <TitleField
+          label={t("Texto (opcional)")}
+          value={draft.text}
+          placeholder=""
+          onChange={(text) => setDraft({ ...draft, text })}
+        />
+      )}
     </CardForm>
   );
 }

@@ -93,7 +93,9 @@ test("a page asks only for the columns it shows, and for all when there is a for
     cleanDesign({
       pages: [{ id: "a", filters: [{ id: "f", tableId: "ventas", fieldId: "z" }], items }],
     }).pages[0]!;
-  const one = page([chart("1", "ventas", { kind: "bars", rowFieldId: "p", valueFieldId: "u" })]);
+  const one = page([
+    chart("1", "ventas", { kind: "bars", rowFieldId: "p", valueFieldId: "u", aggregate: "sum" }),
+  ]);
   assert.deepEqual(columnsNeeded(one, "ventas", fieldsOf)?.sort(), ["p", "u", "z"]);
   assert.deepEqual(columnsNeeded(one, "metas", fieldsOf), ["mz"]);
   const dots = page([

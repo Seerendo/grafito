@@ -26,6 +26,7 @@ import {
   type TextRun,
   type TextStyle,
 } from "@/domain/vault/app-text";
+import { COLOR_NAMES } from "./app-parts";
 
 /**
  * The text of an application, shown and written. It is written as it will look, with the buttons
@@ -131,16 +132,6 @@ const PAINT = [
   "#059a1e",
   "#8169e8",
   "#ec5656",
-];
-const COLOR_NAMES = [
-  "Azul",
-  "Naranja",
-  "Verde azulado",
-  "Amarillo",
-  "Rosa",
-  "Verde",
-  "Violeta",
-  "Rojo",
 ];
 const rgb = (hex: string) =>
   `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;

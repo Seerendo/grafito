@@ -16,6 +16,12 @@ export const WIDGET_KINDS = [
   "heat",
   "scatter",
   "number",
+  "kpi",
+  "gauge",
+  "full",
+  "treemap",
+  "funnel",
+  "waterfall",
 ] as const;
 export type WidgetKind = (typeof WIDGET_KINDS)[number];
 
@@ -38,6 +44,8 @@ export type Widget = {
   /** Its size in the dashboard: columns of four, and steps of height. Null, the usual one. */
   wide: number | null;
   tall: number | null;
+  /** What it should reach: a gauge needs it, an indicator may have it. */
+  goal?: number | null;
 };
 
 export const MAX_WIDGETS = 24;
@@ -50,7 +58,25 @@ export const usualWide = (widget: Pick<Widget, "kind" | "columnFieldId">): numbe
   (widget.kind === "pivot" || widget.kind === "heat") && widget.columnFieldId ? 2 : 1;
 
 /** Those that go over time: grouped by a date. */
-export const overTime = (kind: WidgetKind) => kind === "line" || kind === "area";
+export const overTime = (kind: WidgetKind) => kind === "line" || kind === "area" || kind === "kpi";
+/** One figure of all the rows: they group nothing. */
+export const isSingle = (kind: WidgetKind) => kind === "number" || kind === "gauge";
+/** Those that have no second column. */
+export const isPlain = (kind: WidgetKind) =>
+  isSingle(kind) || ["donut", "kpi", "treemap", "funnel", "waterfall"].includes(kind);
+/** Those made of parts of a whole: only what adds up can be one. */
+export const isWhole = (kind: WidgetKind) =>
+  ["donut", "full", "treemap", "waterfall"].includes(kind);
+export const needsBoth = (kind: WidgetKind) => kind === "heat" || kind === "full";
+
+/** The columns a widget reads: what was chosen for another kind of chart does not count. */
+export function readsOf(widget: Widget) {
+  return {
+    row: isSingle(widget.kind) ? null : widget.rowFieldId,
+    column: isPlain(widget.kind) ? null : widget.columnFieldId,
+    value: widget.aggregate === "count" && widget.kind !== "scatter" ? null : widget.valueFieldId,
+  };
+}
 
 const whole = (value: unknown, least: number, most: number): number | null =>
   typeof value === "number" && Number.isFinite(value)
@@ -82,6 +108,7 @@ export function cleanWidgets(value: unknown): Widget[] {
           unit: oneOf(DATE_UNITS, raw.unit, "month"),
           wide: whole(raw.wide, 1, MAX_WIDE),
           tall: whole(raw.tall, MIN_TALL, MAX_TALL),
+          ...(typeof raw.goal === "number" && Number.isFinite(raw.goal) ? { goal: raw.goal } : {}),
         },
       ];
     })
@@ -247,6 +274,63 @@ export function filledBuckets(buckets: string[], unit: DateUnit, limit = 800): s
     all.push(nextBucket(all.at(-1)!, unit));
   }
   return all;
+}
+
+/** What each step of a waterfall goes from and to, one after another. */
+export function steps(values: readonly number[]): { from: number; to: number }[] {
+  let at = 0;
+  return values.map((value) => {
+    const from = at;
+    at = Number((at + value).toPrecision(12));
+    return { from, to: at };
+  });
+}
+
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** A rectangle shared out by size, in pieces as square as they can be. From large to small. */
+export function shareOut(sizes: readonly number[], area: Box): Box[] {
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  const made: Box[] = [];
+  if (!total || area.w <= 0 || area.h <= 0) return sizes.map(() => ({ ...area, w: 0, h: 0 }));
+  const scale = (area.w * area.h) / total;
+  let left = { ...area };
+  let at = 0;
+  while (at < sizes.length) {
+    const side = Math.min(left.w, left.h);
+    // The worst shape of a line of pieces along the short side.
+    const worst = (from: number, to: number) => {
+      const line = sizes.slice(from, to).map((size) => size * scale);
+      const sum = line.reduce((a, b) => a + b, 0);
+      return Math.max(
+        ...line.map((size) =>
+          size
+            ? Math.max((side * side * size) / (sum * sum), (sum * sum) / (side * side * size))
+            : 0,
+        ),
+      );
+    };
+    let end = at + 1;
+    while (end < sizes.length && worst(at, end + 1) <= worst(at, end)) end += 1;
+    const sum = sizes.slice(at, end).reduce((a, b) => a + b, 0) * scale;
+    const thick = side ? sum / side : 0;
+    let along = 0;
+    for (const size of sizes.slice(at, end)) {
+      const long = thick ? (size * scale) / thick : 0;
+      made.push(
+        left.w >= left.h
+          ? { x: left.x, y: left.y + along, w: thick, h: long }
+          : { x: left.x + along, y: left.y, w: long, h: thick },
+      );
+      along += long;
+    }
+    left =
+      left.w >= left.h
+        ? { ...left, x: left.x + thick, w: left.w - thick }
+        : { ...left, y: left.y + thick, h: left.h - thick };
+    at = end;
+  }
+  return made;
 }
 
 /** Round numbers for an axis from low to high, with zero in it unless it is not wanted. */

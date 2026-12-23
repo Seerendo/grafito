@@ -1220,6 +1220,11 @@ portfolio at that moment, and the note's text as the merge base).
   table is checked against the share the application was opened through. The
   browser (`AppView.tsx`, `use-app-tables.ts`) asks for one table at a time,
   draws a chart when it comes into sight, filters in memory and does not poll.
+  A slicer is a filter that is also a component: `filtersOf` joins both, and its
+  choices are kept with those of the page. Pictures are data URLs of a few known
+  types inside the design, so whoever can open the application needs no other
+  file. `readsOf` (`domain/vault/pivot.ts`) says which columns each kind of
+  chart reads; what was chosen for another kind is neither asked for nor sent.
   Copies and transfers rename the tables in it as they do in relations
   (`table-ids.ts`). The tables chosen for it are kept as `{ tableId }`, so they
   are renamed too. A page with a `canvas` (`domain/vault/app-canvas.ts`,

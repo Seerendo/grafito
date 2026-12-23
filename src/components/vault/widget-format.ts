@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { intl, t } from "@/app/i18n";
-import type { Aggregate, Widget, WidgetKind } from "@/domain/vault/pivot";
+import { readsOf, type Aggregate, type Widget, type WidgetKind } from "@/domain/vault/pivot";
 import type { TableField } from "@/domain/vault/table";
 
 /** What the drawings of a dashboard share. */
@@ -38,9 +38,8 @@ export const isNumeric = (field: TableField) => field.type === "number" || field
 /** The columns a widget uses, or null when one of them is no longer in the table. */
 export function columnsOf(widget: Widget, fields: TableField[]) {
   const find = (id: string | null) => (id ? fields.find((field) => field.id === id) : null);
-  const row = widget.kind === "number" ? null : find(widget.rowFieldId);
-  const column = widget.kind === "number" ? null : find(widget.columnFieldId);
-  const value = widget.aggregate === "count" ? null : find(widget.valueFieldId);
+  const reads = readsOf(widget);
+  const [row, column, value] = [find(reads.row), find(reads.column), find(reads.value)];
   if (row === undefined || column === undefined || value === undefined) return null;
   if (widget.aggregate !== "count" && !value) return null;
   if (widget.kind === "scatter" && !(row && isNumeric(row) && value)) return null;
@@ -66,8 +65,7 @@ export function titleOf(widget: Widget, fields: TableField[]): string {
   const columns = columnsOf(widget, fields);
   if (widget.kind === "scatter" && columns)
     return [columns.value?.name, columns.row?.name].filter(Boolean).join(" · ");
-  const across = widget.kind === "donut" ? null : columns?.column?.name;
-  const by = [columns?.row?.name, across].filter(Boolean).join(" × ");
+  const by = [columns?.row?.name, columns?.column?.name].filter(Boolean).join(" × ");
   return by ? `${valueName(widget, fields)} · ${by}` : valueName(widget, fields);
 }
 
@@ -82,4 +80,16 @@ export const KIND_LABEL: Record<WidgetKind, string> = {
   heat: "Mapa de calor",
   scatter: "Dispersión",
   number: "Número",
+  kpi: "Indicador",
+  gauge: "Medidor",
+  full: "Columnas al 100 %",
+  treemap: "Mapa de áreas",
+  funnel: "Embudo",
+  waterfall: "Cascada",
+};
+
+/** A name in the room it has, some six pixels a letter. */
+export const short = (text: string, room: number) => {
+  const letters = Math.max(1, Math.floor(room / 6.2));
+  return text.length > letters ? `${text.slice(0, letters - 1)}…` : text;
 };

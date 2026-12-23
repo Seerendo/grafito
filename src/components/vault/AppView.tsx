@@ -1,4 +1,14 @@
-import { ArrowDown, ArrowUp, Check, Pencil, Plus, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Eraser,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import {
   useCallback,
   useDeferredValue,
@@ -6,21 +16,27 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { intl, t } from "@/app/i18n";
-import { printElement, usePrinter } from "@/app/print";
+import { printElement, usePrint, usePrinter } from "@/app/print";
+import type { ContextItem } from "@/components/ui/ContextMenu";
 import { Modal } from "@/components/ui/Modal";
+import { useContextMenu } from "@/components/ui/use-context-menu";
 import {
   asRead,
   columnsNeeded,
   filteredField,
+  filtersOf,
   isBlank,
   MAX_FILTERS,
   onCanvas,
   MAX_ITEMS,
   MAX_LIST_COLUMNS,
   MAX_PAGES,
+  MAX_TABLES,
   passes,
   tablesOf,
   usualSize,
@@ -38,10 +54,20 @@ import { uuid } from "@/lib/uuid";
 import { appOpen, appSave, type AppTable } from "@/server/app.functions";
 import { AppCanvas } from "./AppCanvas";
 import { spotUnder } from "./canvas-look";
-import { Card, LinkCard, RowList, TextCard, WhenSeen } from "./AppCards";
-import { CardForm, LinkEditor, ListEditor, TextEditor } from "./AppEditors";
-import { AppFilters } from "./AppFilters";
-import { AppPalette, AppTables, CanvasEditor, TablesEditor, type Part } from "./AppPalette";
+import { Card, ImageCard, LinkCard, RowList, ShapeCard, TextCard, WhenSeen } from "./AppCards";
+import {
+  CardForm,
+  ImageEditor,
+  LinkEditor,
+  ListEditor,
+  ShapeEditor,
+  SlicerEditor,
+  TextEditor,
+} from "./AppEditors";
+import { AppFilters, Slicer } from "./AppFilters";
+import { AppPalette, AppTables, CanvasEditor, TablesEditor } from "./AppPalette";
+import { cardActions, copiedItem, copyItem, menuOf, twin, twinPage } from "./app-menu";
+import { PARTS, type Part } from "./app-parts";
 import { grouper } from "./row-groups";
 import { useTargets } from "./table-targets";
 import { Choice, IconButton, WidgetCard, WidgetEditor } from "./TableDashboard";
@@ -216,7 +242,7 @@ export function AppView({
     };
     for (const [tableId, table] of Object.entries(tables)) {
       if (!("rows" in table)) continue;
-      const tests = page.filters.flatMap((filter) => {
+      const tests = filtersOf(page).flatMap((filter) => {
         const value = active[filter.id];
         const field = isBlank(value) ? null : filteredField(filter, tableId, fieldsOf);
         return field && value ? [{ value, field, groups: grouper(field, "day", table.read) }] : [];
@@ -254,7 +280,7 @@ export function AppView({
     ]);
     go(id);
   };
-  const movePage = (by: 1 | -1) => {
+  const movePage = (by: 1 | -1, page: AppPage | null) => {
     if (!page) return;
     const next = pages.filter((item) => item !== page);
     next.splice(pages.indexOf(page) + by, 0, page);
@@ -277,6 +303,8 @@ export function AppView({
     canPrint ? docId : "",
     canPrint && opened ? () => printElement(body.current!, title) : null,
   );
+  const print = usePrint(canPrint ? docId : null);
+  const menu = useContextMenu();
 
   if (!opened)
     return (
@@ -289,7 +317,15 @@ export function AppView({
     if (item.type === "text") return plainText(item.blocks.slice(0, 1)).slice(0, 60) || t("Texto");
     if (item.type === "link")
       return item.title || pages.find((each) => each.id === item.pageId)?.name || t("Sin nombre");
+    if (item.type === "image") return item.alt || t("Imagen");
+    if (item.type === "shape") return item.text || t("Forma");
     const table = tableOf(item.tableId);
+    if (item.type === "slicer") {
+      const fields = table?.fields ?? opened.tables[item.tableId]?.fields;
+      return (
+        item.title || fields?.find((one) => one.id === item.fieldId)?.name || t("Segmentación")
+      );
+    }
     if (item.type === "list") return item.title || table?.title || t("Lista de filas");
     return titleOf(item.widget, table?.fields ?? opened.tables[item.tableId]?.fields ?? []);
   };
@@ -316,6 +352,8 @@ export function AppView({
           onOpen={() => go(item.pageId)}
         />
       );
+    if (item.type === "image") return <ImageCard item={item} grip={grip} actions={actions} />;
+    if (item.type === "shape") return <ShapeCard item={item} grip={grip} actions={actions} />;
     const table = tableOf(item.tableId);
     if (!table) {
       const state = tables[item.tableId];
@@ -327,6 +365,44 @@ export function AppView({
               ? t("No puedes ver esta tabla, o ya no está.")
               : t("Cargando…")}
           </p>
+        </Card>
+      );
+    }
+    if (item.type === "slicer") {
+      const field = table.fields.find((one) => one.id === item.fieldId);
+      const value = page && chosen[page.id]?.[item.id];
+      const set = (next: Chosen) =>
+        page && setChosen((now) => ({ ...now, [page.id]: { ...now[page.id], [item.id]: next } }));
+      return (
+        <Card
+          title={nameOf(item)}
+          grip={grip}
+          fill={fill}
+          actions={
+            <>
+              {isBlank(value ?? undefined) ? null : (
+                <IconButton
+                  label={t("Limpiar «{0}»", { 0: nameOf(item) })}
+                  onClick={() => set({ values: [] })}
+                >
+                  <Eraser className="size-3.5" />
+                </IconButton>
+              )}
+              {actions}
+            </>
+          }
+        >
+          {field ? (
+            <Slicer
+              field={field}
+              table={table}
+              look={item.look}
+              value={value ?? undefined}
+              onChange={set}
+            />
+          ) : (
+            <p className="text-sm text-muted">{t("Columna que ya no está")}</p>
+          )}
         </Card>
       );
     }
@@ -353,7 +429,7 @@ export function AppView({
   const add = (part: Part, at?: { x: number; y: number }) => {
     if (!page) return;
     if (part === "canvas") return setEditing({ type: "canvas" });
-    if ((part === "chart" || part === "list" || part === "filter") && !from)
+    if (["chart", "list", "filter", "slicer"].includes(part) && !from)
       return setEditing({ type: "tables" });
     if (part === "filter") return setEditing({ type: "filter", tableId: from });
     const id = uuid();
@@ -365,7 +441,13 @@ export function AppView({
           ? { ...base, type: part, title: "", pageId: pages.find((one) => one !== page)?.id ?? "" }
           : part === "list"
             ? { ...base, type: part, tableId: from, title: "", fieldIds: [] }
-            : { ...base, type: part, tableId: from, widget: blankChart(id) };
+            : part === "slicer"
+              ? { ...base, type: part, tableId: from, fieldId: "", title: "", look: "list" }
+              : part === "image"
+                ? { ...base, type: part, src: "", alt: "", fit: "contain" }
+                : part === "shape"
+                  ? { ...base, type: part, shape: "box", color: 1, text: "" }
+                  : { ...base, type: part, tableId: from, widget: blankChart(id) };
     setEditing({
       type: "item",
       item: at ? { ...item, spot: { ...at, w: 0, h: 0 } } : item,
@@ -384,7 +466,9 @@ export function AppView({
     if (!page?.canvas) return { ...item, spot: undefined };
     const { w, h } = usualSize(item);
     // Half of the canvas: from there it is easy to make it larger or smaller.
-    const half = item.type === "text" || (item.type === "chart" && item.widget.kind !== "number");
+    const half =
+      item.type === "text" ||
+      (item.type === "chart" && !["number", "kpi"].includes(item.widget.kind));
     const size = { w: half ? 24 : w, h: item.type === "text" ? Math.max(h, 6) : h };
     return {
       ...item,
@@ -411,6 +495,185 @@ export function AppView({
   };
 
   const room = Boolean(page && page.items.length < MAX_ITEMS);
+  /** `at` is where on the canvas; without it, a step from where it was. */
+  const insert = (item: AppItem, at?: { x: number; y: number } | null) => {
+    if (!page || !room) return;
+    // A button of another application goes to a page this one does not have.
+    if (item.type === "link" && !pages.some((one) => one.id === item.pageId)) return;
+    const next = twin(item);
+    const spot = page.canvas
+      ? within({ ...(next.spot ?? { x: 0, y: 0, ...usualSize(next) }), ...at })
+      : undefined;
+    const items = [...page.items, { ...next, spot }];
+    if (tablesOf([...pages, { ...page, items }]).length > MAX_TABLES)
+      return setMessage(t("Como mucho {0} tablas.", { 0: MAX_TABLES }));
+    change({ items });
+  };
+  const restack = (item: AppItem, front: boolean) => {
+    const rest = page?.items.filter((one) => one.id !== item.id) ?? [];
+    change({ items: front ? [...rest, item] : [item, ...rest] });
+  };
+  const toPage = (item: AppItem, target: AppPage) =>
+    save(
+      pages.map((one) =>
+        one === page
+          ? { ...one, items: one.items.filter((each) => each.id !== item.id) }
+          : one.id === target.id
+            ? {
+                ...one,
+                items: one.canvas
+                  ? onCanvas([...one.items, { ...item, spot: undefined }])
+                  : [...one.items, item],
+              }
+            : one,
+      ),
+    );
+  const itemAt = (target: EventTarget | null) => {
+    const element = target instanceof Element ? target.closest("[data-widget]") : null;
+    const id = element?.getAttribute("data-widget");
+    return { element, item: page?.items.find((one) => one.id === id) ?? null };
+  };
+
+  /** What can be done everywhere, whether it is being designed or not. */
+  const usual = (): ContextItem[] =>
+    menuOf([
+      page &&
+        !Object.values(chosen[page.id] ?? NONE).every(isBlank) && {
+          label: t("Limpiar filtros"),
+          onClick: () => setChosen((now) => ({ ...now, [page.id]: {} })),
+        },
+      page && { label: t("Actualizar los datos"), onClick: () => !loading && refresh() },
+      print && { label: t("Imprimir…"), onClick: print },
+      editable && {
+        label: designing ? t("Terminar de diseñar") : t("Diseñar"),
+        onClick: () => setDesigning(!designing),
+      },
+    ]);
+  const openMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    const target = event.target as Element;
+    // Where one writes, on a link and over chosen text the browser's own is the useful one. And a
+    // dialog is drawn elsewhere, though its events come through here.
+    if (!event.currentTarget.contains(target) || target.closest("input, textarea, select, a"))
+      return;
+    if (!edits && document.getSelection()?.toString()) return;
+    const { element, item } = itemAt(target);
+    if (!edits || !page) return menu.open(event, [...cardActions(element), ...usual()]);
+    if (item) {
+      const others = pages.filter((one) => one !== page && one.items.length < MAX_ITEMS);
+      const index = page.items.indexOf(item);
+      const swap = (by: 1 | -1) => () => {
+        const next = page.items.filter((one) => one !== item);
+        next.splice(index + by, 0, item);
+        change({ items: next });
+      };
+      return menu.open(
+        event,
+        menuOf([
+          {
+            label: t("Editar…"),
+            onClick: () => setEditing({ type: "item", item, isNew: false }),
+          },
+          ...cardActions(element),
+          room && { label: t("Duplicar"), onClick: () => insert(item) },
+          { label: t("Copiar"), onClick: () => copyItem(item) },
+          page.canvas && { label: t("Traer al frente"), onClick: () => restack(item, true) },
+          page.canvas && { label: t("Enviar al fondo"), onClick: () => restack(item, false) },
+          !page.canvas && index > 0 && { label: t("Mover antes"), onClick: swap(-1) },
+          !page.canvas &&
+            index < page.items.length - 1 && { label: t("Mover después"), onClick: swap(1) },
+          others.length > 0 && {
+            label: t("Llevar a la página"),
+            items: others.map((one) => ({
+              label: one.name || t("Sin nombre"),
+              onClick: () => toPage(item, one),
+            })),
+          },
+          { label: t("Quitar"), danger: true, onClick: () => forget(item.id) },
+        ]),
+      );
+    }
+    const canvas = body.current?.querySelector<HTMLElement>('[data-ui="app-canvas"]');
+    const at = canvas && spotUnder(canvas, event);
+    const had = copiedItem();
+    menu.open(
+      event,
+      menuOf([
+        {
+          label: t("Añadir"),
+          items: PARTS.filter(({ part }) => part !== "canvas" && !blocked(part)).map(
+            ({ part, name }) => ({ label: t(name), onClick: () => add(part, at ?? undefined) }),
+          ),
+        },
+        had && room && { label: t("Pegar"), onClick: () => insert(had, at) },
+        {
+          label: page.canvas ? t("Fondo del lienzo…") : t("Poner un lienzo…"),
+          onClick: () => add("canvas"),
+        },
+        { label: t("Elegir tablas…"), onClick: () => setEditing({ type: "tables" }) },
+        undo.length > 0 && { label: t("Deshacer"), onClick: goBack },
+        ...usual(),
+      ]),
+    );
+  };
+  const openPageMenu = (event: ReactMouseEvent, target: AppPage) => {
+    const index = pages.indexOf(target);
+    const space = pages.length < MAX_PAGES;
+    if (!edits) return menu.open(event, usual());
+    menu.open(
+      event,
+      menuOf([
+        {
+          label: t("Cambiar el nombre"),
+          onClick: () => {
+            go(target.id);
+            window.setTimeout(() =>
+              body.current?.querySelector<HTMLInputElement>("[data-page-name]")?.select(),
+            );
+          },
+        },
+        space && {
+          label: t("Duplicar"),
+          onClick: () => {
+            const next = twinPage(target, t("{0} (copia)", { 0: target.name }).slice(0, 80));
+            save([...pages.slice(0, index + 1), next, ...pages.slice(index + 1)]);
+            go(next.id);
+          },
+        },
+        index > 0 && { label: t("Subir la página"), onClick: () => movePage(-1, target) },
+        index < pages.length - 1 && {
+          label: t("Bajar la página"),
+          onClick: () => movePage(1, target),
+        },
+        space && { label: t("Añadir página"), onClick: addPage },
+        {
+          label: t("Borrar la página"),
+          danger: true,
+          onClick: () => {
+            go(target.id);
+            setEditing({ type: "page" });
+          },
+        },
+      ]),
+    );
+  };
+  const onKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const target = event.target as Element;
+    if (!edits || !event.currentTarget.contains(target)) return;
+    if (target.closest("input, textarea, select, [contenteditable]")) return;
+    const { item } = itemAt(target);
+    const key = event.key.toLowerCase();
+    const act = (run: () => void) => {
+      event.preventDefault();
+      run();
+    };
+    if (key === "delete" && item) return act(() => forget(item.id));
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (key === "z" && undo.length) return act(goBack);
+    if (key === "c" && item) return act(() => copyItem(item));
+    if (key === "d" && item) return act(() => insert(item));
+    const had = copiedItem();
+    if (key === "v" && had) act(() => insert(had));
+  };
   const blocked = (part: Part): string =>
     part === "canvas"
       ? ""
@@ -457,6 +720,7 @@ export function AppView({
                 type="button"
                 aria-current={item === page ? "page" : undefined}
                 onClick={() => go(item.id)}
+                onContextMenu={(event) => openPageMenu(event, item)}
                 className={`h-10 max-w-56 shrink-0 truncate rounded-md px-3 text-left text-sm ${item === page ? "bg-accent/15 font-medium text-fg" : "text-muted hover:bg-elevated hover:text-fg"}`}
               >
                 {item.name || t("Sin nombre")}
@@ -478,6 +742,8 @@ export function AppView({
         <div
           ref={body}
           data-widget-scroll
+          onContextMenu={openMenu}
+          onKeyDown={onKey}
           // What is dragged stays under the pointer: the browser does not scroll to make up for it.
           className="min-h-0 min-w-0 flex-1 overflow-auto p-3 [overflow-anchor:none]"
         >
@@ -491,13 +757,13 @@ export function AppView({
                 />
                 <IconButton
                   label={t("Subir la página")}
-                  onClick={() => pages[0] !== page && movePage(-1)}
+                  onClick={() => pages[0] !== page && movePage(-1, page)}
                 >
                   <ArrowUp className="size-4" />
                 </IconButton>
                 <IconButton
                   label={t("Bajar la página")}
-                  onClick={() => pages.at(-1) !== page && movePage(1)}
+                  onClick={() => pages.at(-1) !== page && movePage(1, page)}
                 >
                   <ArrowDown className="size-4" />
                 </IconButton>
@@ -670,6 +936,7 @@ export function AppView({
         </div>
       </div>
 
+      {menu.element}
       {editing?.type === "item" ? (
         <ItemEditor
           key={open}
@@ -771,6 +1038,7 @@ function PageName({ name, onSave }: { name: string; onSave: (name: string) => vo
   return (
     <input
       aria-label={t("Nombre de la página")}
+      data-page-name
       value={text}
       maxLength={80}
       onChange={(event) => setText(event.target.value)}
@@ -818,6 +1086,11 @@ function proposed(item: AppItem, fields: TableField[]): AppItem {
     return {
       ...item,
       fieldIds: fields.slice(0, Math.min(6, MAX_LIST_COLUMNS)).map((field) => field.id),
+    };
+  if (item.type === "slicer")
+    return {
+      ...item,
+      fieldId: (fields.find((field) => field.type === "select") ?? fields[0])?.id ?? "",
     };
   if (item.type !== "chart") return item;
   const { kind, title } = item.widget;
@@ -867,6 +1140,8 @@ function ItemEditor({
   const rest = { onClose, onSave, onRemove: isNew ? undefined : onRemove };
   if (item.type === "text") return <TextEditor start={item} {...rest} />;
   if (item.type === "link") return <LinkEditor start={item} pages={pages} {...rest} />;
+  if (item.type === "image") return <ImageEditor start={item} {...rest} />;
+  if (item.type === "shape") return <ShapeEditor start={item} {...rest} />;
   const table = tableOf(item.tableId);
   const choice = tableChoice(item.tableId, (tableId) =>
     onTable(tableId, { ...item, tableId }, false),
@@ -875,7 +1150,13 @@ function ItemEditor({
   if (!table)
     return (
       <CardForm
-        title={item.type === "list" ? t("Lista de filas") : t("Gráfico")}
+        title={
+          item.type === "list"
+            ? t("Lista de filas")
+            : item.type === "slicer"
+              ? t("Segmentación")
+              : t("Gráfico")
+        }
         ready={false}
         {...rest}
         onSave={onClose}
@@ -897,6 +1178,8 @@ function ItemEditor({
         {...rest}
       />
     );
+  if (start.type === "slicer")
+    return <SlicerEditor start={start} fields={table.fields} table={choice} {...rest} />;
   if (start.type !== "chart") return null;
   return (
     <WidgetEditor

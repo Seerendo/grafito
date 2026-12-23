@@ -152,7 +152,7 @@ for (const engine of engines) {
       const dialog = page.getByRole("dialog");
       // First they are chosen by what they look like, with nothing of the table in them.
       const gallery = dialog.locator('[data-ui="chart-gallery"]');
-      assert.equal(await gallery.getByRole("button").count(), 9);
+      assert.equal(await gallery.getByRole("button").count(), 15);
       assert.equal(await gallery.getByRole("button").first().locator("svg rect").count(), 16);
       assert.doesNotMatch(await gallery.innerText(), /Producto|Norte|Importe/);
       assert.equal(await dialog.getByLabel("Agrupar por").count(), 0);
@@ -160,7 +160,7 @@ for (const engine of engines) {
         await page.screenshot({ path: `${process.env.E2E_SHOTS}/gallery-charts.png` });
       const change = async (name) => {
         await dialog.getByRole("button", { name: "Cambiar de gráfico" }).click();
-        await dialog.getByRole("button", { name }).click();
+        await dialog.getByRole("button", { name, exact: true }).click();
       };
       await dialog.getByRole("button", { name: "Dispersión" }).click();
       assert.equal(await dialog.getByLabel("Calcular").count(), 0);

@@ -4,7 +4,10 @@ import {
   AGGREGATES,
   cleanWidgets,
   DATE_UNITS,
+  isSingle,
+  isWhole,
   MAX_WIDGETS,
+  needsBoth,
   overTime,
   usualWide,
   WIDGET_KINDS,
@@ -29,6 +32,8 @@ export type ChartInput = {
   value?: string;
   calculate?: string;
   dates?: string;
+  /** What a gauge or an indicator should reach. */
+  goal?: unknown;
   width?: unknown;
   height?: unknown;
 };
@@ -46,6 +51,7 @@ export const present = (widget: Widget, fields: TableField[], position: number) 
     value: name(widget.valueFieldId),
     calculate: widget.aggregate,
     dates: widget.unit,
+    ...(widget.goal ? { goal: widget.goal } : {}),
     width: widget.wide ?? usualWide(widget),
     height: widget.tall ?? "auto",
   };
@@ -158,6 +164,8 @@ export function chartFrom(
     value === undefined || value === null || value === "" ? now : Number(value) || null;
   next.wide = size(input.width, next.wide);
   next.tall = size(input.height, next.tall);
+  if (input.goal !== undefined && input.goal !== null && input.goal !== "")
+    next.goal = Number(input.goal) || null;
   const problem = chartProblem(next, fields);
   if (problem) return { error: problem };
   return { widget: next };
@@ -167,18 +175,20 @@ export function chartFrom(
 function chartProblem(widget: Widget, fields: TableField[]): string | null {
   const of = (id: string | null) => fields.find((field) => field.id === id);
   const row = of(widget.rowFieldId);
-  if (widget.kind !== "number" && !row)
+  if (!isSingle(widget.kind) && !row)
     return "Falta group_by: la columna por la que se agrupan las filas.";
   const numeric = (field: TableField | undefined) =>
     field?.type === "number" || field?.type === "formula";
   if (overTime(widget.kind) && row?.type !== "date" && row?.type !== "formula")
-    return "Una línea o un área se agrupan por una columna de fecha.";
+    return "Una línea, un área o un indicador se agrupan por una columna de fecha.";
   if (widget.kind === "scatter" && !(numeric(row) && widget.valueFieldId))
     return "Una dispersión necesita dos columnas de números: group_by (horizontal) y value (vertical).";
-  if (widget.kind === "heat" && !of(widget.columnFieldId))
-    return "Falta split_by: lo que va en las columnas del mapa de calor.";
-  if (widget.kind === "donut" && widget.aggregate !== "count" && widget.aggregate !== "sum")
-    return "Un anillo solo cuenta o suma: usa calculate = count o sum.";
+  if (needsBoth(widget.kind) && !of(widget.columnFieldId))
+    return "Falta split_by: la segunda columna, que separa cada grupo en partes.";
+  if (widget.kind === "gauge" && !((widget.goal ?? 0) > 0))
+    return "Falta goal: la meta del medidor, un número mayor que cero.";
+  if (isWhole(widget.kind) && widget.aggregate !== "count" && widget.aggregate !== "sum")
+    return "Las partes de un total solo cuentan o suman: usa calculate = count o sum.";
   const value = of(widget.valueFieldId);
   if (widget.aggregate !== "count" && !numeric(value))
     return "Falta value: una columna de números. Para contar filas, usa calculate = count.";

@@ -7,12 +7,13 @@
  */
 
 import { cleanCanvas, cleanSpot, freeSpot, inLines, type Canvas, type Spot } from "./app-canvas.ts";
-import { blocksFromText, cleanBlocks, plainText, type TextBlock } from "./app-text.ts";
+import { blocksFromText, cleanBlocks, plainText, TEXT_COLORS, type TextBlock } from "./app-text.ts";
 import {
   cleanWidgets,
   MAX_TALL,
   MAX_WIDE,
   MIN_TALL,
+  readsOf,
   usualWide,
   type Group,
   type Widget,
@@ -46,7 +47,21 @@ export type AppItem = Sized &
     | { type: "list"; tableId: string; title: string; fieldIds: string[] }
     | { type: "text"; blocks: TextBlock[] }
     | { type: "link"; title: string; pageId: string }
+    /** A filter of the page put among its components, with its values in sight. */
+    | { type: "slicer"; tableId: string; fieldId: string; title: string; look: SlicerLook }
+    /** `src` is the picture itself, so whoever sees the application needs no other file. */
+    | { type: "image"; src: string; alt: string; fit: "contain" | "cover" }
+    | { type: "shape"; shape: Shape; color: number; text: string }
   );
+export const SLICER_LOOKS = ["list", "buttons", "menu"] as const;
+export type SlicerLook = (typeof SLICER_LOOKS)[number];
+export const SHAPES = ["box", "circle", "line"] as const;
+export type Shape = (typeof SHAPES)[number];
+/** Letters of a picture, as it is kept (three for each two bytes and a half). */
+export const MAX_IMAGE = 260_000;
+export const MAX_IMAGES = 8;
+const PICTURE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
+export const isPicture = (src: string) => src.length <= MAX_IMAGE && PICTURE.test(src);
 export type AppFilter = { id: string; tableId: string; fieldId: string };
 export type AppPage = {
   id: string;
@@ -110,8 +125,41 @@ function cleanItem(raw: Record<string, unknown>): AppItem | null {
     const pageId = idOf(raw.pageId);
     return pageId ? { ...size, type: "link", title: textOf(raw.title, 120).trim(), pageId } : null;
   }
+  if (raw.type === "image") {
+    const src = typeof raw.src === "string" ? raw.src : "";
+    return isPicture(src)
+      ? {
+          ...size,
+          type: "image",
+          src,
+          alt: textOf(raw.alt, 200).trim(),
+          fit: raw.fit === "cover" ? "cover" : "contain",
+        }
+      : null;
+  }
+  if (raw.type === "shape")
+    return {
+      ...size,
+      type: "shape",
+      shape: SHAPES.includes(raw.shape as Shape) ? (raw.shape as Shape) : "box",
+      color: step(raw.color, 0, TEXT_COLORS) ?? 0,
+      text: textOf(raw.text, 200).trim(),
+    };
   const tableId = idOf(raw.tableId);
   if (!tableId) return null;
+  if (raw.type === "slicer") {
+    const fieldId = idOf(raw.fieldId);
+    return fieldId
+      ? {
+          ...size,
+          type: "slicer",
+          tableId,
+          fieldId,
+          title: textOf(raw.title, 120).trim(),
+          look: SLICER_LOOKS.includes(raw.look as SlicerLook) ? (raw.look as SlicerLook) : "list",
+        }
+      : null;
+  }
   if (raw.type === "list")
     return {
       ...size,
@@ -157,6 +205,9 @@ export function cleanDesign(value: unknown): AppDesign {
     }),
     MAX_PAGES,
   );
+  let pictures = 0;
+  for (const page of pages)
+    page.items = page.items.filter((item) => item.type !== "image" || ++pictures <= MAX_IMAGES);
   const known = new Set(pages.map((page) => page.id));
   const tables = new Set([
     ...tablesOf(pages),
@@ -180,12 +231,20 @@ export function usualSize(item: AppItem): { w: number; h: number } {
     item.type === "chart"
       ? item.widget.kind === "number"
         ? 8
-        : 20
+        : item.widget.kind === "kpi"
+          ? 11
+          : 20
       : item.type === "list"
         ? 22
         : item.type === "link"
           ? 5
-          : 2 + item.blocks.reduce((sum, { style }) => sum + (style === "h1" ? 3 : 2), 0);
+          : item.type === "slicer"
+            ? item.look === "list"
+              ? 16
+              : 7
+            : item.type === "image" || item.type === "shape"
+              ? 12
+              : 2 + item.blocks.reduce((sum, { style }) => sum + (style === "h1" ? 3 : 2), 0);
   return { w: across * 12, h: item.tall ? item.tall * 4 : down };
 }
 
@@ -225,13 +284,12 @@ export function appText(design: AppDesign): string {
   return design.pages
     .flatMap((page) => [
       page.name,
-      ...page.items.map((item) =>
-        item.type === "text"
-          ? plainText(item.blocks)
-          : item.type === "chart"
-            ? item.widget.title
-            : item.title,
-      ),
+      ...page.items.map((item) => {
+        if (item.type === "text") return plainText(item.blocks);
+        if (item.type === "chart") return item.widget.title;
+        if (item.type === "image") return item.alt;
+        return item.type === "shape" ? item.text : item.title;
+      }),
     ])
     .filter(Boolean)
     .join("\n")
@@ -239,6 +297,14 @@ export function appText(design: AppDesign): string {
 }
 
 const fold = (text: string) => text.trim().toLowerCase();
+
+/** Everything a page is filtered by: what is above it, and the slicers among its components. */
+export const filtersOf = (page: AppPage): AppFilter[] => [
+  ...page.filters,
+  ...page.items.flatMap((item) =>
+    item.type === "slicer" ? [{ id: item.id, tableId: item.tableId, fieldId: item.fieldId }] : [],
+  ),
+];
 
 /** The column a filter looks at in a table: its own or, in another, the one called the same. */
 export function filteredField(
@@ -268,10 +334,9 @@ export function columnsNeeded(
   const ids = new Set<string>();
   for (const item of page.items) {
     if (!("tableId" in item) || item.tableId !== tableId) continue;
-    const used =
-      item.type === "list"
-        ? item.fieldIds
-        : [item.widget.rowFieldId, item.widget.columnFieldId, item.widget.valueFieldId];
+    // Those of the slicers are with the filters.
+    if (item.type === "slicer") continue;
+    const used = item.type === "list" ? item.fieldIds : Object.values(readsOf(item.widget));
     for (const id of used) if (id) ids.add(id);
     // What a point is called is the first column it does not use for something else.
     if (item.type === "chart" && item.widget.kind === "scatter") {
@@ -279,7 +344,7 @@ export function columnsNeeded(
       if (first) ids.add(first.id);
     }
   }
-  for (const filter of page.filters) {
+  for (const filter of filtersOf(page)) {
     const field = filteredField(filter, tableId, fieldsOf);
     if (field) ids.add(field.id);
   }
@@ -320,7 +385,7 @@ export function passes(
 export const usualWidth = (item: AppItem): number =>
   item.type === "chart"
     ? usualWide(item.widget)
-    : item.type === "link"
+    : ["link", "slicer", "image", "shape"].includes(item.type)
       ? 1
       : item.type === "list"
         ? 2

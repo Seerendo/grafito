@@ -5,6 +5,8 @@ import {
   MAX_ITEMS,
   MAX_PAGES,
   MAX_TABLES,
+  SHAPES,
+  SLICER_LOOKS,
   tablesOf,
   usualSize,
   usualWidth,
@@ -22,7 +24,7 @@ import {
   type CanvasColor,
   type CanvasPattern,
 } from "../../domain/vault/app-canvas.ts";
-import { blocksFromText, textFromBlocks } from "../../domain/vault/app-text.ts";
+import { blocksFromText, TEXT_COLORS, textFromBlocks } from "../../domain/vault/app-text.ts";
 import type { TableField } from "../../domain/vault/table.ts";
 import { readDesign, saveDesign } from "../app.ts";
 import { readFields } from "../table-fields.ts";
@@ -91,8 +93,28 @@ function presentCard(item: AppItem, page: AppPage, pages: readonly AppPage[], ta
       page: pages.find((each) => each.id === item.pageId)?.name ?? null,
       ...size,
     };
+  if (item.type === "image") return { id, type: "image", alt: item.alt, fit: item.fit, ...size };
+  if (item.type === "shape")
+    return {
+      id,
+      type: "shape",
+      shape: item.shape,
+      color: item.color,
+      text: item.text,
+      ...size,
+    };
   const table = tables.get(item.tableId);
   if (!table) return { id, type: item.type, table: null, ...size };
+  if (item.type === "slicer")
+    return {
+      id,
+      type: "slicer",
+      table: table.title,
+      title: item.title,
+      column: column(item.tableId, item.fieldId),
+      look: item.look,
+      ...size,
+    };
   if (item.type === "list")
     return {
       id,
@@ -176,6 +198,12 @@ function canvasFrom(value: unknown, before: Canvas | null | undefined): Canvas |
   return { color: color as CanvasColor, pattern: pattern as CanvasPattern };
 }
 
+function oneOf<T extends string>(value: unknown, list: readonly T[], what: string): T {
+  const found = list.find((one) => one === fold(said(value)));
+  if (!found) throw new Error(`${what} tiene que ser uno de: ${list.join(", ")}.`);
+  return found;
+}
+
 const PLACE = ["x", "y", "w", "h"] as const;
 const given = (value: unknown) => value !== undefined && value !== null && value !== "";
 const placedIn = (card: Record<string, unknown>) => PLACE.some((key) => given(card[key]));
@@ -231,12 +259,44 @@ function cardReader(sql: Sql, ownerId: string, pages: readonly AppPage[], find: 
         );
       const title = card.title === undefined ? (had?.title ?? "") : said(card.title);
       item = { ...base, type: "link", title, pageId: to.id };
-    } else if (type === "list" || type === "chart") {
+    } else if (type === "image") {
+      if (before?.type !== "image")
+        throw new Error("Una imagen se añade desde Grafito: aquí solo se cambia una que ya esté.");
+      item = {
+        ...before,
+        ...base,
+        alt: card.alt === undefined ? before.alt : said(card.alt),
+        fit: given(card.fit) ? oneOf(card.fit, ["contain", "cover"], "fit") : before.fit,
+      };
+    } else if (type === "shape") {
+      const had = before?.type === "shape" ? before : null;
+      const color = given(card.color) ? Number(card.color) : (had?.color ?? 1);
+      if (!Number.isInteger(color) || color < 0 || color > TEXT_COLORS)
+        throw new Error(`color tiene que ser un número de 0 (gris) a ${TEXT_COLORS}.`);
+      item = {
+        ...base,
+        type: "shape",
+        shape: given(card.shape) ? oneOf(card.shape, SHAPES, "shape") : (had?.shape ?? "box"),
+        color,
+        text: card.text === undefined ? (had?.text ?? "") : said(card.text),
+      };
+    } else if (type === "list" || type === "chart" || type === "slicer") {
       const had = before && "tableId" in before ? before : null;
       const table = await tableOf(given(card.table) ? said(card.table) : (had?.tableId ?? ""));
       // The columns of another table are others.
       const kept = had?.tableId === table.id ? had : null;
-      if (type === "list") {
+      if (type === "slicer") {
+        const old = kept?.type === "slicer" ? kept : null;
+        const was = had?.type === "slicer" ? had : null;
+        item = {
+          ...base,
+          type: "slicer",
+          tableId: table.id,
+          fieldId: given(card.column) || !old ? columnOf(table, card.column) : old.fieldId,
+          title: card.title === undefined ? (was?.title ?? "") : said(card.title),
+          look: given(card.look) ? oneOf(card.look, SLICER_LOOKS, "look") : (was?.look ?? "list"),
+        };
+      } else if (type === "list") {
         const columns = Array.isArray(card.columns)
           ? card.columns
           : said(card.columns)
@@ -266,13 +326,17 @@ function cardReader(sql: Sql, ownerId: string, pages: readonly AppPage[], find: 
             value: before ? text(card.value) : said(card.value),
             calculate: said(card.calculate),
             dates: said(card.dates),
+            goal: card.goal,
           },
           table.fields,
         );
         if ("error" in chart) throw new Error(chart.error);
         item = { ...base, type: "chart", tableId: table.id, widget: chart.widget };
       }
-    } else throw new Error("type tiene que ser uno de: chart, list, text, button.");
+    } else
+      throw new Error(
+        "type tiene que ser uno de: chart, list, slicer, text, button, image, shape.",
+      );
     const spot = before?.spot ?? null;
     if (!placedIn(card)) return spot ? { ...item, spot } : item;
     const usual = usualSize(item);
@@ -367,7 +431,15 @@ export async function savePage(
 function findCard(page: AppPage, ref: string): AppItem | undefined {
   const key = fold(ref);
   const title = (item: AppItem) =>
-    item.type === "chart" ? item.widget.title : item.type === "text" ? "" : item.title;
+    item.type === "chart"
+      ? item.widget.title
+      : item.type === "image"
+        ? item.alt
+        : item.type === "text" || item.type === "shape"
+          ? item.type === "shape"
+            ? item.text
+            : ""
+          : item.title;
   return (
     page.items.find(
       (item) => item.id === ref.trim() || (title(item) && fold(title(item)) === key),

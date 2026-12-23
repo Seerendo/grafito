@@ -16,6 +16,10 @@ import {
   axisTicks,
   DATE_UNITS,
   filledBuckets,
+  isPlain,
+  isSingle,
+  isWhole,
+  needsBoth,
   overTime,
   usualWide,
   MAX_WIDGETS,
@@ -60,6 +64,7 @@ import {
   valueName,
 } from "./widget-format";
 import { bucketLabel, grouper, isDay } from "./row-groups";
+import { Areas, Funnel, Gauge, Indicator, Waterfall } from "./WidgetFigures";
 import { WidgetGrid } from "./WidgetGrid";
 import { ChartGallery, ChartSample } from "./ChartGallery";
 
@@ -280,13 +285,13 @@ export function WidgetCard({
   const [asTable, setAsTable] = useState(false);
   const columns = useMemo(() => columnsOf(widget, fields), [widget, fields]);
   const dotted = widget.kind === "scatter";
-  const chart = widget.kind !== "pivot" && widget.kind !== "number" && !dotted;
-  const bare = !columns?.row || (widget.kind === "heat" && !columns.column);
+  const single = isSingle(widget.kind);
+  const chart = widget.kind !== "pivot" && !single && !dotted;
+  const bare = !columns?.row || (needsBoth(widget.kind) && !columns.column);
   const kind = chart && (asTable || bare) ? "pivot" : widget.kind;
   const data = useMemo(() => {
     if (!columns) return null;
-    const { row, value } = columns;
-    const column = widget.kind === "donut" ? null : columns.column;
+    const { row, column, value } = columns;
     const one = [{ key: "all", label: t("Total"), order: "" }];
     return pivot(
       rows,
@@ -302,7 +307,7 @@ export function WidgetCard({
       },
       kind === "pivot" || kind === "heat" ? MAX_COLUMNS : dotted ? DOT_SERIES + 1 : SERIES,
     );
-  }, [columns, rows, read, widget.unit, widget.kind, kind, dotted]);
+  }, [columns, rows, read, widget.unit, kind, dotted]);
   const title = titleOf(widget, fields);
   const exportCsv = () => {
     if (!data) return;
@@ -351,7 +356,7 @@ export function WidgetCard({
             <Table2 className="size-3.5" />
           </IconButton>
         ) : null}
-        {data && widget.kind !== "number" && !dotted && !whole ? (
+        {data && !single && !dotted && !whole ? (
           <IconButton label={t("Exportar CSV")} onClick={exportCsv}>
             <Download className="size-3.5" />
           </IconButton>
@@ -367,6 +372,17 @@ export function WidgetCard({
           <p className="text-3xl font-semibold tabular-nums">
             {numbers()(resultOf(data.total, widget.aggregate)) || "—"}
           </p>
+        ) : kind === "gauge" ? (
+          widget.goal && widget.goal > 0 ? (
+            <Gauge
+              value={resultOf(data.total, widget.aggregate)}
+              goal={widget.goal}
+              name={title}
+              fill={fill}
+            />
+          ) : (
+            <p className="py-6 text-center text-sm text-muted">{t("Falta la meta del medidor.")}</p>
+          )
         ) : data.rows.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted">{t("No hay filas que resumir.")}</p>
         ) : kind === "scatter" ? (
@@ -380,6 +396,8 @@ export function WidgetCard({
             y={columns.value!}
             column={columns.column ?? null}
           />
+        ) : kind === "kpi" ? (
+          <Indicator data={data} widget={widget} />
         ) : kind === "heat" ? (
           <Heat
             fill={fill}
@@ -695,7 +713,7 @@ function Chart({
 }: {
   fill: boolean;
   whole: boolean;
-  kind: "bars" | "columns" | "line" | "area" | "donut";
+  kind: Exclude<WidgetKind, "pivot" | "number" | "gauge" | "kpi" | "heat" | "scatter">;
   data: Pivot;
   widget: Widget;
   row: TableField;
@@ -722,9 +740,14 @@ function Chart({
     () => barsOf(data, series, row, widget.aggregate),
     [data, series, row, widget.aggregate],
   );
+  const parts = useMemo(
+    () => (isPlain(kind) ? partsInOrder(data, row, widget.aggregate) : []),
+    [data, row, widget.aggregate, kind],
+  );
+  const figure = { parts, fill, whole, onTip, onLeave: () => setTip(null) };
   return (
     <div onPointerLeave={() => setTip(null)} className={fill ? "flex h-full flex-col" : undefined}>
-      {kind === "donut" ? null : <Legend series={series} flat={kind === "line"} />}
+      {isPlain(kind) ? null : <Legend series={series} flat={kind === "line"} />}
       {kind === "donut" ? (
         <Ring
           fill={fill}
@@ -733,13 +756,24 @@ function Chart({
           onTip={onTip}
           onLeave={() => setTip(null)}
         />
-      ) : kind === "columns" ? (
+      ) : kind === "funnel" ? (
+        <Funnel {...figure} />
+      ) : kind === "waterfall" ? (
+        <Waterfall {...figure} />
+      ) : kind === "treemap" ? (
+        <Areas {...figure} />
+      ) : kind === "full" && !bars.stacked && series.length > 1 ? (
+        <p className="py-6 text-center text-sm text-muted">
+          {t("Con números negativos no hay partes de un total: usa barras o columnas.")}
+        </p>
+      ) : kind === "columns" || kind === "full" ? (
         <Columns
           fill={fill}
           whole={whole}
-          lines={bars.lines}
+          lines={kind === "full" ? sharesOf(bars.lines) : bars.lines}
           series={series}
-          stacked={bars.stacked}
+          percent={kind === "full"}
+          stacked={kind === "full" || bars.stacked}
           onTip={onTip}
           onLeave={() => setTip(null)}
         />
@@ -764,7 +798,7 @@ function Chart({
           onPoint={point}
         />
       )}
-      {(kind === "bars" || kind === "columns") && data.rows.length > MAX_BARS ? (
+      {(kind === "bars" || kind === "columns" || kind === "full") && data.rows.length > MAX_BARS ? (
         <p className="pt-2 text-xs text-faint">
           {t("Se ven {0} de {1}; al exportar salen todos.", {
             0: String(MAX_BARS),
@@ -810,10 +844,40 @@ function TipBox({ tip }: { tip: Tip }) {
 type ValueOf = (key: string, series: Series) => number | null;
 type OnPoint = (at: { clientX: number; clientY: number }, key: string, title: string) => void;
 
+const inOrder = (field: TableField) =>
+  field.type !== "text" && field.type !== "identifier" && !isRefType(field.type);
+
+/** Each group with its total: sizes and dates in their order, the rest from most to least. */
+function partsInOrder(data: Pivot, field: TableField, aggregate: Aggregate) {
+  const parts = data.rows.map((row) => ({
+    row,
+    total: resultOf(data.rowTotal(row.key), aggregate),
+  }));
+  return inOrder(field) ? parts : parts.sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
+}
+
+/** Each value as its part of the hundred of its group, said with the value. */
+function sharesOf(lines: ReturnType<typeof barsOf>["lines"]) {
+  const format = numbers();
+  return lines.map((line) => {
+    const all = line.values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+    const values = line.values.map((value) =>
+      value === null || !all ? null : (value / all) * 100,
+    );
+    return {
+      ...line,
+      values,
+      texts: values.map((value, at) =>
+        value === null ? "" : `${Math.round(value)} % · ${format(line.values[at]!)}`,
+      ),
+    };
+  });
+}
+
 /** What bars and columns draw: each group with its values, from most to least unless it has order. */
 function barsOf(data: Pivot, series: Series[], row: TableField, aggregate: Aggregate) {
   // Sizes keep their order when they are named so; the rest go from most to least.
-  const ordered = row.type !== "text" && row.type !== "identifier" && !isRefType(row.type);
+  const ordered = inOrder(row);
   const total = (group: Group) => resultOf(data.rowTotal(group.key), aggregate) ?? -Infinity;
   const all = ordered
     ? data.rows
@@ -1164,24 +1228,31 @@ export function WidgetEditor({
       );
   const byDate =
     !dotted &&
+    !isSingle(draft.kind) &&
     [draft.rowFieldId, draft.columnFieldId].some((id) =>
       ["date", "formula"].includes(fields.find((field) => field.id === id)?.type ?? ""),
     );
   const problem =
     overTime(draft.kind) && groups.length === 0
-      ? t("Las líneas y las áreas necesitan una columna de fecha.")
+      ? draft.kind === "kpi"
+        ? t("El indicador necesita una columna de fecha.")
+        : t("Las líneas y las áreas necesitan una columna de fecha.")
       : dotted && numeric.length < 2
         ? t("La dispersión necesita dos columnas de números.")
-        : draft.kind !== "number" && !groups.some((field) => field.id === draft.rowFieldId)
+        : !isSingle(draft.kind) && !groups.some((field) => field.id === draft.rowFieldId)
           ? dotted
             ? t("Elige la columna de números del eje horizontal.")
             : t("Elige por qué columna se agrupa.")
-          : draft.kind === "heat" && !draft.columnFieldId
-            ? t("Elige qué va en las columnas del mapa.")
+          : needsBoth(draft.kind) && !draft.columnFieldId
+            ? draft.kind === "heat"
+              ? t("Elige qué va en las columnas del mapa.")
+              : t("Elige por qué se separa cada columna.")
             : draft.aggregate !== "count" &&
                 !numeric.some((field) => field.id === draft.valueFieldId)
               ? t("Elige una columna de números, o cuenta las filas.")
-              : "";
+              : draft.kind === "gauge" && !(draft.goal && draft.goal > 0)
+                ? t("Escribe la meta: el medidor dice cuánto se lleva de ella.")
+                : "";
   const dated = fields.some(
     (field) =>
       field.type === "date" ||
@@ -1198,7 +1269,7 @@ export function WidgetEditor({
     const date = fields.find((field) => field.type === "date");
     const patch: Partial<Widget> = { kind };
     if (overTime(kind) && row?.type !== "date" && date) patch.rowFieldId = date.id;
-    if (kind === "donut" && !ADDS.includes(draft.aggregate)) patch.aggregate = "sum";
+    if (isWhole(kind) && !ADDS.includes(draft.aggregate)) patch.aggregate = "sum";
     if (kind === "scatter") {
       const x = row && isNumeric(row) ? row : numeric[0];
       const y = numeric.find((field) => field.id === draft.valueFieldId && field !== x);
@@ -1207,7 +1278,7 @@ export function WidgetEditor({
       patch.aggregate = "sum";
     }
     // A map crosses two columns: a second one is offered, to be changed.
-    if (kind === "heat" && !draft.columnFieldId)
+    if (needsBoth(kind) && !draft.columnFieldId)
       patch.columnFieldId =
         fields.find((field) => field.type === "select" && field.id !== draft.rowFieldId)?.id ??
         fields.find((field) => !isNumeric(field) && field.id !== draft.rowFieldId)?.id ??
@@ -1262,7 +1333,7 @@ export function WidgetEditor({
           </button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {draft.kind !== "number" ? (
+          {!isSingle(draft.kind) ? (
             <>
               <Choice
                 label={dotted ? t("Eje horizontal") : t("Agrupar por")}
@@ -1271,7 +1342,7 @@ export function WidgetEditor({
               >
                 {list(groups, "—")}
               </Choice>
-              {draft.kind === "donut" ? null : (
+              {isPlain(draft.kind) ? null : (
                 <Choice
                   label={
                     draft.kind === "pivot" || draft.kind === "heat"
@@ -1300,7 +1371,7 @@ export function WidgetEditor({
                 })
               }
             >
-              {(draft.kind === "donut" ? ADDS : AGGREGATES).map((aggregate) => (
+              {(isWhole(draft.kind) ? ADDS : AGGREGATES).map((aggregate) => (
                 <option key={aggregate} value={aggregate}>
                   {t(AGGREGATE_LABEL[aggregate])}
                 </option>
@@ -1316,7 +1387,7 @@ export function WidgetEditor({
               {list(numeric, "—")}
             </Choice>
           ) : null}
-          {byDate && draft.kind !== "number" ? (
+          {byDate ? (
             <Choice
               label={t("Fechas por")}
               value={draft.unit}
@@ -1328,6 +1399,23 @@ export function WidgetEditor({
                 </option>
               ))}
             </Choice>
+          ) : null}
+          {draft.kind === "gauge" || draft.kind === "kpi" ? (
+            <label className="block">
+              <span className="text-xs text-faint">
+                {draft.kind === "kpi" ? t("Meta (opcional)") : t("Meta")}
+              </span>
+              <input
+                type="number"
+                step="any"
+                defaultValue={draft.goal ?? ""}
+                onChange={(event) => {
+                  const goal = event.target.valueAsNumber;
+                  change({ goal: Number.isFinite(goal) ? goal : null });
+                }}
+                className="mt-1 h-10 w-full rounded-md border border-line bg-inset px-2 outline-none"
+              />
+            </label>
           ) : null}
           <label className="block">
             <span className="text-xs text-faint">{t("Título")}</span>

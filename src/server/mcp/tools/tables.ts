@@ -447,7 +447,7 @@ export const tableTools: Tool[] = [
           group_by: {
             type: "string",
             description:
-              "Columna por la que se agrupan las filas (una fecha en line y area; números en scatter)",
+              "Columna por la que se agrupan las filas (una fecha en line, area y kpi; números en scatter)",
           },
           split_by: {
             type: "string",
@@ -467,6 +467,7 @@ export const tableTools: Tool[] = [
             type: "string",
             description: "Cómo se agrupan las fechas: day, month, quarter o year",
           },
+          goal: { type: "number", description: "Meta: gauge la necesita y kpi puede llevarla" },
           width: { type: "number", description: "Ancho en columnas, de 1 a 4" },
           height: {
             type: "number",
@@ -486,6 +487,7 @@ export const tableTools: Tool[] = [
         value: text(args, "value"),
         calculate: text(args, "calculate"),
         dates: text(args, "dates"),
+        goal: args.goal,
         width: args.width,
         height: args.height,
       }),
