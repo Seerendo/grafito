@@ -52,6 +52,7 @@ import { PictureViewer } from "./PictureViewer";
 import { Sure } from "./Sure";
 import { useConversationMenu } from "./conversation-menu";
 import { useEmojiPicker } from "./use-emoji-picker";
+import { copyText } from "@/lib/clipboard";
 
 /** This close to the end counts as being at the end. */
 const NEAR_PX = 80;
@@ -242,8 +243,7 @@ export function Thread({
           ? [
               {
                 label: t("Copiar"),
-                onClick: () =>
-                  void navigator.clipboard?.writeText(message.text).catch(() => undefined),
+                onClick: () => void copyText(message.text),
               },
             ]
           : []),

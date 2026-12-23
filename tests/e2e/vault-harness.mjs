@@ -490,3 +490,20 @@ export async function openAdmin(page, section, leaf) {
   if (!inside || !(await inside.count())) await sections.first().click();
   if (inside) await inside.first().click();
 }
+
+/**
+ * What `click` copies on a page without HTTPS (a server on the local network), where the browser
+ * gives no navigator.clipboard. The page needs the clipboard permissions to read it afterwards.
+ */
+export async function copiedWithoutHttps(page, click) {
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText("(nada)");
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  });
+  await click();
+  await page.waitForTimeout(300);
+  return page.evaluate(() => {
+    delete navigator.clipboard;
+    return navigator.clipboard.readText();
+  });
+}

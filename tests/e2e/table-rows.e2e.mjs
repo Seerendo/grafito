@@ -12,6 +12,7 @@ import { after, before, describe, test } from "node:test";
 import {
   apiKey,
   base,
+  copiedWithoutHttps,
   engines,
   made,
   member,
@@ -212,6 +213,8 @@ for (const engine of engines) {
       const text = await page.evaluate(() => navigator.clipboard.readText());
       assert.equal(text.split("\n").length, 3);
       assert.match(text, /^Tarea 001\tHecha\t[^\t]+\t77\tC-001$/m);
+      const copy = () => bar().getByRole("button", { name: "Copiar" }).click();
+      assert.equal(await copiedWithoutHttps(page, copy), text, "also without HTTPS");
       const saving = page.waitForEvent("download");
       await bar().getByRole("button", { name: "Exportar CSV" }).click();
       const csv = await readFile(await (await saving).path(), "utf8");

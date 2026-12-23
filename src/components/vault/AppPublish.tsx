@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { expiryAt, utcDay, type ExpiryChoice } from "@/domain/access-window";
 import { appLink, appPublish, appUnpublish } from "@/server/app-link.functions";
 import { AccessTrail, ExpiryField } from "./AccessWindow";
+import { copyText } from "@/lib/clipboard";
 
 type State = Extract<Awaited<ReturnType<typeof appLink>>, { ok: true }>;
 
@@ -84,7 +85,7 @@ export function AppPublish({
               />
               <button
                 type="button"
-                onClick={() => void navigator.clipboard.writeText(href).then(() => setCopied(true))}
+                onClick={() => void copyText(href).then(setCopied)}
                 className="h-10 rounded-md border border-line px-3"
               >
                 {copied ? t("Enlace copiado") : t("Copiar")}

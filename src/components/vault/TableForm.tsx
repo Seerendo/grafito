@@ -44,6 +44,7 @@ import {
   tableRevokeForm,
   tableSaveForm,
 } from "@/server/table.functions";
+import { copyText } from "@/lib/clipboard";
 
 type Where = { docId: string; shareId?: string };
 
@@ -321,7 +322,7 @@ export function FormDialog({
             <button
               type="button"
               onClick={() => {
-                void navigator.clipboard.writeText(link).then(() => setCopied(true));
+                void copyText(link).then(setCopied);
               }}
               className="h-9 shrink-0 rounded-md border border-line px-3 text-xs"
             >

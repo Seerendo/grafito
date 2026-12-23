@@ -11,6 +11,7 @@ export async function copyText(value: string): Promise<boolean> {
   } catch {
     /* Permission unavailable; try the fallback. */
   }
+  const focused = document.activeElement;
   const area = document.createElement("textarea");
   area.value = value;
   area.setAttribute("readonly", "");
@@ -24,5 +25,6 @@ export async function copyText(value: string): Promise<boolean> {
     return false;
   } finally {
     area.remove();
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
   }
 }

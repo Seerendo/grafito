@@ -15,6 +15,7 @@ import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
 import type { Conversation } from "@/domain/chat";
 import { makeCode } from "@/domain/chat-crypto";
+import { copyText } from "@/lib/clipboard";
 
 const MAIN =
   "h-10 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50";
@@ -53,12 +54,7 @@ function Code({
       <div className="flex flex-wrap justify-center gap-2">
         <button
           type="button"
-          onClick={() =>
-            void navigator.clipboard?.writeText(code).then(
-              () => toast(t("Copiado")),
-              () => undefined,
-            )
-          }
+          onClick={() => void copyText(code).then((copied) => copied && toast(t("Copiado")))}
           className={`${PLAIN} flex items-center gap-2 border border-line`}
         >
           <Copy className="size-4" /> {t("Copiar")}

@@ -6,6 +6,7 @@ import { gitLinkState, removeGitLink, saveGitLink, syncGitNow } from "@/server/g
 import { syncVault } from "@/app/vault/sync";
 import { useVault } from "@/app/vault/store";
 import { intl, t } from "@/app/i18n";
+import { copyText } from "@/lib/clipboard";
 
 type Provider = "github" | "gitlab";
 type Direction = "both" | "push" | "pull";
@@ -146,7 +147,8 @@ export function GitDialog({ portfolioId, onClose }: { portfolioId: string; onClo
   };
 
   const copy = (key: string, value: string) => {
-    void navigator.clipboard?.writeText(value).then(() => {
+    void copyText(value).then((copied) => {
+      if (!copied) return;
       setCopied(key);
       window.setTimeout(() => setCopied(""), 1500);
     });

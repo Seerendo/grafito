@@ -13,6 +13,7 @@ import { after, before, describe, test } from "node:test";
 import {
   apiKey,
   base,
+  copiedWithoutHttps,
   destination,
   engines,
   made,
@@ -230,6 +231,16 @@ for (const engine of engines) {
       await shot("publish-before");
       await dialog().getByRole("button", { name: "Publicar", exact: true }).click();
       await dialog().getByLabel("Enlace público").waitFor();
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+      assert.equal(
+        await copiedWithoutHttps(page, () =>
+          dialog().getByRole("button", { name: "Copiar", exact: true }).click(),
+        ),
+        await dialog().getByLabel("Enlace público").inputValue(),
+        "also without HTTPS",
+      );
       assert.equal(
         new URL(await dialog().getByLabel("Enlace público").inputValue()).pathname,
         new URL(await address()).pathname,

@@ -115,6 +115,7 @@ import { cellText } from "./cell-text";
 import { useTargets, type Target } from "./table-targets";
 import { t } from "@/app/i18n";
 import { usePrinter } from "@/app/print";
+import { copyText } from "@/lib/clipboard";
 
 /** Most tables have none: its code comes when it is opened. */
 const TablePdf = lazy(() => import("./TablePdf").then((module) => ({ default: module.TablePdf })));
@@ -843,18 +844,16 @@ export function TableView({
           .map((field) => display(field, cellOf(row, field)).replace(/[\t\r\n]+/g, " "))
           .join("\t"),
       );
-    navigator.clipboard
-      ?.writeText(lines.join("\n"))
-      .then(() =>
-        setMessage(
-          lines.length === 1
-            ? t("Copiada 1 fila. Se puede pegar en una hoja de cálculo.")
-            : t("Copiadas {n} filas. Se pueden pegar en una hoja de cálculo.", {
-                n: lines.length,
-              }),
-        ),
-      )
-      .catch(() => report("No se pudo copiar."));
+    void copyText(lines.join("\n")).then((copied) => {
+      if (!copied) return report("No se pudo copiar.");
+      setMessage(
+        lines.length === 1
+          ? t("Copiada 1 fila. Se puede pegar en una hoja de cálculo.")
+          : t("Copiadas {n} filas. Se pueden pegar en una hoja de cálculo.", {
+              n: lines.length,
+            }),
+      );
+    });
   };
 
   const exportCsv = (which: readonly TableRow[] = shown) => {

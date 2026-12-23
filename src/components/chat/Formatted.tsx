@@ -3,6 +3,7 @@ import { Fragment, memo, useEffect, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { EVERYBODY, type ChatMention } from "@/domain/chat";
 import { parseMessage, type Node } from "@/domain/chat-format";
+import { copyText } from "@/lib/clipboard";
 
 /** The text of a message with its format (domain/chat-format.ts). */
 export const Formatted = memo(function Formatted({
@@ -102,12 +103,7 @@ function CodeBlock({ text, language }: { text: string; language: string }) {
           type="button"
           aria-label={label}
           title={label}
-          onClick={() =>
-            void navigator.clipboard?.writeText(text).then(
-              () => setCopied(true),
-              () => undefined,
-            )
-          }
+          onClick={() => void copyText(text).then(setCopied)}
           className="grid size-7 place-items-center rounded text-muted hover:bg-elevated hover:text-fg"
         >
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
