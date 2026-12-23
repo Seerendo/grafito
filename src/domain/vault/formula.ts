@@ -293,6 +293,18 @@ function explain(error: unknown): string {
   return "La fórmula no se entiende.";
 }
 
+/**
+ * Round as a spreadsheet does: halves away from zero, and 1.005 to 1.01 although the number the
+ * machine keeps for it is a hair below.
+ */
+function roundHalf(value: number, factor: number): number {
+  const scaled = Math.abs(value) * factor;
+  // Beyond here a number has no decimals left to round.
+  if (!(scaled < 1e15)) return value;
+  const rounded = Math.round(Number(scaled.toPrecision(15))) / factor;
+  return value < 0 && rounded > 0 ? -rounded : rounded;
+}
+
 /** Evaluate formula columns. today uses YYYY-MM-DD for hoy(), defaulting to the current UTC date. */
 export function computeFormulas(
   fields: TableField[],
@@ -386,7 +398,7 @@ export function computeFormulas(
       if (args.length < 1 || args.length > 2) fail("arity");
       const places = args[1] ? Math.max(0, Math.min(8, Math.trunc(asNumber(evalAst(args[1]))))) : 0;
       const factor = 10 ** places;
-      return { t: "n", n: Math.round(asNumber(evalAst(args[0]!)) * factor) / factor };
+      return { t: "n", n: roundHalf(asNumber(evalAst(args[0]!)), factor) };
     }
     if (name === "dias") {
       if (args.length !== 2) fail("arity");

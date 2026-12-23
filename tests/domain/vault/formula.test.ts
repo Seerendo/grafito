@@ -109,3 +109,21 @@ test("lo que depende de una fórmula que falla falla también, sea cual sea el o
     assert.match(run.errors.u ?? "", /cero/);
   }
 });
+
+test("redondear rounds halves away from zero, decimals included", () => {
+  const rounded = (value: number, places: number) =>
+    computeFormulas(
+      [
+        price,
+        field({ id: "r", name: "R", type: "formula", formula: `redondear({Precio}, ${places})` }),
+      ],
+      { p: value },
+    ).values.r;
+  assert.equal(rounded(1.005, 2), 1.01);
+  assert.equal(rounded(8.325, 2), 8.33);
+  assert.equal(rounded(-2.5, 0), -3);
+  assert.equal(rounded(2.5, 0), 3);
+  assert.equal(rounded(1.004, 2), 1);
+  assert.ok(Object.is(rounded(-0.2, 0), 0), "no minus zero");
+  assert.equal(rounded(123456789012345680, 2), 123456789012345680);
+});
