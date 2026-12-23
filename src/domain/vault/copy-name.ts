@@ -12,3 +12,9 @@ export function copyName(name: string, taken: Set<string>): string {
   taken.add(free.toLowerCase());
   return free;
 }
+
+/** The text of a copied note: its first heading follows the title when it was the same. */
+export function copiedText(content: string, before: string, after: string): string {
+  const [first = ""] = content.split("\n", 1);
+  return first.trimEnd() === `# ${before}` ? `# ${after}${content.slice(first.length)}` : content;
+}

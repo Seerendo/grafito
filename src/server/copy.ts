@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import type { ManualLink } from "@/domain/vault/types";
-import { copyName } from "@/domain/vault/copy-name";
+import { copiedText, copyName } from "@/domain/vault/copy-name";
 import { descendantIds } from "@/domain/vault/portfolios";
 import { isAppName } from "@/domain/vault/app";
 import { isTableName } from "@/domain/vault/table";
@@ -143,8 +143,7 @@ export async function copyItems(
         // Notes are linked by title, so no two have the same one; files only among neighbors.
         if (doc.kind === "markdown") {
           title = await freeTitle(tx, ownerId, `${doc.title} copia`);
-          const heading = `# ${doc.title}`;
-          if (content.startsWith(heading)) content = `# ${title}${content.slice(heading.length)}`;
+          content = copiedText(content, doc.title, title);
         } else if (top) title = copyName(doc.title, titles);
         const extension = /\.[^.\s]{1,10}$/.exec(doc.file_name ?? "")?.[0] ?? "";
         const fileName =
