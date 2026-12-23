@@ -379,6 +379,9 @@ export async function listEvents(
   return { events: events.slice(0, 2000), problems, failed };
 }
 
+/** Times of one event gone through to reach those asked for: a century of a daily one. */
+const MAX_STEPS = 40_000;
+
 function expand(
   data: string,
   calendarId: string,
@@ -432,9 +435,10 @@ function expand(
   }
   const out: EventView[] = [];
   const iterator = event.iterator();
+  // It goes from the first time it happened: one repeated daily for years has thousands behind.
   for (
     let count = 0, next = iterator.next();
-    next && count < 1000;
+    next && count < MAX_STEPS && out.length < 1000;
     next = iterator.next(), count += 1
   ) {
     if (next.toJSDate().getTime() >= to) break;
