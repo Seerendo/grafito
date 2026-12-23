@@ -10,6 +10,7 @@ import {
   onPendingDeletes,
   pendingDeletes,
 } from "./pending-deletes";
+import { nextSettleMark, startMark, type SettleMark } from "./settle-mark";
 import { isBlankDraft, useVault } from "./store";
 
 /**
@@ -25,7 +26,13 @@ import { isBlankDraft, useVault } from "./store";
  * deleted: a cache the browser could not save in full must not empty the server.
  */
 
-type Meta = { rev: number; docs: Record<string, string>; portfolios: Record<string, string> };
+type Meta = {
+  rev: number;
+  docs: Record<string, string>;
+  portfolios: Record<string, string>;
+  /** Where the next pull starts; see settle-mark.ts. Absent in what older versions saved. */
+  mark?: SettleMark;
+};
 
 const META_PREFIX = "grafito.sync:";
 
@@ -216,7 +223,11 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
       Object.keys(meta.portfolios).some(
         (id) => !localFolderIds.has(id) && !(id in pending.portfolios),
       ));
-  const since = incomplete ? 0 : (meta?.rev ?? 0);
+  // From a little behind what was last read: a revision can be read before the changes of an
+  // earlier one are written, and those would never come again. What is known is left out below.
+  const mark = meta?.mark ?? startMark(meta?.rev ?? 0);
+  const since = incomplete ? 0 : Math.min(mark.rev, meta?.rev ?? 0);
+  const askedAt = Date.now();
   const pulled = await pullVault({ data: { since } });
   if (useVault.getState().owner !== userId) return null;
   const deletedHere = pendingDeletes(userId);
@@ -229,7 +240,11 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
       const docs = notDeletedHere(pulled.docs, deletedHere.docs);
       const portfolios = notDeletedHere(pulled.portfolios, deletedHere.portfolios);
       useVault.getState().replaceVault(docs, portfolios);
-      writeMeta(userId, { rev: pulled.revision, ...snapshot(pulled.docs, pulled.portfolios) });
+      writeMeta(userId, {
+        rev: pulled.revision,
+        ...snapshot(pulled.docs, pulled.portfolios),
+        mark: nextSettleMark(mark, pulled.revision, askedAt),
+      });
       return { pulled: docs.length + portfolios.length, pushed: 0, deleted: 0 };
     }
     meta = { rev: 0, docs: {}, portfolios: {} };
@@ -244,11 +259,13 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
   const docs = notDeletedHere(pulled.docs, deletedHere.docs).filter((remote) => {
     const mine = localDocs.get(remote.id);
     if (!mine) return true;
-    if (local.conflicts[remote.id]) {
+    const conflict = local.conflicts[remote.id];
+    if (conflict) {
       // For unresolved conflicts, offer the latest server version.
-      useVault.getState().setConflict(remote);
+      if (docSignature(conflict) !== docSignature(remote)) useVault.getState().setConflict(remote);
       return false;
     }
+    if (docSignature(remote) === meta!.docs[remote.id]) return false;
     const changedHere = docSignature(mine) !== meta!.docs[remote.id];
     if (!changedHere) return true;
     if (mine.kind === "markdown" && mine.base) {
@@ -259,10 +276,18 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
   });
   const deletedDocs = pulled.deletedDocs.filter((id) => {
     const mine = localDocs.get(id);
-    return !mine || docSignature(mine) === meta!.docs[id];
+    return mine ? docSignature(mine) === meta!.docs[id] : id in meta!.docs;
   });
-  const portfolios = notDeletedHere(pulled.portfolios, deletedHere.portfolios);
-  const deletedPortfolios = pulled.deletedPortfolios;
+  // One already known as it comes says nothing new, and must not undo what was changed here since.
+  const localFolders = new Set(local.portfolios.map((portfolio) => portfolio.id));
+  const portfolios = notDeletedHere(pulled.portfolios, deletedHere.portfolios).filter(
+    (remote) =>
+      !localFolders.has(remote.id) || portfolioSignature(remote) !== meta!.portfolios[remote.id],
+  );
+  // The same for a deletion already followed: the folder may be here again (undone, restored).
+  const deletedPortfolios = pulled.deletedPortfolios.filter(
+    (id) => since === 0 || id in meta!.portfolios,
+  );
   if (docs.length + deletedDocs.length + portfolios.length + deletedPortfolios.length > 0) {
     useVault.getState().applyRemote({ docs, deletedDocs, portfolios, deletedPortfolios });
   }
@@ -274,7 +299,7 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
   dropDeletes(
     userId,
     pulled.deletedDocs.filter((id) => !(id in meta!.docs)),
-    deletedPortfolios,
+    pulled.deletedPortfolios.filter((id) => !(id in meta!.portfolios)),
   );
   if (incomplete) {
     // A full read returns every row the server ever had; anything else is gone for good.
@@ -288,6 +313,7 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
     console.warn("[vault] local copy was incomplete; read again from the server");
   }
   meta.rev = pulled.revision;
+  meta.mark = nextSettleMark(mark, pulled.revision, askedAt);
   writeMeta(userId, meta);
   const pulledCount =
     docs.length + deletedDocs.length + portfolios.length + deletedPortfolios.length;
