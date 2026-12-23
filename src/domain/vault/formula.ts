@@ -305,7 +305,13 @@ function roundHalf(value: number, factor: number): number {
   return value < 0 && rounded > 0 ? -rounded : rounded;
 }
 
-/** Evaluate formula columns. today uses YYYY-MM-DD for hoy(), defaulting to the current UTC date. */
+/** The date where this runs: the person's own in a browser. */
+function localDay(now: Date): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${String(now.getFullYear()).padStart(4, "0")}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** Evaluate formula columns. today uses YYYY-MM-DD for hoy(), defaulting to the local date. */
 export function computeFormulas(
   fields: TableField[],
   cells: Record<string, CellValue>,
@@ -314,7 +320,7 @@ export function computeFormulas(
   const values: Record<string, FormulaValue> = {};
   const errors: Record<string, string> = {};
   if (!fields.some((field) => field.type === "formula")) return { values, errors };
-  const day = today ?? new Date().toISOString().slice(0, 10);
+  const day = today ?? localDay(new Date());
   const memo = new Map<string, Val>();
   /** Why a formula failed: whatever uses it fails for the same reason. */
   const failed = new Map<string, unknown>();

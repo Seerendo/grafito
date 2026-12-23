@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { computeFormulas } from "../../../src/domain/vault/formula.ts";
 import type { TableField } from "../../../src/domain/vault/table.ts";
 
@@ -126,4 +126,20 @@ test("redondear rounds halves away from zero, decimals included", () => {
   assert.equal(rounded(1.004, 2), 1);
   assert.ok(Object.is(rounded(-0.2, 0), 0), "no minus zero");
   assert.equal(rounded(123456789012345680, 2), 123456789012345680);
+});
+
+test("hoy is the date where the person is, not the one in Greenwich", () => {
+  const zone = process.env.TZ;
+  mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 24, 2, 30) });
+  try {
+    const today = field({ id: "h", name: "Hoy", type: "formula", formula: "hoy()" });
+    process.env.TZ = "America/Lima";
+    assert.equal(computeFormulas([today], {}).values.h, "2026-12-23");
+    process.env.TZ = "Asia/Tokyo";
+    assert.equal(computeFormulas([today], {}).values.h, "2026-12-24");
+  } finally {
+    mock.timers.reset();
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });
