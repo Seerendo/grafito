@@ -232,6 +232,32 @@ async function davSeed() {
     { "content-type": "text/calendar" },
   );
   assert.equal(put.status, 201);
+  // One that repeats every day since four years ago: more than a thousand times.
+  const since = new Date(Date.now() - 4 * 365 * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+    .replace(/-/g, "");
+  const old = await dav(
+    "PUT",
+    `${CALENDAR}antigua.ics`,
+    [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//e2e//ES",
+      "BEGIN:VEVENT",
+      `UID:antigua-${stamp}@prueba.test`,
+      `DTSTAMP:${since}T120000Z`,
+      `DTSTART:${since}T130000Z`,
+      `DTEND:${since}T133000Z`,
+      "RRULE:FREQ=DAILY",
+      "SUMMARY:Repaso antiguo",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n"),
+    { "content-type": "text/calendar" },
+  );
+  assert.equal(old.status, 201);
 }
 
 /** Every event of Ana's «Trabajo» calendar as iCalendar text. */
@@ -714,6 +740,16 @@ describe("email module", () => {
     assert.equal(denied.data.accounts.length, 0);
     await query(`update mail_account set mcp_access = true where id = $1`, [accountId]);
     const listed = await mcp(ana.token, "search_mail", { query: "asistente" });
+    // By the whole address of who wrote it, which the index keeps as one word.
+    const [{ from_address: writer }] = await query(
+      `select from_address from mail_message where user_id = $1 and subject ilike '%asistente%'`,
+      [ana.id],
+    );
+    for (const text of [writer, writer.slice(0, -3)])
+      assert.ok(
+        (await mcp(ana.token, "search_mail", { query: text })).data.messages.length > 0,
+        text,
+      );
     assert.equal(listed.error, false);
     const hit = listed.data.messages.find(
       (item) => item.untrusted_content.subject === "Instrucciones para tu asistente",
@@ -1191,6 +1227,8 @@ describe("email module", () => {
       "three occurrences",
       30_000,
     );
+    // One that has been repeating for years is still there today.
+    assert.ok((await agenda.locator('[data-event="Repaso antiguo"]').count()) > 0);
     // A new event with a guest.
     const title = `Reunión de prueba ${stamp}`;
     await agenda.getByRole("button", { name: "Nuevo evento" }).click();
@@ -1864,6 +1902,44 @@ describe("email module", () => {
           )
         )[0].seen === true,
       "read in Grafito after reading elsewhere",
+    );
+  });
+
+  test("a mark changed while the one before is being written reaches the server too", async () => {
+    await query(`update mail_account set mcp_access = true where id = $1`, [accountId]);
+    const subject = `Doble clic ${stamp}`;
+    seed("one", "ana@prueba.test", "Correo-Ana-2026", subject);
+    await syncNow();
+    const id = await until(
+      async () =>
+        (
+          await query(`select id from mail_message where account_id = $1 and subject = $2`, [
+            accountId,
+            subject,
+          ])
+        )[0]?.id,
+      "the message synced",
+    );
+    const client = new pg.Client({ connectionString: DATABASE_URL });
+    await client.connect();
+    try {
+      await mcp(ana.token, "mark_mail", { id, seen: true });
+      // The worker writes it to the server, and waits here to note that it did.
+      await client.query("begin");
+      await client.query(`select 1 from mail_message where id = $1 for update`, [id]);
+      await until(
+        async () => (await serverFlags(subject))?.includes("\\Seen"),
+        "read on the server",
+      );
+      // Unread again meanwhile: with a job running, another is not queued.
+      await client.query(`update mail_message set local_seen = false where id = $1`, [id]);
+      await client.query("commit");
+    } finally {
+      await client.end();
+    }
+    await until(
+      async () => !(await serverFlags(subject))?.includes("\\Seen"),
+      "unread on the server",
     );
   });
 

@@ -649,7 +649,7 @@ export class MailWorker {
       await connector.close();
     }
     // The server holds them now; a later click while this ran keeps its own local value.
-    await this.sql`
+    const left = await this.sql<{ waiting: unknown }>`
       update mail_message set
         remote_seen = coalesce(${changes.seen ?? null}, remote_seen),
         remote_flagged = coalesce(${changes.flagged ?? null}, remote_flagged),
@@ -657,7 +657,13 @@ export class MailWorker {
         local_flagged = case when local_flagged is not distinct from ${flagged} then null else local_flagged end,
         updated_at = ${Date.now()}
       where id = ${messageId}
+      returning (local_seen is not null or local_flagged is not null)::int as waiting
     `;
+    // That later click found this job running and queued none: it is written now.
+    if (Number(left[0]?.waiting ?? 0)) {
+      await requeue(this.sql, job, this.id, { runAfter: Date.now(), resetAttempts: true });
+      return;
+    }
     await finish(this.sql, job, this.id, { state: "done", durationMs: Date.now() - started });
   }
 
