@@ -381,10 +381,12 @@ function UserForm({
           event.preventDefault();
           setBusy(true);
           setError("");
-          void onSubmit({ name, username, email, roleId }).then((message) => {
-            setBusy(false);
-            if (message) setError(message);
-          });
+          void onSubmit({ name, username, email, roleId })
+            .catch(() => "No se pudo completar.")
+            .then((message) => {
+              setBusy(false);
+              if (message) setError(message);
+            });
         }}
       >
         {person ? (
@@ -470,10 +472,12 @@ function UserForm({
               onClick={() => {
                 setBusy(true);
                 setError("");
-                void onResend().then((message) => {
-                  setBusy(false);
-                  if (message) setError(message);
-                });
+                void onResend()
+                  .catch(() => "No se pudo completar.")
+                  .then((message) => {
+                    setBusy(false);
+                    if (message) setError(message);
+                  });
               }}
               className="h-11 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated disabled:opacity-50"
             >
@@ -487,10 +491,12 @@ function UserForm({
               onClick={() => {
                 setBusy(true);
                 setError("");
-                void onRemoveSecondFactor().then((message) => {
-                  setBusy(false);
-                  if (message) setError(message);
-                });
+                void onRemoveSecondFactor()
+                  .catch(() => "No se pudo completar.")
+                  .then((message) => {
+                    setBusy(false);
+                    if (message) setError(message);
+                  });
               }}
               className="h-11 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated disabled:opacity-50"
             >

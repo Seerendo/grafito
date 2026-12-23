@@ -106,6 +106,14 @@ for (const engine of engines)
       assert.equal(await role(), "miembro");
 
       await rows.getByText(last, { exact: true }).click();
+      // Without a connection it says so, and the form can be sent again.
+      await page.route("**/_serverFn/**", (route) =>
+        route.request().method() === "POST" ? route.abort() : route.continue(),
+      );
+      await dialog.getByRole("button", { name: "Guardar" }).click();
+      await dialog.getByText("No se pudo completar.").waitFor();
+      assert.ok(await dialog.getByRole("button", { name: "Guardar" }).isEnabled());
+      await page.unroute("**/_serverFn/**");
       await dialog.getByRole("button", { name: /Reenviar/ }).click();
       await win.getByText(/^(Se envió el acceso|No se envió el correo)/).waitFor();
       assert.equal(

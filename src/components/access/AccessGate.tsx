@@ -469,12 +469,14 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
                 onClick={() => {
                   setBusy(true);
                   setError("");
-                  void signInWithProvider(provider.id).then((message) => {
-                    if (message) {
-                      setError(message);
-                      setBusy(false);
-                    }
-                  });
+                  void signInWithProvider(provider.id)
+                    .catch(() => t("No se pudo iniciar sesión con ese proveedor."))
+                    .then((message) => {
+                      if (message) {
+                        setError(message);
+                        setBusy(false);
+                      }
+                    });
                 }}
                 className="h-11 w-full rounded-md border border-line text-sm text-fg hover:bg-elevated disabled:opacity-60"
               >

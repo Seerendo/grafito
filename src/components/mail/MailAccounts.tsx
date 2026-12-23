@@ -180,11 +180,11 @@ function AddAccount({ state, onDone }: { state: State; onDone: () => void }) {
     setBusy(true);
     const answer = await mailOAuthStart({
       data: { provider, accountId: null, hint: form.email.trim() },
-    });
-    if (answer.ok) window.location.assign(answer.url);
+    }).catch(() => null);
+    if (answer?.ok) window.location.assign(answer.url);
     else {
       setBusy(false);
-      setError(answer.error);
+      setError(answer?.error ?? "No se pudo conectar.");
     }
   };
   return (
@@ -457,9 +457,9 @@ function AccountCard({
     if (account.provider === "imap") return;
     const answer = await mailOAuthStart({
       data: { provider: account.provider, accountId: account.id, hint: account.email },
-    });
-    if (answer.ok) window.location.assign(answer.url);
-    else setError(answer.error);
+    }).catch(() => null);
+    if (answer?.ok) window.location.assign(answer.url);
+    else setError(answer?.error ?? "No se pudo conectar.");
   };
   return (
     <section
