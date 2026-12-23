@@ -27,6 +27,13 @@ test("el formulario entero tiene su tope", () => {
   assert.equal(allowPublicForm("submit", "f", "10.0.1.1", 1000), false);
 });
 
+test("quien insiste desde una dirección no gasta los envíos de los demás", () => {
+  resetFormLimits();
+  for (let index = 0; index < LIMITS.submitPerForm * 2; index += 1)
+    allowPublicForm("submit", "g", "1.1.1.1", 1000);
+  assert.ok(allowPublicForm("submit", "g", "2.2.2.2", 1000));
+});
+
 test("la dirección es la que añade el gateway, no la que manda el cliente", () => {
   assert.equal(
     clientAddress(new Headers({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" })),

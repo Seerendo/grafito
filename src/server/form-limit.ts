@@ -43,8 +43,9 @@ export function allowPublicForm(
   now = Date.now(),
 ): boolean {
   if (kind === "file") return take(`file:${token}:${address}`, LIMITS.filePerAddress, now);
-  if (!take(`form:${token}`, LIMITS.submitPerForm, now)) return false;
-  return take(`submit:${token}:${address}`, LIMITS.submitPerAddress, now);
+  // The address first: one that is past its limit must not use up the total of the others.
+  if (!take(`submit:${token}:${address}`, LIMITS.submitPerAddress, now)) return false;
+  return take(`form:${token}`, LIMITS.submitPerForm, now);
 }
 
 /** Whether one more request of a published application is allowed, whichever its link. */
