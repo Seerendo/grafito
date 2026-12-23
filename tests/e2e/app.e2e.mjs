@@ -205,7 +205,7 @@ for (const engine of engines) {
       await view().getByRole("heading", { name: "Resumen" }).waitFor();
       await view().locator("strong", { hasText: "todo" }).waitFor();
 
-      await tools.getByRole("button", { name: "Filtro" }).click();
+      await tools.getByRole("button", { name: "Filtro", exact: true }).click();
       await page.getByRole("dialog").getByLabel("Columna").selectOption({ label: "Zona" });
       await page.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
 
