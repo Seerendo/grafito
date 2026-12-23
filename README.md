@@ -1023,8 +1023,9 @@ work area.
   same table; what others change arrives every few seconds.
 - **Columns:** click a header to rename it, change its type (values are
   converted), set the options of a select, sort, filter or delete it. **+**
-  adds a column. Drag a header to move the column, or use **Mover a la izquierda** and
-  **Mover a la derecha** in its menu; the order is the same for everybody.
+  adds a column. To move a column, hold its header and drag it to its place (with a
+  finger, rest on it a moment first; with the keyboard, Alt+← and Alt+→); the order is
+  the same for everybody.
 - **Rows:** **Nueva fila** adds one. Tick a row to choose it, or click it with
   **Ctrl** (⌘); with **Shift**, all of them up to that one. The tools of the
   table make way for those of the chosen rows: give a column the same value in

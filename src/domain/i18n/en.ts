@@ -2867,8 +2867,8 @@ export const en: Record<string, string> = {
   "Tamaño de «{0}»": "Size of “{0}”",
   "Arrastra para cambiar el tamaño; doble clic lo devuelve al de siempre":
     "Drag to change the size; double-click brings back the usual one",
-  "Mover a la izquierda": "Move left",
-  "Mover a la derecha": "Move right",
+  "Mantén pulsado y arrastra para mover la columna (o Alt+← y Alt+→)":
+    "Hold and drag to move the column (or Alt+← and Alt+→)",
   Área: "Area",
   Anillo: "Donut",
   "Mapa de calor": "Heat map",

@@ -93,7 +93,7 @@ for (const engine of engines) {
     });
     after(() => browser?.close());
 
-    test("una columna se arrastra, o se mueve desde su menú", async () => {
+    test("una columna se arrastra; con el teclado, Alt y las flechas", async () => {
       const head = (name) =>
         grid.locator("thead th[data-field]").filter({ hasText: name }).getByRole("button").first();
       await drag(head("Nota"), head("Zona"), 0.2);
@@ -104,20 +104,57 @@ for (const engine of engines) {
       );
       assert.match((await shown())[0], /Nota/);
       // The click that ends the drag does not open the menu; a plain one does.
-      assert.equal(await page.getByRole("button", { name: "Mover a la derecha" }).count(), 0);
+      const menu = page.getByRole("button", { name: "Borrar la columna" });
+      assert.equal(await menu.count(), 0);
       await head("Nota").click();
-      assert.ok(await page.getByRole("button", { name: "Mover a la izquierda" }).isDisabled());
-      await page.getByRole("button", { name: "Mover a la derecha" }).click();
-      await until(async () => (await columns()) === "Zona,Nota,Importe,Fecha", "un sitio", FAST);
+      await menu.waitFor();
+      assert.equal(await page.getByRole("button", { name: /^Mover a la/ }).count(), 0);
       await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      await head("Nota").press("Alt+ArrowRight");
+      await until(async () => (await columns()) === "Zona,Nota,Importe,Fecha", "un sitio", FAST);
       // Escape while dragging leaves it.
       const [a, b] = [await head("Zona").boundingBox(), await head("Fecha").boundingBox()];
       await page.mouse.move(a.x + 20, a.y + 10);
       await page.mouse.down();
       await page.mouse.move(b.x + b.width - 5, b.y + 10, { steps: 4 });
+      // What is held follows the pointer.
+      await page.locator('[data-ui="column-held"]').getByText("Zona").waitFor();
       await page.keyboard.press("Escape");
       await page.mouse.up();
       assert.match((await shown())[0], /Zona/);
+    });
+
+    test("con el dedo: primero se deja encima, y si no, la tabla se desplaza", async () => {
+      const finger = await page.context().newCDPSession(page);
+      const touch = (type, x, y) =>
+        finger.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+        });
+      await finger.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      const at = async (name, part) => {
+        const box = await grid
+          .locator("thead th[data-field]")
+          .filter({ hasText: name })
+          .boundingBox();
+        return [box.x + box.width * part, box.y + box.height / 2];
+      };
+      const slide = async (wait) => {
+        const [[x, y], [to]] = [await at("Nota", 0.5), await at("Fecha", 0.8)];
+        await touch("touchStart", x, y);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        for (let step = 1; step <= 6; step += 1)
+          await touch("touchMove", x + ((to - x) * step) / 6, y);
+        await touch("touchEnd");
+      };
+      await slide(0);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.equal(await columns(), "Zona,Nota,Importe,Fecha", "sin esperar no se mueve");
+      await slide(600);
+      await until(async () => (await columns()) === "Zona,Importe,Fecha,Nota", "movida", FAST);
+      await finger.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await finger.detach();
     });
 
     test("por MCP: columnas y gráficos, su orden y su tamaño", async () => {

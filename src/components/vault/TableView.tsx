@@ -3,8 +3,6 @@ import { SearchField } from "@/components/ui/SearchField";
 import { uuid } from "@/lib/uuid";
 import {
   ArrowDown,
-  ArrowLeft,
-  ArrowRight,
   ArrowUp,
   Calendar,
   CalendarDays,
@@ -249,7 +247,12 @@ export function TableView({
   const [pdf, setPdf] = useState<false | "all" | "picked">(false);
   // On paper goes what is chosen: charts, columns and the rows the filters leave.
   usePrinter(canPrint ? docId : "", canPrint && loaded ? () => setPdf("all") : null);
-  const [moving, setMoving] = useState<{ id: string; to: Place | null } | null>(null);
+  const [moving, setMoving] = useState<{
+    id: string;
+    to: Place | null;
+    x: number;
+    y: number;
+  } | null>(null);
   const dragged = useRef(false);
   const [resizing, setResizing] = useState<{ id: string; width: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<
@@ -647,30 +650,60 @@ export function TableView({
     return other ? () => void moveField(id, { id: other.id, after: by > 0 }) : undefined;
   };
 
-  /** Drag a heading along its row. A finger scrolls the table: the menu moves it too. */
+  /**
+   * Drag a heading along its row. A finger has to rest on it first: moving at once scrolls the
+   * table.
+   */
   const startMove = (event: React.PointerEvent<HTMLElement>, id: string) => {
-    if (event.button !== 0 || event.pointerType === "touch") return;
-    const from = event.clientX;
+    if (event.button !== 0) return;
+    const touch = event.pointerType === "touch";
+    const from = { x: event.clientX, y: event.clientY };
+    let last = from;
     let to: Place | null = null;
     let moving = false;
-    const move = (at: PointerEvent) => {
-      if (!moving && Math.abs(at.clientX - from) < 6) return;
-      moving = true;
-      const box = scrollRef.current!.getBoundingClientRect();
-      if (at.clientX > box.right - 40) scrollRef.current!.scrollBy(16, 0);
-      else if (at.clientX < box.left + 40) scrollRef.current!.scrollBy(-16, 0);
-      for (const head of scrollRef.current!.querySelectorAll<HTMLElement>("th[data-field]")) {
+    const show = () => {
+      for (const head of scrollRef.current?.querySelectorAll<HTMLElement>("th[data-field]") ?? []) {
         const { left, right } = head.getBoundingClientRect();
-        if (at.clientX < left || at.clientX > right) continue;
-        to = { id: head.dataset.field!, after: at.clientX > (left + right) / 2 };
+        if (last.x < left || last.x > right) continue;
+        to = { id: head.dataset.field!, after: last.x > (left + right) / 2 };
       }
-      setMoving({ id, to });
+      setMoving({ id, to, ...last });
+    };
+    const begin = () => {
+      moving = true;
+      show();
+    };
+    const held = touch ? setTimeout(begin, 350) : undefined;
+    // At an edge the table goes on by itself while the column is held there.
+    const edge = setInterval(() => {
+      const area = scrollRef.current;
+      if (!moving || !area) return;
+      const { left, right } = area.getBoundingClientRect();
+      const by = last.x > right - 40 ? 12 : last.x < left + 40 ? -12 : 0;
+      const before = area.scrollLeft;
+      if (by) area.scrollBy(by, 0);
+      if (area.scrollLeft !== before) show();
+    }, 30);
+    const move = (at: PointerEvent) => {
+      if (at.pointerId !== event.pointerId) return;
+      const far = Math.hypot(at.clientX - from.x, at.clientY - from.y);
+      if (!moving && touch) {
+        if (far > 8) stop(false);
+        return;
+      }
+      if (!moving && far < 6) return;
+      last = { x: at.clientX, y: at.clientY };
+      begin();
     };
     const stop = (kept: boolean) => {
+      clearTimeout(held);
+      clearInterval(edge);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("keydown", key, true);
+      window.removeEventListener("touchmove", hold);
+      window.removeEventListener("contextmenu", hold, true);
       setMoving(null);
       if (!moving) return;
       // The click that ends a drag does not open the menu.
@@ -685,10 +718,16 @@ export function TableView({
       pressed.stopPropagation();
       stop(false);
     };
+    /** Neither the scroll of a finger nor the menu of a long touch while a column is held. */
+    const hold = (other: Event) => {
+      if (moving) other.preventDefault();
+    };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", key, true);
+    window.addEventListener("touchmove", hold, { passive: false });
+    window.addEventListener("contextmenu", hold, true);
   };
 
   const addField = () => {
@@ -1226,11 +1265,24 @@ export function TableView({
                       <button
                         type="button"
                         onPointerDown={editable ? (event) => startMove(event, field.id) : undefined}
+                        onKeyDown={(event) => {
+                          const by =
+                            event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+                          if (!editable || !event.altKey || !by) return;
+                          event.preventDefault();
+                          besides(field.id, by)?.();
+                        }}
+                        aria-keyshortcuts={editable ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
+                        title={
+                          editable
+                            ? t("Mantén pulsado y arrastra para mover la columna (o Alt+← y Alt+→)")
+                            : undefined
+                        }
                         onClick={() => {
                           if (!dragged.current)
                             setFieldMenu(fieldMenu === field.id ? null : field.id);
                         }}
-                        className="flex h-9 w-full items-center gap-1.5 px-2 text-left text-xs text-muted hover:bg-elevated hover:text-fg"
+                        className={`flex h-9 w-full items-center gap-1.5 px-2 text-left text-xs text-muted select-none hover:bg-elevated hover:text-fg ${moving ? "cursor-grabbing" : editable ? "cursor-grab" : ""}`}
                       >
                         <Icon className="size-3.5 shrink-0 text-faint" />
                         <span className="min-w-0 flex-1 truncate">{field.name}</span>
@@ -1286,8 +1338,6 @@ export function TableView({
                             setFilters((current) => ({ ...current, [field.id]: value }))
                           }
                           onSave={(next) => void saveField(next)}
-                          onLeft={besides(field.id, -1)}
-                          onRight={besides(field.id, 1)}
                           onDelete={() => setConfirmDelete({ kind: "field", id: field.id })}
                           onClose={() => setFieldMenu(null)}
                         />
@@ -1549,6 +1599,16 @@ export function TableView({
           </div>
         </Modal>
       ) : null}
+      {moving ? (
+        <div
+          data-ui="column-held"
+          aria-hidden
+          style={{ left: moving.x + 10, top: moving.y + 10 }}
+          className="pointer-events-none fixed z-50 max-w-60 truncate rounded-md border border-accent bg-surface px-2 py-1 text-xs text-fg shadow-lg"
+        >
+          {fields.find((field) => field.id === moving.id)?.name}
+        </div>
+      ) : null}
       {formOpen ? (
         <FormDialog
           title={title}
@@ -1612,8 +1672,6 @@ function FieldMenu({
   onSort,
   onFilter,
   onSave,
-  onLeft,
-  onRight,
   onDelete,
   onClose,
 }: {
@@ -1627,8 +1685,6 @@ function FieldMenu({
   onFilter: (value: string) => void;
   onSave: (field: TableField) => void;
   /** Move it one place; missing at that end of the table. */
-  onLeft?: () => void;
-  onRight?: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
@@ -1867,28 +1923,6 @@ function FieldMenu({
           />
         )}
       </label>
-      {editable && (onLeft || onRight) ? (
-        <div className="flex gap-1">
-          <button
-            type="button"
-            disabled={!onLeft}
-            onClick={onLeft}
-            className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border border-line text-xs text-muted hover:text-fg disabled:opacity-40"
-          >
-            <ArrowLeft className="size-3.5" />
-            {t("Mover a la izquierda")}
-          </button>
-          <button
-            type="button"
-            disabled={!onRight}
-            onClick={onRight}
-            className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border border-line text-xs text-muted hover:text-fg disabled:opacity-40"
-          >
-            {t("Mover a la derecha")}
-            <ArrowRight className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
       {editable ? (
         <button
           type="button"
