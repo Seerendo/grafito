@@ -32,6 +32,39 @@ export const appTools: Tool[] = [
       }),
   },
   {
+    permission: PERMISSION.filesUpload,
+    writes: true,
+    spec: {
+      name: "create_app_from_tables",
+      description:
+        "Crea una aplicación (.aplicacion) ya hecha a partir de una o varias tablas: una página por tabla con un buscador, selectores, los gráficos que piden sus columnas y la lista de filas. Queda junto a la primera tabla. Después se cambia con save_app_page y save_app_card. Las tablas no cambian.",
+      parameters: {
+        type: "object",
+        properties: {
+          tables: {
+            type: "string",
+            description: 'JSON: lista de ids o títulos de tablas, por ejemplo ["Ventas","Metas"]',
+          },
+          title: {
+            type: "string",
+            description: "Título de la aplicación; vacío para el de la primera tabla",
+          },
+          portfolio_id: {
+            type: "string",
+            description: "Id, nombre o ruta del portafolio; vacío para el de la primera tabla",
+          },
+        },
+        required: ["tables"],
+      },
+    },
+    run: (vault, args) =>
+      vault.createApplicationFrom({
+        title: text(args, "title"),
+        tables: args.tables,
+        portfolio: text(args, "portfolio_id"),
+      }),
+  },
+  {
     permission: PERMISSION.notesRead,
     spec: {
       name: "read_app",

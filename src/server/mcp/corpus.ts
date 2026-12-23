@@ -16,7 +16,7 @@ import {
   type OfficeLang,
 } from "@/domain/vault/office-blank";
 import { safeFileName } from "@/domain/mail/message";
-import { createApp as saveApp } from "@/server/app";
+import { createApp as saveApp, proposePages } from "@/server/app";
 import { deleteBlob, putBlob } from "@/server/blobs";
 import { BLOCKED, classesOf, refuseLowering, type Classes } from "@/server/classification";
 import { newFileKey } from "@/server/files";
@@ -51,6 +51,7 @@ import {
   moveColumn,
   removeChart,
   saveChart,
+  saveDashboard,
   type ChartInput,
 } from "./table-charts.ts";
 import {
@@ -120,6 +121,22 @@ import {
  * Per-response authorized corpus includes personal, shared and workspace content. Recheck every
  * write through editableTarget/uploadTarget; the response snapshot alone is insufficient.
  */
+
+/** Names given as a list, as JSON text or separated by commas. */
+function namesIn(value: unknown): string[] {
+  let list: unknown = value;
+  if (typeof value === "string") {
+    try {
+      list = value.trim().startsWith("[") ? JSON.parse(value) : value.split(",");
+    } catch {
+      list = [];
+    }
+  }
+  return (Array.isArray(list) ? list : [])
+    .map((item) => String(item ?? "").trim())
+    .filter(Boolean)
+    .slice(0, 50);
+}
 
 const LIST_CAP = 100;
 const SEARCH_CAP = 30;
@@ -1939,6 +1956,64 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
         },
       };
     },
+    /** An application with a page for each table, beside the first one unless told where. */
+    async createApplicationFrom(input: {
+      title: string;
+      tables: unknown;
+      portfolio?: string;
+    }): Promise<ToolResult> {
+      const label = "No creó la aplicación";
+      if (!caps.editNotes) return fail(label, { error: "No puedes editar notas." });
+      const refs = namesIn(input.tables);
+      if (!refs.length) return fail(label, { error: "Falta tables: las tablas que muestra." });
+      const found = new Map<string, CorpusDoc>();
+      for (const ref of refs) {
+        const picked = await pickTable(ref, false);
+        if (!("doc" in picked)) return picked;
+        found.set(picked.doc.id, picked.doc);
+      }
+      const tables = [...found.values()];
+      const first = tables[0]!;
+      const other = tables.find((doc) => doc.shareId !== first.shareId);
+      if (other)
+        return fail(label, {
+          error: `«${other.title}» no está junto a «${first.title}»: una aplicación solo muestra tablas de su misma carpeta compartida o de tu Carpeta Personal.`,
+        });
+      let folder: CorpusFolder | undefined;
+      if (input.portfolio?.trim()) {
+        const picked = await pickFolder(input.portfolio, "No encontró el portafolio");
+        if (!("folder" in picked)) return picked;
+        folder = picked.folder;
+      } else {
+        folder = (await view()).folders.find(
+          (one) => one.shareId === first.shareId && one.id === first.portfolioId,
+        );
+      }
+      if (!folder || folder.shareId !== first.shareId)
+        return fail(label, {
+          error: "Ese portafolio no está junto a las tablas: elige el suyo u otro de dentro.",
+        });
+      const title = input.title.trim() || first.title;
+      const write = async (ownerId: string, portfolioId: string | null) => {
+        const made = await saveApp(sql, ownerId, { title, portfolioId, actor });
+        const design = await proposePages(sql, ownerId, made.id, tables);
+        return { ...made, pages: design?.pages.map((page) => page.name) ?? [] };
+      };
+      const made = folder.shareId
+        ? await createShared(folder, write)
+        : await write(userId, folder.id);
+      if (typeof made === "string") return fail("No puede crear ahí", { error: made });
+      invalidate();
+      return {
+        result: { ...made, portfolio: folder.name },
+        event: {
+          label: `Creó la aplicación «${made.title}»`,
+          ok: true,
+          docId: made.id,
+          changed: true,
+        },
+      };
+    },
     async readApplication(ref: string): Promise<ToolResult> {
       const picked = await pickApp(ref);
       if (!("doc" in picked)) return picked;
@@ -1973,6 +2048,10 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     saveTableChart: (ref: string, input: ChartInput) =>
       changeTable(ref, "el gráfico", (ownerId, docId) =>
         alone(sql, ownerId, docId, (tx) => saveChart(tx, ownerId, docId, input)),
+      ),
+    createTableDashboard: (ref: string, input: { charts: unknown; replace: boolean }) =>
+      changeTable(ref, "el gráfico", (ownerId, docId) =>
+        alone(sql, ownerId, docId, (tx) => saveDashboard(tx, ownerId, docId, input)),
       ),
     moveTableChart: (ref: string, chart: string, position: number) =>
       changeTable(ref, "el gráfico", (ownerId, docId) =>

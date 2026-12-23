@@ -13,6 +13,7 @@ import {
   WIDGET_KINDS,
   type Widget,
 } from "../../domain/vault/pivot.ts";
+import { proposedCharts } from "../../domain/vault/propose.ts";
 import type { TableField } from "../../domain/vault/table.ts";
 import { moveField, readFields, readLayout, saveLayout } from "../table.ts";
 import { findColumn } from "./table-columns.ts";
@@ -103,6 +104,68 @@ export async function saveChart(sql: Sql, ownerId: string, docId: string, input:
   });
   const at = saved.layout.widgets.findIndex((widget) => widget.id === next.id);
   return { ok: true as const, chart: present(saved.layout.widgets[at]!, fields, at + 1) };
+}
+
+/**
+ * The whole dashboard at once: the charts said or, without them, those its columns ask for.
+ * They go after the ones there are, or instead of them.
+ */
+export async function saveDashboard(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  input: { charts: unknown; replace: boolean },
+) {
+  const { layout, fields } = await read(sql, ownerId, docId);
+  let given: unknown = input.charts;
+  if (typeof given === "string" && given.trim())
+    try {
+      given = JSON.parse(given);
+    } catch {
+      return { ok: false as const, error: "charts no es JSON válido." };
+    }
+  let made: Widget[];
+  if (given === undefined || given === null || given === "") {
+    if (!fields.length) return { ok: false as const, error: "La tabla todavía no tiene columnas." };
+    made = proposedCharts(fields, () => crypto.randomUUID());
+  } else {
+    if (!Array.isArray(given) || given.some((item) => !item || typeof item !== "object"))
+      return { ok: false as const, error: "charts tiene que ser una lista de objetos." };
+    made = [];
+    for (const [index, raw] of (given as Record<string, unknown>[]).entries()) {
+      const said = (key: string) =>
+        raw[key] === undefined || raw[key] === null ? undefined : String(raw[key]);
+      const chart = chartFrom(
+        undefined,
+        {
+          title: said("title"),
+          kind: said("kind"),
+          groupBy: said("group_by"),
+          splitBy: said("split_by"),
+          value: said("value"),
+          calculate: said("calculate"),
+          dates: said("dates"),
+          goal: raw.goal,
+          width: raw.width,
+          height: raw.height,
+        },
+        fields,
+      );
+      if ("error" in chart) return { ok: false as const, error: chart.error, chart: index + 1 };
+      made.push(chart.widget);
+    }
+  }
+  const widgets = input.replace ? made : [...layout.widgets, ...made];
+  if (widgets.length > MAX_WIDGETS)
+    return { ok: false as const, error: `Como mucho ${MAX_WIDGETS} gráficos por tabla.` };
+  const saved = await saveLayout(sql, ownerId, docId, {
+    ...layout,
+    widgets: cleanWidgets(widgets),
+  });
+  return {
+    ok: true as const,
+    charts: saved.layout.widgets.map((widget, index) => present(widget, fields, index + 1)),
+  };
 }
 
 /** A chart as it is written: what is not said stays as it was, or as it usually is. */

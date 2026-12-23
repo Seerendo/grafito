@@ -793,6 +793,26 @@ export const enMcp: Record<string, string> = {
     "type has to be one of: chart, list, slicer, search, reset, text, button, web, image, shape.",
   "A un enlace le falta url: una dirección http, https o mailto.":
     "A link needs url: an http, https or mailto address.",
+  "charts no es JSON válido.": "charts is not valid JSON.",
+  "charts tiene que ser una lista de objetos.": "charts has to be a list of objects.",
+  "La tabla todavía no tiene columnas.": "The table has no columns yet.",
+  "Falta tables: las tablas que muestra.": "tables is missing: the tables it shows.",
+  "«{0}» no está junto a «{1}»: una aplicación solo muestra tablas de su misma carpeta compartida o de tu Carpeta Personal.":
+    "“{0}” is not beside “{1}”: an application only shows tables of its same shared folder or of your Personal Folder.",
+  "Ese portafolio no está junto a las tablas: elige el suyo u otro de dentro.":
+    "That folder is not beside the tables: choose theirs or another one inside.",
+  "Crea una aplicación (.aplicacion) ya hecha a partir de una o varias tablas: una página por tabla con un buscador, selectores, los gráficos que piden sus columnas y la lista de filas. Queda junto a la primera tabla. Después se cambia con save_app_page y save_app_card. Las tablas no cambian.":
+    "Creates an application (.aplicacion) already made from one or several tables: a page for each table with a search box, selectors, the charts its columns ask for and the list of rows. It stays beside the first table. Then it is changed with save_app_page and save_app_card. The tables do not change.",
+  "Título de la aplicación; vacío para el de la primera tabla":
+    "Title of the application; empty for that of the first table",
+  "Id, nombre o ruta del portafolio; vacío para el de la primera tabla":
+    "Id, name or path of the folder; empty for that of the first table",
+  "Hace el panel de una tabla que esta persona puede editar de una vez: con charts, los gráficos que se digan; sin charts, los que piden sus columnas (totales, evolución por fecha y reparto por categorías). Si alguno está mal, no añade ninguno.":
+    "Makes the dashboard of a table this person can edit at once: with charts, the charts that are said; without charts, those its columns ask for (totals, evolution by date and share by category). If one is wrong, it adds none.",
+  'JSON: lista de gráficos en orden, con los campos de save_table_chart, por ejemplo [{"kind":"number","value":"Importe"},{"kind":"columns","group_by":"Zona","value":"Importe","width":2}]. Vacío para que los proponga Grafito':
+    'JSON: list of charts in order, with the fields of save_table_chart, for example [{"kind":"number","value":"Amount"},{"kind":"columns","group_by":"Area","value":"Amount","width":2}]. Empty for Grafito to suggest them',
+  "true: quita antes los gráficos que tenía; si no, van detrás de ellos":
+    "true: removes first the charts it had; otherwise, they go after them",
   "cards no es JSON válido.": "cards is not valid JSON.",
   "filters no es JSON válido.": "filters is not valid JSON.",
   "cards tiene que ser una lista de objetos.": "cards has to be a list of objects.",

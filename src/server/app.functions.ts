@@ -1,14 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { cleanDesign, packRows } from "@/domain/vault/app";
+import { cleanDesign, MAX_TABLES, packRows } from "@/domain/vault/app";
 import type { TableField } from "@/domain/vault/table";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { appDocument, readColumns, readDesign, saveDesign } from "@/server/app";
+import { appDocument, proposePages, readColumns, readDesign, saveDesign } from "@/server/app";
 import { isPublished } from "@/server/app-link";
 import { sharerFor } from "@/server/share-access";
 import { tableDocument } from "@/server/table";
 import { tableAccess } from "@/server/table-access";
 import { readFields } from "@/server/table-fields";
+import { VaultError } from "@/server/vault";
 
 /**
  * Applications on tables. Whoever opens one sees only the tables they could open themselves:
@@ -101,4 +102,30 @@ export const appSave = createServerFn({ method: "POST" })
     return saved
       ? { ok: true as const, rev: saved.rev }
       : { ok: false as const, stale: true, error: "Otra persona la cambió mientras tanto." };
+  });
+
+/** Pages for some tables, made from their columns, after those the application has. */
+export const appPropose = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    where.extend({ tables: z.array(id).min(1).max(MAX_TABLES) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await tableAccess(context.userId, data, true);
+    if (!ctx || !(await appDocument(ctx.sql, ctx.ownerId, data.docId)))
+      return { ok: false as const, error: "No puedes cambiar esta aplicación." };
+    const tables: { id: string; title: string }[] = [];
+    for (const tableId of new Set(data.tables)) {
+      const found = await openable(ctx, tableId);
+      if (!found) return { ok: false as const, error: "No puedes ver esta tabla." };
+      tables.push({ id: tableId, title: found.title });
+    }
+    try {
+      return (await proposePages(ctx.sql, ctx.ownerId, data.docId, tables))
+        ? { ok: true as const }
+        : { ok: false as const, error: "Otra persona la cambió mientras tanto." };
+    } catch (error) {
+      if (error instanceof VaultError) return { ok: false as const, error: error.message };
+      throw error;
+    }
   });

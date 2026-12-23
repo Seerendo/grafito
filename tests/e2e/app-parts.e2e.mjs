@@ -48,6 +48,13 @@ for (const engine of engines) {
       if (process.env.E2E_SHOTS)
         await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` });
     };
+    /** How many rows the figure of a made page counts. */
+    const rows = (count) =>
+      until(
+        async () => new RegExp(`Filas\\s+${count}\\s`).test(await view().innerText()),
+        `${count} filas`,
+        FAST,
+      );
     const design = async () =>
       JSON.parse((await query(`select layout from data_meta where doc_id = $1`, [app]))[0].layout);
     const items = async (at = 0) => (await design()).pages[at].items;
@@ -346,6 +353,117 @@ for (const engine of engines) {
       await view().getByLabel("Nombre de la página").click({ button: "right" });
       assert.equal(await page.getByRole("menu").count(), 0);
       await view().getByRole("button", { name: "Listo" }).click();
+    });
+
+    test("por MCP: el panel entero y una aplicación, a partir de la tabla", async () => {
+      const kinds = (made) => made.charts.map((chart) => chart.kind);
+      const wrong = await mcpTool(ana, "create_table_dashboard", {
+        table: table.id,
+        charts: JSON.stringify([{ kind: "number" }, { kind: "columns", group_by: "Nada" }]),
+      });
+      assert.equal(wrong.error, true);
+      assert.match(JSON.stringify(wrong.data), /«Nada»/);
+      assert.equal((await mcp("list_table_charts", { table: table.id })).charts.length, 0);
+      const said = await mcp("create_table_dashboard", {
+        table: table.id,
+        charts: JSON.stringify([
+          { kind: "number", value: "Importe", title: "Total" },
+          { kind: "columns", group_by: "Zona", value: "Importe", width: 2 },
+        ]),
+      });
+      assert.deepEqual(kinds(said), ["number", "columns"]);
+      const own = await mcp("create_table_dashboard", { table: table.id, replace: true });
+      assert.deepEqual(kinds(own), ["number", "number", "line", "columns", "donut", "pivot"]);
+
+      const made = await mcp("create_app_from_tables", { tables: JSON.stringify([table.id]) });
+      assert.equal(made.title, `Obras ${stamp}`);
+      const read = await mcp("read_app", { app: made.id });
+      assert.equal(read.pages.length, 1);
+      const types = read.pages[0].cards.map((one) => one.type);
+      assert.deepEqual(types.slice(0, 4), ["search", "reset", "slicer", "slicer"]);
+      assert.equal(types.at(-1), "list");
+      app = made.id;
+    });
+
+    test("buscador, selector, período, tarjetas, enlace y limpiar filtros", async () => {
+      await page.reload();
+      await openDocument(page, app);
+      await rows(100);
+      await shot("parts-made");
+      const search = view().getByRole("search").getByRole("searchbox");
+      await search.fill("FIRMA norte");
+      await rows(5);
+      await shot("parts-found");
+      const clear = view().getByRole("button", { name: "Limpiar filtros" });
+      await clear.click();
+      await rows(100);
+      assert.equal(await search.inputValue(), "");
+      assert.equal(await clear.isDisabled(), true);
+      const phase = view().getByRole("combobox", { name: "Fase" });
+      await phase.selectOption("Visita");
+      await rows(30);
+      await phase.selectOption("");
+      await rows(100);
+      const dates = view().getByRole("group", { name: "Fecha" });
+      await dates.getByRole("button", { name: "Hoy" }).click();
+      await until(
+        async () => !/Filas\s+100\s/.test(await view().innerText()),
+        "hoy, ninguna",
+        FAST,
+      );
+      await clear.click();
+      await rows(100);
+
+      // Those put by hand.
+      await view().getByRole("button", { name: "Diseñar" }).click();
+      const tools = view().getByRole("toolbar", { name: "Añadir a la página" });
+      const before = (await items()).length;
+      await tools.getByRole("button", { name: "Tarjetas" }).click();
+      await dialog().getByLabel("Título").fill("Fichas");
+      await save();
+      await tools.getByRole("button", { name: "Selector" }).click();
+      await dialog().getByLabel("Columna").selectOption({ label: "Zona" });
+      await dialog().getByLabel("Aspecto").selectOption("tabs");
+      await save();
+      await tools.getByRole("button", { name: "Enlace" }).click();
+      const address = dialog().getByLabel("Dirección web");
+      await address.fill("javascript:alert(1)");
+      assert.equal(await dialog().getByRole("button", { name: "Guardar" }).isDisabled(), true);
+      await address.fill("ejemplo.org/obras");
+      await dialog().getByLabel("Título").fill("La web");
+      await save();
+      await until(async () => (await items()).length === before + 3, "los tres", FAST);
+      const [cards, tabs, web] = (await items()).slice(-3);
+      assert.deepEqual([cards.type, cards.look], ["list", "cards"]);
+      assert.deepEqual([tabs.type, tabs.look], ["slicer", "tabs"]);
+      assert.deepEqual([web.type, web.url], ["web", "https://ejemplo.org/obras"]);
+      await view().getByRole("button", { name: "Listo" }).click();
+      const link = view().getByRole("link", { name: "La web" });
+      assert.equal(await link.getAttribute("target"), "_blank");
+      const zones = view().getByRole("group", { name: "Zona" });
+      await zones.getByRole("button", { name: "Norte" }).click();
+      await zones.getByRole("button", { name: "Sur" }).click();
+      await rows(50);
+      assert.equal(await zones.getByRole("button", { pressed: true }).innerText(), "Sur");
+      await view().locator('[data-ui="row-cards"]').getByText("Sur").first().waitFor();
+      await view()
+        .locator('[data-ui="row-cards"]')
+        .evaluate((node) => node.scrollIntoView({ block: "center" }));
+      await shot("parts-cards");
+    });
+
+    test("en la aplicación: páginas hechas de las tablas elegidas", async () => {
+      const empty = (await mcp("create_app", { title: `Vacía ${stamp}` })).id;
+      await page.reload();
+      await openDocument(page, empty);
+      await view().getByRole("button", { name: "Crear páginas de tablas" }).click();
+      await dialog().getByRole("button", { name: "Guardar" }).waitFor();
+      assert.equal(await dialog().getByRole("button", { name: "Guardar" }).isDisabled(), true);
+      await shot("parts-propose");
+      await dialog().getByText(`Obras ${stamp}`).first().click();
+      await save();
+      await rows(100);
+      await openDocument(page, app);
     });
 
     test("en un teléfono todo cabe, y no hubo errores", async () => {

@@ -1,4 +1,4 @@
-import { Download, FileDown, Pencil, Plus, Table2 } from "lucide-react";
+import { Download, FileDown, Pencil, Plus, Table2, Wand2 } from "lucide-react";
 import {
   useLayoutEffect,
   useMemo,
@@ -42,6 +42,7 @@ import {
   type TableRow,
   type VaultRef,
 } from "@/domain/vault/table";
+import { proposedCharts } from "@/domain/vault/propose";
 import { uuid } from "@/lib/uuid";
 import {
   Columns,
@@ -159,6 +160,16 @@ export function TableDashboard({
           >
             <Plus className="size-4" />
             {t("Añadir resumen")}
+          </button>
+        ) : null}
+        {editable && widgets.length === 0 && fields.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => onChange(proposedCharts(fields, uuid))}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-sm text-fg hover:bg-elevated"
+          >
+            <Wand2 className="size-4" />
+            {t("Proponer el panel")}
           </button>
         ) : null}
         {widgets.length ? (

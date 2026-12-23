@@ -496,6 +496,36 @@ export const tableTools: Tool[] = [
     permission: PERMISSION.notesEdit,
     writes: true,
     spec: {
+      name: "create_table_dashboard",
+      description:
+        "Hace el panel de una tabla que esta persona puede editar de una vez: con charts, los gráficos que se digan; sin charts, los que piden sus columnas (totales, evolución por fecha y reparto por categorías). Si alguno está mal, no añade ninguno.",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Id o título de la tabla" },
+          charts: {
+            type: "string",
+            description:
+              'JSON: lista de gráficos en orden, con los campos de save_table_chart, por ejemplo [{"kind":"number","value":"Importe"},{"kind":"columns","group_by":"Zona","value":"Importe","width":2}]. Vacío para que los proponga Grafito',
+          },
+          replace: {
+            type: "boolean",
+            description: "true: quita antes los gráficos que tenía; si no, van detrás de ellos",
+          },
+        },
+        required: ["table"],
+      },
+    },
+    run: (vault, args) =>
+      vault.createTableDashboard(text(args, "table"), {
+        charts: args.charts,
+        replace: args.replace === true || args.replace === "true",
+      }),
+  },
+  {
+    permission: PERMISSION.notesEdit,
+    writes: true,
+    spec: {
       name: "move_table_chart",
       description:
         "Mueve un gráfico del panel de una tabla que esta persona puede editar a otra posición (desde 1).",

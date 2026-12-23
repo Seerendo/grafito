@@ -6,8 +6,11 @@ import {
   cleanDesign,
   emptyAppFile,
   isAppName,
+  MAX_PAGES,
+  MAX_TABLES,
   type AppDesign,
 } from "@/domain/vault/app";
+import { proposedPage } from "@/domain/vault/propose";
 import { MAX_ROWS, type CellValue, type TableField, type TableRow } from "@/domain/vault/table";
 import type { Document } from "@/domain/vault/types";
 import { readFields, safeJson } from "./table-fields";
@@ -105,6 +108,30 @@ export async function readColumns(
   }));
   const shown = columns ? fields.filter((field) => columns.includes(field.id)) : fields;
   return { at, fields, rows, ...(await cellLabels(sql, ownerId, shown, rows, viewer)) };
+}
+
+/**
+ * Add a page for each of these tables, already made from its columns (domain/vault/propose.ts).
+ * Null when somebody saved another design meanwhile.
+ */
+export async function proposePages(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  tables: readonly { id: string; title: string }[],
+): Promise<AppDesign | null> {
+  const design = await readDesign(sql, ownerId, docId);
+  const pages = [...design.pages];
+  for (const table of tables) {
+    const fields = await readFields(sql, ownerId, table.id);
+    if (fields.length) pages.push(proposedPage({ ...table, fields }, randomUUID));
+  }
+  if (pages.length > MAX_PAGES)
+    throw new VaultError(`Como mucho ${MAX_PAGES} páginas por aplicación.`, 409);
+  const chosen = [...design.tables, ...tables.map(({ id }) => ({ tableId: id }))];
+  if (new Set(chosen.map(({ tableId }) => tableId)).size > MAX_TABLES)
+    throw new VaultError(`Como mucho ${MAX_TABLES} tablas por aplicación.`, 409);
+  return saveDesign(sql, ownerId, docId, cleanDesign({ ...design, pages, tables: chosen }));
 }
 
 /** Create the .aplicacion vault file, without pages. */

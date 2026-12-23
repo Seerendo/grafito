@@ -2868,6 +2868,10 @@ export const en: Record<string, string> = {
   "Arrastra para cambiar el tamaño; doble clic lo devuelve al de siempre":
     "Drag to change the size; double-click brings back the usual one",
   Buscador: "Search box",
+  "Proponer el panel": "Suggest the dashboard",
+  "Crear páginas de tablas": "Make pages from tables",
+  "Cada tabla que elijas tendrá su página, ya hecha con un buscador, selectores, gráficos y sus filas. Después la cambias como quieras.":
+    "Each table you choose gets its page, already made with a search box, selectors, charts and its rows. Then you change it as you like.",
   "Encontrar filas al escribir": "Find rows as you type",
   Selector: "Selector",
   "Elegir un solo valor": "Choose a single value",

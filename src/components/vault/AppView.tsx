@@ -55,7 +55,7 @@ import { overTime, type Widget } from "@/domain/vault/pivot";
 import type { TableField, TableRow } from "@/domain/vault/table";
 import { uuid } from "@/lib/uuid";
 import { publicAppOpen } from "@/server/app-link.functions";
-import { appOpen, appSave, type AppTable } from "@/server/app.functions";
+import { appOpen, appPropose, appSave, type AppTable } from "@/server/app.functions";
 import { AppCanvas } from "./AppCanvas";
 import { spotUnder } from "./canvas-look";
 import {
@@ -115,6 +115,7 @@ type Editing =
   | { type: "filter"; tableId: string }
   | { type: "page" }
   | { type: "tables" }
+  | { type: "propose" }
   | { type: "publish" }
   | { type: "canvas" }
   | null;
@@ -170,7 +171,7 @@ export function AppView({
       const result = await publicAppOpen({ data: { token: where.token } }).catch(() => null);
       if (!result?.ok) {
         setMessage(t(result?.error ?? "No se pudo abrir la aplicación."));
-        return;
+        return null;
       }
       named.current?.(result.title);
       setOpened({
@@ -182,12 +183,12 @@ export function AppView({
         chosen: [],
         tables: result.tables,
       });
-      return;
+      return null;
     }
     const result = await appOpen({ data: where }).catch(() => null);
     if (!result?.ok) {
       setMessage(result?.error ?? t("No se pudo abrir la aplicación."));
-      return;
+      return null;
     }
     rev.current = result.design.rev;
     waiting.current = null;
@@ -201,6 +202,7 @@ export function AppView({
       chosen: result.design.tables.map((table) => table.tableId),
       tables: result.tables,
     });
+    return result.design.pages;
   }, [where]);
   useEffect(() => void load(), [load]);
 
@@ -351,6 +353,19 @@ export function AppView({
       },
     ]);
     go(id);
+  };
+  /** A page made for each of these tables; what the server has now is read again. */
+  const propose = async (tables: string[]) => {
+    setEditing(null);
+    setMessage("");
+    const before = pages.length;
+    const result = await appPropose({
+      data: { docId, ...(shareId ? { shareId } : {}), tables },
+    }).catch(() => null);
+    if (!result?.ok) return setMessage(t(result?.error ?? "No se pudo guardar."));
+    const design = await load();
+    const first = design?.[before];
+    if (first) go(first.id);
   };
   const movePage = (by: 1 | -1, page: AppPage | null) => {
     if (!page) return;
@@ -969,6 +984,7 @@ export function AppView({
                 chosen={tablesChosen}
                 titleOf={tableTitle}
                 onChoose={() => setEditing({ type: "tables" })}
+                onPropose={() => setEditing({ type: "propose" })}
               />
               <AppPalette
                 blocked={blocked}
@@ -1017,6 +1033,15 @@ export function AppView({
                   className="mt-4 h-11 rounded-md bg-accent px-4 font-medium text-accent-fg"
                 >
                   {t("Empezar")}
+                </button>
+              ) : null}
+              {editable ? (
+                <button
+                  type="button"
+                  onClick={() => setEditing({ type: "propose" })}
+                  className="mt-4 ml-2 h-11 rounded-md border border-line px-4 font-medium text-fg hover:bg-elevated"
+                >
+                  {t("Crear páginas de tablas")}
                 </button>
               ) : null}
             </div>
@@ -1132,6 +1157,17 @@ export function AppView({
             save(pages, chosen);
             setEditing(null);
           }}
+        />
+      ) : null}
+      {editing?.type === "propose" ? (
+        <TablesEditor
+          proposing
+          start={[]}
+          used={[]}
+          known={known}
+          titleOf={tableTitle}
+          onClose={() => setEditing(null)}
+          onSave={(tables) => void propose(tables)}
         />
       ) : null}
       {editing?.type === "canvas" && page ? (

@@ -1,4 +1,4 @@
-import { Table2, X } from "lucide-react";
+import { Table2, Wand2, X } from "lucide-react";
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/app/i18n";
@@ -307,10 +307,13 @@ export function AppTables({
   chosen,
   titleOf,
   onChoose,
+  onPropose,
 }: {
   chosen: string[];
   titleOf: (id: string) => string;
   onChoose: () => void;
+  /** Make a page for each table. */
+  onPropose: () => void;
 }) {
   return (
     <div role="group" aria-label={t("Tablas de la aplicación")} className="flex flex-wrap gap-1.5">
@@ -321,6 +324,14 @@ export function AppTables({
       >
         <Table2 className="size-4" />
         {t("Elegir tablas")}
+      </button>
+      <button
+        type="button"
+        onClick={onPropose}
+        className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-sm text-fg hover:bg-elevated"
+      >
+        <Wand2 className="size-4" />
+        {t("Crear páginas de tablas")}
       </button>
       {chosen.map((id) => (
         <span
@@ -344,9 +355,12 @@ export function TablesEditor({
   used,
   known,
   titleOf,
+  proposing = false,
   onClose,
   onSave,
 }: {
+  /** They are to make pages from, not to have at hand. */
+  proposing?: boolean;
   start: string[];
   /** Those some page shows: they cannot be left out. */
   used: string[];
@@ -364,13 +378,17 @@ export function TablesEditor({
   );
   return (
     <CardForm
-      title={t("Tablas de la aplicación")}
-      ready
+      title={proposing ? t("Crear páginas de tablas") : t("Tablas de la aplicación")}
+      ready={!proposing || chosen.length > 0}
       onClose={onClose}
       onSave={() => onSave(chosen)}
     >
       <p className="text-muted">
-        {t("Los gráficos, las listas y los filtros sacan sus datos de estas tablas.")}
+        {proposing
+          ? t(
+              "Cada tabla que elijas tendrá su página, ya hecha con un buscador, selectores, gráficos y sus filas. Después la cambias como quieras.",
+            )
+          : t("Los gráficos, las listas y los filtros sacan sus datos de estas tablas.")}
       </p>
       {chosen.length ? (
         <ul className="flex flex-wrap gap-1.5">
