@@ -304,6 +304,8 @@ export function computeFormulas(
   if (!fields.some((field) => field.type === "formula")) return { values, errors };
   const day = today ?? new Date().toISOString().slice(0, 10);
   const memo = new Map<string, Val>();
+  /** Why a formula failed: whatever uses it fails for the same reason. */
+  const failed = new Map<string, unknown>();
   const stack = new Set<string>();
   let steps = 0;
 
@@ -417,6 +419,7 @@ export function computeFormulas(
       memo.set(field.id, value);
       return value;
     }
+    if (failed.has(field.id)) throw failed.get(field.id);
     if (stack.has(field.id)) fail("cycle");
     const source = field.formula?.trim() ?? "";
     if (!source) fail("empty");
@@ -438,7 +441,7 @@ export function computeFormulas(
     } catch (error) {
       errors[field.id] = explain(error);
       values[field.id] = null;
-      memo.set(field.id, { t: "z" });
+      failed.set(field.id, error);
     }
   }
   return { values, errors };

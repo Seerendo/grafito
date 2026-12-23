@@ -96,3 +96,16 @@ test("no divide por cero y concatena con &", () => {
   assert.match(run.errors.d ?? "", /cero/);
   assert.equal(run.values.j, "4 €");
 });
+
+test("lo que depende de una fórmula que falla falla también, sea cual sea el orden", () => {
+  const bad = field({ id: "b", name: "Mala", type: "formula", formula: "{Precio} / 0" });
+  const uses = field({ id: "u", name: "Usa", type: "formula", formula: "{Mala} + 1" });
+  for (const order of [
+    [price, bad, uses],
+    [price, uses, bad],
+  ]) {
+    const run = computeFormulas(order, { p: 4 });
+    assert.equal(run.values.u, null);
+    assert.match(run.errors.u ?? "", /cero/);
+  }
+});
