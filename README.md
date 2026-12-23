@@ -533,13 +533,41 @@ does nothing if the copy can't be read. Put back the `.env` of then as well.
 
 #### What changes from each version
 
-Each row adds to the ones above it: coming from 0.0.3, read the first two.
+Each row adds to the ones above it: coming from 0.0.3, read the first three.
 
-| From           | What to know                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0.1.0          | Each service is on its own networks: one of yours that uses Postgres, Redis or MinIO must join `data`. A Collabora outside this stack that reads documents through Grafito's public address needs `GRAFITO_WOPI_PUBLIC=true`. Each LaTeX compilation is limited to 2 GB. With `BACKUP_PASSWORD`, new copies go to `backups/encrypted`; the old ones stay as they were There are video calls: two new services and two ports, `7882/udp` and `7881`; to use them from other computers see [docs/CALLS.md](docs/CALLS.md), or turn them off with `CALLS_URL=`. |
-| 0.0.3          | The AI assistant is gone, and its conversations, profiles and provider keys are **deleted**. So is the text that OCR read from scanned documents; the documents stay. Search moves from Elasticsearch to Grafeno and fills in again by itself. The antivirus is new and needs about 1 GB                                                                                                                                                                                                                                                                     |
-| 0.0.1 or 0.0.2 | Remove `COLLABORA_URL`, `GRAFITO_PUBLIC_ORIGIN` and `COLLABORA_SSL_TERMINATION` from `.env` (the editor is now on Grafito's own port) and, in your proxy, the rule of the editor's domain. If `.env` had no keys, Grafito creates its own: everyone signs in once more, and saved passwords keep working                                                                                                                                                                                                                                                     |
+| From           | What to know                                                                                                                                                                                                                                                                                                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1.1          | There are video calls: two new services, `livekit` and `call-recorder`, and two ports, `7882/udp` and `7881/tcp`. Everything else works without doing anything; for the calls, see [below](#adding-the-video-calls-to-a-server)                                                                                                                                        |
+| 0.1.0          | Each service is on its own networks: one of yours that uses Postgres, Redis or MinIO must join `data`. A Collabora outside this stack that reads documents through Grafito's public address needs `GRAFITO_WOPI_PUBLIC=true`. Each LaTeX compilation is limited to 2 GB. With `BACKUP_PASSWORD`, new copies go to `backups/encrypted`; the old ones stay as they were. |
+| 0.0.3          | The AI assistant is gone, and its conversations, profiles and provider keys are **deleted**. So is the text that OCR read from scanned documents; the documents stay. Search moves from Elasticsearch to Grafeno and fills in again by itself. The antivirus is new and needs about 1 GB                                                                               |
+| 0.0.1 or 0.0.2 | Remove `COLLABORA_URL`, `GRAFITO_PUBLIC_ORIGIN` and `COLLABORA_SSL_TERMINATION` from `.env` (the editor is now on Grafito's own port) and, in your proxy, the rule of the editor's domain. If `.env` had no keys, Grafito creates its own: everyone signs in once more, and saved passwords keep working                                                               |
+
+##### Adding the video calls to a server
+
+Updating brings them, but until this is done they only connect on the server itself. In the steps
+above, on a Linux server:
+
+1. **In step 3**, add the file of the calls to `.env`. If there is a `COMPOSE_FILE` already, add
+   `:docker-compose.calls-host.yml` at its end. If you have a `docker-compose.override.yml`, name it
+   too: with `COMPOSE_FILE` it is no longer read by itself.
+
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.calls-host.yml
+   ```
+
+2. **Before step 5**, open `7882/udp` and `7881/tcp` in the server's firewall and give the network
+   larger buffers: steps 2 and 3 of [Setting up video calls](#setting-up-video-calls). The router only
+   matters for people who connect from outside without a VPN.
+3. **In step 5**, build the images. The commands with `-f` do not read `COMPOSE_FILE`: with them, add
+   `-f docker-compose.calls-host.yml` as well. The ready-made image of the recorder comes with the
+   first release after 0.1.1.
+4. **In step 6**, `livekit` and `call-recorder` must be `healthy` too. Then start a call between two
+   accounts, from two devices.
+
+There is nothing to migrate or to copy: the database changes by itself, and the keys of the calls are
+made on the first start. The roles Administrador and Miembro can use them and record; to the roles you
+made, give the permission in **Usuarios y permisos → Roles**. To update
+without them, leave `CALLS_URL=` empty in `.env`.
 
 Once everything has been checked, the volumes only older versions used can be
 deleted. They hold a search index and AI models, none of your data:
