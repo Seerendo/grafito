@@ -139,6 +139,69 @@ const DRAWN: Record<Exclude<Part, "chart">, ReactNode> = {
       ))}
     </>
   ),
+  cards: (
+    <>
+      {[10, 62].flatMap((x) =>
+        [8, 40].map((y) => (
+          <g key={`${x} ${y}`}>
+            <rect x={x} y={y} width={46} height={26} rx={4} fill="none" stroke={INK} />
+            <rect x={x + 6} y={y + 6} width={26} height={4} rx={2} fill={ACCENT} opacity={0.8} />
+            <rect x={x + 6} y={y + 15} width={34} height={3} rx={1.5} fill={INK} opacity={0.5} />
+          </g>
+        )),
+      )}
+    </>
+  ),
+  search: (
+    <>
+      <rect x={8} y={24} width={104} height={24} rx={12} fill="none" stroke={ACCENT} />
+      <circle cx={24} cy={35} r={5} fill="none" stroke={INK} strokeWidth={2} />
+      <path d="M28 39L32 43" stroke={INK} strokeWidth={2} />
+      <rect x={42} y={34} width={42} height={4} rx={2} fill={INK} opacity={0.5} />
+    </>
+  ),
+  selector: (
+    <>
+      <rect x={14} y={10} width={92} height={20} rx={5} fill="none" stroke={ACCENT} />
+      <rect x={22} y={18} width={40} height={4} rx={2} fill={INK} opacity={0.8} />
+      <path d="M90 18L94 22L98 18" fill="none" stroke={ACCENT} strokeWidth={2} />
+      <rect x={14} y={34} width={92} height={30} rx={4} fill={INK} opacity={0.12} />
+      <rect x={18} y={37} width={84} height={10} rx={2} fill={ACCENT} opacity={0.35} />
+      <rect x={22} y={54} width={34} height={4} rx={2} fill={INK} opacity={0.5} />
+    </>
+  ),
+  period: (
+    <>
+      <rect x={30} y={8} width={60} height={34} rx={4} fill="none" stroke={INK} />
+      <path d="M30 18H90" stroke={INK} />
+      <rect x={52} y={24} width={16} height={10} rx={2} fill={ACCENT} />
+      {[8, 44, 80].map((x) => (
+        <rect
+          key={x}
+          x={x}
+          y={50}
+          width={32}
+          height={14}
+          rx={7}
+          fill={x === 44 ? ACCENT : "none"}
+          stroke={x === 44 ? ACCENT : INK}
+        />
+      ))}
+    </>
+  ),
+  web: (
+    <>
+      <circle cx={60} cy={36} r={24} fill="none" stroke={ACCENT} strokeWidth={2} />
+      <ellipse cx={60} cy={36} rx={10} ry={24} fill="none" stroke={INK} />
+      <path d="M36 36H84M40 24H80M40 48H80" stroke={INK} />
+    </>
+  ),
+  reset: (
+    <>
+      <path d="M36 14H84L66 36V56L54 62V36Z" fill={INK} opacity={0.35} />
+      <path d="M76 44L92 60M92 44L76 60" stroke={ACCENT} strokeWidth={3} />
+    </>
+  ),
   link: (
     <>
       <rect x={16} y={24} width={88} height={24} rx={6} fill={ACCENT} opacity={0.2} />

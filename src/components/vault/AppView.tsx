@@ -29,6 +29,7 @@ import { useContextMenu } from "@/components/ui/use-context-menu";
 import {
   asRead,
   columnsNeeded,
+  columnsShown,
   filteredField,
   filtersOf,
   isBlank,
@@ -39,6 +40,7 @@ import {
   MAX_PAGES,
   MAX_TABLES,
   passes,
+  searcher,
   tablesOf,
   usualSize,
   usualWidth,
@@ -56,21 +58,36 @@ import { publicAppOpen } from "@/server/app-link.functions";
 import { appOpen, appSave, type AppTable } from "@/server/app.functions";
 import { AppCanvas } from "./AppCanvas";
 import { spotUnder } from "./canvas-look";
-import { Card, ImageCard, LinkCard, RowList, ShapeCard, TextCard, WhenSeen } from "./AppCards";
+import {
+  Card,
+  ImageCard,
+  LinkCard,
+  ResetCard,
+  RowCards,
+  RowList,
+  SearchCard,
+  ShapeCard,
+  TextCard,
+  WebCard,
+  WhenSeen,
+} from "./AppCards";
 import {
   CardForm,
   ImageEditor,
   LinkEditor,
   ListEditor,
+  NamedEditor,
   ShapeEditor,
   SlicerEditor,
   TextEditor,
+  WebEditor,
 } from "./AppEditors";
 import { AppFilters, Slicer } from "./AppFilters";
 import { AppPublish } from "./AppPublish";
 import { AppPalette, AppTables, CanvasEditor, TablesEditor } from "./AppPalette";
 import { cardActions, copiedItem, copyItem, menuOf, twin, twinPage } from "./app-menu";
-import { PARTS, type Part } from "./app-parts";
+import { FROM_TABLE, PARTS, type Part } from "./app-parts";
+import { cellText } from "./cell-text";
 import { grouper } from "./row-groups";
 import { useTargets } from "./table-targets";
 import { Choice, IconButton, WidgetCard, WidgetEditor } from "./TableDashboard";
@@ -286,13 +303,29 @@ export function AppView({
         const field = isBlank(value) ? null : filteredField(filter, tableId, fieldsOf);
         return field && value ? [{ value, field, groups: grouper(field, "day", table.read) }] : [];
       });
+      const words = page.items.flatMap((item) => {
+        const value = item.type === "search" ? active[item.id] : undefined;
+        return value && "text" in value && !isBlank(value) ? [searcher(value.text)] : [];
+      });
+      const said = words.length
+        ? columnsShown(page, tableId, fieldsOf).flatMap(
+            (id) => table.fields.find((field) => field.id === id) ?? [],
+          )
+        : [];
+      const says = (row: TableRow) => {
+        const cells = said.map((field) =>
+          cellText(field, table.read.cellOf(row, field), table.read),
+        );
+        return words.every((word) => word(cells));
+      };
+      const rows = words.length ? table.rows.filter(says) : table.rows;
       found[tableId] = tests.length
-        ? table.rows.filter((row) =>
+        ? rows.filter((row) =>
             tests.every(({ value, field, groups }) =>
               passes(value, { raw: table.read.cellOf(row, field), groups: () => groups(row) }),
             ),
           )
-        : table.rows;
+        : rows;
     }
     return found;
   }, [tables, tableInfo, page, active]);
@@ -359,6 +392,9 @@ export function AppView({
       return item.title || pages.find((each) => each.id === item.pageId)?.name || t("Sin nombre");
     if (item.type === "image") return item.alt || t("Imagen");
     if (item.type === "shape") return item.text || t("Forma");
+    if (item.type === "search") return item.title || t("Buscador");
+    if (item.type === "reset") return item.title || t("Limpiar filtros");
+    if (item.type === "web") return item.title || item.url.replace(/^(https?:\/\/|mailto:)/, "");
     const table = tableOf(item.tableId);
     if (item.type === "slicer") {
       const fields = table?.fields ?? opened.tables[item.tableId]?.fields;
@@ -394,6 +430,37 @@ export function AppView({
       );
     if (item.type === "image") return <ImageCard item={item} grip={grip} actions={actions} />;
     if (item.type === "shape") return <ShapeCard item={item} grip={grip} actions={actions} />;
+    if (item.type === "web")
+      return <WebCard title={nameOf(item)} url={item.url} grip={grip} actions={actions} />;
+    const picks = (page && chosen[page.id]) ?? NONE;
+    if (item.type === "reset")
+      return (
+        <ResetCard
+          title={nameOf(item)}
+          grip={grip}
+          actions={actions}
+          onReset={
+            page && !Object.values(picks).every(isBlank)
+              ? () => setChosen((now) => ({ ...now, [page.id]: {} }))
+              : null
+          }
+        />
+      );
+    if (item.type === "search") {
+      const value = picks[item.id];
+      return (
+        <SearchCard
+          title={nameOf(item)}
+          grip={grip}
+          actions={actions}
+          value={value && "text" in value ? value.text : ""}
+          onChange={(text) =>
+            page &&
+            setChosen((now) => ({ ...now, [page.id]: { ...now[page.id], [item.id]: { text } } }))
+          }
+        />
+      );
+    }
     const table = tableOf(item.tableId);
     if (!table) {
       const state = tables[item.tableId];
@@ -469,8 +536,7 @@ export function AppView({
   const add = (part: Part, at?: { x: number; y: number }) => {
     if (!page) return;
     if (part === "canvas") return setEditing({ type: "canvas" });
-    if (["chart", "list", "filter", "slicer"].includes(part) && !from)
-      return setEditing({ type: "tables" });
+    if (FROM_TABLE.includes(part) && !from) return setEditing({ type: "tables" });
     if (part === "filter") return setEditing({ type: "filter", tableId: from });
     const id = uuid();
     const base = { id, wide: null, tall: null };
@@ -479,15 +545,33 @@ export function AppView({
         ? { ...base, type: part, blocks: [] }
         : part === "link"
           ? { ...base, type: part, title: "", pageId: pages.find((one) => one !== page)?.id ?? "" }
-          : part === "list"
-            ? { ...base, type: part, tableId: from, title: "", fieldIds: [] }
-            : part === "slicer"
-              ? { ...base, type: part, tableId: from, fieldId: "", title: "", look: "list" }
-              : part === "image"
-                ? { ...base, type: part, src: "", alt: "", fit: "contain" }
-                : part === "shape"
-                  ? { ...base, type: part, shape: "box", color: 1, text: "" }
-                  : { ...base, type: part, tableId: from, widget: blankChart(id) };
+          : part === "list" || part === "cards"
+            ? {
+                ...base,
+                type: "list",
+                tableId: from,
+                title: "",
+                fieldIds: [],
+                ...(part === "cards" ? { look: part } : {}),
+              }
+            : part === "slicer" || part === "selector" || part === "period"
+              ? {
+                  ...base,
+                  type: "slicer",
+                  tableId: from,
+                  fieldId: "",
+                  title: "",
+                  look: part === "slicer" ? "list" : part === "selector" ? "one" : "period",
+                }
+              : part === "search" || part === "reset"
+                ? { ...base, type: part, title: "" }
+                : part === "web"
+                  ? { ...base, type: part, title: "", url: "" }
+                  : part === "image"
+                    ? { ...base, type: part, src: "", alt: "", fit: "contain" }
+                    : part === "shape"
+                      ? { ...base, type: part, shape: "box", color: 1, text: "" }
+                      : { ...base, type: part, tableId: from, widget: blankChart(id) };
     setEditing({
       type: "item",
       item: at ? { ...item, spot: { ...at, w: 0, h: 0 } } : item,
@@ -1124,7 +1208,8 @@ function ListRows({
     () => item.fieldIds.flatMap((id) => table.fields.find((field) => field.id === id) ?? []),
     [item.fieldIds, table.fields],
   );
-  return <RowList fields={fields} rows={rows} table={table} fill={fill} />;
+  const Rows = item.look === "cards" ? RowCards : RowList;
+  return <Rows fields={fields} rows={rows} table={table} fill={fill} />;
 }
 
 const blankChart = (id: string): Widget => ({
@@ -1150,7 +1235,11 @@ function proposed(item: AppItem, fields: TableField[]): AppItem {
   if (item.type === "slicer")
     return {
       ...item,
-      fieldId: (fields.find((field) => field.type === "select") ?? fields[0])?.id ?? "",
+      fieldId:
+        (
+          fields.find((field) => field.type === (item.look === "period" ? "date" : "select")) ??
+          fields[0]
+        )?.id ?? "",
     };
   if (item.type !== "chart") return item;
   const { kind, title } = item.widget;
@@ -1202,6 +1291,27 @@ function ItemEditor({
   if (item.type === "link") return <LinkEditor start={item} pages={pages} {...rest} />;
   if (item.type === "image") return <ImageEditor start={item} {...rest} />;
   if (item.type === "shape") return <ShapeEditor start={item} {...rest} />;
+  if (item.type === "web") return <WebEditor start={item} {...rest} />;
+  if (item.type === "search")
+    return (
+      <NamedEditor
+        start={item}
+        name={t("Buscador")}
+        about={t(
+          "Al escribir, la página deja solo las filas que lo dicen en alguna columna que se muestra.",
+        )}
+        {...rest}
+      />
+    );
+  if (item.type === "reset")
+    return (
+      <NamedEditor
+        start={item}
+        name={t("Limpiar filtros")}
+        about={t("Quita de una vez los filtros, las segmentaciones y lo buscado en la página.")}
+        {...rest}
+      />
+    );
   const table = tableOf(item.tableId);
   const choice = tableChoice(item.tableId, (tableId) =>
     onTable(tableId, { ...item, tableId }, false),

@@ -44,7 +44,7 @@ type Sized = { id: string; wide: number | null; tall: number | null; spot?: Spot
 export type AppItem = Sized &
   (
     | { type: "chart"; tableId: string; widget: Widget }
-    | { type: "list"; tableId: string; title: string; fieldIds: string[] }
+    | { type: "list"; tableId: string; title: string; fieldIds: string[]; look?: ListLook }
     | { type: "text"; blocks: TextBlock[] }
     | { type: "link"; title: string; pageId: string }
     /** A filter of the page put among its components, with its values in sight. */
@@ -52,9 +52,19 @@ export type AppItem = Sized &
     /** `src` is the picture itself, so whoever sees the application needs no other file. */
     | { type: "image"; src: string; alt: string; fit: "contain" | "cover" }
     | { type: "shape"; shape: Shape; color: number; text: string }
+    /** Leaves the rows that say something, in any of the columns its page shows. */
+    | { type: "search"; title: string }
+    /** Opens an address outside the application. */
+    | { type: "web"; title: string; url: string }
+    /** Takes away everything the page is filtered by. */
+    | { type: "reset"; title: string }
   );
-export const SLICER_LOOKS = ["list", "buttons", "menu"] as const;
+/** «one» and «tabs» take one value at a time; «period» is for dates. */
+export const SLICER_LOOKS = ["list", "buttons", "menu", "one", "tabs", "period"] as const;
 export type SlicerLook = (typeof SLICER_LOOKS)[number];
+/** Without one it is a table. */
+export const LIST_LOOKS = ["table", "cards"] as const;
+export type ListLook = (typeof LIST_LOOKS)[number];
 export const SHAPES = ["box", "circle", "line"] as const;
 export type Shape = (typeof SHAPES)[number];
 /** Letters of a picture, as it is kept (three for each two bytes and a half). */
@@ -76,6 +86,18 @@ export type AppPage = {
  * those chosen for it, used yet or not; as objects, so that a copy renames them like the rest.
  */
 export type AppDesign = { rev: number; pages: AppPage[]; tables: { tableId: string }[] };
+
+/** An address that can be opened from a button: of the web, or of a mail. */
+export function webAddress(value: unknown): string | null {
+  const text = typeof value === "string" ? value.trim().slice(0, 2000) : "";
+  if (!text) return null;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);
+    return ["https:", "http:", "mailto:"].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 const idOf = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 && value.length <= 80 ? value : null;
@@ -145,6 +167,12 @@ function cleanItem(raw: Record<string, unknown>): AppItem | null {
       color: step(raw.color, 0, TEXT_COLORS) ?? 0,
       text: textOf(raw.text, 200).trim(),
     };
+  if (raw.type === "search" || raw.type === "reset")
+    return { ...size, type: raw.type, title: textOf(raw.title, 120).trim() };
+  if (raw.type === "web") {
+    const url = webAddress(raw.url);
+    return url ? { ...size, type: "web", title: textOf(raw.title, 120).trim(), url } : null;
+  }
   const tableId = idOf(raw.tableId);
   if (!tableId) return null;
   if (raw.type === "slicer") {
@@ -166,6 +194,7 @@ function cleanItem(raw: Record<string, unknown>): AppItem | null {
       type: "list",
       tableId,
       title: textOf(raw.title, 120).trim(),
+      ...(raw.look === "cards" ? { look: "cards" as const } : {}),
       fieldIds: [
         ...new Set(
           (Array.isArray(raw.fieldIds) ? raw.fieldIds : []).flatMap((it) => idOf(it) ?? []),
@@ -236,7 +265,7 @@ export function usualSize(item: AppItem): { w: number; h: number } {
           : 20
       : item.type === "list"
         ? 22
-        : item.type === "link"
+        : ["link", "search", "web", "reset"].includes(item.type)
           ? 5
           : item.type === "slicer"
             ? item.look === "list"
@@ -244,7 +273,9 @@ export function usualSize(item: AppItem): { w: number; h: number } {
               : 7
             : item.type === "image" || item.type === "shape"
               ? 12
-              : 2 + item.blocks.reduce((sum, { style }) => sum + (style === "h1" ? 3 : 2), 0);
+              : item.type === "text"
+                ? 2 + item.blocks.reduce((sum, { style }) => sum + (style === "h1" ? 3 : 2), 0)
+                : 5;
   return { w: across * 12, h: item.tall ? item.tall * 4 : down };
 }
 
@@ -363,13 +394,53 @@ export function columnsNeeded(
 }
 
 /** What is chosen in a filter: some of its values, or from one to another (both included). */
-export type Chosen = { values: string[] } | { from: string; to: string };
+export type Chosen = { values: string[] } | { from: string; to: string } | { text: string };
 
 export const filterKind = (field: TableField): "range" | "values" =>
   field.type === "number" || field.type === "date" ? "range" : "values";
 
 export const isBlank = (chosen: Chosen | undefined): boolean =>
-  !chosen || ("values" in chosen ? chosen.values.length === 0 : !chosen.from && !chosen.to);
+  !chosen ||
+  ("values" in chosen
+    ? chosen.values.length === 0
+    : "text" in chosen
+      ? !chosen.text.trim()
+      : !chosen.from && !chosen.to);
+
+const bare = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Whether a row says every word of what is searched for, in one column or in several. */
+export function searcher(text: string): (cells: readonly string[]) => boolean {
+  const words = bare(text).split(/\s+/).filter(Boolean);
+  return (cells) => {
+    const all = bare(cells.join("\n"));
+    return words.every((word) => all.includes(word));
+  };
+}
+
+export const PERIODS = ["today", "week", "month", "year"] as const;
+export type Period = (typeof PERIODS)[number];
+
+/** From which day to which one goes a period that has today in it. Weeks start on Monday. */
+export function periodOf(period: Period, today: Date): { from: string; to: string } {
+  const [year, month, day] = [today.getFullYear(), today.getMonth(), today.getDate()];
+  const text = (date: Date) =>
+    [
+      String(date.getFullYear()).padStart(4, "0"),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+  const monday = day - ((today.getDay() + 6) % 7);
+  const [from, to] =
+    period === "today"
+      ? [new Date(year, month, day), new Date(year, month, day)]
+      : period === "week"
+        ? [new Date(year, month, monday), new Date(year, month, monday + 6)]
+        : period === "month"
+          ? [new Date(year, month, 1), new Date(year, month + 1, 0)]
+          : [new Date(year, 0, 1), new Date(year, 11, 31)];
+  return { from: text(from), to: text(to) };
+}
 
 /** Values are told by what they say, which is what two tables have in common. */
 export const valueKey = (group: Group): string => fold(group.label);
@@ -378,7 +449,8 @@ export function passes(
   chosen: Chosen,
   cell: { raw: unknown; groups: () => readonly Group[] },
 ): boolean {
-  if (isBlank(chosen)) return true;
+  // What is searched for is asked of the whole row (searcher).
+  if (isBlank(chosen) || "text" in chosen) return true;
   if ("values" in chosen)
     return cell
       .groups()
@@ -394,7 +466,7 @@ export function passes(
 export const usualWidth = (item: AppItem): number =>
   item.type === "chart"
     ? usualWide(item.widget)
-    : ["link", "slicer", "image", "shape"].includes(item.type)
+    : ["link", "slicer", "image", "shape", "search", "web", "reset"].includes(item.type)
       ? 1
       : item.type === "list"
         ? 2

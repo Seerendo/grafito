@@ -6,10 +6,12 @@ import {
   MAX_PAGES,
   MAX_TABLES,
   SHAPES,
+  LIST_LOOKS,
   SLICER_LOOKS,
   tablesOf,
   usualSize,
   usualWidth,
+  webAddress,
   type AppDesign,
   type AppFilter,
   type AppItem,
@@ -103,6 +105,9 @@ function presentCard(item: AppItem, page: AppPage, pages: readonly AppPage[], ta
       text: item.text,
       ...size,
     };
+  if (item.type === "search" || item.type === "reset")
+    return { id, type: item.type, title: item.title, ...size };
+  if (item.type === "web") return { id, type: "web", title: item.title, url: item.url, ...size };
   const table = tables.get(item.tableId);
   if (!table) return { id, type: item.type, table: null, ...size };
   if (item.type === "slicer")
@@ -122,6 +127,7 @@ function presentCard(item: AppItem, page: AppPage, pages: readonly AppPage[], ta
       table: table.title,
       title: item.title,
       columns: item.fieldIds.map((one) => column(item.tableId, one)),
+      look: item.look ?? "table",
       ...size,
     };
   const {
@@ -280,6 +286,15 @@ function cardReader(sql: Sql, ownerId: string, pages: readonly AppPage[], find: 
         color,
         text: card.text === undefined ? (had?.text ?? "") : said(card.text),
       };
+    } else if (type === "search" || type === "reset") {
+      const had = before?.type === type ? before.title : "";
+      item = { ...base, type, title: card.title === undefined ? had : said(card.title) };
+    } else if (type === "web") {
+      const had = before?.type === "web" ? before : null;
+      const url = webAddress(given(card.url) ? card.url : had?.url);
+      if (!url) throw new Error("A un enlace le falta url: una dirección http, https o mailto.");
+      const title = card.title === undefined ? (had?.title ?? "") : said(card.title);
+      item = { ...base, type: "web", title, url };
     } else if (type === "list" || type === "chart" || type === "slicer") {
       const had = before && "tableId" in before ? before : null;
       const table = await tableOf(given(card.table) ? said(card.table) : (had?.tableId ?? ""));
@@ -303,9 +318,15 @@ function cardReader(sql: Sql, ownerId: string, pages: readonly AppPage[], find: 
               .split(",")
               .filter((part) => part.trim());
         const old = kept?.type === "list" ? kept.fieldIds : [];
+        const look = given(card.look)
+          ? oneOf(card.look, LIST_LOOKS, "look")
+          : had?.type === "list"
+            ? had.look
+            : undefined;
         item = {
           ...base,
           type: "list",
+          ...(look === "cards" ? { look } : {}),
           tableId: table.id,
           title: card.title === undefined && had?.type === "list" ? had.title : said(card.title),
           fieldIds: columns.length
@@ -335,7 +356,7 @@ function cardReader(sql: Sql, ownerId: string, pages: readonly AppPage[], find: 
       }
     } else
       throw new Error(
-        "type tiene que ser uno de: chart, list, slicer, text, button, image, shape.",
+        "type tiene que ser uno de: chart, list, slicer, search, reset, text, button, web, image, shape.",
       );
     const spot = before?.spot ?? null;
     if (!placedIn(card)) return spot ? { ...item, spot } : item;

@@ -1,8 +1,9 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Eraser, ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import type { AppItem } from "@/domain/vault/app";
 import type { TextBlock } from "@/domain/vault/app-text";
+import { SearchField } from "@/components/ui/SearchField";
 import { compareKeys, sortKey, type TableField, type TableRow } from "@/domain/vault/table";
 import { RichText } from "./AppRichText";
 import { cellText } from "./cell-text";
@@ -163,6 +164,162 @@ export function RowList({
         ) : null}
       </p>
     </div>
+  );
+}
+
+/** Each row as a card: the first column is its name. */
+export function RowCards({
+  fields,
+  rows,
+  table,
+  fill,
+}: {
+  fields: TableField[];
+  rows: TableRow[];
+  table: AppRows;
+  fill: boolean;
+}) {
+  const [most, setMost] = useState(FIRST);
+  const { read } = table;
+  const [name, ...others] = fields;
+  if (!name)
+    return (
+      <p className="py-6 text-center text-sm text-muted">{t("Elige qué columnas se muestran.")}</p>
+    );
+  if (!rows.length)
+    return <p className="py-6 text-center text-sm text-muted">{t("No hay filas que mostrar.")}</p>;
+  const say = (row: TableRow, field: TableField) => cellText(field, read.cellOf(row, field), read);
+  return (
+    <div className={`overflow-auto ${fill ? "h-full" : "max-h-96"}`}>
+      <ul
+        data-ui="row-cards"
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-2"
+      >
+        {rows.slice(0, most).map((row) => (
+          <li key={row.id} className="min-w-0 rounded-lg border border-line p-3">
+            <p className="truncate font-medium" title={say(row, name)}>
+              {say(row, name) || t("Sin nombre")}
+            </p>
+            <dl className="mt-1 space-y-0.5 text-sm">
+              {others.map((field) => {
+                const text = say(row, field);
+                return text ? (
+                  <div key={field.id} className="flex min-w-0 gap-2">
+                    <dt className="max-w-[45%] shrink-0 truncate text-muted">{field.name}</dt>
+                    <dd className="min-w-0 flex-1 truncate text-right" title={text}>
+                      {text}
+                    </dd>
+                  </div>
+                ) : null;
+              })}
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <p className="flex items-center gap-3 pt-2 text-xs text-faint">
+        {rows.length > most
+          ? t("{n} de {m} filas", { n: most, m: rows.length })
+          : rows.length === 1
+            ? t("1 fila")
+            : t("{n} filas", { n: rows.length })}
+        {rows.length > most ? (
+          <button
+            type="button"
+            onClick={() => setMost((now) => now + FIRST * 2)}
+            className="h-8 text-accent hover:underline"
+          >
+            {t("Ver más")}
+          </button>
+        ) : null}
+      </p>
+    </div>
+  );
+}
+
+export function SearchCard({
+  title,
+  grip,
+  actions,
+  value,
+  onChange,
+}: {
+  title: string;
+  grip: ReactNode;
+  actions: ReactNode;
+  value: string;
+  onChange: (text: string) => void;
+}) {
+  return (
+    <section
+      role="search"
+      aria-label={title}
+      className="flex h-full min-h-14 min-w-0 items-center gap-1 rounded-lg border border-line bg-surface p-2"
+    >
+      {grip}
+      <SearchField
+        value={value}
+        onChange={onChange}
+        placeholder={title}
+        className="h-10 min-w-0 flex-1"
+      />
+      {actions}
+    </section>
+  );
+}
+
+const BUTTON =
+  "flex h-full min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left font-medium enabled:hover:bg-elevated disabled:opacity-50";
+
+export function WebCard({
+  title,
+  url,
+  grip,
+  actions,
+}: {
+  title: string;
+  url: string;
+  grip: ReactNode;
+  actions: ReactNode;
+}) {
+  return (
+    <section className="flex h-full min-h-16 min-w-0 items-center gap-0.5 rounded-lg border border-line bg-surface p-2">
+      {grip}
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={url}
+        className={`${BUTTON} hover:bg-elevated`}
+      >
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <ExternalLink className="size-4 shrink-0 text-accent" />
+      </a>
+      {actions}
+    </section>
+  );
+}
+
+export function ResetCard({
+  title,
+  grip,
+  actions,
+  onReset,
+}: {
+  title: string;
+  grip: ReactNode;
+  actions: ReactNode;
+  /** Null while nothing is filtered. */
+  onReset: (() => void) | null;
+}) {
+  return (
+    <section className="flex h-full min-h-16 min-w-0 items-center gap-0.5 rounded-lg border border-line bg-surface p-2">
+      {grip}
+      <button type="button" disabled={!onReset} onClick={() => onReset?.()} className={BUTTON}>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <Eraser className="size-4 shrink-0 text-accent" />
+      </button>
+      {actions}
+    </section>
   );
 }
 

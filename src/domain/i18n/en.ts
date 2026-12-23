@@ -2867,6 +2867,28 @@ export const en: Record<string, string> = {
   "Tamaño de «{0}»": "Size of “{0}”",
   "Arrastra para cambiar el tamaño; doble clic lo devuelve al de siempre":
     "Drag to change the size; double-click brings back the usual one",
+  Buscador: "Search box",
+  "Encontrar filas al escribir": "Find rows as you type",
+  Selector: "Selector",
+  "Elegir un solo valor": "Choose a single value",
+  "Selector de un valor": "Selector of one value",
+  "Pestañas, un valor cada vez": "Tabs, one value at a time",
+  "Hoy, semana, mes o año": "Today, week, month or year",
+  "Hoy, semana, mes y año": "Today, week, month and year",
+  "Desde y hasta": "From and to",
+  "Cada fila, una ficha": "A card for each row",
+  "Abrir una dirección web": "Open a web address",
+  "Volver a verlo todo": "See everything again",
+  "Dirección web": "Web address",
+  "Esta semana": "This week",
+  "Este mes": "This month",
+  "Este año": "This year",
+  "Al escribir, la página deja solo las filas que lo dicen en alguna columna que se muestra.":
+    "As you type, the page leaves only the rows that say it in some column that is shown.",
+  "Quita de una vez los filtros, las segmentaciones y lo buscado en la página.":
+    "Removes at once the filters, the slicers and what is searched for on the page.",
+  Tarjetas: "Cards",
+  Período: "Period",
   "Mantén pulsado y arrastra para mover la columna (o Alt+← y Alt+→)":
     "Hold and drag to move the column (or Alt+← and Alt+→)",
   Área: "Area",

@@ -1133,6 +1133,11 @@ without touching the tables:
   in sight as a list, buttons or a drop-down), a **picture** (made smaller and kept inside the
   application, up to 8) and **shapes** (boxes, circles and lines, with a color and a text) to
   group what goes together.
+- **To find and choose:** a **search box** (**Buscador**) leaves the rows that say what is
+  written, in any of the columns the page shows; a **selector** takes one value, as a drop-down
+  or as tabs; a **period** goes to today, this week, month or year of a date; and **Limpiar
+  filtros** is a button that takes it all away. **Tarjetas** shows each row as a card instead of
+  a line of a list, and **Enlace** opens a web address in another tab.
 - **Right button:** on a component, to edit, duplicate, copy, see as a table, export, send to the
   front or back, take to another page or remove it; on the canvas, to add a component right there,
   paste, or change the background; on a page, to rename, duplicate, move or delete it. What is

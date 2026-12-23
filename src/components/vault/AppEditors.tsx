@@ -7,7 +7,7 @@ import {
   isPicture,
   MAX_LIST_COLUMNS,
   SHAPES,
-  SLICER_LOOKS,
+  webAddress,
   type AppItem,
   type AppPage,
   type Shape,
@@ -25,7 +25,13 @@ const LOOK_NAME: Record<SlicerLook, string> = {
   list: "Lista con casillas",
   buttons: "Botones",
   menu: "Lista desplegable",
+  one: "Selector de un valor",
+  tabs: "Pestañas, un valor cada vez",
+  period: "Hoy, semana, mes y año",
 };
+/** Of a column with dates, and of any other. */
+const DATE_LOOKS: readonly SlicerLook[] = ["list", "period"];
+const VALUE_LOOKS: readonly SlicerLook[] = ["list", "buttons", "menu", "one", "tabs"];
 const SHAPE_NAME: Record<Shape, string> = {
   box: "Recuadro",
   circle: "Círculo",
@@ -146,6 +152,14 @@ export function ListEditor({
         placeholder={tableTitle}
         onChange={(title) => setDraft({ ...draft, title })}
       />
+      <Choice
+        label={t("Aspecto")}
+        value={draft.look ?? "table"}
+        onChange={(look) => setDraft({ ...draft, look: look === "cards" ? "cards" : undefined })}
+      >
+        <option value="table">{t("Tabla")}</option>
+        <option value="cards">{t("Tarjetas")}</option>
+      </Choice>
       <fieldset className="min-w-0 rounded-md border border-line p-3">
         <legend className="px-1 font-medium">{t("Columnas de la tabla")}</legend>
         <div className="grid max-h-64 gap-x-3 overflow-y-auto sm:grid-cols-2">
@@ -241,6 +255,12 @@ export function SlicerEditor({
 }: Editor<"slicer"> & { fields: TableField[]; table: ReactNode }) {
   const [draft, setDraft] = useState(start);
   const field = fields.find((one) => one.id === draft.fieldId);
+  const looks =
+    field?.type === "date"
+      ? DATE_LOOKS
+      : field && filterKind(field) === "range"
+        ? null
+        : VALUE_LOOKS;
   return (
     <CardForm
       title={t("Segmentación")}
@@ -264,15 +284,15 @@ export function SlicerEditor({
           </option>
         ))}
       </Choice>
-      {field && filterKind(field) === "range" ? null : (
+      {!looks ? null : (
         <Choice
           label={t("Aspecto")}
-          value={draft.look}
+          value={looks.includes(draft.look) ? draft.look : looks[0]!}
           onChange={(look) => setDraft({ ...draft, look: look as SlicerLook })}
         >
-          {SLICER_LOOKS.map((look) => (
+          {looks.map((look) => (
             <option key={look} value={look}>
-              {t(LOOK_NAME[look])}
+              {t(looks === DATE_LOOKS && look === "list" ? "Desde y hasta" : LOOK_NAME[look])}
             </option>
           ))}
         </Choice>
@@ -280,6 +300,58 @@ export function SlicerEditor({
       <TitleField
         value={draft.title}
         placeholder={field?.name ?? ""}
+        onChange={(title) => setDraft({ ...draft, title })}
+      />
+    </CardForm>
+  );
+}
+
+/** Those that only have a name: a search and the button that clears the filters. */
+export function NamedEditor({
+  start,
+  name,
+  about,
+  onSave,
+  ...rest
+}: Omit<Editor<"search" | "reset">, "start" | "onSave"> & {
+  start: Of<"search"> | Of<"reset">;
+  name: string;
+  about: string;
+  onSave: (item: AppItem) => void;
+}) {
+  const [title, setTitle] = useState(start.title);
+  return (
+    <CardForm title={name} ready onSave={() => onSave({ ...start, title })} {...rest}>
+      <p className="text-muted">{about}</p>
+      <TitleField value={title} placeholder={name} onChange={setTitle} />
+    </CardForm>
+  );
+}
+
+export function WebEditor({ start, onSave, ...rest }: Editor<"web">) {
+  const [draft, setDraft] = useState(start);
+  const url = webAddress(draft.url);
+  return (
+    <CardForm
+      title={t("Enlace")}
+      ready={Boolean(url)}
+      onSave={() => url && onSave({ ...draft, url })}
+      {...rest}
+    >
+      <label className="block">
+        <span className="text-xs text-faint">{t("Dirección web")}</span>
+        <input
+          value={draft.url}
+          inputMode="url"
+          maxLength={2000}
+          placeholder="https://"
+          onChange={(event) => setDraft({ ...draft, url: event.target.value })}
+          className="mt-1 h-10 w-full rounded-md border border-line bg-inset px-2 outline-none placeholder:text-faint"
+        />
+      </label>
+      <TitleField
+        value={draft.title}
+        placeholder={url ?? ""}
         onChange={(title) => setDraft({ ...draft, title })}
       />
     </CardForm>

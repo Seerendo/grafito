@@ -3,13 +3,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/app/i18n";
 import { SearchField } from "@/components/ui/SearchField";
+import { Select } from "@/components/ui/Select";
 import { usePlacement } from "@/components/ui/use-placement";
 import {
   filterKind,
   isBlank,
+  periodOf,
+  PERIODS,
   valueKey,
   type AppFilter,
   type Chosen,
+  type Period,
   type SlicerLook,
 } from "@/domain/vault/app";
 import type { TableField } from "@/domain/vault/table";
@@ -222,7 +226,14 @@ type SlicerProps = {
 
 /** A filter among the components of a page, with its values in sight. */
 export function Slicer({ look, ...props }: SlicerProps & { look: SlicerLook }) {
-  if (filterKind(props.field) === "range") return <Range {...props} />;
+  if (filterKind(props.field) === "range")
+    return look === "period" && props.field.type === "date" ? (
+      <Periods {...props} />
+    ) : (
+      <Range {...props} />
+    );
+  if (look === "one") return <One {...props} />;
+  if (look === "tabs") return <InSight tabs buttons {...props} />;
   return look === "menu" ? (
     <Values {...props} />
   ) : (
@@ -230,12 +241,92 @@ export function Slicer({ look, ...props }: SlicerProps & { look: SlicerLook }) {
   );
 }
 
-function InSight({ field, table, value, onChange, buttons }: SlicerProps & { buttons: boolean }) {
+const PERIOD_NAME: Record<Period, string> = {
+  today: "Hoy",
+  week: "Esta semana",
+  month: "Este mes",
+  year: "Este año",
+};
+const CHIP =
+  "h-9 max-w-full truncate rounded-md border border-line px-3 text-sm text-muted hover:bg-elevated hover:text-fg aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-fg";
+
+/** The dates of now at a touch, and any others written. */
+function Periods({ field, value, onChange }: SlicerProps) {
+  const range = value && "from" in value ? value : { from: "", to: "" };
+  return (
+    <div role="group" aria-label={field.name} className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {PERIODS.map((period) => {
+          const { from, to } = periodOf(period, new Date());
+          const on = range.from === from && range.to === to;
+          return (
+            <button
+              key={period}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(on ? { from: "", to: "" } : { from, to })}
+              className={CHIP}
+            >
+              {t(PERIOD_NAME[period])}
+            </button>
+          );
+        })}
+      </div>
+      <Range field={field} value={value} onChange={onChange} />
+    </div>
+  );
+}
+
+/** One value or all of them, in the browser's own list. */
+function One({ field, table, value, onChange }: SlicerProps) {
+  const all = useValues(field, table);
+  const chosen = (value && "values" in value ? value.values[0] : "") ?? "";
+  return (
+    <Select
+      label={field.name}
+      height="h-10"
+      value={chosen}
+      onChange={(next) => onChange({ values: next ? [next] : [] })}
+      className="text-sm"
+    >
+      <option value="">{t("Todos")}</option>
+      {chosen && !all.some(({ label }) => label === chosen) ? <option>{chosen}</option> : null}
+      {all.map(({ key, label }) => (
+        <option key={key} value={label}>
+          {label}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+function InSight({
+  field,
+  table,
+  value,
+  onChange,
+  buttons,
+  tabs,
+}: SlicerProps & {
+  buttons: boolean;
+  /** One at a time, with «all» as one more. */
+  tabs?: boolean;
+}) {
   const all = useValues(field, table);
   const chosen = value && "values" in value ? value.values : [];
-  const press = (label: string) => onChange({ values: pressed(chosen, label) });
+  const press = (label: string) => onChange({ values: tabs ? [label] : pressed(chosen, label) });
   return (
     <div role="group" aria-label={field.name} className={buttons ? "flex flex-wrap gap-1.5" : ""}>
+      {tabs ? (
+        <button
+          type="button"
+          aria-pressed={chosen.length === 0}
+          onClick={() => onChange({ values: [] })}
+          className={CHIP}
+        >
+          {t("Todos")}
+        </button>
+      ) : null}
       {all.slice(0, MOST).map(({ key, label }) =>
         buttons ? (
           <button
@@ -243,7 +334,7 @@ function InSight({ field, table, value, onChange, buttons }: SlicerProps & { but
             type="button"
             aria-pressed={chosen.includes(label)}
             onClick={() => press(label)}
-            className="h-9 max-w-full truncate rounded-md border border-line px-3 text-sm text-muted hover:bg-elevated hover:text-fg aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-fg"
+            className={CHIP}
           >
             {label}
           </button>
