@@ -289,7 +289,17 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
     (id) => since === 0 || id in meta!.portfolios,
   );
   if (docs.length + deletedDocs.length + portfolios.length + deletedPortfolios.length > 0) {
-    useVault.getState().applyRemote({ docs, deletedDocs, portfolios, deletedPortfolios });
+    const unsent = {
+      docs: new Set(
+        local.documents
+          .filter(
+            (doc) => docSignature(doc) !== meta!.docs[doc.id] && !isBlankDraft(local.draft, doc),
+          )
+          .map((doc) => doc.id),
+      ),
+      portfolios: new Set([...localFolders].filter((id) => !(id in meta!.portfolios))),
+    };
+    useVault.getState().applyRemote({ docs, deletedDocs, portfolios, deletedPortfolios, unsent });
   }
   for (const doc of docs) meta.docs[doc.id] = docSignature(doc);
   for (const id of deletedDocs) delete meta.docs[id];

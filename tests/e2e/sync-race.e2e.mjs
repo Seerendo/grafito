@@ -1,7 +1,8 @@
 /**
- * Synchronization while something is still being written, in a real browser against the local test
- * stack (project grafito-e2e): the server reserves a revision and then writes, so a browser can
- * read past a change that is not there yet. Not part of `npm test`.
+ * Synchronization when things cross, in a real browser against the local test stack (project
+ * grafito-e2e): the server reserves a revision and then writes, so a browser can read past a
+ * change that is not there yet; and what was done without a connection meets what changed
+ * elsewhere meanwhile. Not part of `npm test`.
  *
  *   E2E_BASE_URL=http://127.0.0.1:18080 \
  *   E2E_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
@@ -14,10 +15,14 @@ import pg from "pg";
 import {
   base,
   engines,
+  folderMenu,
   iconOf,
+  mcpTool,
   member,
+  pickNew,
   playwright,
   query,
+  showFolder,
   signIn,
   until,
 } from "./vault-harness.mjs";
@@ -131,5 +136,118 @@ for (const engine of engines)
       await page.waitForTimeout(1500);
       assert.equal(await stored(), "Otro nombre");
       await icon.getByText("Otro nombre").waitFor();
+    });
+
+    /** In the note just created, which opens to be read. */
+    async function startWriting() {
+      const note = page.locator('[data-ui="window"][data-kind="document"][data-focused="true"]');
+      await note.getByRole("button", { name: "Editar" }).click();
+      await note.locator(".cm-content, textarea").first().click();
+    }
+    async function agent(name, args) {
+      const answer = await mcpTool({ api: token }, name, args);
+      assert.ok(!answer.error, JSON.stringify(answer.data));
+    }
+    /** Do something without a connection while something else happens on the server. */
+    async function apart(here, there) {
+      await page.context().setOffline(true);
+      try {
+        await here();
+        await page.waitForTimeout(2000);
+        await there();
+      } finally {
+        await page.context().setOffline(false);
+      }
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    }
+
+    test("a note written in a folder deleted elsewhere meanwhile is not lost", async () => {
+      const { portfolio } = await api("POST", "/portfolios", { name: `Borrada ${Date.now()}` });
+      await wake();
+      const win = await showFolder(page, portfolio.id);
+      await apart(
+        async () => {
+          await folderMenu(page, win);
+          await pickNew(page, "Nota");
+          await startWriting();
+          await page.keyboard.type("Texto escrito sin conexión");
+        },
+        () => agent("delete_portfolio", { id: portfolio.id, confirm: portfolio.name }),
+      );
+      const stored = async () =>
+        (
+          await query(
+            `select id, portfolio_id from vault_doc
+             where user_id = $1 and not deleted and content like '%escrito sin conexión%'`,
+            [who.userId],
+          )
+        )[0];
+      await until(async () => await stored(), "the note reached the server", 15_000);
+      const note = await stored();
+      assert.equal(note.portfolio_id, null, "it is in a folder that exists");
+      await iconOf(page, `doc:${note.id}`);
+    });
+
+    test("nor one that is on its way when its folder is deleted", async () => {
+      const { portfolio } = await api("POST", "/portfolios", { name: `Al vuelo ${Date.now()}` });
+      await wake();
+      const win = await showFolder(page, portfolio.id);
+      let held = false;
+      const deleteFirst = async (route) => {
+        if (!held && (route.request().postData() ?? "").includes("escrito al vuelo")) {
+          held = true;
+          await agent("delete_portfolio", { id: portfolio.id, confirm: portfolio.name });
+        }
+        await route.continue();
+      };
+      await page.route("**/_serverFn/**", deleteFirst);
+      await folderMenu(page, win);
+      await pickNew(page, "Nota");
+      await startWriting();
+      await page.keyboard.insertText("Texto escrito al vuelo");
+      const stored = async () =>
+        (
+          await query(
+            `select id, portfolio_id from vault_doc
+             where user_id = $1 and not deleted and content like '%escrito al vuelo%'`,
+            [who.userId],
+          )
+        )[0];
+      await until(async () => await stored(), "the note reached the server", 15_000);
+      await page.unroute("**/_serverFn/**", deleteFirst);
+      assert.equal(held, true, "the folder was deleted while the note was on its way");
+      const note = await stored();
+      assert.equal(note.portfolio_id, null, "it is in a folder that exists");
+      await wake();
+      await iconOf(page, `doc:${note.id}`);
+    });
+
+    test("two folders moved into each other at once do not both disappear", async () => {
+      const folders = [];
+      for (const name of ["Una", "Otra"])
+        folders.push(
+          (await api("POST", "/portfolios", { name: `${name} ${Date.now()}` })).portfolio,
+        );
+      const [first, second] = folders;
+      await wake();
+      const icon = await iconOf(page, `port:${first.id}`);
+      const target = await iconOf(page, `port:${second.id}`);
+      await apart(
+        () => icon.dragTo(target),
+        () => agent("update_portfolio", { id: second.id, parent_id: first.id }),
+      );
+      const parents = async () =>
+        Object.fromEntries(
+          (
+            await query(
+              `select id, parent_id from vault_portfolio where user_id = $1 and id in ($2, $3)`,
+              [who.userId, first.id, second.id],
+            )
+          ).map((row) => [row.id, row.parent_id]),
+        );
+      await wake();
+      await page.waitForTimeout(4000);
+      assert.deepEqual(await parents(), { [first.id]: null, [second.id]: first.id });
+      await iconOf(page, `port:${second.id}`);
     });
   });

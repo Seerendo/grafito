@@ -4,7 +4,7 @@ import { replaceWikiTitle } from "@/domain/vault/links";
 import { withManualLink } from "@/domain/vault/manual-link";
 import { linkKey } from "@/domain/vault/anchor";
 import { merge3 } from "@/domain/vault/merge";
-import { descendantIds } from "@/domain/vault/portfolios";
+import { descendantIds, withoutCircles } from "@/domain/vault/portfolios";
 import type { Document, ManualLink, Portfolio, SyncBase } from "@/domain/vault/types";
 import { migrateLegacyFiles, removeFile, storeIncomingFile } from "./files";
 import { ensureFileBaseline, recordFileVersion, recordVersion } from "./history";
@@ -267,6 +267,34 @@ async function pushNote(
   return (await getDoc(sql, userId, incoming.id)) ?? "missing";
 }
 
+/** Those of these folders that are in the trash, each with the first one above it that is not. */
+async function deletedFolders(
+  sql: Sql,
+  userId: string,
+  ids: (string | null)[],
+): Promise<Map<string, string | null>> {
+  const asked = [...new Set(ids.filter((id) => id !== null))];
+  if (asked.length === 0) return new Map();
+  const rows = await sql<{ id: string }>`
+    select id from vault_portfolio
+    where user_id = ${userId} and deleted and id = any(string_to_array(${asked.join(",")}, ','))
+  `;
+  if (rows.length === 0) return new Map();
+  const all = await sql<{ id: string; parent_id: string | null; deleted: unknown }>`
+    select id, parent_id, deleted from vault_portfolio where user_id = ${userId}
+  `;
+  const byId = new Map(all.map((row) => [row.id, row]));
+  const place = (id: string): string | null => {
+    const seen = new Set<string>();
+    for (let at = byId.get(id); at && !seen.has(at.id); at = byId.get(at.parent_id ?? "")) {
+      if (!flag(at.deleted)) return at.id;
+      seen.add(at.id);
+    }
+    return null;
+  };
+  return new Map(rows.map((row) => [row.id, place(row.id)]));
+}
+
 /**
  * Apply browser changes. With a base, merge concurrent note edits through merge3 or return
  * conflicts without overwriting. Files and legacy caches without bases use newest-wins.
@@ -286,7 +314,13 @@ export async function pushChanges(
   const rev = await nextRevision(sql, userId);
   const now = Date.now();
   let moved = false;
-  for (const portfolio of changes.portfolios) {
+  // What the browser has to read again: it is not here as it was sent.
+  const merged: string[] = [];
+  const folders = changes.portfolios.some((portfolio) => portfolio.parentId)
+    ? withoutCircles(await listPortfolios(sql, userId), changes.portfolios)
+    : changes.portfolios;
+  for (const [index, portfolio] of folders.entries()) {
+    if (portfolio !== changes.portfolios[index]) merged.push(portfolio.id);
     moved ||= !!(
       await sql`
         select 1 from vault_portfolio where user_id = ${userId} and id = ${portfolio.id}
@@ -316,9 +350,17 @@ export async function pushChanges(
     await reindexOwner(sql, userId);
   }
   const converted: string[] = [];
-  const merged: string[] = [];
   const conflicts: Document[] = [];
-  for (const { base, ...incoming } of changes.docs) {
+  const gone = await deletedFolders(
+    sql,
+    userId,
+    changes.docs.map((doc) => doc.portfolioId),
+  );
+  for (const { base, ...sent } of changes.docs) {
+    // Its folder went to the trash while it was on its way: in there nobody would find it.
+    const place = sent.portfolioId ? gone.get(sent.portfolioId) : undefined;
+    const incoming = place === undefined ? sent : { ...sent, portfolioId: place };
+    if (place !== undefined) merged.push(sent.id);
     if (incoming.kind === "markdown" && base) {
       const result = await pushNote(sql, userId, incoming, base, rev);
       if (result === "merged") merged.push(incoming.id);

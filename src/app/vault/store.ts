@@ -281,6 +281,8 @@ type VaultState = Persisted & {
     deletedDocs: string[];
     portfolios: Portfolio[];
     deletedPortfolios: string[];
+    /** Written here and not on the server yet: a portfolio deleted elsewhere does not take it. */
+    unsent?: { docs: ReadonlySet<string>; portfolios: ReadonlySet<string> };
   }) => void;
   /** Replace the whole vault with the server version. */
   replaceVault: (documents: Document[], portfolios: Portfolio[]) => void;
@@ -481,10 +483,15 @@ export const useVault = create<VaultState>((set, get) => ({
 
   applyRemote: (changes) => {
     // A portfolio deleted elsewhere takes what is below it along, here too.
-    const kept = cascadeDeletes(get().portfolios, get().documents, {
-      portfolios: changes.deletedPortfolios,
-      documents: changes.deletedDocs,
-    });
+    const kept = cascadeDeletes(
+      get().portfolios,
+      get().documents,
+      { portfolios: changes.deletedPortfolios, documents: changes.deletedDocs },
+      {
+        portfolios: changes.unsent?.portfolios ?? new Set(),
+        documents: changes.unsent?.docs ?? new Set(),
+      },
+    );
     const keptDocs = new Set(kept.documents.map((document) => document.id));
     const gone = new Set(
       get()
