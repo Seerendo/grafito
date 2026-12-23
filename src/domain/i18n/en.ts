@@ -3369,4 +3369,9 @@ export const en: Record<string, string> = {
   "El portafolio de destino no existe.": "The destination portfolio does not exist.",
   "Tu rol no puede leer la bóveda.": "Your role cannot read the vault.",
   "El zip pasa de 4 GB.": "The zip is over 4 GB.",
+  "Clasificación de la carpeta {0}: de sin clasificar a {1}.":
+    "Classification of the folder {0}: from unclassified to {1}.",
+  "Clasificación de la carpeta {0}: de {1} a sin clasificar.":
+    "Classification of the folder {0}: from {1} to unclassified.",
+  Bóveda: "Vault",
 };

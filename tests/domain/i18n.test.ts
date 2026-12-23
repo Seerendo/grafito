@@ -51,6 +51,10 @@ test("inglés: lo que registra el servidor sale entero en inglés, sin mezclar",
     said("El portafolio «Obra» está lleno: 1 GB de 1 GB."),
     "The portfolio «Obra» is full: 1 GB of 1 GB.",
   );
+  assert.equal(
+    said("Clasificación de la carpeta obra: de sin clasificar a Interno."),
+    "Classification of the folder obra: from unclassified to Interno.",
+  );
   assert.equal(said("Videollamada de Ana"), "Video call of Ana");
   // A pattern that is only a «de» says nothing: what is not known stays as it is.
   for (const text of [
