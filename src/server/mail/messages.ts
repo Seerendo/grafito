@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { decodeCursor, encodeCursor, type MailAddress } from "@/domain/mail/message";
+import { tsQuery } from "@/domain/mail/search";
 
 /**
  * What the mail screen reads: folders, a page of messages, one message and its attachments.
@@ -101,19 +102,6 @@ function likeTerm(value: string): string {
   return `%${value.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
-/** Words for a full-text query: each word must appear (prefix match on the last one). */
-export function tsQuery(text: string): string {
-  const words = text
-    .toLowerCase()
-    .normalize("NFC")
-    .split(/[^\p{L}\p{N}@._-]+/u)
-    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, " ").trim())
-    .flatMap((word) => word.split(/\s+/))
-    .filter(Boolean)
-    .slice(0, 8);
-  return words.map((word, index) => (index === words.length - 1 ? `${word}:*` : word)).join(" & ");
-}
-
 /**
  * One page of messages, newest first, with a keyset cursor (never OFFSET): a person with a
  * hundred thousand messages pages as fast as one with ten. Messages without a live location
@@ -164,7 +152,7 @@ export async function listMessages(
         and (${filter.from ?? ""} = '' or m.from_address ilike ${likeTerm(filter.from ?? "")} or m.from_name ilike ${likeTerm(filter.from ?? "")})
         and (${filter.after ?? null}::bigint is null or m.received_at >= ${filter.after ?? null})
         and (${filter.before ?? null}::bigint is null or m.received_at < ${filter.before ?? null})
-        and (${ts} = '' or m.search @@ to_tsquery('simple', ${ts || "x"}))
+        and (${ts} = '' or m.search @@ ${ts || "x"}::tsquery)
       window
         whole as (partition by m.account_id, case when ${grouped} and m.thread_id <> '' then m.thread_id else m.id end),
         conversation as (whole order by m.received_at desc, coalesce(m.sent_at, 0) desc, m.id desc)
