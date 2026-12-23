@@ -1675,7 +1675,8 @@ export const en: Record<string, string> = {
   "El correo electrónico no está activo. Un administrador lo enciende en Administración → Extensiones.":
     "Email isn't on. An administrator turns it on in Administration → Extensions.",
   "Cuentas de correo": "Mail accounts",
-  "Conecta tu primera cuenta de correo": "Connect your first mail account",
+  "Conecta tu primera cuenta de correo para leerla y escribir desde aquí.":
+    "Connect your first mail account to read it and write from here.",
   "Bandeja unificada": "Unified inbox",
   "Bandeja de entrada": "Inbox",
   Destacados: "Starred",

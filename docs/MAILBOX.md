@@ -3,7 +3,8 @@
 Each person connects their own mail accounts (Zimbra or any IMAP server, Gmail,
 Microsoft 365 / Outlook.com). Grafito copies them in the background and shows
 them in **Correo electrónico**, an icon of the desktop beside the
-Papelera, in its own window; the accounts themselves are set up in **Cuenta → Cuentas de correo**. Messages and attachments can be
+Papelera, in its own window; the accounts themselves are set up in **Cuenta → Cuentas de correo**, where the
+**Conectar una cuenta** button of an empty window goes. Messages and attachments can be
 searched, read and archived into portfolios as ordinary documents, and people
 write and answer mail with documents taken straight from their vault. Grafito
 never moves or deletes mail on the server.

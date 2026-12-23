@@ -1550,7 +1550,8 @@ keeps answering while mailboxes sync.
   are kept in Grafito.
 
 Each person connects their own accounts in **Cuenta → Cuentas de correo**;
-the **Correo electrónico** icon of the desktop opens them.
+the **Correo electrónico** icon of the desktop opens them, and without any it
+has a **Conectar una cuenta** button that goes there.
 An administrator turns on the **Correo electrónico** extension; private IMAP
 servers and the Google and Microsoft OAuth applications are set in `.env`. See
 [docs/MAILBOX.md](docs/MAILBOX.md).

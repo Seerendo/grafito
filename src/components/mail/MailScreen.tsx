@@ -32,7 +32,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDesktopWindows } from "@/app/desktop-windows";
-import { useWindowRefresh, useWindowView } from "@/app/window-context";
+import { useWindowInfo, useWindowRefresh, useWindowView } from "@/app/window-context";
 import type { MailPlace } from "@/domain/vault/windows";
 import { sendWords } from "@/app/calendar/words";
 import { intl, t } from "@/app/i18n";
@@ -132,6 +132,13 @@ function searchOf(view: View): MailPlace {
 function sameView(a: View, b: View): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+/** Cuenta → Cuentas de correo, in its window. */
+const openMailAccounts = () => {
+  const windows = useDesktopWindows.getState();
+  const view = { kind: "account", section: "mailboxes" } as const;
+  windows.setView(windows.open(view), view);
+};
 
 export function MailScreen() {
   const [state, setState] = useState<State | null>(null);
@@ -333,6 +340,12 @@ export function MailScreen() {
   }, [scroll, height, rows.length, next, loading, loadPage]);
 
   const accounts = useMemo(() => state?.accounts ?? [], [state]);
+  // Back from connecting the first account: its mail shows at once, not at the next check.
+  const { focused } = useWindowInfo();
+  const empty = state !== null && accounts.length === 0;
+  useEffect(() => {
+    if (focused && empty) void loadState();
+  }, [focused, empty, loadState]);
   const folders = useMemo(() => state?.folders ?? [], [state]);
   const multi = accounts.length > 1;
 
@@ -619,11 +632,27 @@ export function MailScreen() {
         <p className="grid flex-1 place-items-center text-sm text-faint">{t("Cargando…")}</p>
       </WindowScreen>
     );
-  // No account connected: nothing to show.
+  // No account connected: where to connect one.
   if (accounts.length === 0)
     return (
       <WindowScreen>
-        <div data-ui="mail" data-empty className="flex-1" />
+        <div
+          data-ui="mail"
+          data-empty
+          className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center"
+        >
+          <Mail className="size-10 text-faint" aria-hidden />
+          <p className="max-w-sm text-sm text-muted">
+            {t("Conecta tu primera cuenta de correo para leerla y escribir desde aquí.")}
+          </p>
+          <button
+            type="button"
+            onClick={openMailAccounts}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-5 text-sm font-medium text-accent-fg"
+          >
+            {t("Conectar una cuenta")}
+          </button>
+        </div>
       </WindowScreen>
     );
 
@@ -729,9 +758,7 @@ export function MailScreen() {
                           type="button"
                           onClick={() => {
                             setSettings(null);
-                            const windows = useDesktopWindows.getState();
-                            const view = { kind: "account", section: "mailboxes" } as const;
-                            windows.setView(windows.open(view), view);
+                            openMailAccounts();
                           }}
                           role="menuitem"
                           className="flex h-10 w-full items-center rounded-md px-3 text-left text-sm hover:bg-elevated"

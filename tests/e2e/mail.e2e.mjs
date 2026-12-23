@@ -299,7 +299,7 @@ describe("email module", () => {
     await browser?.close();
   });
 
-  test("the mail entry shows beside the trash, empty without accounts; setup lives in the Account", async () => {
+  test("the mail entry shows beside the trash; without accounts it offers to connect one, in the Account", async () => {
     await page.goto(`${base}/`);
     // On the desktop, beside the trash.
     const entry = page.locator('[data-desktop-icon="place:mail"]');
@@ -316,9 +316,16 @@ describe("email module", () => {
       (await query(`select count(*)::int n from app_permission where key = 'mailbox.manage'`))[0].n,
       0,
     );
-    await page.goto(`${base}/account`);
-    await page.getByRole("button", { name: "Cuentas de correo" }).first().click();
+    // Its button goes to the form, also when the Account was open in another section.
+    await page.goto(`${base}/account?section=password`);
+    await page.locator('[data-ui="window"][data-kind="account"]').waitFor();
+    await page.goto(`${base}/mail`);
+    const connect = page
+      .locator('[data-ui="mail"][data-empty]')
+      .getByRole("button", { name: "Conectar una cuenta" });
+    await connect.click();
     await page.locator('[data-ui="mail-add"]').waitFor();
+    assert.equal(await page.locator("[data-window-tab]").count(), 2, "the Account's own window");
     // Turned off in Extensions: the entry goes.
     await query(`update app_plugin set enabled = false where id = 'correo'`);
     const { context, page: fresh } = await signIn(browser, ana);
@@ -405,6 +412,9 @@ describe("email module", () => {
     await form.getByLabel("Contraseña o contraseña de aplicación").fill("Correo-Ana-2026");
     await form.getByRole("button", { name: "Conectar" }).click();
     await page.locator('[data-ui="mail-account"]').waitFor();
+    // The mail window, open and empty behind, has it when it comes to the front, not 15 s later.
+    await page.locator("[data-window-tab]").filter({ hasText: "Correo electrónico" }).click();
+    await page.locator('[data-ui="mail-list"]').waitFor({ timeout: 5_000 });
     accountId = (await query(`select id from mail_account where user_id = $1`, [ana.id]))[0].id;
     await until(
       async () =>

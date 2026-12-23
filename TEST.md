@@ -3261,6 +3261,17 @@ Not checked: Safari, a real phone, a real network with a VPN (Firefox was tried 
 one computer), mail with real providers, the load of rounds before (`load.mjs`, `scale.mjs`,
 `calls-load.mjs`) and the server in use.
 
+## Round 165: connecting an account from the mail window
+
+The window without an account, empty on purpose since round 54, now says so and has a
+**Conectar una cuenta** button. `mail.e2e.mjs` whole, and `npm test`.
+
+| Checked                                                                                    | Result |
+| ------------------------------------------------------------------------------------------ | ------ |
+| The button opens Cuenta → Cuentas de correo, also with the Account open in another section | ✅     |
+| Once the account is connected, the mail shows on coming back to its window                 | ✅     |
+| In Spanish at 1280 px and in English at 390 px, no console errors                          | ✅     |
+
 ## Useful commands
 
 ```bash
