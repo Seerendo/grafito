@@ -440,8 +440,9 @@ for (const engine of engines) {
       await page.route("**/api/files/uploads/complete", async (route) => {
         const body = route.request().postDataJSON();
         if (body?.abort) return route.continue();
-        if (!refused) {
-          // The first completion answers as an overloaded antivirus would, without storing it.
+        if (!refused && JSON.stringify(body).includes("l-001.pdf")) {
+          // The first file answers as an overloaded antivirus would, without storing it, while the
+          // other two are still being sent.
           refused = true;
           return route.fulfill({
             status: 503,
@@ -452,6 +453,7 @@ for (const engine of engines) {
         inFlight += 1;
         after503 = Math.max(after503, inFlight);
         const response = await route.fetch();
+        if (inFlight > 1) await new Promise((resolve) => setTimeout(resolve, 1000));
         inFlight -= 1;
         return route.fulfill({ response });
       });

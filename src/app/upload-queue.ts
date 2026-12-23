@@ -302,8 +302,14 @@ async function settle(job: Job, valid: () => boolean): Promise<void> {
     publish();
   }
   // Files, a few at a time; every folder they need was settled above.
+  const lanes: Promise<void>[] = [];
   const lane = async (number: number) => {
     while (job.status === "running" && valid() && number < job.lanes) {
+      // Overloaded: the others end with the file they are sending, and only then does this go on.
+      if (job.lanes === 1 && lanes.length > 1) {
+        await Promise.all(lanes.splice(1));
+        continue;
+      }
       const index = job.batch.claimFile(new Set(job.flight.keys()));
       if (index === -1) return;
       // Claimed before the first await, so no other lane takes it.
@@ -316,7 +322,8 @@ async function settle(job: Job, valid: () => boolean): Promise<void> {
       publish();
     }
   };
-  await Promise.all(Array.from({ length: FILE_CONCURRENCY }, (_, number) => lane(number)));
+  for (let number = 0; number < FILE_CONCURRENCY; number += 1) lanes.push(lane(number));
+  await Promise.all([...lanes]);
 }
 
 /**
