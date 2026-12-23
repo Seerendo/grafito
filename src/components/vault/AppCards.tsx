@@ -1,8 +1,9 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { Formatted } from "@/components/chat/Formatted";
+import type { TextBlock } from "@/domain/vault/app-text";
 import { compareKeys, sortKey, type TableField, type TableRow } from "@/domain/vault/table";
+import { RichText } from "./AppRichText";
 import { cellText } from "./cell-text";
 import type { AppRows } from "./use-app-tables";
 
@@ -164,35 +165,20 @@ export function RowList({
   );
 }
 
-/** Text as in the chat; a line that starts with # is a heading. */
 export function TextCard({
-  text,
+  blocks,
   grip,
   actions,
 }: {
-  text: string;
+  blocks: readonly TextBlock[];
   grip: ReactNode;
   actions: ReactNode;
 }) {
-  const parts = useMemo(() => text.split(/^(#{1,2} .*)$/m).filter((part) => part.trim()), [text]);
   return (
     <section className="flex h-full min-w-0 items-start gap-0.5 overflow-auto px-1 py-2">
       {grip}
       <div className="min-w-0 flex-1 space-y-1 text-sm leading-relaxed break-words">
-        {parts.map((part, index) =>
-          /^#{1,2} /.test(part) ? (
-            <h3
-              key={index}
-              className={`font-serif ${part.startsWith("## ") ? "text-lg" : "text-2xl"}`}
-            >
-              {part.replace(/^#+ /, "")}
-            </h3>
-          ) : (
-            <div key={index} className="whitespace-pre-wrap">
-              <Formatted text={part.replace(/^\n+|\n+$/g, "")} me="" />
-            </div>
-          ),
-        )}
+        <RichText blocks={blocks} />
       </div>
       {actions}
     </section>

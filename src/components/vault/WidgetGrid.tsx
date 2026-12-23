@@ -9,6 +9,7 @@ import {
 import { t } from "@/app/i18n";
 import { placed, type Place } from "@/domain/vault/order";
 import { MAX_TALL, MAX_WIDE, MIN_TALL } from "@/domain/vault/pivot";
+import { followPointer, scrollAt } from "@/lib/follow-pointer";
 
 /**
  * The cards of a dashboard: four columns where there is room, two in less and one on a phone.
@@ -61,13 +62,9 @@ export function WidgetGrid<T extends Card>({
     event.preventDefault();
     let to: Place | null = null;
     const scroller = grid.current!.closest<HTMLElement>("[data-widget-scroll]");
-    follow(
+    followPointer(
       (at) => {
-        if (scroller) {
-          const box = scroller.getBoundingClientRect();
-          if (at.clientY < box.top + 40) scroller.scrollBy(0, -16);
-          else if (at.clientY > box.bottom - 40) scroller.scrollBy(0, 16);
-        }
+        scrollAt(scroller, at.clientY);
         const card = document
           .elementFromPoint(at.clientX, at.clientY)
           ?.closest<HTMLElement>("[data-widget]");
@@ -115,7 +112,7 @@ export function WidgetGrid<T extends Card>({
     const column = (grid.current!.clientWidth - GAP * (columns - 1)) / columns;
     const from = { x: event.clientX, y: event.clientY };
     let size: Size = { wide: item.wide, tall: item.tall };
-    follow(
+    followPointer(
       (at) => {
         const [right, down] = [at.clientX - from.x, at.clientY - from.y];
         const spans = between(
@@ -223,27 +220,4 @@ export function WidgetGrid<T extends Card>({
       </div>
     </div>
   );
-}
-
-/** Follow the pointer until it is let go; Escape, or the system taking it, leaves all as it was. */
-function follow(move: (event: PointerEvent) => void, end: (kept: boolean) => void) {
-  const stop = (kept: boolean) => {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", cancel);
-    window.removeEventListener("keydown", key, true);
-    end(kept);
-  };
-  const up = () => stop(true);
-  const cancel = () => stop(false);
-  const key = (event: globalThis.KeyboardEvent) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
-    stop(false);
-  };
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", cancel);
-  window.addEventListener("keydown", key, true);
 }

@@ -1076,9 +1076,21 @@ without touching the tables:
 
 - **Pages** of charts (the same as those of the table's **Panel**), lists of
   rows, text, and buttons that go to another page. **Diseñar** opens the tools:
-  choose a table, add cards, drag them to move them and by the corner to change
-  their size. One application can use up to 12 tables. On a phone the pages go
-  above and the cards one under another.
+  **Elegir tablas** takes several at once (up to 12), and each chart, list or
+  filter says which of them it reads. The components are in a grid, each one
+  drawn; press one to add it, or drag it to where it goes. **Deshacer** takes
+  back what was done since it was opened.
+- **Canvas (Lienzo):** the background of a page, with a color and a pattern. On
+  it everything is dragged wherever you want and made any size by its sides and
+  corners, one thing over another if you like (**Traer al frente**, **Enviar al
+  fondo**); the arrow keys move, and with Shift they resize. It is as wide as
+  the window, and in a narrow one or on a phone the components go one under
+  another in the order they are read. New pages have one; those made before
+  keep their cards in rows until you add it, and taking it away puts them back
+  in rows.
+- **Text** is written as it will look, with a bar like that of a word processor:
+  three sizes of heading, bold, italic, underline, strikethrough, colors, lists,
+  quotes and alignment. Texts from before are read with their format.
 - **Filters** of a page: by the values of a column, or from one date or number
   to another. A filter also applies to the other tables of the page that have a
   column with the same name and type. Each person's choices are their own and
@@ -1095,8 +1107,9 @@ without touching the tables:
   one saved, instead of writing over it.
 - Copying a folder with an application and its tables gives a copy that uses the
   copied tables.
-- Through [MCP](#mcp-server): `create_app`, `read_app`, `save_app_page` and
-  `remove_app_page`.
+- Through [MCP](#mcp-server): `create_app`, `read_app`, `set_app_tables`,
+  `save_app_page` (with its canvas), `remove_app_page`, and `save_app_card` and
+  `remove_app_card` for one component, its place included.
 
 ### Search
 
@@ -1630,7 +1643,7 @@ Spanish or English. Titles, notes and mail are never translated.
 | History      | `list_versions`, `read_version`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Comments     | `list_comments`, `add_comment`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Tables       | `create_table`, `query_table`, `add_table_row`, `set_table_cell`, `delete_table_row`, `move_table_column`, `list_table_charts`, `save_table_chart`, `move_table_chart`, `remove_table_chart`                                                                                                                                                                                                                                                                                     |
-| Applications | `create_app`, `read_app`, `save_app_page`, `remove_app_page`                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Applications | `create_app`, `read_app`, `set_app_tables`, `save_app_page`, `remove_app_page`, `save_app_card`, `remove_app_card`                                                                                                                                                                                                                                                                                                                                                               |
 | Graph        | `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` (with the graph on)                                                                                                                                                                                                                                                                                                                                                                                           |
 | Email        | `list_mail_accounts`, `list_mail_folders`, `search_mail`, `read_mail`, `read_mail_thread`, `mark_mail`, `create_mail_folder`, `move_mail` (to a folder by id or path; the trash with confirmation), `archive_mail` (Markdown, text or PDF), `save_mail_attachment`, `wait_for_mail` (new mail), `find_recipients`, `save_mail_draft` (never sends), `list_calendar_events`, `create_calendar_event` (accounts whose owner allows MCP; mail text comes back as untrusted content) |
 

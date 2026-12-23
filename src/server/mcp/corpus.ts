@@ -53,7 +53,17 @@ import {
   saveChart,
   type ChartInput,
 } from "./table-charts.ts";
-import { readPages, removePage, savePage, type FindTable, type PageInput } from "./app-pages.ts";
+import {
+  chooseTables,
+  readPages,
+  removeCard,
+  removePage,
+  saveCard,
+  savePage,
+  type CardInput,
+  type FindTable,
+  type PageInput,
+} from "./app-pages.ts";
 import { addComment, listComments, MAX_COMMENT } from "@/server/comments";
 import { listVersions, readVersion } from "@/server/history";
 import {
@@ -1927,7 +1937,7 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       return {
         result: {
           ...showDoc(picked.doc),
-          pages: await readPages(sql, opened.ownerId, picked.doc.id, besides(picked.doc)),
+          ...(await readPages(sql, opened.ownerId, picked.doc.id, besides(picked.doc))),
         },
         event: { label: `Vio la aplicación «${picked.doc.title}»`, ok: true, docId: picked.doc.id },
       };
@@ -1936,6 +1946,12 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       changeApp(ref, (ownerId, doc) => savePage(sql, ownerId, doc.id, input, besides(doc))),
     removeApplicationPage: (ref: string, page: string) =>
       changeApp(ref, (ownerId, doc) => removePage(sql, ownerId, doc.id, page)),
+    saveApplicationCard: (ref: string, input: CardInput) =>
+      changeApp(ref, (ownerId, doc) => saveCard(sql, ownerId, doc.id, input, besides(doc))),
+    removeApplicationCard: (ref: string, card: { page: string; card: string }) =>
+      changeApp(ref, (ownerId, doc) => removeCard(sql, ownerId, doc.id, card)),
+    chooseApplicationTables: (ref: string, tables: unknown) =>
+      changeApp(ref, (ownerId, doc) => chooseTables(sql, ownerId, doc.id, tables, besides(doc))),
     moveTableColumn: (
       ref: string,
       input: { column: string; before: string; after: string; position: unknown },

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { cleanDesign, packRows, tablesOf } from "@/domain/vault/app";
+import { cleanDesign, packRows } from "@/domain/vault/app";
 import type { TableField } from "@/domain/vault/table";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { appDocument, readColumns, readDesign, saveDesign } from "@/server/app";
@@ -36,7 +36,7 @@ export const appOpen = createServerFn({ method: "GET" })
       return { ok: false as const, error: "No puedes ver esta aplicación." };
     const design = await readDesign(ctx.sql, ctx.ownerId, data.docId);
     const tables: Record<string, AppTable | null> = {};
-    for (const tableId of tablesOf(design.pages)) {
+    for (const { tableId } of design.tables) {
       const found = await openable(ctx, tableId);
       tables[tableId] = found && {
         title: found.title,
@@ -75,6 +75,7 @@ export const appSave = createServerFn({ method: "POST" })
         rev: z.number().int().min(0),
         // What is in each page is cleaned by the domain, piece by piece.
         pages: z.array(z.record(z.string(), z.unknown())).max(100),
+        tables: z.array(z.object({ tableId: id })).max(100),
       })
       .parse(input),
   )
@@ -82,7 +83,7 @@ export const appSave = createServerFn({ method: "POST" })
     const ctx = await tableAccess(context.userId, data, true);
     if (!ctx || !(await appDocument(ctx.sql, ctx.ownerId, data.docId)))
       return { ok: false as const, error: "No puedes cambiar esta aplicación." };
-    const design = cleanDesign({ rev: data.rev, pages: data.pages });
+    const design = cleanDesign(data);
     const saved = await saveDesign(ctx.sql, ctx.ownerId, data.docId, design);
     return saved
       ? { ok: true as const, rev: saved.rev }

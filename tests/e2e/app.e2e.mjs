@@ -136,11 +136,33 @@ for (const engine of engines) {
       );
       app = doc.id;
       const tools = view().getByRole("toolbar", { name: "Añadir a la página" });
-      await tools.getByLabel("Datos de").selectOption(sales.id);
+      // Several tables at once, before anything uses them.
+      await tools.getByRole("button", { name: "Elegir tablas" }).click();
+      const picking = page.getByRole("dialog", { name: "Tablas de la aplicación" });
+      for (const { title } of [sales, goals])
+        await picking.getByRole("checkbox", { name: title }).check();
+      await shot("app-tables");
+      await picking.getByRole("button", { name: "Guardar" }).click();
+      const chosen = tools.getByRole("group", { name: "Tablas de la aplicación" });
+      await chosen.getByText(sales.title).waitFor();
+      await chosen.getByText(goals.title).waitFor();
+      await until(async () => (await design()).tables.length === 2, "las dos tablas", FAST);
 
       await tools.getByRole("button", { name: "Gráfico" }).click();
       let dialog = page.getByRole("dialog");
+      // Another table, and back, without choosing the chart again.
+      assert.equal(await dialog.locator("select").first().inputValue(), sales.id);
       await dialog.getByRole("button", { name: "Columnas" }).click();
+      await dialog.locator("select").first().selectOption(goals.id);
+      await dialog
+        .getByLabel("De la columna")
+        .locator("option", { hasText: "Meta" })
+        .waitFor({ state: "attached" });
+      await dialog.locator("select").first().selectOption(sales.id);
+      await dialog
+        .getByLabel("De la columna")
+        .locator("option", { hasText: "Importe" })
+        .waitFor({ state: "attached" });
       await dialog.getByLabel("Agrupar por").selectOption({ label: "Zona" });
       await dialog.getByRole("img", { name: /^Norte/ }).waitFor();
       await dialog.getByRole("button", { name: "Guardar" }).click();
@@ -157,7 +179,28 @@ for (const engine of engines) {
 
       await tools.getByRole("button", { name: "Texto" }).click();
       dialog = page.getByRole("dialog");
-      await dialog.locator("textarea").fill("# Resumen\nCon **todo** el año");
+      // Nothing to know by heart: a bar of buttons, and the text as it will look.
+      assert.doesNotMatch(await dialog.innerText(), /[#*]/);
+      const bar = dialog.getByRole("toolbar", { name: "Formato del texto" });
+      const press = (name) => bar.getByRole("button", { name, exact: true }).click();
+      await bar.getByLabel("Estilo").selectOption("h1");
+      await page.keyboard.type("Resumen");
+      await page.keyboard.press("Enter");
+      await bar.getByLabel("Estilo").selectOption("p");
+      await page.keyboard.type("Con ");
+      await press("Negrita");
+      await page.keyboard.type("todo");
+      await press("Negrita");
+      await page.keyboard.type(" el ");
+      await press("Color del texto");
+      await press("Naranja");
+      await page.keyboard.type("año 2 * 3 * 4");
+      await page.keyboard.press("Enter");
+      await press("Lista con puntos");
+      await page.keyboard.type("uno");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("dos");
+      await shot("app-text");
       await dialog.getByRole("button", { name: "Guardar" }).click();
       await view().getByRole("heading", { name: "Resumen" }).waitFor();
       await view().locator("strong", { hasText: "todo" }).waitFor();
@@ -192,13 +235,128 @@ for (const engine of engines) {
         saved.pages[0].items.map((item) => item.type),
         ["chart", "list", "text"],
       );
+      const { blocks } = saved.pages[0].items[2];
+      assert.deepEqual(
+        blocks.map((block) => block.style),
+        ["h1", "p", "ul", "ul"],
+      );
+      assert.deepEqual(blocks[1].runs, [
+        { text: "Con " },
+        { text: "todo", bold: true },
+        { text: " el " },
+        { text: "año 2 * 3 * 4", color: 2 },
+      ]);
+    });
+
+    test("en el lienzo todo se arrastra a donde se quiera", async () => {
+      await view().getByRole("button", { name: "Diseñar" }).click();
+      const spots = async () =>
+        Object.fromEntries((await design()).pages[0].items.map((item) => [item.type, item.spot]));
+      const first = await spots();
+      // Nothing new covers what there was.
+      assert.deepEqual([first.chart.x, first.chart.y, first.list.x], [0, 0, 24]);
+      const canvas = view().locator('[data-ui="app-canvas"]');
+      const text = canvas.getByRole("button", { name: "Mover «Resumen»" });
+      const pull = async (from, dx, dy) => {
+        const box = await from.boundingBox();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+        await page.mouse.move(x + dx, y + dy, { steps: 4 });
+        return { drop: () => page.mouse.up() };
+      };
+      // Away from the edges, where dragging goes on scrolling.
+      await text.evaluate((node) => node.scrollIntoView({ block: "center" }));
+      const column = (await canvas.boundingBox()).width / 48;
+      await (await pull(text, column * 7, -32)).drop();
+      await until(
+        async () => {
+          const { text: now } = await spots();
+          return now.x === first.text.x + 7 && now.y === first.text.y - 2 && now.w === first.text.w;
+        },
+        "movido",
+        FAST,
+      );
+      // Its size, by a corner; the opposite one stays.
+      await (await pull(card("Resumen").locator('[data-side="1,1"]'), column * -4, 48)).drop();
+      await until(
+        async () => {
+          const { text: now } = await spots();
+          return (
+            now.w === first.text.w - 4 && now.h === first.text.h + 3 && now.x === first.text.x + 7
+          );
+        },
+        "con otro tamaño",
+        FAST,
+      );
+      // Escape leaves it where it was; the arrows move it; and it can be undone.
+      const placed = (await spots()).text;
+      const held = await pull(text, 0, -100);
+      await page.keyboard.press("Escape");
+      await held.drop();
+      await text.press("ArrowLeft");
+      await until(async () => (await spots()).text.x === placed.x - 1, "con las flechas", FAST);
+      assert.equal((await spots()).text.y, placed.y);
+      await view().getByRole("button", { name: "Deshacer" }).click();
+      await until(async () => (await spots()).text.x === placed.x, "deshecho", FAST);
+      await text.hover();
+      await canvas.getByRole("button", { name: "Enviar al fondo" }).last().click();
+      await until(
+        async () => (await design()).pages[0].items[0].type === "text",
+        "detrás de los demás",
+        FAST,
+      );
+
+      // A component dragged from the grid is left where it was let go.
+      const tile = view().getByRole("button", { name: "Botón", exact: true });
+      await tile.scrollIntoViewIfNeeded();
+      const [from, into] = [await tile.boundingBox(), await canvas.boundingBox()];
+      await page.mouse.move(from.x + 30, from.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(into.x + column * 20, into.y + 160, { steps: 6 });
+      await shot("app-drag");
+      await page.mouse.up();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Página").selectOption({ label: "Página 2" });
+      await dialog.getByRole("button", { name: "Guardar" }).click();
+      await until(async () => (await spots()).link?.x === 20, "donde se soltó", FAST);
+      assert.equal((await spots()).link.y, 10);
+      await canvas.getByRole("button", { name: "Mover «Página 2»" }).hover();
+      await canvas.getByRole("button", { name: "Quitar «Página 2»" }).click();
+      await until(async () => !(await spots()).link, "quitado", FAST);
+
+      // The background, and the page without a canvas and with it again.
+      const tools = view().getByRole("toolbar", { name: "Añadir a la página" });
+      await tools.getByRole("button", { name: "Lienzo" }).click();
+      await dialog.getByRole("button", { name: "Azul", exact: true }).click();
+      await dialog.getByRole("button", { name: "Cuadrícula" }).click();
+      await shot("app-canvas-editor");
+      await dialog.getByRole("button", { name: "Guardar" }).click();
+      await until(async () => (await design()).pages[0].canvas?.color === "blue", "azul", FAST);
+      await shot("app-canvas");
+      await tools.getByRole("button", { name: "Lienzo" }).click();
+      await dialog.getByRole("button", { name: "Quitar" }).click();
+      await canvas.waitFor({ state: "detached" });
+      await view().getByRole("button", { name: "Deshacer" }).click();
+      await canvas.waitFor();
+      assert.deepEqual((await spots()).text, placed);
+      await view().getByRole("button", { name: "Listo" }).click();
+      await shot("app-canvas-view");
     });
 
     test("un agente la lee y añade páginas con otra tabla", async () => {
       const read = await mcp("read_app", { app });
-      assert.equal(read.pages[0].cards[0].table, sales.title);
+      assert.deepEqual(
+        read.tables.map((one) => one.title).sort(),
+        [goals.title, sales.title].sort(),
+      );
+      assert.deepEqual(read.pages[0].canvas, { background: "blue", pattern: "squares" });
+      const [said, sold] = read.pages[0].cards;
+      assert.match(said.text, /^# Resumen\nCon \*\*todo\*\* el año 2 \\\* 3 \\\* 4\n- uno\n- dos$/);
+      assert.equal(sold.table, sales.title);
       assert.deepEqual(read.pages[0].filters, [{ table: sales.title, column: "Zona" }]);
-      assert.deepEqual(read.pages[0].cards[1].columns, ["Producto", "Zona", "Fecha", "Importe"]);
+      assert.deepEqual(read.pages[0].cards[2].columns, ["Producto", "Zona", "Fecha", "Importe"]);
       const saved = await mcp("save_app_page", {
         app,
         page: "Objetivos",
@@ -235,12 +393,58 @@ for (const engine of engines) {
         (await mcp("save_app_page", { app, page: "Objetivos", position: 2 })).pages,
         ["Inicio", "Objetivos", "Página 2"],
       );
+      // One component alone: moved, changed, added and taken away; the others stay as they were.
+      const alone = async (card, content, more = {}) =>
+        (
+          await mcp("save_app_card", {
+            app,
+            page: "Inicio",
+            card,
+            content: JSON.stringify(content),
+            ...more,
+          })
+        ).card;
+      const moved = await alone(sold.id, { y: 40, h: 24 });
+      assert.deepEqual([moved.x, moved.y, moved.w, moved.h], [sold.x, 40, sold.w, 24]);
+      assert.equal(moved.group_by, "Zona");
+      assert.equal((await alone(sold.id, { kind: "bars", y: sold.y, h: sold.h })).kind, "bars");
+      const colored = () =>
+        design().then(
+          (now) => now.pages.find((one) => one.name === "Inicio").items[0].blocks[1].runs,
+        );
+      assert.equal((await alone(said.id, { text: said.text })).text, said.text);
+      assert.equal((await colored())[3].color, 2);
+      const added = await alone("", { type: "text", text: "De un *agente*", x: 40, y: 90 });
+      assert.deepEqual([added.x, added.w], [0, 48]);
+      const less = await mcp("remove_app_card", { app, page: "Inicio", card: added.id });
+      assert.deepEqual(less.pages[0], "Inicio");
+      const wrong = await mcpTool(ana, "save_app_card", { app, page: "Inicio", card: "Nada" });
+      assert.match(JSON.stringify(wrong.data), /read_app/);
+      await bad({ canvas: '{"background":"fucsia"}' }, /background/);
+      assert.equal(
+        (await mcp("set_app_tables", { app, tables: JSON.stringify([secret.id]) })).tables.length,
+        3,
+      );
       assert.deepEqual((await mcp("remove_app_page", { app, page: "Página 2" })).pages, [
         "Inicio",
         "Objetivos",
       ]);
       const made = await mcp("create_app", { title: `Otra ${stamp}` });
       assert.deepEqual((await mcp("read_app", { app: made.id })).pages, []);
+      const { cards } = await mcp("save_app_page", {
+        app: made.id,
+        page: "Una",
+        canvas: '{"background":"green"}',
+        cards: JSON.stringify([
+          { type: "text", text: "Hola", x: 10, y: 5, w: 20, h: 6 },
+          { type: "text", text: "Adiós" },
+        ]),
+      })
+        .then(() => mcp("read_app", { app: made.id }))
+        .then((now) => now.pages[0]);
+      assert.deepEqual([cards[0].x, cards[0].y, cards[0].w, cards[0].h], [10, 5, 20, 6]);
+      // There is room for it above.
+      assert.equal(cards[1].y, 0);
     });
 
     test("se navega y se filtra sin pedir nada más al servidor", async (context) => {
@@ -345,7 +549,65 @@ for (const engine of engines) {
       const nav = await view().getByRole("navigation", { name: "Páginas" }).boundingBox();
       assert.ok(nav.height < 80);
       await shot("app-phone");
+      // What was put freely goes one under another, as it is read, and nothing covers anything.
+      await view().getByRole("button", { name: "Inicio" }).first().click();
+      const cards = view().locator('[data-ui="app-canvas"] > [data-widget]');
+      await until(
+        async () => {
+          const boxes = [];
+          for (const one of await cards.all()) boxes.push(await one.boundingBox());
+          return (
+            boxes.length === 3 &&
+            boxes.every((box) => box.width > 300 && box.x >= 0 && box.x + box.width <= 390) &&
+            boxes.slice(1).every((box, at) => box.y >= boxes[at].y + boxes[at].height)
+          );
+        },
+        "una debajo de otra",
+        FAST,
+      );
+      await shot("app-canvas-phone");
       await page.setViewportSize({ width: 1500, height: 950 });
+    });
+
+    test("al imprimir, el lienzo cabe en la hoja y nada se mueve de sitio", async () => {
+      await page.evaluate(() => {
+        const own = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "contentWindow");
+        Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
+          configurable: true,
+          get() {
+            const inside = own.get.call(this);
+            if (inside && this.dataset.ui === "print-frame")
+              inside.print = () => (window.printed = true);
+            return inside;
+          },
+        });
+      });
+      await page.locator('[data-ui="print"]:visible').last().click();
+      await until(() => page.evaluate(() => window.printed), "la hoja", FAST);
+      const sheet = page.frameLocator('[data-ui="print-frame"]');
+      const place = (where) =>
+        where.locator('[data-ui="app-canvas"]').evaluate((canvas) => {
+          const all = canvas.getBoundingClientRect();
+          return [...canvas.querySelectorAll("[data-widget]")].map((node) => {
+            const box = node.getBoundingClientRect();
+            return [
+              (box.left - all.left) / all.width,
+              (box.right - all.left) / all.width,
+              (box.top - all.top) / all.height,
+            ].map((part) => Math.round(part * 50));
+          });
+        });
+      const printed = await place(sheet);
+      assert.equal(printed.length, 3);
+      assert.deepEqual(printed, await place(view()));
+      if (process.env.E2E_SHOTS) {
+        await page.evaluate(() => {
+          document.querySelector('[data-ui="print-frame"]').style.cssText =
+            "position:fixed;left:0;top:0;width:720px;height:940px;z-index:9999;background:#fff";
+        });
+        await shot("app-print");
+      }
+      await page.evaluate(() => document.querySelector('[data-ui="print-frame"]').remove());
     });
 
     test("quien la tiene compartida solo ve las tablas que también le comparten", async () => {
@@ -419,7 +681,10 @@ for (const engine of engines) {
         "la copia",
         20_000,
       );
-      const used = JSON.parse(copy.layout).pages[0].items[0].tableId;
+      const copied = JSON.parse(copy.layout);
+      const used = copied.pages[0].items.find((item) => item.type === "chart").tableId;
+      assert.ok(copied.tables.some((one) => one.tableId === used));
+      assert.ok(!copied.tables.some((one) => one.tableId === sales.id));
       assert.notEqual(used, sales.id);
       const [there] = await query(`select title from vault_doc where id = $1 and not deleted`, [
         used,

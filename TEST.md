@@ -3126,6 +3126,21 @@ button of the conversation does.
 | Nine examples with nothing of the table in them; one picked, its columns and its real drawing     | ✅  |
 | Changed for another kind without losing what still fits; the same in the charts of an application | ✅  |
 
+## Round 159: applications designed freely, on a canvas
+
+| Checked in `app.e2e.mjs` (9) and `app-canvas.test.ts` (6)                                               |     |
+| ------------------------------------------------------------------------------------------------------- | --- |
+| Several tables chosen at once; a chart changes from one to another without starting again               | ✅  |
+| Text written with the bar: headings, bold, a color and a list, and asterisks typed that stay asterisks  | ✅  |
+| Dragged, resized by a corner, moved with the arrows, undone, sent behind; Escape leaves it where it was | ✅  |
+| A component dragged from the grid lands where it is let go; the background; without a canvas and back   | ✅  |
+| Over MCP: canvas and places read and written, one component changed alone, tables chosen                | ✅  |
+| At 390 px one under another; printed, everything in its place                                           | ✅  |
+| Shared, stale and copied applications as before, with the chosen tables renamed in the copy             | ✅  |
+
+While something was dragged up, the canvas shrank and the page moved under the pointer; it keeps its
+height until it is let go. The editor of text was checked in Chrome only, not in Safari or Firefox.
+
 ## Useful commands
 
 ```bash

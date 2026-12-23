@@ -6,6 +6,8 @@
  * Node tests.
  */
 
+import { cleanCanvas, cleanSpot, freeSpot, inLines, type Canvas, type Spot } from "./app-canvas.ts";
+import { blocksFromText, cleanBlocks, plainText, type TextBlock } from "./app-text.ts";
 import {
   cleanWidgets,
   MAX_TALL,
@@ -35,20 +37,30 @@ export const MAX_FILTERS = 8;
 export const MAX_LIST_COLUMNS = 20;
 /** Different tables of one application: each one is read whole. */
 export const MAX_TABLES = 12;
-const MAX_TEXT = 4000;
 
-type Sized = { id: string; wide: number | null; tall: number | null };
+/** `spot` is its place on the canvas of the page; without one, the cards follow each other. */
+type Sized = { id: string; wide: number | null; tall: number | null; spot?: Spot | null };
 export type AppItem = Sized &
   (
     | { type: "chart"; tableId: string; widget: Widget }
     | { type: "list"; tableId: string; title: string; fieldIds: string[] }
-    | { type: "text"; text: string }
+    | { type: "text"; blocks: TextBlock[] }
     | { type: "link"; title: string; pageId: string }
   );
 export type AppFilter = { id: string; tableId: string; fieldId: string };
-export type AppPage = { id: string; name: string; filters: AppFilter[]; items: AppItem[] };
-/** `rev` goes up with each change, so nobody saves over what they have not seen. */
-export type AppDesign = { rev: number; pages: AppPage[] };
+export type AppPage = {
+  id: string;
+  name: string;
+  filters: AppFilter[];
+  items: AppItem[];
+  /** What its components are put on; null while they go one after another. */
+  canvas?: Canvas | null;
+};
+/**
+ * `rev` goes up with each change, so nobody saves over what they have not seen. `tables` are
+ * those chosen for it, used yet or not; as objects, so that a copy renames them like the rest.
+ */
+export type AppDesign = { rev: number; pages: AppPage[]; tables: { tableId: string }[] };
 
 const idOf = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 && value.length <= 80 ? value : null;
@@ -78,8 +90,22 @@ function own<T extends { id: string }>(items: (T | null)[], most: number): T[] {
 function cleanItem(raw: Record<string, unknown>): AppItem | null {
   const id = idOf(raw.id);
   if (!id) return null;
-  const size = { id, wide: step(raw.wide, 1, MAX_WIDE), tall: step(raw.tall, MIN_TALL, MAX_TALL) };
-  if (raw.type === "text") return { ...size, type: "text", text: textOf(raw.text, MAX_TEXT) };
+  const spot = cleanSpot(raw.spot);
+  const size = {
+    id,
+    wide: step(raw.wide, 1, MAX_WIDE),
+    tall: step(raw.tall, MIN_TALL, MAX_TALL),
+    ...(spot ? { spot } : {}),
+  };
+  if (raw.type === "text")
+    return {
+      ...size,
+      type: "text",
+      // Before there was an editor it was kept with signs.
+      blocks: Array.isArray(raw.blocks)
+        ? cleanBlocks(raw.blocks)
+        : blocksFromText(typeof raw.text === "string" ? raw.text : ""),
+    };
   if (raw.type === "link") {
     const pageId = idOf(raw.pageId);
     return pageId ? { ...size, type: "link", title: textOf(raw.title, 120).trim(), pageId } : null;
@@ -125,21 +151,62 @@ export function cleanDesign(value: unknown): AppDesign {
               MAX_FILTERS,
             ),
             items: own(listOf(page.items).map(cleanItem), MAX_ITEMS),
+            canvas: cleanCanvas(page.canvas),
           }
         : null;
     }),
     MAX_PAGES,
   );
   const known = new Set(pages.map((page) => page.id));
+  const tables = new Set([
+    ...tablesOf(pages),
+    ...listOf(raw.tables).flatMap((table) => idOf(table.tableId) ?? []),
+  ]);
   return {
     rev: typeof raw.rev === "number" && raw.rev > 0 ? Math.floor(raw.rev) : 0,
     // A button to a page that is gone goes with it.
-    pages: pages.map((page) => ({
-      ...page,
-      items: page.items.filter((item) => item.type !== "link" || known.has(item.pageId)),
-    })),
+    pages: pages.map((page) => {
+      const items = page.items.filter((item) => item.type !== "link" || known.has(item.pageId));
+      return { ...page, items: page.canvas ? onCanvas(items) : items };
+    }),
+    tables: [...tables].slice(0, MAX_TABLES).map((tableId) => ({ tableId })),
   };
 }
+
+/** What a component takes of a canvas when nobody said. */
+export function usualSize(item: AppItem): { w: number; h: number } {
+  const across = item.wide ?? usualWidth(item);
+  const down =
+    item.type === "chart"
+      ? item.widget.kind === "number"
+        ? 8
+        : 20
+      : item.type === "list"
+        ? 22
+        : item.type === "link"
+          ? 5
+          : 2 + item.blocks.reduce((sum, { style }) => sum + (style === "h1" ? 3 : 2), 0);
+  return { w: across * 12, h: item.tall ? item.tall * 4 : down };
+}
+
+/** Every component with a place: in the order they had if none has one, or where there is room. */
+export function onCanvas(items: readonly AppItem[]): AppItem[] {
+  if (items.every((item) => !item.spot)) {
+    const spots = inLines(items.map(usualSize));
+    return items.map((item, index) => ({ ...item, spot: spots[index]! }));
+  }
+  const taken = items.flatMap((item) => item.spot ?? []);
+  return items.map((item) => {
+    if (item.spot) return item;
+    const spot = freeSpot(taken, usualSize(item));
+    taken.push(spot);
+    return { ...item, spot };
+  });
+}
+
+/** As they are read: from top to bottom and from left to right. */
+export const asRead = (items: readonly AppItem[]): AppItem[] =>
+  [...items].sort((a, b) => (a.spot && b.spot ? a.spot.y - b.spot.y || a.spot.x - b.spot.x : 0));
 
 /** The tables of a page, or of all of them, in the order they appear. */
 export function tablesOf(pages: readonly AppPage[]): string[] {
@@ -159,7 +226,11 @@ export function appText(design: AppDesign): string {
     .flatMap((page) => [
       page.name,
       ...page.items.map((item) =>
-        item.type === "text" ? item.text : item.type === "chart" ? item.widget.title : item.title,
+        item.type === "text"
+          ? plainText(item.blocks)
+          : item.type === "chart"
+            ? item.widget.title
+            : item.title,
       ),
     ])
     .filter(Boolean)

@@ -1125,6 +1125,8 @@ function washOf(
 export function WidgetEditor({
   start,
   isNew,
+  picked = !isNew,
+  table,
   fields,
   rows,
   read,
@@ -1134,6 +1136,10 @@ export function WidgetEditor({
 }: {
   start: Widget;
   isNew: boolean;
+  /** Which chart is already known: it starts with its columns. */
+  picked?: boolean;
+  /** Where to change the table, when there are several, given what is chosen until now. */
+  table?: (draft: Widget, picked: boolean) => ReactNode;
   fields: TableField[];
   rows: TableRow[];
   read: Reader;
@@ -1143,8 +1149,8 @@ export function WidgetEditor({
 }) {
   const [draft, setDraft] = useState(start);
   /** Choosing which chart: first of all in a new one. */
-  const [choosing, setChoosing] = useState(isNew);
-  const [chosenOnce, setChosenOnce] = useState(false);
+  const [choosing, setChoosing] = useState(!picked);
+  const [chosenOnce, setChosenOnce] = useState(picked);
   const change = (patch: Partial<Widget>) => setDraft((now) => ({ ...now, ...patch }));
   const numeric = fields.filter(isNumeric);
   const dotted = draft.kind === "scatter";
@@ -1226,8 +1232,9 @@ export function WidgetEditor({
         <p className="mb-3 text-sm text-muted">
           {t("Los dibujos son ejemplos: después eliges qué columnas de la tabla usa.")}
         </p>
+        {table ? <div className="mb-3 max-w-sm text-sm">{table(draft, false)}</div> : null}
         <ChartGallery
-          current={chosenOnce || !isNew ? draft.kind : undefined}
+          current={chosenOnce ? draft.kind : undefined}
           missing={missing}
           onPick={choose}
         />
@@ -1242,6 +1249,7 @@ export function WidgetEditor({
           if (!problem) onSave({ ...draft, title: draft.title.trim() });
         }}
       >
+        {table?.(draft, true)}
         <div className="flex items-center gap-3 rounded-lg border border-line p-2">
           <ChartSample kind={draft.kind} className="h-12 shrink-0 rounded bg-inset" />
           <span className="min-w-0 flex-1 font-medium">{t(KIND_LABEL[draft.kind])}</span>

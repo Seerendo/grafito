@@ -2,7 +2,9 @@ import { useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { MAX_LIST_COLUMNS, type AppItem, type AppPage } from "@/domain/vault/app";
+import { MAX_TEXT, plainText } from "@/domain/vault/app-text";
 import type { TableField } from "@/domain/vault/table";
+import { RichTextEditor } from "./AppRichText";
 import { Choice } from "./TableDashboard";
 
 /** What each card of an application is made of, except charts, which have the dashboard's own. */
@@ -15,9 +17,11 @@ export function CardForm({
   onClose,
   onSave,
   onRemove,
+  wide,
   children,
 }: {
   title: string;
+  wide?: boolean;
   ready: boolean;
   onClose: () => void;
   onSave: () => void;
@@ -25,7 +29,7 @@ export function CardForm({
   children: ReactNode;
 }) {
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} wide={wide} onClose={onClose}>
       <form
         className="space-y-3 text-sm"
         onSubmit={(event) => {
@@ -98,9 +102,10 @@ export function ListEditor({
   start,
   fields,
   tableTitle,
+  table,
   onSave,
   ...rest
-}: Editor<"list"> & { fields: TableField[]; tableTitle: string }) {
+}: Editor<"list"> & { fields: TableField[]; tableTitle: string; table: ReactNode }) {
   const [draft, setDraft] = useState(start);
   const full = draft.fieldIds.length >= MAX_LIST_COLUMNS;
   return (
@@ -110,6 +115,7 @@ export function ListEditor({
       onSave={() => onSave(draft)}
       {...rest}
     >
+      {table}
       <TitleField
         value={draft.title}
         placeholder={tableTitle}
@@ -150,26 +156,17 @@ export function ListEditor({
 }
 
 export function TextEditor({ start, onSave, ...rest }: Editor<"text">) {
-  const [text, setText] = useState(start.text);
+  const [blocks, setBlocks] = useState(start.blocks);
+  const length = plainText(blocks).trim().length;
   return (
     <CardForm
       title={t("Texto")}
-      ready={Boolean(text.trim())}
-      onSave={() => onSave({ ...start, text })}
+      wide
+      ready={length > 0 && plainText(blocks).length <= MAX_TEXT}
+      onSave={() => onSave({ ...start, blocks })}
       {...rest}
     >
-      <label className="block">
-        <span className="text-xs text-faint">
-          {t("Una línea que empieza por # es un título; **negrita**, *cursiva*.")}
-        </span>
-        <textarea
-          value={text}
-          maxLength={4000}
-          rows={8}
-          onChange={(event) => setText(event.target.value)}
-          className="mt-1 w-full rounded-md border border-line bg-inset p-2 outline-none"
-        />
-      </label>
+      <RichTextEditor start={start.blocks} onChange={setBlocks} />
     </CardForm>
   );
 }

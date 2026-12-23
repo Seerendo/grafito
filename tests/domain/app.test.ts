@@ -69,12 +69,15 @@ test("a design keeps what can be drawn and drops the rest", () => {
   );
   const [first, text, , list] = design.pages[0]!.items;
   assert.ok(first!.type === "chart" && first!.widget.wide === null);
-  assert.ok(text!.type === "text" && text!.text === "Hola" && text!.wide === 4 && text!.tall === 2);
+  assert.ok(text!.type === "text" && text!.wide === 4 && text!.tall === 2);
+  assert.deepEqual(text!.type === "text" && text!.blocks, [
+    { style: "p", runs: [{ text: "Hola" }] },
+  ]);
   assert.ok(list!.type === "list" && list!.fieldIds.length === 1);
   assert.equal(design.pages[0]!.filters.length, 1);
   assert.deepEqual(tablesOf(design.pages), ["ventas", "metas"]);
   assert.equal(appText(design), "Inicio\nPor zona\nHola\nVer\nOtra");
-  assert.deepEqual(cleanDesign("x"), { rev: 0, pages: [] });
+  assert.deepEqual(cleanDesign("x"), { rev: 0, pages: [], tables: [] });
 });
 
 test("a filter reaches the columns of other tables with its name and type", () => {

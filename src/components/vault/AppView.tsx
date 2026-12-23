@@ -1,17 +1,4 @@
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  FileText,
-  Filter,
-  LayoutDashboard,
-  Link2,
-  List,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import {
   useCallback,
   useDeferredValue,
@@ -25,28 +12,36 @@ import { intl, t } from "@/app/i18n";
 import { printElement, usePrinter } from "@/app/print";
 import { Modal } from "@/components/ui/Modal";
 import {
+  asRead,
   columnsNeeded,
   filteredField,
   isBlank,
   MAX_FILTERS,
+  onCanvas,
   MAX_ITEMS,
   MAX_LIST_COLUMNS,
   MAX_PAGES,
-  MAX_TABLES,
   passes,
   tablesOf,
+  usualSize,
   usualWidth,
   type AppFilter,
   type AppItem,
   type AppPage,
   type Chosen,
 } from "@/domain/vault/app";
+import { freeSpot, PLAIN_CANVAS, within } from "@/domain/vault/app-canvas";
+import { plainText } from "@/domain/vault/app-text";
+import { overTime, type Widget } from "@/domain/vault/pivot";
 import type { TableField, TableRow } from "@/domain/vault/table";
 import { uuid } from "@/lib/uuid";
 import { appOpen, appSave, type AppTable } from "@/server/app.functions";
+import { AppCanvas } from "./AppCanvas";
+import { spotUnder } from "./canvas-look";
 import { Card, LinkCard, RowList, TextCard, WhenSeen } from "./AppCards";
 import { CardForm, LinkEditor, ListEditor, TextEditor } from "./AppEditors";
 import { AppFilters } from "./AppFilters";
+import { AppPalette, AppTables, CanvasEditor, TablesEditor, type Part } from "./AppPalette";
 import { grouper } from "./row-groups";
 import { useTargets } from "./table-targets";
 import { Choice, IconButton, WidgetCard, WidgetEditor } from "./TableDashboard";
@@ -60,9 +55,18 @@ import { WidgetGrid } from "./WidgetGrid";
  */
 
 type Where = { docId: string; shareId?: string };
-type Opened = { canEdit: boolean; pages: AppPage[]; tables: Record<string, AppTable | null> };
+/** What is designed: the pages, and the tables chosen for them. */
+type Design = { pages: AppPage[]; chosen: string[] };
+type Opened = Design & { canEdit: boolean; tables: Record<string, AppTable | null> };
 type Editing =
-  { type: "item"; item: AppItem; isNew: boolean } | { type: "filter" } | { type: "page" } | null;
+  /** `blank`: its columns are still to be proposed, once those of its table are known. */
+  | { type: "item"; item: AppItem; isNew: boolean; blank?: boolean; picked?: boolean }
+  | { type: "filter"; tableId: string }
+  | { type: "page" }
+  | { type: "tables" }
+  | { type: "canvas" }
+  | null;
+const MAX_UNDO = 50;
 
 const NONE: Record<string, Chosen> = {};
 const TOOL =
@@ -97,8 +101,10 @@ export function AppView({
 
   /** The revision the changes start from, and what is waiting to be saved. */
   const rev = useRef(0);
-  const waiting = useRef<AppPage[] | null>(null);
+  const waiting = useRef<Design | null>(null);
   const saving = useRef(false);
+  /** How it was before each change made here, to go back. */
+  const [undo, setUndo] = useState<Design[]>([]);
 
   const load = useCallback(async () => {
     const result = await appOpen({ data: where }).catch(() => null);
@@ -108,22 +114,33 @@ export function AppView({
     }
     rev.current = result.design.rev;
     waiting.current = null;
-    setOpened({ canEdit: result.canEdit, pages: result.design.pages, tables: result.tables });
+    setUndo([]);
+    setOpened({
+      canEdit: result.canEdit,
+      pages: result.design.pages,
+      chosen: result.design.tables.map((table) => table.tableId),
+      tables: result.tables,
+    });
   }, [where]);
   useEffect(() => void load(), [load]);
 
-  const save = async (pages: AppPage[]) => {
-    setOpened((now) => now && { ...now, pages });
-    waiting.current = pages;
+  const store = async (design: Design) => {
+    setOpened((now) => now && { ...now, ...design });
+    waiting.current = design;
     if (saving.current) return;
     saving.current = true;
     setMessage("");
     while (waiting.current) {
-      const next: AppPage[] = waiting.current;
+      const next: Design = waiting.current;
       waiting.current = null;
-      const result = await appSave({ data: { ...where, rev: rev.current, pages: next } }).catch(
-        () => ({ ok: false as const, stale: false, error: t("No se pudo guardar.") }),
-      );
+      const result = await appSave({
+        data: {
+          ...where,
+          rev: rev.current,
+          pages: next.pages,
+          tables: next.chosen.map((tableId) => ({ tableId })),
+        },
+      }).catch(() => ({ ok: false as const, stale: false, error: t("No se pudo guardar.") }));
       if (result.ok) {
         rev.current = result.rev;
         continue;
@@ -135,6 +152,18 @@ export function AppView({
     }
     saving.current = false;
   };
+  const save = (pages: AppPage[], chosen = opened?.chosen ?? []) => {
+    if (!opened) return;
+    setUndo((list) => [...list, { pages: opened.pages, chosen: opened.chosen }].slice(-MAX_UNDO));
+    void store({ pages, chosen: [...new Set([...tablesOf(pages), ...chosen])] });
+  };
+  const goBack = () => {
+    const before = undo.at(-1);
+    if (!before) return;
+    setUndo(undo.slice(0, -1));
+    setEditing(null);
+    void store(before);
+  };
 
   const editable = Boolean(opened?.canEdit && mayEdit);
   const edits = editable && designing;
@@ -142,20 +171,34 @@ export function AppView({
   const page = pages.find((item) => item.id === pageId) ?? pages[0] ?? null;
 
   const known = targets.filter((target) => target.table);
-  const from = source || (page ? tablesOf([page])[0] : undefined) || known[0]?.id || "";
+  const tablesChosen = opened?.chosen ?? [];
+  /** The table something new starts with: the last one used. */
+  const from =
+    (tablesChosen.includes(source) ? source : "") ||
+    (page ? tablesOf([page])[0] : undefined) ||
+    tablesChosen[0] ||
+    "";
+  /** The one whose columns are being chosen: all of them have to be at hand. */
+  const open =
+    editing?.type === "filter"
+      ? editing.tableId
+      : editing?.type === "item" && "tableId" in editing.item
+        ? editing.item.tableId
+        : "";
 
   const tableInfo = opened?.tables;
   const wanted = useMemo(() => {
     if (!page || !tableInfo) return [];
     const fieldsOf = (id: string) => tableInfo[id]?.fields;
     const used = tablesOf([page]).filter((id) => tableInfo[id] !== null);
-    // To design it every column is at hand; to look at it, only those it shows.
-    const all = edits && from && !used.includes(from) ? [...used, from] : used;
+    const all = open && !used.includes(open) ? [...used, open] : used;
     return all.map((tableId) => ({
       tableId,
-      columns: edits || !tableInfo[tableId] ? null : columnsNeeded(page, tableId, fieldsOf),
+      // Only the columns it shows, except to choose among them.
+      columns:
+        tableId === open || !tableInfo[tableId] ? null : columnsNeeded(page, tableId, fieldsOf),
     }));
-  }, [page, tableInfo, edits, from]);
+  }, [page, tableInfo, open]);
   const { tables, loading, refresh } = useAppTables(where, wanted, refTitle);
   const tableOf = (id: string): AppRows | null => {
     const table = tables[id];
@@ -195,13 +238,19 @@ export function AppView({
     body.current?.scrollTo(0, 0);
   };
   const change = (patch: Partial<AppPage>) => {
-    if (page) void save(pages.map((item) => (item.id === page.id ? { ...item, ...patch } : item)));
+    if (page) save(pages.map((item) => (item.id === page.id ? { ...item, ...patch } : item)));
   };
   const addPage = () => {
     const id = uuid();
-    void save([
+    save([
       ...pages,
-      { id, name: t("Página {0}", { 0: pages.length + 1 }), filters: [], items: [] },
+      {
+        id,
+        name: t("Página {0}", { 0: pages.length + 1 }),
+        filters: [],
+        items: [],
+        canvas: PLAIN_CANVAS,
+      },
     ]);
     go(id);
   };
@@ -209,7 +258,7 @@ export function AppView({
     if (!page) return;
     const next = pages.filter((item) => item !== page);
     next.splice(pages.indexOf(page) + by, 0, page);
-    void save(next);
+    save(next);
   };
   const removePage = () => {
     if (!page) return;
@@ -221,7 +270,7 @@ export function AppView({
       }));
     setPageId(null);
     setEditing(null);
-    void save(next);
+    save(next);
   };
 
   usePrinter(
@@ -237,7 +286,7 @@ export function AppView({
     );
 
   const nameOf = (item: AppItem): string => {
-    if (item.type === "text") return item.text.split("\n")[0]!.replace(/^#+ /, "").slice(0, 60);
+    if (item.type === "text") return plainText(item.blocks.slice(0, 1)).slice(0, 60) || t("Texto");
     if (item.type === "link")
       return item.title || pages.find((each) => each.id === item.pageId)?.name || t("Sin nombre");
     const table = tableOf(item.tableId);
@@ -245,16 +294,19 @@ export function AppView({
     return titleOf(item.widget, table?.fields ?? opened.tables[item.tableId]?.fields ?? []);
   };
 
-  const card = (item: AppItem, { grip, fill }: { grip: ReactNode; fill: boolean }) => {
-    const actions = edits ? (
-      <IconButton
-        label={t("Editar «{0}»", { 0: nameOf(item) })}
-        onClick={() => setEditing({ type: "item", item, isNew: false })}
-      >
-        <Pencil className="size-3.5" />
-      </IconButton>
-    ) : null;
-    if (item.type === "text") return <TextCard text={item.text} grip={grip} actions={actions} />;
+  const card = (item: AppItem, { grip, fill }: { grip?: ReactNode; fill: boolean }) => {
+    // On a canvas each one has its own bar.
+    const actions =
+      edits && !page?.canvas ? (
+        <IconButton
+          label={t("Editar «{0}»", { 0: nameOf(item) })}
+          onClick={() => setEditing({ type: "item", item, isNew: false })}
+        >
+          <Pencil className="size-3.5" />
+        </IconButton>
+      ) : null;
+    if (item.type === "text")
+      return <TextCard blocks={item.blocks} grip={grip} actions={actions} />;
     if (item.type === "link")
       return (
         <LinkCard
@@ -298,53 +350,58 @@ export function AppView({
     );
   };
 
-  const add = (type: AppItem["type"]) => {
-    const base = { id: uuid(), wide: null, tall: null };
-    const fields = tableOf(from)?.fields ?? [];
-    if (type === "text") return open({ ...base, type, text: "" });
-    if (type === "link")
-      return open({
-        ...base,
-        type,
-        title: "",
-        pageId: pages.find((item) => item !== page)?.id ?? "",
-      });
-    if (type === "list")
-      return open({
-        ...base,
-        type,
-        tableId: from,
-        title: "",
-        fieldIds: fields.slice(0, Math.min(6, MAX_LIST_COLUMNS)).map((field) => field.id),
-      });
-    const by =
-      fields.find((field) => field.type === "select") ?? fields.find((item) => !isNumeric(item));
-    const value = fields.find((field) => field.type === "number");
-    open({
-      ...base,
-      type,
-      tableId: from,
-      widget: {
-        id: base.id,
-        title: "",
-        kind: by ? "columns" : "number",
-        rowFieldId: by?.id ?? null,
-        columnFieldId: null,
-        valueFieldId: value?.id ?? null,
-        aggregate: value ? "sum" : "count",
-        unit: "month",
-        wide: null,
-        tall: null,
-      },
+  const add = (part: Part, at?: { x: number; y: number }) => {
+    if (!page) return;
+    if (part === "canvas") return setEditing({ type: "canvas" });
+    if ((part === "chart" || part === "list" || part === "filter") && !from)
+      return setEditing({ type: "tables" });
+    if (part === "filter") return setEditing({ type: "filter", tableId: from });
+    const id = uuid();
+    const base = { id, wide: null, tall: null };
+    const item: AppItem =
+      part === "text"
+        ? { ...base, type: part, blocks: [] }
+        : part === "link"
+          ? { ...base, type: part, title: "", pageId: pages.find((one) => one !== page)?.id ?? "" }
+          : part === "list"
+            ? { ...base, type: part, tableId: from, title: "", fieldIds: [] }
+            : { ...base, type: part, tableId: from, widget: blankChart(id) };
+    setEditing({
+      type: "item",
+      item: at ? { ...item, spot: { ...at, w: 0, h: 0 } } : item,
+      isNew: true,
+      blank: true,
     });
   };
-  const open = (item: AppItem) => setEditing({ type: "item", item, isNew: true });
+  /** A component let go over the canvas is put there. */
+  const drop = (part: Part, point: { clientX: number; clientY: number }) => {
+    const canvas = body.current?.querySelector<HTMLElement>('[data-ui="app-canvas"]');
+    const at = canvas && spotUnder(canvas, point);
+    if (at) add(part, at);
+  };
+  /** Where a new one goes: where it was let go, or the first place with room. */
+  const settled = (item: AppItem): AppItem => {
+    if (!page?.canvas) return { ...item, spot: undefined };
+    const { w, h } = usualSize(item);
+    // Half of the canvas: from there it is easy to make it larger or smaller.
+    const half = item.type === "text" || (item.type === "chart" && item.widget.kind !== "number");
+    const size = { w: half ? 24 : w, h: item.type === "text" ? Math.max(h, 6) : h };
+    return {
+      ...item,
+      spot: item.spot
+        ? within({ ...item.spot, ...size })
+        : freeSpot(
+            page.items.flatMap((one) => one.spot ?? []),
+            size,
+          ),
+    };
+  };
   const keep = (item: AppItem) => {
     if (!page) return;
     change({
       items: page.items.some((each) => each.id === item.id)
         ? page.items.map((each) => (each.id === item.id ? item : each))
-        : [...page.items, item],
+        : [...page.items, settled(item)],
     });
     setEditing(null);
   };
@@ -353,9 +410,34 @@ export function AppView({
     setEditing(null);
   };
 
-  const ready = Boolean(tableOf(from));
   const room = Boolean(page && page.items.length < MAX_ITEMS);
-  const newTable = !tablesOf(pages).includes(from) && tablesOf(pages).length >= MAX_TABLES;
+  const blocked = (part: Part): string =>
+    part === "canvas"
+      ? ""
+      : part === "filter"
+        ? page && page.filters.length >= MAX_FILTERS
+          ? t("Como mucho {0} filtros por página.", { 0: MAX_FILTERS })
+          : ""
+        : !room
+          ? t("Como mucho {0} componentes por página.", { 0: MAX_ITEMS })
+          : part === "link" && pages.length < 2
+            ? t("Hace falta otra página a la que ir")
+            : "";
+  const tableTitle = (id: string) =>
+    known.find((target) => target.id === id)?.title ??
+    tableOf(id)?.title ??
+    opened.tables[id]?.title ??
+    t("(ya no está)");
+  /** Which of the chosen tables something takes its data from. */
+  const tableChoice = (value: string, onPick: (id: string) => void) => (
+    <Choice label={t("Tabla")} value={value} onChange={onPick}>
+      {(tablesChosen.includes(value) ? tablesChosen : [value, ...tablesChosen]).map((id) => (
+        <option key={id} value={id}>
+          {tableTitle(id)}
+        </option>
+      ))}
+    </Choice>
+  );
   const at = Object.values(tables).reduce(
     (first, table) => ("at" in table ? Math.min(first, table.at) : first),
     Infinity,
@@ -393,7 +475,12 @@ export function AppView({
           </nav>
         ) : null}
 
-        <div ref={body} data-widget-scroll className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
+        <div
+          ref={body}
+          data-widget-scroll
+          // What is dragged stays under the pointer: the browser does not scroll to make up for it.
+          className="min-h-0 min-w-0 flex-1 overflow-auto p-3 [overflow-anchor:none]"
+        >
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {page && edits ? (
               <>
@@ -449,6 +536,12 @@ export function AppView({
                 <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
               </IconButton>
             ) : null}
+            {edits && undo.length ? (
+              <button type="button" data-no-print onClick={goBack} className={TOOL}>
+                <Undo2 className="size-4" />
+                {t("Deshacer")}
+              </button>
+            ) : null}
             {editable ? (
               <button
                 type="button"
@@ -467,72 +560,19 @@ export function AppView({
             <div
               role="toolbar"
               aria-label={t("Añadir a la página")}
-              className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line p-2"
+              className="mb-3 space-y-2 rounded-lg border border-line p-2"
             >
-              {known.length ? (
-                <label className="flex min-w-0 items-center gap-2 text-sm text-muted">
-                  {t("Datos de")}
-                  <select
-                    value={from}
-                    onChange={(event) => setSource(event.target.value)}
-                    className="h-9 max-w-52 min-w-0 rounded-md border border-line bg-inset px-2 text-fg"
-                  >
-                    {known.some((target) => target.id === from) ? null : (
-                      <option value={from}>{t("No puedes ver esta tabla, o ya no está.")}</option>
-                    )}
-                    {known.map((target) => (
-                      <option key={target.id} value={target.id}>
-                        {target.title}
-                        {target.place ? ` · ${target.place}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <span className="text-sm text-muted">
-                  {t("No hay ninguna tabla de la que sacar datos: crea una primero.")}
-                </span>
-              )}
-              <button
-                type="button"
-                disabled={!ready || !room || newTable}
-                onClick={() => add("chart")}
-                className={TOOL}
-              >
-                <LayoutDashboard className="size-4" />
-                {t("Gráfico")}
-              </button>
-              <button
-                type="button"
-                disabled={!ready || !room || newTable}
-                onClick={() => add("list")}
-                className={TOOL}
-              >
-                <List className="size-4" />
-                {t("Lista")}
-              </button>
-              <button
-                type="button"
-                disabled={!ready || newTable || page.filters.length >= MAX_FILTERS}
-                onClick={() => setEditing({ type: "filter" })}
-                className={TOOL}
-              >
-                <Filter className="size-4" />
-                {t("Filtro")}
-              </button>
-              <button type="button" disabled={!room} onClick={() => add("text")} className={TOOL}>
-                <FileText className="size-4" />
-                {t("Texto")}
-              </button>
-              <button
-                type="button"
-                disabled={!room || pages.length < 2}
-                onClick={() => add("link")}
-                className={TOOL}
-              >
-                <Link2 className="size-4" />
-                {t("Botón")}
-              </button>
+              <AppTables
+                chosen={tablesChosen}
+                titleOf={tableTitle}
+                onChoose={() => setEditing({ type: "tables" })}
+              />
+              <AppPalette
+                blocked={blocked}
+                hasCanvas={Boolean(page.canvas)}
+                onAdd={add}
+                onDrop={drop}
+              />
             </div>
           ) : null}
 
@@ -577,12 +617,38 @@ export function AppView({
                 </button>
               ) : null}
             </div>
-          ) : page.items.length === 0 ? (
+          ) : page.items.length === 0 && !(edits && page.canvas) ? (
             <p className="py-16 text-center text-sm text-muted">
               {edits
-                ? t("Elige una tabla y añade gráficos, listas, filtros o texto.")
+                ? t("Elige las tablas y añade gráficos, listas, filtros o texto.")
                 : t("Esta página está vacía.")}
             </p>
+          ) : page.canvas ? (
+            <div className="relative">
+              <AppCanvas
+                key={page.id}
+                items={page.items}
+                canvas={page.canvas}
+                editable={edits}
+                nameOf={nameOf}
+                onChange={(items) => change({ items })}
+                onEdit={(item) => setEditing({ type: "item", item, isNew: false })}
+                onRemove={(item) => forget(item.id)}
+              >
+                {(item, parts) =>
+                  item.type === "chart" || item.type === "list" ? (
+                    <WhenSeen>{card(item, parts)}</WhenSeen>
+                  ) : (
+                    card(item, parts)
+                  )
+                }
+              </AppCanvas>
+              {page.items.length ? null : (
+                <p className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center text-sm text-muted">
+                  {t("Arrastra aquí un componente, o púlsalo para añadirlo.")}
+                </p>
+              )}
+            </div>
           ) : (
             <WidgetGrid
               key={page.id}
@@ -606,9 +672,20 @@ export function AppView({
 
       {editing?.type === "item" ? (
         <ItemEditor
+          key={open}
           editing={editing}
           pages={pages.filter((item) => item !== page)}
-          tableOf={tableOf}
+          tableOf={(id) => {
+            const table = tableOf(id);
+            // With some of its columns there is not enough to choose from.
+            return table?.columns === null ? table : null;
+          }}
+          failed={Boolean(open && tables[open] && "error" in tables[open])}
+          tableChoice={tableChoice}
+          onTable={(tableId, item, picked) => {
+            setSource(tableId);
+            setEditing({ ...editing, item, blank: true, picked });
+          }}
           onClose={() => setEditing(null)}
           onSave={keep}
           onRemove={() => forget(editing.item.id)}
@@ -616,14 +693,48 @@ export function AppView({
       ) : null}
       {editing?.type === "filter" && page ? (
         <FilterEditor
-          fields={(tableOf(from)?.fields ?? []).filter(
+          key={`${open} ${Boolean(tableOf(open))}`}
+          fields={(tableOf(open)?.fields ?? []).filter(
             (field) =>
-              !page.filters.some((item) => item.tableId === from && item.fieldId === field.id),
+              !page.filters.some((item) => item.tableId === open && item.fieldId === field.id),
           )}
+          table={tableChoice(open, (tableId) => {
+            setSource(tableId);
+            setEditing({ type: "filter", tableId });
+          })}
           onClose={() => setEditing(null)}
           onSave={(fieldId) => {
-            const filter: AppFilter = { id: uuid(), tableId: from, fieldId };
+            const filter: AppFilter = { id: uuid(), tableId: open, fieldId };
             change({ filters: [...page.filters, filter] });
+            setEditing(null);
+          }}
+        />
+      ) : null}
+      {editing?.type === "tables" ? (
+        <TablesEditor
+          start={tablesChosen}
+          used={tablesOf(pages)}
+          known={known}
+          titleOf={tableTitle}
+          onClose={() => setEditing(null)}
+          onSave={(chosen) => {
+            save(pages, chosen);
+            setEditing(null);
+          }}
+        />
+      ) : null}
+      {editing?.type === "canvas" && page ? (
+        <CanvasEditor
+          start={page.canvas ?? PLAIN_CANVAS}
+          isNew={!page.canvas}
+          onClose={() => setEditing(null)}
+          onSave={(canvas) => {
+            change({ canvas, items: onCanvas(page.items) });
+            setEditing(null);
+          }}
+          onRemove={() => {
+            // One after another again, as they were being read.
+            change({ canvas: null, items: asRead(page.items) });
             setEditing(null);
           }}
         />
@@ -688,17 +799,66 @@ function ListRows({
   return <RowList fields={fields} rows={rows} table={table} fill={fill} />;
 }
 
+const blankChart = (id: string): Widget => ({
+  id,
+  title: "",
+  kind: "columns",
+  rowFieldId: null,
+  columnFieldId: null,
+  valueFieldId: null,
+  aggregate: "count",
+  unit: "month",
+  wide: null,
+  tall: null,
+});
+
+/** The columns something new starts with: those that usually say something. */
+function proposed(item: AppItem, fields: TableField[]): AppItem {
+  if (item.type === "list")
+    return {
+      ...item,
+      fieldIds: fields.slice(0, Math.min(6, MAX_LIST_COLUMNS)).map((field) => field.id),
+    };
+  if (item.type !== "chart") return item;
+  const { kind, title } = item.widget;
+  const group =
+    (overTime(kind) ? fields.find((field) => field.type === "date") : undefined) ??
+    fields.find((field) => field.type === "select") ??
+    fields.find((field) => !isNumeric(field));
+  const numbers = fields.filter((field) => field.type === "number");
+  const dots = kind === "scatter";
+  const value = numbers[dots ? 1 : 0];
+  return {
+    ...item,
+    widget: {
+      ...blankChart(item.id),
+      kind,
+      title,
+      rowFieldId: (dots ? numbers[0] : group)?.id ?? null,
+      valueFieldId: value?.id ?? null,
+      aggregate: value ? "sum" : "count",
+    },
+  };
+}
+
 function ItemEditor({
   editing,
   pages,
   tableOf,
+  failed,
+  tableChoice,
+  onTable,
   onSave,
   onClose,
   onRemove,
 }: {
-  editing: { item: AppItem; isNew: boolean };
+  editing: { item: AppItem; isNew: boolean; blank?: boolean; picked?: boolean };
   pages: AppPage[];
   tableOf: (id: string) => AppRows | null;
+  failed: boolean;
+  tableChoice: (value: string, onPick: (id: string) => void) => ReactNode;
+  /** Another table: what does not depend on the columns stays. */
+  onTable: (tableId: string, item: AppItem, picked: boolean) => void;
   onSave: (item: AppItem) => void;
   onClose: () => void;
   onRemove: () => void;
@@ -708,35 +868,64 @@ function ItemEditor({
   if (item.type === "text") return <TextEditor start={item} {...rest} />;
   if (item.type === "link") return <LinkEditor start={item} pages={pages} {...rest} />;
   const table = tableOf(item.tableId);
-  // A card of a table that is gone can still be taken away.
+  const choice = tableChoice(item.tableId, (tableId) =>
+    onTable(tableId, { ...item, tableId }, false),
+  );
+  // A card of a table that is gone can still be taken away, or given another one.
   if (!table)
     return (
-      <CardForm title={t("Quitar")} ready={false} {...rest} onSave={onClose}>
-        <p className="text-muted">{t("No puedes ver esta tabla, o ya no está.")}</p>
+      <CardForm
+        title={item.type === "list" ? t("Lista de filas") : t("Gráfico")}
+        ready={false}
+        {...rest}
+        onSave={onClose}
+      >
+        {choice}
+        <p className="text-muted">
+          {failed ? t("No puedes ver esta tabla, o ya no está.") : t("Cargando…")}
+        </p>
       </CardForm>
     );
-  if (item.type === "list")
-    return <ListEditor start={item} fields={table.fields} tableTitle={table.title} {...rest} />;
+  const start = editing.blank ? proposed(item, table.fields) : item;
+  if (start.type === "list")
+    return (
+      <ListEditor
+        start={start}
+        fields={table.fields}
+        tableTitle={table.title}
+        table={choice}
+        {...rest}
+      />
+    );
+  if (start.type !== "chart") return null;
   return (
     <WidgetEditor
-      start={item.widget}
+      start={start.widget}
       isNew={isNew}
+      picked={!isNew || editing.picked}
+      table={(widget, picked) =>
+        tableChoice(start.tableId, (tableId) =>
+          onTable(tableId, { ...start, tableId, widget }, picked),
+        )
+      }
       fields={table.fields}
       rows={table.rows}
       read={table.read}
       onClose={onClose}
       onRemove={onRemove}
-      onSave={(widget) => onSave({ ...item, widget })}
+      onSave={(widget) => onSave({ ...start, widget })}
     />
   );
 }
 
 function FilterEditor({
   fields,
+  table,
   onSave,
   onClose,
 }: {
   fields: TableField[];
+  table: ReactNode;
   onSave: (fieldId: string) => void;
   onClose: () => void;
 }) {
@@ -750,6 +939,7 @@ function FilterEditor({
       onSave={() => onSave(fieldId)}
       onClose={onClose}
     >
+      {table}
       <Choice label={t("Columna")} value={fieldId} onChange={setFieldId}>
         {fields.map((field) => (
           <option key={field.id} value={field.id}>

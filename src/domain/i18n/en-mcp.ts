@@ -711,20 +711,49 @@ export const enMcp: Record<string, string> = {
   "Crea una aplicación (.aplicacion) vacía: páginas navegables con gráficos, listas y filtros sobre los datos de las tablas. Después se le añaden páginas con save_app_page. Créala junto a sus tablas: quien la abra compartida solo ve las tablas que también tenga compartidas. Si el sitio es de solo lectura, no la crea.":
     "Creates an empty application (.aplicacion): pages to go through, with charts, lists and filters on the data of the tables. Pages are then added with save_app_page. Create it beside its tables: whoever opens it shared only sees the tables also shared with them. If the place is read-only, it does not create it.",
   "Título de la aplicación": "Title of the application",
-  "Páginas de una aplicación (.aplicacion) que esta persona puede abrir: sus filtros y sus tarjetas, con las tablas y columnas que usan. Los datos se leen con query_table.":
-    "Pages of an application (.aplicacion) this person can open: their filters and cards, with the tables and columns they use. The data is read with query_table.",
+  "Páginas de una aplicación (.aplicacion) que esta persona puede abrir: su lienzo, sus filtros y sus componentes, con las tablas y columnas que usan y dónde está cada uno. Los datos se leen con query_table.":
+    "Pages of an application (.aplicacion) this person can open: their canvas, filters and components, with the tables and columns they use and where each one is. The data is read with query_table.",
   "Id o título de la aplicación": "Id or title of the application",
   "Añade una página a una aplicación que esta persona puede editar o, si ya hay una con ese nombre, la cambia. cards y filters sustituyen a los que tenía; si no se escriben, se quedan. Si la aplicación es de solo lectura, no cambia nada.":
     "Adds a page to an application this person can edit or, if there is already one with that name, changes it. cards and filters replace those it had; if they are not written, those stay. If the application is read-only, it changes nothing.",
   "Nombre, id o posición de la página": "Name, id or position of the page",
   "Nombre nuevo, para cambiárselo": "New name, to change it",
   "Posición desde 1; vacío para no moverla": "Position from 1; empty to leave it where it is",
-  'JSON: lista de tarjetas en orden. Gráfico: {"type":"chart","table":"Ventas","kind":"columns","group_by":"Zona","split_by":"","value":"Importe","calculate":"sum","dates":"month","title":""}; kind es pivot, bars, columns, line, area, donut, heat, scatter, number. Lista de filas: {"type":"list","table":"Ventas","columns":["Zona","Importe"]}. Texto: {"type":"text","text":"# Título"}. Botón a otra página que ya existe: {"type":"button","page":"Detalle","title":""}. Todas admiten width (1 a 4) y height (2 a 14, en pasos de 64 píxeles)':
-    'JSON: list of cards in order. Chart: {"type":"chart","table":"Sales","kind":"columns","group_by":"Area","split_by":"","value":"Amount","calculate":"sum","dates":"month","title":""}; kind is pivot, bars, columns, line, area, donut, heat, scatter, number. List of rows: {"type":"list","table":"Sales","columns":["Area","Amount"]}. Text: {"type":"text","text":"# Heading"}. Button to another page that already exists: {"type":"button","page":"Detail","title":""}. All of them take width (1 to 4) and height (2 to 14, in steps of 64 pixels)',
+  'JSON: lista de tarjetas en orden. Gráfico: {"type":"chart","table":"Ventas","kind":"columns","group_by":"Zona","split_by":"","value":"Importe","calculate":"sum","dates":"month","title":""}; kind es pivot, bars, columns, line, area, donut, heat, scatter, number. Lista de filas: {"type":"list","table":"Ventas","columns":["Zona","Importe"]}. Texto: {"type":"text","text":"# Título"}. Botón a otra página que ya existe: {"type":"button","page":"Detalle","title":""}. En una página con lienzo, x, y, w y h dicen dónde está y qué tamaño tiene: x y w de 0 a 48 columnas, y y h en filas de 16 píxeles; sin ellos se le busca sitio. Sin lienzo van una tras otra, con width (1 a 4) y height (2 a 14, en pasos de 64 píxeles). Con el id de una que ya estaba, se conserva lo que no se diga':
+    'JSON: list of cards in order. Chart: {"type":"chart","table":"Sales","kind":"columns","group_by":"Area","split_by":"","value":"Amount","calculate":"sum","dates":"month","title":""}; kind is pivot, bars, columns, line, area, donut, heat, scatter, number. List of rows: {"type":"list","table":"Sales","columns":["Area","Amount"]}. Text: {"type":"text","text":"# Heading"}. Button to another page that already exists: {"type":"button","page":"Detail","title":""}. On a page with a canvas, x, y, w and h say where it is and how large: x and w from 0 to 48 columns, y and h in rows of 16 pixels; without them a place is found for it. Without a canvas they follow each other, with width (1 to 4) and height (2 to 14, in steps of 64 pixels). With the id of one that was there, what is not said is kept',
   'JSON: columnas por las que quien la abre puede filtrar, por ejemplo [{"table":"Ventas","column":"Zona"}]. También filtran las otras tablas con una columna del mismo nombre y tipo':
     'JSON: columns whoever opens it can filter by, for example [{"table":"Sales","column":"Area"}]. They also filter the other tables with a column of the same name and type',
   "Quita una página de una aplicación que esta persona puede editar. Las tablas no cambian. No se puede deshacer.":
     "Removes a page of an application this person can edit. The tables do not change. It cannot be undone.",
+  'JSON del lienzo, el fondo sobre el que los componentes van donde se quiera: {"background":"blue","pattern":"dots"}; background es none, surface, blue, orange, green, yellow, pink, violet, red; pattern es none, dots, squares, lines, fade. «none» lo quita y los componentes vuelven a ir uno tras otro; vacío lo deja como está':
+    'JSON of the canvas, the background on which components go wherever one wants: {"background":"blue","pattern":"dots"}; background is none, surface, blue, orange, green, yellow, pink, violet, red; pattern is none, dots, squares, lines, fade. "none" takes it away and the components follow each other again; empty leaves it as it is',
+  "Elige las tablas de las que una aplicación saca sus datos: pueden ser varias. Quien la diseña a mano las tiene así a mano. Las que ya usa alguna página se quedan, se digan o no.":
+    "Chooses the tables an application takes its data from: there can be several. Whoever designs it by hand then has them within reach. Those some page already uses stay, whether named or not.",
+  'JSON: lista de ids o títulos de tablas, por ejemplo ["Ventas","Metas"]':
+    'JSON: list of ids or titles of tables, for example ["Sales","Goals"]',
+  "Añade un componente a una página de una aplicación o cambia uno: lo mueve, le da otro tamaño o cambia lo que muestra, sin tocar los demás. De lo que no se diga, se queda lo que tenía.":
+    "Adds a component to a page of an application or changes one: it moves it, resizes it or changes what it shows, leaving the others alone. What is not said stays as it was.",
+  "Id, título o posición del componente que se cambia; vacío para añadir uno":
+    "Id, title or position of the component to change; empty to add one",
+  'JSON del componente, como los de cards en save_app_page, por ejemplo {"x":24,"y":0,"w":24,"h":20} para moverlo o {"kind":"donut"} para cambiar el gráfico. En una página sin lienzo, darle x, y, w o h se lo pone':
+    'JSON of the component, like those of cards in save_app_page, for example {"x":24,"y":0,"w":24,"h":20} to move it or {"kind":"donut"} to change the chart. On a page without a canvas, giving x, y, w or h adds one',
+  "Su orden desde 1; en un lienzo, el que va después se dibuja encima. Vacío para no cambiarlo":
+    "Its order from 1; on a canvas, later ones are drawn on top. Empty to leave it as it is",
+  "Quita un componente de una página de una aplicación que esta persona puede editar. Las tablas no cambian. No se puede deshacer.":
+    "Removes a component from a page of an application this person can edit. The tables do not change. It cannot be undone.",
+  "Id, título o posición del componente": "Id, title or position of the component",
+  "No existe el componente «{0}» en «{1}». Míralos con read_app.":
+    "The component “{0}” does not exist in “{1}”. See them with read_app.",
+  "Ese componente es de tipo {0}: quítalo y añade otro.":
+    "That component is of type {0}: remove it and add another.",
+  "x, y, w y h tienen que ser números.": "x, y, w and h have to be numbers.",
+  "background tiene que ser uno de: {0}.": "background has to be one of: {0}.",
+  "pattern tiene que ser uno de: {0}.": "pattern has to be one of: {0}.",
+  "canvas no es JSON válido.": "canvas is not valid JSON.",
+  "content no es JSON válido.": "content is not valid JSON.",
+  "tables no es JSON válido.": "tables is not valid JSON.",
+  "canvas tiene que ser un objeto.": "canvas has to be an object.",
+  "content tiene que ser un objeto.": "content has to be an object.",
   "No creó la aplicación": "Did not create the application",
   "No encontró la aplicación": "Application not found",
   "No cambió la aplicación": "Did not change the application",
