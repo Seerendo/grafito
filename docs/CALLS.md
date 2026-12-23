@@ -51,6 +51,7 @@ If `COMPOSE_FILE` names other files already, add this one at the end. Then:
    with the same numbers.
 
 To find the public address LiveKit asks a public STUN server (Google's, by default) when it starts.
+It offers that address whether or not the ports are open yet.
 When the address of your connection changes, start it again: `docker compose restart livekit`.
 
 If the gateway does not listen on `127.0.0.1:8080`, say where LiveKit finds Grafito:

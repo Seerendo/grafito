@@ -23,6 +23,9 @@ services:
           udp_port: ${CALLS_UDP_PORT:-7882}
           tcp_port: ${CALLS_TCP_PORT:-7881}
           use_external_ip: true
+          # Many routers do not let the server reach itself by the public address, which is how
+          # LiveKit checks it: without this it would not offer it to those outside.
+          skip_external_ip_validation: true
           advertise_internal_ip: true
           # The networks of Docker: nobody reaches the server by them.
           ips:
