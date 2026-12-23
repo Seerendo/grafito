@@ -5,7 +5,7 @@
  * permit direct Node tests.
  */
 
-import { storableText } from "../storable.ts";
+import { storable, storableText } from "../storable.ts";
 import { cleanWidgets, type Widget } from "./pivot.ts";
 
 export const TABLE_MIME = "application/vnd.grafito.table+json";
@@ -307,6 +307,7 @@ export function isRefType(type: FieldType): type is RefType {
  */
 export function cleanCell(type: FieldType, value: unknown): CellValue {
   if (value === null || value === undefined || value === "") return null;
+  if (Array.isArray(value)) value = storable(value);
   switch (type) {
     case "text":
     case "select":

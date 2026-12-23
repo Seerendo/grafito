@@ -232,3 +232,10 @@ test("los importes con separador de miles son números solo cuando no hay duda",
   assert.equal(guessType(["1.234", "2,5"]), "number");
   assert.equal(guessType(["12.345.678", "9.876.543"]), "text");
 });
+
+test("an id with characters that cannot be kept does not reach the table as it came", () => {
+  assert.deepEqual(cleanCell("event", [{ eventId: "a\u0000\ud800", occurrence: null }]), [
+    { eventId: "a\ufffd", occurrence: null },
+  ]);
+  assert.deepEqual(cleanCell("user", [{ userId: "b\ud800" }]), [{ userId: "b\ufffd" }]);
+});
