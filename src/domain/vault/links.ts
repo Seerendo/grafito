@@ -74,8 +74,8 @@ export function replaceWikiTitle(content: string, from: string, to: string): str
   if (from === to) return content;
   const esc = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return content.replace(
-    new RegExp(`\\[\\[${esc}(\\s*(?:#[^\\]|]*)?(?:\\|[^\\]]*)?)\\]\\]`, "gi"),
-    (_match, rest: string) => `[[${to}${rest}]]`,
+    new RegExp(`\\[\\[(\\s*)${esc}(\\s*(?:#[^\\]|]*)?(?:\\|[^\\]]*)?)\\]\\]`, "gi"),
+    (_match, space: string, rest: string) => `[[${space}${to}${rest}]]`,
   );
 }
 
