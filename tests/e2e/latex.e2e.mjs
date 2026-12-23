@@ -149,6 +149,32 @@ describe("LaTeX documents", () => {
     );
   });
 
+  test("what is not saved is said: a save that fails, and leaving the page", async () => {
+    const view = page.locator('[data-ui="latex"]');
+    const source = view.getByLabel("Código LaTeX");
+    const original = await source.inputValue();
+    await source.fill(`${original}\n% sin guardar`);
+    await page.route("**/_serverFn/**", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await view.getByRole("button", { name: "Guardar" }).click();
+    await view.locator('[data-ui="latex-error"]').getByText("No se pudo guardar").waitFor({
+      timeout: 10_000,
+    });
+    await view.getByText("Cambios sin guardar").waitFor();
+    await page.unroute("**/_serverFn/**");
+
+    const asked = page.waitForEvent("dialog", { timeout: 10_000 });
+    const leaving = page.reload({ timeout: 10_000 }).catch(() => undefined);
+    const dialog = await asked;
+    assert.equal(dialog.type(), "beforeunload");
+    await dialog.dismiss();
+    await leaving;
+    assert.match(await source.inputValue(), /% sin guardar$/);
+    await view.getByRole("button", { name: "Guardar" }).click();
+    await view.getByText("Cambios sin guardar").waitFor({ state: "detached" });
+  });
+
   test("a bibliography (biblatex + biber) and XeLaTeX compile from the browser", async () => {
     const view = page.locator('[data-ui="latex"]');
     const source = view.getByLabel("Código LaTeX");

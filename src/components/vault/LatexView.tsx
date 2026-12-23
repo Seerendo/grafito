@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { onBeforeRestore } from "@/app/office";
 import { t } from "@/app/i18n";
 import { usePluginEnabled } from "@/app/plugins";
+import { toast } from "@/app/toast";
 import { compileLatexDoc, readLatex, saveLatex } from "@/server/latex.functions";
 import { PdfView } from "./PdfView";
 
@@ -111,8 +112,12 @@ export function LatexView({
       if (!result.ok) setProblem({ error: result.error, log: "" });
       else {
         setSaved(source);
+        setProblem(null);
         onSaved?.();
       }
+    } catch {
+      setProblem({ error: "No se pudo guardar el documento.", log: "" });
+      return;
     } finally {
       setSaving(false);
     }
@@ -132,9 +137,15 @@ export function LatexView({
       setSaved(content);
     };
     const stop = onBeforeRestore(docId, flush);
+    // Leaving the page does not wait for a save: the browser asks first.
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsaved.current !== null) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
     return () => {
       stop();
-      void flush().catch(() => undefined);
+      window.removeEventListener("beforeunload", warn);
+      void flush().catch(() => toast(t("No se pudo guardar el documento."), "danger"));
     };
     // scope is derived from shareId.
     // eslint-disable-next-line react-hooks/exhaustive-deps
