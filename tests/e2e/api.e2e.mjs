@@ -217,6 +217,11 @@ describe("REST API", () => {
       );
     }
 
+    // Refused as a whole: what could be written of it is not.
+    const half = { Cantidad: 99, Inventada: 1 };
+    assert.equal((await v1("PATCH", `/tables/${id}/rows/${row.id}`, { cells: half })).status, 400);
+    assert.equal((await read()).rows[0].cells.Cantidad, 10);
+
     const { data } = await v1("GET", `/tables/${id}/rows/${row.id}/history`);
     assert.ok(data.history.length >= 1);
     assert.match(JSON.stringify(data.history), /10/);

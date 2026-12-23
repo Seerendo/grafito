@@ -1646,7 +1646,8 @@ export async function patchNamedCells(
   const fields = await readFields(sql, ownerId, docId);
   const names = Object.entries(named);
   if (names.length === 0) return { ok: false, error: "Nada que cambiar." };
-  let last: TableRow | null = null;
+  // All of them are understood before any is written: a refused change leaves the row as it was.
+  const changes: { field: TableField; value: unknown }[] = [];
   for (const [name, value] of names) {
     const field = fields.find(
       (item) => item.name.trim().toLowerCase() === name.trim().toLowerCase() || item.id === name,
@@ -1655,8 +1656,15 @@ export async function patchNamedCells(
     if (field.type === "formula") return { ok: false, error: `«${field.name}» es una fórmula.` };
     const meant = await namedValue(sql, ownerId, field, value, viewer);
     if (!meant.ok) return meant;
-    const change = { rowId, fieldId: field.id, value: meant.value };
-    const saved = await updateCell(sql, ownerId, docId, change, actor);
+    changes.push({ field, value: meant.value });
+  }
+  // Identifiers first: they are the ones that can still be refused, when another row has them.
+  changes.sort(
+    (a, b) => Number(b.field.type === "identifier") - Number(a.field.type === "identifier"),
+  );
+  let last: TableRow | null = null;
+  for (const { field, value } of changes) {
+    const saved = await updateCell(sql, ownerId, docId, { rowId, fieldId: field.id, value }, actor);
     if (!saved.ok) return saved;
     last = saved.row;
   }
