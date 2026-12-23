@@ -2,6 +2,7 @@ import { PERMISSION } from "@/domain/permissions";
 import {
   describeSharing,
   ownSharing,
+  publishApplication,
   setOrgMemberPermission,
   setPermission,
   setVisibility,
@@ -128,6 +129,39 @@ export const sharingTools: Tool[] = [
       });
       vault.invalidate();
       return done;
+    },
+  },
+  {
+    permission: PERMISSION.notesShare,
+    writes: true,
+    spec: {
+      name: "publish_app",
+      description:
+        "Publica una aplicación propia, o de un espacio de trabajo que la persona administra, con un enlace que cualquiera abre sin cuenta para recorrer sus páginas y filtrar, sin cambiar nada. Quien tenga el enlace ve todas las filas de las columnas que usan sus páginas: dilo antes de publicarla. Los cambios de diseño posteriores no salen hasta publicarla otra vez, con el mismo enlace. publish no la retira, y ese enlace ya no vuelve.",
+      parameters: {
+        type: "object",
+        properties: {
+          app: { type: "string", description: "Id o título de la aplicación" },
+          publish: { type: "string", description: "sí para publicarla, no para retirarla" },
+          expires: {
+            type: "string",
+            description:
+              "Último día del enlace (AAAA-MM-DD) o never; vacío para no cambiarlo o, si es nuevo, sin caducidad",
+          },
+        },
+        required: ["app", "publish"],
+      },
+    },
+    run: async (vault, args, context) => {
+      const publish = yesNo(args.publish);
+      if (typeof publish !== "boolean")
+        return refusal("No publicó la aplicación", "publish: sí o no.");
+      const picked = await vault.shareTarget(text(args, "app"), "document");
+      if (!("target" in picked)) return picked;
+      return publishApplication(ctxOf(context), picked.target, {
+        publish,
+        expires: text(args, "expires").trim(),
+      });
     },
   },
   {

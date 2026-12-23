@@ -3,6 +3,7 @@ import {
   ArrowUp,
   Check,
   Eraser,
+  Globe,
   Pencil,
   Plus,
   RefreshCw,
@@ -51,6 +52,7 @@ import { plainText } from "@/domain/vault/app-text";
 import { overTime, type Widget } from "@/domain/vault/pivot";
 import type { TableField, TableRow } from "@/domain/vault/table";
 import { uuid } from "@/lib/uuid";
+import { publicAppOpen } from "@/server/app-link.functions";
 import { appOpen, appSave, type AppTable } from "@/server/app.functions";
 import { AppCanvas } from "./AppCanvas";
 import { spotUnder } from "./canvas-look";
@@ -65,13 +67,14 @@ import {
   TextEditor,
 } from "./AppEditors";
 import { AppFilters, Slicer } from "./AppFilters";
+import { AppPublish } from "./AppPublish";
 import { AppPalette, AppTables, CanvasEditor, TablesEditor } from "./AppPalette";
 import { cardActions, copiedItem, copyItem, menuOf, twin, twinPage } from "./app-menu";
 import { PARTS, type Part } from "./app-parts";
 import { grouper } from "./row-groups";
 import { useTargets } from "./table-targets";
 import { Choice, IconButton, WidgetCard, WidgetEditor } from "./TableDashboard";
-import { useAppTables, type AppRows } from "./use-app-tables";
+import { useAppTables, type AppRows, type AppWhere } from "./use-app-tables";
 import { isNumeric, titleOf } from "./widget-format";
 import { WidgetGrid } from "./WidgetGrid";
 
@@ -80,16 +83,22 @@ import { WidgetGrid } from "./WidgetGrid";
  * come when it is opened and are filtered here, so choosing asks the server for nothing.
  */
 
-type Where = { docId: string; shareId?: string };
 /** What is designed: the pages, and the tables chosen for them. */
 type Design = { pages: AppPage[]; chosen: string[] };
-type Opened = Design & { canEdit: boolean; tables: Record<string, AppTable | null> };
+type Opened = Design & {
+  canEdit: boolean;
+  canPublish: boolean;
+  published: boolean;
+  canPrint: boolean;
+  tables: Record<string, AppTable | null>;
+};
 type Editing =
   /** `blank`: its columns are still to be proposed, once those of its table are known. */
   | { type: "item"; item: AppItem; isNew: boolean; blank?: boolean; picked?: boolean }
   | { type: "filter"; tableId: string }
   | { type: "page" }
   | { type: "tables" }
+  | { type: "publish" }
   | { type: "canvas" }
   | null;
 const MAX_UNDO = 50;
@@ -103,17 +112,22 @@ export function AppView({
   title,
   shareId,
   canEdit: mayEdit,
-  canPrint = false,
+  canPrint: mayPrint = false,
+  token,
+  onTitle,
 }: {
   docId: string;
+  /** The link it is opened with by someone without an account. */
+  token?: string;
+  onTitle?: (title: string) => void;
   title: string;
   canPrint?: boolean;
   shareId?: string;
   canEdit: boolean;
 }) {
-  const where = useMemo<Where>(
-    () => ({ docId, ...(shareId ? { shareId } : {}) }),
-    [docId, shareId],
+  const where = useMemo<AppWhere>(
+    () => ({ docId, ...(shareId ? { shareId } : {}), ...(token ? { token } : {}) }),
+    [docId, shareId, token],
   );
   const [opened, setOpened] = useState<Opened | null>(null);
   const [message, setMessage] = useState("");
@@ -132,7 +146,27 @@ export function AppView({
   /** How it was before each change made here, to go back. */
   const [undo, setUndo] = useState<Design[]>([]);
 
+  const named = useRef(onTitle);
+  named.current = onTitle;
   const load = useCallback(async () => {
+    if (where.token) {
+      const result = await publicAppOpen({ data: { token: where.token } }).catch(() => null);
+      if (!result?.ok) {
+        setMessage(t(result?.error ?? "No se pudo abrir la aplicación."));
+        return;
+      }
+      named.current?.(result.title);
+      setOpened({
+        canEdit: false,
+        canPublish: false,
+        published: true,
+        canPrint: result.canPrint,
+        pages: result.pages,
+        chosen: [],
+        tables: result.tables,
+      });
+      return;
+    }
     const result = await appOpen({ data: where }).catch(() => null);
     if (!result?.ok) {
       setMessage(result?.error ?? t("No se pudo abrir la aplicación."));
@@ -143,6 +177,9 @@ export function AppView({
     setUndo([]);
     setOpened({
       canEdit: result.canEdit,
+      canPublish: result.canPublish,
+      published: result.published,
+      canPrint: true,
       pages: result.design.pages,
       chosen: result.design.tables.map((table) => table.tableId),
       tables: result.tables,
@@ -161,7 +198,8 @@ export function AppView({
       waiting.current = null;
       const result = await appSave({
         data: {
-          ...where,
+          docId,
+          ...(shareId ? { shareId } : {}),
           rev: rev.current,
           pages: next.pages,
           tables: next.chosen.map((tableId) => ({ tableId })),
@@ -191,6 +229,7 @@ export function AppView({
     void store(before);
   };
 
+  const canPrint = token ? Boolean(opened?.canPrint) : mayPrint;
   const editable = Boolean(opened?.canEdit && mayEdit);
   const edits = editable && designing;
   const pages = opened?.pages ?? [];
@@ -299,11 +338,12 @@ export function AppView({
     save(next);
   };
 
+  const printed = docId || (token ?? "");
   usePrinter(
-    canPrint ? docId : "",
+    canPrint ? printed : "",
     canPrint && opened ? () => printElement(body.current!, title) : null,
   );
-  const print = usePrint(canPrint ? docId : null);
+  const print = usePrint(canPrint ? printed : null);
   const menu = useContextMenu();
 
   if (!opened)
@@ -544,6 +584,8 @@ export function AppView({
         },
       page && { label: t("Actualizar los datos"), onClick: () => !loading && refresh() },
       print && { label: t("Imprimir…"), onClick: print },
+      opened.canPublish &&
+        page && { label: t("Publicar…"), onClick: () => setEditing({ type: "publish" }) },
       editable && {
         label: designing ? t("Terminar de diseñar") : t("Diseñar"),
         onClick: () => setDesigning(!designing),
@@ -808,6 +850,17 @@ export function AppView({
                 {t("Deshacer")}
               </button>
             ) : null}
+            {opened.canPublish && page ? (
+              <button
+                type="button"
+                data-no-print
+                onClick={() => setEditing({ type: "publish" })}
+                className={TOOL}
+              >
+                <Globe className={`size-4 ${opened.published ? "text-accent" : ""}`} />
+                {opened.published ? t("Publicada") : t("Publicar")}
+              </button>
+            ) : null}
             {editable ? (
               <button
                 type="button"
@@ -975,6 +1028,13 @@ export function AppView({
             change({ filters: [...page.filters, filter] });
             setEditing(null);
           }}
+        />
+      ) : null}
+      {editing?.type === "publish" ? (
+        <AppPublish
+          where={{ docId, ...(shareId ? { shareId } : {}) }}
+          onClose={() => setEditing(null)}
+          onChange={(published) => setOpened((now) => now && { ...now, published })}
         />
       ) : null}
       {editing?.type === "tables" ? (

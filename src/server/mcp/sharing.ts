@@ -1,6 +1,9 @@
 import type { Sql } from "@/lib/db";
 import { withPaths } from "@/domain/orgs";
+import { expiryAt } from "@/domain/access-window";
 import type { MemberAccess } from "@/domain/share";
+import { appDocument } from "@/server/app";
+import { appLinkState, publishApp, unpublishApp } from "@/server/app-link";
 import { BLOCKED, linkAllowed } from "@/server/classification";
 import { deliverNotice } from "@/server/notify";
 import { listOrgs } from "@/server/orgs";
@@ -48,10 +51,10 @@ function fail(label: string, error: string, more: Record<string, unknown> = {}):
   return { result: { error, ...more }, event: { label, ok: false } };
 }
 
-function publicLink(token: string | null): string | null {
+function publicLink(token: string | null, path: "p" | "a" = "p"): string | null {
   if (!token) return null;
   const origin = (process.env.BETTER_AUTH_URL?.trim() || "").replace(/\/+$/, "");
-  return `${origin}/p/${token}`;
+  return `${origin}/${path}/${token}`;
 }
 
 /** Whose item it is to share: the person's own, or the workspace's they run. */
@@ -459,5 +462,48 @@ export async function setOrgMemberPermission(
       ok: true,
       changed: true,
     },
+  };
+}
+
+/** The link anyone uses an application with, given, renewed or taken away. */
+export async function publishApplication(
+  ctx: Ctx,
+  target: ShareTargetOf,
+  input: { publish: boolean; expires: string },
+): Promise<ToolResult> {
+  const label = "No publicó la aplicación";
+  const owner = await ownerOf(ctx, target);
+  if (!owner) return fail(label, NOT_THEIRS);
+  if (!(await appDocument(ctx.sql, owner, target.targetId)))
+    return fail(label, "Eso no es una aplicación (.aplicacion).");
+  if (!input.publish) {
+    const ended = await unpublishApp(ctx.sql, owner, target.targetId, ctx.actorName);
+    if (!ended) return fail(label, "No estaba publicada.");
+    return {
+      result: { title: target.title, published: false },
+      event: { label: `Dejó de publicar «${target.title}»`, ok: true, changed: true },
+    };
+  }
+  const never = input.expires.toLowerCase() === "never";
+  const expiresAt = input.expires && !never ? expiryAt("date", input.expires, 0) : null;
+  if (input.expires && !never && (!expiresAt || expiresAt <= Date.now()))
+    return fail(label, "expires: una fecha que esté por llegar (AAAA-MM-DD), o never.");
+  const done = await publishApp(
+    ctx.sql,
+    owner,
+    target.targetId,
+    input.expires ? expiresAt : undefined,
+  );
+  if (!done.ok) return fail(label, done.error);
+  const { link, shows } = await appLinkState(ctx.sql, owner, target.targetId);
+  return {
+    result: {
+      title: target.title,
+      published: true,
+      link: publicLink(link?.token ?? null, "a"),
+      expires: link?.expiresAt ? new Date(link.expiresAt).toISOString() : null,
+      anyone_can_see: shows.map((table) => ({ table: table.title, columns: table.columns })),
+    },
+    event: { label: `Publicó la aplicación «${target.title}»`, ok: true, changed: true },
   };
 }

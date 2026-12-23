@@ -20,12 +20,11 @@ import {
 import { PAGE, peopleBelow, peopleNames } from "@/server/people";
 import { isTextAnchor } from "@/domain/vault/anchor";
 import type { ManualLink } from "@/domain/vault/types";
+import { NOT_YOURS, sharer, sharerFor } from "@/server/share-access";
 import { changeSharedLink } from "@/server/shared-link";
 import {
   ownerShares,
-  isWorkspaceRoot,
   ownsTarget,
-  runWorkspaceOwner,
   revokeShareLink,
   revokeShareSubject,
   shareActivity,
@@ -63,30 +62,6 @@ const publishedDoc = z.object({
 });
 
 const publishedPortfolio = z.object({ id, name: z.string().max(120), parentId: id.nullable() });
-
-async function sharer(userId: string) {
-  const sql = await requireLease(userId);
-  const profile = await readUserProfile(sql, userId);
-  return { sql, canShare: allows(profile, PERMISSION.notesShare) };
-}
-
-/**
- * Whose items are shared: the caller's own, or, with `via` (a workspace's share), the
- * workspace's, when the caller runs it. Null when they do not.
- */
-async function sharerFor(
-  userId: string,
-  via: string | undefined,
-  target?: { kind: "document" | "portfolio"; targetId: string },
-) {
-  const { sql, canShare } = await sharer(userId);
-  if (!via) return { sql, canShare, ownerId: userId };
-  const ownerId = await runWorkspaceOwner(sql, userId, via);
-  if (!ownerId || (target && (await isWorkspaceRoot(sql, ownerId, target)))) return null;
-  return { sql, canShare, ownerId };
-}
-
-const NOT_YOURS = "Solo quien administra el espacio de trabajo comparte lo que hay en él.";
 
 /** User-owned shares and their recipients; with `via`, those of the workspace they run. */
 export const myShares = createServerFn({ method: "GET" })

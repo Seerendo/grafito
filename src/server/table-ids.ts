@@ -12,6 +12,9 @@ async function namedIn(sql: Sql, ownerId: string, tables: string): Promise<Set<s
       union all
       select regexp_matches(layout, '"tableId": *"([^"]+)"', 'g') from data_meta
       where owner_id = ${ownerId} and doc_id = any(string_to_array(${tables}, ${"\n"}))
+      union all
+      select regexp_matches(design, '"tableId": *"([^"]+)"', 'g') from app_link
+      where owner_id = ${ownerId} and doc_id = any(string_to_array(${tables}, ${"\n"}))
     ) named
   `;
   return new Set(rows.map((row) => row.id));
@@ -50,6 +53,11 @@ export async function renameInTables(
       update data_meta set layout = replace(layout, ${before}, ${after})
       where owner_id = ${ownerId} and doc_id = any(string_to_array(${here}, ${"\n"}))
         and layout like ${pattern}
+    `;
+    await sql`
+      update app_link set design = replace(design, ${before}, ${after})
+      where owner_id = ${ownerId} and doc_id = any(string_to_array(${here}, ${"\n"}))
+        and design like ${pattern}
     `;
   }
 }

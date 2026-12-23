@@ -1111,15 +1111,31 @@ without touching the tables:
   datos**; the time of the data is written beside it.
 - **Sharing:** whoever opens a shared application sees only the tables shared
   with them in the same folder or workspace; a card of any other says it cannot
-  be seen. Keep it in the folder of its tables. It cannot be opened from a
-  public link.
+  be seen. Keep it in the folder of its tables.
+- **Publishing:** **Publicar** gives the application its own link (`/a/…`), which
+  anyone opens without an account, on a phone too, to go through the pages,
+  filter, sort, see as a table and download, but not to change anything.
+  - Before publishing it tells which tables and columns will be in sight. Whoever
+    has the link can see **every row** of those columns, even where the page shows
+    only a total. No other column or table is sent: of a formula goes the result, of
+    a relation, person or document only its name, and of calendar events nothing.
+  - The data is what the tables hold (up to a minute old). The **design** is the one
+    there was on publishing: later changes come out with **Publicar los cambios**,
+    with the same link.
+  - It may expire on a day, and **Dejar de publicar** ends the link for good; making
+    the application private ends it too. Each opening is in **Actividad**.
+  - Publishing needs the permission to share, and in a workspace, to administer it. A
+    folder classified so that it allows no public links closes the applications and
+    tables in it, also those already published. The public link of a folder does not
+    show the applications inside: each has its own.
 - If two people design it at once, the second is told and sees what the first
   one saved, instead of writing over it.
 - Copying a folder with an application and its tables gives a copy that uses the
   copied tables.
 - Through [MCP](#mcp-server): `create_app`, `read_app`, `set_app_tables`,
   `save_app_page` (with its canvas), `remove_app_page`, and `save_app_card` and
-  `remove_app_card` for one component, its place included.
+  `remove_app_card` for one component, its place included; `publish_app` gives or
+  takes away its public link.
 
 ### Search
 
@@ -1653,7 +1669,7 @@ Spanish or English. Titles, notes and mail are never translated.
 | History      | `list_versions`, `read_version`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Comments     | `list_comments`, `add_comment`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Tables       | `create_table`, `query_table`, `add_table_row`, `set_table_cell`, `delete_table_row`, `move_table_column`, `list_table_charts`, `save_table_chart`, `move_table_chart`, `remove_table_chart`                                                                                                                                                                                                                                                                                     |
-| Applications | `create_app`, `read_app`, `set_app_tables`, `save_app_page`, `remove_app_page`, `save_app_card`, `remove_app_card`                                                                                                                                                                                                                                                                                                                                                               |
+| Applications | `create_app`, `read_app`, `set_app_tables`, `save_app_page`, `remove_app_page`, `save_app_card`, `remove_app_card`, `publish_app`                                                                                                                                                                                                                                                                                                                                                |
 | Graph        | `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related` (with the graph on)                                                                                                                                                                                                                                                                                                                                                                                           |
 | Email        | `list_mail_accounts`, `list_mail_folders`, `search_mail`, `read_mail`, `read_mail_thread`, `mark_mail`, `create_mail_folder`, `move_mail` (to a folder by id or path; the trash with confirmation), `archive_mail` (Markdown, text or PDF), `save_mail_attachment`, `wait_for_mail` (new mail), `find_recipients`, `save_mail_draft` (never sends), `list_calendar_events`, `create_calendar_event` (accounts whose owner allows MCP; mail text comes back as untrusted content) |
 

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { closeAppLinks, personName } from "./access-trace.ts";
 import type { Sql } from "../lib/db.ts";
 import {
   ACCESS_RANK,
@@ -372,6 +373,7 @@ export async function setPublicExclusion(
       `;
   }
   if (!excluded) return { folders: above.length, unpublish: [] };
+  await closeAppLinks(sql, ownerId, target, await personName(sql, ownerId));
   const inside =
     target.kind === "portfolio"
       ? await branchOf(sql, ownerId, target.targetId)

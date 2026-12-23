@@ -40,6 +40,7 @@ await db.exec(`
     unique (owner_id, kind, target_id));
   create table share_grant (share_id text not null, user_id text not null, access text,
     granted_at bigint not null default 0, expires_at bigint, primary key (share_id, user_id));
+  create table data_form (owner_id text, doc_id text);
   create table share_org_grant (share_id text not null, org_id text not null, access text,
     granted_at bigint not null default 0, expires_at bigint, primary key (share_id, org_id));
   create table vault_portfolio (user_id text not null, id text not null, name text not null,
@@ -47,12 +48,10 @@ await db.exec(`
   create table vault_doc (user_id text not null, id text not null, title text not null,
     portfolio_id text, deleted boolean not null default false, primary key (user_id, id));
 `);
-await db.exec(
-  await readFile(
-    new URL("../../migrations/0074_org_share_delegation.sql", import.meta.url),
-    "utf8",
-  ),
-);
+for (const migration of ["0074_org_share_delegation", "0029_access_trace", "0082_app_links"])
+  await db.exec(
+    await readFile(new URL(`../../migrations/${migration}.sql`, import.meta.url), "utf8"),
+  );
 await db.exec(`
   insert into "user" values ('dueña', 'Dueña'), ('admin', 'Admin'), ('ana', 'Ana'),
     ('eva', 'Eva'), ('fuera', 'Fuera'), ('ws', 'Org');
@@ -219,11 +218,21 @@ test("quitar un elemento del enlace público de la carpeta, y volver a incluirlo
       ["pub", false],
     ],
   );
+  await db.exec(`
+    insert into app_link (owner_id, doc_id, public_token, design, opened_at, published_at) values
+      ('dueña', 'd-b', 'token-d-b', '{}', 1, 1), ('dueña', 'd-x', 'token-d-x', '{}', 1, 1);
+  `);
   const out = await setPublicExclusion(sql, "dueña", { kind: "portfolio", targetId: "a" }, true);
   assert.equal(out.folders, 1);
   // Su enlace propio y los de lo que tiene dentro se quitan también.
   assert.deepEqual(out.unpublish.map((item) => item.targetId).sort(), ["a", "b", "d-a", "d-b"]);
   assert.deepEqual(await exclusionsOf(sql, "pub-share"), [{ kind: "portfolio", targetId: "a" }]);
+  // Y el de las aplicaciones publicadas dentro, pero no el de las de fuera.
+  assert.deepEqual(await sql`select doc_id from app_link`, [{ doc_id: "d-x" }]);
+  const [ended] = await sql<{ scope: string; end_kind: string; ended_by: string }>`
+    select scope, end_kind, ended_by from access_grant_log where scope_id = 'd-b'
+  `;
+  assert.deepEqual(ended, { scope: "app", end_kind: "revoked", ended_by: "Dueña" });
   const back = await setPublicExclusion(sql, "dueña", { kind: "portfolio", targetId: "a" }, false);
   assert.deepEqual(back.unpublish, []);
   assert.deepEqual(await exclusionsOf(sql, "pub-share"), []);

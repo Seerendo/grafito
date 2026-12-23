@@ -1,5 +1,5 @@
 /**
- * Per-process public-form limits by address and form within one minute prevent unlimited
+ * Per-process limits of public forms and published applications, by address and form within one minute prevent unlimited
  * submissions/uploads. Effective limits multiply across replicas. Relative imports support Node
  * tests.
  */
@@ -13,6 +13,8 @@ export const LIMITS = {
   submitPerForm: 60,
   /** Uploads per address and form. */
   filePerAddress: 10,
+  /** Openings and tables of published applications per address: an office shares one. */
+  appPerAddress: 300,
 } as const;
 
 const hits = new Map<string, number[]>();
@@ -44,6 +46,10 @@ export function allowPublicForm(
   if (!take(`form:${token}`, LIMITS.submitPerForm, now)) return false;
   return take(`submit:${token}:${address}`, LIMITS.submitPerAddress, now);
 }
+
+/** Whether one more request of a published application is allowed, whichever its link. */
+export const allowPublicApp = (address: string, now = Date.now()): boolean =>
+  take(`app:${address}`, LIMITS.appPerAddress, now);
 
 /**
  * Use the final X-Forwarded-For address added by Grafito's gateway; earlier entries may be

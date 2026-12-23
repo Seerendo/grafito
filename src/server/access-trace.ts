@@ -27,7 +27,7 @@ export type AccessHit = {
 
 type LogRow = {
   ownerId: string;
-  scope: "share" | "form";
+  scope: "share" | "form" | "app";
   scopeId: string;
   subjectKind: "user" | "org" | "link";
   subjectId: string;
@@ -186,6 +186,33 @@ export async function retireExpired(sql: Sql, now = Date.now()): Promise<void> {
       where owner_id = ${row.owner_id} and doc_id = ${row.doc_id}
     `;
   }
+  const apps = await sql<{
+    owner_id: string;
+    doc_id: string;
+    title: string | null;
+    opened_at: unknown;
+    expires_at: unknown;
+  }>`
+    select l.owner_id, l.doc_id, d.title, l.opened_at, l.expires_at from app_link l
+    left join vault_doc d on d.user_id = l.owner_id and d.id = l.doc_id
+    where l.expires_at is not null and l.expires_at <= ${now}
+  `;
+  for (const row of apps) {
+    await logPeriod(sql, {
+      ownerId: row.owner_id,
+      scope: "app",
+      scopeId: row.doc_id,
+      subjectKind: "link",
+      subjectId: "",
+      subjectName: row.title ?? "",
+      grantedAt: millis(row.opened_at) ?? 0,
+      expiresAt: millis(row.expires_at),
+      endedAt: millis(row.expires_at) ?? now,
+      endKind: "expired",
+      endedBy: "",
+    });
+    await sql`delete from app_link where owner_id = ${row.owner_id} and doc_id = ${row.doc_id}`;
+  }
   await sql`delete from access_event where at < ${now - KEEP_EVENTS}`;
 }
 
@@ -314,21 +341,20 @@ export async function endPublicLink(
   });
 }
 
-export async function endFormLink(
-  sql: Sql,
-  input: {
-    ownerId: string;
-    docId: string;
-    title: string;
-    grantedAt: number | null;
-    expiresAt: number | null;
-    endedBy: string;
-  },
-): Promise<void> {
+type OwnLink = {
+  ownerId: string;
+  docId: string;
+  title: string;
+  grantedAt: number | null;
+  expiresAt: number | null;
+  endedBy: string;
+};
+
+async function endOwnLink(sql: Sql, scope: "form" | "app", input: OwnLink): Promise<void> {
   const now = Date.now();
   await logPeriod(sql, {
     ownerId: input.ownerId,
-    scope: "form",
+    scope,
     scopeId: input.docId,
     subjectKind: "link",
     subjectId: "",
@@ -340,6 +366,9 @@ export async function endFormLink(
     endedBy: input.endedBy,
   });
 }
+
+export const endFormLink = (sql: Sql, input: OwnLink) => endOwnLink(sql, "form", input);
+export const endAppLink = (sql: Sql, input: OwnLink) => endOwnLink(sql, "app", input);
 
 function periodFrom(row: {
   subject_kind: string;
@@ -366,7 +395,7 @@ function periodFrom(row: {
 export async function readTrail(
   sql: Sql,
   ownerId: string,
-  scope: "share" | "form",
+  scope: "share" | "form" | "app",
   scopeId: string,
 ): Promise<{ periods: GrantPeriod[]; events: AccessHit[] }> {
   const closed = await sql<{
@@ -403,4 +432,43 @@ export async function readTrail(
       actorName: row.actor_name,
     })),
   };
+}
+
+/** The links of applications made private, and of those in a folder taken out of public links. */
+export async function closeAppLinks(
+  sql: Sql,
+  ownerId: string,
+  target: { kind: "document" | "portfolio"; targetId: string },
+  endedBy: string,
+): Promise<void> {
+  const rows = await sql<{
+    doc_id: string;
+    title: string;
+    opened_at: unknown;
+    expires_at: unknown;
+  }>`
+    with recursive inside(id) as (
+      select id from vault_portfolio where user_id = ${ownerId} and id = ${target.targetId}
+      union
+      select p.id from vault_portfolio p join inside i on p.parent_id = i.id
+      where p.user_id = ${ownerId}
+    )
+    select l.doc_id, d.title, l.opened_at, l.expires_at from app_link l
+    join vault_doc d on d.user_id = l.owner_id and d.id = l.doc_id
+    where l.owner_id = ${ownerId} and (
+      (${target.kind} = 'document' and l.doc_id = ${target.targetId})
+      or (${target.kind} = 'portfolio' and d.portfolio_id in (select id from inside))
+    )
+  `;
+  for (const row of rows) {
+    await endAppLink(sql, {
+      ownerId,
+      docId: row.doc_id,
+      title: row.title,
+      grantedAt: millis(row.opened_at),
+      expiresAt: millis(row.expires_at),
+      endedBy,
+    });
+    await sql`delete from app_link where owner_id = ${ownerId} and doc_id = ${row.doc_id}`;
+  }
 }

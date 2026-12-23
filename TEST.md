@@ -3154,6 +3154,21 @@ height until it is let go. The editor of text was checked in Chrome only, not in
 
 A long press on a touch screen was not checked on a real device, nor were Safari and Firefox.
 
+## Round 161: applications published with a link
+
+| Checked in `app-publish.e2e.mjs` (6), `share-admin.test.ts` (9) and `form-limit.test.ts` (4)                                                                        |     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| Before publishing it tells the tables and columns that will be in sight, and no others                                                                              | ✅  |
+| Without an account: pages, slicer, right button without anything that changes it, no errors in the console; at 390 px nothing sticks out                            | ✅  |
+| Nothing else travels: hidden columns, what goes into a formula, its expression, the columns of the related table, unused tables, table names, ids of rows and owner | ✅  |
+| A later change of design does not come out until it is published again, with the same link                                                                          | ✅  |
+| Classified afterwards: the names of a related table go, a table says it cannot be seen, the application is closed; publishing is refused                            | ✅  |
+| In the trash, expired, withdrawn or made private, the link does not open; a new one is another address; it is all in its activity                                   | ✅  |
+| Whoever only edits it gets neither the button nor `publish_app`                                                                                                     | ✅  |
+| Excluding a folder from public links ends the links of the applications inside, and only those                                                                      | ✅  |
+
+Not checked: a workspace administrator publishing from the window, and Safari and Firefox.
+
 ## Useful commands
 
 ```bash

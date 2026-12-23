@@ -2881,8 +2881,6 @@ export const en: Record<string, string> = {
   "Resume las filas de la tabla: agrúpalas por una columna y cuenta, suma o promedia, en tablas dinámicas, gráficos o números.":
     "Sum up the rows of the table: group them by a column and count, add up or average, in pivot tables, charts or numbers.",
   Aplicación: "Application",
-  "Las aplicaciones no se pueden ver por enlace público.":
-    "Applications cannot be seen through a public link.",
   "Elige qué columnas se muestran.": "Choose which columns are shown.",
   "No hay filas que mostrar.": "There are no rows to show.",
   "Ver más": "See more",
@@ -2985,4 +2983,29 @@ export const en: Record<string, string> = {
   "Un filtro a la vista": "A filter in sight",
   "Un logotipo o una foto": "A logo or a photo",
   "Recuadros y líneas": "Boxes and lines",
+  Publicar: "Publish",
+  Publicada: "Published",
+  "Publicar…": "Publish…",
+  "Esta aplicación no se ve desde aquí. Quien la comparte puede publicarla con su propio enlace.":
+    "This application cannot be seen from here. Whoever shares it can publish it with its own link.",
+  "La has cambiado desde entonces: el enlace enseña la de antes.":
+    "It has changed since then: the link shows it as it was.",
+  "Publicada el {0}.": "Published on {0}.",
+  "Las filas de estas columnas, enteras: quien tenga el enlace puede verlas y descargarlas, aunque la página solo enseñe su total.":
+    "Every row of these columns: whoever has the link can see and download them, even if the page only shows their total.",
+  "Publicar los cambios": "Publish the changes",
+  "Ningún dato de tus tablas.": "No data from your tables.",
+  "Dejar de publicar": "Stop publishing",
+  "Sí, dejar de publicar": "Yes, stop publishing",
+  "Publicar la aplicación": "Publish the application",
+  "Qué quedará a la vista": "What will be in sight",
+  "Con el enlace, cualquiera la abre sin cuenta, recorre sus páginas y filtra. No puede cambiar nada, y los datos son los que tengan las tablas en ese momento.":
+    "With the link anyone opens it without an account, goes through its pages and filters. They cannot change anything, and the data is what the tables hold at that moment.",
+  "Por su clasificación, no se pueden publicar: {0}.":
+    "Because of their classification these cannot be published: {0}.",
+  "Demasiadas consultas seguidas. Espera un minuto y vuelve a intentarlo.":
+    "Too many requests in a row. Wait a minute and try again.",
+  "Elige un día que esté por llegar.": "Choose a day that is still to come.",
+  "La clasificación de «{0}» no permite enlaces públicos: quítala de las páginas para publicarla.":
+    "The classification of “{0}” does not allow public links: take it out of the pages to publish the application.",
 };

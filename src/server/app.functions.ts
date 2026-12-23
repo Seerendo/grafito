@@ -4,6 +4,8 @@ import { cleanDesign, packRows } from "@/domain/vault/app";
 import type { TableField } from "@/domain/vault/table";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { appDocument, readColumns, readDesign, saveDesign } from "@/server/app";
+import { isPublished } from "@/server/app-link";
+import { sharerFor } from "@/server/share-access";
 import { tableDocument } from "@/server/table";
 import { tableAccess } from "@/server/table-access";
 import { readFields } from "@/server/table-fields";
@@ -43,7 +45,18 @@ export const appOpen = createServerFn({ method: "GET" })
         fields: await readFields(ctx.sql, ctx.ownerId, tableId),
       };
     }
-    return { ok: true as const, canEdit: ctx.canEdit, design, tables };
+    const owner = await sharerFor(context.userId, data.shareId, {
+      kind: "document",
+      targetId: data.docId,
+    });
+    return {
+      ok: true as const,
+      canEdit: ctx.canEdit,
+      canPublish: Boolean(owner?.canShare),
+      published: owner?.canShare ? await isPublished(ctx.sql, ctx.ownerId, data.docId) : false,
+      design,
+      tables,
+    };
   });
 
 /** The rows of one of its tables; `columns` null for every column. */

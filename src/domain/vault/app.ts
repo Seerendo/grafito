@@ -322,15 +322,12 @@ export function filteredField(
   );
 }
 
-/**
- * The columns a page needs of a table, so no more than those travel. Null when it needs all of
- * them: a formula may read any.
- */
-export function columnsNeeded(
+/** The columns of a table a page shows or filters by. */
+export function columnsShown(
   page: AppPage,
   tableId: string,
   fieldsOf: (tableId: string) => TableField[] | undefined,
-): string[] | null {
+): string[] {
   const ids = new Set<string>();
   for (const item of page.items) {
     if (!("tableId" in item) || item.tableId !== tableId) continue;
@@ -348,9 +345,21 @@ export function columnsNeeded(
     const field = filteredField(filter, tableId, fieldsOf);
     if (field) ids.add(field.id);
   }
-  const fields = fieldsOf(tableId) ?? [];
-  if (fields.some((field) => field.type === "formula" && ids.has(field.id))) return null;
   return [...ids];
+}
+
+/**
+ * The columns a page needs of a table, so no more than those travel. Null when it needs all of
+ * them: a formula may read any.
+ */
+export function columnsNeeded(
+  page: AppPage,
+  tableId: string,
+  fieldsOf: (tableId: string) => TableField[] | undefined,
+): string[] | null {
+  const ids = columnsShown(page, tableId, fieldsOf);
+  const fields = fieldsOf(tableId) ?? [];
+  return fields.some((field) => field.type === "formula" && ids.includes(field.id)) ? null : ids;
 }
 
 /** What is chosen in a filter: some of its values, or from one to another (both included). */

@@ -105,7 +105,9 @@ export function FileView({
     if (links && !shareId)
       return (
         <p className="grid flex-1 place-items-center px-6 text-center text-sm text-muted">
-          {t("Las aplicaciones no se pueden ver por enlace público.")}
+          {t(
+            "Esta aplicación no se ve desde aquí. Quien la comparte puede publicarla con su propio enlace.",
+          )}
         </p>
       );
     return (

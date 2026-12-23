@@ -3,6 +3,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { z } from "zod";
 import type { Sql } from "@/lib/db";
 import {
+  closeAppLinks,
   endOrgGrant,
   endPublicLink,
   endUserGrant,
@@ -287,6 +288,7 @@ export async function writeShare(
       await archiveShare(sql, ownerId, current.id, endedBy);
       await sql`delete from share_item where id = ${current.id}`;
     }
+    if (input.kind === "document") await closeAppLinks(sql, ownerId, input, endedBy);
     await prunePublished(sql, ownerId);
     return { shareId: null, addedUserIds: [], addedOrgIds: [] };
   }

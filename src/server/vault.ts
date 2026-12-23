@@ -1449,6 +1449,7 @@ async function purgeDocs(sql: Sql, userId: string, ids: readonly string[]): Prom
       // Also table columns and rows; see table.ts.
       "data_meta",
       "data_form",
+      "app_link",
       "data_row",
       "data_row_history",
       "data_field",

@@ -797,4 +797,16 @@ export const enMcp: Record<string, string> = {
   "filters tiene que ser una lista de objetos.": "filters has to be a list of objects.",
   "Alguien cambió la aplicación mientras tanto. Vuelve a leerla con read_app.":
     "Someone changed the application meanwhile. Read it again with read_app.",
+  "Publica una aplicación propia, o de un espacio de trabajo que la persona administra, con un enlace que cualquiera abre sin cuenta para recorrer sus páginas y filtrar, sin cambiar nada. Quien tenga el enlace ve todas las filas de las columnas que usan sus páginas: dilo antes de publicarla. Los cambios de diseño posteriores no salen hasta publicarla otra vez, con el mismo enlace. publish no la retira, y ese enlace ya no vuelve.":
+    "Publishes an application of the person's own, or of a workspace they administer, with a link anyone opens without an account to go through its pages and filter, changing nothing. Whoever has the link sees every row of the columns its pages use: say so before publishing it. Later changes to the design do not come out until it is published again, with the same link. publish no withdraws it, and that link never comes back.",
+  "sí para publicarla, no para retirarla": "yes to publish it, no to withdraw it",
+  "Último día del enlace (AAAA-MM-DD) o never; vacío para no cambiarlo o, si es nuevo, sin caducidad":
+    "Last day of the link (YYYY-MM-DD) or never; empty to leave it as it is or, if new, without expiry",
+  "publish: sí o no.": "publish: yes or no.",
+  "No publicó la aplicación": "Did not publish the application",
+  "No estaba publicada.": "It was not published.",
+  "Dejó de publicar «{0}»": "Stopped publishing “{0}”",
+  "Publicó la aplicación «{0}»": "Published the application “{0}”",
+  "expires: una fecha que esté por llegar (AAAA-MM-DD), o never.":
+    "expires: a date still to come (YYYY-MM-DD), or never.",
 };

@@ -1225,6 +1225,16 @@ portfolio at that moment, and the note's text as the merge base).
   types inside the design, so whoever can open the application needs no other
   file. `readsOf` (`domain/vault/pivot.ts`) says which columns each kind of
   chart reads; what was chosen for another kind is neither asked for nor sent.
+  A published one (`app_link`, migration 0082; `server/app-link.ts`) has its own
+  token and route, `/a/:token` (`routes/a/$token.tsx`), which draws `AppView` with
+  the token in place of a session. The link keeps the design of when it was
+  published, so whoever edits without being able to share publishes nothing.
+  `publicAppTable` takes a table and never columns: the server works out which ones
+  the published pages show (`columnsShown`) and sends those, with formulas already
+  computed and references replaced by names, without ids, authors or times. The
+  classification of the application and of each table is checked at each request;
+  rows are kept a minute per link and table, and requests are limited per address
+  (`form-limit.ts`). Expiry and history go through `access-trace.ts`, scope `app`.
   Copies and transfers rename the tables in it as they do in relations
   (`table-ids.ts`). The tables chosen for it are kept as `{ tableId }`, so they
   are renamed too. A page with a `canvas` (`domain/vault/app-canvas.ts`,
@@ -1684,6 +1694,7 @@ assistants through MCP.
 | `list_comments`, `add_comment`                                                                                     | `notes.read`        | Comments, as in the app: readers of a share may comment                                                                                                          |
 | `link_documents`, `link_pdf_phrase`                                                                                | `links.manage`      | A manual link from an editable document; a link anchored on a PDF phrase                                                                                         |
 | `create_table`, `query_table`, `add_table_row`, `set_table_cell`                                                   | upload, read, edit  | Tables by column name; formulas already calculated                                                                                                               |
+| `publish_app`                                                                                                      | share               | Gives an application its public link, republishes its design with the same one, sets its expiry or takes it away; answers with the columns anyone will see       |
 | `create_app`, `read_app`, `set_app_tables`, `save_app_page`, `save_app_card`, `remove_app_page`, `remove_app_card` | upload, read, edit  | Pages and components of an application by the names of tables and columns, and their place on its canvas; removing asks first                                    |
 | `delete_table_row`                                                                                                 | `notes.edit`        | Deletes a row (kept in its history); `confirm` must repeat the row id                                                                                            |
 | `create_office_file`                                                                                               | `files.upload`      | A blank `.docx`, `.xlsx` or `.pptx` from `domain/vault/office-blank.ts` (quota checked, stored like an upload), in the account's language unless `language` says |

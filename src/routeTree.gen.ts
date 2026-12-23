@@ -26,6 +26,7 @@ import { Route as CompartidosIndexRouteImport } from './routes/compartidos/index
 import { Route as CompartidosShareIdRouteImport } from './routes/compartidos/$shareId'
 import { Route as DavIndexRouteImport } from './routes/dav/index'
 import { Route as DavSplatRouteImport } from './routes/dav/$'
+import { Route as ATokenRouteImport } from './routes/a/$token'
 import { Route as FTokenRouteImport } from './routes/f/$token'
 import { Route as FormsTokenRouteImport } from './routes/forms/$token'
 import { Route as FormulariosTokenRouteImport } from './routes/formularios/$token'
@@ -146,6 +147,11 @@ const DavIndexRoute = DavIndexRouteImport.update({
 const DavSplatRoute = DavSplatRouteImport.update({
   id: '/dav/$',
   path: '/dav/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ATokenRoute = ATokenRouteImport.update({
+  id: '/a/$token',
+  path: '/a/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FTokenRoute = FTokenRouteImport.update({
@@ -346,6 +352,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
+  '/a/$token': typeof ATokenRoute
   '/f/$token': typeof FTokenRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
@@ -400,6 +407,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
+  '/a/$token': typeof ATokenRoute
   '/f/$token': typeof FTokenRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
@@ -456,6 +464,7 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
+  '/a/$token': typeof ATokenRoute
   '/f/$token': typeof FTokenRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
@@ -513,6 +522,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
+    | '/a/$token'
     | '/f/$token'
     | '/forms/$token'
     | '/formularios/$token'
@@ -567,6 +577,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
+    | '/a/$token'
     | '/f/$token'
     | '/forms/$token'
     | '/formularios/$token'
@@ -622,6 +633,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
+    | '/a/$token'
     | '/f/$token'
     | '/forms/$token'
     | '/formularios/$token'
@@ -678,6 +690,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   CompartidosShareIdRoute: typeof CompartidosShareIdRoute
   DavSplatRoute: typeof DavSplatRoute
+  ATokenRoute: typeof ATokenRoute
   FTokenRoute: typeof FTokenRoute
   FormsTokenRoute: typeof FormsTokenRoute
   FormulariosTokenRoute: typeof FormulariosTokenRoute
@@ -825,6 +838,13 @@ declare module '@tanstack/react-router' {
       path: '/dav/$'
       fullPath: '/dav/$'
       preLoaderRoute: typeof DavSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/a/$token': {
+      id: '/a/$token'
+      path: '/a/$token'
+      fullPath: '/a/$token'
+      preLoaderRoute: typeof ATokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/f/$token': {
@@ -1211,6 +1231,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   CompartidosShareIdRoute: CompartidosShareIdRoute,
   DavSplatRoute: DavSplatRoute,
+  ATokenRoute: ATokenRoute,
   FTokenRoute: FTokenRoute,
   FormsTokenRoute: FormsTokenRoute,
   FormulariosTokenRoute: FormulariosTokenRoute,

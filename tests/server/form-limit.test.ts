@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  allowPublicApp,
   allowPublicForm,
   clientAddress,
   LIMITS,
@@ -32,4 +33,13 @@ test("la dirección es la que añade el gateway, no la que manda el cliente", ()
     "203.0.113.9",
   );
   assert.equal(clientAddress(new Headers()), "desconocida");
+});
+
+test("una aplicación publicada aguanta una oficina, no un barrido", () => {
+  resetFormLimits();
+  for (let index = 0; index < LIMITS.appPerAddress; index += 1)
+    assert.ok(allowPublicApp("1.1.1.1", 1000));
+  assert.equal(allowPublicApp("1.1.1.1", 1000), false);
+  assert.ok(allowPublicApp("2.2.2.2", 1000));
+  assert.ok(allowPublicApp("1.1.1.1", 62_000));
 });

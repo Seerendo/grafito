@@ -32,6 +32,7 @@ const WITH_DOCUMENT = [
   ["data_row_history", "owner_id", "doc_id"],
   ["data_meta", "owner_id", "doc_id"],
   ["data_form", "owner_id", "doc_id"],
+  ["app_link", "owner_id", "doc_id"],
   ["data_form_invite", "owner_id", "doc_id"],
   ["mail_archive_reference", "document_owner_id", "document_id"],
 ] as const;
