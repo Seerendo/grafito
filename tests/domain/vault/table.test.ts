@@ -142,6 +142,17 @@ test("lee CSV con comillas, saltos de línea dentro y punto y coma", () => {
   ]);
 });
 
+test("el separador de un CSV no se busca dentro de las comillas", () => {
+  assert.deepEqual(parseCsv('"Apellidos, nombre";Edad\n"Pérez, Ana";30\n'), [
+    ["Apellidos, nombre", "Edad"],
+    ["Pérez, Ana", "30"],
+  ]);
+  assert.deepEqual(parseCsv('"Uno;\ndos;",Tres\n1,2\n'), [
+    ["Uno;\ndos;", "Tres"],
+    ["1", "2"],
+  ]);
+});
+
 test("escribir y volver a leer un CSV deja lo mismo", () => {
   const rows = [
     ["Título", "Detalle"],

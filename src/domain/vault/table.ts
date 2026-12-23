@@ -569,7 +569,8 @@ const BOM = String.fromCharCode(0xfeff);
 /** Parse comma/semicolon CSV with escaped quotes and multiline quoted fields. */
 export function parseCsv(text: string): string[][] {
   const source = text.startsWith(BOM) ? text.slice(1) : text;
-  const firstLine = source.split(/\r?\n/, 1)[0] ?? "";
+  // The heading, without what goes in quotes: a comma in a name separates nothing.
+  const firstLine = source.replace(/"(?:[^"]|"")*"/g, "").split(/\r?\n/, 1)[0] ?? "";
   const separator =
     (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
   const rows: string[][] = [];
