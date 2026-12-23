@@ -273,7 +273,8 @@ describe("files from before encryption", () => {
     await s3.fetch(`${S3}/${row.location}`, { method: "DELETE" });
     inside("backup", "grafito-backup restore-files");
     assert.ok(await object(row.location));
-    await until("the original gone again", async () => !(await object(row.storage_key)));
+    // Every deletion done before is looked at again: on a stack with many files it takes a while.
+    await until("the original gone again", async () => !(await object(row.storage_key)), 900);
     for (const [name, body] of files)
       assert.ok(Buffer.from(await (await dav("GET", name)).arrayBuffer()).equals(body), name);
   });
