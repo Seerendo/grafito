@@ -424,6 +424,8 @@ export const en: Record<string, string> = {
   "miembros directos ·": "direct members ·",
   "con sus sub-organizaciones": "including sub-organizations",
   "Nueva sub-organización": "New sub-organization",
+  "Su espacio de trabajo, o el de una sub-organización, todavía guarda documentos. Muévelos o elimínalos, también de su papelera, antes de borrar la organización.":
+    "Its workspace, or that of a sub-organization, still keeps documents. Move or delete them, from its trash too, before deleting the organization.",
   "¿Borrar con sus sub-organizaciones?": "Delete with its sub-organizations?",
   Miembros: "Members",
   "Sin miembros todavía.": "No members yet.",

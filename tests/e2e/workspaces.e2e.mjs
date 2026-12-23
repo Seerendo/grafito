@@ -419,5 +419,42 @@ for (const engine of engines) {
       await win.waitFor();
       await ana.context.close();
     });
+
+    test("una organización no se borra mientras su espacio de trabajo guarde documentos", async () => {
+      const [ws] = await query(
+        `select w.owner_id from workspace w join app_org o on o.id = w.org_id where o.name = $1`,
+        [name],
+      );
+      const kept = async () =>
+        (
+          await query(
+            `select count(*)::int n from vault_doc
+             where user_id = $1 and (not deleted or deleted_at is not null)`,
+            [ws.owner_id],
+          )
+        )[0].n;
+      assert.ok((await kept()) > 0, "the workspace has documents");
+      const win = await adminSection(page);
+      await win.getByRole("button", { name: "Organizaciones", exact: true }).first().click();
+      await win.getByRole("button", { name, exact: false }).first().click();
+      const remove = async () => {
+        const yes = win.getByRole("button", { name: "Sí", exact: true });
+        if (!(await yes.count()))
+          await win.getByRole("button", { name: "Eliminar", exact: true }).click();
+        await yes.click();
+      };
+      await remove();
+      await win.getByText(/todavía guarda documentos/).waitFor();
+      assert.equal((await query(`select 1 from app_org where name = $1`, [name])).length, 1);
+
+      // Emptied, it goes, and nothing of its workspace stays.
+      await query(`delete from vault_doc where user_id = $1`, [ws.owner_id]);
+      await remove();
+      await until(
+        async () => !(await query(`select 1 from app_org where name = $1`, [name])).length,
+        "deleted",
+      );
+      assert.equal((await query(`select 1 from "user" where id = $1`, [ws.owner_id])).length, 0);
+    });
   });
 }

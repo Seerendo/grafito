@@ -181,9 +181,38 @@ export async function moveOrg(
   return { ok: true };
 }
 
-/** Cascade organization deletion through descendants. */
-export async function deleteOrg(sql: Sql, id: string): Promise<void> {
-  await sql`delete from app_org where id = ${id}`;
+/**
+ * Delete an organization and those below it. Not while a workspace of theirs keeps documents, in
+ * its trash too: they belong to that workspace, and nobody could open them again.
+ */
+export async function deleteOrg(
+  sql: Sql,
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  return sql.transaction(async (tx) => {
+    const spaces = await tx<{ owner_id: string; full: unknown }>`
+      with recursive tree(id) as (
+        select id from app_org where id = ${id}
+        union
+        select c.id from app_org c join tree t on c.parent_id = t.id
+      )
+      select w.owner_id, (exists (
+        select 1 from vault_doc d
+        where d.user_id = w.owner_id and (not d.deleted or d.deleted_at is not null)
+      ))::int as full
+      from workspace w join tree t on t.id = w.org_id
+    `;
+    if (spaces.some((space) => Number(space.full)))
+      return {
+        ok: false as const,
+        error:
+          "Su espacio de trabajo, o el de una sub-organización, todavía guarda documentos. Muévelos o elimínalos, también de su papelera, antes de borrar la organización.",
+      };
+    await tx`delete from app_org where id = ${id}`;
+    // The internal accounts of the workspaces, with their empty folders.
+    for (const space of spaces) await tx`delete from "user" where id = ${space.owner_id}`;
+    return { ok: true as const };
+  });
 }
 
 /**

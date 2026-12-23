@@ -99,7 +99,8 @@ export const deleteOrgFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { sql, actor, ok } = await manager(context.userId);
     if (!ok) return DENIED;
-    await deleteOrg(sql, data.id);
+    const result = await deleteOrg(sql, data.id);
+    if (!result.ok) return result;
     await log(sql, actor.loginName || actor.displayName, "Borra una organización", context.userId);
     return { ok: true as const };
   });

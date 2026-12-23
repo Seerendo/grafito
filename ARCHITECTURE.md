@@ -525,7 +525,8 @@ Administration → Users and permissions → Organizations (`orgs.manage`
 permission).
 
 - **Hierarchy:** organizations can have sub-organizations, with no cycles.
-  Deleting one deletes its sub-organizations.
+  Deleting one deletes its sub-organizations. It is refused while the workspace
+  of any of them keeps documents, in its trash too.
 - **Members:** each organization has its own members.
 - **Sharing:** when a note or portfolio is **shared** with an organization, its
   members and the members of all its sub-organizations see it. The server
