@@ -34,6 +34,8 @@ const s3 = new AwsClient({
   service: "s3",
   region: "us-east-1",
 });
+/** Where the backup service keeps the encrypted copy of the files. */
+const COPY = "/backups/encrypted/files";
 const KEY_FILE = "/app/.data/secrets/files-master-key";
 const login = `e2ecif-${stamp}`;
 const userId = `e2ecif-${randomUUID()}`;
@@ -280,13 +282,30 @@ describe("encrypted files", () => {
   });
 
   test("the copies hold the files and their master key, and restore them", async () => {
+    // What a copy that was interrupted leaves: rclone's own name for a file still being written.
+    const { location: whole } = await sealedRow(big.key);
+    const partial = `${whole}.e2ecafe1.partial`;
+    const cut = () =>
+      inside(
+        "backup",
+        `sh -c "mkdir -p $(dirname ${COPY}/${partial}) && echo cut > ${COPY}/${partial}.bin"`,
+      );
+    cut();
     inside("backup", "grafito-backup now");
+    assert.equal(inside("backup", `find ${COPY} -name "*.e2ecafe1.partial.bin"`).trim(), "");
+    cut();
     // The exit code also counts files other suites name without storing them.
-    const { stdout } = spawnSync(`${compose} exec -T backup grafito-backup check`, {
+    const { stdout, stderr } = spawnSync(`${compose} exec -T backup grafito-backup check`, {
       shell: true,
       encoding: "utf8",
     });
-    assert.match(stdout, /files: their master key is in the copy/);
+    // Another run may have left files whose key no copy ever had: this one's has to be there.
+    const [{ value: master }] = await query(
+      `select value from app_setting where key = 'file_encryption_key_id'`,
+    );
+    const said = `${stdout}${stderr}`.match(/files: their master key is (.*)/)?.[1];
+    assert.match(said ?? "", /in the copy/);
+    assert.ok(!said.includes(master), said);
     const row = await sealedRow(big.key);
     assert.ok(!stdout.includes(row.location));
     assert.ok(inside("backup", "grafito-backup secrets").includes(`files-master-key=${code}`));
@@ -295,9 +314,12 @@ describe("encrypted files", () => {
     inside("backup", "grafito-backup restore-files");
     const back = await api(`/api/files/${big.id}`);
     assert.ok(Buffer.from(await back.arrayBuffer()).equals(big.plain));
+    assert.equal((await s3.fetch(`${S3}/${partial}`)).status, 404, "not restored as a file");
   });
 
   test("without the master key nothing opens or enters, and the code brings it back", async () => {
+    // The copies took minutes without a turn for the event loop: let it drop the closed sockets.
+    await new Promise((resolve) => setTimeout(resolve, 200));
     inside("app", `mv ${KEY_FILE} ${KEY_FILE}.e2e`);
     assert.equal((await api(`/api/files/${big.id}`)).status, 503);
     const start = await post("/api/files/uploads", { name: "x.txt", mime: "text/plain", size: 3 });

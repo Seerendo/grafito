@@ -39,7 +39,11 @@ const token = `gft_${randomBytes(32).toString("base64url")}`;
 const client = new pg.Client({ connectionString: DATABASE_URL });
 const query = async (text, values = []) => (await client.query(text, values)).rows;
 const inside = (service, command) =>
-  execSync(`${compose} exec -T ${service} ${command}`, { encoding: "utf8" }).trim();
+  execSync(`${compose} exec -T ${service} ${command}`, {
+    encoding: "utf8",
+    // With many files the copies say a lot.
+    maxBuffer: 64 * 1024 * 1024,
+  }).trim();
 const dav = (method, name, init = {}) =>
   fetch(`${base}/dav/Personal/${encodeURIComponent(name)}`, {
     method,

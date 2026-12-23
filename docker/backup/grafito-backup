@@ -159,8 +159,15 @@ copy_files() {
   return "$done"
 }
 
+# What rclone calls a file until it is whole. A copy that was interrupted leaves some behind: they
+# are no file of Grafito, and copied as one they would be written over by the next copy's own.
+PARTIAL='*.????????.partial'
+
 copy_files_locked() {
-  if rclone copy "$BUCKET" "$FILES" --update --use-server-modtime --transfers 4; then
+  # Nobody else is writing here now (files-lock).
+  [ ! -d "$ROOT/${ENCRYPTED:+encrypted/}files" ] || rclone delete "$FILES" --include "$PARTIAL" ||
+    fail "what an interrupted copy left could not be removed"
+  if rclone copy "$BUCKET" "$FILES" --exclude "$PARTIAL" --update --use-server-modtime --transfers 4; then
     say "files $(date -u +%Y-%m-%dT%H:%M:%SZ)${ENCRYPTED:+ (encrypted)}"
   else
     fail "files FAILED"
@@ -295,7 +302,7 @@ case "${1:-db}" in
     rclone cat "$DB/$name" | pg_restore --clean --if-exists --no-owner -d "$PGDATABASE"
     ;;
   restore-files)
-    rclone copy "$FILES" "$BUCKET" --update --use-server-modtime --transfers 4
+    rclone copy "$FILES" "$BUCKET" --exclude "$PARTIAL" --update --use-server-modtime --transfers 4
     # The copy may bring back files deleted since, such as the originals of the encrypted ones:
     # Grafito looks at them again, and keeps the ones some document names.
     psql -qc "update blob_deletion set done_at = null, attempts = 0, next_at = now()
