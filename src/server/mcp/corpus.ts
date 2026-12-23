@@ -139,6 +139,9 @@ export type ToolResult = {
   event: { label: string; ok: boolean; docId?: string; changed?: boolean };
 };
 
+/** The section to change is not in the note, or no longer. */
+class SectionGone extends Error {}
+
 type Opened = { ownerId: string; document: Document };
 
 /** What the sharing tools change: a document or folder, whose it is, and through which share. */
@@ -824,15 +827,13 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       if (refused) return fail("No puede editarlo", { error: refused });
       const ownerId = await writableOwner(sql, userId, picked.doc);
       if (!ownerId) return fail("No puede editarlo", { error: "Ya no puedes editarlo." });
-      const currentDoc = await getDoc(sql, ownerId, picked.doc.id);
-      if (!currentDoc)
-        return fail("No encontró la nota", { error: "No lo encontré entre lo que puedes abrir." });
+      const added = input.append ? input.content : undefined;
       const content =
-        input.content === undefined
-          ? undefined
-          : input.append
-            ? `${currentDoc.content.trimEnd()}\n\n${input.content}`
-            : input.content;
+        added === undefined
+          ? input.content
+          : (current: string) => `${current.trimEnd()}\n\n${added}`;
+      if (!(await getDoc(sql, ownerId, picked.doc.id)))
+        return fail("No encontró la nota", { error: "No lo encontré entre lo que puedes abrir." });
       const saved = await updateNote(sql, ownerId, picked.doc.id, {
         content,
         title: input.title?.trim() || undefined,
@@ -866,38 +867,48 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
       const currentDoc = await getDoc(sql, ownerId, picked.doc.id);
       if (!currentDoc || currentDoc.kind !== "markdown")
         return fail("No encontró la nota", { error: "No encontré esa nota Markdown." });
-      const current = currentDoc.content.replace(/\r\n?/g, "\n");
-      const found = findSection(current, input.section);
-      if (!found)
+      let changed = { text: input.section, slug: "" };
+      let seen = "";
+      const body = input.content.replace(/\r\n?/g, "\n").trim();
+      // The heading stays; its body is the new text, then the rest of the note.
+      const replaced = (stored: string): string => {
+        seen = stored.replace(/\r\n?/g, "\n");
+        const found = findSection(seen, input.section);
+        if (!found) throw new SectionGone();
+        changed = { text: found.text, slug: found.slug };
+        const head = seen.slice(0, found.bodyOffset).replace(/\n*$/, "\n");
+        const tail = seen.slice(found.end).replace(/^\n+/, "");
+        return `${head}${body ? `\n${body}\n` : ""}${tail ? `\n${tail}` : ""}`;
+      };
+      let saved: Document;
+      try {
+        saved = await updateNote(sql, ownerId, picked.doc.id, {
+          content: replaced,
+          actor,
+          actorId: userId,
+        });
+      } catch (error) {
+        if (!(error instanceof SectionGone)) throw error;
         return fail("No encontró la sección", {
           error: "No hay una sección con ese título o ancla. Estas son las que hay:",
-          sections: sections(current).map((section) => ({
+          sections: sections(seen).map((section) => ({
             title: section.text,
             anchor: section.slug,
           })),
         });
-      const body = input.content.replace(/\r\n?/g, "\n").trim();
-      const head = current.slice(0, found.bodyOffset).replace(/\n*$/, "\n");
-      const tail = current.slice(found.end).replace(/^\n+/, "");
-      // The heading stays; its body is the new text, then the rest of the note.
-      const content = `${head}${body ? `\n${body}\n` : ""}${tail ? `\n${tail}` : ""}`;
-      const saved = await updateNote(sql, ownerId, picked.doc.id, {
-        content,
-        actor,
-        actorId: userId,
-      });
+      }
       invalidate();
       return {
         result: {
           id: saved.id,
           title: saved.title,
-          section: found.text,
-          anchor: found.slug,
+          section: changed.text,
+          anchor: changed.slug,
           place: picked.doc.place,
           access: picked.doc.access,
         },
         event: {
-          label: `Editó «${found.text}» en «${saved.title}»`,
+          label: `Editó «${changed.text}» en «${saved.title}»`,
           ok: true,
           docId: saved.id,
           changed: true,

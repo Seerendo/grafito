@@ -677,7 +677,11 @@ export async function updateNote(
   id: string,
   input: {
     title?: string;
-    content?: string;
+    /**
+     * The new text, or how to make it from the one there is: asked again when somebody else saves
+     * meanwhile, so what they wrote is not lost.
+     */
+    content?: string | ((current: string) => string);
     portfolioId?: string | null;
     actor: string;
     /** Non-owner mutation actor for email notifications. */
@@ -687,9 +691,12 @@ export async function updateNote(
     expected?: number;
   },
 ): Promise<Document> {
-  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+  // Several changes sent together (an agent does it) each wait for the others: more turns.
+  const limit = typeof input.content === "function" ? WRITE_TRIES * 10 : WRITE_TRIES;
+  for (let tries = 0; tries < limit; tries += 1) {
     const doc = await updateNoteOnce(sql, userId, id, input);
     if (doc) return doc;
+    if (tries >= WRITE_TRIES) await new Promise((done) => setTimeout(done, Math.random() * 100));
   }
   throw new StaleNote();
 }
@@ -706,7 +713,9 @@ async function updateNoteOnce(
   if (input.expected !== undefined && input.expected !== current.updatedAt) throw new StaleNote();
   if (input.content !== undefined && current.kind !== "markdown")
     throw new VaultError("Un archivo no tiene texto que editar.");
-  if (input.content !== undefined && input.content.length > MAX_CONTENT)
+  const content =
+    typeof input.content === "function" ? input.content(current.content) : input.content;
+  if (content !== undefined && content.length > MAX_CONTENT)
     throw new VaultError("La nota es demasiado larga.");
   if (input.portfolioId && !(await portfolioExists(sql, userId, input.portfolioId))) {
     throw new VaultError("Ese portafolio no existe.", 404);
@@ -730,7 +739,7 @@ async function updateNoteOnce(
   const doc: Document = {
     ...current,
     title,
-    content: input.content ?? current.content,
+    content: content ?? current.content,
     portfolioId: input.portfolioId !== undefined ? input.portfolioId : current.portfolioId,
     updatedAt: now,
     updatedBy: input.actor,
