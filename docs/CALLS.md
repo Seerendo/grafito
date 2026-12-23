@@ -43,8 +43,8 @@ If `COMPOSE_FILE` names other files already, add this one at the end. Then:
 2. Let the two ports in through the server's firewall. With firewalld:
 
    ```bash
+   sudo firewall-cmd --add-port=7882/udp --add-port=7881/tcp
    sudo firewall-cmd --permanent --add-port=7882/udp --add-port=7881/tcp
-   sudo firewall-cmd --reload
    ```
 
 3. If people connect from outside your network, forward both ports to the server in the router,

@@ -1640,8 +1640,78 @@ permission.
   comes back by itself.
 - Without a camera, or without permission for it, one can still enter to watch, listen and write.
 
-**On a server they need two more ports**, `7882/udp` and `7881/tcp`, and HTTPS: see
-[docs/CALLS.md](docs/CALLS.md). Until then they only work on the computer Grafito runs on.
+### Setting up video calls
+
+Without configuration they only work on the computer Grafito runs on. The picture and the sound do
+not go through port `8080`, a proxy or a tunnel such as Cloudflare's: each browser sends them straight
+to two more ports of the server, `7882/udp` and `7881/tcp`. People must also open Grafito with
+**HTTPS**, or the browser does not give the camera or the microphone.
+
+**On a Linux server:**
+
+1. Add this line to `.env`. If it has a `COMPOSE_FILE` already, add
+   `:docker-compose.calls-host.yml` at the end of it.
+
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.calls-host.yml
+   ```
+
+2. Open the two ports in the server's firewall. With firewalld (AlmaLinux, Rocky, RHEL, Fedora), now
+   and after a restart:
+
+   ```bash
+   sudo firewall-cmd --add-port=7882/udp --add-port=7881/tcp
+   sudo firewall-cmd --permanent --add-port=7882/udp --add-port=7881/tcp
+   ```
+
+   With ufw (Ubuntu, Debian):
+
+   ```bash
+   sudo ufw allow 7882/udp
+   sudo ufw allow 7881/tcp
+   ```
+
+3. For calls of many people, give the network larger buffers:
+
+   ```bash
+   printf 'net.core.rmem_max=5000000\nnet.core.wmem_max=5000000\n' | sudo tee /etc/sysctl.d/60-grafito-calls.conf
+   sudo sysctl -p /etc/sysctl.d/60-grafito-calls.conf
+   ```
+
+4. Start it, and see that `livekit` and `call-recorder` become `healthy`:
+
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+**With Docker Desktop** (Windows, macOS), instead of the file of step 1, put in `.env` the address of
+the computer on your network, run `docker compose up -d` and let the two ports in through its
+firewall:
+
+```bash
+CALLS_NODE_IP=192.168.1.20
+```
+
+**From where people connect:**
+
+| From                                   | What else it needs                                                  |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| The server's own network               | Nothing                                                             |
+| Outside, through a VPN with the server | Nothing on a Linux server                                           |
+| Outside, without a VPN                 | The router forwards both ports to the server, with the same numbers |
+
+If the calls are only internal, leave the router alone.
+
+Then, in Administración:
+
+- **Seguridad → Videollamadas**: how many calls, people and recordings at once, and how much they may
+  send. If people connect from outside, set it below the upload of your connection.
+- **Usuarios y permisos → Roles**: who has the permissions to use video calls and to record them.
+- **Extensiones → Videollamadas** turns them off for everybody.
+
+Recordings need MinIO or S3. The limits of processor and memory, how much each size of call takes and
+what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 
 ## Notifications
 
@@ -1855,7 +1925,8 @@ Grafito sends its own emails with is set in **Administración → Correo electr�
 
 ### Video calls
 
-The rest, with the limits of processor and memory, is in [docs/CALLS.md](docs/CALLS.md).
+The steps are in [Setting up video calls](#setting-up-video-calls), and the rest, with the limits of
+processor and memory, in [docs/CALLS.md](docs/CALLS.md).
 
 | Variable                           | What it is                                                                                      | Default               |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------- |
