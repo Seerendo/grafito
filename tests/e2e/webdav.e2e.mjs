@@ -111,6 +111,41 @@ describe("WebDAV", () => {
     assert.equal((await dav("GET", encodeURIComponent(note))).status, 404);
   });
 
+  test("a new name that only changes capitals renames, and deletes nothing", async () => {
+    const to = (path) => ({ destination: `${base}/dav/Personal/${path}`, overwrite: "T" });
+    const lower = `caps-${stamp}`;
+    const upper = `CAPS-${stamp}`;
+    assert.equal((await dav("PUT", `${lower}.txt`, { body: "texto" })).status, 201);
+    assert.equal((await dav("PUT", `${lower}.md`, { body: "nota" })).status, 201);
+    assert.equal((await dav("MKCOL", lower)).status, 201);
+    for (const [from, name] of [
+      [`${lower}.txt`, `${upper}.txt`],
+      [`${lower}.md`, `${upper}.md`],
+      [`${lower}/`, `${upper}/`],
+    ]) {
+      const moved = await dav("MOVE", from, { headers: to(name) });
+      assert.equal(moved.status, 201, `${from}: ${await moved.text()}`);
+    }
+    assert.equal(await (await dav("GET", `${upper}.txt`)).text(), "texto");
+    assert.equal(await (await dav("GET", `${upper}.md`)).text(), "nota");
+    const listed = await (await dav("PROPFIND", "", { headers: { depth: "1" } })).text();
+    for (const name of [`${upper}.txt`, `${upper}.md`, upper])
+      assert.ok(listed.includes(`<d:displayname>${name}</d:displayname>`), name);
+  });
+
+  test("a move that is refused for its title leaves what was there", async () => {
+    const taken = `Ocupado ${stamp}`;
+    const path = encodeURIComponent(taken);
+    assert.equal((await dav("PUT", path, { body: "archivo sin extensión" })).status, 201);
+    assert.equal((await dav("PUT", `${path}.md`, { body: "nota" })).status, 201);
+    assert.equal((await dav("PUT", `mueve-${stamp}.md`, { body: "otra" })).status, 201);
+    const moved = await dav("MOVE", `mueve-${stamp}.md`, {
+      headers: { destination: `${base}/dav/Personal/${path}`, overwrite: "T" },
+    });
+    assert.equal(moved.status, 409, await moved.text());
+    assert.equal(await (await dav("GET", path)).text(), "archivo sin extensión");
+  });
+
   test("a file the antivirus could not read whole is refused, not taken as clean", async () => {
     const { storedZip } = await import("../../src/domain/vault/office-blank.ts");
     // clamd stops after 10,000 files inside an archive.

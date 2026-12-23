@@ -596,7 +596,15 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
   ) {
     return plain(423, "Bloqueado.");
   }
-  const occupied = await locate(bag, destWhere);
+  const found = await locate(bag, destWhere);
+  // Names are found whatever their capitals: a new name that only changes them finds itself.
+  const itself =
+    found?.kind === "file"
+      ? source.kind === "file" && found.doc.id === source.doc.id
+      : found?.kind === "folder" &&
+        source.kind === "folder" &&
+        found.portfolioId === source.portfolioId;
+  const occupied = itself ? null : found;
   if (occupied && !overwriteAllowed(request.headers.get("overwrite")))
     return plain(412, "Ya existe.");
   if (occupied && occupied.kind === "folder") return plain(409, "El destino es una carpeta.");
@@ -645,6 +653,20 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
       throw error;
     }
   }
+  const title = noteTitleFromName(tail.name);
+  // Before anything is taken away: a move that is refused changes nothing.
+  if (
+    source.kind === "file" &&
+    source.doc.kind === "markdown" &&
+    !(await titleFree(
+      bag.sql,
+      source.ownerId,
+      title,
+      source.doc.id,
+      occupied?.kind === "file" ? occupied.doc.id : "",
+    ))
+  )
+    return plain(409, "Ya hay una nota con ese título.");
   if (occupied?.kind === "file") await deleteDoc(bag.sql, occupied.ownerId, occupied.doc.id);
   if (source.kind === "folder" && source.portfolioId) {
     const name = sanitizeBase(tail.name);
@@ -656,9 +678,6 @@ async function moveOne(bag: Bag, request: Request, where: DavWhere): Promise<Res
       deletedPortfolios: [],
     });
   } else if (source.kind === "file" && source.doc.kind === "markdown") {
-    const title = noteTitleFromName(tail.name);
-    if (!(await titleFree(bag.sql, source.ownerId, title, source.doc.id)))
-      return plain(409, "Ya hay una nota con ese título.");
     await updateNote(bag.sql, source.ownerId, source.doc.id, {
       title,
       ...(renaming ? {} : { portfolioId: parent.portfolioId }),
@@ -1174,10 +1193,12 @@ async function titleFree(
   ownerId: string,
   title: string,
   exceptId = "",
+  replacedId = "",
 ): Promise<boolean> {
   const rows = await sql<{ id: string }>`
     select id from vault_doc
-    where user_id = ${ownerId} and not deleted and kind = 'markdown' and lower(title) = lower(${title}) and id <> ${exceptId}
+    where user_id = ${ownerId} and not deleted and kind = 'markdown' and lower(title) = lower(${title})
+      and id <> ${exceptId} and id <> ${replacedId}
     limit 1
   `;
   return rows.length === 0;
