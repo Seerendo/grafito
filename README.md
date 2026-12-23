@@ -1624,10 +1624,14 @@ permission.
   link.
 - **Coming in.** Whoever was called or is in the conversation enters directly. Anybody else with the
   link asks, and whoever runs the call lets them in or not.
-- **In the call:** microphone (`M`), camera (`V`), raised hand (`H`), chat (`C`), people (`P`) and
-  sharing the screen, where the browser can (not on phones). A person or a shared screen can be pinned. With many people they are in pages,
-  and whoever speaks comes to the first.
-- **Who runs it** mutes, removes, lets others run it too and ends it for everybody. When they
+- **In the call:** the bar at the bottom has the microphone (`M`) and the camera (`V`), each with an
+  arrow to choose the device, people (`P`), chat (`C`), sharing the screen, where the browser can (not
+  on phones), raising the hand (`H`) and recording. On a narrow window what does not fit is in **Más**.
+- **How it looks** is chosen in **Vista**: automatic (of two, the other one fills the window and your
+  own picture floats in a corner; with more, all alike), tiles, or whoever speaks large. A shared screen
+  is always large, and any person can be pinned. **Full screen** is `F`. With many people they are in
+  pages, and whoever speaks comes to the first.
+- **Who runs it** mutes one person or everybody, removes, lets others run it too and ends it for everybody. When they
   leave, whoever has been in it the longest takes over.
 - **Its chat** is seen by everybody in the call, also those who come later, and is deleted when the
   call ends. It is not end-to-end encrypted.

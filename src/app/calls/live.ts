@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { announce, onChatEvent } from "@/app/chat/live";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { t } from "@/app/i18n";
+import { toast } from "@/app/toast";
 import { RING_MS, type CallCard, type CallEvent } from "@/domain/calls";
+import { copyText } from "@/lib/clipboard";
 import { callLeave, callsList } from "@/server/calls.functions";
 
 /**
@@ -117,3 +119,6 @@ export function decline(callId: string): void {
 }
 
 export const linkOf = (callId: string) => `${window.location.origin}/calls?call=${callId}`;
+
+export const copyLink = (callId: string) =>
+  void copyText(linkOf(callId)).then(() => toast(t("Enlace copiado.")));

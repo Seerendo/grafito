@@ -1,11 +1,11 @@
-import { ArrowLeft, Link2, Mic, MicOff, Plus, Video, VideoOff } from "lucide-react";
+import { ArrowLeft, Link2, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { choose, useChoices } from "@/app/calls/choices";
 import { canCapture, deviceProblem, enter } from "@/app/calls/session";
 import { intl, t } from "@/app/i18n";
 import { toast } from "@/app/toast";
 import { useWindowRefresh } from "@/app/window-context";
-import { callInLink, MAX_CALL_NAME } from "@/domain/calls";
+import { callInLink, clock, MAX_CALL_NAME } from "@/domain/calls";
 import { callsList, callStart } from "@/server/calls.functions";
 import type { ListedCall } from "@/server/calls";
 import { Devices } from "./Devices";
@@ -17,6 +17,8 @@ export const PLAIN =
 
 /** How often it is looked at which calls there are, while the window shows them. */
 const LOOK_MS = 20_000;
+
+const FIELD = "h-11 w-full min-w-0 rounded-md border border-line bg-inset px-3 text-sm text-fg";
 
 /** Start one, enter one, and those of lately. */
 export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
@@ -55,83 +57,95 @@ export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
   };
   const going = calls?.filter((call) => call.endedAt === null) ?? [];
   const over = calls?.filter((call) => call.endedAt !== null) ?? [];
-  const field = "h-11 min-w-0 flex-1 rounded-md border border-line bg-inset px-3 text-sm text-fg";
   return (
-    <div data-ui="calls-lobby" className="min-h-0 flex-1 overflow-y-auto p-4">
-      <div className="mx-auto grid max-w-2xl gap-6">
-        <form onSubmit={(event) => void start(event)} className="flex flex-wrap gap-2">
+    <div
+      data-ui="calls-lobby"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto @3xl:flex-row @3xl:overflow-hidden"
+    >
+      <aside className="grid shrink-0 content-start gap-6 border-line bg-surface p-5 @3xl:w-88 @3xl:overflow-y-auto @3xl:border-r">
+        <form onSubmit={(event) => void start(event)} className="grid gap-3">
+          <h2 className="text-base font-semibold">{t("Empezar una")}</h2>
           <input
             value={name}
             maxLength={MAX_CALL_NAME}
             onChange={(event) => setName(event.target.value)}
             placeholder={t("Nombre (opcional)")}
             aria-label={t("Nombre de la videollamada")}
-            className={field}
+            className={FIELD}
           />
           <button type="submit" disabled={busy} className={PRIMARY}>
-            <Plus className="size-4" />
+            <Video className="size-4" />
             {t("Nueva videollamada")}
           </button>
         </form>
-        <form onSubmit={follow} className="flex flex-wrap gap-2">
+        <form onSubmit={follow} className="grid gap-3 border-t border-line pt-6">
+          <h2 className="text-base font-semibold">{t("Entrar con un enlace")}</h2>
           <input
             value={link}
             onChange={(event) => setLink(event.target.value)}
             placeholder={t("Pega el enlace de una videollamada")}
             aria-label={t("Enlace de una videollamada")}
-            className={field}
+            className={FIELD}
           />
           <button type="submit" disabled={!link.trim()} className={PLAIN}>
             <Link2 className="size-4" />
             {t("Unirse")}
           </button>
         </form>
+      </aside>
+      <div className="grid min-w-0 flex-1 content-start gap-8 p-5 @3xl:overflow-y-auto @3xl:p-6">
         {error ? <p className="text-sm text-danger">{t(error)}</p> : null}
         <section>
-          <h2 className="mb-2 text-sm font-semibold text-muted">{t("En curso")}</h2>
+          <h2 className="mb-3 text-base font-semibold">{t("En curso")}</h2>
           {!calls ? (
             error ? null : (
-              <p className="text-sm text-faint">{t("Cargando…")}</p>
+              <p className="text-sm text-muted">{t("Cargando…")}</p>
             )
           ) : going.length ? (
-            <ul className="grid gap-2">
+            <ul className="grid gap-3 @5xl:grid-cols-2">
               {going.map((call) => (
                 <li
                   key={call.id}
-                  className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3"
+                  className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4"
                 >
-                  <Video className="size-5 shrink-0 text-accent" />
+                  <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent/20 text-accent">
+                    <Video className="size-5" />
+                  </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{call.name}</p>
-                    <p className="text-xs text-faint">
-                      {call.people === 1
-                        ? t("1 persona dentro")
-                        : t("{0} personas dentro", { 0: call.people })}
-                    </p>
+                    <p className="truncate font-medium">{call.name}</p>
+                    <p className="text-sm text-muted">{inIt(call.people)}</p>
                   </div>
-                  <button type="button" onClick={() => onPick(call.id)} className={PLAIN}>
+                  <button type="button" onClick={() => onPick(call.id)} className={PRIMARY}>
                     {t("Unirse")}
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-faint">{t("Ahora no hay ninguna.")}</p>
+            <p className="rounded-xl border border-dashed border-line p-6 text-sm text-muted">
+              {t(
+                "Ahora no hay ninguna. También puedes llamar desde el chat, con la cámara de cada conversación.",
+              )}
+            </p>
           )}
         </section>
         {over.length ? (
           <section>
-            <h2 className="mb-2 text-sm font-semibold text-muted">{t("Recientes")}</h2>
-            <ul className="divide-y divide-line rounded-lg border border-line">
+            <h2 className="mb-3 text-base font-semibold">{t("Recientes")}</h2>
+            <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
               {over.map((call) => (
-                <li key={call.id} className="flex items-baseline gap-3 px-3 py-2 text-sm">
+                <li key={call.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                  <Video className="size-4 shrink-0 text-muted" />
                   <span className="min-w-0 flex-1 truncate">{call.name}</span>
-                  <span className="shrink-0 text-xs text-faint">
+                  <span className="hidden shrink-0 text-muted tabular-nums @xl:inline">
+                    {clock((call.endedAt ?? call.createdAt) - call.createdAt)}
+                  </span>
+                  <time className="shrink-0 text-right text-muted @xl:w-36">
                     {new Date(call.createdAt).toLocaleString(intl(), {
                       dateStyle: "short",
                       timeStyle: "short",
                     })}
-                  </span>
+                  </time>
                 </li>
               ))}
             </ul>
@@ -141,6 +155,9 @@ export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
     </div>
   );
 }
+
+const inIt = (people: number) =>
+  people === 1 ? t("1 persona dentro") : t("{0} personas dentro", { 0: people });
 
 /** What the camera sees, before anybody else does; and why it does not, when that is so. */
 function usePreview(on: boolean, deviceId: string | undefined) {
@@ -176,19 +193,30 @@ export function Before({ callId, onBack }: { callId: string; onBack: () => void 
   const { video, problem, seen } = usePreview(camera, cameraId);
   const able = canCapture();
   const shows = camera && !problem && able;
-  const toggle = "grid size-12 place-items-center rounded-full border border-line";
+  const toggle = "grid size-12 place-items-center rounded-full text-white";
+  const [known, setKnown] = useState<ListedCall | null>(null);
+  useEffect(() => {
+    void callsList()
+      .then((answer) => {
+        if (answer.ok) setKnown(answer.calls.find((call) => call.id === callId) ?? null);
+      })
+      .catch(() => undefined);
+  }, [callId]);
   return (
-    <div data-ui="call-before" className="min-h-0 flex-1 overflow-y-auto p-4">
-      <div className="mx-auto grid max-w-xl gap-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex h-9 items-center gap-2 justify-self-start rounded-md px-2 text-sm text-muted hover:bg-elevated hover:text-fg"
-        >
-          <ArrowLeft className="size-4" />
-          {t("Videollamadas")}
-        </button>
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-elevated">
+    <div
+      data-ui="call-before"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 @3xl:p-6"
+    >
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex h-9 shrink-0 items-center gap-2 self-start rounded-md px-2 text-sm text-muted hover:bg-elevated hover:text-fg"
+      >
+        <ArrowLeft className="size-4" />
+        {t("Videollamadas")}
+      </button>
+      <div className="mt-3 grid flex-1 content-start gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:content-center @5xl:grid-cols-[minmax(0,1fr)_24rem] @5xl:gap-10">
+        <div className="relative aspect-video max-h-[70vh] w-full overflow-hidden rounded-xl bg-elevated">
           <video
             ref={video}
             autoPlay
@@ -198,51 +226,65 @@ export function Before({ callId, onBack }: { callId: string; onBack: () => void 
             className={`size-full -scale-x-100 object-cover ${shows ? "" : "hidden"}`}
           />
           {shows ? null : (
-            <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted">
+            <p className="absolute inset-0 grid place-items-center p-6 pb-20 text-center text-sm text-muted">
               {problem || t("Tu cámara está apagada.")}
             </p>
           )}
+          <div className="absolute inset-x-0 bottom-4 flex justify-center gap-3">
+            <button
+              type="button"
+              aria-pressed={mic}
+              aria-label={t("Micrófono")}
+              title={
+                mic ? t("Entrar con el micrófono apagado") : t("Entrar con el micrófono encendido")
+              }
+              onClick={() => choose({ mic: !mic })}
+              className={`${toggle} ${mic ? "bg-black/60" : "bg-danger"}`}
+            >
+              {mic ? <Mic className="size-5" /> : <MicOff className="size-5" />}
+            </button>
+            <button
+              type="button"
+              aria-pressed={camera}
+              aria-label={t("Cámara")}
+              title={
+                camera ? t("Entrar con la cámara apagada") : t("Entrar con la cámara encendida")
+              }
+              onClick={() => choose({ camera: !camera })}
+              className={`${toggle} ${camera ? "bg-black/60" : "bg-danger"}`}
+            >
+              {camera ? <Video className="size-5" /> : <VideoOff className="size-5" />}
+            </button>
+          </div>
         </div>
-        {able ? null : (
-          <p role="alert" className="text-sm text-danger">
-            {t(
-              "El navegador solo da la cámara y el micrófono a páginas con HTTPS. Puedes entrar a ver y escuchar.",
-            )}
-          </p>
-        )}
-        <div className="flex items-center justify-center gap-3">
+        <div className="grid content-center gap-5">
+          <div>
+            <h2 className="text-2xl font-semibold break-words">
+              {known?.name ?? t("Videollamada")}
+            </h2>
+            {known ? (
+              <p className="mt-1 text-sm text-muted">
+                {known.people ? inIt(known.people) : t("Todavía no hay nadie dentro.")}
+              </p>
+            ) : null}
+          </div>
+          {able ? null : (
+            <p role="alert" className="text-sm text-danger">
+              {t(
+                "El navegador solo da la cámara y el micrófono a páginas con HTTPS. Puedes entrar a ver y escuchar.",
+              )}
+            </p>
+          )}
           <button
             type="button"
-            aria-pressed={mic}
-            aria-label={t("Micrófono")}
-            title={
-              mic ? t("Entrar con el micrófono apagado") : t("Entrar con el micrófono encendido")
-            }
-            onClick={() => choose({ mic: !mic })}
-            className={`${toggle} ${mic ? "" : "bg-danger/20 text-danger"}`}
+            autoFocus
+            onClick={() => void enter(callId, { mic: mic && able, camera: shows })}
+            className={PRIMARY}
           >
-            {mic ? <Mic className="size-5" /> : <MicOff className="size-5" />}
+            {t("Entrar ahora")}
           </button>
-          <button
-            type="button"
-            aria-pressed={camera}
-            aria-label={t("Cámara")}
-            title={camera ? t("Entrar con la cámara apagada") : t("Entrar con la cámara encendida")}
-            onClick={() => choose({ camera: !camera })}
-            className={`${toggle} ${camera ? "" : "bg-danger/20 text-danger"}`}
-          >
-            {camera ? <Video className="size-5" /> : <VideoOff className="size-5" />}
-          </button>
+          <Devices asked={seen} />
         </div>
-        <button
-          type="button"
-          autoFocus
-          onClick={() => void enter(callId, { mic: mic && able, camera: shows })}
-          className={PRIMARY}
-        >
-          {t("Entrar ahora")}
-        </button>
-        <Devices asked={seen} />
       </div>
     </div>
   );

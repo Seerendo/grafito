@@ -4,7 +4,7 @@ import {
   arrange,
   callInLink,
   clock,
-  columnsFor,
+  gridFor,
   DEFAULT_LIMITS,
   mbpsOf,
   planFor,
@@ -78,10 +78,22 @@ test("cada persona conserva su sitio; quien habla desde otra página pasa a la p
 });
 
 test("las columnas que hacen más grande cada imagen", () => {
-  assert.equal(columnsFor(1, 1200, 700), 1);
-  assert.equal(columnsFor(2, 1200, 500), 2);
-  assert.equal(columnsFor(2, 390, 600), 1);
-  assert.equal(columnsFor(9, 1600, 900), 3);
+  assert.equal(gridFor(1, 1200, 700).width, 1200);
+  assert.equal(gridFor(2, 1200, 500).columns, 2);
+  assert.equal(gridFor(2, 390, 600).columns, 1);
+  assert.equal(gridFor(9, 1600, 900).columns, 3);
+  for (const [width, height] of [
+    [1240, 640],
+    [370, 560],
+    [900, 200],
+  ] as const)
+    for (let count = 1; count <= 16; count += 1) {
+      const grid = gridFor(count, width, height);
+      const rows = Math.ceil(count / grid.columns);
+      assert.ok(grid.width > 0 && grid.height > 0);
+      assert.ok(grid.width * grid.columns + 8 * (grid.columns - 1) <= width, `${count}`);
+      assert.ok(grid.height * rows + 8 * (rows - 1) <= height, `${count}`);
+    }
 });
 
 test("la videollamada de un enlace", () => {

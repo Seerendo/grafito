@@ -197,14 +197,21 @@ export function arrange(
   return next;
 }
 
-/** How many columns show `count` pictures the largest in a box. */
-export function columnsFor(count: number, width: number, height: number, ratio = 16 / 9): number {
-  let best = 1;
-  let widest = 0;
+/**
+ * How `count` pictures fill a box the most: in how many columns and of what size. A picture may be a
+ * little narrower or wider than the camera's: what is left over is cut at its edges.
+ */
+export function gridFor(count: number, width: number, height: number, gap = 8) {
+  const [least, most] = count === 1 ? [0.6, 2.6] : [width > height ? 4 / 3 : 1, 2];
+  let best = { columns: 1, width: 0, height: 0 };
   for (let columns = 1; columns <= count; columns += 1) {
     const rows = Math.ceil(count / columns);
-    const tile = Math.min(width / columns, (height / rows) * ratio);
-    if (tile > widest + 0.5) [best, widest] = [columns, tile];
+    let wide = Math.max(0, (width - gap * (columns - 1)) / columns);
+    let high = Math.max(0, (height - gap * (rows - 1)) / rows);
+    if (wide > high * most) wide = high * most;
+    else if (wide < high * least) high = wide / least;
+    if (wide * high > best.width * best.height + 1)
+      best = { columns, width: Math.floor(wide), height: Math.floor(high) };
   }
   return best;
 }

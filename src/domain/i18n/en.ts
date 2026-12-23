@@ -3065,7 +3065,6 @@ export const en: Record<string, string> = {
   "En curso": "Going on",
   "1 persona dentro": "1 person in it",
   "{0} personas dentro": "{0} people in it",
-  "Ahora no hay ninguna.": "There are none now.",
   "Tu cámara": "Your camera",
   "Tu cámara está apagada.": "Your camera is off.",
   "El navegador solo da la cámara y el micrófono a páginas con HTTPS. Puedes entrar a ver y escuchar.":
@@ -3188,5 +3187,27 @@ export const en: Record<string, string> = {
   "Falta decir en qué dirección recibe el servidor el vídeo (CALLS_NODE_IP). Hasta entonces, las videollamadas solo se ven en el propio servidor.":
     "The address the server receives the video at is not set (CALLS_NODE_IP). Until then, the video calls only work on the server itself.",
   "LiveKit no está configurado.": "LiveKit is not configured.",
+  "Vista automática": "Automatic view",
+  "En mosaico": "Tiles",
+  "Quien habla, en grande": "Whoever speaks, large",
+  "Cómo se ve a las personas": "How the people are shown",
+  "Pantalla completa (F)": "Full screen (F)",
+  "Salir de la pantalla completa": "Leave full screen",
+  "Elegir el sonido": "Choose the sound",
+  "Elegir la cámara": "Choose the camera",
+  "Silenciar a todos": "Mute everybody",
+  "Llamando a {0}…": "Calling {0}…",
+  "Solo estás tú": "Only you are here",
+  "Llama a alguien o manda el enlace a quien quieras que venga.":
+    "Call somebody, or send the link to whoever you want to come.",
+  "Empezar una": "Start one",
+  "Entrar con un enlace": "Enter with a link",
+  "Todavía no hay nadie dentro.": "There is nobody in it yet.",
+  "Ahora no hay ninguna. También puedes llamar desde el chat, con la cámara de cada conversación.":
+    "There is none now. You can also call from the chat, with the camera of each conversation.",
+  Mano: "Hand",
+  Detener: "Stop",
+  Más: "More",
+  "Más opciones": "More options",
   "LiveKit no responde.": "LiveKit does not answer.",
 };

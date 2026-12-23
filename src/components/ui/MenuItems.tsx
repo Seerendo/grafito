@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -11,6 +11,8 @@ export type MenuItem = {
   label: string;
   onClick?: () => void;
   danger?: boolean;
+  /** One of several to choose from: whether it is the chosen one. */
+  checked?: boolean;
   /** A submenu, such as «Nuevo». */
   items?: MenuItem[];
 };
@@ -25,7 +27,7 @@ export function MenuItems({ items }: { items: MenuItem[] }) {
   const move = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const menu = event.currentTarget.closest('[role="menu"]');
-    const all = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const all = [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
     const at = all.indexOf(event.currentTarget);
     const step = event.key === "ArrowDown" ? 1 : -1;
     event.preventDefault();
@@ -46,7 +48,8 @@ export function MenuItems({ items }: { items: MenuItem[] }) {
       <button
         key={item.label + (item.danger ? "-danger" : "")}
         type="button"
-        role="menuitem"
+        role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+        aria-checked={item.checked}
         onClick={item.onClick}
         onPointerEnter={() => setOpen(null)}
         onKeyDown={move}
@@ -54,7 +57,14 @@ export function MenuItems({ items }: { items: MenuItem[] }) {
           item.danger ? "text-danger" : "text-fg"
         }`}
       >
-        {item.label}
+        {item.checked === undefined ? (
+          item.label
+        ) : (
+          <>
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {item.checked ? <Check aria-hidden className="size-4 shrink-0 text-accent" /> : null}
+          </>
+        )}
       </button>
     ),
   );

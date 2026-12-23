@@ -169,6 +169,35 @@ for (const engine of engines) {
       assert.equal(await ana.locator('[data-ui="call-tile"]').count(), 2);
     });
 
+    test("de dos, la otra persona llena la llamada; la vista se elige y se recuerda", async () => {
+      const [ana, luis] = [people.ana.page, people.luis];
+      const area = (who) =>
+        tile(ana, who).evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.width * box.height;
+        });
+      const pick = async (name) => {
+        await ana.getByRole("button", { name: "Vista", exact: true }).click();
+        await ana.getByRole("menuitemradio", { name }).click();
+      };
+      const float = ana.locator('[data-ui="call-float"]');
+      await float.locator(`[data-person="${people.ana.userId}"]`).waitFor();
+      assert.ok((await area(luis)) > 6 * (await area(people.ana)));
+      await pick("En mosaico");
+      await float.waitFor({ state: "detached" });
+      assert.equal(await area(luis), await area(people.ana));
+      assert.equal(
+        await ana.evaluate(() => JSON.parse(localStorage.getItem("grafito.calls")).view),
+        "grid",
+      );
+      await pick("Vista automática");
+      await float.waitFor();
+      // The arrow beside the microphone gives the devices, with the one in use marked.
+      await tool(ana, "Elegir el sonido").click();
+      await ana.getByRole("menuitemradio", { name: /^Micrófono:/, checked: true }).waitFor();
+      await ana.keyboard.press("Escape");
+    });
+
     test("se escribe en la llamada, y quien no mira ve cuántos hay", async () => {
       const [ana, luis] = [people.ana.page, people.luis.page];
       await tool(ana, "Chat").click();
@@ -473,6 +502,10 @@ for (const engine of engines) {
         }).length;
       });
       assert.equal(outside, 0);
+      // What does not fit in the bar is in «Más».
+      await tool(page, "Más").click();
+      await page.getByRole("menuitem", { name: "Levantar la mano" }).click();
+      await tile(page, people.eva).getByRole("img", { name: "Mano levantada" }).waitFor();
 
       // One at a time: the next one is told, and nothing of it is left.
       const key = "call_limits";

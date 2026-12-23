@@ -74,7 +74,12 @@ export function ContextMenu({
       ref={ref}
       role="menu"
       data-ui="popover"
-      className="fixed z-50 max-h-[calc(100dvh-1rem)] w-52 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl"
+      // What there is to choose from may have a long name, such as a microphone.
+      className={`fixed z-50 max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl ${
+        menu.items.some((item) => item.checked !== undefined)
+          ? "w-max max-w-[min(26rem,calc(100vw-1rem))] min-w-52"
+          : "w-52"
+      }`}
       style={{ left: place.left, top: place.top, visibility: place.ready ? "visible" : "hidden" }}
       onMouseDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}

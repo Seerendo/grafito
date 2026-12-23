@@ -1,30 +1,20 @@
 import { ChevronLeft, ChevronRight, MonitorUp } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { useChoices } from "@/app/calls/choices";
 import { shareScreen, useSession, type Seat } from "@/app/calls/session";
 import { t } from "@/app/i18n";
-import { columnsFor, planFor } from "@/domain/calls";
+import { gridFor, planFor } from "@/domain/calls";
 import { Tile, Video } from "./Tile";
+import { useSize } from "./use-size";
 
 const GAP = 8;
-
-function useSize() {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() =>
-      setSize({ width: element.clientWidth, height: element.clientHeight }),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, size] as const;
-}
+/** The small pictures beside a large one. */
+const SIDE = { width: 208, height: 117 };
 
 /**
- * The people of the call: all alike, or one large (a shared screen, or whoever was pinned) with the
- * others beside it. Only as many as the plan says are drawn at once (domain/calls.ts); the rest are
+ * The people of the call: all alike, or one large (a shared screen, whoever was pinned or whoever
+ * speaks) with the others beside it. Of two, the other one fills it and one's own picture floats in a
+ * corner. Only as many as the plan says are drawn at once (domain/calls.ts); the rest are
  * on the next pages, and whoever speaks comes to the first.
  */
 export function Stage({
@@ -36,6 +26,8 @@ export function Stage({
 }) {
   const seats = useSession((state) => state.seats);
   const sharing = useSession((state) => state.screen);
+  const speaker = useSession((state) => state.speaker);
+  const view = useChoices((state) => state.view);
   const people = useSession((state) => state.call?.people);
   const hands = useMemo(
     () => new Set(people?.filter((person) => person.hand).map((person) => person.id)),
@@ -49,41 +41,38 @@ export function Stage({
     : fixed
       ? null
       : (seats.find((seat) => seat.screen && !seat.me) ?? null);
-  const large = shown ?? fixed;
-  const [box, size] = useSize();
+  // Somebody large: whoever speaks, when asked for, and always the other one of two.
+  const talks =
+    view === "speaker" || (view === "auto" && seats.length === 2)
+      ? (seats.find((seat) => seat.id === speaker) ?? seats.find((seat) => !seat.me) ?? null)
+      : null;
+  const large = shown ?? fixed ?? talks;
+  const [box, size] = useSize<HTMLDivElement>();
   const wide = size.width > size.height * 1.2;
 
   const others = large && !shown ? seats.filter((seat) => seat.id !== large.id) : seats;
-  const perPage = large ? Math.min(plan.tiles, wide ? 4 : 3) : plan.tiles;
+  const floats = !shown && large !== null && others.length === 1;
+  const fit = wide
+    ? Math.floor((size.height + GAP) / (SIDE.height + GAP))
+    : Math.floor((size.width + GAP) / (104 + GAP));
+  const perPage = large ? Math.max(1, Math.min(plan.tiles, fit, 6)) : plan.tiles;
   const pages = Math.max(1, Math.ceil(others.length / perPage));
   const [wanted, setPage] = useState(0);
   const page = Math.min(wanted, pages - 1);
   const here = others.slice(page * perPage, (page + 1) * perPage);
 
-  const tile = (seat: Seat, quality: "low" | "medium" | "high") => (
+  const tile = (seat: Seat, quality: "low" | "medium" | "high", small = false) => (
     <Tile
       seat={seat}
       quality={quality}
       hand={hands.has(seat.id)}
       pinned={seat.id === pinned}
+      small={small}
       onPin={() => onPin(seat.id === pinned ? null : seat.id)}
     />
   );
 
-  const columns = columnsFor(here.length, size.width, size.height);
-  const rows = Math.max(1, Math.ceil(here.length / columns));
-  const width = Math.floor(
-    Math.min(
-      (size.width - GAP * (columns - 1)) / columns,
-      ((size.height - GAP * (rows - 1)) / rows) * (here.length > 1 ? 16 / 9 : 2.2),
-    ),
-  );
-  const height = Math.floor(
-    Math.min(
-      (size.height - GAP * (rows - 1)) / rows,
-      here.length > 2 ? (width * 9) / 16 : Infinity,
-    ),
-  );
+  const grid = gridFor(here.length, size.width, size.height, GAP);
   return (
     <div data-ui="call-stage" className="flex min-h-0 flex-1 flex-col gap-2 p-2">
       {sharing ? (
@@ -107,7 +96,7 @@ export function Stage({
                 <div
                   data-ui="call-screen"
                   data-person={shown.id}
-                  className="relative size-full overflow-hidden rounded-lg bg-black"
+                  className="relative size-full overflow-hidden rounded-xl bg-black"
                 >
                   <Video
                     picture={shown.screen}
@@ -115,7 +104,7 @@ export function Stage({
                     whole
                     label={t("Pantalla de {0}", { 0: shown.name })}
                   />
-                  <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/60 px-2 py-1 text-xs text-white">
+                  <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2.5 py-1 text-sm text-white">
                     {t("Pantalla de {0}", { 0: shown.name })}
                   </span>
                 </div>
@@ -123,13 +112,22 @@ export function Stage({
                 tile(large, plan.focus)
               )}
             </div>
-            {here.length ? (
+            {floats ? (
               <div
-                className={`flex shrink-0 gap-2 ${wide ? "w-1/5 min-w-36 flex-col" : "h-1/5 min-h-24"}`}
+                data-ui="call-float"
+                className={`absolute right-3 bottom-3 rounded-xl shadow-2xl ${wide ? "aspect-video w-1/5 max-w-72 min-w-40" : "aspect-3/4 w-28"}`}
               >
+                {tile(here[0]!, "low", true)}
+              </div>
+            ) : here.length ? (
+              <div className={`flex shrink-0 justify-center gap-2 ${wide ? "flex-col" : ""}`}>
                 {here.map((seat) => (
-                  <div key={seat.id} className="min-h-0 min-w-0 flex-1">
-                    {tile(seat, "low")}
+                  <div
+                    key={seat.id}
+                    className={wide ? "" : "h-24 max-w-44 min-w-0 flex-1"}
+                    style={wide ? SIDE : undefined}
+                  >
+                    {tile(seat, "low", true)}
                   </div>
                 ))}
               </div>
@@ -138,7 +136,7 @@ export function Stage({
         ) : (
           <div className="flex size-full flex-wrap content-center items-center justify-center gap-2">
             {here.map((seat) => (
-              <div key={seat.id} style={{ width, height }}>
+              <div key={seat.id} style={{ width: grid.width, height: grid.height }}>
                 {tile(seat, here.length === 1 ? plan.focus : plan.grid)}
               </div>
             ))}
@@ -155,7 +153,7 @@ export function Stage({
             aria-label={t("Página anterior")}
             disabled={!page}
             onClick={() => setPage(page - 1)}
-            className="grid size-9 place-items-center rounded-md hover:bg-elevated disabled:opacity-40"
+            className="grid size-8 place-items-center rounded-md hover:bg-elevated disabled:opacity-40"
           >
             <ChevronLeft className="size-4" />
           </button>
@@ -167,7 +165,7 @@ export function Stage({
             aria-label={t("Página siguiente")}
             disabled={page >= pages - 1}
             onClick={() => setPage(page + 1)}
-            className="grid size-9 place-items-center rounded-md hover:bg-elevated disabled:opacity-40"
+            className="grid size-8 place-items-center rounded-md hover:bg-elevated disabled:opacity-40"
           >
             <ChevronRight className="size-4" />
           </button>

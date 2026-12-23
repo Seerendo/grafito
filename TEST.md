@@ -3198,6 +3198,15 @@ LiveKit's load tool on the same computer, which is part of the difference.
 Only Chrome was checked, with its invented camera and microphone: not Firefox, Safari, a real phone, a
 network that blocks UDP nor a call of 100 people.
 
+## Round 163: the look of the video calls
+
+| Checked in `calls.e2e.mjs` (15) and by looking at captures at 1280 and 390 px                                                       |     |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --- |
+| The start and the look before entering take the whole window, with the name of the call and who is in it                            | ✅  |
+| Of two, the other person fills the call and one's own picture floats; tiles and whoever speaks are chosen in «Vista» and remembered | ✅  |
+| The bar has names under its buttons; the microphone and the camera, an arrow with their devices                                     | ✅  |
+| On a phone the bar is one row, and the rest is in «Más»                                                                             | ✅  |
+
 ## Useful commands
 
 ```bash

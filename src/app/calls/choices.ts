@@ -7,18 +7,25 @@ export type Choices = {
   micId?: string;
   cameraId?: string;
   speakerId?: string;
+  view: View;
 };
 
+/** How the people are placed: whatever suits how many they are, all alike, or who speaks large. */
+export type View = "auto" | "grid" | "speaker";
+const VIEWS: readonly unknown[] = ["auto", "grid", "speaker"] satisfies View[];
+
 const KEY = "grafito.calls";
+const FIRST: Choices = { mic: true, camera: true, view: "auto" };
 
 function read(): Choices {
-  const choices: Choices = { mic: true, camera: true };
+  const choices: Choices = { ...FIRST };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
     for (const name of ["mic", "camera"] as const)
       if (typeof saved[name] === "boolean") choices[name] = saved[name];
     for (const name of ["micId", "cameraId", "speakerId"] as const)
       if (typeof saved[name] === "string") choices[name] = saved[name];
+    if (VIEWS.includes(saved.view)) choices.view = saved.view as View;
   } catch {
     // Nothing kept, or the browser does not let it.
   }
@@ -26,7 +33,7 @@ function read(): Choices {
 }
 
 export const useChoices = create<Choices>(() =>
-  typeof localStorage === "undefined" ? { mic: true, camera: true } : read(),
+  typeof localStorage === "undefined" ? FIRST : read(),
 );
 
 export function choose(change: Partial<Choices>): void {

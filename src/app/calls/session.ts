@@ -72,6 +72,8 @@ type State = {
   name: string;
   call: Call | null;
   seats: Seat[];
+  /** Who of the others speaks, or was the last to. */
+  speaker: string | null;
   mic: boolean;
   camera: boolean;
   screen: boolean;
@@ -91,6 +93,7 @@ const NOTHING: State = {
   name: "",
   call: null,
   seats: [],
+  speaker: null,
   mic: false,
   camera: false,
   screen: false,
@@ -146,7 +149,10 @@ function draw(): void {
   for (const id of speaking) spokeAt[id] = Date.now();
   order = arrange(order, [...people.keys()], speaking, spokeAt, planFor(people.size).tiles);
   const me = room.localParticipant;
+  const last = get().speaker;
+  const now = last && speaking.includes(last) ? last : speaking.find((id) => id !== me.identity);
   set({
+    speaker: now ?? (last && people.has(last) ? last : null),
     seats: order.map((id) => seatOf(people.get(id)!)),
     mic: me.isMicrophoneEnabled,
     camera: me.isCameraEnabled,

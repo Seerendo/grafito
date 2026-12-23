@@ -1,14 +1,9 @@
 import { useEffect, useState } from "react";
 import { useChoices } from "@/app/calls/choices";
+import { KINDS } from "@/app/calls/devices";
 import { canCapture, switchDevice } from "@/app/calls/session";
 import { t } from "@/app/i18n";
 import { Select } from "@/components/ui/Select";
-
-const KINDS = [
-  { kind: "audioinput", label: "Micrófono", choice: "micId" },
-  { kind: "videoinput", label: "Cámara", choice: "cameraId" },
-  { kind: "audiooutput", label: "Altavoz", choice: "speakerId" },
-] as const;
 
 /** Which microphone, camera and speaker. Browsers name them once they gave permission. */
 export function Devices({ asked }: { asked?: unknown }) {

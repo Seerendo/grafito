@@ -10,21 +10,19 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { linkOf } from "@/app/calls/live";
+import { copyLink } from "@/app/calls/live";
 import { act, did, seeChat, useSession, write } from "@/app/calls/session";
 import { useChatLive } from "@/app/chat/live";
 import { intl, t } from "@/app/i18n";
 import { useChosen, type Person } from "@/app/people";
-import { toast } from "@/app/toast";
 import { Avatar } from "@/components/chat/Avatar";
 import { Formatted } from "@/components/chat/Formatted";
 import { Modal } from "@/components/ui/Modal";
 import { Chosen, PeopleList } from "@/components/ui/PeopleList";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { MAX_CALL_TEXT, runsCall, type Call, type CallPerson } from "@/domain/calls";
-import { copyText } from "@/lib/clipboard";
 import { callInvite, callPeople } from "@/server/calls.functions";
-import { PLAIN, PRIMARY } from "./Lobby";
+import { PRIMARY } from "./Lobby";
 
 const ICON =
   "grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";
@@ -45,7 +43,7 @@ export function Panel({
     <aside
       data-ui={ui}
       aria-label={title}
-      className="absolute inset-0 z-10 flex min-h-0 flex-col border-line bg-surface @3xl:static @3xl:w-80 @3xl:shrink-0 @3xl:border-l"
+      className="absolute inset-0 z-10 flex min-h-0 flex-col border-line bg-surface @3xl:static @3xl:w-88 @3xl:shrink-0 @3xl:border-l"
     >
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
         <h2 className="text-sm font-semibold">{title}</h2>
@@ -60,15 +58,32 @@ export function Panel({
 
 // ── The people ───────────────────────────────────────────────────────────────
 
-export function People({ call, onPin }: { call: Call; onPin: (id: string) => void }) {
+/** With more people than this, there is a box to look for one. */
+const MANY = 8;
+
+export function People({
+  call,
+  onPin,
+  onInvite,
+}: {
+  call: Call;
+  onPin: (id: string) => void;
+  onInvite: () => void;
+}) {
   const seats = useSession((state) => state.seats);
   const me = useChatLive((state) => state.me);
-  const [inviting, setInviting] = useState(false);
+  const [sought, setSought] = useState("");
   const menu = useContextMenu();
   const runs = runsCall(call.me);
   const heard = useMemo(() => new Map(seats.map((seat) => [seat.id, seat])), [seats]);
   const asking = call.people.filter((person) => person.state === "asking");
   const inside = call.people.filter((person) => heard.has(person.id));
+  const wanted = sought.trim().toLocaleLowerCase();
+  const found = inside.filter((person) => person.name.toLocaleLowerCase().includes(wanted));
+  const loud = runs ? inside.filter((person) => person.id !== me && heard.get(person.id)?.mic) : [];
+  const silence = async () => {
+    for (const person of loud) if (!(await act(person.id, "mute"))) return;
+  };
   const coming = call.people.filter(
     (person) => person.state === "invited" && !heard.has(person.id),
   );
@@ -101,20 +116,31 @@ export function People({ call, onPin }: { call: Call; onPin: (id: string) => voi
   ];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
-      <div className="grid gap-2">
-        <button type="button" onClick={() => setInviting(true)} className={PRIMARY}>
+      <div className="flex gap-2">
+        <button type="button" onClick={onInvite} className={`${PRIMARY} min-w-0 flex-1`}>
           <UserPlus className="size-4" />
           {t("Llamar a más personas")}
         </button>
         <button
           type="button"
-          onClick={() => void copyText(linkOf(call.id)).then(() => toast(t("Enlace copiado.")))}
-          className={PLAIN}
+          aria-label={t("Copiar el enlace")}
+          title={t("Copiar el enlace")}
+          onClick={() => copyLink(call.id)}
+          className="grid size-11 shrink-0 place-items-center rounded-md border border-line text-fg hover:bg-elevated"
         >
           <Link2 className="size-4" />
-          {t("Copiar el enlace")}
         </button>
       </div>
+      {inside.length > MANY ? (
+        <input
+          type="search"
+          value={sought}
+          onChange={(event) => setSought(event.target.value)}
+          aria-label={t("Buscar personas")}
+          placeholder={t("Buscar personas")}
+          className="mt-3 h-10 w-full rounded-md border border-line bg-inset px-3 text-sm text-fg"
+        />
+      ) : null}
       {runs && asking.length ? (
         <Group title={t("Quieren entrar")}>
           {asking.map((person) => (
@@ -141,8 +167,21 @@ export function People({ call, onPin }: { call: Call; onPin: (id: string) => voi
           ))}
         </Group>
       ) : null}
-      <Group title={t("En la videollamada ({0})", { 0: inside.length })}>
-        {inside.map((person) => (
+      <Group
+        title={t("En la videollamada ({0})", { 0: inside.length })}
+        aside={
+          loud.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => void silence()}
+              className="rounded-md px-2 py-1 text-xs text-accent hover:bg-elevated"
+            >
+              {t("Silenciar a todos")}
+            </button>
+          ) : null
+        }
+      >
+        {found.map((person) => (
           <Row
             key={person.id}
             person={person}
@@ -182,14 +221,24 @@ export function People({ call, onPin }: { call: Call; onPin: (id: string) => voi
         </Group>
       ) : null}
       {menu.element}
-      {inviting ? <Invite call={call} onClose={() => setInviting(false)} /> : null}
     </div>
   );
 }
 
-const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+const Group = ({
+  title,
+  aside,
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) => (
   <section className="mt-4">
-    <h3 className="mb-1 text-xs font-semibold text-muted">{title}</h3>
+    <div className="mb-1 flex min-h-6 items-center justify-between gap-2">
+      <h3 className="text-xs font-semibold text-muted">{title}</h3>
+      {aside}
+    </div>
     <ul>{children}</ul>
   </section>
 );
@@ -206,8 +255,11 @@ function Row({
   children?: ReactNode;
 }) {
   return (
-    <li data-person={person.id} className="flex min-h-11 items-center gap-2 text-sm">
-      <Avatar id={person.id} name={person.name} className="size-7 text-[10px]" />
+    <li
+      data-person={person.id}
+      className="flex min-h-12 items-center gap-3 rounded-md px-1 text-sm hover:bg-elevated"
+    >
+      <Avatar id={person.id} name={person.name} className="size-8 rounded-full! text-[11px]" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">
           {you ? t("{0} (tú)", { 0: person.name }) : person.name}
@@ -224,7 +276,7 @@ async function loadPeople(query: string): Promise<Person[]> {
   return answer.ok ? answer.people : [];
 }
 
-function Invite({ call, onClose }: { call: Call; onClose: () => void }) {
+export function Invite({ call, onClose }: { call: Call; onClose: () => void }) {
   const seats = useSession((state) => state.seats);
   const chosen = useChosen();
   const [busy, setBusy] = useState(false);
@@ -300,19 +352,32 @@ export function CallChat({ call }: { call: Call }) {
             "Lo ven todas las personas de la videollamada, también quien entre después, y se borra al terminar. A diferencia del chat de Grafito, no está cifrado de extremo a extremo.",
           )}
         </p>
-        {call.messages.map((message) => (
-          <div key={message.id} data-ui="call-message" className="mb-3">
-            <p className="flex items-baseline gap-2">
-              <span className="truncate font-semibold">{message.author}</span>
-              <time className="shrink-0 text-xs text-faint">
-                {new Date(message.at).toLocaleTimeString(intl(), { timeStyle: "short" })}
-              </time>
-            </p>
-            <div className="break-words whitespace-pre-wrap">
-              <Formatted text={message.text} me={me} />
+        {call.messages.map((message, index) => {
+          const mine = message.authorId === me;
+          const before = call.messages[index - 1];
+          const goesOn = before?.authorId === message.authorId && message.at - before.at < 120_000;
+          return (
+            <div
+              key={message.id}
+              data-ui="call-message"
+              className={`flex flex-col ${mine ? "items-end pl-8" : "items-start pr-8"} ${goesOn ? "mt-1" : "mt-4"}`}
+            >
+              {goesOn ? null : (
+                <p className="mb-1 flex max-w-full items-baseline gap-2 text-xs">
+                  <span className="truncate font-semibold">{mine ? t("Tú") : message.author}</span>
+                  <time className="shrink-0 text-faint">
+                    {new Date(message.at).toLocaleTimeString(intl(), { timeStyle: "short" })}
+                  </time>
+                </p>
+              )}
+              <div
+                className={`max-w-full rounded-xl px-3 py-2 break-words whitespace-pre-wrap ${mine ? "bg-accent/20" : "bg-elevated"}`}
+              >
+                <Formatted text={message.text} me={me} />
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <form
         onSubmit={(event) => {

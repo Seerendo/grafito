@@ -50,12 +50,15 @@ export function Tile({
   quality,
   hand,
   pinned,
+  small = false,
   onPin,
 }: {
   seat: Seat;
   quality: Plan["grid"];
   hand: boolean;
   pinned: boolean;
+  /** Beside a large one. */
+  small?: boolean;
   onPin: () => void;
 }) {
   const name = seat.me ? t("Tú") : seat.name;
@@ -64,7 +67,7 @@ export function Tile({
       data-ui="call-tile"
       data-person={seat.id}
       data-speaking={seat.speaking}
-      className={`group/tile relative size-full overflow-hidden rounded-lg bg-elevated ring-2 ${seat.speaking ? "ring-accent" : "ring-transparent"}`}
+      className={`group/tile relative size-full overflow-hidden rounded-xl bg-elevated ring-2 ${seat.speaking ? "ring-accent" : "ring-transparent"}`}
     >
       {seat.camera ? (
         <Video
@@ -75,10 +78,16 @@ export function Tile({
         />
       ) : (
         <div className="grid size-full place-items-center">
-          <Avatar id={seat.id} name={seat.name} className="size-16 rounded-full text-xl" />
+          <Avatar
+            id={seat.id}
+            name={seat.name}
+            className={`rounded-full! ${small ? "size-11 text-sm" : "size-24 text-3xl"}`}
+          />
         </div>
       )}
-      <div className="absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1.5 rounded-md bg-black/60 px-2 py-1 text-xs text-white">
+      <div
+        className={`absolute flex items-center gap-1.5 rounded-md bg-black/60 text-white ${small ? "bottom-1 left-1 max-w-[calc(100%-0.5rem)] px-1.5 py-0.5 text-[11px]" : "bottom-2 left-2 max-w-[calc(100%-1rem)] px-2.5 py-1 text-sm"}`}
+      >
         {seat.mic ? null : (
           <MicOff aria-label={t("Micrófono apagado")} className="size-3.5 shrink-0" />
         )}
