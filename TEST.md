@@ -3207,6 +3207,60 @@ network that blocks UDP nor a call of 100 people.
 | The bar has names under its buttons; the microphone and the camera, an arrow with their devices                                     | ✅  |
 | On a phone the bar is one row, and the rest is in «Más»                                                                             | ✅  |
 
+## Round 164: a general review looking for bugs
+
+How it was done, so nobody reads more into it than there is:
+
+- The 66 browser suites were run on the test stack, each at least once along the round. They were
+  not all run again on the last build: only those of what had changed.
+- A script went through every place of the start menu and every page of the account and of the
+  administration, in Spanish and English, at 1280 and 390 px, looking for errors in the console and
+  the network, things cut off, buttons without a name and texts not translated. It also made one
+  document of each kind at both sizes. That is a script and its captures, not a person using every
+  function by hand.
+- The rest came from reading the code of each area. Something counted as a bug only once a test or
+  the browser had shown it.
+
+What was wrong, each with its own commit:
+
+| Area                     | What was fixed                                                                                                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tables                   | A formula on one that fails; commas inside quoted headings; `redondear`; `hoy()` in the local date; a cell with characters that cannot be kept; a row changed through the API halfway                                              |
+| Forms                    | One address that insisted closed the form to everybody                                                                                                                                                                             |
+| Notes, folders and trash | Links with spaces when renaming; a change still being written; folders moved or deleted at once; an old list that emptied what had been restored; copying a heading                                                                |
+| Drawings and LaTeX       | Two people at once covered what the other had saved; leaving LaTeX unsaved                                                                                                                                                         |
+| Files                    | WebDAV renaming only the capitals, or refusing a move; uploads with an overloaded antivirus; retention deleted what a table or an application was using                                                                            |
+| Office on a phone        | The button for the details covered the one that starts editing                                                                                                                                                                     |
+| Sharing, organizations   | Shared folders and links at once; an organization with documents could be deleted                                                                                                                                                  |
+| Mail and calendar        | Searching a whole address or the name of a file; a mark changed while the one before was being written; a daily event that lasts years                                                                                             |
+| Graph and MCP            | A late write missing in the graph; `delete_portfolio`; texts, charts and shared folders at once                                                                                                                                    |
+| Copying                  | Without HTTPS nothing was copied: rows of a table, links, Git keys, recovery codes, code of the chat                                                                                                                               |
+| Sign-in, administration  | A session that could not be read for a moment showed the sign-in; without a connection its forms, and those of mail accounts and administration, stayed busy; the activity log and some errors came out half translated in English |
+| Backups                  | What an interrupted copy leaves was copied and restored as if it were a file                                                                                                                                                       |
+| Video calls              | Firefox did not reach the server with a VPN or several networks                                                                                                                                                                    |
+
+New in the same round:
+
+| Checked                                                                                                                | Where                                                         |     |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | --- |
+| Downloading from a workspace: one document, a folder or a selection, if whoever runs the folder lets people            | `workspace-permissions.e2e.mjs`, `workspace-download.test.ts` | ✅  |
+| Columns dragged by their header, with the mouse and with a finger; the mouse also in Firefox 162                       | `table-move.e2e.mjs`                                          | ✅  |
+| Search box, selectors, periods, cards, links and clearing the filters in applications                                  | `app-parts.e2e.mjs`                                           | ✅  |
+| A dashboard, or an application, made from the columns, also with `create_table_dashboard` and `create_app_from_tables` | `app-parts.e2e.mjs`, `mcp.e2e.mjs`, `propose.test.ts`         | ✅  |
+| A call between Firefox 162 and Chrome                                                                                  | `calls.e2e.mjs`                                               | ✅  |
+
+The copies were tried with a folder of their own, because the usual one of the test stack kept
+files encrypted with other passwords. `encryption-existing.e2e.mjs` failed twice before passing: once
+for the size of what the copies print, and once because thousands of deletions left by other tests
+were in the queue before its own. For the last run those were put off until the next day.
+
+Failing for the computer it ran on, not fixed: `table-charts.e2e.mjs` allows 30 s for its PDF and
+Chrome took 60 s there to finish any download made in the page, also from a blank one.
+
+Not checked: Safari, a real phone, a real network with a VPN (Firefox was tried with the networks of
+one computer), mail with real providers, the load of rounds before (`load.mjs`, `scale.mjs`,
+`calls-load.mjs`) and the server in use.
+
 ## Useful commands
 
 ```bash
