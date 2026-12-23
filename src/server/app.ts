@@ -58,7 +58,8 @@ export async function saveDesign(
     if (now.rev !== design.rev) return null;
     const next = cleanDesign({ ...design, rev: now.rev + 1 });
     await tx`
-      update data_meta set layout = ${JSON.stringify(next)}, search_text = ${appText(next)}
+      update data_meta set layout = ${JSON.stringify(next)}, search_text = ${appText(next)},
+        changed_at = ${Date.now()}
       where owner_id = ${ownerId} and doc_id = ${docId}
     `;
     await tx`delete from content_index where user_id = ${ownerId} and doc_id = ${docId}`;

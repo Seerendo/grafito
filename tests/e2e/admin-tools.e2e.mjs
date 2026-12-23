@@ -387,11 +387,28 @@ for (const engine of engines) {
            values ($1, 'e2eadm-viejo', 'e2eadm viejo', 'file', '', 'e2eadm-viejo.pdf', 'application/pdf',
              null, 2048, $2, $2, $1, $1, 1),
                   ($1, 'e2eadm-nuevo', 'e2eadm nuevo', 'file', '', 'e2eadm-nuevo.pdf', 'application/pdf',
-             null, 1024, $3, $3, $1, $1, 1)
+             null, 1024, $3, $3, $1, $1, 1),
+                  ($1, 'e2eadm-tabla', 'e2eadm tabla', 'file', '', 'e2eadm.tabla',
+             'application/vnd.grafito.table+json', null, 0, $2, $2, $1, $1, 1),
+                  ($1, 'e2eadm-app', 'e2eadm app', 'file', '', 'e2eadm.app',
+             'application/vnd.grafito.app+json', null, 0, $2, $2, $1, $1, 1)
            on conflict (user_id, id) do update set updated_at = excluded.updated_at, deleted = false,
              title = excluded.title, deleted_at = null`,
           // Each pass takes the 300 oldest: years old, it goes in the first one.
           [ids.admin, now - 10 * 365 * 86_400_000, now],
+        );
+        // Made years ago, in use today: a row was written, and a page was changed.
+        await client.query(
+          `insert into data_row (owner_id, doc_id, id, position, created_at, updated_at)
+           values ($1, 'e2eadm-tabla', 'fila', 0, $2, $2)
+           on conflict (owner_id, doc_id, id) do update set updated_at = excluded.updated_at`,
+          [ids.admin, now],
+        );
+        await client.query(
+          `insert into data_meta (owner_id, doc_id, layout, changed_at)
+           values ($1, 'e2eadm-app', '{}', $2)
+           on conflict (owner_id, doc_id) do update set changed_at = excluded.changed_at`,
+          [ids.admin, now],
         );
       } finally {
         await client.end();
@@ -414,7 +431,7 @@ for (const engine of engines) {
           const rows = (
             await client2.query(
               `select id, title, deleted, deleted_at, file_name, file_size from vault_doc
-               where user_id = $1 and id in ('e2eadm-viejo', 'e2eadm-nuevo') order by id`,
+               where user_id = $1 and id like 'e2eadm-%' order by id`,
               [ids.admin],
             )
           ).rows;
@@ -427,6 +444,8 @@ for (const engine of engines) {
           assert.equal(old.file_name, null);
           assert.equal(old.file_size, null);
           assert.equal(fresh.deleted, false, "a recent file stays");
+          for (const id of ["e2eadm-tabla", "e2eadm-app"])
+            assert.equal(rows.find((row) => row.id === id).deleted, false, `${id} is in use`);
           const audit = (
             await client2.query(
               `select count(*)::int n from audit_event where action = 'retention.purge'`,

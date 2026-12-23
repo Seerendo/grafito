@@ -340,6 +340,7 @@ The `vault/` pieces:
 | `0080_chat_keys.sql`          | End-to-end encryption: `chat_identity`, `chat_key`, and the number of the key of each conversation and message                                                                                                                                                                                                |
 | `0081_chat_backup.sql`        | `chat_backup_request`: who asked to save a copy of a conversation, and until when they may                                                                                                                                                                                                                    |
 | `0083_calls.sql`              | Permissions `calls.use` and `calls.record`; `call_room`, `call_person`, `call_message` (until the call ends), `call_recording` and `call_recording_part`                                                                                                                                                      |
+| `0084_data_changed.sql`       | `data_meta.changed_at`: when the pages of an application, or the views of a table, last changed, for the file retention                                                                                                                                                                                       |
 
 ## Access flow
 

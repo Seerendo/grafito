@@ -1445,9 +1445,10 @@ export async function saveLayout(
   const widgets = input.widgets ?? (await readLayout(sql, ownerId, docId)).widgets;
   const layout = cleanLayout({ ...input, widgets });
   await sql`
-    insert into data_meta (owner_id, doc_id, derived_links, layout)
-    values (${ownerId}, ${docId}, '[]', ${JSON.stringify(layout)})
-    on conflict (owner_id, doc_id) do update set layout = excluded.layout
+    insert into data_meta (owner_id, doc_id, derived_links, layout, changed_at)
+    values (${ownerId}, ${docId}, '[]', ${JSON.stringify(layout)}, ${Date.now()})
+    on conflict (owner_id, doc_id) do update set layout = excluded.layout,
+      changed_at = excluded.changed_at
   `;
   return { ok: true, layout };
 }
