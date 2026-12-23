@@ -164,6 +164,41 @@ describe("permisos por MCP", () => {
     assert.equal(await grantOf(bea.userId), null);
   });
 
+  test("vínculos puestos a la vez en una nota compartida: quedan todos", async () => {
+    const to = await beaLogin();
+    await tool(owner, "set_permission", { item: folderName, to, access: "edit" });
+    const targets = [];
+    for (let index = 0; index < 6; index += 1) {
+      const { data } = await tool(bea, "create_note", {
+        title: `Destino ${index} ${stamp}`,
+        content: "x",
+        portfolio_id: folder,
+      });
+      assert.ok(data.id, JSON.stringify(data));
+      targets.push(data.id);
+    }
+    const answers = await Promise.all(
+      targets.map((id) => tool(bea, "link_documents", { from: top, to: id })),
+    );
+    for (const answer of answers) assert.equal(answer.error, false, JSON.stringify(answer.data));
+    const [{ links_json: links }] = await query(
+      `select links_json from vault_doc where user_id = $1 and id = $2`,
+      [owner.userId, top],
+    );
+    assert.deepEqual(
+      JSON.parse(links)
+        .map((link) => link.targetId)
+        .sort(),
+      targets.sort(),
+    );
+    // The next test counts what the folder has.
+    await query(`delete from vault_doc where user_id = $1 and id = any(string_to_array($2, ','))`, [
+      owner.userId,
+      targets.join(","),
+    ]);
+    await tool(owner, "set_permission", { item: folderName, to, access: "none" });
+  });
+
   test("lo comparte con una organización y su admin reparte sin pasarse", async () => {
     const shared = await tool(owner, "set_permission", {
       item: folderName,

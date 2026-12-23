@@ -271,7 +271,8 @@ async function load(sql: Sql, userId: string, caps: VaultCaps): Promise<Assemble
   ]);
   const slices: ShareSlice[] = [];
   for (const share of shares) {
-    const response = await sharedTreeForUser(sql, userId, share.id, false);
+    // Fresh: what an agent just made in a shared folder is asked for right after.
+    const response = await sharedTreeForUser(sql, userId, share.id, false, true);
     if (!response) continue;
     let tree: ReturnType<typeof unpackTree>;
     try {
