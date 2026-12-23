@@ -8,6 +8,7 @@ import {
   Track,
   VideoPresets,
   VideoQuality,
+  type LocalTrack,
   type LocalTrackPublication,
   type Participant,
   type RemoteTrack,
@@ -369,6 +370,35 @@ async function comeBack(): Promise<void> {
   if (get().phase === "ended") set({ again: true });
 }
 
+const firefox = () => typeof navigator !== "undefined" && /\bFirefox\//.test(navigator.userAgent);
+
+/**
+ * Firefox only goes out by the main network of the computer, and hides its address, until the
+ * page is using the microphone or the camera: with a VPN or several networks it would not reach
+ * the server. So there they are turned on before connecting, both in one question.
+ */
+async function firstOn(
+  next: Room,
+  wanted: { mic: boolean; camera: boolean },
+): Promise<{ tracks: LocalTrack[]; problems: string[] }> {
+  const ask = (audio: boolean, video: boolean) =>
+    next.localParticipant.createTracks({ audio, video });
+  if (wanted.mic && wanted.camera) {
+    const both = await ask(true, true).catch(() => null);
+    if (both) return { tracks: both, problems: [] };
+  }
+  const found: { tracks: LocalTrack[]; problems: string[] } = { tracks: [], problems: [] };
+  for (const camera of [false, true]) {
+    if (!(camera ? wanted.camera : wanted.mic)) continue;
+    try {
+      found.tracks.push(...(await ask(!camera, camera)));
+    } catch (error) {
+      found.problems.push(deviceProblem(error, camera));
+    }
+  }
+  return found;
+}
+
 /** Enter a call, leaving the one there was. */
 export async function enter(
   callId: string,
@@ -402,6 +432,9 @@ export async function enter(
   sounds = document.createElement("div");
   sounds.hidden = true;
   document.body.append(sounds);
+  const early = firefox() && canCapture() ? await firstOn(next, wanted) : null;
+  const drop = () => early?.tracks.forEach((track) => track.stop());
+  if (!still()) return drop();
   try {
     // No other server is asked for the way: the one of the calls is reached directly.
     await next.connect(window.location.origin, pass, {
@@ -409,20 +442,34 @@ export async function enter(
       rtcConfig: { iceServers: [] },
     });
   } catch (error) {
+    drop();
     if (!still()) return;
     console.warn("[calls]", error);
     return end(
-      t("No se pudo conectar con el servidor de vídeo. Puede que tu red no lo permita."),
+      firefox() && !early?.tracks.length
+        ? t(
+            "No se pudo conectar con el servidor de vídeo. Firefox a veces solo llega con el micrófono o la cámara encendidos: enciende uno y vuelve a entrar.",
+          )
+        : t("No se pudo conectar con el servidor de vídeo. Puede que tu red no lo permita."),
       true,
     );
   }
-  if (!still()) return;
+  if (!still()) return drop();
   for (const person of next.remoteParticipants.values())
     for (const pub of person.trackPublications.values()) hearAll(pub as RemoteTrackPublication);
   set({ phase: "in", reconnecting: false });
   draw();
   void stayAwake();
   if (call.recording) toast(t("Esta videollamada se está grabando."));
+  if (early) {
+    for (const said of early.problems) toast(said, "danger");
+    for (const track of early.tracks)
+      await next.localParticipant.publishTrack(track).catch((error: unknown) => {
+        track.stop();
+        if (still()) toast(deviceProblem(error, track.kind === Track.Kind.Video), "danger");
+      });
+    return redraw();
+  }
   if (wanted.mic) await turnMic(true);
   if (still() && wanted.camera) await turnCamera(true);
 }

@@ -487,6 +487,57 @@ for (const engine of engines) {
       await tool(page, "Colgar").click();
     });
 
+    // Firefox as it is installed: without its microphone on it hides its address, and only goes
+    // out by the main network, by which this server of tests is not reached.
+    test("con Firefox se ven y se oyen", async (t) => {
+      const firefox = await playwright.firefox
+        .launch({
+          channel: "moz-firefox",
+          args: ["-wait-for-browser"],
+          firefoxUserPrefs: {
+            "media.navigator.streams.fake": true,
+            "media.navigator.permission.disabled": true,
+            // The invented ones count as a microphone and a camera that are on.
+            "media.navigator.permission.fake": true,
+          },
+        })
+        .catch(() => null);
+      if (!firefox) return t.skip("Firefox no está instalado");
+      browsers.push(firefox);
+      const [fox, chrome] = [
+        await signIn(firefox, people.eva),
+        await signIn(await launch(), people.ana),
+      ];
+      const enter = async (page) => {
+        await page.getByRole("button", { name: "Entrar ahora" }).click();
+        await room(page).waitFor();
+      };
+      fox.page.setDefaultTimeout(FAST);
+      await openPlace(fox.page, "Videollamadas");
+      await fox.page.getByRole("button", { name: "Nueva videollamada" }).click();
+      await enter(fox.page);
+      const { id } = (
+        await query(
+          `select id from call_room where ended_at is null order by created_at desc limit 1`,
+        )
+      )[0];
+      await query(
+        `insert into call_person (call_id, user_id, state, role, state_at)
+         values ($1, $2, 'invited', 'member', $3)
+         on conflict (call_id, user_id) do update set state = 'invited'`,
+        [id, people.ana.userId, Date.now()],
+      );
+      await chrome.page.goto(`${base}/calls?call=${id}`);
+      await enter(chrome.page);
+      await moves(fox.page, tile(fox.page, people.ana).locator("video"));
+      await moves(chrome.page, tile(chrome.page, people.eva).locator("video"));
+      await tool(fox.page, "Micrófono").click();
+      await tile(chrome.page, people.eva).getByLabel("Micrófono apagado").waitFor();
+      await tool(fox.page, "Colgar").click();
+      await fox.context.close();
+      await chrome.context.close();
+    });
+
     test("cabe en un teléfono y las llamadas llenas lo dicen", async () => {
       const { page } = people.eva;
       await page.setViewportSize({ width: 390, height: 780 });

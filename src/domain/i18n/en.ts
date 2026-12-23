@@ -3152,6 +3152,8 @@ export const en: Record<string, string> = {
   "La videollamada terminó.": "The video call is over.",
   "Quien dirige la videollamada silenció tu micrófono.":
     "Whoever runs the video call muted your microphone.",
+  "No se pudo conectar con el servidor de vídeo. Firefox a veces solo llega con el micrófono o la cámara encendidos: enciende uno y vuelve a entrar.":
+    "Could not connect to the video server. Firefox sometimes only reaches it with the microphone or the camera on: turn one on and enter again.",
   "No se pudo conectar con el servidor de vídeo. Puede que tu red no lo permita.":
     "The video server could not be reached. Your network may not allow it.",
   "Esta videollamada se está grabando.": "This video call is being recorded.",
