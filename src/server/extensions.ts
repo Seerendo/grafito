@@ -2,11 +2,12 @@ import type { Sql } from "@/lib/db";
 import { canSwitch, extensionActive as activeFor } from "@/domain/extensions";
 import { grafeno, grafenoProblem, grafenoReachable } from "./graph/grafeno";
 import { latexUrl } from "./latex";
+import { livekit, livekitUrl } from "./livekit";
 
 /**
  * Extensions (the app_plugin table). An extension that needs a service is checked before it can
  * be turned on, and only runs while the check passes: Grafo needs Grafeno, LaTeX the latex
- * service, Correo the mail-sync worker. One that is on but loses its service is paused, not turned off, and runs again when
+ * service, Correo the mail-sync worker, Videollamadas LiveKit. One that is on but loses its service is paused, not turned off, and runs again when
  * the service answers; its background work (graph sync) picks up where it stopped. Mermaid,
  * Vínculos and Git need no service of their own.
  */
@@ -52,9 +53,20 @@ async function probe(id: string): Promise<ExtensionCheck> {
       return health(latexUrl(), "El compilador de LaTeX");
     case "correo":
       return mailWorkerCheck();
+    case "videollamadas":
+      return callsCheck();
     default:
       return NO_SERVICE;
   }
+}
+
+/** LiveKit answers to whoever has its key: a room list says it runs and that the key is the same. */
+async function callsCheck(): Promise<ExtensionCheck> {
+  if (!livekitUrl()) return { ok: false, service: true, detail: "LiveKit no está configurado." };
+  return livekit.rooms().then(
+    () => ({ ok: true, service: true, detail: "" }),
+    () => ({ ok: false, service: true, detail: "LiveKit no responde." }),
+  );
 }
 
 /** The mail-sync worker writes a heartbeat every 10 s; one within the last minute counts. */

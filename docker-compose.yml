@@ -100,7 +100,7 @@ services:
   app:
     build: .
     restart: unless-stopped
-    networks: [default, data, graph, latex, office, scan]
+    networks: [default, data, graph, latex, office, scan, calls]
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
@@ -158,6 +158,12 @@ services:
       # GRAFENO_URL turns the graph off; another address uses an engine of your own.
       GRAFENO_URL: ${GRAFENO_URL-http://grafeno:7810}
       GRAFENO_TOKEN: ${GRAFENO_TOKEN:-grafito-grafeno-cambia-esto}
+      # Video calls (docs/CALLS.md). An empty CALLS_URL turns them off; an empty
+      # CALLS_RECORDER_URL, only the recordings. CALLS_NODE_IP is the address browsers reach this
+      # server's CALLS_UDP_PORT and CALLS_TCP_PORT at.
+      CALLS_URL: ${CALLS_URL-http://livekit:7880}
+      CALLS_RECORDER_URL: ${CALLS_RECORDER_URL-http://call-recorder:7890}
+      CALLS_NODE_IP: ${CALLS_NODE_IP:-127.0.0.1}
       # Time zone for dates in emails (e.g. America/Lima). See docs/MAIL.md.
       TZ: ${TZ:-UTC}
       # Git sync (optional plugin). Servers besides github.com and gitlab.com,
@@ -170,6 +176,7 @@ services:
     # Secrets generated for this installation (server/install-secrets.ts).
     volumes:
       - grafito_secrets:/app/.data/secrets
+      - grafito_calls:/app/.data/calls
     # Makes host.docker.internal resolve on Linux too (Docker Desktop already has it).
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -421,20 +428,109 @@ services:
       interval: 30s
       timeout: 5s
 
+  # Video calls (docs/CALLS.md). LiveKit receives the picture and the sound of each person and hands
+  # them to the others: none of it goes through the app. Its two media ports are the only ones of
+  # Grafito besides the gateway's that browsers reach directly; the number outside and inside must
+  # be the same, because it is what LiveKit tells the browsers. CALLS_URL= in .env turns the calls
+  # off. On a Linux server, docker-compose.calls-host.yml saves telling it the address.
+  livekit:
+    image: docker.io/livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    restart: unless-stopped
+    networks: [calls]
+    # The owner of the key file, which nobody else may read.
+    user: "1000:1000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # However many calls there are, the rest of Grafito keeps what it needs.
+    cpus: ${CALLS_CPUS:-2}
+    mem_limit: ${CALLS_MEMORY:-1g}
+    ports:
+      - "${CALLS_UDP_PORT:-7882}:${CALLS_UDP_PORT:-7882}/udp"
+      - "${CALLS_TCP_PORT:-7881}:${CALLS_TCP_PORT:-7881}"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        key_file: /keys/keys.yaml
+        rtc:
+          udp_port: ${CALLS_UDP_PORT:-7882}
+          tcp_port: ${CALLS_TCP_PORT:-7881}
+          node_ip: ${CALLS_NODE_IP:-127.0.0.1}
+          use_external_ip: false
+          advertise_internal_ip: true
+        room:
+          auto_create: false
+          enabled_codecs:
+            - mime: audio/opus
+            - mime: audio/red
+            - mime: video/vp8
+            - mime: video/rtx
+        token_revocation:
+          enabled: true
+        webhook:
+          api_key: grafito
+          urls:
+            - ${CALLS_HOOK_URL:-http://app:8080/api/calls/hook}
+        logging:
+          level: warn
+          pion_level: error
+    volumes:
+      - grafito_calls:/keys:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # The app writes the key on its first start.
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # Records the calls (docker/call-recorder): it copies the picture as it comes and only mixes the
+  # sound, so a recording takes about a tenth of a core. It hands the file to the app in parts.
+  call-recorder:
+    build: ./docker/call-recorder
+    image: grafito-call-recorder:1
+    restart: unless-stopped
+    networks: [calls]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cpus: ${CALLS_RECORDER_CPUS:-1}
+    mem_limit: ${CALLS_RECORDER_MEMORY:-512m}
+    # Time to hand over what it is recording.
+    stop_grace_period: 30s
+    environment:
+      LIVEKIT_URL: ${CALLS_RECORDER_LIVEKIT_URL:-ws://livekit:7880}
+      GRAFITO_URL: http://app:8080
+    volumes:
+      - grafito_calls:/keys:ro
+    healthcheck:
+      test: ["CMD", "/recorder", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      app:
+        condition: service_healthy
+
   # The front door: Grafito and the Office editor on one port (docker/gateway.conf.template).
   # Point your reverse proxy, or the browser, at this port.
   gateway:
     # 1.27.3+ for `resolve` in upstream blocks (docker/gateway.conf.template).
     image: docker.io/library/nginx:1.31.11-alpine
     restart: unless-stopped
-    networks: [default, office]
+    networks: [default, office, calls]
     ports:
       - "${GRAFITO_PORT:-8080}:8080"
     environment:
       # The DNS server of the container network, read from /etc/resolv.conf
       # (Docker and Podman use different ones). See docker/gateway.conf.template.
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
-      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC|GRAFITO_TRUSTED_PROXY)$$"
+      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC|GRAFITO_TRUSTED_PROXY|CALLS_UPSTREAM)$$"
+      # LiveKit, as an nginx `server`: only what opens a call goes through here, not its media.
+      CALLS_UPSTREAM: ${CALLS_UPSTREAM:-livekit:7880 resolve}
       # true only for a Collabora outside this stack that reads documents through this address.
       GRAFITO_WOPI_PUBLIC: ${GRAFITO_WOPI_PUBLIC:-false}
       # The reverse proxy whose X-Forwarded-For says who is asking; by default, none.
@@ -465,9 +561,11 @@ networks:
     internal: true
   office:
   scan:
+  calls:
 
 volumes:
   grafito_secrets:
+  grafito_calls:
   grafito_pg:
   grafito_s3:
   grafito_redis:

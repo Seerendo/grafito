@@ -8,6 +8,8 @@ import {
   MessageSquare,
   Share2,
   Users,
+  Video,
+  VideoOff,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -36,6 +38,9 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   group: Users,
   backup: Archive,
   "backup-given": Archive,
+  recording: Video,
+  "recording-cut": Video,
+  "recording-lost": VideoOff,
 };
 
 const when = (at: number) => {

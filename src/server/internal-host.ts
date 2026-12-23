@@ -21,6 +21,8 @@ const INTERNAL_HOSTS = new Set([
   "backup",
   "backup-files",
   "mailpit",
+  "livekit",
+  "call-recorder",
 ]);
 
 /** Link-local addresses, cloud metadata (169.254.169.254) among them. */

@@ -1,0 +1,349 @@
+import {
+  Check,
+  EllipsisVertical,
+  Hand,
+  Link2,
+  Mic,
+  MicOff,
+  SendHorizontal,
+  UserPlus,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { linkOf } from "@/app/calls/live";
+import { act, did, seeChat, useSession, write } from "@/app/calls/session";
+import { useChatLive } from "@/app/chat/live";
+import { intl, t } from "@/app/i18n";
+import { useChosen, type Person } from "@/app/people";
+import { toast } from "@/app/toast";
+import { Avatar } from "@/components/chat/Avatar";
+import { Formatted } from "@/components/chat/Formatted";
+import { Modal } from "@/components/ui/Modal";
+import { Chosen, PeopleList } from "@/components/ui/PeopleList";
+import { useContextMenu } from "@/components/ui/use-context-menu";
+import { MAX_CALL_TEXT, runsCall, type Call, type CallPerson } from "@/domain/calls";
+import { copyText } from "@/lib/clipboard";
+import { callInvite, callPeople } from "@/server/calls.functions";
+import { PLAIN, PRIMARY } from "./Lobby";
+
+const ICON =
+  "grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";
+
+/** One of the panels beside the call; on a narrow window it covers it. */
+export function Panel({
+  ui,
+  title,
+  onClose,
+  children,
+}: {
+  ui: string;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <aside
+      data-ui={ui}
+      aria-label={title}
+      className="absolute inset-0 z-10 flex min-h-0 flex-col border-line bg-surface @3xl:static @3xl:w-80 @3xl:shrink-0 @3xl:border-l"
+    >
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <button type="button" aria-label={t("Cerrar")} onClick={onClose} className={ICON}>
+          <X className="size-4" />
+        </button>
+      </header>
+      {children}
+    </aside>
+  );
+}
+
+// ── The people ───────────────────────────────────────────────────────────────
+
+export function People({ call, onPin }: { call: Call; onPin: (id: string) => void }) {
+  const seats = useSession((state) => state.seats);
+  const me = useChatLive((state) => state.me);
+  const [inviting, setInviting] = useState(false);
+  const menu = useContextMenu();
+  const runs = runsCall(call.me);
+  const heard = useMemo(() => new Map(seats.map((seat) => [seat.id, seat])), [seats]);
+  const asking = call.people.filter((person) => person.state === "asking");
+  const inside = call.people.filter((person) => heard.has(person.id));
+  const coming = call.people.filter(
+    (person) => person.state === "invited" && !heard.has(person.id),
+  );
+  const options = (person: CallPerson) => [
+    { label: t("Fijar"), onClick: () => onPin(person.id) },
+    ...(person.hand && (runs || person.id === me)
+      ? [{ label: t("Bajar la mano"), onClick: () => void act(person.id, "hand-down") }]
+      : []),
+    ...(runs && person.id !== me
+      ? [
+          ...(heard.get(person.id)?.mic
+            ? [{ label: t("Silenciar"), onClick: () => void act(person.id, "mute") }]
+            : []),
+          ...(person.role === "member"
+            ? [{ label: t("Que también dirija"), onClick: () => void act(person.id, "cohost") }]
+            : person.role === "cohost"
+              ? [{ label: t("Que ya no dirija"), onClick: () => void act(person.id, "member") }]
+              : []),
+          ...(person.role === "host"
+            ? []
+            : [
+                {
+                  label: t("Sacar de la videollamada"),
+                  danger: true,
+                  onClick: () => void act(person.id, "remove"),
+                },
+              ]),
+        ]
+      : []),
+  ];
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="grid gap-2">
+        <button type="button" onClick={() => setInviting(true)} className={PRIMARY}>
+          <UserPlus className="size-4" />
+          {t("Llamar a más personas")}
+        </button>
+        <button
+          type="button"
+          onClick={() => void copyText(linkOf(call.id)).then(() => toast(t("Enlace copiado.")))}
+          className={PLAIN}
+        >
+          <Link2 className="size-4" />
+          {t("Copiar el enlace")}
+        </button>
+      </div>
+      {runs && asking.length ? (
+        <Group title={t("Quieren entrar")}>
+          {asking.map((person) => (
+            <Row key={person.id} person={person}>
+              <button
+                type="button"
+                aria-label={t("No dejar entrar a {0}", { 0: person.name })}
+                title={t("No dejar entrar")}
+                onClick={() => void act(person.id, "refuse")}
+                className={ICON}
+              >
+                <X className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={t("Dejar entrar a {0}", { 0: person.name })}
+                title={t("Dejar entrar")}
+                onClick={() => void act(person.id, "admit")}
+                className={`${ICON} text-accent`}
+              >
+                <Check className="size-4" />
+              </button>
+            </Row>
+          ))}
+        </Group>
+      ) : null}
+      <Group title={t("En la videollamada ({0})", { 0: inside.length })}>
+        {inside.map((person) => (
+          <Row
+            key={person.id}
+            person={person}
+            note={
+              person.role === "host"
+                ? t("Anfitrión")
+                : person.role === "cohost"
+                  ? t("También dirige")
+                  : ""
+            }
+            you={person.id === me}
+          >
+            {person.hand ? (
+              <Hand aria-label={t("Mano levantada")} className="size-4 shrink-0 text-accent" />
+            ) : null}
+            {heard.get(person.id)?.mic ? (
+              <Mic aria-label={t("Micrófono encendido")} className="size-4 shrink-0 text-muted" />
+            ) : (
+              <MicOff aria-label={t("Micrófono apagado")} className="size-4 shrink-0 text-faint" />
+            )}
+            <button
+              type="button"
+              aria-label={t("Opciones de {0}", { 0: person.name })}
+              onClick={(event) => menu.open(event, options(person))}
+              className={ICON}
+            >
+              <EllipsisVertical className="size-4" />
+            </button>
+          </Row>
+        ))}
+      </Group>
+      {coming.length ? (
+        <Group title={t("Llamados")}>
+          {coming.map((person) => (
+            <Row key={person.id} person={person} />
+          ))}
+        </Group>
+      ) : null}
+      {menu.element}
+      {inviting ? <Invite call={call} onClose={() => setInviting(false)} /> : null}
+    </div>
+  );
+}
+
+const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="mt-4">
+    <h3 className="mb-1 text-xs font-semibold text-muted">{title}</h3>
+    <ul>{children}</ul>
+  </section>
+);
+
+function Row({
+  person,
+  note = "",
+  you = false,
+  children,
+}: {
+  person: CallPerson;
+  note?: string;
+  you?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <li data-person={person.id} className="flex min-h-11 items-center gap-2 text-sm">
+      <Avatar id={person.id} name={person.name} className="size-7 text-[10px]" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">
+          {you ? t("{0} (tú)", { 0: person.name }) : person.name}
+        </span>
+        {note ? <span className="block text-xs text-faint">{note}</span> : null}
+      </span>
+      {children}
+    </li>
+  );
+}
+
+async function loadPeople(query: string): Promise<Person[]> {
+  const answer = await callPeople({ data: { query } });
+  return answer.ok ? answer.people : [];
+}
+
+function Invite({ call, onClose }: { call: Call; onClose: () => void }) {
+  const seats = useSession((state) => state.seats);
+  const chosen = useChosen();
+  const [busy, setBusy] = useState(false);
+  const without = useMemo(
+    () => new Set([...seats.map((seat) => seat.id), ...chosen.ids]),
+    [seats, chosen.ids],
+  );
+  return (
+    <Modal title={t("Llamar a más personas")} onClose={onClose}>
+      <Chosen people={chosen.people} onDrop={chosen.drop} />
+      <PeopleList
+        load={loadPeople}
+        nobody={t("Nadie con ese nombre puede usar las videollamadas.")}
+        without={without}
+        onPick={chosen.add}
+      />
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          disabled={busy || !chosen.people.length}
+          onClick={() => {
+            setBusy(true);
+            void did(callInvite({ data: { callId: call.id, people: [...chosen.ids] } })).then(
+              (ok) => (ok ? onClose() : setBusy(false)),
+            );
+          }}
+          className={PRIMARY}
+        >
+          {t("Llamar")}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ── The chat of the call ─────────────────────────────────────────────────────
+
+export function CallChat({ call }: { call: Call }) {
+  const me = useChatLive((state) => state.me);
+  const [text, setText] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const low = useRef(true);
+  useEffect(() => {
+    seeChat(true);
+    return () => seeChat(false);
+  }, []);
+  useEffect(() => {
+    if (low.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [call.messages.length]);
+  const send = () => {
+    const said = text.trim();
+    if (!said) return;
+    low.current = true;
+    setText("");
+    void write(said).then((ok) => {
+      if (!ok) setText((now) => now || said);
+    });
+  };
+  return (
+    <>
+      <div
+        ref={list}
+        role="log"
+        aria-label={t("Mensajes")}
+        tabIndex={0}
+        onScroll={({ currentTarget: box }) => {
+          low.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto p-3 text-sm"
+      >
+        <p className="mb-3 rounded-md bg-inset p-2 text-xs text-muted">
+          {t(
+            "Lo ven todas las personas de la videollamada, también quien entre después, y se borra al terminar. A diferencia del chat de Grafito, no está cifrado de extremo a extremo.",
+          )}
+        </p>
+        {call.messages.map((message) => (
+          <div key={message.id} data-ui="call-message" className="mb-3">
+            <p className="flex items-baseline gap-2">
+              <span className="truncate font-semibold">{message.author}</span>
+              <time className="shrink-0 text-xs text-faint">
+                {new Date(message.at).toLocaleTimeString(intl(), { timeStyle: "short" })}
+              </time>
+            </p>
+            <div className="break-words whitespace-pre-wrap">
+              <Formatted text={message.text} me={me} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+        className="flex shrink-0 items-end gap-2 border-t border-line p-2"
+      >
+        <textarea
+          value={text}
+          rows={Math.min(5, text.split("\n").length)}
+          maxLength={MAX_CALL_TEXT}
+          aria-label={t("Escribe un mensaje")}
+          placeholder={t("Escribe un mensaje")}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            send();
+          }}
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line bg-inset px-3 py-2.5 text-sm text-fg outline-none"
+        />
+        <button
+          type="submit"
+          aria-label={t("Enviar")}
+          disabled={!text.trim()}
+          className="grid size-11 shrink-0 place-items-center rounded-md bg-accent text-accent-fg disabled:opacity-50"
+        >
+          <SendHorizontal className="size-4" />
+        </button>
+      </form>
+    </>
+  );
+}

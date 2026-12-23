@@ -28,6 +28,7 @@ import { intl, t } from "@/app/i18n";
 import { toast } from "@/app/toast";
 import { useCoarsePointer } from "@/app/touch";
 import { useWindowInfo } from "@/app/window-context";
+import { CallButton } from "@/components/calls/CallButton";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { attachFiles } from "@/app/chat/attach";
 import { fileUrl, type Picture } from "@/app/chat/files";
@@ -318,6 +319,7 @@ export function Thread({
         ) : null}
         <Padlock conversation={conversation} />
         <span className="flex-1" />
+        {orphan ? null : <CallButton conversationId={id} />}
         {conversation.kind === "direct" ? null : (
           <button
             type="button"

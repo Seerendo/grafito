@@ -31,6 +31,7 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 - [Email](#email)
 - [Calendar](#calendar)
 - [Chat](#chat)
+- [Video calls](#video-calls)
 - [Notifications](#notifications)
 - [MCP server](#mcp-server)
 - [REST API](#rest-api)
@@ -60,7 +61,8 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 - **Disk:** about 5 GB for the images, plus your data and backups. The files are
   copied to `./backups`, so count them twice.
 - **Ports:** `8080` (Grafito and the Office editor) and, on the machine itself
-  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001` and `9980`. When another
+  (127.0.0.1 only), `5432`, `6379`, `9000`, `9001` and `9980`. The
+  [video calls](docs/CALLS.md) use `7882/udp` and `7881`. When another
   program uses one, [move it](#address-and-ports).
 - **Internet:** needed for the installation. Afterwards Grafito works without it
   (see [Offline installation](#offline-installation)); the antivirus needs it to
@@ -533,11 +535,11 @@ does nothing if the copy can't be read. Put back the `.env` of then as well.
 
 Each row adds to the ones above it: coming from 0.0.3, read the first two.
 
-| From           | What to know                                                                                                                                                                                                                                                                                                                                                          |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1.0          | Each service is on its own networks: one of yours that uses Postgres, Redis or MinIO must join `data`. A Collabora outside this stack that reads documents through Grafito's public address needs `GRAFITO_WOPI_PUBLIC=true`. Each LaTeX compilation is limited to 2 GB. With `BACKUP_PASSWORD`, new copies go to `backups/encrypted`; the old ones stay as they were |
-| 0.0.3          | The AI assistant is gone, and its conversations, profiles and provider keys are **deleted**. So is the text that OCR read from scanned documents; the documents stay. Search moves from Elasticsearch to Grafeno and fills in again by itself. The antivirus is new and needs about 1 GB                                                                              |
-| 0.0.1 or 0.0.2 | Remove `COLLABORA_URL`, `GRAFITO_PUBLIC_ORIGIN` and `COLLABORA_SSL_TERMINATION` from `.env` (the editor is now on Grafito's own port) and, in your proxy, the rule of the editor's domain. If `.env` had no keys, Grafito creates its own: everyone signs in once more, and saved passwords keep working                                                              |
+| From           | What to know                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.1.0          | Each service is on its own networks: one of yours that uses Postgres, Redis or MinIO must join `data`. A Collabora outside this stack that reads documents through Grafito's public address needs `GRAFITO_WOPI_PUBLIC=true`. Each LaTeX compilation is limited to 2 GB. With `BACKUP_PASSWORD`, new copies go to `backups/encrypted`; the old ones stay as they were There are video calls: two new services and two ports, `7882/udp` and `7881`; to use them from other computers see [docs/CALLS.md](docs/CALLS.md), or turn them off with `CALLS_URL=`. |
+| 0.0.3          | The AI assistant is gone, and its conversations, profiles and provider keys are **deleted**. So is the text that OCR read from scanned documents; the documents stay. Search moves from Elasticsearch to Grafeno and fills in again by itself. The antivirus is new and needs about 1 GB                                                                                                                                                                                                                                                                     |
+| 0.0.1 or 0.0.2 | Remove `COLLABORA_URL`, `GRAFITO_PUBLIC_ORIGIN` and `COLLABORA_SSL_TERMINATION` from `.env` (the editor is now on Grafito's own port) and, in your proxy, the rule of the editor's domain. If `.env` had no keys, Grafito creates its own: everyone signs in once more, and saved passwords keep working                                                                                                                                                                                                                                                     |
 
 Once everything has been checked, the volumes only older versions used can be
 deleted. They hold a search index and AI models, none of your data:
@@ -1446,17 +1448,17 @@ Open the avatar menu → **Cuenta**. Settings are split into sections:
 Open the avatar menu → **Administración**. It is only visible to roles with
 admin permissions. The section sidebar collapses to an icon rail.
 
-| Section                                      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Usuarios y permisos**                      | Users (with their first sign-in, last activity and access state), roles with per-permission toggles, organizations and sub-organizations. A new user is created with an email instead of a password: they get a one-time temporary password by email, and **Reenviar acceso** sends a new one. With LDAP on, **Desde el directorio** searches the directory (names and surnames in any order, username or email) and adds the people picked, with a role, before their first sign-in. |
-| **Autenticación**                            | LDAP / Active Directory, OAuth (Google, GitHub, Microsoft) and SSO through OpenID Connect (Keycloak, Authentik, Okta…). Each provider sets the default role for new accounts and the allowed email domains.                                                                                                                                                                                                                                                                           |
-| **Correo electrónico**                       | The SMTP server for new users' access emails and change notifications, with a test button. See [docs/MAIL.md](docs/MAIL.md).                                                                                                                                                                                                                                                                                                                                                          |
-| **Seguridad**                                | Needs the `security.manage` permission. **Antivirus**: ClamAV, on by default at `clamav` port `3310`; its server, port and timeout, turning it off, and checking that it answers. **Subida de archivos**: the largest file, and the extensions that are refused or left out of the index. **Cifrado**: the encryption of files. **Clasificación**: what each level of folder allows. **Limpieza automática**: how long untouched files and the messages of the chat are kept.         |
-| **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), Mermaid, links and Git sync on or off (Git is off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                                                                                                                                            |
-| **Organizaciones**                           | Organizations and their members. Someone added to a sub-organization also joins every organization above it (removing them from one leaves the others). Right-click an organization for a sub-organization, renaming or deleting it, or the empty part of the tree for a new organization.                                                                                                                                                                                            |
-| **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and of personal space.                                                                                                                                                                                                                                                                                                |
-| **Sesión**                                   | Session length. Changing it signs everyone out.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| **Monitorización y logs**                    | System monitor, the short log, **Auditoría** (who did what, with CSV and JSON export and a retention of 7 to 3650 days), indexing, **Grafo** (whether Grafeno answers, how many vaults it holds and has analysed, and **Reconstruir**), storage usage and backend health checks. **Fuentes → Comprobar** also says whether ClamAV is off, answering, or down.                                                                                                                         |
+| Section                                      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Usuarios y permisos**                      | Users (with their first sign-in, last activity and access state), roles with per-permission toggles, organizations and sub-organizations. A new user is created with an email instead of a password: they get a one-time temporary password by email, and **Reenviar acceso** sends a new one. With LDAP on, **Desde el directorio** searches the directory (names and surnames in any order, username or email) and adds the people picked, with a role, before their first sign-in.                                                                                              |
+| **Autenticación**                            | LDAP / Active Directory, OAuth (Google, GitHub, Microsoft) and SSO through OpenID Connect (Keycloak, Authentik, Okta…). Each provider sets the default role for new accounts and the allowed email domains.                                                                                                                                                                                                                                                                                                                                                                        |
+| **Correo electrónico**                       | The SMTP server for new users' access emails and change notifications, with a test button. See [docs/MAIL.md](docs/MAIL.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **Seguridad**                                | Needs the `security.manage` permission. **Antivirus**: ClamAV, on by default at `clamav` port `3310`; its server, port and timeout, turning it off, and checking that it answers. **Subida de archivos**: the largest file, and the extensions that are refused or left out of the index. **Cifrado**: the encryption of files. **Clasificación**: what each level of folder allows. **Limpieza automática**: how long untouched files and the messages of the chat are kept. **Videollamadas**: how many calls, people and recordings at once, and how much upload they may take. |
+| **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), video calls (`livekit`), Mermaid, links and Git sync on or off (Git is off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                                                                                                                                                                                                                |
+| **Organizaciones**                           | Organizations and their members. Someone added to a sub-organization also joins every organization above it (removing them from one leaves the others). Right-click an organization for a sub-organization, renaming or deleting it, or the empty part of the tree for a new organization.                                                                                                                                                                                                                                                                                         |
+| **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and of personal space.                                                                                                                                                                                                                                                                                                                                                                                             |
+| **Sesión**                                   | Session length. Changing it signs everyone out.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Monitorización y logs**                    | System monitor, the short log, **Auditoría** (who did what, with CSV and JSON export and a retention of 7 to 3650 days), indexing, **Grafo** (whether Grafeno answers, how many vaults it holds and has analysed, and **Reconstruir**), storage usage and backend health checks. **Fuentes → Comprobar** also says whether ClamAV is off, answering, or down.                                                                                                                                                                                                                      |
 
 Role changes take effect within a few seconds, without signing in again. The
 initial administrator always keeps every permission.
@@ -1609,6 +1611,38 @@ to anyone else who has it.
 - Administrators have no way in Grafito to read the conversations of others. What is not encrypted
   end to end can be read by whoever reaches the database.
 
+## Video calls
+
+The **Videollamadas** icon of the desktop starts a call or enters one. There is one kind of call,
+for two people or for a hundred. Everybody in it needs an account and the **Videollamadas**
+permission.
+
+- **Calling.** The camera button of a conversation in the chat calls the other person, or everybody
+  in a group of up to 20. It rings on their desktop for 45 seconds, and they answer with the
+  camera or with voice only. In a larger group or a channel it does not ring: the conversation
+  shows **Unirse**. A call can also be started from its window, and people called from it or sent its
+  link.
+- **Coming in.** Whoever was called or is in the conversation enters directly. Anybody else with the
+  link asks, and whoever runs the call lets them in or not.
+- **In the call:** microphone (`M`), camera (`V`), raised hand (`H`), chat (`C`), people (`P`) and
+  sharing the screen, where the browser can (not on phones). A person or a shared screen can be pinned. With many people they are in pages,
+  and whoever speaks comes to the first.
+- **Who runs it** mutes, removes, lets others run it too and ends it for everybody. When they
+  leave, whoever has been in it the longest takes over.
+- **Its chat** is seen by everybody in the call, also those who come later, and is deleted when the
+  call ends. It is not end-to-end encrypted.
+- **Recording** is for whoever runs the call and has the permission. The recording has everybody's
+  sound and the picture of whoever speaks or of the shared screen, and is saved as a video in the
+  Carpeta Personal or in a workspace, if there is space. Everybody sees that it is being recorded. It
+  goes on when whoever started it loses the connection. If the space runs out it stops, and what
+  was recorded is kept.
+- Minimizing the window does not leave the call; closing it does. When the connection is lost it
+  comes back by itself.
+- Without a camera, or without permission for it, one can still enter to watch, listen and write.
+
+**On a server they need two more ports**, `7882/udp` and `7881/tcp`, and HTTPS: see
+[docs/CALLS.md](docs/CALLS.md). Until then they only work on the computer Grafito runs on.
+
 ## Notifications
 
 The bell of the taskbar says how many you have not seen, and keeps the last 50:
@@ -1616,7 +1650,8 @@ The bell of the taskbar says how many you have not seen, and keeps the last 50:
 - something was shared with you or transferred to you: a document, a folder, a
   form, a calendar or a folder of a workspace;
 - somebody commented on a document of yours, or on one you had commented on;
-- you were added to a group of the chat.
+- you were added to a group of the chat;
+- a recording of a video call was saved, or could not be.
 
 They arrive at once in an open Grafito and wait there for whoever is away. A click opens what it
 is about, if you may still open it. Editing a document never notifies in the bell. They
@@ -1818,6 +1853,16 @@ Grafito sends its own emails with is set in **Administración → Correo electr�
 | `MAIL_GMAIL_CLIENT_ID`, `MAIL_GMAIL_CLIENT_SECRET`                                  | Google OAuth application. Its redirect address is `<BETTER_AUTH_URL>/api/mail/oauth/callback`  | Empty: Gmail is not offered         |
 | `MAIL_MICROSOFT_CLIENT_ID`, `MAIL_MICROSOFT_CLIENT_SECRET`, `MAIL_MICROSOFT_TENANT` | Microsoft 365 application, with the same redirect address                                      | Empty: not offered; tenant `common` |
 
+### Video calls
+
+The rest, with the limits of processor and memory, is in [docs/CALLS.md](docs/CALLS.md).
+
+| Variable                           | What it is                                                                                      | Default               |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------- |
+| `CALLS_NODE_IP`                    | The address browsers reach the two ports at. On Linux, `docker-compose.calls-host.yml` finds it | `127.0.0.1`           |
+| `CALLS_UDP_PORT`, `CALLS_TCP_PORT` | The ports for pictures and sound                                                                | `7882`, `7881`        |
+| `CALLS_URL`                        | Empty turns the video calls off                                                                 | `http://livekit:7880` |
+
 ### Graph, search and Git
 
 | Variable                   | What it is                                                                                                 | Default                        |
@@ -1944,6 +1989,8 @@ docker run --rm -v "$PWD:/app" -w /app node:26.15.1-bookworm-slim npm install --
   contents, captions, callouts, footnotes, abbreviations, HTML, diagrams.
 - [docs/MAILBOX.md](docs/MAILBOX.md): email accounts (IMAP, Gmail,
   Microsoft 365): the mail-sync worker, setup, security, troubleshooting.
+- [docs/CALLS.md](docs/CALLS.md): video calls: ports, limits, recordings and
+  troubleshooting.
 - [docs/MAIL.md](docs/MAIL.md): email (SMTP), new users' one-time access and
   change notifications.
 - [docs/GRAPH.md](docs/GRAPH.md): the graph engine (Grafeno), how vaults are

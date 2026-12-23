@@ -2,6 +2,7 @@ import type { Sql } from "@/lib/db";
 import { DEFAULT_SESSION_TTL } from "@/domain/session";
 import { UnauthorizedError } from "@/lib/auth/verify.server";
 import { hangUp } from "@/server/chat-hub";
+import { livekitUrl } from "@/server/livekit";
 import { redisDropAllLeases, redisDropLease, redisHasLease, redisSetLease } from "@/server/redis";
 
 const MAX_TTL = 30 * 24 * 60 * 60;
@@ -48,6 +49,7 @@ export async function revokeUser(sql: Sql, userId: string): Promise<void> {
   await sql`delete from app_lease where user_id = ${userId}`;
   await redisDropLease(userId);
   hangUp(userId);
+  await leaveCalls(sql, userId);
 }
 
 export async function revokeAll(sql: Sql): Promise<void> {
@@ -55,6 +57,14 @@ export async function revokeAll(sql: Sql): Promise<void> {
   await sql`delete from app_lease`;
   await redisDropAllLeases();
   hangUp(null);
+  await leaveCalls(sql, null);
+}
+
+/** Whoever has no session is out of their calls too (null: everybody). */
+async function leaveCalls(sql: Sql, userId: string | null): Promise<void> {
+  if (!livekitUrl()) return;
+  const { leaveEverything } = await import("@/server/calls");
+  await leaveEverything(sql, userId).catch((error: unknown) => console.error("[calls]", error));
 }
 
 function asDate(value: unknown): Date | null {

@@ -60,6 +60,7 @@
     "kysely": "^0.28.5",
     "ldapts": "^9.2.0",
     "lightningcss": "^1.28.0",
+    "livekit-client": "^2.26.3",
     "lucide-react": "^0.510.0",
     "marked": "^16.4.2",
     "mermaid": "^12.2.0",

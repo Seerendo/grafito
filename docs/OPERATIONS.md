@@ -27,13 +27,14 @@ The internal services (Postgres, Redis, MinIO) only listen on
 
 ## What holds data
 
-| Service                     | Holds                                                                                                                                                  | Needs a backup?                                                                                                                                                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Postgres (`grafito_pg`)     | Accounts, roles, every vault (notes, file metadata), sharing, versions, trash, API tokens, encrypted Git tokens; file bytes too when there is no MinIO | **Yes**: it is the source of truth                                                                                                                                                                                                                  |
-| MinIO (`grafito_s3`)        | The bytes of uploaded files                                                                                                                            | **Yes**                                                                                                                                                                                                                                             |
-| Grafeno (`grafito_grafeno`) | The graph and the search index of the vaults                                                                                                           | No: the graph is copied again from Postgres and search is indexed again by itself (Grafo → **Reconstruir**, Indexación → **Reindexar**)                                                                                                             |
-| Redis (`grafito_redis`)     | Session deadlines                                                                                                                                      | No: users only have to sign in again                                                                                                                                                                                                                |
-| Secrets (`grafito_secrets`) | `BETTER_AUTH_SECRET` and `GRAFITO_ENCRYPTION_KEY` when Grafito created them (not set in `.env`)                                                        | **Yes, apart from the database:** without the key, saved Git tokens and the SMTP password can't be read. Copy `/app/.data/secrets` somewhere safe, or set both secrets in `.env`. With encrypted files, also their master key (see Encrypted files) |
+| Service                       | Holds                                                                                                                                                  | Needs a backup?                                                                                                                                                                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres (`grafito_pg`)       | Accounts, roles, every vault (notes, file metadata), sharing, versions, trash, API tokens, encrypted Git tokens; file bytes too when there is no MinIO | **Yes**: it is the source of truth                                                                                                                                                                                                                  |
+| MinIO (`grafito_s3`)          | The bytes of uploaded files                                                                                                                            | **Yes**                                                                                                                                                                                                                                             |
+| Grafeno (`grafito_grafeno`)   | The graph and the search index of the vaults                                                                                                           | No: the graph is copied again from Postgres and search is indexed again by itself (Grafo → **Reconstruir**, Indexación → **Reindexar**)                                                                                                             |
+| Redis (`grafito_redis`)       | Session deadlines                                                                                                                                      | No: users only have to sign in again                                                                                                                                                                                                                |
+| Secrets (`grafito_secrets`)   | `BETTER_AUTH_SECRET` and `GRAFITO_ENCRYPTION_KEY` when Grafito created them (not set in `.env`)                                                        | **Yes, apart from the database:** without the key, saved Git tokens and the SMTP password can't be read. Copy `/app/.data/secrets` somewhere safe, or set both secrets in `.env`. With encrypted files, also their master key (see Encrypted files) |
+| Video calls (`grafito_calls`) | The key between Grafito, LiveKit and the recorder                                                                                                      | No: it is made again                                                                                                                                                                                                                                |
 
 ## Scheduled backups
 
@@ -291,6 +292,9 @@ the `data` network.
 The gateway's access log leaves out the query of each address, the token of a
 public link and the referrer, because they can carry access tokens.
 
+The [video calls](CALLS.md) are the exception to the single port: browsers reach `livekit` directly
+at `7882/udp` and `7881/tcp`.
+
 ## Many users at once
 
 One app instance is enough for about a thousand people working at the same
@@ -502,8 +506,8 @@ by hand when they must be gone sooner. The policy is
 
 ## Extensions
 
-Administración → Extensiones lists Grafo, LaTeX, Correo electrónico, Mermaid,
-Vínculos and Git (Correo electrónico → the `mail-sync` worker's heartbeat).
+Administración → Extensiones lists Grafo, LaTeX, Correo electrónico,
+Videollamadas (LiveKit), Mermaid, Vínculos and Git (Correo electrónico → the `mail-sync` worker's heartbeat).
 The ones with a service of their own are checked against it (Grafo →
 Grafeno, LaTeX → `latex`, at most every 10 s, or at once with **Comprobar
 conexión**):

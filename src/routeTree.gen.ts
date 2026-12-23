@@ -15,18 +15,19 @@ import { Route as AccessRouteImport } from './routes/access'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as CallsRouteImport } from './routes/calls'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CorreoRouteImport } from './routes/correo'
 import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MailRouteImport } from './routes/mail'
+import { Route as ATokenRouteImport } from './routes/a/$token'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as CompartidosIndexRouteImport } from './routes/compartidos/index'
 import { Route as CompartidosShareIdRouteImport } from './routes/compartidos/$shareId'
 import { Route as DavIndexRouteImport } from './routes/dav/index'
 import { Route as DavSplatRouteImport } from './routes/dav/$'
-import { Route as ATokenRouteImport } from './routes/a/$token'
 import { Route as FTokenRouteImport } from './routes/f/$token'
 import { Route as FormsTokenRouteImport } from './routes/forms/$token'
 import { Route as FormulariosTokenRouteImport } from './routes/formularios/$token'
@@ -37,6 +38,7 @@ import { Route as SharedIndexRouteImport } from './routes/shared/index'
 import { Route as SharedShareIdRouteImport } from './routes/shared/$shareId'
 import { Route as ApiAccountDataRouteImport } from './routes/api/account/data'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCallsHookRouteImport } from './routes/api/calls/hook'
 import { Route as ApiChatStreamRouteImport } from './routes/api/chat/stream'
 import { Route as ApiDrawingsIdRouteImport } from './routes/api/drawings/$id'
 import { Route as ApiFilesIdRouteImport } from './routes/api/files/$id'
@@ -58,6 +60,7 @@ import { Route as ApiSharedIdTreeRouteImport } from './routes/api/shared/$id.tre
 import { Route as ApiV1NotesIdRouteImport } from './routes/api/v1/notes.$id'
 import { Route as ApiV1TablesIdRouteImport } from './routes/api/v1/tables.$id'
 import { Route as WopiFilesIdContentsRouteImport } from './routes/wopi/files/$id.contents'
+import { Route as ApiCallsRecordingsIdStepRouteImport } from './routes/api/calls/recordings.$id.$step'
 import { Route as ApiV1NotesIdFileRouteImport } from './routes/api/v1/notes.$id.file'
 import { Route as ApiV1TablesIdFieldsRouteImport } from './routes/api/v1/tables.$id.fields'
 import { Route as ApiV1TablesIdRowsRouteImport } from './routes/api/v1/tables.$id.rows'
@@ -94,6 +97,11 @@ const CalendarRoute = CalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CallsRoute = CallsRouteImport.update({
+  id: '/calls',
+  path: '/calls',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
@@ -117,6 +125,11 @@ const LoginRoute = LoginRouteImport.update({
 const MailRoute = MailRouteImport.update({
   id: '/mail',
   path: '/mail',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ATokenRoute = ATokenRouteImport.update({
+  id: '/a/$token',
+  path: '/a/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -147,11 +160,6 @@ const DavIndexRoute = DavIndexRouteImport.update({
 const DavSplatRoute = DavSplatRouteImport.update({
   id: '/dav/$',
   path: '/dav/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ATokenRoute = ATokenRouteImport.update({
-  id: '/a/$token',
-  path: '/a/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FTokenRoute = FTokenRouteImport.update({
@@ -202,6 +210,11 @@ const ApiAccountDataRoute = ApiAccountDataRouteImport.update({
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCallsHookRoute = ApiCallsHookRouteImport.update({
+  id: '/api/calls/hook',
+  path: '/api/calls/hook',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatStreamRoute = ApiChatStreamRouteImport.update({
@@ -309,6 +322,12 @@ const WopiFilesIdContentsRoute = WopiFilesIdContentsRouteImport.update({
   path: '/contents',
   getParentRoute: () => WopiFilesIdRoute,
 } as any)
+const ApiCallsRecordingsIdStepRoute =
+  ApiCallsRecordingsIdStepRouteImport.update({
+    id: '/api/calls/recordings/$id/$step',
+    path: '/api/calls/recordings/$id/$step',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1NotesIdFileRoute = ApiV1NotesIdFileRouteImport.update({
   id: '/file',
   path: '/file',
@@ -343,16 +362,17 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/calls': typeof CallsRoute
   '/chat': typeof ChatRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
+  '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
-  '/a/$token': typeof ATokenRoute
   '/f/$token': typeof FTokenRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
@@ -365,6 +385,7 @@ export interface FileRoutesByFullPath {
   '/shared/': typeof SharedIndexRoute
   '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -386,6 +407,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
   '/wopi/files/$id/contents': typeof WopiFilesIdContentsRoute
+  '/api/calls/recordings/$id/$step': typeof ApiCallsRecordingsIdStepRoute
   '/api/v1/notes/$id/file': typeof ApiV1NotesIdFileRoute
   '/api/v1/tables/$id/fields': typeof ApiV1TablesIdFieldsRoute
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
@@ -399,15 +421,16 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/calls': typeof CallsRoute
   '/chat': typeof ChatRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
+  '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
-  '/a/$token': typeof ATokenRoute
   '/f/$token': typeof FTokenRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
@@ -420,6 +443,7 @@ export interface FileRoutesByTo {
   '/shared': typeof SharedIndexRoute
   '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -441,6 +465,7 @@ export interface FileRoutesByTo {
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
   '/wopi/files/$id/contents': typeof WopiFilesIdContentsRoute
+  '/api/calls/recordings/$id/$step': typeof ApiCallsRecordingsIdStepRoute
   '/api/v1/notes/$id/file': typeof ApiV1NotesIdFileRoute
   '/api/v1/tables/$id/fields': typeof ApiV1TablesIdFieldsRoute
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
@@ -455,16 +480,17 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/calls': typeof CallsRoute
   '/chat': typeof ChatRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
+  '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
-  '/a/$token': typeof ATokenRoute
   '/f/$token': typeof FTokenRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
@@ -477,6 +503,7 @@ export interface FileRoutesById {
   '/shared/': typeof SharedIndexRoute
   '/api/account/data': typeof ApiAccountDataRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -498,6 +525,7 @@ export interface FileRoutesById {
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
   '/wopi/files/$id/contents': typeof WopiFilesIdContentsRoute
+  '/api/calls/recordings/$id/$step': typeof ApiCallsRecordingsIdStepRoute
   '/api/v1/notes/$id/file': typeof ApiV1NotesIdFileRoute
   '/api/v1/tables/$id/fields': typeof ApiV1TablesIdFieldsRoute
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
@@ -513,16 +541,17 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/calendar'
+    | '/calls'
     | '/chat'
     | '/correo'
     | '/cuenta'
     | '/login'
     | '/mail'
+    | '/a/$token'
     | '/api/health'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
-    | '/a/$token'
     | '/f/$token'
     | '/forms/$token'
     | '/formularios/$token'
@@ -535,6 +564,7 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/api/account/data'
     | '/api/auth/$'
+    | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/files/$id'
@@ -556,6 +586,7 @@ export interface FileRouteTypes {
     | '/api/v1/notes/$id'
     | '/api/v1/tables/$id'
     | '/wopi/files/$id/contents'
+    | '/api/calls/recordings/$id/$step'
     | '/api/v1/notes/$id/file'
     | '/api/v1/tables/$id/fields'
     | '/api/v1/tables/$id/rows'
@@ -569,15 +600,16 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/calendar'
+    | '/calls'
     | '/chat'
     | '/correo'
     | '/cuenta'
     | '/login'
+    | '/a/$token'
     | '/api/health'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
-    | '/a/$token'
     | '/f/$token'
     | '/forms/$token'
     | '/formularios/$token'
@@ -590,6 +622,7 @@ export interface FileRouteTypes {
     | '/shared'
     | '/api/account/data'
     | '/api/auth/$'
+    | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/files/$id'
@@ -611,6 +644,7 @@ export interface FileRouteTypes {
     | '/api/v1/notes/$id'
     | '/api/v1/tables/$id'
     | '/wopi/files/$id/contents'
+    | '/api/calls/recordings/$id/$step'
     | '/api/v1/notes/$id/file'
     | '/api/v1/tables/$id/fields'
     | '/api/v1/tables/$id/rows'
@@ -624,16 +658,17 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/calendar'
+    | '/calls'
     | '/chat'
     | '/correo'
     | '/cuenta'
     | '/login'
     | '/mail'
+    | '/a/$token'
     | '/api/health'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
-    | '/a/$token'
     | '/f/$token'
     | '/forms/$token'
     | '/formularios/$token'
@@ -646,6 +681,7 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/api/account/data'
     | '/api/auth/$'
+    | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/files/$id'
@@ -667,6 +703,7 @@ export interface FileRouteTypes {
     | '/api/v1/notes/$id'
     | '/api/v1/tables/$id'
     | '/wopi/files/$id/contents'
+    | '/api/calls/recordings/$id/$step'
     | '/api/v1/notes/$id/file'
     | '/api/v1/tables/$id/fields'
     | '/api/v1/tables/$id/rows'
@@ -681,16 +718,17 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   CalendarRoute: typeof CalendarRoute
+  CallsRoute: typeof CallsRoute
   ChatRoute: typeof ChatRoute
   CorreoRoute: typeof CorreoRoute
   CuentaRoute: typeof CuentaRoute
   LoginRoute: typeof LoginRoute
   MailRoute: typeof MailRouteWithChildren
+  ATokenRoute: typeof ATokenRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   CompartidosShareIdRoute: typeof CompartidosShareIdRoute
   DavSplatRoute: typeof DavSplatRoute
-  ATokenRoute: typeof ATokenRoute
   FTokenRoute: typeof FTokenRoute
   FormsTokenRoute: typeof FormsTokenRoute
   FormulariosTokenRoute: typeof FormulariosTokenRoute
@@ -701,6 +739,7 @@ export interface RootRouteChildren {
   SharedIndexRoute: typeof SharedIndexRoute
   ApiAccountDataRoute: typeof ApiAccountDataRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCallsHookRoute: typeof ApiCallsHookRoute
   ApiChatStreamRoute: typeof ApiChatStreamRoute
   ApiDrawingsIdRoute: typeof ApiDrawingsIdRoute
   ApiFilesIdRoute: typeof ApiFilesIdRoute
@@ -717,6 +756,7 @@ export interface RootRouteChildren {
   ApiPortfoliosIdDownloadRoute: typeof ApiPortfoliosIdDownloadRoute
   ApiPublicTokenTreeRoute: typeof ApiPublicTokenTreeRoute
   ApiSharedIdTreeRoute: typeof ApiSharedIdTreeRoute
+  ApiCallsRecordingsIdStepRoute: typeof ApiCallsRecordingsIdStepRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -763,6 +803,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/calls': {
+      id: '/calls'
+      path: '/calls'
+      fullPath: '/calls'
+      preLoaderRoute: typeof CallsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chat': {
       id: '/chat'
       path: '/chat'
@@ -796,6 +843,13 @@ declare module '@tanstack/react-router' {
       path: '/mail'
       fullPath: '/mail'
       preLoaderRoute: typeof MailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/a/$token': {
+      id: '/a/$token'
+      path: '/a/$token'
+      fullPath: '/a/$token'
+      preLoaderRoute: typeof ATokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/health': {
@@ -838,13 +892,6 @@ declare module '@tanstack/react-router' {
       path: '/dav/$'
       fullPath: '/dav/$'
       preLoaderRoute: typeof DavSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/a/$token': {
-      id: '/a/$token'
-      path: '/a/$token'
-      fullPath: '/a/$token'
-      preLoaderRoute: typeof ATokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/f/$token': {
@@ -915,6 +962,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/calls/hook': {
+      id: '/api/calls/hook'
+      path: '/api/calls/hook'
+      fullPath: '/api/calls/hook'
+      preLoaderRoute: typeof ApiCallsHookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat/stream': {
@@ -1063,6 +1117,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/wopi/files/$id/contents'
       preLoaderRoute: typeof WopiFilesIdContentsRouteImport
       parentRoute: typeof WopiFilesIdRoute
+    }
+    '/api/calls/recordings/$id/$step': {
+      id: '/api/calls/recordings/$id/$step'
+      path: '/api/calls/recordings/$id/$step'
+      fullPath: '/api/calls/recordings/$id/$step'
+      preLoaderRoute: typeof ApiCallsRecordingsIdStepRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/v1/notes/$id/file': {
       id: '/api/v1/notes/$id/file'
@@ -1222,16 +1283,17 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   CalendarRoute: CalendarRoute,
+  CallsRoute: CallsRoute,
   ChatRoute: ChatRoute,
   CorreoRoute: CorreoRoute,
   CuentaRoute: CuentaRoute,
   LoginRoute: LoginRoute,
   MailRoute: MailRouteWithChildren,
+  ATokenRoute: ATokenRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   CompartidosShareIdRoute: CompartidosShareIdRoute,
   DavSplatRoute: DavSplatRoute,
-  ATokenRoute: ATokenRoute,
   FTokenRoute: FTokenRoute,
   FormsTokenRoute: FormsTokenRoute,
   FormulariosTokenRoute: FormulariosTokenRoute,
@@ -1242,6 +1304,7 @@ const rootRouteChildren: RootRouteChildren = {
   SharedIndexRoute: SharedIndexRoute,
   ApiAccountDataRoute: ApiAccountDataRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCallsHookRoute: ApiCallsHookRoute,
   ApiChatStreamRoute: ApiChatStreamRoute,
   ApiDrawingsIdRoute: ApiDrawingsIdRoute,
   ApiFilesIdRoute: ApiFilesIdRoute,
@@ -1258,17 +1321,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPortfoliosIdDownloadRoute: ApiPortfoliosIdDownloadRoute,
   ApiPublicTokenTreeRoute: ApiPublicTokenTreeRoute,
   ApiSharedIdTreeRoute: ApiSharedIdTreeRoute,
+  ApiCallsRecordingsIdStepRoute: ApiCallsRecordingsIdStepRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

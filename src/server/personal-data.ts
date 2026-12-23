@@ -135,6 +135,13 @@ const SUBJECTS: Subject[] = [
       where m.user_id = $1 order by c.created_at`,
   },
   {
+    file: "videollamadas",
+    query: `select c.id, c.name, p.role, p.state, c.created_at, c.ended_at,
+        (select json_agg(json_build_object('title', r.title, 'state', r.state, 'at', r.started_at))
+          from call_recording r where r.call_id = c.id and r.user_id = $1) as recordings
+      from call_person p join call_room c on c.id = p.call_id where p.user_id = $1 order by c.created_at`,
+  },
+  {
     file: "notificaciones",
     query: `select kind, actor_name, title, created_at, read_at from notice
       where user_id = $1 order by created_at`,

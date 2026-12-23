@@ -1,0 +1,59 @@
+# The video calls with LiveKit on the server's own network, for a Linux server (docs/CALLS.md). It
+# finds its addresses by itself (the local network, a VPN and the public one), so people inside and
+# outside connect without CALLS_NODE_IP. Docker Desktop (Windows, macOS) cannot do it. On top of
+# docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.calls-host.yml up -d
+#
+# or, for every command from now on, COMPOSE_FILE=docker-compose.yml:docker-compose.calls-host.yml in
+# .env. A firewall on the server has to let CALLS_UDP_PORT and CALLS_TCP_PORT in.
+
+services:
+  livekit:
+    network_mode: host
+    networks: !reset null
+    ports: !reset null
+    environment:
+      LIVEKIT_CONFIG: |
+        # Only this machine and its containers ask it for rooms and open its WebSocket.
+        port: 7880
+        bind_addresses: ["${CALLS_BRIDGE_IP:-172.17.0.1}", "127.0.0.1"]
+        key_file: /keys/keys.yaml
+        rtc:
+          udp_port: ${CALLS_UDP_PORT:-7882}
+          tcp_port: ${CALLS_TCP_PORT:-7881}
+          use_external_ip: true
+          advertise_internal_ip: true
+          # The networks of Docker: nobody reaches the server by them.
+          ips:
+            excludes: ["${CALLS_SKIP_NETWORK:-172.16.0.0/12}"]
+        room:
+          auto_create: false
+          enabled_codecs:
+            - mime: audio/opus
+            - mime: audio/red
+            - mime: video/vp8
+            - mime: video/rtx
+        token_revocation:
+          enabled: true
+        webhook:
+          api_key: grafito
+          urls:
+            - ${CALLS_HOOK_URL:-http://127.0.0.1:8080/api/calls/hook}
+        logging:
+          level: warn
+          pion_level: error
+  app:
+    environment:
+      CALLS_URL: http://host.docker.internal:7880
+      CALLS_HOST_NETWORK: "true"
+  gateway:
+    environment:
+      CALLS_UPSTREAM: host.docker.internal:7880
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  call-recorder:
+    environment:
+      LIVEKIT_URL: ws://host.docker.internal:7880
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

@@ -22,6 +22,9 @@ services:
   latex:
     image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-latex:${GRAFITO_VERSION:-latest}
     pull_policy: always
+  call-recorder:
+    image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-call-recorder:${GRAFITO_VERSION:-latest}
+    pull_policy: always
   backup:
     image: ${GRAFITO_IMAGES:-ghcr.io/seerendo}/grafito-backup:${GRAFITO_VERSION:-latest}
     pull_policy: always

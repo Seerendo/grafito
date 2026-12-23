@@ -26,6 +26,7 @@ import { AccountScreen } from "@/components/account/AccountScreen";
 import { AdminScreen } from "@/components/admin/AdminScreen";
 import { CalendarNotices } from "@/components/calendar/CalendarNotices";
 import { CalendarScreen } from "@/components/calendar/CalendarScreen";
+import { IncomingCalls } from "@/components/calls/IncomingCalls";
 import { ChatButton, ChatNotices } from "@/components/chat/ChatPresence";
 import { Bell, FreshNotices } from "@/components/notices/Bell";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
@@ -50,6 +51,11 @@ import { closeWindow } from "./window-label";
 // Its own download: whoever never opens the chat never gets it.
 const ChatScreen = lazy(() =>
   import("@/components/chat/ChatScreen").then((module) => ({ default: module.ChatScreen })),
+);
+
+// With LiveKit's library, only for whoever opens the calls.
+const CallsScreen = lazy(() =>
+  import("@/components/calls/CallsScreen").then((module) => ({ default: module.CallsScreen })),
 );
 
 /**
@@ -237,6 +243,7 @@ export function WindowDesktop({
       view.kind === "mail" ||
       view.kind === "calendar" ||
       view.kind === "chat" ||
+      view.kind === "calls" ||
       Object.values(launch).filter(Boolean).length > 1
     )
       windows.setView(id, view);
@@ -254,6 +261,7 @@ export function WindowDesktop({
     else if (key === "place:mail") open({ kind: "mail" });
     else if (key === "place:calendar") open({ kind: "calendar" });
     else if (key === "place:chat") open({ kind: "chat" });
+    else if (key === "place:calls") open({ kind: "calls" });
     else if (key === "place:trash") open({ kind: "trash" });
     else if (key === "place:admin") open({ kind: "admin" });
   };
@@ -402,6 +410,7 @@ export function WindowDesktop({
       </nav>
       {/* One corner for both, so they never cover each other. */}
       <div className="pointer-events-none fixed right-4 bottom-18 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 *:pointer-events-auto">
+        <IncomingCalls />
         <ChatNotices />
         <FreshNotices />
         <CalendarNotices />
@@ -513,6 +522,12 @@ function WindowBody({
       return (
         <Suspense fallback={<Waiting text={t("Cargando…")} />}>
           <ChatScreen />
+        </Suspense>
+      );
+    case "calls":
+      return (
+        <Suspense fallback={<Waiting text={t("Cargando…")} />}>
+          <CallsScreen />
         </Suspense>
       );
     case "mail":

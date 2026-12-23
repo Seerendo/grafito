@@ -75,6 +75,7 @@ function noteStart(): void {
 const withSecurityHeaders = createMiddleware().server(async ({ next, request }) => {
   const { ensureInstallSecrets } = await import("@/server/install-secrets");
   ensureInstallSecrets();
+  if (!backgroundStarted) (await import("@/server/livekit")).ensureCallKeys();
   noteStart();
   startBackground();
   warnPublicDefaults();

@@ -9,9 +9,11 @@ import {
   Shield,
   Trash2,
   UserRound,
+  Video,
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { leaveCall } from "@/app/calls/live";
 import { t } from "@/app/i18n";
 import { frontGraph, useDesktopWindows } from "@/app/desktop-windows";
 import { useShareTrees } from "@/app/share-trees";
@@ -31,6 +33,7 @@ export function closeWindow(window: DesktopWindow) {
     const shared = useSharedView.getState();
     if (shared.docId === view.docId && shared.tree?.share.id === view.shareId) shared.closeShared();
   }
+  if (view.kind === "calls") leaveCall();
   useDesktopWindows.getState().close(window.id);
 }
 
@@ -106,6 +109,8 @@ export function useWindowLabel(view: WindowView): {
       return { title: t("Calendario"), icon: CalendarDays, tint: "text-muted" };
     case "chat":
       return { title: t("Chat"), icon: MessagesSquare, tint: "text-muted" };
+    case "calls":
+      return { title: t("Videollamadas"), icon: Video, tint: "text-muted" };
     case "account":
       return { title: t("Cuenta"), icon: UserRound, tint: "text-muted" };
     case "graph":

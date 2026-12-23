@@ -104,6 +104,15 @@ function bySystem(id: string, title: string, body: string, tag: string): void {
   }, SEEN_MS);
 }
 
+/** Tell something that is on screen here already: by the system when no tab is in front. */
+export function announce(id: string, title: string, body: string, tag: string): void {
+  if (visible()) channel?.postMessage({ seen: id } satisfies Passed);
+  else bySystem(id, title, body, tag);
+}
+
+/** Whether this tab is the one that makes a sound: the one in front, or the one that listens. */
+export const sounds = () => visible() || leading;
+
 /** One for the bell. A mention is told by its own message, unless the conversation is muted. */
 function ring(item: Notice): void {
   const { marks } = useChatLive.getState();

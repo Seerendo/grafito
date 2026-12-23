@@ -1,11 +1,11 @@
-import { Shield, UserMinus, X } from "lucide-react";
+import { Shield, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useChatLive } from "@/app/chat/live";
 import { t } from "@/app/i18n";
-import { usePeople, type Person } from "@/app/people";
+import { useChosen, type Person } from "@/app/people";
 import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
-import { SearchField } from "@/components/ui/SearchField";
+import { Chosen, PeopleList } from "@/components/ui/PeopleList";
 import { MAX_NAME, type Conversation } from "@/domain/chat";
 import {
   chatChangeGroup,
@@ -17,8 +17,6 @@ import {
 } from "@/server/chat.functions";
 import type { Member } from "@/server/chat";
 
-const NOBODY: ReadonlySet<string> = new Set();
-
 async function loadPeople(query: string): Promise<Person[]> {
   const answer = await chatPeople({ data: { query } });
   return answer.ok ? answer.people : [];
@@ -26,82 +24,6 @@ async function loadPeople(query: string): Promise<Person[]> {
 
 const PRIMARY =
   "h-10 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50";
-
-/** People found by name; `without` are left out. */
-function PeopleList({
-  without = NOBODY,
-  onPick,
-}: {
-  without?: ReadonlySet<string>;
-  onPick: (person: Person) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const people = usePeople(loadPeople, query, NOBODY);
-  const shown = people?.filter((person) => !without.has(person.id));
-  return (
-    <>
-      <div className="flex">
-        <SearchField value={query} onChange={setQuery} placeholder={t("Buscar personas")} />
-      </div>
-      <ul data-ui="chat-people" className="mt-2 max-h-72 overflow-y-auto">
-        {!shown ? (
-          <li className="p-2 text-sm text-faint">{t("Cargando…")}</li>
-        ) : shown.length === 0 ? (
-          <li className="p-2 text-sm text-faint">
-            {t("Nadie con ese nombre puede usar el chat.")}
-          </li>
-        ) : (
-          shown.map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                onClick={() => onPick(person)}
-                className="flex w-full items-baseline gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-elevated"
-              >
-                <span className="truncate text-fg">{person.name}</span>
-                <span className="truncate text-xs text-faint">{person.loginName}</span>
-              </button>
-            </li>
-          ))
-        )}
-      </ul>
-    </>
-  );
-}
-
-/** Those already chosen; a click takes one away. */
-function Chosen({ people, onDrop }: { people: Person[]; onDrop: (id: string) => void }) {
-  if (!people.length) return null;
-  return (
-    <ul className="mb-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-      {people.map((person) => (
-        <li key={person.id}>
-          <button
-            type="button"
-            title={t("Quitar")}
-            onClick={() => onDrop(person.id)}
-            className="flex items-center gap-1 rounded-full bg-elevated py-1 pr-2 pl-3 text-xs text-fg"
-          >
-            {person.name}
-            <X className="size-3 text-faint" />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function useChosen() {
-  const [people, setPeople] = useState<Person[]>([]);
-  const ids = useMemo(() => new Set(people.map((person) => person.id)), [people]);
-  return {
-    people,
-    ids,
-    add: (person: Person) =>
-      setPeople((all) => (all.some((item) => item.id === person.id) ? all : [...all, person])),
-    drop: (id: string) => setPeople((all) => all.filter((item) => item.id !== id)),
-  };
-}
 
 /** Write to somebody, or make a group. */
 export function NewChat({
@@ -148,7 +70,12 @@ export function NewChat({
             />
           </label>
           <Chosen people={chosen.people} onDrop={chosen.drop} />
-          <PeopleList without={chosen.ids} onPick={chosen.add} />
+          <PeopleList
+            load={loadPeople}
+            nobody={t("Nadie con ese nombre puede usar el chat.")}
+            without={chosen.ids}
+            onPick={chosen.add}
+          />
           <div className="mt-3 flex justify-end gap-2">
             <button
               type="button"
@@ -169,6 +96,8 @@ export function NewChat({
       ) : (
         <>
           <PeopleList
+            load={loadPeople}
+            nobody={t("Nadie con ese nombre puede usar el chat.")}
             onPick={(person) => {
               if (!busy) void finish(chatOpenDirect({ data: { userId: person.id } }));
             }}
@@ -267,7 +196,12 @@ export function Members({
           {t("Quien entra ve también lo que se escribió antes.")}
         </p>
         <Chosen people={chosen.people} onDrop={chosen.drop} />
-        <PeopleList without={inside} onPick={chosen.add} />
+        <PeopleList
+          load={loadPeople}
+          nobody={t("Nadie con ese nombre puede usar el chat.")}
+          without={inside}
+          onPick={chosen.add}
+        />
         <div className="mt-3 flex justify-end gap-2">
           <button
             type="button"

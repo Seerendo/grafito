@@ -13,12 +13,16 @@ set -eu
 data=/app/.data
 secrets="${GRAFITO_SECRETS_DIR:-$data/secrets}"
 if [ "$(id -u)" = "0" ]; then
-  mkdir -p "$data" "$secrets" 2>/dev/null || true
+  calls="${GRAFITO_CALLS_DIR:-$data/calls}"
+  mkdir -p "$data" "$secrets" "$calls" 2>/dev/null || true
   if [ -w "$data" ]; then
     chown node:node "$data"
   fi
   if [ -w "$secrets" ]; then
     chown -R node:node "$secrets"
+  fi
+  if [ -w "$calls" ]; then
+    chown -R node:node "$calls"
   fi
   exec setpriv --reuid=node --regid=node --init-groups -- "$@"
 fi

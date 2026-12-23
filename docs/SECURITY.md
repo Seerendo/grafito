@@ -218,6 +218,8 @@ without the fixes. It failed there, so it catches each flaw.
   linked with Git is still sent to its repository.
 - WebDAV locks live in one process. Several app instances do not share them,
   and a restart drops them.
+- [Video calls](CALLS.md#security) are encrypted up to the server, not end to end,
+  and so is their chat.
 - There is no second factor yet. With LDAP or SSO, use the provider's.
 - Opening a document in the app is not audited, only downloading it. A refusal
   inside the app's own screens is not either.

@@ -38,7 +38,7 @@ export type StillAllowed = (userId: string) => Promise<{ ok: boolean; chat?: boo
 type Listener = {
   controller: ReadableStreamDefaultController<Uint8Array>;
   checkAt: number;
-  /** Whether their role has the chat; without it they only hear of their notices. */
+  /** Whether their role has the chat; without it they only hear of notices and calls. */
   chat: boolean;
   still: StillAllowed;
   /** What arrives before its `hello`, which would undo it with an older count. */
@@ -116,7 +116,7 @@ async function deliver({ to, event, end }: Wire): Promise<void> {
   const ids =
     to === "all" ? [...people.keys()] : "people" in to ? to.people : await openMembers(to.org);
   const bytes = event ? lineOf(event) : null;
-  const ofChat = event ? !["notice", "notices", "resync"].includes(event.type) : false;
+  const ofChat = event ? !["notice", "notices", "resync", "call"].includes(event.type) : false;
   for (const id of ids)
     for (const listener of [...(people.get(id) ?? [])])
       if (bytes) {

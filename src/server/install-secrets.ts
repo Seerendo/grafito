@@ -44,11 +44,15 @@ function readStored(file: string): string {
 }
 
 /** Several instances may start at once: the first to place the file wins and the rest read it. */
-function readOrCreate(dir: string, name: string): string {
+export function readOrCreate(
+  dir: string,
+  name: string,
+  write: (random: string) => string = (random) => random,
+): string {
   const file = join(dir, name);
   if (existsSync(file)) return readStored(file);
   mkdirSync(dir, { recursive: true });
-  const content = `${randomBytes(48).toString("base64url")}\n`;
+  const content = `${write(randomBytes(48).toString("base64url"))}\n`;
   const draft = `${file}.${randomBytes(6).toString("hex")}`;
   writeFileSync(draft, content, { mode: 0o600, flag: "wx" });
   try {

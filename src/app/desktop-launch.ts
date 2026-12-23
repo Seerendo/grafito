@@ -1,12 +1,13 @@
 import {
   parseCalendarPlace,
+  parseCallsPlace,
   parseChatPlace,
   parseMailPlace,
   type WindowView,
 } from "@/domain/vault/windows";
 
 /**
- * Addresses that open something on the desktop: /mail, /mail/calendar, /calendar, /chat, /account and
+ * Addresses that open something on the desktop: /mail, /mail/calendar, /calendar, /chat, /calls, /account and
  * /admin redirect to the desktop with what to open in the search, so a link, a bookmark or the return
  * from an email provider shows its window. DesktopWindows.tsx opens it and clears the address.
  */
@@ -20,6 +21,7 @@ const KEYS = [
   "date",
   "section",
   "conversation",
+  "call",
   "oauth_code",
   "oauth_state",
   "oauth_error",
@@ -49,6 +51,8 @@ export function launchView(launch: Launch): WindowView | null {
       return { kind: "calendar", ...parseCalendarPlace(launch) };
     case "chat":
       return { kind: "chat", ...parseChatPlace(launch) };
+    case "calls":
+      return { kind: "calls", ...parseCallsPlace(launch) };
     case "account":
       return { kind: "account", section: launch.section ?? null };
     case "admin":

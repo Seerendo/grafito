@@ -1,3 +1,4 @@
+import type { CallEvent } from "./calls";
 import type { Notice } from "./notices";
 import type { WindowView } from "./vault/windows";
 
@@ -171,7 +172,9 @@ export type ChatEvent =
   | { type: "conversation"; conversationId: string; mark?: Mark }
   | { type: "gone"; conversationId: string }
   /** Keys arrived for the person, or somebody came who may lack one. */
-  | { type: "keys"; conversationId: string; lack?: boolean };
+  | { type: "keys"; conversationId: string; lack?: boolean }
+  /** Video calls (domain/calls.ts), which may be used without the chat. */
+  | { type: "call"; call: CallEvent };
 
 /** What a message says in one line when it has no text: the name of its file, or that it is an item. */
 export function shortOf(message: Pick<ChatMessage, "text" | "files" | "items" | "locked">): string {

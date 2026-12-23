@@ -16,6 +16,7 @@ export type WindowView =
   | ({ kind: "mail" } & MailPlace)
   | ({ kind: "calendar" } & CalendarPlace)
   | ({ kind: "chat" } & ChatPlace)
+  | ({ kind: "calls" } & CallsPlace)
   | { kind: "account"; section: string | null }
   /** The graph of the personal vault, or of a shared portfolio or workspace. */
   | { kind: "graph"; shareId: string | null };
@@ -37,6 +38,9 @@ export type CalendarPlace = { view?: string; date?: string };
 
 /** What the chat shows: a conversation, or only their list. */
 export type ChatPlace = { conversation?: string };
+
+/** What the video calls show: one of them, or their list. */
+export type CallsPlace = { call?: string };
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
@@ -71,7 +75,8 @@ export function sameTarget(a: WindowView, b: WindowView): boolean {
   if (a.kind === "share" && b.kind === "share")
     return a.shareId === b.shareId && a.portfolioId === b.portfolioId;
   return (
-    a.kind === b.kind && ["trash", "admin", "mail", "calendar", "chat", "account"].includes(a.kind)
+    a.kind === b.kind &&
+    ["trash", "admin", "mail", "calendar", "chat", "calls", "account"].includes(a.kind)
   );
 }
 
@@ -100,7 +105,7 @@ export function reorder<T extends { id: string }>(items: readonly T[], id: strin
 
 /** Where a new window opens: cascading from the top left, sized to the surface. */
 export function nextFrame(count: number, surface: Surface, view: WindowView): Frame {
-  const wide = ["document", "shared-doc", "graph", "calendar"].includes(view.kind);
+  const wide = ["document", "shared-doc", "graph", "calendar", "calls"].includes(view.kind);
   const width = Math.max(
     Math.min(MIN_WIDTH, surface.width),
     Math.round(surface.width * (wide ? 0.72 : 0.6)),
@@ -244,6 +249,12 @@ export function parseChatPlace(raw: Record<string, unknown>): ChatPlace {
   return typeof conversation === "string" && id.test(conversation) ? { conversation } : {};
 }
 
+/** A place of the video calls from storage or the address. */
+export function parseCallsPlace(raw: Record<string, unknown>): CallsPlace {
+  const { call } = raw;
+  return typeof call === "string" && id.test(call) ? { call } : {};
+}
+
 function parseView(raw: unknown): WindowView | null {
   if (!raw || typeof raw !== "object") return null;
   const view = raw as Record<string, unknown>;
@@ -280,6 +291,8 @@ function parseView(raw: unknown): WindowView | null {
       return { kind: "calendar", ...parseCalendarPlace(view) };
     case "chat":
       return { kind: "chat", ...parseChatPlace(view) };
+    case "calls":
+      return { kind: "calls", ...parseCallsPlace(view) };
     case "account":
       return { kind: "account", section: ok(view.section) ? view.section : null };
     case "graph":

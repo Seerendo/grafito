@@ -3169,6 +3169,35 @@ A long press on a touch screen was not checked on a real device, nor were Safari
 
 Not checked: a workspace administrator publishing from the window, and Safari and Firefox.
 
+## Round 162: video calls
+
+| Checked in `calls.e2e.mjs` (14), `calls.test.ts` (7 and 22) and the recorder's own (`go test`, 6)                         |     |
+| ------------------------------------------------------------------------------------------------------------------------- | --- |
+| Called from the chat it rings, is answered, and both see and hear each other; whoever speaks is marked                    | ✅  |
+| Chat with what is unread, also for whoever comes later; it is deleted at the end                                          | ✅  |
+| Shared screen, large for the others; microphone, camera and hand with the keyboard                                        | ✅  |
+| With the link one asks at the door; let in, muted, removed, and asking again after that                                   | ✅  |
+| Recorded in a chosen folder, and in a workspace after whoever recorded closed the browser                                 | ✅  |
+| Without space it does not start; when it runs out it stops and what there is is kept; lost parts, recorder silent or busy | ✅  |
+| LiveKit started again in the middle: the call comes back by itself and the recording is kept                              | ✅  |
+| A second device takes the call over; minimizing does not hang up, closing does                                            | ✅  |
+| Without permission for the camera and the microphone it says so and enters all the same                                   | ✅  |
+| At 390 px every button is in sight; full calls and too many calls are told                                                | ✅  |
+
+Load (`calls-load.mjs`): six calls at once, 48 people sending and watching, two recordings.
+
+| Request       | p50 / p95 without calls | p50 / p95 with calls |
+| ------------- | ----------------------- | -------------------- |
+| Sign-in page  | 9.8 / 16.7 ms           | 14.5 / 26.0 ms       |
+| List of notes | 14.2 / 22.3 ms          | 19.8 / 35.6 ms       |
+| Health        | 6.4 / 8.9 ms            | 9.2 / 16.4 ms        |
+
+No request failed. LiveKit took 1.7 cores and 216 MB, the recorder 0.2 and 61 MB. The people came from
+LiveKit's load tool on the same computer, which is part of the difference.
+
+Only Chrome was checked, with its invented camera and microphone: not Firefox, Safari, a real phone, a
+network that blocks UDP nor a call of 100 people.
+
 ## Useful commands
 
 ```bash

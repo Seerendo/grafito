@@ -67,6 +67,11 @@ upstream grafito_office {
   keepalive 16;
 }
 
+upstream grafito_calls {
+  zone grafito_calls 64k;
+  server ${CALLS_UPSTREAM} max_fails=0;
+}
+
 # What the access log keeps of an address. The query is left out: it carries the editor's access
 # token and the signatures of file links. So is the token in the path of a public link, and the
 # Referer header, which may repeat either.
@@ -150,6 +155,20 @@ server {
     sub_filter_once on;
     sub_filter 'data-host = "ws://office.internal"' 'data-host = "$grafito_ws"';
     sub_filter 'data-host = "wss://office.internal"' 'data-host = "$grafito_ws"';
+  }
+
+  # The video calls: a browser opens its WebSocket to LiveKit here, with the pass Grafito gave it.
+  # Nothing else of LiveKit is reached from outside; its media has its own ports.
+  location ~ ^/rtc(/|$) {
+    proxy_pass http://grafito_calls;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
   }
 
   # Everything else is Grafito. WebDAV methods (PROPFIND, MKCOL, MOVE, LOCK,

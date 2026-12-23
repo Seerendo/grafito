@@ -66,3 +66,16 @@ export function usePeople(
 export function shownOf<T extends { id: string }>(list: T[], chosen: ReadonlySet<string>): T[] {
   return list.filter((item, index) => index < SHOWN_PEOPLE || chosen.has(item.id));
 }
+
+/** Those picked from such a list. */
+export function useChosen() {
+  const [people, setPeople] = useState<Person[]>([]);
+  const ids = useMemo(() => new Set(people.map((person) => person.id)), [people]);
+  return {
+    people,
+    ids,
+    add: (person: Person) =>
+      setPeople((all) => (all.some((item) => item.id === person.id) ? all : [...all, person])),
+    drop: (id: string) => setPeople((all) => all.filter((item) => item.id !== id)),
+  };
+}

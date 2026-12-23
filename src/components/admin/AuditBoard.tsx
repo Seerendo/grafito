@@ -158,6 +158,7 @@ export function AuditBoard() {
             <option value="denied">{t("Acceso denegado")}</option>
             <option value="token">{t("Token personal")}</option>
             <option value="mcp">MCP</option>
+            <option value="call-recording">{t("Grabación de videollamada")}</option>
           </select>
         </label>
         <label className="block text-xs text-muted">

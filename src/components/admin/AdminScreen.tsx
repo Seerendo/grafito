@@ -23,6 +23,7 @@ import {
   Timer,
   Upload,
   Users,
+  Video,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { setAccountProfile } from "@/app/account-profile";
@@ -63,6 +64,7 @@ import { OrgsBoard } from "./OrgsBoard";
 import { QuotaBoard } from "./QuotaBoard";
 import { WorkspaceBoard } from "./WorkspaceBoard";
 import { AssignedSpaceBoard } from "./AssignedSpaceBoard";
+import { CallsBoard } from "./CallsBoard";
 import { MailBoard } from "./MailBoard";
 import { ClassificationForm } from "./ClassificationForm";
 import { FileEncryptionForm } from "./FileEncryptionForm";
@@ -92,6 +94,7 @@ type Leaf =
   | "espacio"
   | "fuentes"
   | "antivirus"
+  | "videollamadas"
   | "subidas"
   | "cifrado"
   | "clasificacion"
@@ -192,6 +195,7 @@ function leavesOf(
   if (section === "seguridad") {
     return [
       { id: "antivirus", label: "Antivirus", icon: ShieldCheck },
+      { id: "videollamadas", label: "Videollamadas", icon: Video },
       { id: "subidas", label: "Subida de archivos", icon: Upload },
       { id: "cifrado", label: "Cifrado", icon: Lock },
       { id: "clasificacion", label: "Clasificación", icon: Tags },
@@ -516,6 +520,7 @@ export function AdminScreen() {
                   <OptionGrid items={leavesOf(view, "seguridad")} onPick={(id) => setLeaf(id)} />
                 ) : null}
                 {current?.id === "seguridad" && leaf === "antivirus" ? <AntivirusBoard /> : null}
+                {current?.id === "seguridad" && leaf === "videollamadas" ? <CallsBoard /> : null}
                 {current?.id === "seguridad" && leaf === "subidas" ? <ExtensionsBoard /> : null}
                 {current?.id === "seguridad" && leaf === "cifrado" ? <FileEncryptionForm /> : null}
                 {current?.id === "seguridad" && leaf === "clasificacion" ? (

@@ -120,6 +120,9 @@ routes ─▶ components ─▶ app ─▶ domain
 | `chat.tsx`                                                                 | `/chat?conversation=…`                                           | Opens the desktop with the chat's window (`components/chat/`)                                                      |
 | `api/chat/stream.ts`                                                       | `/api/chat/stream`                                               | What an open browser hears of the chat, as server-sent events (see [Chat](#chat))                                  |
 | `api/chat/files.$id.ts`                                                    | `/api/chat/files/<id>?t=…`                                       | A file sent in a conversation, with a pass for one person and that conversation (1 h)                              |
+| `calls.tsx`                                                                | `/calls?call=…`                                                  | Opens the desktop with the window of the video calls (`components/calls/`)                                         |
+| `api/calls/hook.ts`                                                        | `/api/calls/hook`                                                | Who enters and leaves the calls, said and signed by LiveKit                                                        |
+| `api/calls/recordings.$id.$step.ts`                                        | `/api/calls/recordings/<id>/parts`, `/beat`, `/end`              | What the recorder hands over, with the secret of that recording                                                    |
 | `cuenta.tsx`, `correo.tsx`, `acceso.tsx`, `compartidos/*`, `formularios/*` | the old Spanish paths                                            | Redirects to `/account`, `/mail`, `/access`, `/shared`, `/forms` (links already sent keep working)                 |
 | `api/files/$id.ts`                                                         | `/api/files/<id>`                                                | A document's file: signed link, public `token`, or API token / session                                             |
 | `api/files/uploads*.ts`                                                    | `/api/files/uploads`, `…/part`, `…/complete`                     | Chunked upload (start, parts, finish or abort). Finish scans with ClamAV when scanning is on (the default).        |
@@ -235,6 +238,9 @@ The `vault/` pieces:
 | `chat-files.ts` / `chat-items.ts` / `vault-choices.ts`                                | Files sent in the chat and their sweep; documents and folders in a message, as each reader may see them; what a person can pick from their vault and what is shared with them                                                                                                                                                                                                                                                                                                                                                                                      |
 | `chat-keys.ts`                                                                        | The keys of the encrypted conversations, always closed: who may have which. They are made and opened in `app/chat/keys.ts` with `domain/chat-crypto.ts`                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `chat-backup.ts`                                                                      | Who may save a copy of a conversation. The browser writes the notes (`app/chat/backup.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `calls.ts` / `calls-loop.ts` / `calls.functions.ts`                                   | The video calls: who may enter, how many fit, who is in them and what they are told; the review every 30 s; server functions (see [Video calls](#video-calls))                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `livekit.ts`                                                                          | LiveKit: its key, the passes, its administration and what it tells                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `call-recordings.ts` / `call-storage.ts`                                              | A recording from its first part to the document it ends as; where it is kept                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `notices.ts` / `notices.functions.ts`                                                 | The notices of the bell: kept for whoever is away and told through the connection of the chat (`chat-hub.ts`). `notify.ts` rings it for what is shared and commented                                                                                                                                                                                                                                                                                                                                                                                               |
 | `index/` / `index.functions.ts`                                                       | Background content index (`run.ts`) and the query used by search and by `search_notes` (`query.ts`). Monitorización → Indexación reads the status and can reindex.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `orgs.ts` / `orgs.functions.ts`                                                       | Organizations: data and functions (`orgs.manage` permission)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -333,6 +339,7 @@ The `vault/` pieces:
 | `0079_notices.sql`            | `notice`: what the bell of the taskbar tells each person; joining an organization starts the unread count of its channel                                                                                                                                                                                      |
 | `0080_chat_keys.sql`          | End-to-end encryption: `chat_identity`, `chat_key`, and the number of the key of each conversation and message                                                                                                                                                                                                |
 | `0081_chat_backup.sql`        | `chat_backup_request`: who asked to save a copy of a conversation, and until when they may                                                                                                                                                                                                                    |
+| `0083_calls.sql`              | Permissions `calls.use` and `calls.record`; `call_room`, `call_person`, `call_message` (until the call ends), `call_recording` and `call_recording_part`                                                                                                                                                      |
 
 ## Access flow
 
@@ -1558,7 +1565,8 @@ response (`lib/security-headers.ts`):
   - Frames can be `data:` or `blob:` (PDF previews).
   - `object-src 'none'`, `frame-ancestors 'none'`.
 - **`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`.**
-- **`Referrer-Policy`, `Permissions-Policy` and
+- **`Referrer-Policy`, `Permissions-Policy` (camera, microphone and screen only
+  for Grafito itself) and
   `Cross-Origin-Opener-Policy`.**
 
 Moving to nonces is on the roadmap.
@@ -1651,6 +1659,34 @@ security measures.
   loads the rest; meanwhile what is new is not added, as it would leave a hole.
 - An open stream checks its session and its permission every few minutes, and is closed at once
   when the session is ended by an administrator.
+
+## Video calls
+
+`domain/calls.ts` (limits, how much picture each one gets, the order of the seats),
+`server/calls.ts` (data), `server/livekit.ts`, `server/call-recordings.ts`, `app/calls/live.ts`
+(always loaded: it rings), `app/calls/session.ts` and `components/calls/` (downloaded with LiveKit's
+library when the window opens) and `docker/call-recorder` (Go).
+
+- **The media does not go through the app.** Browsers send it to LiveKit, which hands it out. The app
+  opens the room, gives each person a pass for it that lasts two minutes, and hears from LiveKit who
+  is in (`/api/calls/hook`, signed). Every 30 seconds `tendCalls` puts right what was not heard.
+- **Who is in a call** is `call_person.state`. The identity in LiveKit is the person's id, so a
+  second device takes the place of the first, and a place counts once. Places are counted in a
+  transaction with a lock: two people cannot take the last one.
+- **What the call says** (people, hands, chat, recording, the door) goes through the hub of the chat
+  as `call` events, to those who are in it. They need no permission of the chat.
+- **How much it sends** is bounded by `planFor`: a browser subscribes to every sound and only to the
+  pictures it draws (`look`), and asks for the size it draws them at. `refusal` counts the same
+  numbers against the upload limit.
+- **The session lives outside React**, so minimizing the window does not hang up. LiveKit
+  reconnects by itself; when it gives up, or lost the room because it started again, the browser
+  enters again from the beginning.
+- **Recording.** The recorder enters the room hidden, copies the picture (VP8) and mixes the sound
+  (Opus) into a WebM, without decoding the picture. It asks for the parts to be stored one by one, 8 MB
+  each, from its disk; the app writes them as parts of one object of MinIO and never has more than
+  one in memory. The space is checked with each part and every 10 seconds, and the answer tells the
+  recorder to stop. Without news of it for a while `tendRecordings` closes the file with the parts
+  that arrived. The first part is sent again at the end, with the duration and the index in it.
 
 ## MCP server
 

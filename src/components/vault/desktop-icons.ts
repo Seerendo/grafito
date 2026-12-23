@@ -20,6 +20,7 @@ import {
   Sigma,
   Trash2,
   Users,
+  Video,
   type LucideIcon,
 } from "lucide-react";
 import { useMemo } from "react";
@@ -27,6 +28,7 @@ import { intl, t } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayout } from "@/app/desktop-layout";
 import { useAccountProfile } from "@/app/account-profile";
+import { useCallsAvailable } from "@/app/calls/available";
 import { useMailAvailable } from "@/app/mail/available";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
@@ -110,6 +112,7 @@ const VAULT_PLACES = (): DesktopIcon[] => [
 /** The places of the vault as the start desktop shows them. */
 export function useStartIcons(): DesktopIcon[] {
   const mail = useMailAvailable();
+  const calls = useCallsAvailable();
   const profile = useAccountProfile();
   const admin = profile.isAdmin || Boolean(profile.canAdmin);
   const can = usePermissions();
@@ -132,6 +135,9 @@ export function useStartIcons(): DesktopIcon[] {
       : []),
     ...(can(PERMISSION.chatUse)
       ? [{ key: "place:chat", name: t("Chat"), kind: "file" as const, icon: MessagesSquare }]
+      : []),
+    ...(calls
+      ? [{ key: "place:calls", name: t("Videollamadas"), kind: "file" as const, icon: Video }]
       : []),
     ...(reads
       ? [{ key: "place:trash", name: t("Papelera"), kind: "file" as const, icon: Trash2 }]
