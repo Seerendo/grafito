@@ -211,7 +211,7 @@ export function OfficeEditor({
       </p>
     );
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div data-ui="office" className="flex min-h-0 flex-1 flex-col">
       <form ref={formRef} action={session.url} method="post" target={frameName} className="hidden">
         <input type="hidden" name="access_token" value={session.token} />
         <input type="hidden" name="access_token_ttl" value={String(session.expiresAt)} />

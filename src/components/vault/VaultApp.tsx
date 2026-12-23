@@ -1268,7 +1268,7 @@ function WindowDetails({
   // A narrow window has no room beside the document: its details open over it.
   const [over, setOver] = useState(false);
   return (
-    <div className="@container relative flex h-full min-h-0">
+    <div className="group/details @container relative flex h-full min-h-0">
       <div className="min-h-0 min-w-0 flex-1">{children}</div>
       {over ? (
         <div
@@ -1291,7 +1291,16 @@ function WindowDetails({
           aria-label={t("Detalles")}
           title={t("Detalles")}
           onClick={() => setOver(true)}
-          className="absolute right-3 bottom-3 z-20 grid size-10 place-items-center rounded-full border border-line bg-surface text-muted shadow-lg hover:text-fg @3xl:hidden"
+          // Office and drawings keep buttons of their own in that corner: there it is a tab on the edge.
+          className={`absolute right-3 bottom-3 z-20 grid size-10 place-items-center rounded-full border border-line bg-surface text-muted shadow-lg hover:text-fg @3xl:hidden ${[
+            "group-has-[[data-ui=office],[data-ui=drawing]]/details:top-1/2",
+            "group-has-[[data-ui=office],[data-ui=drawing]]/details:right-0",
+            "group-has-[[data-ui=office],[data-ui=drawing]]/details:bottom-auto",
+            "group-has-[[data-ui=office],[data-ui=drawing]]/details:h-12",
+            "group-has-[[data-ui=office],[data-ui=drawing]]/details:w-7",
+            "group-has-[[data-ui=office],[data-ui=drawing]]/details:-translate-y-1/2",
+            "group-has-[[data-ui=office],[data-ui=drawing]]/details:rounded-r-none",
+          ].join(" ")}`}
         >
           <PanelRight className="size-4" />
         </button>

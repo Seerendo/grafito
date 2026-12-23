@@ -244,6 +244,41 @@ describe("New Office files", () => {
     });
   }
 
+  test("on a phone nothing of Grafito covers the button that starts editing", async () => {
+    const { page } = people.es;
+    const context = await browser.newContext({
+      storageState: await page.context().storageState(),
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    try {
+      const phone = await context.newPage();
+      phone.setDefaultTimeout(60_000);
+      await phone.goto(`${base}/`);
+      await phone.locator('[data-ui="taskbar"]').waitFor();
+      await newFrom(phone, LANGS.es, LANGS.es.kinds[0].item);
+      const edit = phone
+        .frameLocator('iframe[title="Editor de Office"]')
+        .locator("#mobile-edit-button");
+      await edit.waitFor();
+      const details = phone.locator('[data-ui="window-details-open"]');
+      const [one, other] = [await edit.boundingBox(), await details.boundingBox()];
+      const apart =
+        one.x + one.width <= other.x ||
+        other.x + other.width <= one.x ||
+        one.y + one.height <= other.y ||
+        other.y + other.height <= one.y;
+      assert.ok(apart, `${JSON.stringify(one)} and ${JSON.stringify(other)} overlap`);
+      await edit.click();
+      await edit.waitFor({ state: "hidden" });
+      await details.click();
+      await phone.locator('[data-ui="window-details-over"]').waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
   for (const kind of LANGS.en.kinds) {
     test(`en, right-click menu: ${kind.name} opens, saves and is indexed`, async () => {
       const { page, userId } = people.en;
