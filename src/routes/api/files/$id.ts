@@ -5,7 +5,8 @@ import { BLOCKED, docAllows } from "@/server/classification";
 import { noteDownload } from "@/server/download-audit";
 import { verifyFileUrl } from "@/server/file-links";
 import { fileResponse } from "@/server/files";
-import { grantedDocOwner, liveShareCovers, publicDocOwner } from "@/server/share";
+import { grantedDocOwner, liveShareCovers, mayTakeDocument, publicDocOwner } from "@/server/share";
+import { NO_DOWNLOAD } from "@/server/workspace-download";
 import { logEvent, since } from "@/server/telemetry";
 import { getDoc } from "@/server/vault";
 
@@ -68,6 +69,15 @@ export const Route = createFileRoute("/api/files/$id")({
           if (ownerId && download && !(await docAllows(sql, ownerId, params.id, "download"))) {
             noteDenied(sql, request, BLOCKED.download, {}, "Archivos");
             return apiError(403, BLOCKED.download);
+          }
+          if (
+            download &&
+            signed?.shareId &&
+            signed.userId &&
+            !(await mayTakeDocument(sql, signed.userId, signed.shareId, params.id))
+          ) {
+            noteDenied(sql, request, NO_DOWNLOAD, { actorId: signed.userId }, "Archivos");
+            return apiError(403, NO_DOWNLOAD);
           }
           const doc = ownerId ? await getDoc(sql, ownerId, params.id) : null;
           stage = "storage";

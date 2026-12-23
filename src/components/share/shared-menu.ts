@@ -1,4 +1,5 @@
 import { t } from "@/app/i18n";
+import { downloadShared } from "@/app/export";
 import {
   deleteFromShared,
   newSharedNote,
@@ -49,6 +50,37 @@ function shareItem(tree: SharedTree, kind: "document" | "portfolio", id: string)
   };
 }
 
+/** «Descargar» for what was chosen of a share, when something of it may be downloaded. */
+export function sharedDownload(
+  tree: SharedTree,
+  chosen: { portfolios: string[]; documents: string[] },
+  mayExport: boolean,
+): MenuItem[] {
+  const byId = new Map(tree.portfolios.map((portfolio) => [portfolio.id, portfolio]));
+  const folders = new Set(chosen.portfolios);
+  const inside = (from: string | null) => {
+    const seen = new Set<string>();
+    for (let at = from; at && !seen.has(at); at = byId.get(at)?.parentId ?? null) {
+      if (folders.has(at)) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+  const documents = new Set(chosen.documents);
+  const some = tree.documents.some(
+    (document) =>
+      (document.kind === "file" ? document.file?.downloadUrl : mayExport && !document.kept) &&
+      (documents.has(document.id) || inside(document.portfolioId)),
+  );
+  if (!some) return [];
+  return [
+    {
+      label: folders.size || documents.size > 1 ? t("Descargar (.zip)") : t("Descargar"),
+      onClick: () => void downloadShared(tree.share.id, chosen),
+    },
+  ];
+}
+
 /**
  * The right-click menu of a shared folder or of one of its items: whoever may edit adds to it and
  * deletes from it, and everyone sees its properties. What is deleted goes to the owner's trash, or to the workspace's.
@@ -58,6 +90,8 @@ export function sharedMenu(
   target: { kind: "portfolio" | "doc"; id: string | null },
   /** Something was added, deleted or created. */
   onChange: () => void,
+  /** Whether the person's role lets them save notes. */
+  mayExport: boolean,
 ): MenuItem[] {
   const shareId = tree.share.id;
   const done = (error: string | null) => {
@@ -74,6 +108,7 @@ export function sharedMenu(
     const document = tree.documents.find((item) => item.id === docId);
     if (!docId) return [];
     return [
+      ...sharedDownload(tree, { portfolios: [], documents: [docId] }, mayExport),
       ...documentPermissions(tree, docId),
       properties("document", docId),
       ...(document && canEditSharedDocument(tree, document)
@@ -119,6 +154,7 @@ export function sharedMenu(
           { label: t("Subir carpeta"), onClick: () => pickAndUpload(shareId, here, true) },
         ]
       : []),
+    ...(folder ? sharedDownload(tree, { portfolios: [folder], documents: [] }, mayExport) : []),
     ...(canManageSharedSpace(tree) && tree.share.kind === "portfolio" && here
       ? [
           {

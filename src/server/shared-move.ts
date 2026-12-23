@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { classesOf, refuseLowering, reindexOwner } from "./classification";
+import { downloadRules } from "./workspace-download";
 import { mayWriteBranch, mayWriteDocument, mayWriteInPortfolio, type ShareAccess } from "./share";
 import { checkMove, portfolioLineage, subtree } from "./space";
 import { nextRevision, VaultError } from "./vault";
@@ -116,6 +117,12 @@ export async function moveInShare(
   ];
   if (share.access !== "admin")
     for (const from of origins) await refuseLowering(sql, ownerId, from, target);
+  // Nor is it a way of downloading what the folder it is in does not let out.
+  if (share.access === "read") {
+    const rules = await downloadRules(sql, ownerId, userId);
+    if (rules.allows(target) && origins.some((from) => !rules.allows(from)))
+      throw new VaultError("Desde esa carpeta no se puede descargar, y ahí sí se podría.", 403);
+  }
 
   const above = await Promise.all(origins.map((id) => portfolioLineage(sql, ownerId, id)));
   const entered = (await portfolioLineage(sql, ownerId, target)).filter(

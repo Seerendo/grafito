@@ -7,6 +7,7 @@ import { MAX_FILE_NAME, MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import type { Sql } from "@/lib/db";
 import { notice } from "@/server/notices";
 import { requireLease } from "@/server/lease";
+import { downloadRules, setDownload } from "@/server/workspace-download";
 import { allows, isSystemAdmin, readUserProfile, systemAdminIds } from "@/server/profile";
 import { blobSize } from "@/server/blobs";
 import {
@@ -128,6 +129,8 @@ export type SpaceMember = {
    * sees, null follows the organization's default.
    */
   own?: "read" | "edit" | "none" | null;
+  /** In a workspace folder: whether they may download what is in it. */
+  download?: boolean;
 };
 
 async function describePortfolio(context: Context, userId: string) {
@@ -157,6 +160,8 @@ async function describeMembers(context: Context, userId: string) {
     canManage: context.canManage,
     canSetLimit: maySetLimit(context, workspace),
     workspace: Boolean(workspace),
+    /** Whether everyone may download what they read here, unless set per person. */
+    orgDownload: true,
     /** What everyone in the workspace's organization has here, unless set per person. */
     orgAccess: workspace ? await workspaceDefault(sql, ownerId, portfolioId) : null,
     /** Whether this folder's access also goes to its subfolders, how many there are, and how many
@@ -169,12 +174,14 @@ async function describeMembers(context: Context, userId: string) {
   if (workspace && !context.canManage) return { ...base, members: [] as SpaceMember[] };
   if (workspace && context.canManage) {
     const audience = await workspaceAudience(sql, workspace.org_id, ownerId, portfolioId);
+    const rules = await downloadRules(sql, ownerId, null);
     const members: SpaceMember[] = audience.map((person) => ({
       userId: person.userId,
       name: person.name,
       loginName: person.loginName,
       access: person.admin ? "admin" : (person.access ?? "none"),
       own: person.own,
+      download: person.admin || rules.of(portfolioId, person.userId),
       orgName: null,
       accessEditable: !person.admin,
       shareId: null,
@@ -198,7 +205,7 @@ async function describeMembers(context: Context, userId: string) {
         limit: limits.get(uploader) ?? null,
       });
     }
-    return { ...base, members };
+    return { ...base, orgDownload: rules.of(portfolioId, null), members };
   }
   const owner = await sql<{ name: string }>`select name from "user" where id = ${ownerId} limit 1`;
   const shared = await portfolioMembers(sql, ownerId, portfolioId);
@@ -408,6 +415,39 @@ export const setWorkspaceOrgAccess = createServerFn({ method: "POST" })
       ? await liveSubtree(ctx.sql, ctx.ownerId, ctx.portfolioId)
       : [ctx.portfolioId];
     await setWorkspaceDefault(ctx.sql, ctx.ownerId, ids, data.access, data.replicate);
+    return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
+  });
+
+/** Whether a person, or everyone (null), may download what is in this folder and inside it. */
+export const setWorkspaceDownload = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    where.extend({ userId: id.nullable(), allowed: z.boolean() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await portfolioContext(context.userId, data);
+    if (!ctx?.canManage) return { ok: false as const, error: "No administras este portafolio." };
+    const workspace = await workspaceByOwner(ctx.sql, ctx.ownerId);
+    if (!workspace)
+      return { ok: false as const, error: "Este portafolio no es de un espacio de trabajo." };
+    if (data.userId) {
+      const audience = await workspaceAudience(
+        ctx.sql,
+        workspace.org_id,
+        ctx.ownerId,
+        ctx.portfolioId,
+      );
+      const person = audience.find((item) => item.userId === data.userId);
+      if (!person) return { ok: false as const, error: "Esa persona no es de la organización." };
+      if (person.admin)
+        return { ok: false as const, error: "Los administradores ya ven todo el espacio." };
+    }
+    await setDownload(ctx.sql, {
+      ownerId: ctx.ownerId,
+      portfolioId: ctx.portfolioId,
+      userId: data.userId,
+      allowed: data.allowed,
+    });
     return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
   });
 

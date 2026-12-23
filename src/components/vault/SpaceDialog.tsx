@@ -10,6 +10,7 @@ import {
   setMemberSpace,
   setPortfolioSpace,
   setWorkspaceAccess,
+  setWorkspaceDownload,
   setWorkspaceOrgAccess,
   type SpaceMember,
 } from "@/server/space.functions";
@@ -24,6 +25,7 @@ type State = {
   canSetLimit: boolean;
   workspace: boolean;
   orgAccess: "read" | "edit" | null;
+  orgDownload: boolean;
   replicated: boolean;
   subfolders: number;
   ownDocuments: number;
@@ -78,6 +80,15 @@ export function SpaceDialog({
     setState(result);
     return null;
   };
+
+  /** null: everyone. */
+  const setDownload = (userId: string | null, allowed: boolean) =>
+    void setWorkspaceDownload({ data: { ...scope, userId, allowed } })
+      .catch(() => ({ ok: false as const, error: "No se pudieron aplicar los permisos." }))
+      .then((result) => {
+        const failed = apply(result);
+        if (failed) setError(failed);
+      });
 
   return (
     <Modal title={t("Espacio y permisos")} onClose={onClose} wide>
@@ -220,6 +231,23 @@ export function SpaceDialog({
                   </select>
                 </label>
               ) : null}
+              {state.workspace && state.canManage ? (
+                <label className="mb-3 flex items-start gap-2 text-sm text-fg">
+                  <input
+                    type="checkbox"
+                    data-ui="org-download"
+                    checked={state.orgDownload}
+                    onChange={(event) => setDownload(null, event.target.checked)}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="block">{t("Quien ve esta carpeta puede descargar")}</span>
+                    <span className="block text-xs text-muted">
+                      {t("Vale también para lo de dentro. Se puede cambiar por persona.")}
+                    </span>
+                  </span>
+                </label>
+              ) : null}
               <div className="overflow-x-auto rounded-md border border-line">
                 <table className="w-full table-fixed text-sm max-sm:block sm:min-w-[44rem]">
                   <colgroup className="max-sm:hidden">
@@ -324,6 +352,24 @@ export function SpaceDialog({
                               )}
                             </span>
                           )}
+                          {state.workspace &&
+                          state.canManage &&
+                          member.accessEditable &&
+                          member.access !== "none" ? (
+                            <label className="mt-2 flex items-center gap-2 text-sm text-fg">
+                              <input
+                                type="checkbox"
+                                checked={member.download ?? true}
+                                aria-label={t("{0} puede descargar", {
+                                  0: member.name || member.loginName,
+                                })}
+                                onChange={(event) =>
+                                  setDownload(member.userId, event.target.checked)
+                                }
+                              />
+                              {t("Puede descargar")}
+                            </label>
+                          ) : null}
                         </td>
                         <td className="px-3 py-2 text-right text-muted tabular-nums max-sm:flex-1 max-sm:pt-0 max-sm:text-left">
                           {formatBytes(member.used)}

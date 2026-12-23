@@ -7,7 +7,7 @@ import type { Document } from "@/domain/vault/types";
 import { deleteBlob, readBlob } from "@/server/blobs";
 import { decodeDataUrl, ownsKey } from "@/server/files";
 import { allows, type UserProfile } from "@/server/profile";
-import { grantedDocOwner } from "@/server/share";
+import { grantedDocOwner, mayTakeDocument } from "@/server/share";
 import { getDoc } from "@/server/vault";
 import { vaultChoices, type VaultChoices } from "@/server/vault-choices";
 import { buildConnector, connectorAccount } from "./accounts";
@@ -61,6 +61,8 @@ async function vaultAttachment(
         ? "Tu rol no permite descargar archivos, así que no puedes adjuntarlos."
         : "Tu rol no permite exportar notas, así que no puedes adjuntarlas.",
     );
+  if (ref.shareId && !(await mayTakeDocument(sql, userId, ref.shareId, ref.docId)))
+    throw new MailError("permanent", `No puedes descargar «${doc.title}», así que no se adjunta.`);
   if (doc.kind === "markdown") {
     const name = safeFileName(`${doc.title || "Nota"}.md`);
     return {

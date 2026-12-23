@@ -23,6 +23,7 @@ import {
   type ShareTarget,
 } from "@/domain/share";
 import { exclusionsOf } from "./share-admin";
+import { downloadRules, mayDownload } from "./workspace-download";
 import { type Classes, classesOf, docAllows, linkAllowed } from "./classification";
 import { signedFileUrl } from "./file-links";
 import { isSystemAdmin } from "./profile";
@@ -831,6 +832,13 @@ async function limitWorkspaceTree(
   );
   const signed = (docId: string, download: boolean) =>
     signedFileUrl(docId, item.owner_id, download, item.id, userId);
+  const rules = await downloadRules(sql, item.owner_id, userId);
+  // By its real folder: the tree may hang it from another one.
+  const closed = new Set(
+    rules.stamp
+      ? tree.documents.filter((one) => !rules.allows(one.portfolioId)).map((one) => one.id)
+      : [],
+  );
   // A link to something they cannot see is not told to them either.
   const seen = new Set([...visible.documents, ...visible.portfolios].map((item) => item.id));
   const told = visible.documents.map((document) =>
@@ -846,10 +854,14 @@ async function limitWorkspaceTree(
             ...document.file,
             url: signed(document.id, false),
             downloadUrl:
-              canDownload && document.file.downloadUrl ? signed(document.id, true) : null,
+              canDownload && document.file.downloadUrl && !closed.has(document.id)
+                ? signed(document.id, true)
+                : null,
           },
         }
-      : document,
+      : closed.has(document.id)
+        ? { ...document, kept: true as const }
+        : document,
   );
   const sorted = <T>(record: Readonly<Record<string, T>>) =>
     Object.entries(record).sort((a, b) => a[0].localeCompare(b[0]));
@@ -864,6 +876,7 @@ async function limitWorkspaceTree(
   // Those left out count too: what they no longer see must not stay in a cached view.
   const view = createHash("sha1")
     .update([...folders, ["", ""], ...own].map(([id, level]) => `${id}:${level}`).join(","))
+    .update(rules.stamp && `|${rules.stamp}`)
     .digest("hex")
     .slice(0, 12);
   return {
@@ -1171,6 +1184,17 @@ export async function grantedDocOwner(
   const share = { ownerId: item.owner_id, access: accessOf(item) };
   if (!(await mayReadDocument(sql, share, userId, docId))) return null;
   return item.owner_id;
+}
+
+/** Whether a person may take out of Grafito a document they read through a share. */
+export async function mayTakeDocument(
+  sql: Sql,
+  userId: string,
+  shareId: string,
+  docId: string,
+): Promise<boolean> {
+  const share = await shareForUser(sql, userId, shareId);
+  return share !== null && mayDownload(sql, share, userId, docId);
 }
 
 /**

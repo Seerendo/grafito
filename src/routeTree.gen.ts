@@ -56,6 +56,7 @@ import { Route as ApiMailAttachmentsIdRouteImport } from './routes/api/mail/atta
 import { Route as ApiMailOauthCallbackRouteImport } from './routes/api/mail/oauth/callback'
 import { Route as ApiPortfoliosIdDownloadRouteImport } from './routes/api/portfolios/$id.download'
 import { Route as ApiPublicTokenTreeRouteImport } from './routes/api/public/$token.tree'
+import { Route as ApiSharedIdDownloadRouteImport } from './routes/api/shared/$id.download'
 import { Route as ApiSharedIdTreeRouteImport } from './routes/api/shared/$id.tree'
 import { Route as ApiV1NotesIdRouteImport } from './routes/api/v1/notes.$id'
 import { Route as ApiV1TablesIdRouteImport } from './routes/api/v1/tables.$id'
@@ -302,6 +303,11 @@ const ApiPublicTokenTreeRoute = ApiPublicTokenTreeRouteImport.update({
   path: '/api/public/$token/tree',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSharedIdDownloadRoute = ApiSharedIdDownloadRouteImport.update({
+  id: '/api/shared/$id/download',
+  path: '/api/shared/$id/download',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSharedIdTreeRoute = ApiSharedIdTreeRouteImport.update({
   id: '/api/shared/$id/tree',
   path: '/api/shared/$id/tree',
@@ -403,6 +409,7 @@ export interface FileRoutesByFullPath {
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
+  '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
@@ -461,6 +468,7 @@ export interface FileRoutesByTo {
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
+  '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
@@ -521,6 +529,7 @@ export interface FileRoutesById {
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
+  '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
@@ -582,6 +591,7 @@ export interface FileRouteTypes {
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
     | '/api/public/$token/tree'
+    | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
     | '/api/v1/notes/$id'
     | '/api/v1/tables/$id'
@@ -640,6 +650,7 @@ export interface FileRouteTypes {
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
     | '/api/public/$token/tree'
+    | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
     | '/api/v1/notes/$id'
     | '/api/v1/tables/$id'
@@ -699,6 +710,7 @@ export interface FileRouteTypes {
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
     | '/api/public/$token/tree'
+    | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
     | '/api/v1/notes/$id'
     | '/api/v1/tables/$id'
@@ -755,6 +767,7 @@ export interface RootRouteChildren {
   ApiMailOauthCallbackRoute: typeof ApiMailOauthCallbackRoute
   ApiPortfoliosIdDownloadRoute: typeof ApiPortfoliosIdDownloadRoute
   ApiPublicTokenTreeRoute: typeof ApiPublicTokenTreeRoute
+  ApiSharedIdDownloadRoute: typeof ApiSharedIdDownloadRoute
   ApiSharedIdTreeRoute: typeof ApiSharedIdTreeRoute
   ApiCallsRecordingsIdStepRoute: typeof ApiCallsRecordingsIdStepRoute
 }
@@ -1090,6 +1103,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicTokenTreeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/shared/$id/download': {
+      id: '/api/shared/$id/download'
+      path: '/api/shared/$id/download'
+      fullPath: '/api/shared/$id/download'
+      preLoaderRoute: typeof ApiSharedIdDownloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/shared/$id/tree': {
       id: '/api/shared/$id/tree'
       path: '/api/shared/$id/tree'
@@ -1320,6 +1340,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMailOauthCallbackRoute: ApiMailOauthCallbackRoute,
   ApiPortfoliosIdDownloadRoute: ApiPortfoliosIdDownloadRoute,
   ApiPublicTokenTreeRoute: ApiPublicTokenTreeRoute,
+  ApiSharedIdDownloadRoute: ApiSharedIdDownloadRoute,
   ApiSharedIdTreeRoute: ApiSharedIdTreeRoute,
   ApiCallsRecordingsIdStepRoute: ApiCallsRecordingsIdStepRoute,
 }

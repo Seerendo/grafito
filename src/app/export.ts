@@ -2,7 +2,7 @@ import { requestNotePdf } from "@/app/note-pdf";
 import { useVault } from "@/app/vault/store";
 import type { Document } from "@/domain/vault/types";
 import { mayExport } from "@/server/classification.functions";
-import { portfolioZipLink } from "@/server/export.functions";
+import { portfolioZipLink, sharedZipLink } from "@/server/export.functions";
 
 /**
  * Download a portfolio subtree as ZIP, or the entire vault with all. Request and open a signed
@@ -23,6 +23,35 @@ export async function downloadPortfolio(portfolioId: string): Promise<void> {
   } catch {
     fail("No se pudo preparar la descarga.");
   }
+}
+
+/** Download what was chosen of a share or a workspace: one document as it is, the rest as ZIP. */
+export async function downloadShared(
+  shareId: string,
+  items: { portfolios: string[]; documents: string[] },
+): Promise<void> {
+  const fail = (message: string) =>
+    useVault.getState().setDialog({ type: "upload-error", title: "No se pudo descargar", message });
+  const result = await sharedZipLink({ data: { shareId, items } }).catch(() => null);
+  if (!result) return fail("No se pudo preparar la descarga.");
+  if (!result.ok) return fail(result.error);
+  // A form: hundreds of chosen documents do not fit in an address.
+  const form = window.document.createElement("form");
+  form.method = "post";
+  form.action = result.url;
+  for (const [name, value] of [
+    ["t", result.ticket],
+    ["items", JSON.stringify(items)],
+  ] as const) {
+    const field = window.document.createElement("input");
+    field.type = "hidden";
+    field.name = name;
+    field.value = value;
+    form.append(field);
+  }
+  window.document.body.append(form);
+  form.submit();
+  form.remove();
 }
 
 /**

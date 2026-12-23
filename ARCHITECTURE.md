@@ -342,6 +342,7 @@ The `vault/` pieces:
 | `0083_calls.sql`              | Permissions `calls.use` and `calls.record`; `call_room`, `call_person`, `call_message` (until the call ends), `call_recording` and `call_recording_part`                                                                                                                                                      |
 | `0084_data_changed.sql`       | `data_meta.changed_at`: when the pages of an application, or the views of a table, last changed, for the file retention                                                                                                                                                                                       |
 | `0085_graph_settle.sql`       | `graph_sync`: up to where the copy to Grafeno is whole, and what it has to look at again                                                                                                                                                                                                                      |
+| `0086_workspace_download.sql` | `workspace_download`: whether what is in a folder of a workspace may be downloaded, for everyone or per person                                                                                                                                                                                                |
 
 ## Access flow
 
@@ -1097,6 +1098,22 @@ store as it goes, so memory stays flat; it stops at 4 GB or 65,535 entries
 (no ZIP64). The app asks `portfolioZipLink` for a signed link (`signToken`,
 five minutes, carrying what the role may export) and opens
 `GET /api/portfolios/:id/download`, which also accepts a personal API token.
+
+Of a share or a workspace, a folder, a document or a selection:
+`planShared` starts from the tree the person is shown (`sharedTreeForUser`), so
+nothing they cannot see or download enters, and what hangs from a nearer folder
+because its own is hidden goes there too. `sharedZipLink` signs who asks and
+`POST /api/shared/:id/download` takes the choice in a form, which may be
+thousands of ids, and looks at everything again.
+
+Whether a workspace lets people download is `workspace_download` (migration
+0086, `server/workspace-download.ts`): a yes or no per folder, for everyone or
+for one person. The person's nearest row going up counts first, then everyone's
+nearest, then yes. The role and the classification are asked besides, and
+whoever runs the workspace always may. `mayTakeDocument` asks it for file links
+(on every use), Office exports and mail attachments, `mayDownload` for WebDAV,
+and the tree of the workspace leaves out the download link; moving something
+to a folder that lets it out is refused.
 
 ## Git sync
 

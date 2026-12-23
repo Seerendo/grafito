@@ -878,6 +878,15 @@ The vault is a desktop, on a computer and on a phone.
   each note a `.md` file and each file goes as is. **Descargar todo (.zip)**
   in the root menu downloads the whole vault. Notes are included with the
   **Exportar** permission and files with **Descargar**.
+- **Downloading from a workspace** or from something shared with you: **Descargar**
+  in the right-click menu of a document, **Descargar (.zip)** in that of a folder
+  or of everything selected. Only what you may download goes in it.
+  - Whoever runs a workspace decides it per folder in **Espacio y permisos**:
+    **Quien ve esta carpeta puede descargar** for everyone, and **Puede
+    descargar** beside each person. It covers what is inside, and a folder below
+    can say something else. It is on until somebody turns it off.
+  - Without it people still read, and edit if they could: the download
+    buttons go away, and WebDAV, Office exports and attaching to a mail refuse.
 - **Space:** only files count (their current version, also in the trash until
   it is emptied; not their history). Each file counts for whoever uploaded it
   and for its portfolio and the ones that contain it. Personal space and that

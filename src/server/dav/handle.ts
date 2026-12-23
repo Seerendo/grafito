@@ -36,6 +36,7 @@ import { blockUnsafeBlob } from "@/server/clamav";
 import { readExtensionRules } from "@/server/file-rules";
 import { deleteBlob, maxUploadBytes, putBlob } from "@/server/blobs";
 import { BLOCKED, classesOf, refuseLowering } from "@/server/classification";
+import { mayDownload, NO_DOWNLOAD } from "@/server/workspace-download";
 import { fileResponse, migrateLegacyFiles, newFileKey } from "@/server/files";
 import {
   mayReadDocument,
@@ -296,6 +297,8 @@ async function readOne(
   const classes = await classesOf(bag.sql, place.ownerId);
   if (!classes.allows(place.doc.portfolioId, "download"))
     return deny(bag, request, BLOCKED.download);
+  if (place.share && !(await mayDownload(bag.sql, place.share, bag.userId, place.doc.id)))
+    return deny(bag, request, NO_DOWNLOAD);
   if (place.doc.kind === "markdown") {
     const text = await noteContent(bag.sql, place.ownerId, place.doc.id);
     if (text === null) return plain(404, "No está.");

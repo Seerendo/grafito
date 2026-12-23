@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { docAllows } from "@/server/classification";
 import { officeTokenStillGranted, readOfficeToken } from "@/server/office";
+import { mayTakeDocument } from "@/server/share";
 import { getDoc } from "@/server/vault";
 
 /** WOPI CheckFileInfo requested by Collabora on opening, authorized by Grafito's signed access_token. */
@@ -16,7 +17,9 @@ export const Route = createFileRoute("/wopi/files/$id")({
           return new Response("Access revoked", { status: 403 });
         const doc = await getDoc(sql, token.o, params.id);
         if (!doc?.file) return new Response("Not found", { status: 404 });
-        const mayLeave = await docAllows(sql, token.o, params.id, "download");
+        const mayLeave =
+          (await docAllows(sql, token.o, params.id, "download")) &&
+          (!token.s || (await mayTakeDocument(sql, token.u, token.s, params.id)));
         return Response.json(
           {
             BaseFileName: doc.file.name,

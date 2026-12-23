@@ -986,6 +986,18 @@ export const en: Record<string, string> = {
   Pública: "Public",
   Permiso: "Permission",
   "Puede editar": "Can edit",
+  "Puede descargar": "Can download",
+  "{0} puede descargar": "{0} can download",
+  "Quien ve esta carpeta puede descargar": "Whoever sees this folder can download",
+  "Vale también para lo de dentro. Se puede cambiar por persona.":
+    "It also covers what is inside. It can be changed per person.",
+  "En esta carpeta no puedes descargar.": "You cannot download from this folder.",
+  "Desde esa carpeta no se puede descargar, y ahí sí se podría.":
+    "That folder does not allow downloading, and it would be possible there.",
+  "No puedes descargar «{0}», así que no se adjunta.":
+    "You cannot download “{0}”, so it is not attached.",
+  "No hay nada que puedas descargar.": "There is nothing you can download.",
+  "No se entiende qué descargar.": "It is not clear what to download.",
   "Buscar usuario u organización": "Search users or organizations",
   "Crear enlace": "Create link",
   "No caduca": "Doesn't expire",

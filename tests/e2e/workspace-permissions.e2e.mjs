@@ -166,10 +166,10 @@ for (const engine of engines) {
     }
 
     /** The window of a folder of the workspace, gone down to as a person does. */
-    async function folderWindow(level) {
-      const shares = await openPlace(page, "Espacios de trabajo");
+    async function folderWindow(level, on = page) {
+      const shares = await openPlace(on, "Espacios de trabajo");
       await shares.locator("[data-desktop-icon]", { hasText: name }).first().dblclick();
-      const win = page.locator('[data-ui="window"][data-kind="share"][data-focused="true"]');
+      const win = on.locator('[data-ui="window"][data-kind="share"][data-focused="true"]');
       await win.waitFor();
       for (const id of ids.slice(1, level + 1)) {
         await win.locator(`[data-desktop-icon="port:${id}"]`).dblclick();
@@ -286,6 +286,107 @@ for (const engine of engines) {
         await dialog.getByLabel("Replicar en subportafolios").isChecked(),
         "the window says it reaches the folders inside",
       );
+    });
+
+    /** What the tree gives somebody to download the file with; null when it may not be. */
+    async function downloadLink(who, level) {
+      const response = await fetch(`${base}/api/shared/${share}/tree?fresh=1`, {
+        headers: { authorization: `Bearer ${who.session}` },
+      });
+      const [, documents] = JSON.parse(await response.text());
+      return documents.find((row) => row[1].startsWith(`archivo-${level}`))[8][3];
+    }
+
+    test("descargar: la casilla de la carpeta, la de una persona y lo elegido", async () => {
+      const opened = { ana: await signIn(browser, ana), luis: await signIn(browser, luis) };
+      ana.session = opened.ana.token;
+      luis.session = opened.luis.token;
+      const dialog = await permissions(1);
+      await dialog.getByLabel("Replicar en subportafolios").check();
+      await choose(orgSelect(dialog), "Puede editar");
+      const before = await downloadLink(luis, 1);
+      assert.equal((await fetch(new URL(before, base))).status, 200, "until said otherwise");
+
+      const toggle = async (box) => {
+        const answered = page.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" && response.url().includes("/_serverFn/"),
+        );
+        await box.click();
+        assert.equal((await answered).status(), 200);
+      };
+      const everyone = dialog.locator('[data-ui="org-download"]');
+      const only = dialog.getByLabel(`${login(ana)} puede descargar`);
+      await toggle(everyone);
+      await page.waitForFunction(
+        (label) => !document.querySelector(`[aria-label="${label}"]`).checked,
+        `${login(ana)} puede descargar`,
+      );
+      await toggle(only);
+      await shot("descargar-dialogo.png");
+
+      // Luis reads and edits, four levels down too, and takes nothing out.
+      for (const level of [1, 4]) {
+        assert.equal(await downloadLink(luis, level), null, `level ${level}`);
+        assert.equal((await dav(luis, "GET", level, `archivo-${level}.txt`)).status, 403);
+        assert.equal((await dav(luis, "GET", level, `Nota ${level}.md`)).status, 403);
+        assert.ok(await downloadLink(ana, level), `ana at level ${level}`);
+        assert.equal((await dav(ana, "GET", level, `archivo-${level}.txt`)).status, 200);
+      }
+      assert.equal((await fetch(new URL(before, base))).status, 403, "a link given before");
+      assert.ok(!(await tool(luis, "read_note", { id: `${ids[1]}-nota` })).error, "he reads it");
+
+      const menuOf = async (who, ...keys) => {
+        const on = opened[who].page;
+        await on.goto(`${base}/`);
+        const win = await folderWindow(1, on);
+        const icons = keys.map((key) => win.locator("[data-desktop-icon]", { hasText: key }));
+        for (const [index, icon] of icons.entries())
+          await icon.click(index ? { modifiers: ["Control"] } : {});
+        await icons.at(-1).click({ button: "right" });
+        return on;
+      };
+      const saved = async (on, item) => {
+        const [download] = await Promise.all([
+          on.waitForEvent("download"),
+          on.getByRole("menuitem", { name: item, exact: true }).click(),
+        ]);
+        const chunks = [];
+        for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+        return { name: download.suggestedFilename(), text: Buffer.concat(chunks).toString() };
+      };
+      const now = await (await dav(ana, "GET", 1, "archivo-1.txt")).text();
+      const one = await saved(await menuOf("ana", "archivo-1"), "Descargar");
+      assert.deepEqual(one, { name: "archivo-1.txt", text: now });
+      const some = await saved(
+        await menuOf("ana", "Nota 1", "archivo-1", "Nivel 2"),
+        "Descargar (.zip)",
+      );
+      assert.equal(some.name, `${name}.zip`);
+      for (const inside of [
+        "Nota 1.md",
+        "archivo-1.txt",
+        "Nivel 2/Nota 2.md",
+        "Nivel 2/Nivel 3/Nivel 4/archivo-4.txt",
+      ])
+        assert.ok(some.text.includes(inside), inside);
+      const folder = await saved(await menuOf("ana", "Nivel 2"), "Descargar (.zip)");
+      assert.equal(folder.name, "Nivel 2.zip");
+      assert.ok(folder.text.includes("Nivel 3/Nota 3.md") && !folder.text.includes("Nota 1.md"));
+
+      const his = await menuOf("luis", "archivo-1");
+      await his.getByRole("menuitem", { name: "Propiedades" }).waitFor();
+      assert.equal(await his.getByRole("menuitem", { name: /^Descargar/ }).count(), 0);
+
+      // Allowed again further down: from there on he may.
+      await query(
+        `insert into workspace_download (owner_id, portfolio_id, allowed) values ($1, $2, true)`,
+        [owner, ids[3]],
+      );
+      assert.ok(await downloadLink(luis, 4));
+      assert.equal(await downloadLink(luis, 1), null);
+      await query(`delete from workspace_download where owner_id = $1`, [owner]);
+      for (const { context } of Object.values(opened)) await context.close();
     });
 
     test("primero en lote y después a una persona", async () => {

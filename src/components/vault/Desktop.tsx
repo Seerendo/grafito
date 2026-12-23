@@ -55,7 +55,7 @@ import {
 } from "@/domain/vault/desktop-layout";
 import type { SharedTree } from "@/server/share";
 import { useContextMenu } from "@/components/ui/use-context-menu";
-import { sharedMenu } from "@/components/share/shared-menu";
+import { sharedDownload, sharedMenu } from "@/components/share/shared-menu";
 import { canEditSharedPortfolio, childrenOf, rootParent } from "@/components/share/shared-tree";
 import { FolderCount } from "./FolderCount";
 import { useRowMenu } from "./RowMenu";
@@ -519,7 +519,9 @@ export function SharedFolderDesktop({
   const place = `share:${tree.share.id}:${here ?? "root"}`;
   const arranged = usePlaceLayout(place);
   const refresh = windowed.refresh;
-  const canMove = usePermissions()(PERMISSION.portfoliosManage);
+  const can = usePermissions();
+  const canMove = can(PERMISSION.portfoliosManage);
+  const mayExport = can(PERMISSION.notesExport);
   /** Only what comes from this same share, in this window or another of its folders. */
   const moveInto = (data: DataTransfer, target: string | null) => {
     const dragged = readShared(data);
@@ -595,7 +597,15 @@ export function SharedFolderDesktop({
           const target = key?.startsWith("doc:")
             ? { kind: "doc" as const, id: key.slice(4) }
             : { kind: "portfolio" as const, id: key ? key.slice(5) : here };
-          const items = sharedMenu(tree, target, refresh);
+          if (key && selected.length > 1 && selected.includes(key)) {
+            const of = (kind: string) =>
+              selected.filter((one) => one.startsWith(kind)).map((one) => one.slice(kind.length));
+            const chosen = { portfolios: of("port:"), documents: of("doc:") };
+            const download = sharedDownload(tree, chosen, mayExport);
+            if (download.length) menu.open(event, download);
+            return;
+          }
+          const items = sharedMenu(tree, target, refresh, mayExport);
           if (!key)
             items.splice(
               items[0]?.items ? 1 : 0,
