@@ -570,7 +570,8 @@ const MAX_TREES = 300;
  * Derive plain or gzip representations lazily.
  */
 type PackedEntry = {
-  revision: number | null;
+  /** Version of the owner's index it was made from. */
+  revision: string | null;
   at: number;
   checkedAt: number;
   body?: string;
@@ -658,8 +659,8 @@ async function packedEntry(
   // Reuse the tree if the owner revision is unchanged.
   const index = await vaultIndex(sql, item.owner_id);
   if (index) {
-    const meta = state?.meta ?? (local ? { revision: local.revision ?? -1, at: local.at } : null);
-    if (meta && alive(meta) && meta.revision === index.revision) {
+    const meta = state?.meta ?? (local ? { revision: local.revision ?? "", at: local.at } : null);
+    if (meta && alive(meta) && meta.revision === index.version) {
       const entry = state?.meta ? await sharedVersion(key, state.meta, local, now) : local!;
       if (entry) {
         entry.checkedAt = now;
@@ -732,14 +733,14 @@ async function packedEntry(
         })),
     );
   }
-  const entry: PackedEntry = { body, at: now, checkedAt: now, revision: index?.revision ?? null };
+  const entry: PackedEntry = { body, at: now, checkedAt: now, revision: index?.version ?? null };
   // Legacy published copies lack revisions and are not cached.
   if (index) {
     keepLocal(key, entry);
     if (state)
       await redisPutTree(
         key,
-        { revision: index.revision, at: now },
+        { revision: index.version, at: now },
         gzipOf(entry),
         TREE_TTL_MS,
       ).catch(() => undefined);

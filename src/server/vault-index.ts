@@ -1,11 +1,15 @@
 import type { Sql } from "@/lib/db";
-import { extractWikiLinks } from "@/domain/vault/links";
+import { extractWikiLinks } from "../domain/vault/links.ts";
 import type { ManualLink } from "@/domain/vault/types";
+import { nextMark, type IndexMark } from "./index/mark.ts";
 
 /**
  * Per-owner in-memory vault index retains metadata, links and wiki references without full
  * text. Cache by vault revision and fetch only rows with newer rev values. docContent reads
  * text on opening; each replica maintains its own revision-validated index.
+ *
+ * A revision is reserved before its rows are written, so a read may pass by one that is not
+ * there yet. For a minute after a change (index/mark.ts) every read looks again a little behind.
  */
 
 export type IndexPortfolio = { id: string; name: string; parentId: string | null };
@@ -24,15 +28,19 @@ export type IndexDoc = {
 };
 
 type Entry = {
-  revision: number;
+  mark: IndexMark;
+  /** The revision each row was read at, also of the deleted ones. */
+  portfolioRevs: Map<string, number>;
+  docRevs: Map<string, number>;
   portfolios: Map<string, IndexPortfolio>;
   docs: Map<string, IndexDoc>;
   /** Build revision-specific lists once for all requests. */
-  lists?: { portfolios: IndexPortfolio[]; documents: IndexDoc[] };
+  lists?: { version: string; portfolios: IndexPortfolio[]; documents: IndexDoc[] };
 };
 
 export type VaultIndex = {
-  revision: number;
+  /** Changes with what the index holds; the same in every replica that holds the same. */
+  version: string;
   portfolios: IndexPortfolio[];
   documents: IndexDoc[];
   docById: ReadonlyMap<string, IndexDoc>;
@@ -41,6 +49,8 @@ export type VaultIndex = {
 /** Maximum cached owners, retaining recently used entries. */
 const MAX_OWNERS = 200;
 const cache = new Map<string, Entry>();
+/** Revisions that may still be being written when a vault is read for the first time. */
+const IN_FLIGHT = 200;
 
 type DocRow = {
   id: string;
@@ -53,6 +63,7 @@ type DocRow = {
   links_json: string | null;
   updated_by: string;
   updated_at: unknown;
+  rev: unknown;
   deleted: unknown;
 };
 
@@ -92,34 +103,75 @@ function toDoc(row: DocRow): IndexDoc {
   };
 }
 
-/** Apply changes since the revision; minus one loads everything. */
-async function apply(sql: Sql, ownerId: string, entry: Entry, since: number): Promise<void> {
+/** Keep a row unless a later one was read meanwhile; false when nothing changes. */
+function newer(revs: Map<string, number>, id: string, rev: unknown): boolean {
+  if (Number(rev) <= (revs.get(id) ?? -1)) return false;
+  revs.set(id, Number(rev));
+  return true;
+}
+
+/** Apply changes above the mark; minus one loads everything. */
+async function apply(sql: Sql, ownerId: string, entry: Entry): Promise<void> {
+  const since = entry.mark.rev;
   const portfolios = await sql<{
     id: string;
     name: string;
     parent_id: string | null;
+    rev: unknown;
     deleted: unknown;
   }>`
-    select id, name, parent_id, deleted from vault_portfolio where user_id = ${ownerId} and rev > ${since}
+    select id, name, parent_id, rev, deleted from vault_portfolio
+    where user_id = ${ownerId} and rev > ${since}
   `;
   for (const row of portfolios) {
+    if (!newer(entry.portfolioRevs, row.id, row.rev)) continue;
+    entry.lists = undefined;
     if (flag(row.deleted)) entry.portfolios.delete(row.id);
     else entry.portfolios.set(row.id, { id: row.id, name: row.name, parentId: row.parent_id });
+  }
+  // What is looked at again was mostly read already: its text is not asked for twice.
+  let wanted = "";
+  if (entry.docRevs.size) {
+    const seen = await sql<{ id: string; rev: unknown }>`
+      select id, rev from vault_doc where user_id = ${ownerId} and rev > ${since}
+    `;
+    const changed = seen.filter((row) => Number(row.rev) > (entry.docRevs.get(row.id) ?? -1));
+    if (!changed.length) return;
+    wanted = changed.map((row) => row.id).join("\n");
   }
   // Read text only to extract wiki links; do not retain it in the index.
   const docs = await sql<DocRow>`
     select id, title, kind, portfolio_id, case when kind = 'markdown' then content else null end as content,
-      file_name, file_mime, links_json, updated_by, updated_at, deleted
+      file_name, file_mime, links_json, updated_by, updated_at, rev, deleted
     from vault_doc where user_id = ${ownerId} and rev > ${since}
+      and (${wanted} = '' or id = any(string_to_array(${wanted}, E'\\n')))
   `;
   for (const row of docs) {
+    if (!newer(entry.docRevs, row.id, row.rev)) continue;
+    entry.lists = undefined;
     if (flag(row.deleted)) entry.docs.delete(row.id);
     else entry.docs.set(row.id, toDoc(row));
   }
 }
 
+/** The lists of an entry, with a version made from the revisions of what they hold. */
+function listed(entry: Entry) {
+  let sum = 0;
+  for (const id of entry.portfolios.keys()) sum += entry.portfolioRevs.get(id) ?? 0;
+  for (const id of entry.docs.keys()) sum += entry.docRevs.get(id) ?? 0;
+  return {
+    version: `${entry.mark.readRev}.${sum}`,
+    portfolios: [...entry.portfolios.values()],
+    documents: [...entry.docs.values()],
+  };
+}
+
 /** Current owner vault index, or null without a server vault. */
-export async function vaultIndex(sql: Sql, ownerId: string): Promise<VaultIndex | null> {
+export async function vaultIndex(
+  sql: Sql,
+  ownerId: string,
+  now = Date.now(),
+): Promise<VaultIndex | null> {
   const state = await sql<{
     revision: unknown;
   }>`select revision from vault_state where user_id = ${ownerId} limit 1`;
@@ -129,23 +181,27 @@ export async function vaultIndex(sql: Sql, ownerId: string): Promise<VaultIndex 
   }
   const revision = Number(state[0].revision);
   let entry = cache.get(ownerId);
-  if (!entry || revision < entry.revision) {
-    entry = { revision: -1, portfolios: new Map(), docs: new Map() };
-    await apply(sql, ownerId, entry, -1);
-  } else if (revision > entry.revision) {
-    await apply(sql, ownerId, entry, entry.revision);
-    entry.lists = undefined;
+  if (!entry || revision < entry.mark.readRev) {
+    entry = {
+      mark: { rev: -1, readRev: -1, settleRev: null, settleAt: 0 },
+      portfolioRevs: new Map(),
+      docRevs: new Map(),
+      portfolios: new Map(),
+      docs: new Map(),
+    };
+    await apply(sql, ownerId, entry);
+    entry.mark.rev = Math.max(-1, revision - IN_FLIGHT);
+  } else if (revision > entry.mark.readRev || entry.mark.settleRev !== null) {
+    await apply(sql, ownerId, entry);
   }
-  entry.revision = revision;
+  if (revision > entry.mark.readRev) entry.lists = undefined;
+  entry.mark = nextMark(entry.mark, revision, now);
   // Move recently used owners to the end; evict oldest first.
   cache.delete(ownerId);
   cache.set(ownerId, entry);
   while (cache.size > MAX_OWNERS) cache.delete(cache.keys().next().value!);
-  entry.lists ??= {
-    portfolios: [...entry.portfolios.values()],
-    documents: [...entry.docs.values()],
-  };
-  return { revision, ...entry.lists, docById: entry.docs };
+  entry.lists ??= listed(entry);
+  return { ...entry.lists, docById: entry.docs };
 }
 
 /** Live document text from the owner's vault. */

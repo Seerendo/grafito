@@ -167,7 +167,7 @@ const TREE = "grafito:tree:";
  * atomically per item/variant. Separate freshness timestamps avoid redundant rebuilding and
  * preserve consistent ETags. Return null without Redis.
  */
-export type SharedTreeMeta = { revision: number; at: number };
+export type SharedTreeMeta = { revision: string; at: number };
 
 export async function redisTreeState(
   key: string,
