@@ -551,6 +551,32 @@ describe("MCP server", () => {
     );
   });
 
+  test("a portfolio goes to the trash with what it holds", async () => {
+    const call = async (name, args) => {
+      const answer = await tool(owner.token, name, args);
+      assert.ok(!answer.error, `${name}: ${JSON.stringify(answer.data)}`);
+    };
+    const top = `Entera ${stamp}`;
+    await call("create_portfolio", { name: top });
+    await call("create_portfolio", { name: `Interior ${stamp}`, parent_id: top });
+    await call("create_note", {
+      title: `En el fondo ${stamp}`,
+      content: "texto",
+      portfolio_id: `Interior ${stamp}`,
+    });
+    await call("delete_portfolio", { id: top, confirm: top });
+    const live = await query(
+      `select name from vault_portfolio where user_id = $1 and not deleted and name like $2
+       union all
+       select title from vault_doc where user_id = $1 and not deleted and title like $2`,
+      [owner.id, `%${stamp}`],
+    );
+    assert.deepEqual(
+      live.map((row) => row.name).filter((name) => /^(Entera|Interior|En el fondo)/.test(name)),
+      [],
+    );
+  });
+
   test("tables: rows are added, read and deleted with confirmation", async () => {
     const table = await tool(owner.token, "create_table", {
       title: "Inventario MCP",

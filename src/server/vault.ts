@@ -759,7 +759,7 @@ export async function trashPortfolio(
   const documents = await sql<{ id: string }>`
     select id from vault_doc
     where user_id = ${userId} and not deleted
-      and portfolio_id = any(string_to_array(${folderIds.join(",")}, ","))
+      and portfolio_id = any(string_to_array(${folderIds.join(",")}, ','))
   `;
   await pushChanges(sql, userId, {
     docs: [],
