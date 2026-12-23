@@ -3259,4 +3259,114 @@ export const en: Record<string, string> = {
   Más: "More",
   "Más opciones": "More options",
   "LiveKit no responde.": "LiveKit does not answer.",
+  "Quita el segundo factor de {0}": "Removes the second factor of {0}",
+  "Reenvía el acceso a {0}": "Sends the access to {0} again",
+  "Límites de las videollamadas: {0} a la vez, {1} personas en cada una y {2} en total, {3} grabaciones, {4} Mbit/s":
+    "Limits of the video calls: {0} at once, {1} people in each and {2} in all, {3} recordings, {4} Mbit/s",
+  "Los mensajes del chat se borran al pasar de {0} en una conversación":
+    "Chat messages are deleted beyond {0} in a conversation",
+  "Los mensajes del chat se borran {0} y al pasar de {1} en una conversación":
+    "Chat messages are deleted {0} and beyond {1} in a conversation",
+  "Activa el antivirus en {0}:{1}": "Turns on the antivirus at {0}:{1}",
+  "Cambia lo que permite cada clasificación.": "Changes what each classification allows.",
+  "Clasificación de la carpeta {0}: de {1} a {2}.":
+    "Classification of the folder {0}: from {1} to {2}.",
+  "Tamaño máximo por archivo: {0} MB (por defecto)": "Largest size per file: {0} MB (default)",
+  "Tamaño máximo por archivo: {0} MB": "Largest size per file: {0} MB",
+  "Limpieza de archivos: tras {0} {1} sin cambios ({2})":
+    "File cleanup: after {0} {1} without changes ({2})",
+  "Desactiva la limpieza de archivos": "Turns off the file cleanup",
+  "Retención: {0} documentos eliminados definitivamente ({1} bytes)":
+    "Retention: {0} documents deleted for good ({1} bytes)",
+  "{0} no está permitido. El administrador puede añadirlo en GRAFITO_GIT_HOSTS.":
+    "{0} is not allowed. The administrator can add it to GRAFITO_GIT_HOSTS.",
+  "La rama {0} no existe.": "The branch {0} does not exist.",
+  "La rama {0} no existe (la principal es {1}).":
+    "The branch {0} does not exist (the main one is {1}).",
+  "El certificado de {0} no es de confianza para el servidor de Grafito. Añade su autoridad con NODE_EXTRA_CA_CERTS (ver docs/GIT.md).":
+    "Grafito's server does not trust the certificate of {0}. Add its authority with NODE_EXTRA_CA_CERTS (see docs/GIT.md).",
+  "No se encuentra {0} desde el servidor de Grafito.": "{0} cannot be found from Grafito's server.",
+  "No se pudo conectar con {0}.": "Could not connect to {0}.",
+  "El token no es válido o caducó.": "The token is not valid or has expired.",
+  "El token no es válido o caducó: {0}.": "The token is not valid or has expired: {0}.",
+  "No se encuentra el repositorio o la rama, o el token no tiene acceso.":
+    "The repository or the branch cannot be found, or the token has no access.",
+  "La rama {0} no existe. En GitHub, créala con un primer commit (por ejemplo, un README) y vuelve a intentarlo.":
+    "The branch {0} does not exist. On GitHub, create it with a first commit (a README, for example) and try again.",
+  "La rama {0} ya no existe en el repositorio. No se borró nada en Grafito.":
+    "The branch {0} no longer exists in the repository. Nothing was deleted in Grafito.",
+  "La carpeta {0} está vacía o no existe en el repositorio. No se borró nada en Grafito.":
+    "The folder {0} is empty or does not exist in the repository. Nothing was deleted in Grafito.",
+  "El portafolio «{0}» está lleno: {1} de {2}.": "The portfolio «{0}» is full: {1} of {2}.",
+  "No cabe en «{0}»: quien subió los archivos usa {1} de {2}.":
+    "It does not fit in «{0}»: whoever uploaded the files uses {1} of {2}.",
+  "No te queda espacio personal: usas {0} de {1}.":
+    "You have no personal space left: you use {0} of {1}.",
+  "Tu espacio en «{0}» no alcanza: usas {1} de {2}.":
+    "Your space in «{0}» is not enough: you use {1} of {2}.",
+  "Sus organizaciones ya tienen {0} asignados: el espacio no puede ser menor.":
+    "Its organizations already have {0} assigned: the space cannot be smaller.",
+  "Sale del espacio de «{0}»: hay que ponerle un tope.":
+    "It comes out of the space of «{0}»: it needs a limit.",
+  "«{0}» tiene {1} y ya asignó {2}: quedan {3}.":
+    "«{0}» has {1} and already assigned {2}: {3} are left.",
+  "Una tabla tiene como mucho {0} columnas.": "A table has at most {0} columns.",
+  "Una tabla tiene como mucho {0} filas.": "A table has at most {0} rows.",
+  "Tu rol no puede usar el calendario.": "Your role cannot use the calendar.",
+  "«{0}» no está en «{1}».": "«{0}» is not in «{1}».",
+  "Hay más de un «{0}» en «{1}».": "There is more than one «{0}» in «{1}».",
+  "Ningún usuario puede tener más que el portafolio ({0}).":
+    "No user can have more than the portfolio ({0}).",
+  "Grafito se abre por HTTPS y el editor de Office por HTTP ({0}); el navegador lo bloquea. Publica Collabora por HTTPS (COLLABORA_URL=https://…) detrás de tu proxy y pon COLLABORA_SSL_TERMINATION=true.":
+    "Grafito opens with HTTPS and the Office editor with HTTP ({0}); the browser blocks it. Publish Collabora with HTTPS (COLLABORA_URL=https://…) behind your proxy and set COLLABORA_SSL_TERMINATION=true.",
+  "El editor de Office se publica por HTTPS, pero Collabora no lo sabe y abriría conexiones inseguras (ws://). Pon COLLABORA_SSL_TERMINATION=true y reinicia Collabora.":
+    "The Office editor is published with HTTPS, but Collabora does not know and would open insecure connections (ws://). Set COLLABORA_SSL_TERMINATION=true and restart Collabora.",
+  "El editor de Office no permite mostrarse en {0}. Pon GRAFITO_PUBLIC_ORIGIN={1} en el .env y reinicia (docker compose up -d).":
+    "The Office editor does not let itself be shown at {0}. Set GRAFITO_PUBLIC_ORIGIN={1} in .env and restart (docker compose up -d).",
+  "La ruta de «{0}» es demasiado larga ({1} caracteres; el máximo es {2}).":
+    "The path of «{0}» is too long ({1} characters; the most is {2}).",
+  "No se pudo leer todo el contenido de la carpeta «{0}»; puede que su ruta sea demasiado larga para el sistema. Lo que se pudo leer se sube.":
+    "Not everything in the folder «{0}» could be read; its path may be too long for the system. What could be read is uploaded.",
+  "No se pudo leer «{0}» del equipo; puede que su ruta sea demasiado larga para el sistema. Muévelo a una carpeta con una ruta más corta y vuelve a subirlo.":
+    "«{0}» could not be read from the computer; its path may be too long for the system. Move it to a folder with a shorter path and upload it again.",
+  "El nombre del archivo tiene {0} caracteres; el máximo es {1}.":
+    "The name of the file has {0} characters; the most is {1}.",
+  "No se pudo crear la carpeta.": "The folder could not be created.",
+  "{0} no está configurado.": "{0} is not set up.",
+  "{0} respondió {1}.": "{0} answered {1}.",
+  "{0} no responde.": "{0} does not answer.",
+  "El servicio mail-sync no está en marcha.": "The mail-sync service is not running.",
+  "Sin respuesta del antivirus.": "No answer from the antivirus.",
+  "El antivirus no contestó a tiempo.": "The antivirus did not answer in time.",
+  "El antivirus no pudo leer el archivo. La subida se canceló.":
+    "The antivirus could not read the file. The upload was cancelled.",
+  "Videollamada de {0}": "Video call of {0}",
+  "Como mucho {0} correos programados a la vez.": "At most {0} scheduled messages at once.",
+  "Envía un correo a {0} destinatarios": "Sends a message to {0} recipients",
+  "Envía un correo a {0} destinatarios, {1}": "Sends a message to {0} recipients, {1}",
+  "Envía un correo programado a {0} destinatarios": "Sends a scheduled message to {0} recipients",
+  "Programa un correo para el {0}": "Schedules a message for {0}",
+  "Autoriza una cuenta {0}": "Authorizes a {0} account",
+  "Conecta una cuenta IMAP": "Connects an IMAP account",
+  "Desconecta una cuenta": "Disconnects an account",
+  "Borra la copia local de una cuenta": "Deletes the local copy of an account",
+  "Actualiza la configuración de correo": "Updates the mail settings",
+  "Transfiere a {0}: {1}": "Transfers to {0}: {1}",
+  "Alta automática de {0} ({1})": "{0} added automatically ({1})",
+  "Da de alta desde el directorio a {0}": "Adds from the directory {0}",
+  "Activa el cifrado de los archivos.": "Turns on the encryption of the files.",
+  "Empieza a cifrar los archivos anteriores.": "Starts encrypting the earlier files.",
+  "Muestra el código de recuperación de los archivos.": "Shows the recovery code of the files.",
+  "Recupera la clave maestra de los archivos.": "Recovers the master key of the files.",
+  "El archivo cifrado está dañado o no corresponde a este documento.":
+    "The encrypted file is damaged or does not belong to this document.",
+  "Falta la clave maestra de los archivos.": "The master key of the files is missing.",
+  "El compilador respondió {0}.": "The compiler answered {0}.",
+  "El enlace caducó. Vuelve a abrir el adjunto.": "The link expired. Open the attachment again.",
+  "El adjunto ya no está guardado. Ábrelo otra vez para descargarlo.":
+    "The attachment is no longer kept. Open it again to download it.",
+  "Este enlace no existe o se retiró.": "This link does not exist or was withdrawn.",
+  "El portafolio de destino no existe.": "The destination portfolio does not exist.",
+  "Tu rol no puede leer la bóveda.": "Your role cannot read the vault.",
+  "El zip pasa de 4 GB.": "The zip is over 4 GB.",
 };

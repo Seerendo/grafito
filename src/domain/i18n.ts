@@ -24,6 +24,10 @@ const catalogs: Record<Exclude<Locale, "es">, Record<string, string>> = {
   en: { ...en, ...enMcp, [MARKDOWN_GUIDE]: MARKDOWN_GUIDE_EN },
 };
 
+// What is left of «{0} de {1}» without its values fits almost any sentence: it says nothing of
+// which message it is, and would change the «de» of another.
+const TOO_COMMON = /^(?:\s|de|del|el|la|por|en|con|a|y)*$/i;
+
 type Pattern = { regex: RegExp; names: string[]; target: string };
 const patterns = new Map<Locale, Pattern[]>();
 
@@ -39,6 +43,7 @@ function compile(locale: Exclude<Locale, "es">): Pattern[] {
     if (!/\{\w+\}/.test(source)) continue;
     const names: string[] = [];
     const parts = source.split(/(\{\w+\})/);
+    if (TOO_COMMON.test(source.replace(/\{\w+\}/g, " "))) continue;
     const body = parts
       .map((part) => {
         const name = /^\{(\w+)\}$/.exec(part)?.[1];

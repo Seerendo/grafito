@@ -43,3 +43,22 @@ test("inglés: carpetas de correo, en la pantalla y por MCP", () => {
   );
   assert.equal(translate("en", "No creó la carpeta"), "Did not create the folder");
 });
+
+test("inglés: lo que registra el servidor sale entero en inglés, sin mezclar", () => {
+  const said = (text: string) => translate("en", text);
+  assert.equal(said("Quita el segundo factor de ana"), "Removes the second factor of ana");
+  assert.equal(
+    said("El portafolio «Obra» está lleno: 1 GB de 1 GB."),
+    "The portfolio «Obra» is full: 1 GB of 1 GB.",
+  );
+  assert.equal(said("Videollamada de Ana"), "Video call of Ana");
+  // A pattern that is only a «de» says nothing: what is not known stays as it is.
+  for (const text of [
+    "Texto de prueba de alguien",
+    "De vez en cuando",
+    "el gato gris",
+    "Por favor",
+  ])
+    assert.equal(said(text), text);
+  assert.equal(translate("en", "{0} de {1}", { 0: 1, 1: 3 }), "1 of 3");
+});
