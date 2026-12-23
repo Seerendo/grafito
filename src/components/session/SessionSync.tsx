@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { useCurrentUserState, useSessionRetry } from "@/lib/auth/use-current-user";
 import { onSessionUserChange, writeSessionUser } from "@/lib/auth/session-sync";
 
 /**
@@ -9,6 +9,7 @@ import { onSessionUserChange, writeSessionUser } from "@/lib/auth/session-sync";
 export function SessionSync() {
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id ?? "";
+  useSessionRetry();
 
   // Current tab's session owner, regardless of sign-in method.
   useEffect(() => {

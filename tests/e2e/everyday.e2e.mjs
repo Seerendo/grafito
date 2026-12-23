@@ -361,6 +361,20 @@ for (const engine of engines) {
       assert.equal(rows.find((row) => row.title === "rara").content, `antesdespués ${stamp}`);
     });
 
+    test("a session that cannot be read for a moment is asked again, not taken as closed", async () => {
+      const { context, page: own } = await signIn(browser, ana);
+      let refused = 0;
+      await own.route("**/api/auth/get-session*", (route) =>
+        refused++ < 2
+          ? route.fulfill({ status: 429, contentType: "application/json", body: "{}" })
+          : route.continue(),
+      );
+      await own.reload();
+      await own.locator('[data-ui="taskbar"]').waitFor({ timeout: 20_000 });
+      assert.ok(refused > 2);
+      await context.close();
+    });
+
     test("the account: name, language, and a new password closes other sessions", async () => {
       const eva = await member("e2eday-eva");
       const { context: other, token: old } = await signIn(browser, eva, { fresh: true });
