@@ -17,6 +17,8 @@ backups/
 # Local test stack (test services and images), not versioned
 docker-compose.test.yml
 backups-test/
+backups-hub/
+/tests/federation/certs/
 # Excalidraw fonts, copied from node_modules by vite.config.ts
 public/excalidraw/
 

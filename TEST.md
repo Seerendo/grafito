@@ -3308,6 +3308,33 @@ and `tests/server/federation` (21), and the built image with a throwaway Postgre
 
 Not checked: the browser suites, since no screen changed.
 
+## Round 168: federation, phase 2
+
+A Hub and nodes A, B and C, each with its own network, database and secrets, joined through their
+screens in Chrome and by TLS with an authority made for the test: `tests/federation/federation.e2e.mjs`
+(12). Hub and node in one process: `tests/server/federation/trust.test.ts` (22).
+
+| Check                                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------------------------ | ------ |
+| A, B and C join; both screens show the same fingerprint; what is delegated and the approval arrive                 | ✅     |
+| A code used, expired, cancelled, invented, or used by two at once; a private network or certificate nobody allowed | ✅     |
+| A false Hub: nothing is linked, and it never receives the secret                                                   | ✅     |
+| Revoked on the Hub: the node knows it on its next call, keeps its data, and comes back only with a new code        | ✅     |
+| With the Hub stopped the node works and suspends it at once; the Hub learns it later                               | ✅     |
+| Database and keys of C copied and started elsewhere: both stop. A database restored without its key: not the node  | ✅     |
+| Lost and late answers are not taken for copies; four replicas send one heartbeat                                   | ✅     |
+| Keys changed on both sides, at once too; a node restarted that nobody visits calls by itself                       | ✅     |
+| From A there is no way to B; the routes are 404 outside a Hub; no private key in the databases or logs             | ✅     |
+| Without `FEDERATION_MODE`: no section in the administration, no row, no line in the log, no console errors         | ✅     |
+| `docker-compose.hub.yml` starts with four containers; its backup, restored in new volumes, is the same instance    | ✅     |
+
+The bench found that a Hub and a node that changed their keys at the same time stopped understanding
+each other: fixed, every answer now says how the key of the Hub follows from the one the node knows.
+
+A Hub restored from an old backup takes its nodes for copies, and they have to be linked again: known,
+for phase 6. Not checked: Firefox and Safari, `podman-compose`, many nodes, and the mail suite, though
+its HTTPS client (`src/server/mail/web.ts`) moved to `src/server/pinned-request.ts`; the bench uses it.
+
 ## Useful commands
 
 ```bash

@@ -1,0 +1,147 @@
+# A light Hub (docs/FEDERATION.md, in development): a Grafito that only governs other
+# installations, so it runs without Redis, MinIO, Grafeno, Collabora, LaTeX, ClamAV or calls.
+#
+#   docker compose -f docker-compose.hub.yml up -d --build
+#
+# It is used alone, not on top of docker-compose.yml: it is a project of its own, with its own
+# volumes, and may run next to a full Grafito with another GRAFITO_PORT. Nodes reach it by HTTPS:
+# put a reverse proxy with a certificate in front, as for any Grafito, and set BETTER_AUTH_URL to
+# that address. The secrets in .env are the same ones as in docker-compose.yml.
+#
+# One replica: several need Redis. Files cannot be uploaded here, because there is no antivirus.
+# With BACKUP_PASSWORD the copies include the key of the Hub. Nodes still have to be linked again
+# after restoring one (docs/FEDERATION.md).
+
+name: grafito-hub
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  postgres:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    shm_size: 256m
+    networks: [data]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: grafito
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-grafito}
+      POSTGRES_DB: grafito
+    volumes:
+      - grafito_pg:/var/lib/postgresql/data
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grafito -d grafito"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    networks: [default, data]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    expose:
+      - "8080"
+    environment:
+      GRAFITO_FROM_DOCKER: "1"
+      FEDERATION_MODE: hub
+      FEDERATION_HEARTBEAT_INTERVAL_SECONDS: ${FEDERATION_HEARTBEAT_INTERVAL_SECONDS:-60}
+      FEDERATION_OFFLINE_TIMEOUT_SECONDS: ${FEDERATION_OFFLINE_TIMEOUT_SECONDS:-180}
+      DATABASE_URL: postgres://grafito:${POSTGRES_PASSWORD:-grafito}@postgres:5432/grafito
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      GRAFITO_ENCRYPTION_KEY: ${GRAFITO_ENCRYPTION_KEY:-}
+      GRAFITO_ENCRYPTION_KEY_PREVIOUS: ${GRAFITO_ENCRYPTION_KEY_PREVIOUS:-}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://127.0.0.1:8080}
+      BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - grafito_secrets:/app/.data/secrets
+    mem_limit: ${HUB_APP_MEMORY:-1g}
+    logging: *logging
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    image: docker.io/library/nginx:1.31.11-alpine
+    restart: unless-stopped
+    networks: [default]
+    ports:
+      - "${GRAFITO_PORT:-8080}:8080"
+    environment:
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC|GRAFITO_TRUSTED_PROXY|CALLS_UPSTREAM)$$"
+      CALLS_UPSTREAM: livekit:7880 resolve
+      GRAFITO_WOPI_PUBLIC: "false"
+      # The reverse proxy whose X-Forwarded-For says who is asking; by default, none.
+      GRAFITO_TRUSTED_PROXY: ${GRAFITO_TRUSTED_PROXY:-127.0.0.1}
+    volumes:
+      - ./docker/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro,z
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # Daily copy of the database, in a folder of its own. How to check and restore it:
+  # docs/OPERATIONS.md, with -f docker-compose.hub.yml.
+  backup:
+    build: ./docker/backup
+    image: grafito-backup:1
+    command: ["db"]
+    restart: unless-stopped
+    networks: [data]
+    environment:
+      PGHOST: postgres
+      PGUSER: grafito
+      PGDATABASE: grafito
+      PGPASSWORD: ${POSTGRES_PASSWORD:-grafito}
+      FEDERATION_MODE: hub
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      GRAFITO_ENCRYPTION_KEY: ${GRAFITO_ENCRYPTION_KEY:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+    volumes:
+      - ./backups-hub:/backups:z
+      - grafito_secrets:/secrets:ro
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+networks:
+  default:
+  data:
+
+volumes:
+  grafito_pg:
+  grafito_secrets:

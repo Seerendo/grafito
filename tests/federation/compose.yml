@@ -1,0 +1,129 @@
+# TEST ONLY: a Hub and nodes A, B and C for tests/federation/federation.e2e.mjs, which starts and
+# removes it. Each has its own network, database and secrets, and the only thing all of them reach
+# is the Hub's address, by TLS with an authority made for the test. Databases are in memory.
+
+name: grafito-federation-test
+
+x-postgres: &postgres
+  image: docker.io/library/postgres:16-alpine
+  environment: { POSTGRES_USER: grafito, POSTGRES_PASSWORD: test, POSTGRES_DB: grafito }
+  tmpfs: [/var/lib/postgresql/data]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U grafito -d grafito"]
+    interval: 2s
+    timeout: 5s
+    retries: 30
+
+x-app: &app
+  image: ${FEDERATION_TEST_IMAGE:-grafito-federation-test}
+  healthcheck:
+    test:
+      [
+        "CMD",
+        "node",
+        "-e",
+        "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+      ]
+    interval: 2s
+    timeout: 5s
+    retries: 45
+
+services:
+  hub-db:
+    <<: *postgres
+    networks: [hub]
+    ports: ["127.0.0.1:25430:5432"]
+  hub-app:
+    <<: *app
+    build: ../..
+    networks:
+      hub: { aliases: [app] }
+    ports: ["127.0.0.1:28080:8080"]
+    environment:
+      FEDERATION_MODE: hub
+      FEDERATION_HEARTBEAT_INTERVAL_SECONDS: "5"
+      FEDERATION_OFFLINE_TIMEOUT_SECONDS: "15"
+      DATABASE_URL: postgres://grafito:test@hub-db:5432/grafito
+      BETTER_AUTH_URL: http://127.0.0.1:28080
+    volumes: [hub_secrets:/app/.data/secrets]
+    depends_on: { hub-db: { condition: service_healthy } }
+  # Grafito's real gateway, and in front the proxy with the certificate, as in an installation.
+  hub-gateway:
+    image: docker.io/library/nginx:1.31.11-alpine
+    networks: [hub]
+    environment:
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC|GRAFITO_TRUSTED_PROXY|CALLS_UPSTREAM)$$"
+      CALLS_UPSTREAM: livekit:7880 resolve
+      GRAFITO_WOPI_PUBLIC: "false"
+      GRAFITO_TRUSTED_PROXY: 127.0.0.1
+    volumes: [../../docker/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro]
+    depends_on: { hub-app: { condition: service_healthy } }
+  hub-tls:
+    image: docker.io/library/nginx:1.31.11-alpine
+    networks:
+      hub:
+      a: { aliases: [hub.test] }
+      b: { aliases: [hub.test] }
+      c: { aliases: [hub.test] }
+    volumes:
+      - ./tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${FEDERATION_TEST_CERTS:-./certs}:/certs:ro
+    depends_on: { hub-gateway: { condition: service_started } }
+
+  a-db:
+    <<: *postgres
+    networks: [a]
+    ports: ["127.0.0.1:25431:5432"]
+  a-app: &node
+    <<: *app
+    networks: [a]
+    ports: ["127.0.0.1:28081:8080"]
+    environment: &node-env
+      FEDERATION_MODE: node
+      DATABASE_URL: postgres://grafito:test@a-db:5432/grafito
+      BETTER_AUTH_URL: http://127.0.0.1:28081
+    volumes: [a_secrets:/app/.data/secrets]
+    depends_on: { a-db: { condition: service_healthy } }
+
+  b-db:
+    <<: *postgres
+    networks: [b]
+    ports: ["127.0.0.1:25432:5432"]
+  b-app:
+    <<: *node
+    networks: [b]
+    ports: ["127.0.0.1:28082:8080"]
+    environment:
+      <<: *node-env
+      DATABASE_URL: postgres://grafito:test@b-db:5432/grafito
+      BETTER_AUTH_URL: http://127.0.0.1:28082
+    volumes: [b_secrets:/app/.data/secrets]
+    depends_on: { b-db: { condition: service_healthy } }
+
+  c-db:
+    <<: *postgres
+    networks: [c]
+    ports: ["127.0.0.1:25433:5432"]
+  c-app:
+    <<: *node
+    networks: [c]
+    ports: ["127.0.0.1:28083:8080"]
+    environment:
+      <<: *node-env
+      DATABASE_URL: postgres://grafito:test@c-db:5432/grafito
+      BETTER_AUTH_URL: http://127.0.0.1:28083
+    volumes: [c_secrets:/app/.data/secrets]
+    depends_on: { c-db: { condition: service_healthy } }
+
+networks:
+  hub:
+  a:
+  b:
+  c:
+
+volumes:
+  hub_secrets:
+  a_secrets:
+  b_secrets:
+  c_secrets:

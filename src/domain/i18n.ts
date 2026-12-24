@@ -1,4 +1,5 @@
 import { en } from "./i18n/en.ts";
+import { enFederation } from "./i18n/en-federation.ts";
 import { enMcp } from "./i18n/en-mcp.ts";
 import { MARKDOWN_GUIDE, MARKDOWN_GUIDE_EN } from "./vault/markdown-guide.ts";
 
@@ -21,7 +22,7 @@ export function isLocale(value: unknown): value is Locale {
 
 // The interface, what the MCP server tells agents, and the Markdown guide for agents.
 const catalogs: Record<Exclude<Locale, "es">, Record<string, string>> = {
-  en: { ...en, ...enMcp, [MARKDOWN_GUIDE]: MARKDOWN_GUIDE_EN },
+  en: { ...en, ...enMcp, ...enFederation, [MARKDOWN_GUIDE]: MARKDOWN_GUIDE_EN },
 };
 
 // What is left of «{0} de {1}» without its values fits almost any sentence: it says nothing of

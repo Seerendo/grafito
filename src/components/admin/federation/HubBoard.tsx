@@ -1,0 +1,296 @@
+import { useState, type FormEvent } from "react";
+import { t } from "@/app/i18n";
+import type { Connectivity } from "@/domain/federation/trust";
+import { copyText } from "@/lib/clipboard";
+import {
+  cancelInvite,
+  decideNode,
+  hubState,
+  inviteNode,
+  rotateKey,
+} from "@/server/federation.functions";
+import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
+import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
+
+type State = Extract<Awaited<ReturnType<typeof hubState>>, { ok: true }>;
+type Node = State["nodes"][number];
+
+const read = () => hubState();
+
+const CONNECTIVITY: Record<Connectivity, string> = {
+  unknown: "Sin contacto todavía",
+  online: "En línea",
+  degraded: "Con retraso",
+  offline: "Sin conexión",
+};
+
+function status(node: Node): { text: string; bad?: boolean } {
+  if (node.reason === "duplicate")
+    return { text: "Posible copia: revócala y vincúlala otra vez", bad: true };
+  if (node.trust === "enrolling") return { text: "Por aprobar" };
+  if (node.trust === "suspended")
+    return {
+      text: node.suspendedBy === "node" ? "Suspendida por la instancia" : "Suspendida",
+      bad: true,
+    };
+  if (node.trust === "revoked") return { text: "Revocada" };
+  if (node.trust === "disconnected") return { text: "Se desvinculó" };
+  return { text: CONNECTIVITY[node.connectivity], bad: node.connectivity === "offline" };
+}
+
+/** The nodes of this Hub and the invitations for others. */
+export function HubBoard() {
+  const { data, error, busy, run } = useBoard<State>(read);
+  const [revoking, setRevoking] = useState<Node | null>(null);
+  if (!data)
+    return error ? (
+      <Failure text={error} />
+    ) : (
+      <p className="text-sm text-muted">{t("Cargando…")}</p>
+    );
+
+  const decide = (id: string, to: "active" | "suspended" | "revoked") =>
+    void run(() => decideNode({ data: { id, to } }));
+
+  return (
+    <div data-ui="federation-hub" className="space-y-4">
+      <Failure text={error} />
+      <Card title={t("Instancias")}>
+        {data.nodes.length === 0 ? (
+          <p className="text-sm text-muted">{t("Todavía no hay instancias vinculadas.")}</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {data.nodes.map((node) => {
+              const { text, bad } = status(node);
+              const ended = node.trust === "revoked" || node.trust === "disconnected";
+              return (
+                <li
+                  key={node.id}
+                  data-node={node.name}
+                  data-trust={node.trust}
+                  className="flex flex-wrap items-center gap-3 py-3"
+                >
+                  <div className="min-w-56 flex-1 space-y-1">
+                    <p className="text-sm">
+                      {node.name}
+                      <span className={`ml-2 text-xs ${bad ? "text-danger" : "text-muted"}`}>
+                        {t(text)}
+                      </span>
+                    </p>
+                    {ended ? null : (
+                      <p className="text-xs text-muted">
+                        {t("Huella")}: <Fingerprint keyId={node.keyId} />
+                      </p>
+                    )}
+                    <p className="text-xs text-faint">
+                      {[
+                        node.software && `Grafito ${node.software}`,
+                        node.seenAt && t("Último contacto: {0}", { 0: when(node.seenAt) }),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    {ended || node.delegation.length === 0 ? null : (
+                      <details className="text-xs text-muted">
+                        <summary className="cursor-pointer">
+                          {t("Delega {0} permisos", { 0: node.delegation.length })}
+                        </summary>
+                        <ul className="mt-1 list-disc pl-5">
+                          {node.delegation.map((item) => (
+                            <li key={item.capability}>
+                              {t(CAPABILITY_LABEL[item.capability])}
+                              {item.approval ? ` · ${t("con aprobación")}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                  {node.trust === "enrolling" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => decide(node.id, "active")}
+                      className={PRIMARY}
+                    >
+                      {t("Aprobar")}
+                    </button>
+                  ) : null}
+                  {node.trust === "active" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => decide(node.id, "suspended")}
+                      className={PLAIN}
+                    >
+                      {t("Suspender")}
+                    </button>
+                  ) : null}
+                  {node.trust === "suspended" &&
+                  node.suspendedBy === "hub" &&
+                  node.reason !== "duplicate" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => decide(node.id, "active")}
+                      className={PLAIN}
+                    >
+                      {t("Reanudar")}
+                    </button>
+                  ) : null}
+                  {ended ? null : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setRevoking(node)}
+                      className={DANGER}
+                    >
+                      {node.trust === "enrolling" ? t("Rechazar") : t("Revocar")}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {data.nodes.some((node) => node.trust === "enrolling") ? (
+          <p className="text-sm text-muted">
+            {t("Antes de aprobar, comprueba con el otro administrador que la huella es la misma.")}
+          </p>
+        ) : null}
+      </Card>
+      <Invitations state={data} busy={busy} run={run} />
+      <SelfCard
+        self={data.self}
+        busy={busy}
+        run={run}
+        onRotate={() => void run(() => rotateKey())}
+      />
+      <Events events={data.events} />
+      {revoking ? (
+        <Confirm
+          title={t("Revocar «{0}»", { 0: revoking.name })}
+          text={t("No podrá volver sin una invitación nueva. Sus datos no se tocan.")}
+          action={t("Revocar")}
+          onClose={() => setRevoking(null)}
+          onConfirm={() => {
+            decide(revoking.id, "revoked");
+            setRevoking(null);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Invitations({
+  state,
+  busy,
+  run,
+}: {
+  state: State;
+  busy: boolean;
+  run: ReturnType<typeof useBoard<State>>["run"];
+}) {
+  const [label, setLabel] = useState("");
+  const [url, setUrl] = useState(state.address);
+  const [hours, setHours] = useState(24);
+  const [code, setCode] = useState("");
+  const [copied, setCopied] = useState(false);
+  const invite = async (event: FormEvent) => {
+    event.preventDefault();
+    const made = await run(() => inviteNode({ data: { label, url, hours } }));
+    if (!made || !("code" in made)) return;
+    setCode(made.code);
+    setCopied(false);
+    setLabel("");
+  };
+  return (
+    <Card title={t("Invitar una instancia")}>
+      <form onSubmit={(event) => void invite(event)} className="flex flex-wrap items-end gap-3">
+        <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
+          {t("Nombre")}
+          <input
+            name="invite-label"
+            value={label}
+            maxLength={80}
+            required
+            onChange={(event) => setLabel(event.target.value)}
+            className={FIELD}
+          />
+        </label>
+        <label className="flex min-w-56 flex-1 flex-col gap-1 text-sm">
+          {t("Dirección de este Hub")}
+          <input
+            name="invite-url"
+            type="url"
+            value={url}
+            placeholder="https://"
+            required
+            onChange={(event) => setUrl(event.target.value)}
+            className={FIELD}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          {t("Vence en")}
+          <select
+            value={hours}
+            onChange={(event) => setHours(Number(event.target.value))}
+            className={FIELD}
+          >
+            <option value={1}>{t("1 hora")}</option>
+            <option value={24}>{t("1 día")}</option>
+            <option value={168}>{t("7 días")}</option>
+          </select>
+        </label>
+        <button type="submit" disabled={busy || !state.self.keyId} className={PRIMARY}>
+          {t("Crear código")}
+        </button>
+      </form>
+      {code ? (
+        <div className="space-y-2">
+          <p className="text-sm">
+            {t(
+              "Envía este código al otro administrador por un medio seguro. No se vuelve a mostrar.",
+            )}
+          </p>
+          <code
+            data-ui="join-code"
+            className="block rounded-md border border-line bg-inset p-3 font-mono text-xs break-all select-all"
+          >
+            {code}
+          </code>
+          <button
+            type="button"
+            onClick={() => void copyText(code).then(setCopied)}
+            className={PLAIN}
+          >
+            {copied ? t("Copiado") : t("Copiar")}
+          </button>
+        </div>
+      ) : null}
+      {state.invites.length ? (
+        <ul className="divide-y divide-line text-sm">
+          {state.invites.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-center gap-3 py-2">
+              <span className="min-w-0 flex-1">
+                {item.label}
+                <span className="ml-2 text-xs text-muted">
+                  {t("Vence {0}", { 0: when(item.expiresAt) })}
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => cancelInvite({ data: { id: item.id } }))}
+                className={PLAIN}
+              >
+                {t("Cancelar invitación")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Card>
+  );
+}

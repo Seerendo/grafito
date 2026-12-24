@@ -49,6 +49,7 @@ import { Route as ApiV1PortfoliosRouteImport } from './routes/api/v1/portfolios'
 import { Route as ApiV1TablesRouteImport } from './routes/api/v1/tables'
 import { Route as WopiFilesIdRouteImport } from './routes/wopi/files/$id'
 import { Route as ApiChatFilesIdRouteImport } from './routes/api/chat/files.$id'
+import { Route as ApiFederationV1ActionRouteImport } from './routes/api/federation/v1.$action'
 import { Route as ApiFilesUploadsCompleteRouteImport } from './routes/api/files/uploads.complete'
 import { Route as ApiFilesUploadsPartRouteImport } from './routes/api/files/uploads.part'
 import { Route as ApiGitHookIdRouteImport } from './routes/api/git/hook/$id'
@@ -268,6 +269,11 @@ const ApiChatFilesIdRoute = ApiChatFilesIdRouteImport.update({
   path: '/api/chat/files/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFederationV1ActionRoute = ApiFederationV1ActionRouteImport.update({
+  id: '/api/federation/v1/$action',
+  path: '/api/federation/v1/$action',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFilesUploadsCompleteRoute = ApiFilesUploadsCompleteRouteImport.update({
   id: '/complete',
   path: '/complete',
@@ -402,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
+  '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
   '/api/files/uploads/complete': typeof ApiFilesUploadsCompleteRoute
   '/api/files/uploads/part': typeof ApiFilesUploadsPartRoute
   '/api/git/hook/$id': typeof ApiGitHookIdRoute
@@ -461,6 +468,7 @@ export interface FileRoutesByTo {
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
+  '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
   '/api/files/uploads/complete': typeof ApiFilesUploadsCompleteRoute
   '/api/files/uploads/part': typeof ApiFilesUploadsPartRoute
   '/api/git/hook/$id': typeof ApiGitHookIdRoute
@@ -522,6 +530,7 @@ export interface FileRoutesById {
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
+  '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
   '/api/files/uploads/complete': typeof ApiFilesUploadsCompleteRoute
   '/api/files/uploads/part': typeof ApiFilesUploadsPartRoute
   '/api/git/hook/$id': typeof ApiGitHookIdRoute
@@ -584,6 +593,7 @@ export interface FileRouteTypes {
     | '/api/v1/tables'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
+    | '/api/federation/v1/$action'
     | '/api/files/uploads/complete'
     | '/api/files/uploads/part'
     | '/api/git/hook/$id'
@@ -643,6 +653,7 @@ export interface FileRouteTypes {
     | '/api/v1/tables'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
+    | '/api/federation/v1/$action'
     | '/api/files/uploads/complete'
     | '/api/files/uploads/part'
     | '/api/git/hook/$id'
@@ -703,6 +714,7 @@ export interface FileRouteTypes {
     | '/api/v1/tables'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
+    | '/api/federation/v1/$action'
     | '/api/files/uploads/complete'
     | '/api/files/uploads/part'
     | '/api/git/hook/$id'
@@ -762,6 +774,7 @@ export interface RootRouteChildren {
   ApiV1TablesRoute: typeof ApiV1TablesRouteWithChildren
   WopiFilesIdRoute: typeof WopiFilesIdRouteWithChildren
   ApiChatFilesIdRoute: typeof ApiChatFilesIdRoute
+  ApiFederationV1ActionRoute: typeof ApiFederationV1ActionRoute
   ApiGitHookIdRoute: typeof ApiGitHookIdRoute
   ApiMailAttachmentsIdRoute: typeof ApiMailAttachmentsIdRoute
   ApiMailOauthCallbackRoute: typeof ApiMailOauthCallbackRoute
@@ -1054,6 +1067,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatFilesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/federation/v1/$action': {
+      id: '/api/federation/v1/$action'
+      path: '/api/federation/v1/$action'
+      fullPath: '/api/federation/v1/$action'
+      preLoaderRoute: typeof ApiFederationV1ActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/uploads/complete': {
       id: '/api/files/uploads/complete'
       path: '/complete'
@@ -1335,6 +1355,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1TablesRoute: ApiV1TablesRouteWithChildren,
   WopiFilesIdRoute: WopiFilesIdRouteWithChildren,
   ApiChatFilesIdRoute: ApiChatFilesIdRoute,
+  ApiFederationV1ActionRoute: ApiFederationV1ActionRoute,
   ApiGitHookIdRoute: ApiGitHookIdRoute,
   ApiMailAttachmentsIdRoute: ApiMailAttachmentsIdRoute,
   ApiMailOauthCallbackRoute: ApiMailOauthCallbackRoute,

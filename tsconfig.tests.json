@@ -4,5 +4,5 @@
   "include": ["src", "tests"],
   // The browser tests and their harness drive Playwright, which is not a project dependency
   // (no types to check).
-  "exclude": ["tests/e2e/**/*.mjs"]
+  "exclude": ["tests/e2e/**/*.mjs", "tests/federation/**/*.mjs"]
 }

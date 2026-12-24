@@ -10,3 +10,5 @@ dist-release
 dev
 backups
 backups-test
+backups-hub
+tests/federation/certs

@@ -5,7 +5,7 @@ import {
   type KeyObject,
   randomBytes,
 } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readOrCreate, secretsDir } from "../install-secrets.ts";
 
@@ -16,6 +16,8 @@ import { readOrCreate, secretsDir } from "../install-secrets.ts";
  */
 
 export const KEY_FILE = "federation-key";
+/** The key that is about to replace the other one. The database says which of the two is in use. */
+export const NEXT_KEY_FILE = `${KEY_FILE}.next`;
 const PREFIX = "grafito-fk1-";
 /** PKCS #8 of an Ed25519 key (RFC 8410), up to its 32 bytes. */
 const PKCS8 = Buffer.from("302e020100300506032b657004220420", "hex");
@@ -49,11 +51,31 @@ function fromFile(content: string): InstanceKey {
 }
 
 /** Several replicas may start at once: the first to place the file wins and the rest read it. */
-export function createInstanceKey(dir = secretsDir()): InstanceKey {
-  return fromFile(readOrCreate(dir, KEY_FILE, () => `${PREFIX}${randomBytes(32).toString("hex")}`));
+export function createInstanceKey(dir = secretsDir(), name = KEY_FILE): InstanceKey {
+  return fromFile(readOrCreate(dir, name, () => `${PREFIX}${randomBytes(32).toString("hex")}`));
 }
 
-/** The key, or null when there is no file. A damaged one is an error. */
-export function readInstanceKey(dir = secretsDir()): InstanceKey | null {
-  return existsSync(join(dir, KEY_FILE)) ? createInstanceKey(dir) : null;
+/** The key with that id, or null when it is not here. A damaged file is an error. */
+export function findInstanceKey(id: string, dir = secretsDir()): InstanceKey | null {
+  for (const name of [KEY_FILE, NEXT_KEY_FILE]) {
+    if (!existsSync(join(dir, name))) continue;
+    const key = createInstanceKey(dir, name);
+    if (key.id === id) return key;
+  }
+  return null;
+}
+
+/** A new key that waits in its own file. An unfinished change goes on with the same one. */
+export function prepareNextKey(dir = secretsDir(), fresh = false): InstanceKey {
+  if (fresh) rmSync(join(dir, NEXT_KEY_FILE), { force: true });
+  return createInstanceKey(dir, NEXT_KEY_FILE);
+}
+
+export const nextKeyWaits = (dir = secretsDir()) => existsSync(join(dir, NEXT_KEY_FILE));
+
+/** Once the database names the new key: it takes the place of the other one. */
+export function settleNextKey(id: string, dir = secretsDir()): void {
+  const next = join(dir, NEXT_KEY_FILE);
+  if (!existsSync(next) || fromFile(readFileSync(next, "utf8").trim()).id !== id) return;
+  renameSync(next, join(dir, KEY_FILE));
 }

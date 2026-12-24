@@ -164,8 +164,11 @@ services:
       CALLS_URL: ${CALLS_URL-http://livekit:7880}
       CALLS_RECORDER_URL: ${CALLS_RECORDER_URL-http://call-recorder:7890}
       CALLS_NODE_IP: ${CALLS_NODE_IP:-127.0.0.1}
-      # Federation, in development (docs/FEDERATION-DESIGN.md): empty or standalone, hub, node.
+      # Federation, in development (docs/FEDERATION.md): empty or standalone, hub, node.
       FEDERATION_MODE: ${FEDERATION_MODE:-}
+      # On a Hub: how often its nodes call, and when one counts as offline.
+      FEDERATION_HEARTBEAT_INTERVAL_SECONDS: ${FEDERATION_HEARTBEAT_INTERVAL_SECONDS:-60}
+      FEDERATION_OFFLINE_TIMEOUT_SECONDS: ${FEDERATION_OFFLINE_TIMEOUT_SECONDS:-180}
       # Time zone for dates in emails (e.g. America/Lima). See docs/MAIL.md.
       TZ: ${TZ:-UTC}
       # Git sync (optional plugin). Servers besides github.com and gitlab.com,
@@ -291,6 +294,7 @@ services:
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      FEDERATION_MODE: ${FEDERATION_MODE:-}
       GRAFITO_ENCRYPTION_KEY: ${GRAFITO_ENCRYPTION_KEY:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
     volumes:

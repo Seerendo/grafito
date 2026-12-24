@@ -1,11 +1,12 @@
 # Grafito Federation: audit and technical design
 
-> **Status: Phase 1 is in the code; everything after it is a proposal.** Phase 1 and decisions D1,
-> D2 and D4 were approved on 2026-12-24. What exists: `FEDERATION_MODE`, the identity of the
-> instance, signed messages, the list of capabilities, the trust states and the chained record
-> (`src/domain/federation/`, `src/server/federation/`). **No installation can be linked to another
-> yet**: there is no registration, connection or screen. The marks and findings below describe the
-> audited commit, before Phase 1.
+> **Status: Phases 1 and 2 are in the code; everything after them is a proposal.** Both were approved
+> on 2026-12-24, with decisions D1, D2 and D4. What exists: `FEDERATION_MODE`, the identity of the
+> instance, signed messages, invitations, registration, the choice of what to delegate, a minimal
+> heartbeat, change of keys, suspension, revocation, the detection of copies, a screen on each side,
+> and `docker-compose.hub.yml` (`src/domain/federation/`, `src/server/federation/`,
+> `src/components/admin/federation/`). **The Hub cannot read or change anything on a node yet.** The
+> marks and findings below describe the audited commit, before Phase 1.
 
 **Centralize governance, not storage.** One installation (the _Hub_) governs others (the _nodes_)
 that keep their own servers, data, keys, users and backups. An installation that never turns it on
@@ -292,17 +293,24 @@ who asked is a field inside.
 | The whole machine copied, key included       | Both present the same continuity value; the second to speak shows an old one                   |
 | An old snapshot put back on the same machine | The same: an old value                                                                         |
 
-On an old value the Hub **suspends the identity, for both copies**, and alerts. It cannot know which
-one is genuine. Its administrator, together with the local one, chooses: _recover_ (new key, same
-`instance_id`, the other copy revoked) or _new instance_ (new `instance_id`). The Hub accepts the
-last two values, so a node that stopped between receiving and saving one is not taken for a clone.
+On an old value the Hub **suspends the identity, for both copies**. It cannot know which one is
+genuine, so nobody can resume it: its administrator revokes it, and the local one links the right copy
+again with a new code. Linking makes a new key and keeps the `instance_id`, so the other copy is left
+with a key that is worth nothing. The Hub accepts the last two values, so a node that stopped between
+receiving and saving one is not taken for a clone. Heartbeats are ordered by the hour they were
+signed: one that arrives late is refused as `stale`, not taken for a copy.
 
-Limit: a clone is noticed when both have spoken. Until then, the Hub may be talking to the copy.
+The same happens to every node when an old backup of **the Hub** is restored: it does not know the last
+values it gave. Until its recovery is written (Phase 6), they have to be linked again.
+
+Limit: a clone is noticed when both have spoken, and the first one speaks again. Until then, the Hub may be talking to the copy.
 
 `docker/backup/grafito-backup` copies secrets by name. The node's key is deliberately **not** added
 ([F4](#f4-the-nodes-key-stays-out-of-its-backups)). The Hub is different: losing its key would mean
-linking every node again, so it gets a recovery code like the one for files, whose public half every
-node keeps from the start and which can only authorize a new Hub key.
+linking every node again, so with `BACKUP_PASSWORD` its copies include it. That keeps its identity, but is not a recovery yet, for
+the reason above. A recovery code like the one
+for files, whose public half every node keeps and which can only authorize a new Hub key, is left for
+Phase 6.
 
 ### 8.3 Registration
 
@@ -318,22 +326,22 @@ sequenceDiagram
   HA->>LA: Code, over a channel they trust
   LA->>N: Paste the code
   N->>N: Check the address (https, no internal service)
-  N->>H: GET identity
-  H-->>N: Signed identity
-  N->>N: Does the fingerprint match the code's?
-  Note over N,H: If not, it stops here and the secret was never sent
-  N->>H: POST enroll: secret, public key, capabilities (signed)
+  LA->>N: Compare the Hub's fingerprint, choose what to delegate
+  N->>H: POST enroll: proof of the secret, new public key, delegation (signed)
   H->>H: Use up the invitation in one statement
-  H-->>N: Enrolling
-  LA->>N: Choose what to delegate, and what needs approval
-  N->>H: POST enroll/confirm: delegation (signed)
+  H-->>N: Enrolling (signed)
+  N->>N: Was it signed with the key of the code?
+  Note over N,H: If not, nothing is linked, and the secret was never sent
   HA->>H: Compare the node's fingerprint and approve
-  H-->>N: Active, on its next request
-  N->>H: First heartbeat
+  N->>H: Heartbeat
+  H-->>N: Active
 ```
 
-The joining code carries the Hub's address, its fingerprint and a random secret of 256 bits. The Hub
-stores only the SHA-256 of the secret, the invitation is used up in one `update … where used_at is
+The joining code carries the Hub's address, its id and public key, and a random secret of 256 bits. The
+secret never leaves the node: what it sends is an HMAC of both identities and of its new key, so whoever
+hears it cannot enrol with another one. The Hub stores only the SHA-256 of the secret (enough to make
+that proof, so whoever reads the Hub's database during those hours could enrol; the approval, with
+the fingerprint, is what stops them). The invitation is used up in one `update … where used_at is
 null`, and it expires (24 hours by default, 7 days at most). Guessing it is not feasible; attempts
 are still limited per address and in total, so they cannot be used to load the Hub.
 
@@ -349,10 +357,10 @@ stateDiagram-v2
   [*] --> PENDING: invitation created
   PENDING --> ENROLLING: valid code used
   PENDING --> REVOKED: cancelled or expired
-  ENROLLING --> ACTIVE: delegation confirmed and Hub approves
-  ENROLLING --> REVOKED: rejected or 24 h pass
+  ENROLLING --> ACTIVE: Hub approves
+  ENROLLING --> REVOKED: rejected
   ACTIVE --> SUSPENDED: either side, or a clone is suspected
-  SUSPENDED --> ACTIVE: whoever suspended it, resumes
+  SUSPENDED --> ACTIVE: whoever suspended it, resumes (never a suspected clone)
   ACTIVE --> DISCONNECTED: the node leaves
   SUSPENDED --> DISCONNECTED: the node leaves
   ACTIVE --> REVOKED: the Hub or a compromise
@@ -367,14 +375,14 @@ is `DEGRADED` when it reports a failing service or loses heartbeats, and `OFFLIN
 
 ### 8.5 Keys: life and compromise
 
-| Event                    | Procedure                                                                                                                     |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Rotation of a node's key | The new key is signed by the old one. Both work for 24 hours, then the old one is revoked                                     |
-| Rotation of the Hub's    | The same, announced in heartbeats. A node that was offline longer accepts it through the chain of signatures                  |
-| A node is compromised    | The Hub revokes it at once: its requests get 403, its queue is cancelled. Other nodes are not affected, as they share nothing |
-| The Hub is compromised   | Each node suspends locally. With the recovery code, a new Hub key is announced; without it, nodes are linked again            |
-| Lost node key            | _Recover_, approved by both administrators                                                                                    |
-| Leaving                  | The node deletes its link and key, and tells the Hub if it can                                                                |
+| Event                    | Procedure                                                                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rotation of a node's key | The new key is signed by the old one. Both work for 24 hours, then the old one is revoked                                                                   |
+| Rotation of the Hub's    | The same, told in every answer. A node that was offline longer accepts it through the chain of signatures                                                   |
+| A node is compromised    | The Hub revokes it at once: its next request is answered `revoked`, signed, and its queue is cancelled. Other nodes are not affected, as they share nothing |
+| The Hub is compromised   | Each node suspends locally. With the recovery code, a new Hub key is announced; without it, nodes are linked again                                          |
+| Lost node key            | Revoked and linked again, by both administrators                                                                                                            |
+| Leaving                  | The node ends its link and tells the Hub if it can. Joining again always makes a new key                                                                    |
 
 ### 8.6 TLS and certificates
 
@@ -420,7 +428,8 @@ everything that was delegated without approval, and nothing else.
 They follow `app_permission`, but only system administrators may grant them, so holding
 `roles.manage` is not a way in. They are not created by the migration: `adminState` lists every row,
 and a standalone installation would show five permissions it cannot use. They are inserted when a
-mode is turned on, and hidden outside it.
+mode is turned on, and hidden outside it. They come with Phase 4: until then the section is only for
+system administrators.
 
 ### 9.3 Capabilities a node can delegate
 
@@ -769,15 +778,15 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
 | File                            | Phase | Creates                                                                     |
 | ------------------------------- | ----- | --------------------------------------------------------------------------- |
 | `0088_federation_identity.sql`  | 1     | `federation_self`, `federation_key`, `federation_nonce`, `federation_event` |
-| `0089_federation_trust.sql`     | 2     | `federation_node`, `_invite`, `_operator`, `_link`, `_delegation`           |
+| `0089_federation_trust.sql`     | 2     | `federation_node`, `_invite`, `_link`, `_delegation`                        |
 | `0090_federation_status.sql`    | 3     | `federation_status`, `federation_metric`                                    |
-| `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`                                  |
+| `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`, `federation_operator`           |
 | `0092_federation_policy.sql`    | 5     | The four tables of policies                                                 |
 | `0093_federation_subject.sql`   | 7     | `federation_subject`                                                        |
 | `0094_federation_reference.sql` | 8     | `federation_remote_reference`                                               |
 
-- Only `create table` and `create index`, with `if not exists`. No existing table changes and no row
-  is written: a standalone installation gets empty tables.
+- Only `create table` and `create index`, with `if not exists`, and a column of `federation_key` in 0089.
+  No table from before the federation changes and no row is written: a standalone installation gets empty tables.
 - Each phase brings only its own tables, so nothing is created before its code exists.
 - They must also run on PGLite, which the unit tests and `npm run dev` use. 0088 does.
 - `federation_nonce` was going to be `unlogged`. It is an ordinary table: emptied by a crash of
@@ -816,24 +825,24 @@ create table if not exists federation_delegation (
 ### 16.1 Between instances
 
 All on **the Hub**; the node exposes none. In any other mode they answer 404, like an address that
-does not exist. All are POST with a signed message, except the first.
+does not exist. All are POST with a signed message.
 
-| Route (`/api/federation/v1`) | Phase            | For                                                                | Brief's route it covers         |
-| ---------------------------- | ---------------- | ------------------------------------------------------------------ | ------------------------------- |
-| `GET /identity`              | 2                | Signed identity and versions of the Hub, before sending the secret | `capabilities`, `status`        |
-| `POST /enroll`               | 2                | Use an invitation                                                  | The same                        |
-| `POST /enroll/confirm`       | 2                | Delegation chosen by the local administrator                       | The same                        |
-| `POST /heartbeat`            | 3 (minimal in 2) | Report; receives continuity, trust state and key changes           | The same                        |
-| `POST /poll`                 | 4                | Receive operations, queries and policies                           | `GET operations`, `policies`    |
-| `POST /answers`              | 4                | Acknowledgments, results, compliance                               | `operations/{id}/ack`, `events` |
-| `POST /delegation`           | 2                | The local administrator changed it                                 | —                               |
-| `POST /keys`                 | 2                | Rotate                                                             | —                               |
-| `POST /disconnect`           | 2                | The node leaves                                                    | The same                        |
+| Route (`/api/federation/v1`) | Phase            | For                                                                           | Brief's route it covers         |
+| ---------------------------- | ---------------- | ----------------------------------------------------------------------------- | ------------------------------- |
+| `POST /enroll`               | 2                | Use an invitation, with the delegation chosen                                 | The same                        |
+| `POST /heartbeat`            | 3 (minimal in 2) | Report, with the delegation; receives continuity, trust state and key changes | The same                        |
+| `POST /poll`                 | 4                | Receive operations, queries and policies                                      | `GET operations`, `policies`    |
+| `POST /answers`              | 4                | Acknowledgments, results, compliance                                          | `operations/{id}/ack`, `events` |
+| `POST /keys`                 | 2                | Rotate                                                                        | —                               |
+| `POST /disconnect`           | 2                | The node leaves                                                               | The same                        |
+
+The joining code already carries the public key of the Hub, so nothing has to be asked before enrolling.
 
 Revoking has no route: the Hub decides it on its screen, and the node hears `revoked` on its next
 request. A node decides it locally.
 
-Limits: `/enroll` 10 per minute per address and 60 in total; `/heartbeat` 4 per minute per node;
+Limits: `/enroll` 10 per minute per address and 60 in total; the others 300 per minute per address,
+and 64 KB per message;
 `/answers` 120 per minute per node. The address comes from `requestIp`, already protected by
 `GRAFITO_TRUSTED_PROXY`.
 
@@ -888,7 +897,9 @@ Thirteen entries would be more than any other section has, so related ones are j
 - Totals say how many nodes they include: "4,210 people, 14 of 17 instances".
 - At most 5 nodes are asked at once from a screen, and one that is slow does not hold the others.
 - No iframes of remote panels. Texts are in Spanish in the code with English in
-  `src/domain/i18n/en.ts`, as everywhere.
+  `src/domain/i18n/en-federation.ts`.
+- Phase 2 has one screen on each side: instances and invitations on the Hub, link and delegation on the
+  node, and the last events on both. The other entries come with what they show.
 
 ## 18. Docker strategy
 
@@ -896,11 +907,11 @@ Thirteen entries would be more than any other section has, so related ones are j
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Standalone          | `docker-compose.yml`, unchanged                                                                                                   |
 | Full Hub, node      | The same file, with `FEDERATION_MODE` in `.env`                                                                                   |
-| Light Hub           | **New** `docker-compose.hub.yml`: Postgres, app, gateway and database backup. Used alone, not on top of the other                 |
+| Light Hub           | `docker-compose.hub.yml`: Postgres, app, gateway and database backup. Used alone, not on top of the other                         |
 | Node behind NAT     | Nothing else: it only goes out by 443                                                                                             |
 | Node behind a proxy | As today; the guide adds buffering and timeouts for the Hub's proxy                                                               |
 | Kubernetes          | There are no manifests. First, requirements in writing: Postgres, a volume for secrets, one entry for HTTP. A chart, if asked for |
-| Test bench          | **New** `tests/federation/compose.yml`: a Hub and nodes A, B and C                                                                |
+| Test bench          | `tests/federation/compose.yml`: a Hub and nodes A, B and C                                                                        |
 
 No federation overlay is needed, because no mode adds a container. The light Hub cannot be an overlay
 either: `app` waits for `redis`, `minio` and `minio-init`, and Compose files are merged, not
@@ -1177,7 +1188,6 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 1 only:** the mode, instance identity, message signing and checking, the registry of
-capabilities, the state machine and the audit table, with their tests. It opens no connection, adds no
-screen outside Hub or node mode, and leaves standalone installations as they are. It needs D1, D2 and
-D4 answered.
+**Phase 3:** reports from the nodes, hourly and daily summaries, alerts (also of a suspected copy and of
+a node to approve), retention, and the Hub's panel. It touches `src/server/admin.functions.ts` and
+`docker/backup/grafito-backup`, and still lets the Hub change nothing on a node.

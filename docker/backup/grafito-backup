@@ -113,6 +113,12 @@ dump_db() {
     elif [ -n "$(psql -Atc "select value from app_setting where key = 'file_encryption_key_id'")" ]; then
       fail "the files' master key is not available: without its recovery code this copy cannot open them"
     fi
+    # The key of a Hub: without it every node has to be linked again. A node's stays out on purpose:
+    # its copy, restored somewhere else, must not pass for it (docs/FEDERATION-DESIGN.md, F4).
+    if [ "${FEDERATION_MODE:-}" = hub ]; then
+      value=$(cat "$SECRETS_DIR/federation-key" 2>/dev/null || true)
+      [ -z "$value" ] || copy_secret federation-key "$value" || return 1
+    fi
     if [ -n "$(find "$ROOT" -maxdepth 1 -name 'grafito-*.dump' -print -quit)" ] || [ -d "$ROOT/files" ]; then
       say "older copies in $ROOT are not encrypted (grafito-*.dump, files/)"
     fi

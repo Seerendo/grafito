@@ -2145,6 +2145,8 @@ docker run --rm -v "$PWD:/app" -w /app node:26.15.1-bookworm-slim npm install --
   change notifications.
 - [docs/GRAPH.md](docs/GRAPH.md): the graph engine (Grafeno), how vaults are
   copied into it and how to rebuild it.
+- [docs/FEDERATION.md](docs/FEDERATION.md): linking several Grafitos, in
+  development and off by default.
 - [docs/GIT.md](docs/GIT.md): syncing portfolios with GitHub or GitLab,
   including a self-hosted (institutional) GitLab.
 - [ARCHITECTURE.md](ARCHITECTURE.md): folder layout, layers, data model,

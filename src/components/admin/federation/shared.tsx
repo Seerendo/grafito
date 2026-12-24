@@ -1,0 +1,165 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { t } from "@/app/i18n";
+import { Modal } from "@/components/ui/Modal";
+import { fingerprint } from "@/domain/federation/join-code";
+import type { ShownEvent } from "@/server/federation/events";
+import { renameInstance } from "@/server/federation.functions";
+import { DANGER, FIELD, PLAIN, type Result, when } from "./board";
+
+/** Pieces of the two screens of the federation (HubBoard and NodeBoard). */
+
+export function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4 rounded-lg border border-line bg-surface p-4">
+      <h2 className="text-base font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function Failure({ text }: { text: string }) {
+  return text ? (
+    <p role="alert" className="text-sm text-danger">
+      {t(text)}
+    </p>
+  ) : null;
+}
+
+export function Fingerprint({ keyId }: { keyId: string }) {
+  return (
+    <code data-ui="fingerprint" className="font-mono text-xs break-words select-all">
+      {fingerprint(keyId)}
+    </code>
+  );
+}
+
+/** The name the others see and the fingerprint they compare. */
+export function SelfCard({
+  self,
+  busy,
+  run,
+  onRotate,
+}: {
+  self: { name: string; keyId: string | null };
+  busy: boolean;
+  run: (action: () => Promise<Result>) => Promise<unknown>;
+  onRotate?: () => void;
+}) {
+  const [name, setName] = useState(self.name);
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(() => renameInstance({ data: { name } }));
+  };
+  return (
+    <Card title={t("Esta instancia")}>
+      <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+        <label className="flex min-w-56 flex-1 flex-col gap-1 text-sm">
+          {t("Nombre que ven las demás")}
+          <input
+            name="instance-name"
+            value={name}
+            maxLength={80}
+            required
+            onChange={(event) => setName(event.target.value)}
+            className={FIELD}
+          />
+        </label>
+        <button type="submit" disabled={busy || name.trim() === self.name} className={PLAIN}>
+          {t("Guardar")}
+        </button>
+      </form>
+      {self.keyId ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 text-sm text-muted">
+            {t("Huella")}: <Fingerprint keyId={self.keyId} />
+          </p>
+          {onRotate ? (
+            <button type="button" disabled={busy} onClick={onRotate} className={PLAIN}>
+              {t("Cambiar la clave")}
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <p role="alert" className="text-sm text-danger">
+          {t(
+            "La clave de esta instancia no está en este servidor. Si restauraste una copia de seguridad, hay que vincularla otra vez.",
+          )}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+export function Confirm({
+  title,
+  text,
+  action,
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  text: string;
+  action: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={onClose}>
+      <p className="text-sm text-muted">{text}</p>
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" onClick={onClose} className={PLAIN}>
+          {t("Cancelar")}
+        </button>
+        <button type="button" onClick={onConfirm} className={DANGER}>
+          {action}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+const OPERATION: Record<string, string> = {
+  "identity.create": "Identidad creada",
+  "identity.key": "Clave cambiada",
+  "invite.create": "Invitación creada",
+  "invite.cancel": "Invitación cancelada",
+  "trust.enroll": "Solicitud de vinculación",
+  "trust.active": "Instancia activa",
+  "trust.suspended": "Instancia suspendida",
+  "trust.revoked": "Instancia revocada",
+  "trust.disconnected": "Instancia desvinculada",
+  "trust.duplicate": "Posible copia de una instancia: suspendida",
+  "trust.key": "Una instancia cambió su clave",
+  "link.join": "Vinculación con el Hub",
+  "link.leave": "Desvinculación del Hub",
+  "link.pause": "Hub suspendido aquí",
+  "link.resume": "Hub reanudado aquí",
+  "link.delegation": "Delegación cambiada",
+  "link.key": "Cambio de clave pedido",
+  "link.active": "El Hub aprobó esta instancia",
+  "link.suspended": "El Hub suspendió esta instancia",
+  "link.revoked": "El Hub revocó esta instancia",
+};
+
+export function Events({ events }: { events: ShownEvent[] }) {
+  return (
+    <Card title={t("Actividad")}>
+      <ul data-ui="federation-events" className="divide-y divide-line text-sm">
+        {events.map((event) => (
+          <li key={event.id} className="flex flex-wrap justify-between gap-x-4 py-2">
+            <span className={event.outcome === "ok" ? "" : "text-danger"}>
+              {t(OPERATION[event.operation] ?? event.operation)}
+              {event.outcome === "denied" && event.operation === "trust.enroll"
+                ? ` · ${t("rechazada")}`
+                : event.outcome === "error"
+                  ? ` · ${t("falló")}`
+                  : ""}
+              {event.actor ? <span className="text-muted"> · {event.actor}</span> : null}
+            </span>
+            <time className="text-xs text-faint">{when(event.at)}</time>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

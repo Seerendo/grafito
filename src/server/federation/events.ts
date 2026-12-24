@@ -148,6 +148,24 @@ export async function sweepFederationEvents(sql: Sql): Promise<void> {
   `;
 }
 
+export type ShownEvent = {
+  id: string;
+  at: number;
+  actor: string;
+  operation: string;
+  outcome: string;
+  reason: string;
+};
+
+/** The latest, for the screens. */
+export async function listFederationEvents(sql: Sql, limit = 50): Promise<ShownEvent[]> {
+  const rows = await sql<ShownEvent & { at: Date | string }>`
+    select id, at, actor, operation, outcome, reason from federation_event
+    order by seq desc limit ${limit}
+  `;
+  return rows.map((row) => ({ ...row, at: +new Date(row.at) }));
+}
+
 /** Follows the chain from the oldest row left: the first one that does not fit, or none. */
 export async function checkFederationEvents(
   sql: Sql,

@@ -1,3 +1,4 @@
+import { sign, verify } from "node:crypto";
 import { CompactSign, compactVerify, decodeProtectedHeader } from "jose";
 import type { Sql } from "@/lib/db";
 import type { FederationErrorCode } from "../../domain/federation/errors.ts";
@@ -10,7 +11,8 @@ import {
   readMessage,
   REQUEST_BYTES,
 } from "../../domain/federation/message.ts";
-import { type InstanceKey, publicKeyOf } from "./instance-key.ts";
+import { certificateSchema } from "../../domain/federation/trust-messages.ts";
+import { type InstanceKey, keyIdOf, publicKeyOf } from "./instance-key.ts";
 
 /**
  * Every message between instances is a compact JWS (RFC 7515) signed with Ed25519, over TLS. TLS
@@ -49,6 +51,15 @@ export async function signMessage(
     .sign(from.key.privateKey);
 }
 
+async function findKey(sql: Sql, id: string, now: number) {
+  const [row] = await sql<{ instance_id: string; public_key: string }>`
+    select instance_id, public_key from federation_key
+    where key_id = ${id}
+      and (state = 'active' or (state = 'retiring' and retire_at > ${new Date(now).toISOString()}))
+  `;
+  return row && { instanceId: row.instance_id, publicKey: row.public_key };
+}
+
 /**
  * Checks a message in this order: size, key, signature, shape, addressee, time and that it was not
  * received before. Whether that instance may do what it asks is for the caller.
@@ -56,7 +67,14 @@ export async function signMessage(
 export async function verifyMessage(
   sql: Sql,
   token: string,
-  expected: { target: string; path: string; maxBytes?: number; now?: number },
+  expected: {
+    target: string;
+    path: string;
+    maxBytes?: number;
+    now?: number;
+    /** A key that is not in the table yet: an instance that enrolls, or the Hub it enrolls in. */
+    known?: { instanceId: string; publicKey: string };
+  },
 ): Promise<Read> {
   const refuse = (code: FederationErrorCode): Read => ({ ok: false, code });
   if (token.length > (expected.maxBytes ?? REQUEST_BYTES)) return refuse("too_large");
@@ -71,16 +89,14 @@ export async function verifyMessage(
     return refuse("invalid_message");
   }
   const now = expected.now ?? Date.now();
-  const [known] = await sql<{ instance_id: string; public_key: string }>`
-    select instance_id, public_key from federation_key
-    where key_id = ${kid}
-      and (state = 'active' or (state = 'retiring' and retire_at > ${new Date(now).toISOString()}))
-  `;
+  const known = expected.known
+    ? keyIdOf(expected.known.publicKey) === kid && expected.known
+    : await findKey(sql, kid, now);
   if (!known) return refuse("unknown_key");
 
   let payload: Uint8Array;
   try {
-    ({ payload } = await compactVerify(token, publicKeyOf(known.public_key), {
+    ({ payload } = await compactVerify(token, publicKeyOf(known.publicKey), {
       algorithms: [ALGORITHM],
     }));
   } catch {
@@ -93,7 +109,7 @@ export async function verifyMessage(
     return refuse("invalid_message");
   }
   const read = readMessage(value, {
-    source: known.instance_id,
+    source: known.instanceId,
     target: expected.target,
     path: expected.path,
     now,
@@ -113,4 +129,56 @@ export async function verifyMessage(
 /** Forgets the messages that are refused by their time anyway, with room for another clock. */
 export async function sweepNonces(sql: Sql): Promise<void> {
   await sql`delete from federation_nonce where expires_at < now() - interval '5 minutes'`;
+}
+
+const KEY_TYPE = "grafito-federation-key+jws";
+
+/** The old key says which one follows it. */
+export function certifyKey(instanceId: string, old: InstanceKey, next: InstanceKey) {
+  return new CompactSign(
+    new TextEncoder().encode(JSON.stringify({ instanceId, publicKey: next.publicKey })),
+  )
+    .setProtectedHeader({ alg: ALGORITHM, typ: KEY_TYPE, kid: old.id })
+    .sign(old.privateKey);
+}
+
+/** From a known key, through what each one signed about the next, to the present one. */
+export async function followKeys(
+  instanceId: string,
+  publicKey: string,
+  certificates: readonly string[],
+): Promise<string> {
+  let current = publicKey;
+  for (const certificate of certificates) {
+    const { payload, protectedHeader } = await compactVerify(certificate, publicKeyOf(current), {
+      algorithms: [ALGORITHM],
+    });
+    if (protectedHeader.typ !== KEY_TYPE) throw new Error("not a key certificate");
+    const next = certificateSchema.parse(JSON.parse(new TextDecoder().decode(payload)));
+    if (next.instanceId !== instanceId) throw new Error("the key of another instance");
+    current = next.publicKey;
+  }
+  return current;
+}
+
+const proofText = (hubId: string, instanceId: string, keyId: string) =>
+  Buffer.from(`grafito-federation-new-key\n${hubId}\n${instanceId}\n${keyId}`);
+
+/** What a new key signs to show that whoever announces it holds it. */
+export function newKeyProof(key: InstanceKey, hubId: string, instanceId: string): string {
+  return sign(null, proofText(hubId, instanceId, key.id), key.privateKey).toString("base64url");
+}
+
+export function newKeyProved(
+  publicKey: string,
+  hubId: string,
+  instanceId: string,
+  proof: string,
+): boolean {
+  return verify(
+    null,
+    proofText(hubId, instanceId, keyIdOf(publicKey)),
+    publicKeyOf(publicKey),
+    Buffer.from(proof, "base64url"),
+  );
 }

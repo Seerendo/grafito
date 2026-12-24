@@ -6,6 +6,7 @@ import {
   FileSearch,
   Waypoints,
   FolderOpen,
+  Handshake,
   PieChart,
   Clock,
   Mail,
@@ -49,6 +50,7 @@ import {
   checkExtensions,
   setSourceEnabled,
 } from "@/server/admin.functions";
+import { federationSection } from "@/server/federation.functions";
 import { setSessionTtl, storageReport } from "@/server/session.functions";
 import { AuditBoard } from "./AuditBoard";
 import {
@@ -71,10 +73,19 @@ import { FileEncryptionForm } from "./FileEncryptionForm";
 import { AntivirusBoard, CleanupBoard } from "./SecurityBoard";
 import { LdapPanel, OAuthPanel, SsoPanel } from "./AuthBoards";
 import { ExtensionsBoard } from "./ExtensionsBoard";
+import { HubBoard } from "./federation/HubBoard";
+import { NodeBoard } from "./federation/NodeBoard";
 import { t } from "@/app/i18n";
 
 type Section =
-  "usuarios" | "autenticacion" | "correo" | "seguridad" | "plugins" | "sesion" | "monitor";
+  | "usuarios"
+  | "autenticacion"
+  | "correo"
+  | "seguridad"
+  | "plugins"
+  | "sesion"
+  | "monitor"
+  | "federacion";
 type Leaf =
   | "usuarios"
   | "roles"
@@ -139,6 +150,8 @@ const NAV: { id: Section; label: string; icon: typeof Users; need?: string[] }[]
     icon: Activity,
     need: ["monitor.view", "admin.access", "sources.manage", "space.manage"],
   },
+  // Only with FEDERATION_MODE, and for the system's administrators.
+  { id: "federacion", label: "Federación", icon: Handshake },
 ];
 
 const NAV_KEY = "grafito.admin.nav";
@@ -231,8 +244,14 @@ function allowed(view: AdminView, key: string) {
   return view.owner || view.actorPermissions.includes(key);
 }
 
-function visibleNav(view: AdminView) {
-  return NAV.filter((item) => !item.need || item.need.some((key) => allowed(view, key)));
+type Federation = Awaited<ReturnType<typeof federationSection>>;
+
+function visibleNav(view: AdminView, federation: Federation) {
+  return NAV.filter((item) =>
+    item.id === "federacion"
+      ? federation
+      : !item.need || item.need.some((key) => allowed(view, key)),
+  );
 }
 
 /** The administration, in its window. */
@@ -248,10 +267,12 @@ export function AdminScreen() {
   // Each board reads its own data when it opens: drawing it again reads it again.
   const [round, setRound] = useState(0);
   useSaveOnReload(NAV_KEY, { section, leaf, roleId });
+  const [federation, setFederation] = useState<Federation>(null);
   const [error, setError] = useState("");
   const [probe, setProbe] = useState<{ bucket: string; antivirus: string } | null>(null);
 
   const load = () => {
+    void federationSection().then(setFederation, () => undefined);
     void adminState()
       .then((next) => {
         setState(next);
@@ -347,7 +368,7 @@ export function AdminScreen() {
     );
   }
 
-  const items = visibleNav(view);
+  const items = visibleNav(view, federation);
   const current = items.find((item) => item.id === section) ?? null;
   const openSection = (id: Section) => {
     setSection(id);
@@ -448,6 +469,13 @@ export function AdminScreen() {
               {autoMenu.element}
               <div key={round} className="mt-6">
                 {!current ? <OptionGrid items={items} onPick={openSection} /> : null}
+                {current?.id === "federacion" ? (
+                  federation === "hub" ? (
+                    <HubBoard />
+                  ) : (
+                    <NodeBoard />
+                  )
+                ) : null}
                 {current?.id === "usuarios" && !leaf ? (
                   allowed(view, "users.create") ||
                   allowed(view, "users.update") ||

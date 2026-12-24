@@ -7,6 +7,7 @@ to it (in Ecuador, the LOPDP); this page is not legal advice nor a statement of
 compliance.
 
 Everything stays in your installation. Grafito sends nothing to its authors.
+Linked to a Hub, it tells it [its name and version, and no personal data](FEDERATION.md#what-travels).
 
 ## What is kept
 
