@@ -10,6 +10,7 @@ import {
   type LdapConfig,
 } from "@/lib/auth/providers.server";
 import { provisionExternalUser } from "@/lib/auth/provision.server";
+import { ceilingError } from "@/server/admin-ceiling";
 import { logActivity } from "@/server/audit";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -80,6 +81,8 @@ export const addFromDirectory = createServerFn({ method: "POST" })
     const { sql, actor, provider } = found;
     const role = await sql<{ id: string }>`select id from app_role where id = ${data.roleId}`;
     if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+    const above = await ceilingError(sql, context.userId, { roleId: data.roleId });
+    if (above) return { ok: false as const, error: above };
     const added: string[] = [];
     const skipped: { uid: string; reason: string }[] = [];
     for (const uid of [...new Set(data.uids)]) {

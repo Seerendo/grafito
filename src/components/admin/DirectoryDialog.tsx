@@ -13,10 +13,13 @@ type Person = { uid: string; name: string; email: string | null; added: boolean 
  */
 export function DirectoryDialog({
   roles,
+  newRole,
   onClose,
   onAdded,
 }: {
   roles: { id: string; name: string }[];
+  /** The role proposed at first. */
+  newRole: string;
   onClose: () => void;
   onAdded: () => void;
 }) {
@@ -24,9 +27,7 @@ export function DirectoryDialog({
   const [people, setPeople] = useState<Person[] | null>(null);
   const [more, setMore] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [roleId, setRoleId] = useState(
-    roles.find((role) => role.id === "miembro")?.id ?? roles[0]?.id ?? "",
-  );
+  const [roleId, setRoleId] = useState(newRole);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{

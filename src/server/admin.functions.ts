@@ -17,6 +17,7 @@ import {
   fileEngine,
   relationalEngine,
 } from "@/server/platform";
+import { ceilingError, readCeiling } from "@/server/admin-ceiling";
 import { allows, forgetRoleGrants, readUserProfile } from "@/server/profile";
 import { queryContent } from "@/server/index/query";
 import { readableShared } from "@/server/share";
@@ -219,6 +220,7 @@ export const adminState = createServerFn({ method: "GET" })
     };
     if (!profile.canAdmin) return { isAdmin: false as const, ...empty };
     await ensureAdminGrants(sql);
+    const ceiling = await readCeiling(sql, context.userId);
     const roles = await sql<{
       id: string;
       name: string;
@@ -264,6 +266,8 @@ export const adminState = createServerFn({ method: "GET" })
         name: role.name,
         fixed: flag(role.fixed),
         locked: role.id === "admin",
+        // Whether the caller may give this role or change it; see admin-ceiling.ts.
+        within: ceiling.role(role.id),
         permissions:
           role.id === "admin" ? permissions.map((item) => item.key) : (byRole.get(role.id) ?? []),
       })),
@@ -292,6 +296,7 @@ export const adminUsers = createServerFn({ method: "GET" })
     if (!["users.create", "users.update", "users.delete"].some((key) => allows(actor, key)))
       return { ok: false as const };
     const { ids, more } = await peoplePage(sql, data);
+    const ceiling = await readCeiling(sql, context.userId);
     const rows = await sql<{
       id: string;
       name: string;
@@ -328,6 +333,8 @@ export const adminUsers = createServerFn({ method: "GET" })
         roleId: person.role_id ?? "",
         roleName: person.role_name ?? "Sin rol",
         owner: flag(person.owner),
+        // Whether the caller may act on this account; see admin-ceiling.ts.
+        within: ceiling.person({ owner: flag(person.owner), roleId: person.role_id }),
         source: person.source ?? "local",
         secondFactor: flag(person.second_factor),
         firstLoginAt: epoch(person.first_login_at),
@@ -377,12 +384,19 @@ export const setRolePermission = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "roles.manage")) return { ok: false as const };
-    if (data.roleId === "admin") return { ok: false as const };
+    if (!allows(actor, "roles.manage"))
+      return { ok: false as const, error: "No tienes permiso para esto." };
+    if (data.roleId === "admin")
+      return { ok: false as const, error: "El rol Administrador siempre lo tiene todo." };
     const roles = await sql<{
       id: string;
     }>`select id from app_role where id = ${data.roleId} limit 1`;
-    if (!roles[0]) return { ok: false as const };
+    if (!roles[0]) return { ok: false as const, error: "Ese rol no está." };
+    const above = await ceilingError(sql, context.userId, {
+      roleId: data.roleId,
+      permission: data.key,
+    });
+    if (above) return { ok: false as const, error: above };
     if (data.granted) {
       await sql`
         insert into app_role_permission (role_id, permission_key)
@@ -602,6 +616,8 @@ export const createVaultUser = createServerFn({ method: "POST" })
       id: string;
     }>`select id from app_role where id = ${data.roleId} limit 1`;
     if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+    const above = await ceilingError(sql, context.userId, { roleId: data.roleId });
+    if (above) return { ok: false as const, error: above };
     const login = data.username.trim().toLowerCase();
     const taken = await sql<{
       user_id: string;
@@ -668,6 +684,8 @@ export const resendVaultAccess = createServerFn({ method: "POST" })
     `;
     const row = rows[0];
     if (!row) return { ok: false as const, error: "Ese usuario no está." };
+    const above = await ceilingError(sql, context.userId, { userId: data.userId });
+    if (above) return { ok: false as const, error: above };
     if (flag(row.owner))
       return {
         ok: false as const,
@@ -707,6 +725,8 @@ export const removeSecondFactor = createServerFn({ method: "POST" })
     `;
     const row = rows[0];
     if (!row) return { ok: false as const, error: "Ese usuario no está." };
+    const above = await ceilingError(sql, context.userId, { userId: data.userId });
+    if (above) return { ok: false as const, error: above };
     if (flag(row.owner))
       return {
         ok: false as const,
@@ -758,6 +778,15 @@ export const updateVaultUser = createServerFn({ method: "POST" })
     `;
     const row = current[0];
     if (!row) return { ok: false as const, error: "Ese usuario no está." };
+    const role = await sql<{
+      id: string;
+    }>`select id from app_role where id = ${data.roleId} limit 1`;
+    if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+    const above = await ceilingError(sql, context.userId, {
+      userId: data.userId,
+      roleId: data.roleId,
+    });
+    if (above) return { ok: false as const, error: above };
     if (flag(row.owner) && data.roleId !== "admin") {
       return { ok: false as const, error: "El administrador inicial conserva ese rol." };
     }
@@ -769,10 +798,6 @@ export const updateVaultUser = createServerFn({ method: "POST" })
         return { ok: false as const, error: "Tiene que quedar al menos un administrador." };
       }
     }
-    const role = await sql<{
-      id: string;
-    }>`select id from app_role where id = ${data.roleId} limit 1`;
-    if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
     // LDAP owns the name of directory accounts.
     const name = row.source === "ldap" ? row.name : data.name.trim();
     await sql`update "user" set name = ${name}, "updatedAt" = now() where id = ${data.userId}`;
@@ -815,6 +840,8 @@ export const deleteVaultUser = createServerFn({ method: "POST" })
     `;
     const row = current[0];
     if (!row) return { ok: false as const, error: "Ese usuario no está." };
+    const above = await ceilingError(sql, context.userId, { userId: data.userId });
+    if (above) return { ok: false as const, error: above };
     if (flag(row.owner))
       return { ok: false as const, error: "El administrador inicial no se elimina." };
     if (row.role_id === "admin") {
@@ -855,11 +882,13 @@ export const createRole = createServerFn({ method: "POST" })
     if (clash[0]) return { ok: false as const, error: "Ya hay un rol con ese nombre." };
     const id = roleSlug(name);
     await sql`insert into app_role (id, name, fixed) values (${id}, ${name}, false)`;
-    await sql`
-      insert into app_role_permission (role_id, permission_key)
-      values (${id}, 'notes.read')
-      on conflict do nothing
-    `;
+    // A role starts by reading notes, unless its maker cannot.
+    if (!(await ceilingError(sql, context.userId, { permission: "notes.read" })))
+      await sql`
+        insert into app_role_permission (role_id, permission_key)
+        values (${id}, 'notes.read')
+        on conflict do nothing
+      `;
     await writeLog(
       sql,
       actor.loginName || actor.displayName,
@@ -886,6 +915,8 @@ export const renameRole = createServerFn({ method: "POST" })
       fixed: unknown;
     }>`select fixed from app_role where id = ${data.id} limit 1`;
     if (!role[0]) return { ok: false as const, error: "Ese rol no está." };
+    const above = await ceilingError(sql, context.userId, { roleId: data.id });
+    if (above) return { ok: false as const, error: above };
     if (flag(role[0].fixed))
       return { ok: false as const, error: "Los roles predeterminados no se renombran." };
     const name = data.name.trim();
@@ -917,6 +948,8 @@ export const deleteRole = createServerFn({ method: "POST" })
       name: string;
     }>`select fixed, name from app_role where id = ${data.id} limit 1`;
     if (!role[0]) return { ok: false as const, error: "Ese rol no está." };
+    const above = await ceilingError(sql, context.userId, { roleId: data.id });
+    if (above) return { ok: false as const, error: above };
     if (flag(role[0].fixed))
       return { ok: false as const, error: "Los roles predeterminados no se eliminan." };
     const used = await sql<{

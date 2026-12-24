@@ -52,6 +52,13 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
   if (!can(view, "users.create") && !can(view, "users.update") && !can(view, "users.delete")) {
     return <p className="text-sm text-muted">{t("Este rol no administra usuarios.")}</p>;
   }
+  // Only the roles the server would let one give (src/server/admin-ceiling.ts).
+  const roles = view.roles.filter((role) => role.within);
+  // For somebody new: Miembro or, out of one's reach, the role that allows the least.
+  const newRole =
+    roles.find((role) => role.id === "miembro") ??
+    [...roles].sort((a, b) => a.permissions.length - b.permissions.length)[0];
+  const canCreate = can(view, "users.create") && roles.length > 0;
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
@@ -60,7 +67,7 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
           onChange={list.setQuery}
           placeholder={t("Buscar usuario")}
         />
-        {can(view, "users.create") ? (
+        {canCreate ? (
           <button
             type="button"
             onClick={() => {
@@ -72,7 +79,7 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
             {t("Nuevo usuario")}
           </button>
         ) : null}
-        {can(view, "users.create") && view.directory ? (
+        {canCreate && view.directory ? (
           <button
             type="button"
             onClick={() => {
@@ -102,7 +109,7 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
             key={person.id}
             className="flex items-center gap-2 border-b border-line last:border-b-0"
           >
-            {can(view, "users.update") ? (
+            {can(view, "users.update") && person.within ? (
               <button
                 type="button"
                 onClick={() => {
@@ -128,7 +135,7 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
                 <AccessState access={person.access} />
               </div>
             )}
-            {can(view, "users.delete") && !person.owner ? (
+            {can(view, "users.delete") && person.within && !person.owner ? (
               confirming === person.id ? (
                 <span className="mr-4 flex shrink-0 items-center gap-3 text-sm">
                   <span className="text-muted">{t("¿Eliminar?")}</span>
@@ -159,7 +166,8 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
       <Pager page={list.page} more={Boolean(list.data?.more)} onPage={list.setPage} />
       {open === "new" ? (
         <UserForm
-          roles={view.roles}
+          roles={roles}
+          newRole={newRole?.id ?? ""}
           title={t("Nuevo usuario")}
           onClose={() => setOpen(null)}
           onSubmit={async (values) => {
@@ -180,11 +188,17 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
         />
       ) : null}
       {open === "directory" ? (
-        <DirectoryDialog roles={view.roles} onClose={() => setOpen(null)} onAdded={reload} />
+        <DirectoryDialog
+          roles={roles}
+          newRole={newRole?.id ?? ""}
+          onClose={() => setOpen(null)}
+          onAdded={reload}
+        />
       ) : null}
       {open && open !== "new" && open !== "directory" ? (
         <UserForm
-          roles={view.roles}
+          roles={roles}
+          newRole={newRole?.id ?? ""}
           title={t("Actualizar usuario")}
           person={open}
           onClose={() => setOpen(null)}
@@ -339,6 +353,7 @@ function SourceTag({ source }: { source: string }) {
 
 function UserForm({
   roles,
+  newRole,
   title,
   person,
   onClose,
@@ -347,6 +362,8 @@ function UserForm({
   onRemoveSecondFactor,
 }: {
   roles: AdminView["roles"];
+  /** The role proposed for somebody without one. */
+  newRole: string;
   title: string;
   person?: Account;
   onClose: () => void;
@@ -364,11 +381,7 @@ function UserForm({
   const [name, setName] = useState(person?.name ?? "");
   const [username, setUsername] = useState(person?.loginName ?? "");
   const [email, setEmail] = useState(person?.email ?? "");
-  const [roleId, setRoleId] = useState(
-    person?.owner
-      ? "admin"
-      : person?.roleId || roles.find((role) => role.id === "miembro")?.id || roles[0]?.id || "",
-  );
+  const [roleId, setRoleId] = useState(person?.owner ? "admin" : person?.roleId || newRole);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // The directory owns the name and email of LDAP accounts.
@@ -540,6 +553,7 @@ export function RolesBoard({
       <RoleGrid
         role={role}
         permissions={view.permissions}
+        canGive={(key) => can(view, key)}
         onBack={() => onOpen(null)}
         reload={reload}
       />
@@ -618,7 +632,7 @@ export function RolesBoard({
                 {t("permisos")}
               </span>
             </button>
-            {item.fixed ? null : renaming === item.id ? (
+            {item.fixed || !item.within ? null : renaming === item.id ? (
               <form
                 className="flex gap-2"
                 onSubmit={(event) => {
@@ -684,14 +698,18 @@ export function RolesBoard({
 function RoleGrid({
   role,
   permissions,
+  canGive,
   onBack,
   reload,
 }: {
   role: AdminView["roles"][number];
   permissions: AdminView["permissions"];
+  /** One gives only the permissions one has. */
+  canGive: (key: string) => boolean;
   onBack: () => void;
   reload: () => void;
 }) {
+  const [error, setError] = useState("");
   const areas = useMemo(() => {
     const order: string[] = [];
     const groups = new Map<string, AdminView["permissions"]>();
@@ -708,6 +726,10 @@ function RoleGrid({
       <button type="button" onClick={onBack} className="mb-4 text-sm text-accent">
         {t("Roles")}
       </button>
+      {role.within ? null : (
+        <p className="mb-4 text-sm text-muted">{t("Ese rol tiene permisos que tú no tienes.")}</p>
+      )}
+      {error ? <p className="mb-4 text-sm text-danger">{t(error)}</p> : null}
       <div className="space-y-5">
         {areas.map((group) => (
           <section key={group.area}>
@@ -717,16 +739,26 @@ function RoleGrid({
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {group.items.map((permission) => {
                 const on = role.locked || role.permissions.includes(permission.key);
+                const lacking = !canGive(permission.key);
                 return (
                   <button
                     key={permission.key}
                     type="button"
                     aria-pressed={on}
-                    disabled={role.locked}
+                    disabled={role.locked || !role.within || lacking}
+                    title={
+                      role.within && lacking
+                        ? t("No puedes dar un permiso que tú no tienes.")
+                        : undefined
+                    }
                     onClick={() => {
+                      setError("");
                       void setRolePermission({
                         data: { roleId: role.id, key: permission.key, granted: !on },
-                      }).then(reload);
+                      }).then((result) => {
+                        if (!result.ok) setError(result.error);
+                        else reload();
+                      });
                     }}
                     className={`flex min-h-16 items-start gap-3 rounded-md border px-3 py-3 text-left disabled:opacity-80 ${
                       on ? "border-accent bg-surface" : "border-line bg-inset"
