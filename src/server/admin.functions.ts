@@ -5,10 +5,7 @@ import { filterInstant, likePattern } from "@/domain/log-filter";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { providerReady, readProvider } from "@/lib/auth/providers.server";
-import { dropRecordings } from "@/server/call-recordings";
-import { forgetPerson } from "@/server/chat";
-import { removeUserFiles } from "@/server/files";
-import { requireLease, readTtl, revokeUser } from "@/server/lease";
+import { requireLease, readTtl } from "@/server/lease";
 import { measureSystem } from "@/server/measure";
 import {
   ADMIN_EMAIL,
@@ -18,8 +15,9 @@ import {
   fileEngine,
   relationalEngine,
 } from "@/server/platform";
+import * as accounts from "@/server/accounts";
 import { ceilingError, readCeiling } from "@/server/admin-ceiling";
-import { allows, forgetRoleGrants, readUserProfile } from "@/server/profile";
+import { allows, readUserProfile } from "@/server/profile";
 import { queryContent } from "@/server/index/query";
 import { readableShared } from "@/server/share";
 import { logActivity } from "@/server/audit";
@@ -82,30 +80,10 @@ async function writeLog(
   await logActivity(sql, { actorId, actorName: actor, area, message });
 }
 
-function roleSlug(name: string): string {
-  const base = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 24);
-  const suffix = crypto.randomUUID().slice(0, 8);
-  return `r-${base || "rol"}-${suffix}`;
-}
-
-async function authHeaders(): Promise<Headers> {
-  const headers = new Headers();
-  try {
-    const { getRequest } = await import("@tanstack/react-start/server");
-    const request = getRequest();
-    const origin = request?.headers.get("origin") || (request ? new URL(request.url).origin : "");
-    if (origin) headers.set("origin", origin);
-  } catch {
-    /* called outside a request */
-  }
-  if (!headers.has("origin")) headers.set("origin", "http://127.0.0.1:8080");
-  return headers;
+/** Who asks, for the rules of accounts.ts. */
+async function administrator(userId: string) {
+  const sql = await requireLease(userId);
+  return { sql, actor: await accounts.localAdministrator(sql, userId) };
 }
 
 export const accessState = createServerFn({ method: "GET" }).handler(async () => {
@@ -168,7 +146,7 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
     try {
       await auth.api.signUpEmail({
         body: { name: "Administrador", email, password: data.password },
-        headers: await authHeaders(),
+        headers: await accounts.authHeaders(),
       });
     } catch {
       return { ok: false as const, error: "No se pudo crear el administrador." };
@@ -383,39 +361,8 @@ export const setRolePermission = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const sql = await requireLease(context.userId);
-    const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "roles.manage"))
-      return { ok: false as const, error: "No tienes permiso para esto." };
-    if (data.roleId === "admin")
-      return { ok: false as const, error: "El rol Administrador siempre lo tiene todo." };
-    const roles = await sql<{
-      id: string;
-    }>`select id from app_role where id = ${data.roleId} limit 1`;
-    if (!roles[0]) return { ok: false as const, error: "Ese rol no está." };
-    const above = await ceilingError(sql, context.userId, {
-      roleId: data.roleId,
-      permission: data.key,
-    });
-    if (above) return { ok: false as const, error: above };
-    if (data.granted) {
-      await sql`
-        insert into app_role_permission (role_id, permission_key)
-        values (${data.roleId}, ${data.key})
-        on conflict do nothing
-      `;
-    } else {
-      await sql`delete from app_role_permission where role_id = ${data.roleId} and permission_key = ${data.key}`;
-    }
-    forgetRoleGrants();
-    await writeLog(
-      sql,
-      actor.loginName || actor.displayName,
-      "Roles",
-      `${data.granted ? "Activa" : "Quita"} ${data.key} en ${data.roleId}`,
-      context.userId,
-    );
-    return { ok: true as const };
+    const { sql, actor } = await administrator(context.userId);
+    return accounts.setPermission(sql, actor, data);
   });
 
 export const setPluginEnabled = createServerFn({ method: "POST" })
@@ -572,8 +519,6 @@ export const searchDocuments = createServerFn({ method: "POST" })
     return { hits: [...found, ...shared], engine: documentEngine(), unavailable: false };
   });
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const userInput = z.object({
   name: z.string().trim().min(1).max(80),
   username: z.string().trim().min(1).max(32),
@@ -581,85 +526,13 @@ const userInput = z.object({
   roleId: z.string().min(1).max(48),
 });
 
-/**
- * Account creation/resend outcome: email delivery or a one-time link for manual delivery when
- * mail is unavailable or fails; see temp-access.ts.
- */
-type AccessOutcome =
-  | { mailed: true; expiresAt: number }
-  | { mailed: false; link: string; expiresAt: number; reason: string };
-
-function outcome(
-  result: Awaited<ReturnType<typeof import("@/server/temp-access").issueAccess>>,
-): AccessOutcome {
-  return result.mailed
-    ? { mailed: true, expiresAt: result.expiresAt }
-    : { mailed: false, link: result.link, expiresAt: result.expiresAt, reason: result.reason };
-}
-
 export const createVaultUser = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => userInput.parse(input))
   .handler(async ({ context, data }) => {
-    const sql = await requireLease(context.userId);
-    const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "users.create"))
-      return { ok: false as const, error: "Sin permiso para crear usuarios." };
-    const email = emailForUsername(data.username);
-    if (!email)
-      return {
-        ok: false as const,
-        error: "El usuario solo admite letras, números, punto, guion y guion bajo.",
-      };
-    if (!emailPattern.test(data.email))
-      return { ok: false as const, error: "El correo no es válido." };
-    const role = await sql<{
-      id: string;
-    }>`select id from app_role where id = ${data.roleId} limit 1`;
-    if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
-    const above = await ceilingError(sql, context.userId, { roleId: data.roleId });
-    if (above) return { ok: false as const, error: above };
-    const login = data.username.trim().toLowerCase();
-    const taken = await sql<{
-      user_id: string;
-    }>`select user_id from app_user_role where login_name = ${login} limit 1`;
-    if (taken[0]) return { ok: false as const, error: "Ese usuario ya existe." };
-    const auth = await (await import("@/lib/auth/server")).getAuth();
-    const { issueAccess, temporaryPassword } = await import("@/server/temp-access");
-    try {
-      // Generate an unknown password; issueAccess installs the actual temporary credential.
-      await auth.api.signUpEmail({
-        body: {
-          name: data.name.trim(),
-          email,
-          password: `${temporaryPassword()}${temporaryPassword()}`,
-        },
-        headers: await authHeaders(),
-      });
-    } catch {
-      return { ok: false as const, error: "No se pudo crear el usuario." };
-    }
-    const created = await sql<{ id: string }>`select id from "user" where email = ${email} limit 1`;
-    const id = created[0]?.id;
-    if (!id) return { ok: false as const, error: "No se pudo crear el usuario." };
-    await sql`delete from "session" where "userId" = ${id}`;
-    await sql`
-      insert into app_user_role (user_id, role_id, login_name)
-      values (${id}, ${data.roleId}, ${login})
-    `;
-    await sql`
-      insert into app_profile (user_id, contact_email) values (${id}, ${data.email})
-      on conflict (user_id) do update set contact_email = excluded.contact_email
-    `;
-    await writeLog(
-      sql,
-      actor.loginName || actor.displayName,
-      "Usuarios",
-      `Crea a ${login}`,
-      context.userId,
-    );
-    const access = await issueAccess(sql, id, { resent: false });
-    return { ok: true as const, access: outcome(access) };
+    const { sql, actor } = await administrator(context.userId);
+    const made = await accounts.createAccount(sql, actor, data);
+    return made.ok ? { ok: made.ok, access: made.access } : made;
   });
 
 /** Issue a fresh temporary password and access email after expiry or delivery failure. */
@@ -707,7 +580,7 @@ export const resendVaultAccess = createServerFn({ method: "POST" })
       `Reenvía el acceso a ${row.login_name ?? data.userId}`,
       context.userId,
     );
-    return { ok: true as const, access: outcome(access) };
+    return { ok: true as const, access: accounts.outcome(access) };
   });
 
 /** For whoever lost the app and the recovery codes: the password alone is enough again. */
@@ -758,146 +631,24 @@ export const updateVaultUser = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const sql = await requireLease(context.userId);
-    const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "users.update"))
-      return { ok: false as const, error: "Sin permiso para actualizar usuarios." };
-    if (data.email && !emailPattern.test(data.email))
-      return { ok: false as const, error: "El correo no es válido." };
-    const current = await sql<{
-      role_id: string | null;
-      owner: unknown;
-      source: string | null;
-      name: string;
-    }>`
-      select m.role_id, m.source, u.name,
-        exists(select 1 from app_admin a where a.user_id = u.id) as owner
-      from "user" u
-      left join app_user_role m on m.user_id = u.id
-      where u.id = ${data.userId}
-      limit 1
-    `;
-    const row = current[0];
-    if (!row) return { ok: false as const, error: "Ese usuario no está." };
-    const role = await sql<{
-      id: string;
-    }>`select id from app_role where id = ${data.roleId} limit 1`;
-    if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
-    const above = await ceilingError(sql, context.userId, {
-      userId: data.userId,
-      roleId: data.roleId,
-    });
-    if (above) return { ok: false as const, error: above };
-    if (flag(row.owner) && data.roleId !== "admin") {
-      return { ok: false as const, error: "El administrador inicial conserva ese rol." };
-    }
-    if (row.role_id === "admin" && data.roleId !== "admin") {
-      const count = await sql<{
-        n: number;
-      }>`select count(*)::int as n from app_user_role where role_id = 'admin'`;
-      if (Number(count[0]?.n ?? 0) <= 1) {
-        return { ok: false as const, error: "Tiene que quedar al menos un administrador." };
-      }
-    }
-    // LDAP owns the name of directory accounts.
-    const name = row.source === "ldap" ? row.name : data.name.trim();
-    await sql`update "user" set name = ${name}, "updatedAt" = now() where id = ${data.userId}`;
-    await sql`update app_user_role set role_id = ${data.roleId} where user_id = ${data.userId}`;
-    // External providers control email through syncExternalEmail.
-    const { externalEmail } = await import("@/lib/auth/provision.server");
-    if (!(await externalEmail(sql, data.userId))) {
-      const contact = data.email || null;
-      await sql`
-        insert into app_profile (user_id, contact_email) values (${data.userId}, ${contact})
-        on conflict (user_id) do update set contact_email = excluded.contact_email
-      `;
-    }
-    await writeLog(
-      sql,
-      actor.loginName || actor.displayName,
-      "Usuarios",
-      `Actualiza a ${name}`,
-      context.userId,
-    );
-    return { ok: true as const };
+    const { sql, actor } = await administrator(context.userId);
+    return accounts.updateAccount(sql, actor, data);
   });
 
 export const deleteVaultUser = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ userId: z.string().min(1).max(80) }).parse(input))
   .handler(async ({ context, data }) => {
-    const sql = await requireLease(context.userId);
-    const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "users.delete"))
-      return { ok: false as const, error: "Sin permiso para eliminar usuarios." };
-    if (data.userId === context.userId)
-      return { ok: false as const, error: "No puedes eliminarte a ti mismo." };
-    const current = await sql<{ role_id: string | null; owner: unknown; name: string }>`
-      select u.name, m.role_id, exists(select 1 from app_admin a where a.user_id = u.id) as owner
-      from "user" u
-      left join app_user_role m on m.user_id = u.id
-      where u.id = ${data.userId}
-      limit 1
-    `;
-    const row = current[0];
-    if (!row) return { ok: false as const, error: "Ese usuario no está." };
-    const above = await ceilingError(sql, context.userId, { userId: data.userId });
-    if (above) return { ok: false as const, error: above };
-    if (flag(row.owner))
-      return { ok: false as const, error: "El administrador inicial no se elimina." };
-    if (row.role_id === "admin") {
-      const count = await sql<{
-        n: number;
-      }>`select count(*)::int as n from app_user_role where role_id = 'admin'`;
-      if (Number(count[0]?.n ?? 0) <= 1) {
-        return { ok: false as const, error: "Tiene que quedar al menos un administrador." };
-      }
-    }
-    await removeUserFiles(sql, data.userId);
-    await forgetPerson(sql, data.userId);
-    await dropRecordings(sql, data.userId);
-    await revokeUser(sql, data.userId);
-    await sql`delete from "user" where id = ${data.userId}`;
-    await writeLog(
-      sql,
-      actor.loginName || actor.displayName,
-      "Usuarios",
-      `Elimina a ${row.name}`,
-      context.userId,
-    );
-    return { ok: true as const };
+    const { sql, actor } = await administrator(context.userId);
+    return accounts.deleteAccount(sql, actor, data);
   });
 
 export const createRole = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ name: z.string().trim().min(2).max(40) }).parse(input))
   .handler(async ({ context, data }) => {
-    const sql = await requireLease(context.userId);
-    const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "roles.manage"))
-      return { ok: false as const, error: "Sin permiso para crear roles." };
-    const name = data.name.trim();
-    const clash = await sql<{
-      id: string;
-    }>`select id from app_role where lower(name) = lower(${name}) limit 1`;
-    if (clash[0]) return { ok: false as const, error: "Ya hay un rol con ese nombre." };
-    const id = roleSlug(name);
-    await sql`insert into app_role (id, name, fixed) values (${id}, ${name}, false)`;
-    // A role starts by reading notes, unless its maker cannot.
-    if (!(await ceilingError(sql, context.userId, { permission: "notes.read" })))
-      await sql`
-        insert into app_role_permission (role_id, permission_key)
-        values (${id}, 'notes.read')
-        on conflict do nothing
-      `;
-    await writeLog(
-      sql,
-      actor.loginName || actor.displayName,
-      "Roles",
-      `Crea el rol ${name}`,
-      context.userId,
-    );
-    return { ok: true as const, id };
+    const { sql, actor } = await administrator(context.userId);
+    return accounts.createRole(sql, actor, data);
   });
 
 export const renameRole = createServerFn({ method: "POST" })
@@ -908,67 +659,16 @@ export const renameRole = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const sql = await requireLease(context.userId);
-    const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "roles.manage"))
-      return { ok: false as const, error: "Sin permiso para renombrar roles." };
-    const role = await sql<{
-      fixed: unknown;
-    }>`select fixed from app_role where id = ${data.id} limit 1`;
-    if (!role[0]) return { ok: false as const, error: "Ese rol no está." };
-    const above = await ceilingError(sql, context.userId, { roleId: data.id });
-    if (above) return { ok: false as const, error: above };
-    if (flag(role[0].fixed))
-      return { ok: false as const, error: "Los roles predeterminados no se renombran." };
-    const name = data.name.trim();
-    const clash = await sql<{ id: string }>`
-      select id from app_role where lower(name) = lower(${name}) and id <> ${data.id} limit 1
-    `;
-    if (clash[0]) return { ok: false as const, error: "Ya hay un rol con ese nombre." };
-    await sql`update app_role set name = ${name} where id = ${data.id}`;
-    await writeLog(
-      sql,
-      actor.loginName || actor.displayName,
-      "Roles",
-      `Renombra un rol a ${name}`,
-      context.userId,
-    );
-    return { ok: true as const };
+    const { sql, actor } = await administrator(context.userId);
+    return accounts.renameRole(sql, actor, data);
   });
 
 export const deleteRole = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ id: z.string().min(1).max(48) }).parse(input))
   .handler(async ({ context, data }) => {
-    const sql = await requireLease(context.userId);
-    const actor = await readUserProfile(sql, context.userId);
-    if (!allows(actor, "roles.manage"))
-      return { ok: false as const, error: "Sin permiso para eliminar roles." };
-    const role = await sql<{
-      fixed: unknown;
-      name: string;
-    }>`select fixed, name from app_role where id = ${data.id} limit 1`;
-    if (!role[0]) return { ok: false as const, error: "Ese rol no está." };
-    const above = await ceilingError(sql, context.userId, { roleId: data.id });
-    if (above) return { ok: false as const, error: above };
-    if (flag(role[0].fixed))
-      return { ok: false as const, error: "Los roles predeterminados no se eliminan." };
-    const used = await sql<{
-      n: number;
-    }>`select count(*)::int as n from app_user_role where role_id = ${data.id}`;
-    if (Number(used[0]?.n ?? 0) > 0) {
-      return { ok: false as const, error: "Hay usuarios con este rol. Cámbiales el rol antes." };
-    }
-    await sql`delete from app_role where id = ${data.id}`;
-    forgetRoleGrants();
-    await writeLog(
-      sql,
-      actor.loginName || actor.displayName,
-      "Roles",
-      `Elimina el rol ${role[0].name}`,
-      context.userId,
-    );
-    return { ok: true as const };
+    const { sql, actor } = await administrator(context.userId);
+    return accounts.deleteRole(sql, actor, data);
   });
 
 export const systemSnapshot = createServerFn({ method: "GET" })

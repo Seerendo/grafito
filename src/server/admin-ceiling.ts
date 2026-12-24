@@ -47,12 +47,14 @@ export async function readCeiling(sql: Sql, actorId: string): Promise<Ceiling> {
  * Why the ceiling refuses an operation, or "" when it does not. Every function that gives a role
  * or a permission, or acts on another person's account, asks here before changing anything.
  */
-export async function ceilingError(
-  sql: Sql,
-  actorId: string,
-  what: { userId?: string; roleId?: string; permission?: string },
-): Promise<string> {
-  const ceiling = await readCeiling(sql, actorId);
+export async function ceilingError(sql: Sql, actorId: string, what: Touched): Promise<string> {
+  return ceilingRefusal(sql, await readCeiling(sql, actorId), what);
+}
+
+type Touched = { userId?: string; roleId?: string; permission?: string };
+
+/** The same for a ceiling already read, or for one that is not of a local account. */
+export async function ceilingRefusal(sql: Sql, ceiling: Ceiling, what: Touched): Promise<string> {
   if (what.userId !== undefined) {
     const rows = await sql<{ owner: boolean; role_id: string | null }>`
       select exists(select 1 from app_admin where user_id = ${what.userId}) as owner,
