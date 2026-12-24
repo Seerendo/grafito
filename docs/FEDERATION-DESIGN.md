@@ -1,8 +1,11 @@
 # Grafito Federation: audit and technical design
 
-> **Status: proposal (Phase 0). Nothing described here as "proposed" or "new" exists in Grafito.**
-> There is no federation, no Hub and no node mode in the product today. No production code,
-> migration or Compose file was changed to write this. Phase 1 starts only once it is approved.
+> **Status: Phase 1 is in the code; everything after it is a proposal.** Phase 1 and decisions D1,
+> D2 and D4 were approved on 2026-12-24. What exists: `FEDERATION_MODE`, the identity of the
+> instance, signed messages, the list of capabilities, the trust states and the chained record
+> (`src/domain/federation/`, `src/server/federation/`). **No installation can be linked to another
+> yet**: there is no registration, connection or screen. The marks and findings below describe the
+> audited commit, before Phase 1.
 
 **Centralize governance, not storage.** One installation (the _Hub_) governs others (the _nodes_)
 that keep their own servers, data, keys, users and backups. An installation that never turns it on
@@ -649,7 +652,7 @@ saves space in the only table that grows.
 | `federation_self`                                   | Both | One row: `instance_id`, name, public key, `federation_id`                                  | The mode is removed                  |
 | `federation_key`                                    | Both | Public keys of each instance: active, retiring, revoked                                    | Kept: they verify the past           |
 | `federation_event`                                  | Both | Audit: who, what, where, capability, result, approval, correlation, hash of the one before | Retention, 90 days by default        |
-| `federation_nonce`                                  | Both | `messageId` seen, in an `unlogged` table                                                   | 5 minutes                            |
+| `federation_nonce`                                  | Both | `messageId` seen                                                                           | 5 minutes                            |
 | `federation_node`                                   | Hub  | Name, responsible, address (informative), trust, versions, capabilities, continuity hash   | Deleted by hand after revocation     |
 | `federation_invite`                                 | Hub  | Hash of the secret, label, expiry, use                                                     | 90 days after it ends                |
 | `federation_operator`                               | Hub  | Which person may use which capability on which node                                        | Withdrawn, or the account is deleted |
@@ -765,8 +768,8 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
 
 | File                            | Phase | Creates                                                                     |
 | ------------------------------- | ----- | --------------------------------------------------------------------------- |
-| `0088_federation_identity.sql`  | 1     | `federation_self`, `federation_key`, `federation_event`                     |
-| `0089_federation_trust.sql`     | 2     | `federation_node`, `_invite`, `_operator`, `_link`, `_delegation`, `_nonce` |
+| `0088_federation_identity.sql`  | 1     | `federation_self`, `federation_key`, `federation_nonce`, `federation_event` |
+| `0089_federation_trust.sql`     | 2     | `federation_node`, `_invite`, `_operator`, `_link`, `_delegation`           |
 | `0090_federation_status.sql`    | 3     | `federation_status`, `federation_metric`                                    |
 | `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`                                  |
 | `0092_federation_policy.sql`    | 5     | The four tables of policies                                                 |
@@ -776,11 +779,12 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
 - Only `create table` and `create index`, with `if not exists`. No existing table changes and no row
   is written: a standalone installation gets empty tables.
 - Each phase brings only its own tables, so nothing is created before its code exists.
-- They must also run on PGLite, which the unit tests and `npm run dev` use (**Unverified** for
-  `unlogged` and identity columns).
+- They must also run on PGLite, which the unit tests and `npm run dev` use. 0088 does.
+- `federation_nonce` was going to be `unlogged`. It is an ordinary table: emptied by a crash of
+  Postgres, it would let the messages of the last minute in again, and it only holds minutes.
 - Undoing: the previous image works with the tables there. Dropping them is a manual step in the
   guide, never automatic.
-- `pg_dump` already copies them. `unlogged` content is not worth restoring.
+- `pg_dump` already copies them.
 
 The core of the first two, as tried (shortened):
 

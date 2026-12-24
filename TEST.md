@@ -3294,6 +3294,20 @@ server also refused that they left: fixed. Run again, all passing: the unit test
 
 Not checked: Firefox and Safari.
 
+## Round 167: federation, phase 1
+
+Only the foundations: no installation connects to another yet. Unit tests in `tests/domain/federation`
+and `tests/server/federation` (21), and the built image with a throwaway Postgres 16:
+
+| Check                                                                                                                 | Result |
+| --------------------------------------------------------------------------------------------------------------------- | ------ |
+| Without `FEDERATION_MODE`: no identity, key or event, nothing in the log, its routes are 404                          | ✅     |
+| `FEDERATION_MODE=nodo` stops the server on starting, and says which values are valid                                  | ✅     |
+| Two replicas starting at once on an empty database have the same identity; also after a restart                       | ✅     |
+| The same database without its key file: it says it cannot act as that instance, makes no other key, and Grafito works | ✅     |
+
+Not checked: the browser suites, since no screen changed.
+
 ## Useful commands
 
 ```bash

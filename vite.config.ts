@@ -83,6 +83,7 @@ export default defineConfig(({ command, isPreview }) => ({
       ? [
           nitro({
             preset: nitroPreset,
+            plugins: ["./src/boot.ts"],
             // PGLite reads pglite.data and pglite.wasm next to its own module at runtime.
             // Bundled into _libs/ those files are left behind, so without DATABASE_URL
             // the server failed with ENOENT. Traced, the whole package lands in

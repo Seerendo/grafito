@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  aboveCeiling,
+  CAPABILITIES,
+  isCapability,
+  needsApproval,
+  reachable,
+} from "../../../src/domain/federation/capabilities.ts";
+
+/** Every permission of Grafito, decided one by one: a new one must be added here. */
+const OUT_OF_REACH = [
+  "admin.access",
+  "ai.manage",
+  "ai.use",
+  "auth.manage",
+  "mail.manage",
+  "mailbox.manage",
+  "monitor.view",
+  "orgs.manage",
+  "plugins.manage",
+  "roles.manage",
+  "security.manage",
+  "session.manage",
+  "sources.manage",
+  "space.manage",
+  "users.create",
+  "users.delete",
+  "users.update",
+  "vault.read",
+  "vault.write",
+];
+
+test("every permission the migrations create is within reach or listed as out of it", () => {
+  const found = new Set<string>();
+  for (const name of readdirSync("migrations").filter((item) => item.endsWith(".sql")))
+    for (const [, key] of readFileSync(`migrations/${name}`, "utf8").matchAll(
+      /\(\s*'([a-z]+\.[a-z]+)'/g,
+    ))
+      found.add(key!);
+  assert.ok(found.size > 30);
+  assert.deepEqual([...found].filter((key) => !reachable(key)).sort(), OUT_OF_REACH);
+});
+
+test("the ceiling: the owner, the admin role and any permission of administration", () => {
+  const plain = { roleId: "editor", permissions: ["notes.read", "files.upload"] };
+  assert.equal(aboveCeiling(plain), false);
+  assert.equal(aboveCeiling({ ...plain, owner: true }), true);
+  assert.equal(aboveCeiling({ ...plain, roleId: "admin" }), true);
+  assert.equal(aboveCeiling({ ...plain, permissions: ["notes.read", "users.update"] }), true);
+  assert.equal(aboveCeiling({ ...plain, permissions: ["something.new"] }), true);
+});
+
+test("a capability that is not listed does not exist", () => {
+  assert.equal(isCapability("federation.users.read"), true);
+  for (const name of ["toString", "__proto__", "federation.sql.run", "", null, 1])
+    assert.equal(isCapability(name), false);
+});
+
+test("approval cannot be removed where it is always asked, nor from what destroys", () => {
+  const none = { required: false, destructive: false };
+  assert.equal(needsApproval("federation.roles.manage", none), true);
+  assert.equal(needsApproval("federation.users.manage", none), false);
+  assert.equal(needsApproval("federation.users.manage", { ...none, required: true }), true);
+  assert.equal(needsApproval("federation.users.manage", { ...none, destructive: true }), true);
+  for (const [name, { approval }] of Object.entries(CAPABILITIES))
+    if (name.endsWith(".manage")) assert.notEqual(approval, "none", name);
+});

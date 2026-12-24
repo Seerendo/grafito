@@ -1,5 +1,5 @@
 import type { Sql } from "@/lib/db";
-import { clampRetentionDays } from "@/domain/audit-export";
+import { clampRetentionDays } from "../domain/audit-export.ts";
 
 /**
  * Structured server audit records actor, action, outcome and target. Administration changes

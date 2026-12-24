@@ -1,6 +1,6 @@
 /**
  * The encryption-key check and the web app's background loops: email notices and file retention, Git sync, the content index,
- * the graph copy to Grafeno and the video calls. Each one starts at most once per process and does its own
+ * the graph copy to Grafeno, the video calls and the federation (off unless FEDERATION_MODE). Each one starts at most once per process and does its own
  * locking across replicas.
  *
  * The global request middleware (src/start.ts) starts them on the first request of any kind.
@@ -13,23 +13,27 @@ export async function startBackgroundJobs(): Promise<void> {
     import("@/lib/db"),
     import("@/server/secret-rotation"),
   ]);
-  await rotateSealedSecrets(await getSql());
+  const sql = await getSql();
+  await rotateSealedSecrets(sql);
   const [
     { startNotifier },
     { startGitSync },
     { startContentIndex },
     { startGraphSync },
     { startCalls },
+    { startFederation },
   ] = await Promise.all([
     import("@/server/notify"),
     import("@/server/git/sync"),
     import("@/server/index/run"),
     import("@/server/graph/sync"),
     import("@/server/calls-loop"),
+    import("@/server/federation/start"),
   ]);
   startNotifier();
   startGitSync();
   startContentIndex();
   startGraphSync();
   startCalls();
+  await startFederation(sql);
 }
