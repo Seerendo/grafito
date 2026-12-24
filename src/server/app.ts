@@ -118,17 +118,25 @@ export async function proposePages(
   sql: Sql,
   ownerId: string,
   docId: string,
-  tables: readonly { id: string; title: string }[],
+  tables: readonly { id: string; title: string; ownerId?: string }[],
 ): Promise<AppDesign | null> {
   const design = await readDesign(sql, ownerId, docId);
   const pages = [...design.pages];
   for (const table of tables) {
-    const fields = await readFields(sql, ownerId, table.id);
+    const fields = await readFields(sql, table.ownerId ?? ownerId, table.id);
     if (fields.length) pages.push(proposedPage({ ...table, fields }, randomUUID));
   }
   if (pages.length > MAX_PAGES)
     throw new VaultError(`Como mucho ${MAX_PAGES} páginas por aplicación.`, 409);
-  const chosen = [...design.tables, ...tables.map(({ id }) => ({ tableId: id }))];
+  const chosen = [
+    ...design.tables,
+    ...tables
+      .filter(({ id }) => !design.tables.some((table) => table.tableId === id))
+      .map(({ id, ownerId: of }) => ({
+        tableId: id,
+        ...(of && of !== ownerId ? { ownerId: of } : {}),
+      })),
+  ];
   if (new Set(chosen.map(({ tableId }) => tableId)).size > MAX_TABLES)
     throw new VaultError(`Como mucho ${MAX_TABLES} tablas por aplicación.`, 409);
   return saveDesign(sql, ownerId, docId, cleanDesign({ ...design, pages, tables: chosen }));

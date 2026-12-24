@@ -80,7 +80,8 @@ export function Thread({
   const { pass = "", passUntil = 0 } = thread ?? {};
   const later = thread?.later ?? false;
   const loading = thread?.loading ?? false;
-  const uploads = useCan("files.upload");
+  const mute = conversation.posting === "read";
+  const uploads = useCan("files.upload") && conversation.posting === "all";
   const touch = useCoarsePointer();
   const target = useChatStore((state) =>
     state.target?.conversationId === id ? state.target : null,
@@ -231,9 +232,9 @@ export function Thread({
               },
             ]
           : []),
-        { label: t("Responder"), onClick: () => setReplying(quoteOf(message)) },
+        ...(mute ? [] : [{ label: t("Responder"), onClick: () => setReplying(quoteOf(message)) }]),
         // On a touch screen this is the only button of the message.
-        ...(touch
+        ...(touch && !mute
           ? EMOJIS.slice(0, 4).map((emoji) => ({
               label: t("Reaccionar con {0}", { 0: emoji }),
               onClick: () => void putReaction(message, emoji, true),
@@ -249,7 +250,7 @@ export function Thread({
           : []),
         ...(mine
           ? [
-              ...(message.locked
+              ...(message.locked || mute
                 ? []
                 : [{ label: t("Editar"), onClick: () => setEditing(message) }]),
               { label: t("Eliminar"), danger: true, onClick: () => setDeleting(message) },
@@ -258,7 +259,7 @@ export function Thread({
       ]);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me, touch],
+    [me, touch, mute],
   );
 
   const putReaction = useCallback(async (message: ChatMessage, emoji: string, on: boolean) => {
@@ -319,7 +320,7 @@ export function Thread({
         ) : null}
         <Padlock conversation={conversation} />
         <span className="flex-1" />
-        {orphan ? null : <CallButton conversationId={id} />}
+        {orphan ? null : <CallButton conversationId={id} mayStart={!mute} />}
         {conversation.kind === "direct" ? null : (
           <button
             type="button"
@@ -395,6 +396,7 @@ export function Thread({
                 onReact={putReaction}
                 onPicture={setPicture}
                 me={me}
+                mute={mute}
               />
             );
           })}
@@ -443,6 +445,13 @@ export function Thread({
       {orphan ? (
         <p className="shrink-0 border-t border-line p-4 text-center text-sm text-faint">
           {t("Esa cuenta ya no existe: solo puedes leer lo que se escribió.")}
+        </p>
+      ) : mute ? (
+        <p
+          data-ui="chat-read-only"
+          className="shrink-0 border-t border-line p-4 text-center text-sm text-faint"
+        >
+          {t("En este canal solo puedes leer.")}
         </p>
       ) : (
         <Composer
@@ -531,8 +540,11 @@ const Message = memo(function Message({
   onReact,
   onPicture,
   me,
+  mute,
 }: {
   me: string;
+  /** Only reads here. */
+  mute: boolean;
   message: ChatMessage;
   day: boolean;
   isNew: boolean;
@@ -634,24 +646,28 @@ const Message = memo(function Message({
           </div>
           {message.deleted ? null : (
             <div className="absolute -top-3.5 right-4 z-10 flex rounded-md border border-line bg-surface p-0.5 opacity-0 shadow-md group-hover/message:opacity-100 focus-within:opacity-100 pointer-coarse:top-0.5 pointer-coarse:right-1 pointer-coarse:border-transparent pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none">
-              <button
-                type="button"
-                aria-label={t("Reaccionar")}
-                title={t("Reaccionar")}
-                onClick={(event) => onPick(event, message)}
-                className={`${TOOL} pointer-coarse:hidden`}
-              >
-                <SmilePlus className="size-4" />
-              </button>
-              <button
-                type="button"
-                aria-label={t("Responder")}
-                title={t("Responder")}
-                onClick={() => onReply(message)}
-                className={`${TOOL} pointer-coarse:hidden`}
-              >
-                <Reply className="size-4" />
-              </button>
+              {mute ? null : (
+                <>
+                  <button
+                    type="button"
+                    aria-label={t("Reaccionar")}
+                    title={t("Reaccionar")}
+                    onClick={(event) => onPick(event, message)}
+                    className={`${TOOL} pointer-coarse:hidden`}
+                  >
+                    <SmilePlus className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("Responder")}
+                    title={t("Responder")}
+                    onClick={() => onReply(message)}
+                    className={`${TOOL} pointer-coarse:hidden`}
+                  >
+                    <Reply className="size-4" />
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 aria-label={t("Opciones del mensaje")}

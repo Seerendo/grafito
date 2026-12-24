@@ -41,6 +41,11 @@ export function isVaultDrag(data: DataTransfer): boolean {
   );
 }
 
+/** Rows or icons of one's own Carpeta Personal. */
+export function isPersonalDrag(data: DataTransfer): boolean {
+  return [DOC_MIME, PORT_MIME, MANY_MIME].some((type) => data.types.includes(type));
+}
+
 export function readMany(
   data: DataTransfer,
 ): { kind: "document" | "portfolio"; id: string }[] | null {

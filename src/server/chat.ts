@@ -18,6 +18,7 @@ import {
   type Conversation,
   type ConversationKind,
   type Mark,
+  type Posting,
   type Quote,
   type Reaction,
 } from "../domain/chat.ts";
@@ -61,6 +62,8 @@ type Row = {
   peer_id: string | null;
   peer_name: string | null;
   role: string | null;
+  runs: unknown;
+  posting: Posting | null;
   read_seq: number | null;
   muted: unknown;
   last_seq: number;
@@ -98,6 +101,7 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
     )
     select c.id, c.kind, c.org_id, c.name, c.last_seq, c.first_seq, c.last_at,
       o.name as org_name, p.id as peer_id, p.name as peer_name, m.role, m.read_seq, m.muted,
+      s.runs, s.posting,
       l.author_id, l.author_name, l.kind as message_kind, l.deleted, l.extras, l.epoch, l.id as message_id,
       case when l.epoch is null then left(l.body, 160) else l.body end as body
     from chat_conversation c
@@ -107,6 +111,24 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
       select u.id, u.name from chat_member x join "user" u on u.id = x.user_id
       where c.kind = 'direct' and x.conversation_id = c.id and x.user_id <> ${userId} limit 1
     ) p on true
+    left join lateral (
+      select
+        (
+          exists (select 1 from app_admin where user_id = ${userId})
+          or exists (select 1 from app_user_role where user_id = ${userId} and role_id = 'admin')
+          or exists (
+            select 1 from workspace w join share_grant g on g.share_id = w.share_id
+            where w.org_id = c.org_id and g.user_id = ${userId} and g.access = 'admin'
+              and (g.expires_at is null or g.expires_at > ${Date.now()}::bigint)
+          )
+        ) as runs,
+        (
+          select x.posting from chat_posting x
+          where x.conversation_id = c.id and x.user_id in ('', ${userId})
+          order by x.user_id desc limit 1
+        ) as posting
+      where c.kind = 'space'
+    ) s on true
     left join chat_message l on l.conversation_id = c.id and l.seq = c.last_seq
     where c.id = any(array(select id from found))
     order by c.last_at desc, c.id limit ${MAX_LISTED}
@@ -142,6 +164,8 @@ async function readConversations(sql: Sql, userId: string, only: string | null):
             : "") || row.name,
       peerId: row.peer_id,
       admin: row.kind === "group" && row.role === "admin",
+      runs: flag(row.runs),
+      posting: flag(row.runs) ? "all" : (row.posting ?? "all"),
       muted: flag(row.muted),
       last,
       first,
@@ -171,6 +195,13 @@ export async function conversationFor(sql: Sql, userId: string, id: string): Pro
   const found = (await readConversations(sql, userId, id))[0];
   if (!found) throw new ChatError(GONE);
   return found;
+}
+
+/** Refuse who was only let read, or only let write; see chat-posting.ts. */
+export function requirePosting({ posting }: Pick<Found, "posting">, attaching = false): void {
+  if (posting === "read") throw new ChatError("En este canal solo puedes leer.");
+  if (attaching && posting !== "all")
+    throw new ChatError("En este canal no puedes adjuntar archivos.");
 }
 
 async function groupFor(sql: Sql, userId: string, id: string): Promise<Found> {
@@ -314,6 +345,7 @@ export async function react(
 ): Promise<{ event: Extract<ChatEvent, { type: "reactions" }>; conversation: Found }> {
   if (!isEmoji(emoji)) throw new ChatError("Esa reacción no existe.");
   const conversation = await conversationFor(sql, userId, conversationId);
+  if (on) requirePosting(conversation);
   if (on)
     await sql`
       insert into chat_reaction (conversation_id, seq, user_id, emoji, created_at)
@@ -603,6 +635,7 @@ export async function sendMessage(
   const { files = [], items = [] } = input;
   const some = files.length + items.length > 0;
   const conversation = await conversationFor(sql, actor.id, conversationId);
+  requirePosting(conversation, some);
   const { body, epoch } = await readText(sql, conversation, input, some);
   if (conversation.kind === "direct" && !conversation.peerId)
     throw new ChatError("Esa cuenta ya no existe: solo puedes leer lo que se escribió.");
@@ -653,6 +686,8 @@ export async function changeMessage(
   { mentions: asked, epoch: closed }: { mentions?: readonly ChatMention[]; epoch?: number } = {},
 ): Promise<{ message: ChatMessage; conversation: Found }> {
   const conversation = await conversationFor(sql, userId, conversationId);
+  // Taking away what one wrote is always possible.
+  if (text !== null) requirePosting(conversation);
   const { body, epoch } = await readText(
     sql,
     conversation,
@@ -997,6 +1032,7 @@ export async function setMuted(
  * ran get somebody else. Their messages stay with their name, as in a conversation on paper.
  */
 export async function forgetPerson(sql: Sql, userId: string): Promise<void> {
+  await sql`delete from chat_posting where user_id = ${userId}`;
   await sql.transaction(async (tx) => {
     const rows = await tx<{ id: string; kind: string }>`
       select c.id, c.kind from chat_member m join chat_conversation c on c.id = m.conversation_id

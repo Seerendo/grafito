@@ -33,6 +33,7 @@ import {
   sweepMessages,
   writeKeep,
 } from "../../src/server/chat.ts";
+import { readPosting, setPosting } from "../../src/server/chat-posting.ts";
 import { answerBackup, askBackup, backupPage, backupState } from "../../src/server/chat-backup.ts";
 import {
   createIdentity,
@@ -109,6 +110,7 @@ for (const file of [
   "0079_notices",
   "0080_chat_keys",
   "0081_chat_backup",
+  "0087_chat_posting",
 ])
   await db.exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
 await db.exec("insert into workspace values ('sub','ws')");
@@ -726,4 +728,52 @@ test("una copia: de lo directo cualquiera; de un grupo o un canal, con permiso d
   assert.equal((await backupState(sql, "ana", main.id)).runs, true);
   await answerBackup(sql, who("ana"), main.id, "eva", false);
   await refuses(backupPage(sql, "eva", main.id, 0));
+});
+
+test("quien administra el espacio dice quién escribe en su canal", async () => {
+  await sql`delete from share_grant`;
+  const { id } = await channel("ana", "Dirección");
+  const place = { conversationId: id };
+  const file = { id: randomUUID(), name: "a.txt", size: 1, mime: "text/plain" } as never;
+  await refuses(readPosting(sql, "ana", place));
+  await refuses(setPosting(sql, who("ana"), place, null, "read"));
+
+  // Un administrador del sistema, aunque no esté en el canal.
+  await setPosting(sql, who("root"), { orgId: "org" }, null, "read");
+  const said = (await write("eva", id, "hola").catch((error: Error) => error)) as Error;
+  assert.equal(said.message, "En este canal solo puedes leer.");
+  await refuses(write("ana", id, "hola"));
+  const seen = (await listConversations(sql, "eva")).find((item) => item.id === id)!;
+  assert.deepEqual([seen.posting, seen.runs], ["read", false]);
+
+  // A una persona se le da aparte; adjuntar es otro permiso.
+  await setPosting(sql, who("root"), place, "eva", "write");
+  const { message } = await write("eva", id, "ahora sí");
+  await refuses(sendMessage(sql, who("eva"), id, { id: randomUUID(), text: "", files: [file] }));
+  await react(sql, "eva", id, message.seq, "👍", true);
+  await refuses(react(sql, "ana", id, message.seq, "👍", true));
+
+  // Con el permiso retirado puede borrar lo suyo, no cambiarlo.
+  await setPosting(sql, who("root"), place, "eva", null);
+  await refuses(changeMessage(sql, "eva", id, message.seq, "otra cosa", erase));
+  await changeMessage(sql, "eva", id, message.seq, null, erase);
+
+  // Quien administra el espacio lo gestiona, y siempre escribe.
+  await sql`insert into share_grant values ('share', 'ana', 'admin', null)`;
+  await write("ana", id, "aviso");
+  const state = await readPosting(sql, "ana", place);
+  assert.equal(state.everybody, "read");
+  assert.deepEqual(
+    state.people
+      .filter((person) => person.id !== "nuevo")
+      .map((person) => [person.id, person.admin, person.own]),
+    [
+      ["ana", true, null],
+      ["eva", false, null],
+    ],
+  );
+  await refuses(setPosting(sql, who("ana"), place, "leo", "all"));
+  await setPosting(sql, who("ana"), place, null, "all");
+  await write("eva", id, "de vuelta");
+  await sql`delete from share_grant where user_id = 'ana'`;
 });

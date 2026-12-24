@@ -78,6 +78,8 @@ export type DialogState =
   | { type: "delete-many"; keys: string[] }
   /** Give what the same keys name to another person. */
   | { type: "transfer"; keys: string[] }
+  /** Move them to a workspace; `start` is the folder they were dropped on. */
+  | { type: "to-workspace"; keys: string[]; start?: { shareId: string; folderId: string } }
   /** Signature tracking for owned or shared documents. */
   | { type: "signatures"; docId: string; shareId?: string }
   | { type: "rename-document"; id: string }

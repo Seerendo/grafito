@@ -2,11 +2,21 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { cleanDesign, MAX_TABLES, packRows } from "@/domain/vault/app";
 import type { TableField } from "@/domain/vault/table";
+import { PERMISSION } from "@/domain/permissions";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { appDocument, proposePages, readColumns, readDesign, saveDesign } from "@/server/app";
+import { requireLease } from "@/server/lease";
+import { allows, readUserProfile } from "@/server/profile";
+import {
+  appDocument,
+  createApp,
+  proposePages,
+  readColumns,
+  readDesign,
+  saveDesign,
+} from "@/server/app";
 import { isPublished } from "@/server/app-link";
 import { sharerFor } from "@/server/share-access";
-import { tableDocument } from "@/server/table";
+import { appTables, sharedTables } from "@/server/app-tables";
 import { tableAccess } from "@/server/table-access";
 import { readFields } from "@/server/table-fields";
 import { VaultError } from "@/server/vault";
@@ -19,13 +29,8 @@ import { VaultError } from "@/server/vault";
 const id = z.string().min(1).max(80);
 const where = z.object({ docId: id, shareId: id.optional() });
 
-type Access = NonNullable<Awaited<ReturnType<typeof tableAccess>>>;
-
-/** A table this person can open beside the application: of the same vault, or the same share. */
-async function openable(ctx: Access, tableId: string): Promise<{ title: string } | null> {
-  if (ctx.viewer.reads && !(await ctx.viewer.reads(tableId))) return null;
-  return tableDocument(ctx.sql, ctx.ownerId, tableId);
-}
+/** A table, and whose it is when it is not of the vault of the application. */
+const source = z.object({ tableId: id, ownerId: id.optional() });
 
 export type AppTable = { title: string; fields: TableField[] };
 
@@ -39,12 +44,15 @@ export const appOpen = createServerFn({ method: "GET" })
       return { ok: false as const, error: "No puedes ver esta aplicación." };
     const design = await readDesign(ctx.sql, ctx.ownerId, data.docId);
     const tables: Record<string, AppTable | null> = {};
-    for (const { tableId } of design.tables) {
-      const found = await openable(ctx, tableId);
+    const find = appTables(ctx);
+    let canPrint = true;
+    for (const { tableId, ownerId } of design.tables) {
+      const found = await find(tableId, ownerId);
       tables[tableId] = found && {
         title: found.title,
-        fields: await readFields(ctx.sql, ctx.ownerId, tableId),
+        fields: await readFields(ctx.sql, found.ownerId, tableId),
       };
+      if (found && !found.taken) canPrint = false;
     }
     const owner = await sharerFor(context.userId, data.shareId, {
       kind: "document",
@@ -53,6 +61,7 @@ export const appOpen = createServerFn({ method: "GET" })
     return {
       ok: true as const,
       canEdit: ctx.canEdit,
+      canPrint,
       canPublish: Boolean(owner?.canShare),
       published: owner?.canShare ? await isPublished(ctx.sql, ctx.ownerId, data.docId) : false,
       design,
@@ -64,18 +73,21 @@ export const appOpen = createServerFn({ method: "GET" })
 export const appRows = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    where.extend({ tableId: id, columns: z.array(id).max(300).nullable() }).parse(input),
+    where
+      .merge(source)
+      .extend({ columns: z.array(id).max(300).nullable() })
+      .parse(input),
   )
   .handler(async ({ context, data }) => {
     const ctx = await tableAccess(context.userId, data, false);
-    const found = ctx && (await openable(ctx, data.tableId));
+    const found = ctx && (await appTables(ctx)(data.tableId, data.ownerId));
     if (!ctx || !found) return { ok: false as const, error: "No puedes ver esta tabla." };
     const { rows, ...read } = await readColumns(
       ctx.sql,
-      ctx.ownerId,
+      found.ownerId,
       data.tableId,
       data.columns,
-      ctx.viewer,
+      found.viewer,
     );
     const columns = data.columns ?? read.fields.map((field) => field.id);
     return { ok: true as const, title: found.title, ...read, packed: packRows(rows, columns) };
@@ -89,7 +101,7 @@ export const appSave = createServerFn({ method: "POST" })
         rev: z.number().int().min(0),
         // What is in each page is cleaned by the domain, piece by piece.
         pages: z.array(z.record(z.string(), z.unknown())).max(100),
-        tables: z.array(z.object({ tableId: id })).max(100),
+        tables: z.array(source).max(100),
       })
       .parse(input),
   )
@@ -108,22 +120,65 @@ export const appSave = createServerFn({ method: "POST" })
 export const appPropose = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    where.extend({ tables: z.array(id).min(1).max(MAX_TABLES) }).parse(input),
+    where.extend({ tables: z.array(source).min(1).max(MAX_TABLES) }).parse(input),
   )
   .handler(async ({ context, data }) => {
     const ctx = await tableAccess(context.userId, data, true);
     if (!ctx || !(await appDocument(ctx.sql, ctx.ownerId, data.docId)))
       return { ok: false as const, error: "No puedes cambiar esta aplicación." };
-    const tables: { id: string; title: string }[] = [];
-    for (const tableId of new Set(data.tables)) {
-      const found = await openable(ctx, tableId);
+    const find = appTables(ctx);
+    const tables = new Map<string, { id: string; title: string; ownerId: string }>();
+    for (const { tableId, ownerId } of data.tables) {
+      const found = await find(tableId, ownerId);
       if (!found) return { ok: false as const, error: "No puedes ver esta tabla." };
-      tables.push({ id: tableId, title: found.title });
+      tables.set(tableId, { id: tableId, title: found.title, ownerId: found.ownerId });
     }
     try {
-      return (await proposePages(ctx.sql, ctx.ownerId, data.docId, tables))
+      return (await proposePages(ctx.sql, ctx.ownerId, data.docId, [...tables.values()]))
         ? { ok: true as const }
         : { ok: false as const, error: "Otra persona la cambió mientras tanto." };
+    } catch (error) {
+      if (error instanceof VaultError) return { ok: false as const, error: error.message };
+      throw error;
+    }
+  });
+
+/** The tables others share with this person, workspaces included, to choose them. */
+export const appSharedTables = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await requireLease(context.userId);
+    const profile = await readUserProfile(sql, context.userId);
+    return allows(profile, PERMISSION.notesRead) ? sharedTables(sql, context.userId) : [];
+  });
+
+/**
+ * An application of one's own from a table, with its first page made: beside the table when it is
+ * one's own, and in the Carpeta Personal when somebody shares it, to read or to edit.
+ */
+export const appFromTable = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    where.extend({ portfolioId: id.nullable().default(null) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const { userId } = context;
+    const ctx = await tableAccess(userId, data, false);
+    const found = ctx && (await appTables(ctx)(data.docId));
+    if (!ctx || !found) return { ok: false as const, error: "No puedes ver esta tabla." };
+    const profile = await readUserProfile(ctx.sql, userId);
+    if (!allows(profile, PERMISSION.filesUpload) || !allows(profile, PERMISSION.notesEdit))
+      return { ok: false as const, error: "Tu rol no permite crear aplicaciones." };
+    try {
+      const made = await createApp(ctx.sql, userId, {
+        title: found.title,
+        portfolioId: data.shareId ? null : data.portfolioId,
+        actor: ctx.actor,
+      });
+      await proposePages(ctx.sql, userId, made.id, [
+        { id: data.docId, title: found.title, ownerId: found.ownerId },
+      ]);
+      return { ok: true as const, id: made.id };
     } catch (error) {
       if (error instanceof VaultError) return { ok: false as const, error: error.message };
       throw error;

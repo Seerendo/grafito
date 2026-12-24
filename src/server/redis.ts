@@ -1,6 +1,7 @@
 import {
+  editingBeat,
   personOf,
-  presenceEntry,
+  type Beat,
   type Entry,
   type Person,
   type PresenceInput,
@@ -130,34 +131,39 @@ export async function redisDropNote(id: string): Promise<void> {
 const PRESENCE = "grafito:presence:";
 
 /**
- * Cross-replica editing presence in one hash per note, storing editor names, carets and heartbeat
- * timestamps. Return null without Redis; presence.ts provides the local fallback.
+ * Presence across replicas (presence.ts): one hash per list, storing names, carets and heartbeat
+ * timestamps. Null without Redis; presence.ts provides the local fallback.
  */
+export const redisBeat: Beat = async (key, userId, entry, ttlMs, now) => {
+  const redis = await client();
+  if (!redis) return null;
+  const hash = PRESENCE + key;
+  if (entry) await redis.hSet(hash, userId, JSON.stringify(entry));
+  else await redis.hDel(hash, userId);
+  await redis.pExpire(hash, ttlMs * 2);
+  const others: [string, Entry][] = [];
+  const stale: string[] = [];
+  for (const [id, raw] of Object.entries(await redis.hGetAll(hash))) {
+    try {
+      const one = JSON.parse(raw) as Entry;
+      if (now - one.at > ttlMs) stale.push(id);
+      else if (id !== userId) others.push([id, one]);
+    } catch {
+      stale.push(id);
+    }
+  }
+  if (stale.length > 0) await redis.hDel(hash, stale);
+  return others;
+};
+
 export async function redisTouchPresence(
   input: PresenceInput,
   ttlMs: number,
   now = Date.now(),
 ): Promise<Person[] | null> {
-  const redis = await client();
-  if (!redis) return null;
-  const key = `${PRESENCE}${input.ownerId}:${input.docId}`;
-  if (input.editing) await redis.hSet(key, input.userId, JSON.stringify(presenceEntry(input, now)));
-  else await redis.hDel(key, input.userId);
-  await redis.pExpire(key, ttlMs * 2);
-  const all = await redis.hGetAll(key);
-  const people: Person[] = [];
-  const stale: string[] = [];
-  for (const [userId, raw] of Object.entries(all)) {
-    try {
-      const entry = JSON.parse(raw) as Entry;
-      if (now - entry.at > ttlMs) stale.push(userId);
-      else if (userId !== input.userId) people.push(personOf(userId, entry));
-    } catch {
-      stale.push(userId);
-    }
-  }
-  if (stale.length > 0) await redis.hDel(key, stale);
-  return people;
+  const { key, entry } = editingBeat(input, now);
+  const others = await redisBeat(key, input.userId, entry, ttlMs, now);
+  return others?.map(([id, one]) => personOf(id, one)) ?? null;
 }
 
 const TREE = "grafito:tree:";

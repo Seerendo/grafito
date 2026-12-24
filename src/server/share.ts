@@ -222,7 +222,7 @@ export async function ownerShares(
 }
 
 /** Archive still-active grants and public links. */
-async function archiveShare(
+export async function archiveShare(
   sql: Sql,
   ownerId: string,
   shareId: string,

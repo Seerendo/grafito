@@ -9,8 +9,8 @@ import { notePurge } from "@/server/purge-audit";
 import { allows, readUserProfile } from "@/server/profile";
 import { listVersions, readVersion } from "@/server/history";
 import { editableTarget, grantedDocOwner } from "@/server/share";
-import { TTL_MS as PRESENCE_TTL_MS, touchPresence } from "@/server/presence";
-import { redisTouchPresence } from "@/server/redis";
+import { TTL_MS as PRESENCE_TTL_MS, touchPresence, touchViewers } from "@/server/presence";
+import { redisBeat, redisTouchPresence } from "@/server/redis";
 import { putBlob, readBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { logEvent, since } from "@/server/telemetry";
@@ -277,6 +277,47 @@ export const notePresence = createServerFn({ method: "POST" })
       newer,
       access: editable ? ("edit" as const) : ("read" as const),
     };
+  });
+
+/** Say that one has a document of any kind open, or closes it, and read who else does. */
+export const docViewers = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    target.extend({ editing: z.boolean(), here: z.boolean() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const { userId } = context;
+    const sql = await requireLease(userId);
+    const ownerId = data.shareId
+      ? await grantedDocOwner(sql, userId, data.shareId, data.docId)
+      : userId;
+    if (!ownerId) {
+      // Whoever lost the access with it open still leaves: they only take themselves away, and
+      // are told nothing of who stays.
+      if (!data.here && data.shareId) {
+        const [share] = await sql<{ owner_id: string }>`
+          select owner_id from share_item where id = ${data.shareId} limit 1`;
+        if (share)
+          await touchViewers(
+            {
+              ownerId: share.owner_id,
+              docId: data.docId,
+              userId,
+              name: "",
+              editing: false,
+              here: false,
+            },
+            redisBeat,
+          );
+      }
+      return { ok: false as const };
+    }
+    const { actor } = await actorFor(sql, userId);
+    const people = await touchViewers(
+      { ownerId, docId: data.docId, userId, name: actor, editing: data.editing, here: data.here },
+      redisBeat,
+    );
+    return { ok: true as const, me: { id: userId, name: actor }, people };
   });
 
 // Trash.

@@ -7,7 +7,14 @@ import { copyItems } from "@/server/copy";
 import { requireLease } from "@/server/lease";
 import { deliverNotice } from "@/server/notify";
 import { allows, readUserProfile, type UserProfile } from "@/server/profile";
-import { transferItems, transferTarget } from "@/server/transfer";
+import { mayWriteInPortfolio, shareForUser } from "@/server/share";
+import { subtree } from "@/server/space";
+import {
+  moveToWorkspaceFolder,
+  transferItems,
+  transferPlace,
+  transferTarget,
+} from "@/server/transfer";
 import { VaultError } from "@/server/vault";
 
 /** Copy and paste, and giving what is one's own to another person. */
@@ -87,6 +94,60 @@ export const transferVault = createServerFn({ method: "POST" })
         kind: "transfer",
       });
       return { ok: true as const, ...given, notice };
+    } catch (error) {
+      if (!(error instanceof VaultError)) throw error;
+      return { ok: false as const, error: error.message };
+    }
+  });
+
+/** Move what is in one's Carpeta Personal to a folder of a workspace that one may edit. */
+export const moveToWorkspace = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ items, shareId: id, folderId: id }).parse(input))
+  .handler(async ({ context, data }) => {
+    const { userId } = context;
+    const sql = await requireLease(userId);
+    const profile = await readUserProfile(sql, userId);
+    // It leaves one's vault and it is new there: what deleting and creating ask for.
+    const needed = [
+      PERMISSION.notesCreate,
+      PERMISSION.filesUpload,
+      ...(data.items.portfolios.length ? [PERMISSION.portfoliosManage] : []),
+      deletePermission("markdown"),
+      deletePermission("file"),
+    ];
+    if (!needed.every((key) => allows(profile, key)))
+      return { ok: false as const, error: "Tu rol no permite mover esto." };
+    const share = await shareForUser(sql, userId, data.shareId);
+    const workspace =
+      share && share.ownerId !== userId ? await transferPlace(sql, share.ownerId) : null;
+    if (
+      !share ||
+      !workspace ||
+      share.kind !== "portfolio" ||
+      !(await subtree(sql, share.ownerId, share.targetId)).includes(data.folderId) ||
+      !(await mayWriteInPortfolio(sql, share, userId, data.folderId))
+    )
+      return { ok: false as const, error: "No puedes añadir nada a ese portafolio." };
+    try {
+      const moved = await moveToWorkspaceFolder(sql, {
+        from: userId,
+        to: share.ownerId,
+        items: data.items,
+        into: {
+          folderId: data.folderId,
+          mover: userId,
+          grantMover: share.access !== "admin" && share.access !== "edit",
+        },
+      });
+      const named = moved.titles.slice(0, 5).join(", ") + (moved.titles.length > 5 ? "…" : "");
+      await logActivity(sql, {
+        actorId: userId,
+        actorName: actorOf(profile),
+        area: "Bóveda",
+        message: `Mueve al espacio de trabajo «${workspace.name}»: ${named}`,
+      });
+      return { ok: true as const, ...moved };
     } catch (error) {
       if (!(error instanceof VaultError)) throw error;
       return { ok: false as const, error: error.message };

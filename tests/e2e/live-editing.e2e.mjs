@@ -78,7 +78,7 @@ for (const engine of engines) {
       await theirText().click();
       await mine.locator("[data-remote-caret]").waitFor({ state: "attached" });
       await theirs.locator("[data-remote-caret]").waitFor({ state: "attached" });
-      await mine.locator('[data-ui="editing-now"]').waitFor();
+      await mine.locator('[data-ui="viewers"]').waitFor();
       const name = await mine.locator("[data-remote-caret]").getAttribute("data-remote-caret");
       assert.match(name, /^e2elvg/);
       if (process.env.E2E_SHOTS) {

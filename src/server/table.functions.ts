@@ -10,7 +10,7 @@ import {
   MAX_WIDGETS,
   WIDGET_KINDS,
 } from "@/domain/vault/pivot";
-import { FIELD_TYPES, VIEW_MODES } from "@/domain/vault/table";
+import { FIELD_TYPES, MAX_FROZEN, VIEW_MODES } from "@/domain/vault/table";
 import { requireLease } from "@/server/lease";
 import { tableAccess } from "@/server/table-access";
 import { readUserProfile } from "@/server/profile";
@@ -205,6 +205,7 @@ export const tableSaveLayout = createServerFn({ method: "POST" })
             )
             .max(MAX_WIDGETS)
             .optional(),
+          frozen: z.array(id).max(MAX_FROZEN).optional(),
         }),
       })
       .parse(input),

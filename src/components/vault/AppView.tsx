@@ -55,7 +55,14 @@ import { overTime, type Widget } from "@/domain/vault/pivot";
 import type { TableField, TableRow } from "@/domain/vault/table";
 import { uuid } from "@/lib/uuid";
 import { publicAppOpen } from "@/server/app-link.functions";
-import { appOpen, appPropose, appSave, type AppTable } from "@/server/app.functions";
+import {
+  appOpen,
+  appPropose,
+  appSave,
+  appSharedTables,
+  type AppTable,
+} from "@/server/app.functions";
+import type { SharedTable } from "@/server/app-tables";
 import { AppCanvas } from "./AppCanvas";
 import { spotUnder } from "./canvas-look";
 import {
@@ -89,7 +96,7 @@ import { cardActions, copiedItem, copyItem, menuOf, twin, twinPage } from "./app
 import { FROM_TABLE, PARTS, type Part } from "./app-parts";
 import { cellText } from "./cell-text";
 import { grouper } from "./row-groups";
-import { useTargets } from "./table-targets";
+import { useTargets, type Target } from "./table-targets";
 import { Choice, IconButton, WidgetCard, WidgetEditor } from "./TableDashboard";
 import { useAppTables, type AppRows, type AppWhere } from "./use-app-tables";
 import { isNumeric, titleOf } from "./widget-format";
@@ -102,6 +109,7 @@ import { WidgetGrid } from "./WidgetGrid";
 
 /** What is designed: the pages, and the tables chosen for them. */
 type Design = { pages: AppPage[]; chosen: string[] };
+const NO_TABLES: SharedTable[] = [];
 type Opened = Design & {
   canEdit: boolean;
   canPublish: boolean;
@@ -154,6 +162,9 @@ export function AppView({
   const [chosen, setChosen] = useState<Record<string, Record<string, Chosen>>>({});
   const [source, setSource] = useState("");
   const [editing, setEditing] = useState<Editing>(null);
+  /** Tables of other vaults: whose each one is. */
+  const owners = useRef(new Map<string, string>());
+  const [offered, setOffered] = useState<SharedTable[]>(NO_TABLES);
   const body = useRef<HTMLDivElement>(null);
   const { targets, title: refTitle } = useTargets(shareId, docId);
 
@@ -193,11 +204,13 @@ export function AppView({
     rev.current = result.design.rev;
     waiting.current = null;
     setUndo([]);
+    for (const { tableId, ownerId } of result.design.tables)
+      if (ownerId) owners.current.set(tableId, ownerId);
     setOpened({
       canEdit: result.canEdit,
       canPublish: result.canPublish,
       published: result.published,
-      canPrint: true,
+      canPrint: result.canPrint,
       pages: result.design.pages,
       chosen: result.design.tables.map((table) => table.tableId),
       tables: result.tables,
@@ -206,6 +219,10 @@ export function AppView({
   }, [where]);
   useEffect(() => void load(), [load]);
 
+  const sourceOf = (tableId: string) => {
+    const ownerId = owners.current.get(tableId);
+    return ownerId ? { tableId, ownerId } : { tableId };
+  };
   const store = async (design: Design) => {
     setOpened((now) => now && { ...now, ...design });
     waiting.current = design;
@@ -221,7 +238,7 @@ export function AppView({
           ...(shareId ? { shareId } : {}),
           rev: rev.current,
           pages: next.pages,
-          tables: next.chosen.map((tableId) => ({ tableId })),
+          tables: next.chosen.map(sourceOf),
         },
       }).catch(() => ({ ok: false as const, stale: false, error: t("No se pudo guardar.") }));
       if (result.ok) {
@@ -248,13 +265,38 @@ export function AppView({
     void store(before);
   };
 
-  const canPrint = token ? Boolean(opened?.canPrint) : mayPrint;
+  const canPrint = Boolean(opened?.canPrint) && (token ? true : mayPrint);
   const editable = Boolean(opened?.canEdit && mayEdit);
   const edits = editable && designing;
   const pages = opened?.pages ?? [];
   const page = pages.find((item) => item.id === pageId) ?? pages[0] ?? null;
 
-  const known = targets.filter((target) => target.table);
+  const beside = targets.filter((target) => target.table);
+  // Those others share come after one's own, or after those of this folder.
+  const known: Target[] = [
+    ...beside,
+    ...offered
+      .filter(({ id }) => !beside.some((target) => target.id === id))
+      .map((table) => ({ ...table, kind: "document" as const, file: true, table: true })),
+  ];
+  const choosing = editing?.type === "tables" || editing?.type === "propose";
+  useEffect(() => {
+    if (!choosing) return;
+    let alive = true;
+    void appSharedTables()
+      .then((list) => {
+        if (!alive) return;
+        for (const { id, ownerId } of list) {
+          if (!beside.some((target) => target.id === id)) owners.current.set(id, ownerId);
+        }
+        setOffered(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choosing]);
   const tablesChosen = opened?.chosen ?? [];
   /** The table something new starts with: the last one used. */
   const from =
@@ -277,7 +319,7 @@ export function AppView({
     const used = tablesOf([page]).filter((id) => tableInfo[id] !== null);
     const all = open && !used.includes(open) ? [...used, open] : used;
     return all.map((tableId) => ({
-      tableId,
+      ...sourceOf(tableId),
       // Only the columns it shows, except to choose among them.
       columns:
         tableId === open || !tableInfo[tableId] ? null : columnsNeeded(page, tableId, fieldsOf),
@@ -360,7 +402,7 @@ export function AppView({
     setMessage("");
     const before = pages.length;
     const result = await appPropose({
-      data: { docId, ...(shareId ? { shareId } : {}), tables },
+      data: { docId, ...(shareId ? { shareId } : {}), tables: tables.map(sourceOf) },
     }).catch(() => null);
     if (!result?.ok) return setMessage(t(result?.error ?? "No se pudo guardar."));
     const design = await load();

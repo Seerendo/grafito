@@ -44,7 +44,8 @@ import {
 } from "./shared-tree";
 import { intl, t } from "@/app/i18n";
 import { useNotePresence } from "@/app/presence";
-import { EditingNow } from "@/components/vault/EditingNow";
+import { editsInPlace } from "@/app/viewers";
+import { ViewersNow } from "@/components/vault/ViewersNow";
 import { RemoteCarets } from "@/components/vault/RemoteCarets";
 import { carryCaret, mergeLive } from "@/domain/vault/live";
 import { requestNotePdf } from "@/app/note-pdf";
@@ -611,6 +612,19 @@ export function SharedViewer({
                 {t(message)}
               </span>
             ) : null}
+            {active && !tree.share.token ? (
+              <ViewersNow
+                docId={active.id}
+                shareId={tree.share.id}
+                editing={
+                  active.file
+                    ? docWritable && Boolean(onChange) && editsInPlace(active.file.name)
+                    : editing
+                }
+                shared
+                editors={people}
+              />
+            ) : null}
             <span ref={setSlot} className="flex items-center" />
             <PrintButton print={print} className="size-9" />
             <FullscreenButton className="!size-9" />
@@ -893,7 +907,6 @@ export function SharedViewer({
             </form>
           </Modal>
         ) : null}
-        <EditingNow people={people} />
         {conflict && active ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-danger/40 bg-danger/10 px-4 py-2 text-sm sm:px-5">
             <span className="min-w-0 flex-1">

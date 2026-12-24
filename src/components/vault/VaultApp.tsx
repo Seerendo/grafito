@@ -27,6 +27,7 @@ import {
 } from "@/components/share/shared-tree";
 import { SignatureDialog } from "./SignatureDialog";
 import { ShareDialog } from "./ShareDialog";
+import { ToWorkspaceDialog } from "./ToWorkspaceDialog";
 import { TransferDialog } from "./TransferDialog";
 import { GitDialog } from "./GitDialog";
 import { DocumentAccessDialog } from "./DocumentAccessDialog";
@@ -841,6 +842,11 @@ function VaultDialogs() {
 
   if (dialog.type === "transfer")
     return <TransferDialog keys={dialog.keys} onClose={() => setDialog(null)} />;
+
+  if (dialog.type === "to-workspace")
+    return (
+      <ToWorkspaceDialog keys={dialog.keys} start={dialog.start} onClose={() => setDialog(null)} />
+    );
 
   if (dialog.type === "shared-portfolio") {
     return (

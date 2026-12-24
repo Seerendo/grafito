@@ -131,8 +131,6 @@ export const en: Record<string, string> = {
   API: "API",
   "El correo no es válido.": "The email isn't valid.",
   "Guardado junto con los cambios de otra persona": "Saved together with someone else's changes",
-  "{0} está editando esta nota.": "{0} is editing this note.",
-  "{0} están editando esta nota.": "{0} are editing this note.",
   "Vincular selección": "Link selection",
   "No se pudo abrir el PDF.": "Couldn't open the PDF.",
   "pág. {0}": "p. {0}",
@@ -1339,6 +1337,10 @@ export const en: Record<string, string> = {
     "The table is empty. Add a row or import a CSV.",
   "La tabla está vacía.": "The table is empty.",
   "Borrar la columna": "Delete the column",
+  "Fijar la columna": "Freeze the column",
+  "Dejar de fijar la columna": "Unfreeze the column",
+  "Se queda a la vista mientras te desplazas por las demás":
+    "It stays in sight while you scroll through the others",
   "Las filas elegidas se borrarán. No se puede deshacer.":
     "The selected rows will be deleted. This can't be undone.",
   "«{0}» y sus valores en todas las filas se borrarán. No se puede deshacer.":
@@ -3375,4 +3377,54 @@ export const en: Record<string, string> = {
   "Clasificación de la carpeta {0}: de {1} a sin clasificar.":
     "Classification of the folder {0}: from {1} to unclassified.",
   Bóveda: "Vault",
+  "Crear una aplicación": "Create an application",
+  "No se pudo crear la aplicación.": "The application could not be created.",
+  "Tu rol no permite crear aplicaciones.": "Your role does not allow creating applications.",
+  "Muestra tablas que te comparten: solo se publica con las tuyas. Quítalas de las páginas para publicarla.":
+    "It shows tables shared with you: it is only published with your own. Remove them from the pages to publish it.",
+  "Quién puede escribir": "Who can write",
+  "Quién puede escribir en el chat de {0}": "Who can write in the chat of {0}",
+  "En el canal de «{0}». Quien administra el espacio de trabajo siempre puede escribir.":
+    "In the channel of “{0}”. Whoever administers the workspace can always write.",
+  "Lo que pueden todos": "What everybody can do",
+  "Lo que puede {0}": "What {0} can do",
+  "Como todos": "Same as everybody",
+  "Solo leer": "Only read",
+  Escribir: "Write",
+  "Escribir y adjuntar": "Write and attach",
+  "En este canal solo puedes leer.": "In this channel you can only read.",
+  "En este canal no puedes adjuntar archivos.": "In this channel you cannot attach files.",
+  "Solo quien administra el espacio de trabajo puede cambiarlo.":
+    "Only whoever administers the workspace can change it.",
+  "En el canal de «{0}», {1}: solo leer": "In the channel of “{0}”, {1}: only read",
+  "En el canal de «{0}», {1}: escribir": "In the channel of “{0}”, {1}: write",
+  "En el canal de «{0}», {1}: escribir y adjuntar":
+    "In the channel of “{0}”, {1}: write and attach",
+  "En el canal de «{0}», {1}: lo mismo que todos":
+    "In the channel of “{0}”, {1}: same as everybody",
+  "Mover a un espacio de trabajo…": "Move to a workspace…",
+  "Mover «{0}» a un espacio de trabajo": "Move “{0}” to a workspace",
+  "Mover {n} elementos a un espacio de trabajo": "Move {n} items to a workspace",
+  "Pasa a ser de la organización: sale de tu Carpeta Personal, con su historial y sus comentarios, y lo ve quien ve la carpeta que elijas. Lo que tenías compartido y sus enlaces públicos dejan de funcionar.":
+    "It becomes the organization's: it leaves your Personal Folder, with its history and comments, and whoever sees the folder you choose sees it. What you had shared and its public links stop working.",
+  "No tienes ningún espacio de trabajo.": "You have no workspace.",
+  "No se pudo abrir el espacio de trabajo.": "The workspace could not be opened.",
+  Destino: "Destination",
+  "No hay portafolios dentro.": "There are no portfolios inside.",
+  "Aquí no puedes añadir nada: entra en un portafolio que puedas editar.":
+    "You cannot add anything here: go into a portfolio you can edit.",
+  "Moviendo…": "Moving…",
+  "Mover aquí": "Move here",
+  "Movido a «{0}».": "Moved to “{0}”.",
+  "Tu rol no permite mover esto.": "Your role does not allow moving this.",
+  "Ese portafolio ya no está.": "That portfolio is no longer there.",
+  "Mueve al espacio de trabajo «{0}»: {1}": "Moves to the workspace “{0}”: {1}",
+  "1 editando": "1 editing",
+  "{n} editando": "{n} editing",
+  "1 viendo": "1 viewing",
+  "{n} viendo": "{n} viewing",
+  "Personas con el documento abierto: {0}": "People with the document open: {0}",
+  "Personas con el documento abierto": "People with the document open",
+  Editando: "Editing",
+  Viendo: "Viewing",
 };

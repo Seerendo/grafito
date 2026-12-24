@@ -227,7 +227,11 @@ export type TableLayout = {
   kanbanFieldId: string | null;
   calendarFieldId: string | null;
   widgets: Widget[];
+  /** Columns that stay in sight while the others are scrolled. */
+  frozen: string[];
 };
+
+export const MAX_FROZEN = 20;
 
 export function cleanLayout(value: unknown): TableLayout {
   const raw = value && typeof value === "object" ? (value as Partial<TableLayout>) : {};
@@ -241,6 +245,9 @@ export function cleanLayout(value: unknown): TableLayout {
     kanbanFieldId: id(raw.kanbanFieldId),
     calendarFieldId: id(raw.calendarFieldId),
     widgets: cleanWidgets(raw.widgets),
+    frozen: [
+      ...new Set((Array.isArray(raw.frozen) ? raw.frozen : []).flatMap((one) => id(one) ?? [])),
+    ].slice(0, MAX_FROZEN),
   };
 }
 

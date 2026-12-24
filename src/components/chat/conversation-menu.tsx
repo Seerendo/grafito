@@ -9,9 +9,10 @@ import { unreadOf, type Conversation } from "@/domain/chat";
 import { chatChangeGroup, type GroupChange } from "@/server/chat.functions";
 import { BackupDialog } from "./BackupDialog";
 import { Members, RenameGroup } from "./ChatDialogs";
+import { PostingDialog } from "./PostingDialog";
 import { Sure } from "./Sure";
 
-type Dialog = "members" | "rename" | "leave" | "backup";
+type Dialog = "posting" | "members" | "rename" | "leave" | "backup";
 
 /**
  * What can be done with a conversation, the same from its button, from its name in the list and
@@ -56,6 +57,7 @@ export function useConversationMenu(onGone: (id: string) => void) {
         : []),
       ...(kind === "direct" ? [] : [{ label: t("Personas"), onClick: ask("members") }]),
       ...(item.admin ? [{ label: t("Cambiar el nombre"), onClick: ask("rename") }] : []),
+      ...(item.runs ? [{ label: t("Quién puede escribir"), onClick: ask("posting") }] : []),
       { label: t("Guardar una copia"), onClick: ask("backup") },
       ...(kind === "group"
         ? [{ label: t("Salir del grupo"), danger: true, onClick: ask("leave") }]
@@ -80,6 +82,9 @@ export function useConversationMenu(onGone: (id: string) => void) {
       ) : null}
       {conversation && asked?.what === "members" ? (
         <Members conversation={conversation} onClose={close} />
+      ) : null}
+      {conversation && asked?.what === "posting" ? (
+        <PostingDialog place={{ conversationId: conversation.id }} onClose={close} />
       ) : null}
       {conversation && asked?.what === "backup" ? (
         <BackupDialog conversation={conversation} onClose={close} />

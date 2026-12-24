@@ -115,6 +115,9 @@ export type ChatMessage = {
   reactions?: Reaction[];
 };
 
+/** What somebody may do in a conversation; see server/chat-posting.ts. */
+export type Posting = "read" | "write" | "all";
+
 export type Conversation = {
   id: string;
   kind: ConversationKind;
@@ -123,6 +126,9 @@ export type Conversation = {
   peerId: string | null;
   /** Runs the group: its name and its people. */
   admin: boolean;
+  /** Runs the workspace of the channel: says who may write in it. */
+  runs: boolean;
+  posting: Posting;
   muted: boolean;
   last: number;
   read: number;

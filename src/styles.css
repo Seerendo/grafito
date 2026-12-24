@@ -1478,3 +1478,24 @@ body:has([data-ui="taskbar"] [data-ui="popover"]) [data-ui="upload-queue"] {
 ::highlight(search-place) {
   background-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
 }
+
+/*
+ * A column of a table that stays in sight (TableView.tsx): what scrolls under it must not show
+ * through, so the tint of its row goes over a background of its own.
+ */
+.pinned-cell {
+  z-index: 5;
+  background: linear-gradient(var(--row-tint, transparent) 0 0), var(--color-surface);
+}
+tr:hover > td.pinned-cell {
+  --row-tint: color-mix(in srgb, var(--color-elevated) 60%, transparent);
+}
+tr[aria-selected="true"] > td.pinned-cell {
+  --row-tint: color-mix(in srgb, var(--color-accent) 15%, transparent);
+}
+tr[data-lit] > td.pinned-cell {
+  --row-tint: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+.pinned-cell[data-pinned="last"] {
+  box-shadow: 1px 0 0 var(--color-accent);
+}

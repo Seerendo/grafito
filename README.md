@@ -973,6 +973,12 @@ The vault is a desktop, on a computer and on a phone.
     above to take them up. It takes edit access to what moves and to where it
     goes; what has the name of something there stays, and a member cannot take
     a document to a folder with a laxer classification.
+  - What is in your Carpeta Personal is moved to a workspace with right-click →
+    **Mover a un espacio de trabajo…**, one or several at once, or by dragging
+    it onto the workspace's window. Choose a portfolio you can edit. It becomes
+    the organization's, with its history and comments, and has the permissions
+    of that portfolio; what you had shared, and its public links, end. What it
+    takes counts in the workspace, and it cannot go to a laxer classification.
   - Dragging a file onto a workspace, or onto one of its portfolios, uploads
     it there when you can edit that portfolio. The same is true under
     **Compartidos conmigo**. The new file is not opened.
@@ -1028,6 +1034,9 @@ work area.
   adds a column. To move a column, hold its header and drag it to its place (with a
   finger, rest on it a moment first; with the keyboard, Alt+← and Alt+→); the order is
   the same for everybody.
+- **Columns that stay in sight:** **Fijar la columna**, in the menu of its header, keeps it at the
+  left while the others scroll, with a pin beside its name. Several can be pinned. It is saved for
+  everybody when whoever pins it can edit the table; otherwise, only in that browser.
 - **Rows:** **Nueva fila** adds one. Tick a row to choose it, or click it with
   **Ctrl** (⌘); with **Shift**, all of them up to that one. The tools of the
   table make way for those of the chosen rows: give a column the same value in
@@ -1161,8 +1170,15 @@ without touching the tables:
   browser. Nothing is asked for again until someone presses **Actualizar los
   datos**; the time of the data is written beside it.
 - **Sharing:** whoever opens a shared application sees only the tables shared
-  with them in the same folder or workspace; a card of any other says it cannot
-  be seen. Keep it in the folder of its tables.
+  with them; a card of any other says it cannot be seen. Being in an application
+  gives nobody access to a table.
+- **On tables of others:** whoever can open a table, even only to read it, in a
+  shared folder or a workspace, makes an application of their own from it with
+  **Crear una aplicación**, over the table or in its right-click menu. It is
+  created in their Carpeta Personal with a first page made, and **Tablas de la
+  aplicación** also offers the tables shared with them. If they stop having
+  access to the table, the application stops showing it. An application with
+  tables of others cannot be published.
 - **Publishing:** **Publicar** gives the application its own link (`/a/…`), which
   anyone opens without an account, on a phone too, to go through the pages,
   filter, sort, see as a table and download, but not to change anything.
@@ -1295,9 +1311,13 @@ Public links are always read-only.
   digests are separate: those still respect **Cuenta → Correo**.
 - **Editing a shared note:** **Editar**. It saves by itself after a pause, or at
   once with **Guardar** (Ctrl+S).
+- **Who is there:** the heading of a document shared with others, of any kind (notes, tables,
+  Office, PDF, drawings, applications…), shows the faces of who has it open and how many are
+  viewing and how many editing. A click lists them. It shows nothing while you are alone, and
+  whoever opens it by a public link is not in it.
 - **Editing at the same time:** the owner, in their vault, and the people it's
   shared with can edit the same note at once.
-  - While someone else edits it, the note shows «Ana está editando esta nota»
+  - While someone else edits it, the heading of the note says so
     and, in the text, their cursor and what they have selected, in their color
     and with their name.
   - What each one types reaches the others by itself within a second or two, and is
@@ -1597,7 +1617,12 @@ to anyone else who has it.
   starts one. Whoever makes a group administers it: its name, who is in it and who else administers it.
   Whoever is added also reads what was written before.
 - **Workspace channels:** every workspace has one, always with the members of
-  its organization.
+  its organization. **Quién puede escribir**, in the options of the channel, is for
+  whoever administers the workspace and for the system administrator (who also has it in
+  **Administración → Usuarios y permisos → Espacios de trabajo**, without being in the
+  channel). For everybody, and for each person apart, it says **Solo leer**, **Escribir** or
+  **Escribir y adjuntar**. Whoever can only read does not answer, react or start calls there,
+  and can still delete what they wrote. Those who administer always can write.
 - **Format:** `**bold**`, `*italic*` or `_italic_`, `__underlined__`, `~~struck~~`, `` `code` ``,
   `> quote`, and code between three backticks, with its language after the first ones
   (` ```sql `) to colour it. The **T** button shows them, and Ctrl+B, I, U and E work.

@@ -6,6 +6,7 @@ import { t } from "@/app/i18n";
 import { usePermissions } from "@/app/permissions";
 import { usePluginEnabled } from "@/app/plugins";
 import { copyKeys, pasteInto, useVaultClipboard } from "@/app/vault/clipboard";
+import { useHasWorkspace } from "@/app/inbox";
 import { useVault } from "@/app/vault/store";
 import { PERMISSION, deletePermission, exportPermission } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
@@ -63,6 +64,7 @@ export function RowContextMenu({
   const gitOn = usePluginEnabled("git");
   const latexOn = usePluginEnabled("latex");
   const officeOn = useOfficeEnabled();
+  const hasWorkspace = useHasWorkspace();
   const copied = useVaultClipboard((state) => state.keys.length > 0);
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: menu.x, top: menu.y, tallest: 0, ready: false });
@@ -168,6 +170,18 @@ export function RowContextMenu({
     canCopy && (can(PERMISSION.portfoliosManage) || !keys.some((key) => key.startsWith("port:")))
       ? [{ label: t("Copiar"), onClick: act(() => copyKeys(keys)) }]
       : [];
+  // Only with a workspace to move them to.
+  const mayPlace =
+    canCopy && can(deletePermission("markdown")) && can(deletePermission("file")) && hasWorkspace;
+  const toWorkspace = (keys: string[]): MenuItem[] =>
+    mayPlace && (can(PERMISSION.portfoliosManage) || !keys.some((key) => key.startsWith("port:")))
+      ? [
+          {
+            label: t("Mover a un espacio de trabajo…"),
+            onClick: act(() => vault().setDialog({ type: "to-workspace", keys })),
+          },
+        ]
+      : [];
   const give = (keys: string[]): MenuItem[] =>
     canGive && (can(PERMISSION.portfoliosManage) || !keys.some((key) => key.startsWith("port:")))
       ? [
@@ -190,7 +204,7 @@ export function RowContextMenu({
         onClick: act(() => vault().setDialog({ type: "share", kind: "document", id })),
       });
     }
-    items.push(...give([`doc:${id}`]));
+    items.push(...toWorkspace([`doc:${id}`]), ...give([`doc:${id}`]));
     if (can(PERMISSION.notesEdit)) {
       items.push({
         label: t("Renombrar"),
@@ -273,7 +287,7 @@ export function RowContextMenu({
         onClick: act(() => vault().setDialog({ type: "share", kind: "portfolio", id })),
       });
     }
-    items.push(...give([`port:${id}`]));
+    items.push(...toWorkspace([`port:${id}`]), ...give([`port:${id}`]));
     if (can(PERMISSION.portfoliosManage)) {
       items.push({
         label: t("Renombrar"),
@@ -293,7 +307,7 @@ export function RowContextMenu({
   // For a multi-selection, expose actions applicable to all selected rows.
   if (menu.many && menu.many.length > 1) {
     const keys = menu.many;
-    items.splice(0, items.length, ...copy(keys), ...give(keys), {
+    items.splice(0, items.length, ...copy(keys), ...toWorkspace(keys), ...give(keys), {
       label: t("Eliminar {n} elementos", { n: keys.length }),
       danger: true,
       onClick: act(() => vault().setDialog({ type: "delete-many", keys })),

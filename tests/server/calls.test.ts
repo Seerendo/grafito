@@ -115,6 +115,7 @@ for (const file of [
   "0080_chat_keys",
   "0081_chat_backup",
   "0083_calls",
+  "0087_chat_posting",
 ])
   await db
     .exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"))

@@ -587,7 +587,12 @@ export async function chooseTables(
     sql,
     ownerId,
     docId,
-    cleanDesign({ ...design, tables: all.map((tableId) => ({ tableId })) }),
+    cleanDesign({
+      ...design,
+      tables: all.map(
+        (tableId) => design.tables.find((one) => one.tableId === tableId) ?? { tableId },
+      ),
+    }),
   );
   if (!saved) return STALE;
   const tables = await openTables(sql, ownerId, saved, find);

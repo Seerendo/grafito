@@ -3272,6 +3272,28 @@ The window without an account, empty on purpose since round 54, now says so and 
 | Once the account is connected, the mail shows on coming back to its window                 | ✅     |
 | In Spanish at 1280 px and in English at 390 px, no console errors                          | ✅     |
 
+## Round 166: working together in a workspace
+
+`work-together.e2e.mjs` is new: a workspace with whoever runs it and a member who edits one folder.
+
+| Checked                                                                                                    | Result |
+| ---------------------------------------------------------------------------------------------------------- | ------ |
+| A folder of the Carpeta Personal moved to a workspace: contents, permissions inside, its public link ended | ✅     |
+| A note dropped on the workspace's window asks first; where one only reads, it cannot be moved              | ✅     |
+| An application of one's own from a table that one may only read; without access, it stops showing the data | ✅     |
+| Who has a table open, viewing or editing, in the heading; gone on closing it                               | ✅     |
+| A pinned column stays while the others scroll, and is saved for everybody                                  | ✅     |
+| The same in a Word document open in Collabora, and it fits at 390 px                                       | ✅     |
+| Who may write in the channel: everybody, one person, without attaching; told at once (also `chat.test.ts`) | ✅     |
+
+Someone whose access was taken away with the document open stayed in the heading for 45 s, because the
+server also refused that they left: fixed. Run again, all passing: the unit tests, and in Chrome
+`live-editing`, `share-table`, `transfer-copy`, `chat`, `chat-encryption`, `calls`, `mcp`, `app`,
+`app-parts`, `app-publish`, `table-columns`, `table-move`, `workspaces`, `workspace-move`,
+`workspace-permissions`, `document-permissions`, `view-and-print`, `office-new` and `office-reopen`.
+
+Not checked: Firefox and Safari.
+
 ## Useful commands
 
 ```bash

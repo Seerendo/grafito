@@ -64,7 +64,7 @@ export const Route = createFileRoute("/api/files/uploads")({
           const { chat } = body.data;
           if (chat) {
             requirePermission(profile, PERMISSION.chatUse, "No tienes permiso para usar el chat.");
-            await requireConversation(sql, userId, chat);
+            await requireConversation(sql, userId, chat, true);
           }
           const target = await uploadTarget(sql, userId, chat ? {} : body.data);
           if (typeof target === "string") return apiError(403, target);

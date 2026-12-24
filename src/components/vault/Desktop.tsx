@@ -72,6 +72,7 @@ import {
   itemsOf,
   MANY_MIME,
   PORT_MIME,
+  isPersonalDrag,
   readDrag,
   readMany,
   readShared,
@@ -522,8 +523,22 @@ export function SharedFolderDesktop({
   const can = usePermissions();
   const canMove = can(PERMISSION.portfoliosManage);
   const mayExport = can(PERMISSION.notesExport);
-  /** Only what comes from this same share, in this window or another of its folders. */
+  const fromPersonal = (data: DataTransfer) =>
+    Boolean(tree.share.workspace) && canMove && isPersonalDrag(data);
+  /** What comes from this same share, or into a workspace from the Carpeta Personal. */
   const moveInto = (data: DataTransfer, target: string | null) => {
+    if (fromPersonal(data)) {
+      const items = readMany(data) ?? [readDrag(data)].flatMap((item) => item ?? []);
+      const keys = items.map(({ kind, id }) => `${kind === "document" ? "doc" : "port"}:${id}`);
+      // It becomes the organization's: the dialog says so before anything moves.
+      if (keys.length && target)
+        useVault.getState().setDialog({
+          type: "to-workspace",
+          keys,
+          start: { shareId: tree.share.id, folderId: target },
+        });
+      return;
+    }
     const dragged = readShared(data);
     if (!dragged || dragged.shareId !== tree.share.id) return;
     const placeOf = (item: ReturnType<typeof itemsOf>[number]) =>
@@ -551,7 +566,7 @@ export function SharedFolderDesktop({
               : undefined,
         })),
       ]}
-      acceptsDrop={(data) => canMove && isSharedDrag(data)}
+      acceptsDrop={(data) => canMove && (isSharedDrag(data) || fromPersonal(data))}
       back={windowed.back ?? undefined}
       count={<p className="mt-1 text-xs text-faint">{t("De {0}", { 0: tree.share.ownerName })}</p>}
     >
@@ -573,13 +588,15 @@ export function SharedFolderDesktop({
                 )
             : undefined
         }
-        acceptsDrop={(data) => isExternalFileDrag(data) || (canMove && isSharedDrag(data))}
+        acceptsDrop={(data) =>
+          isExternalFileDrag(data) || (canMove && isSharedDrag(data)) || fromPersonal(data)
+        }
         onDropOn={(data, key) => {
           if (isExternalFileDrag(data)) dropIntoShare(data, tree.share.id, key.slice(5), refresh);
           else moveInto(data, key.slice(5));
         }}
         onDropBackground={(data) => {
-          if (isSharedDrag(data)) {
+          if (isSharedDrag(data) || fromPersonal(data)) {
             moveInto(data, here);
             return true;
           }

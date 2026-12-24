@@ -343,6 +343,7 @@ The `vault/` pieces:
 | `0084_data_changed.sql`       | `data_meta.changed_at`: when the pages of an application, or the views of a table, last changed, for the file retention                                                                                                                                                                                       |
 | `0085_graph_settle.sql`       | `graph_sync`: up to where the copy to Grafeno is whole, and what it has to look at again                                                                                                                                                                                                                      |
 | `0086_workspace_download.sql` | `workspace_download`: whether what is in a folder of a workspace may be downloaded, for everyone or per person                                                                                                                                                                                                |
+| `0087_chat_posting.sql`       | `chat_posting`: who may only read, write, or also attach in the channel of a workspace, for everybody or per person                                                                                                                                                                                           |
 
 ## Access flow
 
@@ -619,6 +620,11 @@ Since migration 0008, each user's vault lives in Postgres (`vault_doc`,
   (`app/presence.ts`). `server/presence.ts` keeps it in memory for 30
   seconds, so with several Grafito instances each one only knows its own
   callers.
+- **Who has it open:** `ViewersNow`, in the heading of every kind of document, says it and asks for
+  it with `docViewers` (`app/viewers.ts`): every 4 seconds in company, 8 when others may open it
+  and 30 otherwise, only with the tab in sight. It is a list apart from the one above
+  (`touchViewers`, shared through Redis by `redisBeat`), without carets. Closing it says so at once;
+  otherwise it lasts 45 seconds.
 - **When it syncs:**
   - When the vault opens.
   - At once after a deletion.
@@ -1245,7 +1251,9 @@ portfolio at that moment, and the note's text as the merge base).
   older one is refused (`server/app.ts`). `appOpen` returns the design and the
   columns of its tables; `appRows` the rows of one table with only the columns
   asked for, and unlike `tableOpen` it writes nothing and does not index. Each
-  table is checked against the share the application was opened through. The
+  table is checked against the share the application was opened through. A table of another vault
+  carries its `ownerId` in the design, and `server/app-tables.ts` looks for a share that gives it to
+  whoever opens the application, not to whoever made it. The
   browser (`AppView.tsx`, `use-app-tables.ts`) asks for one table at a time,
   draws a chart when it comes into sight, filters in memory and does not poll.
   A slicer is a filter that is also a component: `filtersOf` joins both, and its
@@ -1654,6 +1662,9 @@ security measures.
   that writes them, so what is unread is `last_seq - read_seq`. The same numbers put events in
   order, tell repeated ones apart and show when one is missing.
 - **No repeats.** The browser names each message before sending it; sent again, it is the same row.
+- **Who may write** in a workspace's channel is in `chat_posting` (migration 0087,
+  `server/chat-posting.ts`): a level for everybody and one per person, which counts before it.
+  `requirePosting` asks for it on sending, changing, reacting, uploading and starting a call.
 - A workspace's channel has no list of members: who is in it is asked of the organization each
   time. `chat_member` only keeps what each one read and muted there.
 - **Files** go through the vault's uploads with `chat` (limits, space, antivirus) and live under

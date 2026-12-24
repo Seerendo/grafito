@@ -6,6 +6,7 @@ import {
   packRows,
   tablesOf,
   type AppPage,
+  type AppSource,
   type PackedRows,
 } from "@/domain/vault/app";
 import { computeFormulas } from "@/domain/vault/formula";
@@ -44,6 +45,8 @@ type Row = {
   expires_at: unknown;
 };
 
+const SHARED_TABLES =
+  "Muestra tablas que te comparten: solo se publica con las tuyas. Quítalas de las páginas para publicarla.";
 const GONE = "Este enlace no existe o dejó de ser público.";
 
 const pagesFrom = (design: string): AppPage[] => {
@@ -55,12 +58,23 @@ const pagesFrom = (design: string): AppPage[] => {
 };
 
 /** The tables of these pages a public link may show, with every column they have. */
-async function openTables(sql: Sql, ownerId: string, pages: readonly AppPage[]) {
+async function openTables(
+  sql: Sql,
+  ownerId: string,
+  pages: readonly AppPage[],
+  /** The tables of the design, when somebody is about to publish it. */
+  sources: readonly AppSource[] = [],
+) {
   const tables = new Map<string, { title: string; fields: TableField[] }>();
   const closed: string[] = [];
+  let foreign = 0;
   for (const tableId of tablesOf(pages)) {
     const found = await tableDocument(sql, ownerId, tableId);
-    if (!found) continue;
+    if (!found) {
+      // Of another vault: whoever shared it did not say anyone could see it.
+      if (sources.some((source) => source.tableId === tableId && source.ownerId)) foreign += 1;
+      continue;
+    }
     if (await docAllows(sql, ownerId, tableId, "publicLink"))
       tables.set(tableId, {
         title: found.title,
@@ -74,7 +88,7 @@ async function openTables(sql: Sql, ownerId: string, pages: readonly AppPage[]) 
     const ids = new Set(pages.flatMap((page) => columnsShown(page, tableId, fieldsOf)));
     return (fieldsOf(tableId) ?? []).filter((field) => ids.has(field.id));
   };
-  return { tables, closed, shown };
+  return { tables, closed, foreign, shown };
 }
 
 /** What names something else is given as text: it is chosen and grouped by like an option. */
@@ -280,6 +294,8 @@ export type AppLinkState = {
   shows: { title: string; columns: string[] }[];
   /** Tables whose classification forbids it. */
   closed: string[];
+  /** How many of its tables are of somebody else, who shares them: those are not published. */
+  foreign: number;
 };
 
 const numberOf = (value: unknown) => (value === null || value === undefined ? null : Number(value));
@@ -290,8 +306,8 @@ export async function appLinkState(
   docId: string,
 ): Promise<AppLinkState> {
   const link = await linkRow(sql, ownerId, docId);
-  const { pages } = await readDesign(sql, ownerId, docId);
-  const { tables, closed, shown } = await openTables(sql, ownerId, pages);
+  const { pages, tables: sources } = await readDesign(sql, ownerId, docId);
+  const { tables, closed, foreign, shown } = await openTables(sql, ownerId, pages, sources);
   return {
     link: link && {
       token: link.public_token,
@@ -304,6 +320,7 @@ export async function appLinkState(
       columns: shown(id).map((field) => field.name),
     })),
     closed,
+    foreign,
   };
 }
 
@@ -333,9 +350,10 @@ export async function publishApp(
   if (!(await appDocument(sql, ownerId, docId))) return { ok: false, error: "Eso ya no está." };
   if (!(await docAllows(sql, ownerId, docId, "publicLink")))
     return { ok: false, error: BLOCKED.publicLink };
-  const { pages } = await readDesign(sql, ownerId, docId);
+  const { pages, tables: sources } = await readDesign(sql, ownerId, docId);
   if (!pages.length) return { ok: false, error: "Esta aplicación todavía no tiene páginas." };
-  const { closed } = await openTables(sql, ownerId, pages);
+  const { closed, foreign } = await openTables(sql, ownerId, pages, sources);
+  if (foreign) return { ok: false, error: SHARED_TABLES };
   if (closed[0])
     return {
       ok: false,

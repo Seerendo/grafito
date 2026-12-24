@@ -47,7 +47,8 @@ import { isPdfFile } from "@/domain/signature-box";
 import { FileView } from "./FileView";
 import { useSearchPlace } from "./use-search-place";
 import { HistoryDialog } from "./HistoryDialog";
-import { EditingNow } from "./EditingNow";
+import { editsInPlace } from "@/app/viewers";
+import { ViewersNow } from "./ViewersNow";
 import { FileToolsSlot } from "./file-tools";
 import { FullscreenButton } from "./FullscreenButton";
 import { PrintButton } from "./PrintButton";
@@ -142,10 +143,11 @@ export function EditorPane({
       : printFile;
   usePrintKey(print);
   const shared = useVisibility(docId ?? "") !== "private";
+  const noteEditing = canEdit && (mode === "edit" || mode === "split");
   // Who else is in the note and where; a newer version comes through the synchronization.
   const people = useNotePresence({
     docId: document?.kind === "markdown" ? document.id : null,
-    editing: canEdit && (mode === "edit" || mode === "split"),
+    editing: noteEditing,
     shared,
     area: areaRef,
     known: document?.base?.updatedAt ?? document?.updatedAt ?? 0,
@@ -452,6 +454,12 @@ export function EditorPane({
             {titleError ? <p className="text-xs text-danger">{t(titleError)}</p> : null}
           </div>
           <div className="flex shrink-0 items-center">
+            <ViewersNow
+              docId={document.id}
+              editing={canEdit && (isFile ? editsInPlace(document.file?.name) : noteEditing)}
+              shared={shared}
+              editors={people}
+            />
             <VisibilityMark id={document.id} className="px-2 compact:hidden" />
             <span ref={setSlot} className="flex items-center" />
             <PrintButton print={print} />
@@ -601,8 +609,6 @@ export function EditorPane({
           </div>
         </div>
       </div>
-
-      <EditingNow people={people} />
 
       {/* Concurrent edits conflict; choose the version to keep. See sync.ts. */}
       {conflicts[document.id] ? (

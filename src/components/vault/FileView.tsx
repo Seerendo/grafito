@@ -92,6 +92,7 @@ export function FileView({
     }
     return (
       <TableView
+        key={docId}
         docId={docId}
         title={title}
         shareId={links ? shareId : undefined}

@@ -35,6 +35,7 @@ import {
   readKeep,
   removeMember,
   renameGroup,
+  requirePosting,
   searchMessages,
   sendMessage,
   setAdmin,
@@ -55,6 +56,7 @@ import {
   sealedMessages,
   vaultOf,
 } from "@/server/chat-keys";
+import { readPosting, setPosting } from "@/server/chat-posting";
 import { onlineAmong, tell } from "@/server/chat-hub";
 import { itemsToSend, viewItems } from "@/server/chat-items";
 import { deleteBlob } from "@/server/blobs";
@@ -241,15 +243,13 @@ export const chatSend = createServerFn({ method: "POST" })
       const files = await filesToSend(sql, actor.id, data.conversationId, data.id, data.files);
       if (files.length < data.files.length)
         throw new ChatError("Uno de los archivos ya no está: súbelo otra vez.");
-      const items = data.items.length
-        ? await itemsToSend(
-            sql,
-            actor.id,
-            await conversationFor(sql, actor.id, data.conversationId),
-            data.items,
-            data.give,
-            grants,
-          )
+      const conversation = data.items.length
+        ? await conversationFor(sql, actor.id, data.conversationId)
+        : null;
+      // Before anything is shared with those of the conversation.
+      if (conversation) requirePosting(conversation, true);
+      const items = conversation
+        ? await itemsToSend(sql, actor.id, conversation, data.items, data.give, grants)
         : [];
       const sent = await sendMessage(sql, actor, data.conversationId, { ...data, files, items });
       if (!sent.again) {
@@ -561,6 +561,55 @@ export const chatChangeGroup = createServerFn({ method: "POST" })
           if (message) await tellGroup(sql, conversationId, message);
         }
       }
+      return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+// ── Who may write ────────────────────────────────────────────────────────────
+
+const place = z.union([z.object({ conversationId: id }), z.object({ orgId: id })]);
+
+export const chatPosting = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ place, query: z.string().max(100).default("") }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      const state = await readPosting(sql, context.userId, data.place, data.query);
+      return { ok: true as const, state };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+export const chatSetPosting = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        place,
+        /** Null, everybody. */
+        person: id.nullable(),
+        /** Null, the same as everybody. */
+        posting: z.enum(["read", "write", "all"]).nullable(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      const done = await setPosting(sql, actor, data.place, data.person, data.posting);
+      await logActivity(sql, {
+        actorId: actor.id,
+        actorName: actor.name,
+        area: "Chat",
+        message: done.said,
+      });
+      tell(await audienceOf(sql, done), { type: "conversation", conversationId: done.id });
       return { ok: true as const };
     } catch (error) {
       return failure(error);

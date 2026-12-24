@@ -86,7 +86,7 @@ export function Composer({
   onDone,
   onSent,
 }: {
-  conversation: Pick<Conversation, "id" | "kind">;
+  conversation: Pick<Conversation, "id" | "kind" | "posting">;
   placeholder: string;
   editing: ChatMessage | null;
   replying: Quote | null;
@@ -102,7 +102,8 @@ export function Composer({
   const emojis = useEmojiPicker(t("Emojis"));
   const [give, setGive] = useState(true);
   const attached = useAttached(conversationId);
-  const mayUpload = useCan("files.upload");
+  const attaches = conversation.posting === "all";
+  const mayUpload = useCan("files.upload") && attaches;
   const mayShare = useCan("notes.share");
   const input = useRef<HTMLInputElement>(null);
   const pictures = useRef<HTMLInputElement>(null);
@@ -362,8 +363,8 @@ export function Composer({
                   {tool(t("Adjuntar imágenes"), ImagePlus, () => pictures.current?.click())}
                 </>
               ) : null}
-              {tool(t("De la Carpeta Personal"), Folder, () => setPicking("own"))}
-              {tool(t("De una organización"), Building2, () => setPicking("org"))}
+              {attaches ? tool(t("De la Carpeta Personal"), Folder, () => setPicking("own")) : null}
+              {attaches ? tool(t("De una organización"), Building2, () => setPicking("org")) : null}
               <span className="mx-1 h-5 w-px bg-line" />
             </>
           )}

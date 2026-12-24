@@ -12,6 +12,8 @@ export type Target = {
   file: boolean;
   table: boolean;
   place: string;
+  /** Whose it is, when it is of another vault. */
+  ownerId?: string;
 };
 
 /** Available link targets and navigation for the personal or shared vault. */

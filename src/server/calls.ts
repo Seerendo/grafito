@@ -21,7 +21,7 @@ import {
   type CallState,
 } from "../domain/calls.ts";
 import type { Sql } from "@/lib/db";
-import { audienceOf, conversationFor, note, type Actor } from "./chat.ts";
+import { audienceOf, conversationFor, note, requirePosting, type Actor } from "./chat.ts";
 import { tell, type Audience } from "./chat-hub.ts";
 import { livekit, type Hook, type Media } from "./livekit.ts";
 
@@ -350,6 +350,7 @@ export async function createCall(
         select * from call_room where conversation_id = ${conversation.id} and ended_at is null
       `;
       if (there[0]) return { room: there[0], started: false };
+      requirePosting(conversation);
     }
     const count = await tx<{ n: number }>`
       select count(*)::int as n from call_room where ended_at is null

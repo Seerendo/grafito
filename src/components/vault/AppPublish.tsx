@@ -133,6 +133,13 @@ export function AppPublish({
                   })}
                 </p>
               ) : null}
+              {state.foreign > 0 ? (
+                <p role="alert" className="mt-2 text-danger">
+                  {t(
+                    "Muestra tablas que te comparten: solo se publica con las tuyas. Quítalas de las páginas para publicarla.",
+                  )}
+                </p>
+              ) : null}
             </div>
             <ExpiryField
               mode={expiry?.mode ?? (link?.expiresAt ? "date" : "never")}
@@ -168,7 +175,11 @@ export function AppPublish({
           <button
             type="button"
             disabled={
-              busy || !state || state.closed.length > 0 || Boolean(link && !link.changed && !expiry)
+              busy ||
+              !state ||
+              state.closed.length > 0 ||
+              state.foreign > 0 ||
+              Boolean(link && !link.changed && !expiry)
             }
             onClick={publish}
             className="h-11 rounded-md bg-accent px-4 font-medium text-accent-fg disabled:opacity-50"

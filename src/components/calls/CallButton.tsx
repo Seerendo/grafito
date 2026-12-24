@@ -7,7 +7,13 @@ import { toast } from "@/app/toast";
 import { callOfConversation, callStart } from "@/server/calls.functions";
 
 /** Call the people of a conversation, or join the call it has going on. */
-export function CallButton({ conversationId }: { conversationId: string }) {
+export function CallButton({
+  conversationId,
+  mayStart = true,
+}: {
+  conversationId: string;
+  mayStart?: boolean;
+}) {
   const available = useCallsAvailable();
   const call = useCallsLive((state) => state.open[conversationId]);
   const current = useCallsLive((state) => state.current);
@@ -37,6 +43,7 @@ export function CallButton({ conversationId }: { conversationId: string }) {
         {current === call.id ? t("Ver") : t("Unirse")}
       </button>
     );
+  if (!mayStart) return null;
   const start = async () => {
     setBusy(true);
     const answer = await callStart({ data: { conversationId } }).catch(() => null);

@@ -77,7 +77,7 @@ async function completeUpload(request: Request): Promise<Response> {
         return apiError(400, "Un archivo del chat se guarda en su conversación.");
       if (chat) {
         requirePermission(profile, PERMISSION.chatUse, "No tienes permiso para usar el chat.");
-        await requireConversation(sql, userId, chat.conversationId);
+        await requireConversation(sql, userId, chat.conversationId, true);
       }
     }
     if (body.data.abort) {

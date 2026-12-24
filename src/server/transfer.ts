@@ -2,10 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import type { ManualLink } from "@/domain/vault/types";
 import { descendantIds } from "@/domain/vault/portfolios";
+import { LEVELS, type Level } from "@/domain/classification";
+import { closeAppLinks, personName } from "./access-trace";
 import { classesOf } from "./classification";
-import { userLimit, userUsage, formatBytes } from "./space";
+import { archiveShare } from "./share";
+import { checkSpace, userLimit, userUsage, formatBytes } from "./space";
 import { renameInTables } from "./table-ids";
 import { detachLinks, freeTitle, nextRevision, VaultError } from "./vault";
+import { grantFolderCreator } from "./workspace-access";
 
 /**
  * Give documents and folders of one's own vault to another person: they leave it and appear in
@@ -44,16 +48,32 @@ const READ_AGAIN = [
   ["published_doc", "owner_id", "doc_id"],
 ] as const;
 
+/** A folder of a workspace, instead of the Carpeta Personal of a person. */
+export type Into = { folderId: string; mover: string; grantMover: boolean };
+
+type Transfer = { from: string; to: string; items: TransferItems; into?: Into };
+
+/**
+ * Move documents and folders of one's own vault to a folder of a workspace. They become the
+ * organization's: whoever sees that folder sees them, the shares and links they had end, and
+ * what they take counts for the workspace.
+ */
+export const moveToWorkspaceFolder = (
+  sql: Sql,
+  input: Transfer & { into: Into },
+): Promise<{ documents: number; portfolios: number; titles: string[] }> =>
+  sql.transaction((tx) => transfer(tx, input));
+
 export async function transferItems(
   sql: Sql,
-  input: { from: string; to: string; items: TransferItems },
+  input: Omit<Transfer, "into">,
 ): Promise<{ documents: number; portfolios: number; titles: string[] }> {
   return sql.transaction((tx) => transfer(tx, input));
 }
 
 async function transfer(
   sql: Sql,
-  { from, to, items }: { from: string; to: string; items: TransferItems },
+  { from, to, items, into }: Transfer,
 ): Promise<{ documents: number; portfolios: number; titles: string[] }> {
   // Both vaults are held until the end, always in the same order.
   const revisions = new Map<string, number>();
@@ -91,7 +111,23 @@ async function transfer(
   if (docs.length + moving.size === 0) throw new VaultError("Eso ya no está.", 404);
 
   const classes = await classesOf(sql, from);
-  if (
+  const strict = (level: Level) => LEVELS.indexOf(level);
+  const target = into ? (await classesOf(sql, to)).level(into.folderId) : classes.level(null);
+  if (into) {
+    const there = await sql`
+      select 1 from vault_portfolio
+      where user_id = ${to} and id = ${into.folderId} and not deleted
+    `;
+    if (!there.length) throw new VaultError("Ese portafolio ya no está.", 404);
+    if (
+      docs.some(
+        (doc) =>
+          !moving.has(doc.portfolio_id ?? "") &&
+          strict(target) < strict(classes.level(doc.portfolio_id)),
+      )
+    )
+      throw new VaultError("Ahí quedaría con una clasificación menos estricta.", 403);
+  } else if (
     classes.any &&
     docs.some(
       (doc) =>
@@ -105,7 +141,16 @@ async function transfer(
     );
 
   const bytes = docs.reduce((sum, doc) => sum + Number(doc.file_size ?? 0), 0);
-  const limit = await userLimit(sql, to);
+  const limit = into ? { bytes: null } : await userLimit(sql, to);
+  if (into && bytes > 0) {
+    const full = await checkSpace(sql, {
+      ownerId: to,
+      portfolioId: into.folderId,
+      uploaderId: into.mover,
+      bytes,
+    });
+    if (full) throw new VaultError(full, 413);
+  }
   if (bytes > 0 && limit.bytes !== null) {
     const used = await userUsage(sql, to);
     if (used + bytes > limit.bytes)
@@ -122,7 +167,8 @@ async function transfer(
     docs.map((doc) => doc.id),
   );
   const folderIds = await freeIds(sql, to, "vault_portfolio", [...moving]);
-  const names = await takenNames(sql, to);
+  const names = await takenNames(sql, to, into?.folderId ?? null);
+  if (into) await endShares(sql, from, docs, moving);
   const titles: string[] = [];
 
   // What stays loses its links to what goes; those in the trash of links are not coming back.
@@ -161,13 +207,22 @@ async function transfer(
       values (${from}, ${id}, ${folder.name}, null, ${leaving}, true, null)
     `;
     // The strictest level of the folders it was in goes with it.
-    if (top && classes.any && classes.level(id) !== classes.level(null))
+    const level = classes.level(id);
+    if (top && (level !== classes.level(null) || strict(target) < strict(level)))
       await sql`
         insert into folder_class (owner_id, portfolio_id, level, set_by)
-        values (${from}, ${id}, ${classes.level(id)}, ${from})
+        values (${from}, ${id}, ${level}, ${from})
         on conflict (owner_id, portfolio_id) do update set level = excluded.level
       `;
   }
+  // Now, with all that is inside in its place: what the folder it enters gives to its subfolders
+  // reaches every one of them (migration 0067).
+  if (into)
+    await sql`
+      update vault_portfolio set parent_id = ${into.folderId}
+      where user_id = ${to}
+        and id = any(string_to_array(${list(tops.map((id) => folderIds.get(id)!))}, ${NEW_LINE}))
+    `;
   for (const doc of docs) {
     const top = !moving.has(doc.portfolio_id ?? "");
     let title = doc.title;
@@ -178,8 +233,8 @@ async function transfer(
     if (top) titles.push(title);
     await sql`
       update vault_doc set user_id = ${to}, id = ${docIds.get(doc.id)!}, title = ${title},
-        file_name = ${fileName}, portfolio_id = ${top ? null : folderIds.get(doc.portfolio_id!)!},
-        links_json = ${linksOf(doc.links_json)}, pinned = false, uploaded_by = null, rev = ${arriving}
+        file_name = ${fileName}, portfolio_id = ${top ? (into?.folderId ?? null) : folderIds.get(doc.portfolio_id!)!},
+        links_json = ${linksOf(doc.links_json)}, pinned = false, uploaded_by = ${into?.mover ?? null}, rev = ${arriving}
       where user_id = ${from} and id = ${doc.id}
     `;
     await sql`
@@ -222,7 +277,35 @@ async function transfer(
           and doc_id = any(string_to_array(${list([...docIds.values()])}, ${NEW_LINE}))
       `;
   await rehomeShares(sql, from, to, docIds, folderIds);
+  // Whoever brings a folder goes on editing it, as whoever creates one there.
+  if (into?.grantMover)
+    for (const id of moving) await grantFolderCreator(sql, to, folderIds.get(id)!, into.mover);
   return { documents: docs.length, portfolios: moving.size, titles };
+}
+
+/** What was shared by its owner stops being: in a workspace, its folders say who sees it. */
+async function endShares(
+  sql: Sql,
+  from: string,
+  docs: readonly { id: string }[],
+  folders: ReadonlySet<string>,
+): Promise<void> {
+  const endedBy = await personName(sql, from);
+  const targets = [
+    ...docs.map(({ id }) => ({ kind: "document" as const, targetId: id })),
+    ...[...folders].map((id) => ({ kind: "portfolio" as const, targetId: id })),
+  ];
+  for (const target of targets) {
+    const shares = await sql<{ id: string }>`
+      select id from share_item
+      where owner_id = ${from} and kind = ${target.kind} and target_id = ${target.targetId}
+    `;
+    for (const { id } of shares) {
+      await archiveShare(sql, from, id, endedBy);
+      await sql`delete from share_item where id = ${id}`;
+    }
+    if (target.kind === "document") await closeAppLinks(sql, from, target, endedBy);
+  }
 }
 
 function ownerOf(table: (typeof READ_AGAIN)[number][0]): string {
@@ -286,14 +369,16 @@ async function freeIds(
   return new Map(ids.map((id) => [id, taken.has(id) ? randomUUID() : id]));
 }
 
-/** Names nothing in the root of the other vault has: «Informe», «Informe 2»… */
-async function takenNames(sql: Sql, owner: string) {
+/** Names nothing in that place of the other vault (null, its root) has: «Informe», «Informe 2»… */
+async function takenNames(sql: Sql, owner: string, place: string | null) {
   const folders = await sql<{ name: string }>`
-    select name from vault_portfolio where user_id = ${owner} and not deleted and parent_id is null
+    select name from vault_portfolio where user_id = ${owner} and not deleted
+      and parent_id is not distinct from ${place}
   `;
   const files = await sql<{ title: string; file_name: string | null }>`
     select title, file_name from vault_doc
-    where user_id = ${owner} and not deleted and kind = 'file' and portfolio_id is null
+    where user_id = ${owner} and not deleted and kind = 'file'
+      and portfolio_id is not distinct from ${place}
   `;
   const chooser = (names: (string | null)[]) => {
     const taken = new Set(names.map((name) => (name ?? "").toLowerCase()));
@@ -399,4 +484,12 @@ export async function transferTarget(
         or exists (select 1 from app_admin a where a.user_id = u.id))
   `;
   return rows[0] ? { id: rows[0].id, name: rows[0].name?.trim() || "Sin nombre" } : null;
+}
+
+/** The organization whose workspace this account holds; null when it is a person's. */
+export async function transferPlace(sql: Sql, ownerId: string): Promise<{ name: string } | null> {
+  const rows = await sql<{ name: string }>`
+    select o.name from workspace w join app_org o on o.id = w.org_id where w.owner_id = ${ownerId}
+  `;
+  return rows[0] ?? null;
 }

@@ -54,3 +54,14 @@ export function useInbox(): Inbox | null {
   }, [owner]);
   return state.owner === owner ? state.items : null;
 }
+
+/** Whether the list has a workspace. It is read only when nothing had read it yet. */
+export function useHasWorkspace(): boolean {
+  const owner = useVault((state) => state.owner);
+  useEffect(() => {
+    if (useInboxStore.getState().owner !== owner) void refreshInbox();
+  }, [owner]);
+  return useInboxStore((state) =>
+    Boolean(state.owner === owner && state.items?.some((item) => item.workspace)),
+  );
+}

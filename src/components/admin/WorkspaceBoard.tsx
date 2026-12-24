@@ -1,7 +1,8 @@
-import { Plus, X } from "lucide-react";
+import { MessageSquare, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { usePaged, type PageAsk } from "@/app/paged";
 import { usePeople } from "@/app/people";
+import { PostingDialog } from "@/components/chat/PostingDialog";
 import { Modal } from "@/components/ui/Modal";
 import { Pager } from "@/components/ui/Pager";
 import { SearchField } from "@/components/ui/SearchField";
@@ -29,6 +30,8 @@ export function WorkspaceBoard() {
   const { data } = list;
   /** The organization whose administrator is being searched. */
   const [adding, setAdding] = useState<{ orgId: string; name: string } | null>(null);
+  /** The organization whose chat is being set. */
+  const [posting, setPosting] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   if (list.failed)
@@ -153,6 +156,15 @@ export function WorkspaceBoard() {
                             {t("+ Administrador")}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          title={t("Quién puede escribir")}
+                          aria-label={t("Quién puede escribir en el chat de {0}", { 0: name })}
+                          onClick={() => setPosting(item.id)}
+                          className="grid size-7 shrink-0 place-items-center rounded-full border border-line bg-inset text-muted hover:text-fg"
+                        >
+                          <MessageSquare className="size-3.5" />
+                        </button>
                       </div>
                     ) : null}
                   </td>
@@ -199,6 +211,9 @@ export function WorkspaceBoard() {
         </table>
       </div>
       <Pager page={list.page} more={data.more} onPage={list.setPage} />
+      {posting ? (
+        <PostingDialog place={{ orgId: posting }} onClose={() => setPosting(null)} />
+      ) : null}
       {adding ? (
         <AdministratorDialog
           {...adding}

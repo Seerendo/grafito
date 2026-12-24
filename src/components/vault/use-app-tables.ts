@@ -35,13 +35,12 @@ export type AppRowsState = AppRows | { error: string };
 
 /** `token`: the link of a published one, which gives only what its pages show, already read. */
 export type AppWhere = { docId: string; shareId?: string; token?: string };
+export type Wanted = { tableId: string; ownerId?: string; columns: string[] | null };
 
-const ask = ({ token, ...where }: AppWhere, tableId: string, columns: string[] | null) =>
+const ask = ({ token, ...where }: AppWhere, { tableId, ownerId, columns }: Wanted) =>
   token
     ? publicAppTable({ data: { token, tableId } })
-    : appRows({ data: { ...where, tableId, columns } });
-
-export type Wanted = { tableId: string; columns: string[] | null };
+    : appRows({ data: { ...where, tableId, ...(ownerId ? { ownerId } : {}), columns } });
 
 const covers = (had: string[] | null, wanted: string[] | null) =>
   had === null || (wanted !== null && wanted.every((id) => had.includes(id)));
@@ -70,13 +69,13 @@ export function useAppTables(
     setLoading(true);
     void (async () => {
       // One after another: several large tables at once would hold up everything else.
-      for (const { tableId, columns } of missing) {
+      for (const { tableId, ownerId, columns } of missing) {
         const had = now.current[tableId];
         const both =
           columns && had && "columns" in had && had.columns
             ? [...new Set([...had.columns, ...columns])]
             : columns;
-        const result = await ask(where, tableId, both).catch(() => ({
+        const result = await ask(where, { tableId, ownerId, columns: both }).catch(() => ({
           ok: false as const,
           error: t("No se pudo abrir la tabla."),
         }));

@@ -85,7 +85,10 @@ export type AppPage = {
  * `rev` goes up with each change, so nobody saves over what they have not seen. `tables` are
  * those chosen for it, used yet or not; as objects, so that a copy renames them like the rest.
  */
-export type AppDesign = { rev: number; pages: AppPage[]; tables: { tableId: string }[] };
+export type AppDesign = { rev: number; pages: AppPage[]; tables: AppSource[] };
+
+/** `ownerId` says whose the table is when it is not of the vault the application is in. */
+export type AppSource = { tableId: string; ownerId?: string };
 
 /** An address that can be opened from a button: of the web, or of a mail. */
 export function webAddress(value: unknown): string | null {
@@ -238,9 +241,11 @@ export function cleanDesign(value: unknown): AppDesign {
   for (const page of pages)
     page.items = page.items.filter((item) => item.type !== "image" || ++pictures <= MAX_IMAGES);
   const known = new Set(pages.map((page) => page.id));
+  const given = listOf(raw.tables);
+  const owners = new Map(given.map((table) => [idOf(table.tableId), idOf(table.ownerId)]));
   const tables = new Set([
     ...tablesOf(pages),
-    ...listOf(raw.tables).flatMap((table) => idOf(table.tableId) ?? []),
+    ...given.flatMap((table) => idOf(table.tableId) ?? []),
   ]);
   return {
     rev: typeof raw.rev === "number" && raw.rev > 0 ? Math.floor(raw.rev) : 0,
@@ -249,7 +254,10 @@ export function cleanDesign(value: unknown): AppDesign {
       const items = page.items.filter((item) => item.type !== "link" || known.has(item.pageId));
       return { ...page, items: page.canvas ? onCanvas(items) : items };
     }),
-    tables: [...tables].slice(0, MAX_TABLES).map((tableId) => ({ tableId })),
+    tables: [...tables].slice(0, MAX_TABLES).map((tableId) => {
+      const ownerId = owners.get(tableId);
+      return ownerId ? { tableId, ownerId } : { tableId };
+    }),
   };
 }
 

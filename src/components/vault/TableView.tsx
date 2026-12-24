@@ -23,6 +23,9 @@ import {
   Link2,
   List,
   Paperclip,
+  Pin,
+  PinOff,
+  LayoutDashboard,
   Plus,
   Search,
   Sigma,
@@ -49,6 +52,8 @@ import {
 import { rememberTableText } from "@/app/table-index";
 import { openEventDay, refText, withChoices } from "@/app/table-refs";
 import { usePermissions } from "@/app/permissions";
+import { useDesktopWindows } from "@/app/desktop-windows";
+import { appFromTable } from "@/server/app.functions";
 import { PERMISSION } from "@/domain/permissions";
 import type { CellLabels, EventWhen, RefChoice } from "@/server/table-refs";
 import { computeFormulas, type FormulaRun } from "@/domain/vault/formula";
@@ -184,6 +189,39 @@ const WIDTH: Record<FieldType, number> = {
 };
 
 /** Without capitals or accents, as everywhere in Grafito. */
+/** The column of the boxes that choose rows. */
+const SELECT_WIDTH = 64;
+/** The most of the width the columns that stay in sight take. */
+const MAX_PINNED = 0.7;
+
+type Pin = { left: number; last: boolean };
+/** Its look is in styles.css: it covers what passes under it. */
+const PINNED = "pinned-cell";
+const pinProps = (pin: Pin | undefined) =>
+  pin
+    ? {
+        style: { position: "sticky" as const, left: pin.left },
+        "data-pinned": pin.last ? "last" : "",
+      }
+    : {};
+
+const frozenKey = (docId: string) => `grafito.table-frozen:${docId}`;
+function readFrozen(docId: string): string[] | null {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(frozenKey(docId)) ?? "null");
+    return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : null;
+  } catch {
+    return null;
+  }
+}
+function keepFrozen(docId: string, ids: string[]): void {
+  try {
+    localStorage.setItem(frozenKey(docId), JSON.stringify(ids));
+  } catch {
+    // Without storage it lasts while the table is open.
+  }
+}
+
 const plain = (text: string) => {
   const lower = text.toLowerCase();
   // Most cells have none, and there can be hundreds of thousands.
@@ -232,7 +270,10 @@ export function TableView({
     kanbanFieldId: null,
     calendarFieldId: null,
     widgets: [],
+    frozen: [],
   });
+  /** The columns somebody who cannot change the table keeps in sight, only for them. */
+  const [ownFrozen, setOwnFrozen] = useState<string[] | null>(() => readFrozen(docId));
   const [formOpen, setFormOpen] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -260,8 +301,9 @@ export function TableView({
     null | { kind: "rows" } | { kind: "field"; id: string }
   >(null);
   const [busy, setBusy] = useState(false);
+  const can = usePermissions();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [scroll, setScroll] = useState({ top: 0, height: 600 });
+  const [scroll, setScroll] = useState({ top: 0, height: 600, width: 0 });
   const importRef = useRef<HTMLInputElement>(null);
   const areaMenu = useContextMenu();
   const [settingValue, setSettingValue] = useState(false);
@@ -412,7 +454,12 @@ export function TableView({
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const measure = () => setScroll({ top: element.scrollTop, height: element.clientHeight });
+    const measure = () =>
+      setScroll({
+        top: element.scrollTop,
+        height: element.clientHeight,
+        width: element.clientWidth,
+      });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -1000,18 +1047,64 @@ export function TableView({
     .map((target) => ({ id: target.id, title: target.title }));
 
   const totalWidth =
-    64 + fields.reduce((sum, field) => sum + widthOf(field), 0) + (editable ? 44 : 0);
+    SELECT_WIDTH + fields.reduce((sum, field) => sum + widthOf(field), 0) + (editable ? 44 : 0);
   const allPicked = shown.length > 0 && shown.every((row) => picked.has(row.id));
   const updateLayout = (patch: Partial<TableLayout>) => {
     const next = { ...layout, ...patch };
     setLayout(next);
-    const { widgets, ...view } = next;
+    // Only what changed: what another person set meanwhile in the rest stays.
+    const { widgets, frozen, ...view } = next;
     if (editable)
       void tableSaveLayout({
-        data: { ...where, layout: patch.widgets ? { ...view, widgets } : view },
+        data: {
+          ...where,
+          layout: {
+            ...view,
+            ...(patch.widgets ? { widgets } : {}),
+            ...(patch.frozen ? { frozen } : {}),
+          },
+        },
       })
         .then((result) => report(result.ok ? undefined : result.error))
         .catch(() => report("No se pudo guardar."));
+  };
+  const frozen = (editable ? null : ownFrozen) ?? layout.frozen;
+  const freeze = (id: string) => {
+    const next = frozen.includes(id) ? frozen.filter((one) => one !== id) : [...frozen, id];
+    if (editable) return updateLayout({ frozen: next });
+    setOwnFrozen(next);
+    keepFrozen(docId, next);
+  };
+  // Each one stops beside the one before. The ones that would leave no room to scroll the
+  // others go along with them, as on a phone.
+  const pins = new Map<string, number>();
+  let pinned = SELECT_WIDTH;
+  for (const field of fields) {
+    if (!frozen.includes(field.id)) continue;
+    const width = widthOf(field);
+    if (scroll.width && pinned + width > scroll.width * MAX_PINNED) break;
+    pins.set(field.id, pinned);
+    pinned += width;
+  }
+  const lastPin = [...pins.keys()].at(-1);
+  const pinOf = (id: string): Pin | undefined => {
+    const left = pins.get(id);
+    return left === undefined ? undefined : { left, last: id === lastPin };
+  };
+  /** Of one's own, also from a table one may only read. */
+  const mayMakeApp = can(PERMISSION.filesUpload) && can(PERMISSION.notesEdit) && fields.length > 0;
+  const makeApp = async () => {
+    const vault = useVault.getState();
+    const place = vault.documents.find((document) => document.id === docId)?.portfolioId ?? null;
+    setBusy(true);
+    const made = await appFromTable({
+      data: { ...where, portfolioId: shareId ? null : place },
+    }).catch(() => null);
+    setBusy(false);
+    if (!made?.ok) return report(made?.error ?? "No se pudo crear la aplicación.");
+    report();
+    if (vault.owner) await syncVault(vault.owner);
+    useDesktopWindows.getState().open({ kind: "document", docId: made.id });
   };
   const pickedRows = () => shown.filter((row) => picked.has(row.id));
   const openRow = (id: string) => {
@@ -1083,6 +1176,7 @@ export function TableView({
       { label: t("Exportar CSV"), onClick: () => exportCsv() },
       ...(fields.length ? [{ label: t("Exportar PDF"), onClick: () => setPdf("all") }] : []),
       { label: t("Formulario"), onClick: () => setFormOpen(true) },
+      ...(mayMakeApp ? [{ label: t("Crear una aplicación"), onClick: () => void makeApp() }] : []),
       ...(editable
         ? [
             { label: t("Nueva fila"), onClick: () => void addRow() },
@@ -1194,6 +1288,14 @@ export function TableView({
             label={t("Formulario")}
             onClick={() => setFormOpen(true)}
           />
+          {mayMakeApp ? (
+            <ToolButton
+              icon={<LayoutDashboard className="size-4" />}
+              label={t("Crear una aplicación")}
+              onClick={() => void makeApp()}
+              disabled={busy}
+            />
+          ) : null}
           {editable ? (
             <button
               type="button"
@@ -1217,6 +1319,7 @@ export function TableView({
             setScroll({
               top: event.currentTarget.scrollTop,
               height: event.currentTarget.clientHeight,
+              width: event.currentTarget.clientWidth,
             })
           }
         >
@@ -1225,7 +1328,7 @@ export function TableView({
             style={{ width: totalWidth, tableLayout: "fixed" }}
           >
             <colgroup>
-              <col style={{ width: 64 }} />
+              <col style={{ width: SELECT_WIDTH }} />
               {fields.map((field) => (
                 <col key={field.id} style={{ width: widthOf(field) }} />
               ))}
@@ -1233,7 +1336,10 @@ export function TableView({
             </colgroup>
             <thead className="sticky top-0 z-10 bg-surface">
               <tr>
-                <th className="h-9 border-b border-line px-2">
+                <th
+                  {...pinProps(pins.size ? { left: 0, last: false } : undefined)}
+                  className={`h-9 border-b border-line px-2 ${pins.size ? PINNED : ""}`}
+                >
                   <input
                     type="checkbox"
                     aria-label={t("Elegir todas")}
@@ -1253,7 +1359,8 @@ export function TableView({
                     <th
                       key={field.id}
                       data-field={field.id}
-                      className={`relative h-9 border-b border-l border-line p-0 text-left font-medium ${moving?.id === field.id ? "opacity-50" : ""}`}
+                      {...pinProps(pinOf(field.id))}
+                      className={`relative h-9 border-b border-l border-line p-0 text-left font-medium ${pins.has(field.id) ? PINNED : ""} ${moving?.id === field.id ? "opacity-50" : ""}`}
                     >
                       {moving?.to?.id === field.id && moving.id !== field.id ? (
                         <span
@@ -1285,6 +1392,9 @@ export function TableView({
                       >
                         <Icon className="size-3.5 shrink-0 text-faint" />
                         <span className="min-w-0 flex-1 truncate">{field.name}</span>
+                        {frozen.includes(field.id) ? (
+                          <Pin className="size-3 shrink-0 text-accent" />
+                        ) : null}
                         {filters[field.id]?.trim() ? (
                           <Search className="size-3 shrink-0 text-accent" />
                         ) : null}
@@ -1331,6 +1441,8 @@ export function TableView({
                           where={where}
                           editable={editable}
                           filter={filters[field.id] ?? ""}
+                          frozen={frozen.includes(field.id)}
+                          onFreeze={() => freeze(field.id)}
                           sort={sorted}
                           onSort={(dir) => setSort(dir ? { fieldId: field.id, dir } : null)}
                           onFilter={(value) =>
@@ -1379,7 +1491,10 @@ export function TableView({
                   className={`group transition-colors duration-700 ${target === row.id ? "bg-accent/30" : picked.has(row.id) ? "bg-accent/15" : "hover:bg-elevated/60"}`}
                   style={{ height: ROW_HEIGHT }}
                 >
-                  <td className="border-b border-line px-1 text-center">
+                  <td
+                    {...pinProps(pins.size ? { left: 0, last: false } : undefined)}
+                    className={`border-b border-line px-1 text-center ${pins.size ? PINNED : ""}`}
+                  >
                     <span className="inline-flex items-center justify-center gap-0.5">
                       <input
                         type="checkbox"
@@ -1403,6 +1518,7 @@ export function TableView({
                     <Cell
                       key={field.id}
                       field={field}
+                      pin={pinOf(field.id)}
                       value={cellOf(row, field)}
                       text={display(field, cellOf(row, field))}
                       hint={
@@ -1667,6 +1783,8 @@ function FieldMenu({
   where,
   editable,
   filter,
+  frozen,
+  onFreeze,
   sort,
   onSort,
   onFilter,
@@ -1679,6 +1797,8 @@ function FieldMenu({
   where: { docId: string; shareId?: string };
   editable: boolean;
   filter: string;
+  frozen: boolean;
+  onFreeze: () => void;
   sort: 0 | 1 | -1;
   onSort: (dir: 0 | 1 | -1) => void;
   onFilter: (value: string) => void;
@@ -1890,6 +2010,16 @@ function FieldMenu({
           {t("Descendente")}
         </button>
       </div>
+      <button
+        type="button"
+        aria-pressed={frozen}
+        title={t("Se queda a la vista mientras te desplazas por las demás")}
+        onClick={onFreeze}
+        className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border px-2 text-xs ${frozen ? "border-accent text-accent" : "border-line text-muted hover:text-fg"}`}
+      >
+        {frozen ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+        {frozen ? t("Dejar de fijar la columna") : t("Fijar la columna")}
+      </button>
       <label className="block">
         <span className="text-xs text-faint">{t("Filtrar")}</span>
         {field.type === "checkbox" ? (
@@ -1961,6 +2091,7 @@ function SetCell({
 
 function Cell({
   field,
+  pin,
   value,
   text,
   hint,
@@ -1979,6 +2110,8 @@ function Cell({
   onCancel,
 }: {
   field: TableField;
+  /** Where it stops, when its column is one that stays in sight. */
+  pin?: Pin;
   value: CellValue;
   text: string;
   hint?: string;
@@ -1996,17 +2129,18 @@ function Cell({
   onCommit: (value: CellValue, move?: Move) => void;
   onCancel: () => void;
 }) {
-  const base = "border-b border-l border-line px-2";
+  const base = `border-b border-l border-line px-2 ${pin ? PINNED : ""}`;
+  const held = pinProps(pin);
   if (field.type === "formula") {
     return (
-      <td title={hint || field.formula || text} className={`${base} truncate text-muted`}>
+      <td {...held} title={hint || field.formula || text} className={`${base} truncate text-muted`}>
         {hint && !text ? <span className="text-xs text-danger">!</span> : text}
       </td>
     );
   }
   if (field.type === "checkbox") {
     return (
-      <td className={`${base} text-center`}>
+      <td {...held} className={`${base} text-center`}>
         <input
           type="checkbox"
           aria-label={field.name}
@@ -2020,7 +2154,7 @@ function Cell({
   if (field.type === "file") {
     const refs = Array.isArray(value) ? (value as unknown[]).filter(isVaultRef) : [];
     return (
-      <td className={`${base} relative`}>
+      <td {...held} className={`${base} relative`}>
         <div className="flex h-9 items-center gap-1 overflow-hidden">
           {refs.map((ref) => (
             <button
@@ -2059,7 +2193,7 @@ function Cell({
     const chip =
       "inline-flex h-6 max-w-72 shrink-0 items-center gap-1 rounded-full border border-line px-2 text-xs";
     return (
-      <td className={`${base} relative`}>
+      <td {...held} className={`${base} relative`}>
         <div
           className="flex h-9 items-center gap-1 overflow-hidden"
           onClick={editable && !editing ? onEdit : undefined}
@@ -2113,7 +2247,7 @@ function Cell({
   if (field.type === "link") {
     const refs = Array.isArray(value) ? value.filter(isVaultRef) : [];
     return (
-      <td className={`${base} relative`}>
+      <td {...held} className={`${base} relative`}>
         <div
           className="flex h-9 items-center gap-1 overflow-hidden"
           onClick={editable && !editing ? onEdit : undefined}
@@ -2155,6 +2289,7 @@ function Cell({
   if (!editing) {
     return (
       <td
+        {...held}
         className={`${base} truncate ${field.type === "number" ? "text-right tabular-nums" : ""} ${editable ? "cursor-text" : ""}`}
         title={text}
         onClick={editable ? onEdit : undefined}
@@ -2179,7 +2314,7 @@ function Cell({
   // No padding: the editor fills the cell, so a click beside it is not a click on blank space,
   // which the app-wide blank-click guard turns into a blur that closed the editor.
   return (
-    <td className="border-b border-l border-line p-0">
+    <td {...held} className={`border-b border-l border-line p-0 ${pin ? PINNED : ""}`}>
       {field.type === "date" || field.type === "time" ? (
         <PickerEditor type={field.type} value={value} onCommit={onCommit} onCancel={onCancel} />
       ) : (
