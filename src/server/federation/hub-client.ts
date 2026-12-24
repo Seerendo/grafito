@@ -12,6 +12,7 @@ export type Transport = (
   hub: HubAddress,
   path: string,
   message: string,
+  limits?: { timeoutMs?: number; signal?: AbortSignal },
 ) => Promise<{ status: number; body: string }>;
 
 /** Why the Hub could not be reached: a code the screens explain. */
@@ -49,7 +50,12 @@ async function resolve(host: string, allowPrivate: boolean): Promise<string> {
   return addresses[0]!;
 }
 
-export const callHub: Transport = async (hub, path, message) => {
+export const callHub: Transport = async (
+  hub,
+  path,
+  message,
+  { timeoutMs = TIMEOUT_MS, signal } = {},
+) => {
   const url = new URL(hub.url);
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   const address = await resolve(host, hub.allowPrivate);
@@ -63,8 +69,8 @@ export const callHub: Transport = async (hub, path, message) => {
       headers: { "content-type": "application/jose", "user-agent": "Grafito" },
       body: message,
       maxBytes: ANSWER_BYTES,
-      timeoutMs: TIMEOUT_MS,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      timeoutMs,
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]),
       ca: hub.caPem ?? undefined,
     });
   } catch (error) {

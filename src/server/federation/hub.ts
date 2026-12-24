@@ -5,20 +5,25 @@ import { FEDERATION_ERRORS, type FederationErrorCode } from "../../domain/federa
 import { hubAddress, writeJoinCode } from "../../domain/federation/join-code.ts";
 import type { FederationMessage } from "../../domain/federation/message.ts";
 import { canMove, type Side, type TrustState } from "../../domain/federation/trust.ts";
+import { requestBytes } from "../../domain/federation/message.ts";
 import { delegatedOnly } from "../../domain/federation/report.ts";
 import {
+  answersSchema,
   askedSchema,
   enrollSchema,
   heartbeatSchema,
   type HubAnswer,
   newKeySchema,
 } from "../../domain/federation/trust-messages.ts";
+import { closeOperations, takeAnswers, waitForWork } from "./asking.ts";
 import { heartbeatSeconds } from "./config.ts";
 import { recordFederationEvent } from "./events.ts";
 import { adoptKey, type Identity, readIdentity } from "./identity.ts";
 import { keyIdOf, prepareNextKey } from "./instance-key.ts";
+import { limiter } from "./limiter.ts";
 import { certifyKey, newKeyProved, signMessage, verifyMessage } from "./signing.ts";
 import { saveReport } from "./status.ts";
+import { wake } from "./switchboard.ts";
 
 /**
  * The Hub's side of the trust: invitations, nodes and what they are answered. The Hub never opens
@@ -36,7 +41,7 @@ export type Reply =
   /** Not signed: whoever asked is not known, or was not understood. A node only takes note of it. */
   | { status: number; body: { error: { code: FederationErrorCode } } };
 
-export const ACTIONS = ["enroll", "heartbeat", "keys", "disconnect"] as const;
+export const ACTIONS = ["enroll", "heartbeat", "keys", "disconnect", "poll", "answers"] as const;
 export type Action = (typeof ACTIONS)[number];
 export const pathOf = (action: Action) => `/api/federation/v1/${action}`;
 
@@ -143,6 +148,7 @@ export async function decide(
           then now() else approved_at end
       where id = ${nodeId}
     `;
+    if (to === "revoked") await closeOperations(tx, nodeId);
     return true;
   });
   if (!done) return { ok: false, error: "Ese cambio no es posible en el estado actual." };
@@ -152,6 +158,8 @@ export async function decide(
     operation: `trust.${to}`,
     outcome: "ok",
   });
+  // The request it holds, if any, ends with the new state.
+  await wake(nodeId);
   return { ok: true };
 }
 
@@ -201,11 +209,16 @@ export async function answerNode(
   sql: Sql,
   action: Action,
   token: string,
-  options: { dir?: string; now?: number } = {},
+  options: { dir?: string; now?: number; holdMs?: number; signal?: AbortSignal } = {},
 ): Promise<Reply> {
   const hub = await ready(sql, options.dir);
   if (!hub) return refuse("busy", 503);
-  const expected = { target: hub.instanceId, path: pathOf(action), now: options.now };
+  const expected = {
+    target: hub.instanceId,
+    path: pathOf(action),
+    now: options.now,
+    maxBytes: requestBytes(action),
+  };
   const read = await verifyMessage(sql, token, {
     ...expected,
     known: action === "enroll" ? claimed(token) : undefined,
@@ -234,6 +247,8 @@ export async function answerNode(
   if (action === "enroll") return enroll(sql, hub, message, reply);
   if (action === "heartbeat") return heartbeat(sql, hub, message, reply);
   if (action === "keys") return newKey(sql, hub, message, reply);
+  if (action === "poll") return poll(sql, message, reply, options);
+  if (action === "answers") return answers(sql, message, reply);
   return disconnect(sql, message, reply);
 }
 
@@ -454,6 +469,34 @@ async function newKey(
   return reply({ trust: result.trust });
 }
 
+/** A node asks what there is to do. It is answered when there is something, or after a while. */
+async function poll(
+  sql: Sql,
+  message: FederationMessage,
+  reply: Sign,
+  options: { holdMs?: number; signal?: AbortSignal },
+): Promise<Reply> {
+  const turn = await waitForWork(sql, message.sourceInstanceId, options);
+  return turn ? reply(turn) : refuse("busy", 503);
+}
+
+const answersPerNode = limiter(120);
+
+async function answers(sql: Sql, message: FederationMessage, reply: Sign): Promise<Reply> {
+  const nodeId = message.sourceInstanceId;
+  if (!answersPerNode(nodeId)) return refuse("rate_limited", 429);
+  const parsed = answersSchema.safeParse(message.payload);
+  if (!parsed.success) return refuse("invalid_payload", 400);
+  const [node] = await sql<{ trust: TrustState }>`
+    select trust from federation_node where id = ${nodeId}
+  `;
+  if (!node) return refuse("unknown_key", 401);
+  // Suspended, it still says how what it had went.
+  if (node.trust !== "active" && node.trust !== "suspended") return reply({ trust: node.trust });
+  const taken = await takeAnswers(sql, nodeId, parsed.data.answers);
+  return reply({ trust: node.trust, taken });
+}
+
 async function disconnect(sql: Sql, message: FederationMessage, reply: Sign): Promise<Reply> {
   const nodeId = message.sourceInstanceId;
   const trust = await sql.transaction(async (tx) => {
@@ -467,6 +510,7 @@ async function disconnect(sql: Sql, message: FederationMessage, reply: Sign): Pr
         updated_at = now()
       where id = ${nodeId}
     `;
+    await closeOperations(tx, nodeId);
     return "left" as const;
   });
   if (!trust) return refuse("unknown_key", 401);
@@ -489,7 +533,12 @@ export type HubNode = {
   suspendedBy: Side | null;
   reason: string;
   software: string;
-  delegation: { capability: Capability; approval: boolean }[];
+  delegation: {
+    capability: Capability;
+    approval: boolean;
+    limited?: boolean;
+    until?: number | null;
+  }[];
   keyId: string;
   seenAt: number | null;
   approvedBy: string | null;

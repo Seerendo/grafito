@@ -1,21 +1,24 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
-import { CAPABILITIES, type Capability } from "@/domain/federation/capabilities";
+import { CAPABILITIES, type Capability, reachesAll } from "@/domain/federation/capabilities";
 import {
   joinHub,
   leaveHub,
   nodeState,
+  orgCandidates,
   pauseLink,
   readCode,
   rotateKey,
   saveDelegated,
 } from "@/server/federation.functions";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
+import { Inbox } from "./Inbox";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
 
 type State = Extract<Awaited<ReturnType<typeof nodeState>>, { ok: true }>;
-type Delegation = State["delegation"];
+type Delegation = { capability: Capability; approval: boolean }[];
+type Org = { id: string; path: string };
 type Run = ReturnType<typeof useBoard<State>>["run"];
 
 const read = () => nodeState();
@@ -38,7 +41,16 @@ export function NodeBoard() {
       <Failure text={error} />
       {link ? <Link link={link} busy={busy} run={run} /> : null}
       {usable ? (
-        <DelegationCard saved={data.delegation} report={link.report} busy={busy} run={run} />
+        <>
+          <Inbox received={data.received} hub={link.hubName || link.hubUrl} busy={busy} run={run} />
+          <DelegationCard
+            saved={data.delegation}
+            savedOrgs={data.organizations}
+            report={link.report}
+            busy={busy}
+            run={run}
+          />
+        </>
       ) : (
         <Join name={data.self.name} busy={busy} run={run} />
       )}
@@ -130,7 +142,10 @@ function Link({ link, busy, run }: { link: NonNullable<State["link"]>; busy: boo
   );
 }
 
-const ALL = Object.keys(CAPABILITIES) as Capability[];
+/** Policies are not here: nothing asks for them yet. */
+const ALL = (Object.keys(CAPABILITIES) as Capability[]).filter(
+  (name) => !name.startsWith("federation.policies."),
+);
 
 function DelegationList({
   value,
@@ -182,24 +197,46 @@ function DelegationList({
 }
 
 const PREVIEW =
-  "Con los cinco primeros, el Hub recibe cada poco cifras y estados, sin nombres ni documentos. El resto solo se guarda: todavía no puede pedir nada de eso.";
+  "Con los cinco primeros, el Hub recibe cada poco cifras y estados, sin nombres ni documentos. Con los demás puede consultar o cambiar eso desde allí. Nunca toca a administradores ni sus permisos, y eliminar siempre pide tu aprobación.";
 
 function DelegationCard({
   saved,
+  savedOrgs,
   report,
   busy,
   run,
 }: {
-  saved: Delegation;
+  saved: State["delegation"];
+  savedOrgs: Org[] | null;
   report: NonNullable<State["link"]>["report"];
   busy: boolean;
   run: Run;
 }) {
-  const [value, setValue] = useState(saved);
+  const [value, setValue] = useState<Delegation>(saved);
+  const [orgs, setOrgs] = useState(savedOrgs);
+  const [until, setUntil] = useState(() => dayOf(saved.find((item) => item.until)?.until));
   return (
     <Card title={t("Lo que delego")}>
       <p className="text-sm text-muted">{t(PREVIEW)}</p>
       <DelegationList value={value} onChange={setValue} />
+      <Limit value={orgs} onChange={setOrgs} />
+      {orgs && value.some((item) => reachesAll(item.capability)) ? (
+        <p className="text-sm text-danger">
+          {t(
+            "Administrar roles alcanza a toda la instancia: no se puede limitar a organizaciones.",
+          )}
+        </p>
+      ) : null}
+      <label className="flex max-w-56 flex-col gap-1 text-sm">
+        {t("Hasta el día (vacío: sin fecha)")}
+        <input
+          name="delegation-until"
+          type="date"
+          value={until}
+          onChange={(event) => setUntil(event.target.value)}
+          className={FIELD}
+        />
+      </label>
       {report ? (
         <details className="text-sm">
           <summary className="min-h-11 cursor-pointer content-center">
@@ -211,12 +248,113 @@ function DelegationCard({
       <button
         type="button"
         disabled={busy}
-        onClick={() => void run(() => saveDelegated({ data: { delegation: value } }))}
+        onClick={() =>
+          void run(() =>
+            saveDelegated({
+              data: {
+                delegation: value.map(({ capability, approval }) => ({ capability, approval })),
+                organizations: orgs && orgs.map((org) => org.id),
+                // The whole of that day, here.
+                until: until ? +new Date(`${until}T23:59:59`) : null,
+              },
+            }),
+          )
+        }
         className={PRIMARY}
       >
         {t("Guardar")}
       </button>
     </Card>
+  );
+}
+
+const dayOf = (at: number | null | undefined) => {
+  if (!at) return "";
+  const day = new Date(at);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+};
+
+/** Of users, organizations and workspaces: those of all the installation, or of some of it. */
+function Limit({
+  value,
+  onChange,
+}: {
+  value: Org[] | null;
+  onChange: (next: Org[] | null) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<Org[]>([]);
+  useEffect(() => {
+    if (!value) return;
+    let left = false;
+    const timer = setTimeout(
+      () =>
+        orgCandidates({ data: { query } }).then(
+          (rows) => left || setFound(rows),
+          () => undefined,
+        ),
+      300,
+    );
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [query, value]);
+  return (
+    <div data-ui="delegation-limit" className="space-y-2 text-sm">
+      <label className="flex min-h-11 items-center gap-3">
+        <input
+          type="checkbox"
+          name="delegation-limited"
+          checked={!!value}
+          onChange={(event) => onChange(event.target.checked ? [] : null)}
+          className="size-4"
+        />
+        {t("Usuarios, organizaciones y espacios: solo los de algunas organizaciones")}
+      </label>
+      {value ? (
+        <div className="space-y-2 pl-7">
+          {value.map((org) => (
+            <p key={org.id} className="flex items-center gap-3">
+              <span className="min-w-0 flex-1 break-words">{org.path || t("Ya no existe")}</span>
+              <button
+                type="button"
+                onClick={() => onChange(value.filter((item) => item.id !== org.id))}
+                className={PLAIN}
+              >
+                {t("Quitar")}
+              </button>
+            </p>
+          ))}
+          <input
+            name="limit-search"
+            type="search"
+            value={query}
+            maxLength={120}
+            aria-label={t("Buscar una organización")}
+            placeholder={t("Buscar una organización")}
+            onChange={(event) => setQuery(event.target.value)}
+            className={FIELD}
+          />
+          <ul className="max-h-48 divide-y divide-line overflow-y-auto">
+            {found
+              .filter((org) => !value.some((item) => item.id === org.id))
+              .map((org) => (
+                <li key={org.id}>
+                  <button
+                    type="button"
+                    onClick={() => onChange([...value, org])}
+                    className="min-h-11 w-full px-2 text-left hover:bg-elevated"
+                  >
+                    {org.path}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

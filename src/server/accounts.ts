@@ -172,7 +172,7 @@ export async function createAccount(sql: Sql, actor: Administrator, data: NewAcc
   `;
   await writeLog(sql, actor, "Usuarios", `Crea a ${login}`);
   const access = await issueAccess(sql, id, { resent: false });
-  return { ok: true as const, access: outcome(access) };
+  return { ok: true as const, id, access: outcome(access) };
 }
 
 /** Without `email`, the one it has stays. */

@@ -30,7 +30,11 @@ export async function readCeiling(sql: Sql, actorId: string): Promise<Ceiling> {
   const mine = actor[0]?.role_id ?? null;
   const unlimited = actor[0]?.owner === true || mine === "admin";
   const held = new Set(
-    grants.filter((grant) => grant.role_id === mine).map((grant) => grant.permission_key),
+    grants
+      .filter((grant) => grant.role_id === mine)
+      .map((grant) => grant.permission_key)
+      // Whom this installation trusts is for the system's administrators to share out.
+      .filter((key) => !key.startsWith("federation.")),
   );
   const beyond = new Set(
     grants.filter((grant) => !held.has(grant.permission_key)).map((grant) => grant.role_id),

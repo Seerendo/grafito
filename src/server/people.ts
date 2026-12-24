@@ -84,9 +84,19 @@ export type IdPage = { ids: string[]; more: boolean };
 
 const pageOf = (ids: string[]): IdPage => ({ ids: ids.slice(0, PAGE), more: ids.length > PAGE });
 
-/** A page of everybody, by name. */
-export async function peoplePage(sql: Sql, { query, page }: PageQuery): Promise<IdPage> {
-  return pageOf(await idsOf(sql, await named(sql, query), PAGE + 1, page * PAGE));
+/** A page of everybody, or of the direct members of some organizations, by name. */
+export async function peoplePage(
+  sql: Sql,
+  { query, page }: PageQuery,
+  orgIds: readonly string[] | null = null,
+): Promise<IdPage> {
+  const conditions = await named(sql, query);
+  if (orgIds)
+    conditions.push(
+      (param) => `u.id in (select user_id from app_org_member
+        where org_id = any(string_to_array(${param(orgIds.join("\n"))}, E'\\n')))`,
+    );
+  return pageOf(await idsOf(sql, conditions, PAGE + 1, page * PAGE));
 }
 
 /** A page of everybody with the direct members of an organization first, each part by name. */

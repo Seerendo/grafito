@@ -9,8 +9,11 @@ import {
   inviteNode,
   rotateKey,
 } from "@/server/federation.functions";
+import { canAsk } from "./asking";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
 import { History } from "./History";
+import { Operations, Operators } from "./Operations";
+import { Remote } from "./Remote";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
 import { Summary } from "./Summary";
@@ -46,6 +49,7 @@ function status(node: Node, alerted: boolean): { text: string; bad?: boolean } {
 export function HubBoard() {
   const { data, error, busy, run } = useBoard<State>(read);
   const [shown, setShown] = useState("");
+  const [managed, setManaged] = useState("");
   const [revoking, setRevoking] = useState<Node | null>(null);
   if (!data)
     return error ? (
@@ -54,13 +58,15 @@ export function HubBoard() {
       <p className="text-sm text-muted">{t("Cargando…")}</p>
     );
 
+  const { may } = data;
+  const active = data.nodes.filter((node) => node.trust === "active");
   const decide = (id: string, to: "active" | "suspended" | "revoked") =>
     void run(() => decideNode({ data: { id, to } }));
 
   return (
     <div data-ui="federation-hub" className="space-y-4">
       <Failure text={error} />
-      <Summary state={data} />
+      {may.view ? <Summary state={data} /> : null}
       <Card title={t("Instancias")}>
         {data.nodes.length === 0 ? (
           <p className="text-sm text-muted">{t("Todavía no hay instancias vinculadas.")}</p>
@@ -109,13 +115,15 @@ export function HubBoard() {
                             <li key={item.capability}>
                               {t(CAPABILITY_LABEL[item.capability])}
                               {item.approval ? ` · ${t("con aprobación")}` : ""}
+                              {item.limited ? ` · ${t("en algunas organizaciones")}` : ""}
+                              {item.until ? ` · ${t("hasta {0}", { 0: when(item.until) })}` : ""}
                             </li>
                           ))}
                         </ul>
                       </details>
                     )}
                   </div>
-                  {node.trust === "enrolling" ? (
+                  {may.manage && node.trust === "enrolling" ? (
                     <button
                       type="button"
                       disabled={busy}
@@ -125,7 +133,17 @@ export function HubBoard() {
                       {t("Aprobar")}
                     </button>
                   ) : null}
-                  {node.trust === "active" ? (
+                  {node.trust === "active" && canAsk(node.askable) ? (
+                    <button
+                      type="button"
+                      aria-expanded={managed === node.id}
+                      onClick={() => setManaged(managed === node.id ? "" : node.id)}
+                      className={PLAIN}
+                    >
+                      {t("Administrar")}
+                    </button>
+                  ) : null}
+                  {may.manage && node.trust === "active" ? (
                     <button
                       type="button"
                       disabled={busy}
@@ -135,7 +153,8 @@ export function HubBoard() {
                       {t("Suspender")}
                     </button>
                   ) : null}
-                  {node.trust === "suspended" &&
+                  {may.manage &&
+                  node.trust === "suspended" &&
                   node.suspendedBy === "hub" &&
                   node.reason !== "duplicate" ? (
                     <button
@@ -147,7 +166,7 @@ export function HubBoard() {
                       {t("Reanudar")}
                     </button>
                   ) : null}
-                  {ended ? null : (
+                  {ended || !may.manage ? null : (
                     <button
                       type="button"
                       disabled={busy}
@@ -157,7 +176,7 @@ export function HubBoard() {
                       {node.trust === "enrolling" ? t("Rechazar") : t("Revocar")}
                     </button>
                   )}
-                  {ended || !node.approvedBy ? null : (
+                  {ended || !node.approvedBy || !may.view ? null : (
                     <button
                       type="button"
                       aria-expanded={shown === node.id}
@@ -167,6 +186,9 @@ export function HubBoard() {
                       {t("Detalles")}
                     </button>
                   )}
+                  {managed === node.id && node.trust === "active" && canAsk(node.askable) ? (
+                    <Remote node={node} permissions={data.permissions} run={run} />
+                  ) : null}
                   {shown === node.id && !ended ? (
                     <div className="w-full space-y-4 rounded-md border border-line p-4">
                       <p className="text-xs text-faint">
@@ -193,14 +215,27 @@ export function HubBoard() {
           </p>
         ) : null}
       </Card>
-      <Invitations state={data} busy={busy} run={run} />
-      <SelfCard
-        self={data.self}
-        busy={busy}
-        run={run}
-        onRotate={() => void run(() => rotateKey())}
-      />
-      <Events events={data.events} days={data.days} busy={busy} run={run} />
+      <Operations operations={data.operations} nodes={data.nodes} busy={busy} run={run} />
+      {may.manage ? (
+        <>
+          <Operators operators={data.operators} nodes={active} busy={busy} run={run} />
+          <Invitations state={data} busy={busy} run={run} />
+          <SelfCard
+            self={data.self}
+            busy={busy}
+            run={run}
+            onRotate={() => void run(() => rotateKey())}
+          />
+        </>
+      ) : null}
+      {may.view ? (
+        <Events
+          events={data.events}
+          days={data.days}
+          busy={busy}
+          run={may.manage ? run : undefined}
+        />
+      ) : null}
       {revoking ? (
         <Confirm
           title={t("Revocar «{0}»", { 0: revoking.name })}

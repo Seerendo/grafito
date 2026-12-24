@@ -12,6 +12,7 @@ export const FEDERATION_ERRORS = {
   revoked: { status: 403, retryable: false },
   capability_not_delegated: { status: 403, retryable: false },
   above_ceiling: { status: 403, retryable: false },
+  out_of_scope: { status: 403, retryable: false },
   policy_denied: { status: 403, retryable: false },
   replayed: { status: 409, retryable: false },
   idempotency_conflict: { status: 409, retryable: false },

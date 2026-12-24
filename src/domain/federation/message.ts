@@ -13,6 +13,9 @@ export const MESSAGE_SECONDS = 60;
 /** The largest signed request and the largest signed answer. */
 export const REQUEST_BYTES = 64 * 1024;
 export const ANSWER_BYTES = 256 * 1024;
+/** What a node answers to the Hub travels in a request, and may be as large as an answer. */
+export const requestBytes = (action: string) =>
+  action === "answers" ? ANSWER_BYTES : REQUEST_BYTES;
 
 const time = z.iso.datetime();
 

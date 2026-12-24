@@ -21,19 +21,42 @@ export function orgsPage<T extends Org>(orgs: readonly T[], { query, page }: Pag
   return { rows: rows.slice(from, from + PAGE), more: rows.length > from + PAGE };
 }
 
+/** How many people are directly in each of some organizations. */
+export async function directMembers(
+  sql: Sql,
+  ids: readonly string[],
+): Promise<Map<string, number>> {
+  const rows = await sql<{ org_id: string; n: unknown }>`
+    select org_id, count(*)::int as n from app_org_member
+    where org_id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+    group by org_id
+  `;
+  return new Map(rows.map((row) => [row.org_id, Number(row.n)]));
+}
+
+/** How many people are in each of some organizations or in those below it. */
+export async function reachOf(sql: Sql, ids: readonly string[]): Promise<Map<string, number>> {
+  const rows = await sql<{ root: string; n: unknown }>`
+    with recursive tree(root, id) as (
+      select id, id from app_org
+      where id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+      union
+      select t.root, c.id from app_org c join tree t on c.parent_id = t.id
+    )
+    select t.root, count(distinct m.user_id)::int as n
+    from tree t join app_org_member m on m.org_id = t.id group by t.root
+  `;
+  return new Map(rows.map((row) => [row.root, Number(row.n)]));
+}
+
 /** The tree of organizations for its administration, with the direct members of each. */
 export async function orgsWithMembers(sql: Sql, ask: PageQuery) {
   const orgs = await listOrgs(sql);
   const { rows, more } = orgsPage(orgs, ask);
   const parents = new Set(orgs.map((org) => org.parentId));
-  const counts = new Map(
-    (
-      await sql<{ org_id: string; n: unknown }>`
-        select org_id, count(*)::int as n from app_org_member
-        where org_id = any(string_to_array(${rows.map((org) => org.id).join("\n")}, E'\\n'))
-        group by org_id
-      `
-    ).map((row) => [row.org_id, Number(row.n)]),
+  const counts = await directMembers(
+    sql,
+    rows.map((org) => org.id),
   );
   return {
     more,

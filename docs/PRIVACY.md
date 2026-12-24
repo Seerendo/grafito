@@ -8,6 +8,8 @@ compliance.
 
 Everything stays in your installation. Grafito sends nothing to its authors.
 Linked to a Hub, it tells it [its name, version and the figures its administrator chose, and no personal data](FEDERATION.md#what-travels).
+If that administrator also delegates its users, whoever operates the Hub [sees their names, emails and
+roles](FEDERATION.md#asking-a-node), and the Hub does not keep them.
 
 ## What is kept
 
@@ -32,6 +34,7 @@ Linked to a Hub, it tells it [its name, version and the figures its administrato
 | Recordings of video calls: the voice and the picture of those who were in them                                                              | A document, where whoever recorded put it                                        | The person deletes it, like any document                                                                                                                                                                  |
 | Git links (token encrypted)                                                                                                                 | `git_link*`                                                                      | The link is removed                                                                                                                                                                                       |
 | Who did what, from which IP address                                                                                                         | `audit_event`, `app_log`                                                         | The retention of **Auditoría**, 7 to 3650 days                                                                                                                                                            |
+| Federation: who asked another instance for what, and the name of the person, role or organization it was about                              | `federation_operation`, `federation_inbox`, `federation_event`                   | 90 days after it ends, or what **Federación** says                                                                                                                                                        |
 | Forms: what people without an account answered                                                                                              | `data_row`, in the table of whoever made the form                                | The row or the table is deleted                                                                                                                                                                           |
 | All of it, in the backups                                                                                                                   | `./backups` and the remote copy                                                  | `BACKUP_KEEP_DAYS`                                                                                                                                                                                        |
 

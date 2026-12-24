@@ -1,47 +1,79 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { isCapability, type Capability } from "@/domain/federation/capabilities";
+import { isCapability, type Capability, WITHIN_REACH } from "@/domain/federation/capabilities";
+import {
+  type CommandName,
+  operation,
+  type OutputOf,
+  type QueryName,
+} from "@/domain/federation/operations";
 import { hubAddress, readJoinCode } from "@/domain/federation/join-code";
 import { federationMode } from "@/domain/federation/mode";
 import { connectivity } from "@/domain/federation/trust";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { withPaths } from "@/domain/orgs";
 import { heartbeatSeconds, offlineSeconds } from "@/server/federation/config";
 import * as hub from "@/server/federation/hub";
+import * as asking from "@/server/federation/asking";
 import { listFederationEvents } from "@/server/federation/events";
 import { ensureIdentity, renameSelf } from "@/server/federation/identity";
 import { keyIdOf } from "@/server/federation/instance-key";
 import * as node from "@/server/federation/node";
+import * as inbox from "@/server/federation/inbox";
+import { workNow } from "@/server/federation/poll";
 import { requireLease } from "@/server/lease";
-import { isSystemAdmin, readUserProfile } from "@/server/profile";
+import { orgsPage, listOrgs } from "@/server/orgs";
+import { peopleNames, peoplePage } from "@/server/people";
+import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
+import { remoteEffects } from "@/server/remote";
 import * as status from "@/server/federation/status";
 import { APP_VERSION } from "@/server/version";
 
 /**
- * The screens of the federation. Only for the system's administrators: who a server trusts is not
- * something a role gives.
+ * The screens of the federation. The system's administrators may do all of it; anybody else, what
+ * the permissions of their role say (federation/access.ts), and on the Hub ask only the nodes they
+ * were assigned.
  */
 
 const DENIED = { ok: false as const, error: "Sin permiso." };
 const software = APP_VERSION;
+const modeNow = () => federationMode(process.env.FEDERATION_MODE);
 
-async function administrator(
-  userId: string,
-  wanted: "hub" | "node" | null,
-): Promise<{ sql: Sql; actor: hub.Actor } | null> {
+type Right = "view" | "manage" | "operate" | "delegate";
+const OF_MODE = {
+  standalone: [],
+  hub: ["view", "manage", "operate"],
+  node: ["delegate"],
+} as const satisfies Record<string, readonly Right[]>;
+
+/** Who asks and what they may do in the present mode; null when it is nothing. */
+async function whoAsks(userId: string) {
   const sql = await requireLease(userId);
-  if (wanted && federationMode(process.env.FEDERATION_MODE) !== wanted) return null;
-  if (!(await isSystemAdmin(sql, userId))) return null;
-  const profile = await readUserProfile(sql, userId);
-  return { sql, actor: { id: userId, name: profile.loginName || profile.displayName } };
+  const [everything, profile] = await Promise.all([
+    isSystemAdmin(sql, userId),
+    readUserProfile(sql, userId),
+  ]);
+  const rights = new Set<Right>(
+    OF_MODE[modeNow()].filter((right) => everything || allows(profile, `federation.${right}`)),
+  );
+  if (!rights.size) return null;
+  const actor: hub.Actor = { id: userId, name: profile.loginName || profile.displayName };
+  return { sql, actor, rights, everything };
+}
+
+/** For what needs one permission, or any of some. Those of the other mode are nobody's. */
+async function allowed(userId: string, ...wanted: Right[]) {
+  const who = await whoAsks(userId);
+  return who && wanted.some((right) => who.rights.has(right)) ? who : null;
 }
 
 /** Which section the administration shows; null for none. */
 export const federationSection = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const mode = federationMode(process.env.FEDERATION_MODE);
-    return mode !== "standalone" && (await administrator(context.userId, null)) ? mode : null;
+    const mode = modeNow();
+    return mode !== "standalone" && (await whoAsks(context.userId)) ? mode : null;
   });
 
 async function self(sql: Sql) {
@@ -59,8 +91,8 @@ export const renameInstance = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => nameInput.parse(input))
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, null);
-    if (!admin || federationMode(process.env.FEDERATION_MODE) === "standalone") return DENIED;
+    const admin = await allowed(context.userId, "manage", "delegate");
+    if (!admin) return DENIED;
     await renameSelf(admin.sql, data.name);
     return { ok: true as const };
   });
@@ -70,40 +102,148 @@ export const renameInstance = createServerFn({ method: "POST" })
 export const hubState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const admin = await administrator(context.userId, "hub");
-    if (!admin) return DENIED;
-    const { sql } = admin;
+    const who = await allowed(context.userId, "view", "manage", "operate");
+    if (!who) return DENIED;
+    const { sql, rights, everything } = who;
+    /** Whoever only operates sees the nodes assigned to them, and what they asked. */
+    const all = rights.has("view") || rights.has("manage");
     const limits = { heartbeatSeconds: heartbeatSeconds(), offlineSeconds: offlineSeconds() };
     const me = await self(sql);
     const now = Date.now();
-    const [nodes, invites, events, reports, alerts, bytes, days] = await Promise.all([
-      hub.listNodes(sql),
-      hub.listInvites(sql),
-      listFederationEvents(sql),
-      status.listReports(sql),
-      status.listAlerts(sql),
-      status.centralBytes(sql),
-      status.keptDays(sql),
-    ]);
+    const [nodes, invites, events, reports, alerts, bytes, days, mine, operators, operations] =
+      await Promise.all([
+        hub.listNodes(sql),
+        rights.has("manage") ? hub.listInvites(sql) : [],
+        all ? listFederationEvents(sql) : [],
+        status.listReports(sql),
+        status.listAlerts(sql),
+        status.centralBytes(sql),
+        status.keptDays(sql),
+        asking.listOperators(sql, context.userId),
+        rights.has("manage") ? asking.listOperators(sql) : [],
+        asking.listOperations(sql, all ? null : context.userId),
+      ]);
     const failing = new Set(
       alerts.filter((item) => !item.closedAt && item.kind !== "offline").map((item) => item.nodeId),
     );
+    const assigned = new Map(mine.map((item) => [item.nodeId, item.capabilities]));
+    /** What this person may ask the node for, that the node said it delegates. */
+    const askable = (item: hub.HubNode) =>
+      rights.has("operate")
+        ? item.delegation
+            .map((given) => given.capability)
+            .filter((name) => everything || assigned.get(item.id)?.includes(name))
+        : [];
     return {
       ok: true as const,
+      me: context.userId,
+      may: { view: all, manage: rights.has("manage"), cancelAny: everything },
       self: me,
       address: hubAddress(process.env.BETTER_AUTH_URL ?? "") ?? "",
-      nodes: nodes.map((item) => ({
-        ...item,
-        connectivity: connectivity(item.seenAt, now, limits, failing.has(item.id)),
-        report: reports.get(item.id)?.report ?? null,
-        reportedAt: reports.get(item.id)?.at ?? null,
-      })),
+      nodes: nodes
+        .filter((item) => all || assigned.has(item.id))
+        .map((item) => ({
+          ...item,
+          connectivity: connectivity(item.seenAt, now, limits, failing.has(item.id)),
+          report: all ? (reports.get(item.id)?.report ?? null) : null,
+          reportedAt: all ? (reports.get(item.id)?.at ?? null) : null,
+          askable: askable(item),
+        })),
       invites,
       events,
-      alerts,
+      alerts: all ? alerts : [],
       bytes,
       days,
+      operators,
+      operations,
+      // For the roles of the nodes: those the ceiling lets give.
+      permissions: await sql<{ key: string; label: string }>`
+        select key, label from app_permission
+        where key = any(string_to_array(${[...WITHIN_REACH].join("\n")}, E'\\n'))
+        order by sort, label
+      `,
     };
+  });
+
+/** The person as the node will hear of them. */
+async function asker(userId: string): Promise<{ sql: Sql; who: asking.Asker } | null> {
+  const found = await allowed(userId, "operate");
+  if (!found) return null;
+  const { sql, actor, everything } = found;
+  const [row] = await sql<{ second_factor: boolean | null }>`
+    select "twoFactorEnabled" as second_factor from "user" where id = ${userId}
+  `;
+  return { sql, who: { ...actor, secondFactor: row?.second_factor === true, everything } };
+}
+
+const ofKind = (kind: "query" | "command") =>
+  z.string().refine((name) => operation(name)?.kind === kind);
+const asked = byId.extend({ input: z.record(z.string(), z.unknown()) });
+
+/** Asks a node now. The answer goes to the screen and stays nowhere (federation/asking.ts). */
+export const askNode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => asked.extend({ operation: ofKind("query") }).parse(input))
+  .handler(async ({ context, data }) => {
+    const found = await asker(context.userId);
+    if (!found) return DENIED;
+    const name = data.operation as QueryName;
+    const answer = await asking.askQuery(found.sql, found.who, data.id, name, data.input as never);
+    return answer.ok ? { ...answer, data: answer.data as OutputOf<QueryName> } : answer;
+  });
+
+export const commandNode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    asked.extend({ operation: ofKind("command"), subject: z.string().max(200) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const found = await asker(context.userId);
+    if (!found) return DENIED;
+    const name = data.operation as CommandName;
+    const input = data.input as never;
+    return asking.askCommand(found.sql, found.who, data.id, name, input, data.subject);
+  });
+
+export const cancelCommand = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => byId.parse(input))
+  .handler(async ({ context, data }) => {
+    const found = await asker(context.userId);
+    return found ? asking.cancelCommand(found.sql, found.who, data.id) : DENIED;
+  });
+
+const search = z.object({ query: z.string().max(120) });
+
+/** People of this Hub, to choose who may ask. */
+export const operatorCandidates = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => search.parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage");
+    if (!admin) return [];
+    const { ids } = await peoplePage(admin.sql, { ...data, page: 0 });
+    return peopleNames(admin.sql, ids.slice(0, 20));
+  });
+
+export const saveOperator = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        userId: z.string().min(1).max(80),
+        nodeId: z.uuid(),
+        capabilities: z.array(z.custom<Capability>(isCapability)).max(64),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage");
+    if (!admin) return DENIED;
+    // Or whoever hands out permissions would hand them to themselves.
+    if (data.userId === context.userId && !admin.everything)
+      return { ok: false as const, error: "No puedes asignarte permisos a ti." };
+    return asking.setOperator(admin.sql, admin.actor, data);
   });
 
 /** The summaries of one node: the last day by hours, or the last month by days. */
@@ -111,7 +251,7 @@ export const nodeHistory = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => byId.extend({ period: z.enum(["hour", "day"]) }).parse(input))
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, "hub");
+    const admin = await allowed(context.userId, "view", "manage");
     if (!admin) return { ok: false as const };
     return { ok: true as const, rows: await status.listMetrics(admin.sql, data.id, data.period) };
   });
@@ -121,8 +261,8 @@ export const saveKeptDays = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ days: z.number().int() }).parse(input))
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, null);
-    if (!admin || federationMode(process.env.FEDERATION_MODE) === "standalone") return DENIED;
+    const admin = await allowed(context.userId, "manage", "delegate");
+    if (!admin) return DENIED;
     if (!(await status.setKeptDays(admin.sql, data.days)))
       return { ok: false as const, error: "Entre 7 y 3650 días." };
     return { ok: true as const };
@@ -140,7 +280,7 @@ export const inviteNode = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, "hub");
+    const admin = await allowed(context.userId, "manage");
     return admin ? hub.createInvite(admin.sql, admin.actor, data) : DENIED;
   });
 
@@ -148,7 +288,7 @@ export const cancelInvite = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => byId.parse(input))
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, "hub");
+    const admin = await allowed(context.userId, "manage");
     return admin ? hub.cancelInvite(admin.sql, admin.actor, data.id) : DENIED;
   });
 
@@ -158,7 +298,7 @@ export const decideNode = createServerFn({ method: "POST" })
     byId.extend({ to: z.enum(["active", "suspended", "revoked"]) }).parse(input),
   )
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, "hub");
+    const admin = await allowed(context.userId, "manage");
     return admin ? hub.decide(admin.sql, admin.actor, data.id, data.to) : DENIED;
   });
 
@@ -167,17 +307,50 @@ export const decideNode = createServerFn({ method: "POST" })
 export const nodeState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const admin = await administrator(context.userId, "node");
+    const admin = await allowed(context.userId, "delegate");
     if (!admin) return DENIED;
     const { sql } = admin;
     const me = await self(sql);
-    const [link, delegation, events, days] = await Promise.all([
+    const [link, delegation, organizations, received, events, days] = await Promise.all([
       node.showLink(sql),
       node.listDelegation(sql),
+      limitedTo(sql),
+      inbox.listReceived(sql, remoteEffects),
       listFederationEvents(sql),
       status.keptDays(sql),
     ]);
-    return { ok: true as const, self: me, link, delegation, events, days };
+    return { ok: true as const, self: me, link, delegation, organizations, received, events, days };
+  });
+
+/** The organizations of the delegation with their names, or null for all. */
+async function limitedTo(sql: Sql) {
+  const ids = await node.delegatedOrgs(sql);
+  if (!ids) return null;
+  const paths = new Map(withPaths(await listOrgs(sql)).map((org) => [org.id, org.path]));
+  return ids.map((id) => ({ id, path: paths.get(id) ?? "" }));
+}
+
+export const orgCandidates = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => search.parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "delegate");
+    if (!admin) return [];
+    const { rows } = orgsPage(await listOrgs(admin.sql), { ...data, page: 0 });
+    return rows.slice(0, 20).map(({ id, path }) => ({ id, path }));
+  });
+
+/** Approve or refuse something the Hub asked for. */
+export const decideReceived = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => byId.extend({ approve: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "delegate");
+    if (!admin) return DENIED;
+    const done = await inbox.decideReceived(admin.sql, admin.actor, data.id, data.approve);
+    // Now, and not when the request that waits at the Hub ends.
+    if (done.ok) void workNow(admin.sql, remoteEffects);
+    return done;
   });
 
 const delegation = z
@@ -194,7 +367,7 @@ export const readCode = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ code: z.string().max(4000) }).parse(input))
   .handler(async ({ context, data }) => {
-    if (!(await administrator(context.userId, "node"))) return DENIED;
+    if (!(await allowed(context.userId, "delegate"))) return DENIED;
     const code = readJoinCode(data.code);
     if (!code)
       return {
@@ -217,7 +390,7 @@ export const joinHub = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, "node");
+    const admin = await allowed(context.userId, "delegate");
     if (!admin) return DENIED;
     const input = { ...data, caPem: data.caPem.trim() || null };
     return node.join(admin.sql, admin.actor, input, { software });
@@ -225,24 +398,32 @@ export const joinHub = createServerFn({ method: "POST" })
 
 export const saveDelegated = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ delegation }).parse(input))
+  .validator((input: unknown) =>
+    z
+      .object({
+        delegation,
+        organizations: z.array(z.string().min(1).max(80)).max(100).nullable(),
+        until: z.number().nullable(),
+      })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, "node");
-    return admin ? node.saveDelegation(admin.sql, admin.actor, data.delegation) : DENIED;
+    const admin = await allowed(context.userId, "delegate");
+    return admin ? node.saveDelegation(admin.sql, admin.actor, data.delegation, data) : DENIED;
   });
 
 export const pauseLink = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ paused: z.boolean() }).parse(input))
   .handler(async ({ context, data }) => {
-    const admin = await administrator(context.userId, "node");
+    const admin = await allowed(context.userId, "delegate");
     return admin ? node.pause(admin.sql, admin.actor, data.paused) : DENIED;
   });
 
 export const leaveHub = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const admin = await administrator(context.userId, "node");
+    const admin = await allowed(context.userId, "delegate");
     return admin ? node.leave(admin.sql, admin.actor, { software }) : DENIED;
   });
 
@@ -250,10 +431,9 @@ export const leaveHub = createServerFn({ method: "POST" })
 export const rotateKey = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const mode = federationMode(process.env.FEDERATION_MODE);
-    const admin = mode === "standalone" ? null : await administrator(context.userId, mode);
+    const admin = await allowed(context.userId, "manage", "delegate");
     if (!admin) return DENIED;
-    return mode === "hub"
+    return modeNow() === "hub"
       ? hub.rotateHubKey(admin.sql, admin.actor)
       : node.rotateNodeKey(admin.sql, admin.actor);
   });

@@ -12,7 +12,7 @@ export const CAPABILITIES = {
   "federation.services.read": { approval: "none" },
   "federation.backups.read": { approval: "none" },
   "federation.security.read": { approval: "none" },
-  "federation.audit.read": { approval: "optional" },
+  "federation.audit.read": { approval: "none" },
   "federation.users.read": { approval: "none" },
   "federation.users.manage": { approval: "optional" },
   "federation.roles.read": { approval: "none" },
@@ -31,20 +31,12 @@ export function isCapability(value: unknown): value is Capability {
   return typeof value === "string" && Object.hasOwn(CAPABILITIES, value);
 }
 
-/** Whether an operation waits for the local administrator, who asked for it or not. */
-export function needsApproval(
-  capability: Capability,
-  options: { required: boolean; destructive: boolean },
-): boolean {
-  return options.destructive || options.required || CAPABILITIES[capability].approval === "always";
-}
-
 /**
  * The permissions of Grafito a remote operation may give, or whose holder it may touch. It lists
  * what is allowed, so a permission added tomorrow is out of reach until somebody decides it
  * (tests/domain/federation/capabilities.test.ts).
  */
-const WITHIN_REACH: ReadonlySet<string> = new Set([
+export const WITHIN_REACH: ReadonlySet<string> = new Set([
   "notes.read",
   "notes.create",
   "notes.edit",
@@ -76,5 +68,13 @@ export function aboveCeiling(holder: {
   for (const key of holder.permissions) if (!WITHIN_REACH.has(key)) return true;
   return false;
 }
+
+/** Those about people, organizations and workspaces may be delegated for some organizations. */
+export const limitable = (capability: Capability) =>
+  /^federation\.(users|organizations|workspaces)\./.test(capability);
+
+/** Changing a role or a policy reaches everybody: not together with that limit. */
+export const reachesAll = (capability: Capability) =>
+  capability === "federation.roles.manage" || capability === "federation.policies.manage";
 
 export const reachable = (permission: string) => WITHIN_REACH.has(permission);

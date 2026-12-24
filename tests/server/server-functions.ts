@@ -102,6 +102,13 @@ registerHooks({
         source: REPLACED[url.slice("replaced:".length)] ?? "",
         shortCircuit: true,
       };
+    // The bundler takes a JSON file without saying what it is; Node asks for it.
+    if (url === new URL("package.json", root).href)
+      return {
+        format: "module",
+        source: `export const { version } = ${readFileSync(new URL(url), "utf8")}`,
+        shortCircuit: true,
+      };
     // Some files use syntax that Node cannot simply strip (parameter properties).
     if (url.startsWith(new URL("src/", root).href) && /\.tsx?$/.test(url)) {
       const { outputText } = ts.transpileModule(readFileSync(new URL(url), "utf8"), {

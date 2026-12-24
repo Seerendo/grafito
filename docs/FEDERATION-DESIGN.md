@@ -1,12 +1,12 @@
 # Grafito Federation: audit and technical design
 
-> **Status: Phases 1, 2 and 3 are in the code; everything after them is a proposal.** They were
+> **Status: Phases 1 to 4 are in the code; everything after them is a proposal.** They were
 > approved on 2026-12-24, with decisions D1, D2 and D4. What exists: `FEDERATION_MODE`, identity,
 > signed messages, invitations, registration, delegation, heartbeat, change of keys, suspension,
-> revocation, the detection of copies, `docker-compose.hub.yml`, and what the nodes report with its
-> summaries, alerts and retention (`src/domain/federation/`, `src/server/federation/`,
-> `src/components/admin/federation/`, `src/server/measure.ts`). **The Hub cannot ask a node for
-> anything nor change anything on it yet.** The marks and findings below describe the audited commit,
+> revocation, the detection of copies, `docker-compose.hub.yml`, what the nodes report with its
+> summaries, alerts and retention, and what the Hub asks: queries, commands, local approval and
+> operators (`src/domain/federation/`, `src/server/federation/`,
+> `src/components/admin/federation/`, `src/server/measure.ts`, `src/server/remote.ts`). The marks and findings below describe the audited commit,
 > before Phase 1.
 
 **Centralize governance, not storage.** One installation (the _Hub_) governs others (the _nodes_)
@@ -429,36 +429,36 @@ everything that was delegated without approval, and nothing else.
 They follow `app_permission`, but only system administrators may grant them, so holding
 `roles.manage` is not a way in. They are not created by the migration: `adminState` lists every row,
 and a standalone installation would show five permissions it cannot use. They are inserted when a
-mode is turned on, and hidden outside it. They come with Phase 4: until then the section is only for
-system administrators.
+mode is turned on (`src/server/federation/access.ts`), and hidden outside it. A role with one of them
+needs `admin.access` too, to open the administration. `federation.policies` comes with Phase 5.
 
 ### 9.3 Capabilities a node can delegate
 
 All are off until the local administrator chooses them. "Approval" is the default for each; the local
 administrator can require it always, and can remove it only where the table says "optional".
 
-| Capability                        | Backed by                                                                                      | State    | Approval                             | Phase |
-| --------------------------------- | ---------------------------------------------------------------------------------------------- | -------- | ------------------------------------ | ----- |
-| `federation.monitoring.read`      | `measureReport` in `src/server/measure.ts`                                                     | Done     | No                                   | 3     |
-| `federation.storage.read`         | The same                                                                                       | Done     | No                                   | 3     |
-| `federation.services.read`        | The same, from `readExtensions`                                                                | Done     | No                                   | 3     |
-| `federation.backups.read`         | The same, from what `docker/backup/grafito-backup` writes                                      | Done     | No                                   | 3     |
-| `federation.security.read`        | The same: counts, never who                                                                    | Done     | No                                   | 3     |
-| `federation.audit.read`           | `audit_event`; federation's own events, unless the node also delegates the rest, without names | Modify   | Optional                             | 4     |
-| `federation.users.read`           | `src/server/people.ts`                                                                         | Reusable | No                                   | 4     |
-| `federation.users.manage`         | Rules now inside `src/server/admin.functions.ts`                                               | Modify   | Optional; deleting, always           | 4     |
-| `federation.roles.read`           | `app_role`, `app_role_permission`                                                              | Reusable | No                                   | 4     |
-| `federation.roles.manage`         | Rules now inside `src/server/admin.functions.ts`                                               | Modify   | Always                               | 4     |
-| `federation.organizations.read`   | `src/server/orgs.ts`                                                                           | Reusable | No                                   | 4     |
-| `federation.organizations.manage` | `src/server/orgs.ts`                                                                           | Reusable | Optional; deleting, always           | 4     |
-| `federation.workspaces.read`      | `workspaces` in `src/server/workspace.ts`: names, people and space, not documents              | Reusable | No                                   | 4     |
-| `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                             | Reusable | Optional                             | 4     |
-| `federation.policies.read`        | Settings of 9.4                                                                                | Modify   | No                                   | 5     |
-| `federation.policies.manage`      | Settings of 9.4                                                                                | Modify   | Always, unless stricter and optional | 5     |
-| `federation.documents.*`          | Shares and classification                                                                      | New      | —                                    | 8     |
-| `federation.graph.query`          | `src/server/graph/read.ts`                                                                     | Modify   | —                                    | 9     |
-| `federation.mcp.invoke`           | `src/server/mcp/tools.ts`                                                                      | Modify   | —                                    | 10    |
-| `federation.updates.request`      | —                                                                                              | New      | Always                               | 12    |
+| Capability                        | Backed by                                                                         | State  | Approval                                | Phase |
+| --------------------------------- | --------------------------------------------------------------------------------- | ------ | --------------------------------------- | ----- |
+| `federation.monitoring.read`      | `measureReport` in `src/server/measure.ts`                                        | Done   | No                                      | 3     |
+| `federation.storage.read`         | The same                                                                          | Done   | No                                      | 3     |
+| `federation.services.read`        | The same, from `readExtensions`                                                   | Done   | No                                      | 3     |
+| `federation.backups.read`         | The same, from what `docker/backup/grafito-backup` writes                         | Done   | No                                      | 3     |
+| `federation.security.read`        | The same: counts, never who                                                       | Done   | No                                      | 3     |
+| `federation.audit.read`           | `federation_event`: the federation's own, without names                           | Done   | No                                      | 4     |
+| `federation.users.read`           | `src/server/people.ts`                                                            | Done   | No                                      | 4     |
+| `federation.users.manage`         | `src/server/accounts.ts`, shared with the local administration                    | Done   | Optional; creating and deleting, always | 4     |
+| `federation.roles.read`           | `app_role`, `app_role_permission`                                                 | Done   | No                                      | 4     |
+| `federation.roles.manage`         | `src/server/accounts.ts`, shared with the local administration                    | Done   | Always                                  | 4     |
+| `federation.organizations.read`   | `src/server/orgs.ts`                                                              | Done   | No                                      | 4     |
+| `federation.organizations.manage` | `src/server/orgs.ts`                                                              | Done   | Optional; deleting, always              | 4     |
+| `federation.workspaces.read`      | `workspaces` in `src/server/workspace.ts`: names, people and space, not documents | Done   | No                                      | 4     |
+| `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                | Done   | Optional                                | 4     |
+| `federation.policies.read`        | Settings of 9.4                                                                   | Modify | No                                      | 5     |
+| `federation.policies.manage`      | Settings of 9.4                                                                   | Modify | Always, unless stricter and optional    | 5     |
+| `federation.documents.*`          | Shares and classification                                                         | New    | —                                       | 8     |
+| `federation.graph.query`          | `src/server/graph/read.ts`                                                        | Modify | —                                       | 9     |
+| `federation.mcp.invoke`           | `src/server/mcp/tools.ts`                                                         | Modify | —                                       | 10    |
+| `federation.updates.request`      | —                                                                                 | New    | Always                                  | 12    |
 
 Reading documents is never part of administration. It arrives in Phase 8 through a share that someone
 with rights over the document makes on purpose.
@@ -478,6 +478,20 @@ with rights over the document makes on purpose.
 
 The ceiling is a list of what is allowed, checked against `app_permission` by a test, so a
 permission added tomorrow is above it until someone decides otherwise.
+
+Built in Phase 4 (`src/domain/federation/operations.ts`, `src/server/remote.ts`), with these decisions:
+
+- **Creating a person always needs approval.** The address where the access is sent is the Hub's word:
+  without it, whoever holds the Hub could give themselves an account. For the same reason there is no
+  changing an email.
+- `federation.audit.read` gives only the node's events of the federation, without names. The rest of
+  `audit_event` says what people do, and is not offered.
+- **The organizations and the date limit the whole delegation**, not each capability: one screen that can
+  be understood. Roles reach everybody, so `federation.roles.manage` cannot go together with
+  organizations.
+- Limited to some organizations, these cannot be moved nor deleted from the Hub, only what is inside
+  them, and a person who is also in another one is left alone.
+- `federation.policies.*` is not offered on the node's screen until Phase 5 can use it.
 
 **In the audit** the actor is `name @ Hub`, with no local user id. Nobody is impersonated.
 
@@ -621,7 +635,8 @@ says who asked what of which node and how many rows came back, never the rows.
 
 A constant in the code maps each name and version to its capability, kind, input and output schemas,
 size limit, whether it can be retried, and approval. What is not in the map does not exist. There is
-no operation that takes a function name, SQL, a path, an address or a command.
+no operation that takes a function name, SQL, a path, an address or a command. It is
+`src/domain/federation/operations.ts`: five queries and fourteen commands.
 
 ### 11.5 Versions, limits and errors
 
@@ -742,8 +757,13 @@ they took 47 s on a desktop computer; the Hub gets fewer than 2 a second.
 There is no cache of remote answers in the first version. If one is needed it will be optional, in
 memory, by person, node and delegation, with a lifetime and a size limit.
 
-The screen shows what the federation tables take. Their growth and the depth of the queue come with
-Phase 4, which is what can fill them.
+The screen shows what the federation tables take, now with the commands. The queue is the list of
+**Operaciones**; 200 may wait for each node.
+
+Measured in Phase 4, the test of 19.2: with 5,000 marked documents and 5.49 GB in A,
+the Hub grew 0.22 MB in all, 0.09 MB while asking A and 0.09 MB while asking B, and there were 0 marks in
+its database, its files, a dump, Redis, the logs and the temporary folders
+(`tests/federation/operations.e2e.mjs`).
 
 ## 14. Threat model (STRIDE)
 
@@ -792,7 +812,8 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
 | `0093_federation_subject.sql`   | 7     | `federation_subject`                                                        |
 | `0094_federation_reference.sql` | 8     | `federation_remote_reference`                                               |
 
-- Only `create table` and `create index`, with `if not exists`, and a column of `federation_key` in 0089.
+- Only `create table` and `create index`, with `if not exists`, a column of `federation_key` in 0089 and two
+  of `federation_link` in 0091. 0090 and 0091 also withdraw what had been delegated while it was only kept.
   No table from before the federation changes and no row is written: a standalone installation gets empty tables.
 - Each phase brings only its own tables, so nothing is created before its code exists.
 - They must also run on PGLite, which the unit tests and `npm run dev` use. 0088 does.
@@ -907,6 +928,9 @@ Thirteen entries would be more than any other section has, so related ones are j
 - At most 5 nodes are asked at once from a screen, and one that is slow does not hold the others.
 - No iframes of remote panels. Texts are in Spanish in the code with English in
   `src/domain/i18n/en-federation.ts`.
+- Phase 4 adds to each instance **Administrar**, and to the Hub **Operaciones** and **Operadores**; to the
+  node, **Órdenes del Hub** ("Por aprobar" above) and the limits of what it delegates. All in one page:
+  entries of their own can wait until there are more instances than fit in it.
 - Phase 2 has one screen on each side: instances and invitations on the Hub, link and delegation on the
   node, and the last events on both. The other entries come with what they show.
 
@@ -1197,8 +1221,7 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 4:** the Hub asks. Queries that are never stored (users, roles, organizations, workspaces,
-audit), and commands with the approval of the local administrator, under the ceiling of section 9.3,
-with who may ask for what (`federation_operator`). It is the first phase in which the Hub can change
-something on a node. It moves rules out of `src/server/admin.functions.ts`, with tests over the present
-behavior first.
+**Phase 5:** policies. The Hub writes them, signed and with versions, and assigns them to nodes; each node
+applies only what is stricter than what it has, says what it cannot enforce, may be given an exception, and
+gets its own value back when one is withdrawn (section 9.4). It needs `federation.policies.*` delegated,
+a permission of its own on the Hub, and migration 0092.

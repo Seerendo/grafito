@@ -56,6 +56,7 @@ export const direct: Transport = async (_, path, message) => {
   heard.push(message);
   const reply = await hub.answerNode(central.sql, path.split("/").pop() as hub.Action, message, {
     dir: central.dir,
+    holdMs: 0,
   });
   return { status: reply.status, body: JSON.stringify(reply.body) };
 };

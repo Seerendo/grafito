@@ -16,6 +16,8 @@ import {
   relationalEngine,
 } from "@/server/platform";
 import * as accounts from "@/server/accounts";
+import { federationMode } from "@/domain/federation/mode";
+import { shownPermission } from "@/server/federation/access";
 import { ceilingError, readCeiling } from "@/server/admin-ceiling";
 import { allows, readUserProfile } from "@/server/profile";
 import { queryContent } from "@/server/index/query";
@@ -205,15 +207,12 @@ export const adminState = createServerFn({ method: "GET" })
       name: string;
       fixed: unknown;
     }>`select id, name, fixed from app_role order by name`;
-    const permissions = await sql<{
-      key: string;
-      label: string;
-      description: string;
-      area: string;
-      sort: number;
-    }>`
-      select key, label, description, area, sort from app_permission order by sort, label
-    `;
+    const mode = federationMode(process.env.FEDERATION_MODE);
+    const permissions = (
+      await sql<{ key: string; label: string; description: string; area: string; sort: number }>`
+        select key, label, description, area, sort from app_permission order by sort, label
+      `
+    ).filter((item) => shownPermission(item.key, mode));
     const grants = await sql<{ role_id: string; permission_key: string }>`
       select role_id, permission_key from app_role_permission
     `;

@@ -3,12 +3,15 @@ import {
   CAPABILITIES,
   type Capability,
   isCapability,
+  limitable,
+  reachesAll,
 } from "../../domain/federation/capabilities.ts";
 import { readJoinCode } from "../../domain/federation/join-code.ts";
 import { ANSWER_BYTES } from "../../domain/federation/message.ts";
 import { delegatedOnly, type Report, reportSchema } from "../../domain/federation/report.ts";
 import { answerSchema, type HubAnswer } from "../../domain/federation/trust-messages.ts";
 import { recordFederationEvent } from "./events.ts";
+import { closeInbox } from "./inbox.ts";
 import { type Action, type Actor, inviteProof, type Outcome, pathOf, type Ready } from "./hub.ts";
 import { callHub, type HubAddress, HubUnreachable, type Transport } from "./hub-client.ts";
 import { adoptKey, ensureIdentity, type Identity, readIdentity, renameSelf } from "./identity.ts";
@@ -22,9 +25,18 @@ import { followKeys, newKeyProof, signMessage, verifyMessage } from "./signing.t
  */
 
 export type LinkState = "enrolling" | "active" | "suspended" | "revoked" | "disconnected";
-export type Delegated = { capability: Capability; approval: boolean };
+/** `limited`: only in some organizations. `until`: when it ends by itself. */
+export type Delegated = {
+  capability: Capability;
+  approval: boolean;
+  limited?: boolean;
+  until?: number | null;
+};
+/** The same for all that is delegated. Without organizations, in all of them. */
+export type Limits = { organizations: string[] | null; until: number | null };
+const NO_LIMITS: Limits = { organizations: null, until: null };
 
-type LinkRow = {
+export type LinkRow = {
   hub_id: string;
   hub_name: string;
   hub_url: string;
@@ -45,7 +57,7 @@ type LinkRow = {
  * `software`: the version of this Grafito, for the Hub to show. `measure`: what it says of itself
  * (measure.ts), asked only for what is delegated.
  */
-type Options = {
+export type Options = {
   dir?: string;
   transport?: Transport;
   software?: string;
@@ -57,10 +69,10 @@ const ENDED: readonly LinkState[] = ["revoked", "disconnected"];
 const LEASE = "45 seconds";
 const MAX_WAIT_SECONDS = 300;
 
-const readLink = async (sql: Sql): Promise<LinkRow | undefined> =>
+export const readLink = async (sql: Sql): Promise<LinkRow | undefined> =>
   (await sql<LinkRow>`select * from federation_link limit 1`)[0];
 
-const addressOf = (link: LinkRow): HubAddress => ({
+export const addressOf = (link: LinkRow): HubAddress => ({
   url: link.hub_url,
   caPem: link.ca_pem,
   allowPrivate: link.allow_private,
@@ -69,7 +81,7 @@ const addressOf = (link: LinkRow): HubAddress => ({
 // Talking to the Hub ----------------------------------------------------------------------------
 
 /** The Hub answered that it does not take the message, without signing it: only a hint. */
-class HubRefused extends Error {
+export class HubRefused extends Error {
   readonly code: string;
   constructor(code: string) {
     super(`hub refused: ${code}`);
@@ -77,20 +89,21 @@ class HubRefused extends Error {
   }
 }
 
-const reasonOf = (error: unknown): string => {
+export const reasonOf = (error: unknown): string => {
   if (error instanceof HubRefused) return error.code;
   if (error instanceof HubUnreachable) return error.reason;
   return "bad_answer";
 };
 
 /** One question to the Hub. Whatever its signature does not cover changes nothing here. */
-async function ask(
+export async function ask(
   sql: Sql,
   self: { instanceId: string; key: InstanceKey },
   hub: HubAddress & { id: string; publicKey: string },
   action: Action,
   payload: Record<string, unknown>,
   transport: Transport,
+  limits?: Parameters<Transport>[3],
 ): Promise<{ answer: HubAnswer; hubKey: string }> {
   const path = pathOf(action);
   const correlationId = crypto.randomUUID();
@@ -100,7 +113,7 @@ async function ask(
     correlationId,
     payload: { ...payload, hubKey: keyIdOf(hub.publicKey) },
   });
-  const reply = await transport(hub, path, message);
+  const reply = await transport(hub, path, message, limits);
   let body: { message?: unknown; keys?: unknown; error?: { code?: unknown } };
   try {
     body = JSON.parse(reply.body);
@@ -125,7 +138,7 @@ async function ask(
   return { answer: answerSchema.parse(read.message.payload), hubKey: publicKey };
 }
 
-async function hubKeyOf(sql: Sql, hubId: string): Promise<string> {
+export async function hubKeyOf(sql: Sql, hubId: string): Promise<string> {
   const [row] = await sql<{ public_key: string }>`
     select public_key from federation_key where instance_id = ${hubId} and state = 'active'
   `;
@@ -133,7 +146,7 @@ async function hubKeyOf(sql: Sql, hubId: string): Promise<string> {
   return row.public_key;
 }
 
-async function trustHubKey(sql: Sql, hubId: string, publicKey: string): Promise<void> {
+export async function trustHubKey(sql: Sql, hubId: string, publicKey: string): Promise<void> {
   const id = keyIdOf(publicKey);
   await sql`
     update federation_key set state = 'revoked', revoked_at = now(), reason = 'replaced'
@@ -254,6 +267,7 @@ export async function leave(
   `;
   if (!link) return { ok: false, error: "Esta instancia no está vinculada." };
   await sql`delete from federation_delegation`;
+  await closeInbox(sql);
   await recordFederationEvent(sql, {
     targetId: link.hub_id,
     actor: actor.name,
@@ -288,29 +302,71 @@ function clean(items: readonly Delegated[]): Delegated[] {
   return [...chosen].map(([capability, approval]) => ({ capability, approval }));
 }
 
-async function writeDelegation(sql: Sql, actor: Actor, items: Delegated[]): Promise<void> {
+async function writeDelegation(
+  sql: Sql,
+  actor: Actor,
+  items: Delegated[],
+  { organizations, until }: Limits = NO_LIMITS,
+): Promise<void> {
   await sql`delete from federation_delegation`;
+  const orgs = organizations && JSON.stringify([...new Set(organizations)]);
+  const expires = until === null ? null : new Date(until).toISOString();
   for (const { capability, approval } of items)
     await sql`
-      insert into federation_delegation (capability, approval, granted_by)
-      values (${capability}, ${approval}, ${actor.name})
+      insert into federation_delegation (capability, approval, org_ids, expires_at, granted_by)
+      values (${capability}, ${approval}, ${limitable(capability) ? orgs : null}::jsonb,
+        ${expires}::timestamptz, ${actor.name})
     `;
 }
 
-export async function listDelegation(sql: Sql): Promise<Delegated[]> {
-  const rows = await sql<Delegated>`
-    select capability, approval from federation_delegation order by capability
+/** What is delegated now: what ended by its date is no longer there. */
+export async function listDelegation(sql: Sql): Promise<Required<Delegated>[]> {
+  const rows = await sql<{
+    capability: Capability;
+    approval: boolean;
+    limited: boolean;
+    expires_at: Date | null;
+  }>`
+    select capability, approval, org_ids is not null as limited, expires_at
+    from federation_delegation where expires_at is null or expires_at > now() order by capability
   `;
-  return rows.filter((row) => isCapability(row.capability));
+  return rows
+    .filter((row) => isCapability(row.capability))
+    .map(({ capability, approval, limited, expires_at }) => ({
+      capability,
+      approval,
+      limited,
+      until: expires_at && +new Date(expires_at),
+    }));
 }
 
-export async function saveDelegation(sql: Sql, actor: Actor, items: Delegated[]): Promise<Outcome> {
+/** The organizations it is limited to, for its screen. */
+export async function delegatedOrgs(sql: Sql): Promise<string[] | null> {
+  const [row] = await sql<{ org_ids: string[] }>`
+    select org_ids from federation_delegation where org_ids is not null limit 1
+  `;
+  return row?.org_ids ?? null;
+}
+
+export async function saveDelegation(
+  sql: Sql,
+  actor: Actor,
+  items: Delegated[],
+  limits: Limits = NO_LIMITS,
+): Promise<Outcome> {
   const wanted = clean(items);
+  if (limits.organizations && wanted.some((item) => reachesAll(item.capability)))
+    return {
+      ok: false,
+      error: "Administrar roles alcanza a toda la instancia: no se puede limitar a organizaciones.",
+    };
+  if (limits.until !== null && limits.until <= Date.now())
+    return { ok: false, error: "Esa fecha ya pasó." };
   const [link] = await sql.transaction(async (tx) => {
     const held = await tx<LinkRow>`
       select * from federation_link where state not in ('revoked', 'disconnected') for update
     `;
-    if (held.length) await writeDelegation(tx, actor, wanted);
+    if (held.length) await writeDelegation(tx, actor, wanted, limits);
     return held;
   });
   if (!link) return { ok: false, error: "Esta instancia no está vinculada." };
@@ -456,7 +512,10 @@ async function settle(
       where lease_owner = ${owner} and state <> 'disconnected'
       returning 1 as done
     `;
-    if (rows.length && ended) await tx`delete from federation_delegation`;
+    if (rows.length && ended) {
+      await tx`delete from federation_delegation`;
+      await closeInbox(tx);
+    }
     return rows.length > 0;
   });
   if (!saved || state === link.state) return;

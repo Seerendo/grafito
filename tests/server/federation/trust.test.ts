@@ -42,8 +42,8 @@ test("a node joins, waits for the approval and becomes active", async () => {
   assert.equal(waiting.keyId, createInstanceKey(a.dir).id);
   // Approval is set where it is always asked, and dropped where it means nothing.
   assert.deepEqual(waiting.delegation, [
-    { capability: "federation.roles.manage", approval: true },
-    { capability: "federation.users.read", approval: false },
+    { capability: "federation.roles.manage", approval: true, limited: false, until: null },
+    { capability: "federation.users.read", approval: false, limited: false, until: null },
   ]);
   await decide(id, "active");
   assert.equal((await beat(a)).state, "active");
@@ -387,9 +387,12 @@ test("the door: only in a Hub, with limits before any signature", async () => {
       assert.equal((await ask("heartbeat")).status, 404);
     }
     process.env.FEDERATION_MODE = "hub";
-    assert.equal((await ask("poll")).status, 404);
+    assert.equal((await ask("run")).status, 404);
     assert.equal((await ask("heartbeat")).status, 400);
     assert.equal((await ask("heartbeat", "x".repeat(70_000))).status, 413);
+    // What a node answers may be longer than what it asks.
+    assert.equal((await ask("answers", "x".repeat(70_000))).status, 400);
+    assert.equal((await ask("answers", "x".repeat(270_000))).status, 413);
     const codes = [];
     for (let round = 0; round < 12; round += 1) codes.push((await ask("enroll")).status);
     assert.deepEqual(codes.slice(-2), [429, 429]);

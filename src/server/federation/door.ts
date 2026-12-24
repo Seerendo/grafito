@@ -1,9 +1,10 @@
 import type { Sql } from "@/lib/db";
 import type { FederationErrorCode } from "../../domain/federation/errors.ts";
 import { federationMode } from "../../domain/federation/mode.ts";
-import { REQUEST_BYTES } from "../../domain/federation/message.ts";
+import { requestBytes } from "../../domain/federation/message.ts";
 import { requestIp } from "../audit.ts";
 import { ACTIONS, type Action, answerNode } from "./hub.ts";
+import { limiter } from "./limiter.ts";
 import { sweepNonces } from "./signing.ts";
 
 /**
@@ -11,24 +12,7 @@ import { sweepNonces } from "./signing.ts";
  * else the address does not exist. The limits come before any signature is checked.
  */
 
-const MINUTE = 60_000;
-const SWEEP_MS = 10 * MINUTE;
-
-/** At most `most` a minute for each name. In the memory of this process. */
-function limiter(most: number): (name: string) => boolean {
-  const seen = new Map<string, { since: number; count: number }>();
-  return (name) => {
-    const now = Date.now();
-    const entry = seen.get(name);
-    if (!entry || now - entry.since > MINUTE) {
-      if (seen.size > 5000) seen.clear();
-      seen.set(name, { since: now, count: 1 });
-      return true;
-    }
-    entry.count += 1;
-    return entry.count <= most;
-  };
-}
+const SWEEP_MS = 10 * 60_000;
 
 const enrollsPerAddress = limiter(10);
 const enrolls = limiter(60);
@@ -43,13 +27,13 @@ const answer = (body: unknown, status: number) =>
 const refuse = (code: FederationErrorCode, status: number) => answer({ error: { code } }, status);
 
 /** The body, or null when it is longer than a message may be, without reading the rest. */
-async function readMessage(request: Request): Promise<string | null> {
-  if (Number(request.headers.get("content-length") ?? 0) > REQUEST_BYTES) return null;
+async function readMessage(request: Request, most: number): Promise<string | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > most) return null;
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of (request.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.byteLength;
-    if (size > REQUEST_BYTES) return null;
+    if (size > most) return null;
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString("latin1");
@@ -69,14 +53,14 @@ export async function federationDoor(
   if (!perAddress(ip) || (action === "enroll" && !(enrollsPerAddress(ip) && enrolls(""))))
     return refuse("rate_limited", 429);
   try {
-    const message = await readMessage(request);
+    const message = await readMessage(request, requestBytes(action));
     if (message === null) return refuse("too_large", 413);
     const sql = await getSql();
     if (Date.now() - swept > SWEEP_MS) {
       swept = Date.now();
       await sweepNonces(sql);
     }
-    const reply = await answerNode(sql, action, message);
+    const reply = await answerNode(sql, action, message, { signal: request.signal });
     return answer(reply.body, reply.status);
   } catch (error) {
     // The name and no more: the text of an error may carry what was sent.

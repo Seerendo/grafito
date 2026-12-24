@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { intl } from "@/app/i18n";
 import type { Capability } from "@/domain/federation/capabilities";
+import type { OperationName, OperationState } from "@/domain/federation/operations";
 
 /** What the two screens of the federation (HubBoard and NodeBoard) share, besides shared.tsx. */
 
@@ -72,6 +73,42 @@ export const CAPABILITY_LABEL: Record<Capability, string> = {
   "federation.workspaces.manage": "Administrar espacios de trabajo",
   "federation.policies.read": "Ver políticas",
   "federation.policies.manage": "Aplicar políticas",
+};
+
+export const OPERATION_LABEL: Record<OperationName, string> = {
+  "users.list": "Consulta de usuarios",
+  "roles.list": "Consulta de roles",
+  "organizations.list": "Consulta de organizaciones",
+  "workspaces.list": "Consulta de espacios de trabajo",
+  "audit.list": "Consulta de la auditoría",
+  "users.create": "Crear usuario",
+  "users.update": "Cambiar usuario",
+  "users.delete": "Eliminar usuario",
+  "roles.create": "Crear rol",
+  "roles.rename": "Renombrar rol",
+  "roles.permissions": "Cambiar los permisos de un rol",
+  "roles.delete": "Eliminar rol",
+  "organizations.create": "Crear organización",
+  "organizations.rename": "Renombrar organización",
+  "organizations.move": "Mover organización",
+  "organizations.member": "Cambiar las personas de una organización",
+  "organizations.delete": "Eliminar organización",
+  "workspaces.create": "Crear espacio de trabajo",
+  "workspaces.limit": "Cambiar el límite de un espacio de trabajo",
+};
+
+export const STATE_LABEL: Record<OperationState, string> = {
+  pending: "En espera de la instancia",
+  dispatched: "Enviada",
+  acknowledged: "Recibida",
+  awaiting_approval: "Espera aprobación allí",
+  running: "En curso",
+  succeeded: "Hecha",
+  failed: "Falló",
+  rejected: "Rechazada",
+  expired: "Venció",
+  cancelled: "Cancelada",
+  unknown: "Sin confirmar: compruébalo en la instancia",
 };
 
 export const SERVICE_LABEL: Record<string, string> = {

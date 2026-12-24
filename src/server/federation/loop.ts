@@ -1,4 +1,5 @@
 import { onStop } from "../shutdown.ts";
+import { waitAfter } from "./node.ts";
 
 /** What a node and a Hub do by themselves. In standalone none of it is started. */
 
@@ -46,8 +47,47 @@ export function startNodeLoop(): void {
     ]);
     const sql = await getSql();
     await tend(sql, { software: APP_VERSION, measure: measureReport });
-    if (sweep) await (await import("./signing.ts")).sweepNonces(sql);
+    if (!sweep) return;
+    await (await import("./signing.ts")).sweepNonces(sql);
+    await (await import("./inbox.ts")).sweepInbox(sql);
   });
+}
+
+/** Between one request and the next. It keeps no process alive. */
+const rest = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+    signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+  });
+
+/**
+ * The request of a node that waits at its Hub for something to do (poll.ts). As soon as one ends
+ * there is another, in the replica that gets it; the rest look now and then.
+ */
+export function startPolling(): void {
+  const stop = new AbortController();
+  onStop(() => stop.abort());
+  void (async () => {
+    let failures = 0;
+    while (!stop.signal.aborted) {
+      let wait = NODE_LOOK_MS;
+      try {
+        const [{ getSql }, { poll }, { remoteEffects }] = await Promise.all([
+          import("@/lib/db"),
+          import("./poll.ts"),
+          import("@/server/remote"),
+        ]);
+        const polled = await poll(await getSql(), remoteEffects, { signal: stop.signal });
+        failures = polled === "failed" ? failures + 1 : 0;
+        if (polled === "again") wait = 0;
+        if (failures) wait = Math.max(wait, waitAfter(failures) * 1000);
+      } catch (error) {
+        console.error("[federation]", error instanceof Error ? error.message : "error");
+      }
+      await rest(wait, stop.signal);
+    }
+  })();
 }
 
 /** The Hub looks at what its nodes said, and at who says nothing (status.ts). */
@@ -64,5 +104,6 @@ export function startHubLoop(): void {
     await sweepStatus(sql);
     await (await import("./signing.ts")).sweepNonces(sql);
     await (await import("./hub.ts")).sweepInvites(sql);
+    await (await import("./asking.ts")).sweepOperations(sql);
   });
 }

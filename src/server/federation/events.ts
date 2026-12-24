@@ -154,10 +154,14 @@ export type ShownEvent = {
 };
 
 /** The latest, for the screens. */
-export async function listFederationEvents(sql: Sql, limit = 50): Promise<ShownEvent[]> {
+export async function listFederationEvents(
+  sql: Sql,
+  limit = 50,
+  offset = 0,
+): Promise<ShownEvent[]> {
   const rows = await sql<ShownEvent & { at: Date | string }>`
     select id, at, actor, operation, outcome, reason from federation_event
-    order by seq desc limit ${limit}
+    order by seq desc limit ${limit} offset ${offset}
   `;
   return rows.map((row) => ({ ...row, at: +new Date(row.at) }));
 }

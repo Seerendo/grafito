@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { federationMode } from "../../domain/federation/mode.ts";
+import { addPermissions } from "./access.ts";
 
 /**
  * Prepares the federation once the server runs, and in a node starts the loop that calls its Hub,
@@ -14,11 +15,14 @@ export async function startFederation(sql: Sql): Promise<void> {
       import("./signing.ts"),
     ]);
     await sweepNonces(sql);
+    await addPermissions(sql, mode);
     if (mode === "hub") await (await import("./hub.ts")).sweepInvites(sql);
     const identity = await ensureIdentity(sql);
-    const { startHubLoop, startNodeLoop } = await import("./loop.ts");
-    if (mode === "node") startNodeLoop();
-    else startHubLoop();
+    const { startHubLoop, startNodeLoop, startPolling } = await import("./loop.ts");
+    if (mode === "node") {
+      startNodeLoop();
+      startPolling();
+    } else startHubLoop();
     if (identity.state === "ready")
       console.info(`[federation] ${mode} ${identity.instanceId}, key ${identity.key.id}`);
     else

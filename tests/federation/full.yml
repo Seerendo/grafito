@@ -1,0 +1,34 @@
+# TEST ONLY, over compose.yml, for tests/federation/operations.e2e.mjs: a Hub with two replicas and
+# Redis between them, and A with its database on disk, for the gigabytes of the storage test.
+
+services:
+  hub-redis:
+    image: docker.io/library/redis:8-alpine
+    networks: [hub]
+  hub-app:
+    environment: { REDIS_URL: "redis://hub-redis:6379" }
+    depends_on:
+      hub-db: { condition: service_healthy }
+      hub-redis: { condition: service_started }
+  # Behind the same name: the gateway goes to one or the other.
+  hub-app2:
+    image: ${FEDERATION_TEST_IMAGE:-grafito-federation-test}
+    networks:
+      hub: { aliases: [app] }
+    environment:
+      FEDERATION_MODE: hub
+      FEDERATION_HEARTBEAT_INTERVAL_SECONDS: "5"
+      FEDERATION_OFFLINE_TIMEOUT_SECONDS: "15"
+      DATABASE_URL: postgres://grafito:test@hub-db:5432/grafito
+      BETTER_AUTH_URL: http://127.0.0.1:28080
+      REDIS_URL: redis://hub-redis:6379
+    volumes: [hub_secrets:/app/.data/secrets]
+    depends_on: { hub-app: { condition: service_healthy } }
+  a-db:
+    tmpfs: !reset []
+    command:
+      ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "max_wal_size=256MB"]
+    volumes: [a_data:/var/lib/postgresql/data]
+
+volumes:
+  a_data:

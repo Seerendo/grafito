@@ -11,220 +11,25 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
-import { hashPassword } from "better-auth/crypto";
-import pg from "pg";
-
-const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
-const engine = (process.env.E2E_BROWSERS ?? "chromium").split(",")[0];
-const PASSWORD = randomBytes(12).toString("base64url");
-const certs = mkdtempSync(join(tmpdir(), "grafito-federation-certs-"));
-const project = "grafito-federation-test";
-const compose = (...args) =>
-  execFileSync("docker", ["compose", "-f", "tests/federation/compose.yml", ...args], {
-    env: { ...process.env, FEDERATION_TEST_CERTS: certs.replaceAll("\\", "/") },
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-const docker = (...args) =>
-  execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-
-const SITES = {
-  hub: { port: 28080, db: 25430 },
-  a: { port: 28081, db: 25431 },
-  b: { port: 28082, db: 25432 },
-  c: { port: 28083, db: 25433 },
-};
-
-function certificates() {
-  const ssl = (...args) => execFileSync("openssl", args, { cwd: certs, stdio: "pipe" });
-  const curve = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
-  writeFileSync(
-    join(certs, "ca.cnf"),
-    "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:true\n",
-  );
-  writeFileSync(join(certs, "san.cnf"), "subjectAltName=DNS:hub.test\n");
-  const config = ["-config", "ca.cnf"];
-  ssl(
-    "req",
-    "-x509",
-    ...config,
-    "-extensions",
-    "ca",
-    ...curve,
-    "-keyout",
-    "ca.key",
-    "-out",
-    "ca.pem",
-    "-days",
-    "2",
-    "-subj",
-    "/CN=Test CA",
-  );
-  ssl("req", ...config, ...curve, "-keyout", "hub.key", "-out", "hub.csr", "-subj", "/CN=hub.test");
-  ssl(
-    "x509",
-    "-req",
-    "-in",
-    "hub.csr",
-    "-CA",
-    "ca.pem",
-    "-CAkey",
-    "ca.key",
-    "-CAcreateserial",
-    "-out",
-    "hub.pem",
-    "-days",
-    "2",
-    "-extfile",
-    "san.cnf",
-  );
-}
-
-async function query(site, text, values = []) {
-  const client = new pg.Client(`postgres://grafito:test@127.0.0.1:${SITES[site].db}/grafito`);
-  await client.connect();
-  try {
-    return (await client.query(text, values)).rows;
-  } finally {
-    await client.end();
-  }
-}
-
-async function until(check, label, ms = 40_000) {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out: ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
-}
-
-/** The administrator of an installation that was just made, signed in. */
-async function administrator(site) {
-  const id = randomUUID();
-  const email = `admin@grafito.app`;
-  await query(
-    site,
-    `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
-     values ($1, 'admin', $2, false, now(), now())`,
-    [id, email],
-  );
-  await query(
-    site,
-    `insert into account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt")
-     values ($1, $2, 'credential', $2, $3, now(), now())`,
-    [randomUUID(), id, await hashPassword(PASSWORD)],
-  );
-  await query(
-    site,
-    `insert into app_user_role (user_id, role_id, login_name) values ($1, 'admin', $2)`,
-    [id, `admin-${site}`],
-  );
-  await query(
-    site,
-    `insert into app_admin (user_id, must_change_password, login_name, chosen) values ($1, false, $2, true)`,
-    [id, `admin-${site}`],
-  );
-  const base = `http://127.0.0.1:${SITES[site].port}`;
-  const response = await fetch(`${base}/api/auth/sign-in/email`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: base },
-    body: JSON.stringify({ email, password: PASSWORD }),
-  });
-  assert.equal(response.status, 200, `sign-in ${site}`);
-  const token = response.headers.get("set-auth-token");
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await context.addInitScript((value) => {
-    localStorage.setItem("grafito-auth.bearer-token", value);
-  }, token);
-  const page = await context.newPage();
-  page.setDefaultTimeout(20_000);
-  await page.addLocatorHandler(page.locator('[data-ui="chat-protect"]'), async (panel) => {
-    await panel.getByRole("checkbox").check();
-    await panel.getByRole("button", { name: "Continuar" }).click();
-  });
-  await page.goto(`${base}/admin`);
-  await page.getByRole("button", { name: "Federación" }).first().click();
-  await page.locator(`[data-ui="federation-${site === "hub" ? "hub" : "node"}"]`).waitFor();
-  pages[site] = page;
-}
-
-let browser;
-const pages = {};
-const ids = {};
-
-async function invite(label) {
-  const page = pages.hub;
-  await page.locator('[name="invite-label"]').fill(label);
-  await page.locator('[name="invite-url"]').fill("https://hub.test");
-  const shown = page.locator('[data-ui="join-code"]');
-  const before = (await shown.count()) ? await shown.textContent() : "";
-  await page.getByRole("button", { name: "Crear código" }).click();
-  return until(async () => {
-    const code = (await shown.count()) ? await shown.textContent() : "";
-    return code !== before && code;
-  }, "a joining code");
-}
-
-async function fillJoin(site, code, { ca = true, inside = true } = {}) {
-  const page = pages[site];
-  await page.locator('[name="join-code"]').fill(code);
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
-  await page.locator('[data-ui="join-hub"]').waitFor();
-  await page.locator('[name="join-name"]').fill(`Sede ${site.toUpperCase()}`);
-  await page.getByText("Red y certificado").click();
-  await page.locator('[name="allow-private"]').setChecked(inside);
-  await page.locator('[name="ca-pem"]').fill(ca ? readFileSync(join(certs, "ca.pem"), "utf8") : "");
-}
-const sendJoin = (site) =>
-  pages[site].getByRole("button", { name: "Vincular", exact: true }).click();
-
-const row = (label) => pages.hub.locator(`[data-node="${label}"]`);
-const trust = (site, state, ms) =>
-  until(
-    async () =>
-      (await query("hub", `select trust from federation_node where id = $1`, [ids[site]]))[0]
-        ?.trust === state,
-    `${site} ${state} on the Hub`,
-    ms,
-  );
-const link = (site, state) =>
-  until(
-    async () => (await query(site, `select state from federation_link`))[0]?.state === state,
-    `${site} ${state} on the node`,
-  );
-
-async function joined(site, label) {
-  await fillJoin(site, await invite(label));
-  await sendJoin(site);
-  await link(site, "enrolling");
-  ids[site] = (await query(site, `select instance_id from federation_self`))[0].instance_id;
-  await row(label).getByRole("button", { name: "Aprobar" }).click();
-  await link(site, "active");
-}
-
-before(
-  async () => {
-    certificates();
-    compose("up", "-d", "--wait", "--no-build");
-    const launch = engine === "chrome" ? { channel: "chrome" } : {};
-    browser = await playwright[engine === "chrome" ? "chromium" : engine].launch(launch);
-    await Promise.all(Object.keys(SITES).map(administrator));
-  },
-  { timeout: 240_000 },
-);
-
-after(async () => {
-  await browser?.close();
-  if (!process.env.FEDERATION_KEEP) compose("down", "-v", "--remove-orphans");
-  rmSync(certs, { recursive: true, force: true });
-});
+import { test } from "node:test";
+import {
+  compose,
+  docker,
+  fillJoin,
+  ids,
+  invite,
+  joined,
+  link,
+  pages,
+  project,
+  query,
+  row,
+  saveDelegation,
+  sendJoin,
+  trust,
+  until,
+} from "./bench.mjs";
 
 test("the certificate and a private network are refused until the administrator says so", async () => {
   const code = await invite("Prueba");
@@ -263,13 +68,6 @@ test("B and C join too", async () => {
   await joined("c", "Sede C");
   await row("Sede C").getByText("En línea").waitFor();
 });
-
-const saveDelegation = (page) =>
-  page
-    .locator("section", { has: page.getByRole("heading", { name: "Lo que delego" }) })
-    .last()
-    .getByRole("button", { name: "Guardar" })
-    .click();
 
 test("A reports what it delegates: the same figures on both sides, and what is unknown says so", async () => {
   const page = pages.a;

@@ -3360,6 +3360,35 @@ anybody for silent.
 The 100 nodes write to the Hub's tables directly, without the network or signatures. Not checked:
 Firefox and Safari, `podman-compose`, a real disk of files filling up, and the mail suite.
 
+## Round 170: federation, phase 4
+
+What the Hub asks: queries, orders, local approval and operators. `tests/federation/operations.e2e.mjs`
+(9, in Chrome) on the bench with two replicas of the Hub and Redis, `tests/federation/federation.e2e.mjs`
+(14) again, and in `tests/server/federation/`, on PGLite, `remote.test.ts` (31), `work.test.ts` (16) and
+`rights.test.ts` (8). The rules of people and roles had 8 tests of their own before they were moved
+(`tests/server/admin-accounts.test.ts`).
+
+| Check                                                                                                                               | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Every operation of the registry is refused without its delegation, also when the Hub believes it has it                             | ✅     |
+| Nothing above the ceiling: administrators, their roles and permissions, emails, passwords, people of organizations not delegated    | ✅     |
+| A lost answer, a repeated order or two replicas at once: the effect happens once; one that was cut is "unknown" and is not repeated | ✅     |
+| A query is answered whichever replica of the Hub has the node's request, and leaves nothing in the database                         | ✅     |
+| Approval: the node sees who asks and exactly what changes; approved it is done, refused it is not, and the Hub says so              | ✅     |
+| An operator sees and asks only what was assigned; nobody assigns themselves; only system administrators give these permissions      | ✅     |
+| Revoked with an order waiting: it is not done                                                                                       | ✅     |
+| Storage (design, 19.2): 5,000 documents and 5.49 GB in A; the Hub grew 0.22 MB, the same with A as with B, and has 0 marks          | ✅     |
+| Without `FEDERATION_MODE`: no section, no permissions, no rows, no line in the log, no console errors                               | ✅     |
+
+The marks were in names, text, files, versions, mail, chat and the name of a person whom the Hub did
+show. They were looked for as they are, in hexadecimal, base64 and gzip, in the Hub's database and its
+files, a dump, Redis, the logs and the temporary folders of its containers. The search was tried first
+with samples it had to find. Documents were written straight to A's database, so their text was not
+indexed by Grafeno, and A had no MinIO.
+
+Not checked: Firefox and Safari, a proxy of others in front of the Hub, mail of access to a person
+created from the Hub on a real server, and the mail suite.
+
 ## Useful commands
 
 ```bash

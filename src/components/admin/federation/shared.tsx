@@ -4,7 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { fingerprint } from "@/domain/federation/join-code";
 import type { ShownEvent } from "@/server/federation/events";
 import { renameInstance, saveKeptDays } from "@/server/federation.functions";
-import { DANGER, FIELD, PLAIN, type Result, when } from "./board";
+import { DANGER, FIELD, OPERATION_LABEL, PLAIN, type Result, when } from "./board";
 
 /** Pieces of the two screens of the federation (HubBoard and NodeBoard). */
 
@@ -139,6 +139,11 @@ const OPERATION: Record<string, string> = {
   "link.active": "El Hub aprobó esta instancia",
   "link.suspended": "El Hub suspendió esta instancia",
   "link.revoked": "El Hub revocó esta instancia",
+  "operator.set": "Cambio de quién puede pedir",
+  "operation.cancel": "Orden cancelada",
+  "inbox.approve": "Orden del Hub aprobada",
+  "inbox.decline": "Orden del Hub rechazada",
+  ...OPERATION_LABEL,
 };
 
 export function Events({
@@ -150,12 +155,13 @@ export function Events({
   events: ShownEvent[];
   days: number;
   busy: boolean;
-  run: (action: () => Promise<Result>) => Promise<unknown>;
+  /** Without it, how long it is kept is not for this person. */
+  run?: (action: () => Promise<Result>) => Promise<unknown>;
 }) {
   const [kept, setKept] = useState(String(days));
   const save = (event: FormEvent) => {
     event.preventDefault();
-    void run(() => saveKeptDays({ data: { days: Number(kept) } }));
+    void run?.(() => saveKeptDays({ data: { days: Number(kept) } }));
   };
   return (
     <Card title={t("Actividad")}>
@@ -164,7 +170,7 @@ export function Events({
           <li key={event.id} className="flex flex-wrap justify-between gap-x-4 py-2">
             <span className={event.outcome === "ok" ? "" : "text-danger"}>
               {t(OPERATION[event.operation] ?? event.operation)}
-              {event.outcome === "denied" && event.operation === "trust.enroll"
+              {event.outcome === "denied" && event.operation !== "trust.duplicate"
                 ? ` · ${t("rechazada")}`
                 : event.outcome === "error"
                   ? ` · ${t("falló")}`
@@ -175,24 +181,26 @@ export function Events({
           </li>
         ))}
       </ul>
-      <form onSubmit={save} className="flex flex-wrap items-end gap-3 border-t border-line pt-4">
-        <label className="flex flex-col gap-1 text-sm">
-          {t("Días que se guarda")}
-          <input
-            name="kept-days"
-            type="number"
-            min={7}
-            max={3650}
-            required
-            value={kept}
-            onChange={(event) => setKept(event.target.value)}
-            className={FIELD}
-          />
-        </label>
-        <button type="submit" disabled={busy || kept === String(days)} className={PLAIN}>
-          {t("Guardar")}
-        </button>
-      </form>
+      {run ? (
+        <form onSubmit={save} className="flex flex-wrap items-end gap-3 border-t border-line pt-4">
+          <label className="flex flex-col gap-1 text-sm">
+            {t("Días que se guarda")}
+            <input
+              name="kept-days"
+              type="number"
+              min={7}
+              max={3650}
+              required
+              value={kept}
+              onChange={(event) => setKept(event.target.value)}
+              className={FIELD}
+            />
+          </label>
+          <button type="submit" disabled={busy || kept === String(days)} className={PLAIN}>
+            {t("Guardar")}
+          </button>
+        </form>
+      ) : null}
     </Card>
   );
 }

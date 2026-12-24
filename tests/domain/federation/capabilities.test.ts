@@ -4,8 +4,9 @@ import { test } from "node:test";
 import {
   aboveCeiling,
   CAPABILITIES,
+  type Capability,
   isCapability,
-  needsApproval,
+  limitable,
   reachable,
 } from "../../../src/domain/federation/capabilities.ts";
 
@@ -58,12 +59,14 @@ test("a capability that is not listed does not exist", () => {
     assert.equal(isCapability(name), false);
 });
 
-test("approval cannot be removed where it is always asked, nor from what destroys", () => {
-  const none = { required: false, destructive: false };
-  assert.equal(needsApproval("federation.roles.manage", none), true);
-  assert.equal(needsApproval("federation.users.manage", none), false);
-  assert.equal(needsApproval("federation.users.manage", { ...none, required: true }), true);
-  assert.equal(needsApproval("federation.users.manage", { ...none, destructive: true }), true);
+test("what changes something always has an approval to ask for", () => {
   for (const [name, { approval }] of Object.entries(CAPABILITIES))
     if (name.endsWith(".manage")) assert.notEqual(approval, "none", name);
+});
+
+test("only what is about people and organizations fits in some of them", () => {
+  assert.deepEqual(
+    (Object.keys(CAPABILITIES) as Capability[]).filter(limitable).map((name) => name.split(".")[1]),
+    ["users", "users", "organizations", "organizations", "workspaces", "workspaces"],
+  );
 });
