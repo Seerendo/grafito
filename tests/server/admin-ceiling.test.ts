@@ -13,6 +13,7 @@ process.env.GRAFITO_SECRET_KEY ||= "a-secret-only-for-these-tests-0123456789";
 
 const admin = await loadFunctions("admin.functions.ts");
 const directory = await loadFunctions("directory.functions.ts");
+const auth = await loadFunctions("auth.functions.ts");
 after(closeDatabase);
 
 const ROLE_ABOVE = "Ese rol tiene permisos que tú no tienes.";
@@ -260,6 +261,57 @@ test("adding from the directory: only with a role within one's own", async () =>
   const data = { uids: ["rosa"], roleId: "lector" };
   const result = await directory.addFromDirectory({ as: "ayuda", data });
   assert.deepEqual(result, { ok: true, added: ["Rosa"], skipped: [] });
+});
+
+const provider = (defaultRole: string, allowedDomains = "") => ({
+  id: "google",
+  enabled: false,
+  config: {},
+  defaultRole,
+  allowedDomains,
+});
+const providerNow = async () =>
+  (
+    await sql<{ role: string; domains: string }>`
+      select default_role as role, allowed_domains as domains from auth_provider where id = 'google'
+    `
+  )[0];
+
+test("the role of new accounts from a provider: only one within one's own", async () => {
+  await sql`delete from auth_provider`;
+  await role("accesos", ["admin.access", "auth.manage", "notes.read"]);
+  await person("portera", "accesos");
+  for (const above of ["admin", "monitor"])
+    assert.deepEqual(
+      await auth.saveAuthProvider({ as: "portera", data: provider(above) }),
+      { ok: false, error: ROLE_ABOVE },
+      above,
+    );
+  assert.equal(await providerNow(), undefined, "nothing is saved");
+
+  // The role already there stays, so the rest of the settings can still be changed.
+  const first = await auth.saveAuthProvider({ as: "portera", data: provider("miembro", "x.test") });
+  assert.equal(first.ok, true);
+  assert.deepEqual(await providerNow(), { role: "miembro", domains: "x.test" });
+
+  assert.equal((await auth.saveAuthProvider({ as: "portera", data: provider("lector") })).ok, true);
+  assert.deepEqual(await auth.saveAuthProvider({ as: "portera", data: provider("miembro") }), {
+    ok: false,
+    error: ROLE_ABOVE,
+  });
+  assert.equal((await providerNow())?.role, "lector");
+
+  const state = await auth.authState({ as: "portera" });
+  assert.deepEqual(
+    state.roles
+      .filter((item: { within: boolean }) => item.within)
+      .map((item: { id: string }) => item.id)
+      .sort(),
+    ["accesos", "lector"],
+  );
+  for (const as of ["dueno", "jefa"])
+    for (const any of ["admin", "miembro"])
+      assert.equal((await auth.saveAuthProvider({ as, data: provider(any) })).ok, true);
 });
 
 test("the initial administrator and the Administrador role can still do everything", async () => {

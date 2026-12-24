@@ -235,6 +235,7 @@ function ProviderForm({
   const [enabled, setEnabled] = useState(provider.enabled);
   const [config, setConfig] = useState<Config>(provider.config as Config);
   const [defaultRole, setDefaultRole] = useState(provider.defaultRole);
+  const [savedRole, setSavedRole] = useState(provider.defaultRole);
   const [domains, setDomains] = useState(provider.allowedDomains.join(", "));
   const [hasSecret, setHasSecret] = useState(provider.hasSecret);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -248,10 +249,11 @@ function ProviderForm({
         data: { id: provider.id, enabled, config, defaultRole, allowedDomains: domains },
       });
       if (!result.ok) {
-        setStatus({ ok: false, text: result.error });
+        setStatus({ ok: false, text: t(result.error) });
         return;
       }
       setConfig(result.provider.config as Config);
+      setSavedRole(result.provider.defaultRole);
       setHasSecret(result.provider.hasSecret);
       setStatus({
         ok: !result.warning,
@@ -306,11 +308,14 @@ function ProviderForm({
         <label className="block text-sm">
           <span className="text-muted">{t("Rol de las cuentas nuevas")}</span>
           <Select value={defaultRole} onChange={setDefaultRole} className="mt-1">
-            {roles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {t(role.name)}
-              </option>
-            ))}
+            {/* What the server accepts: the roles within one's own, and the one already there. */}
+            {roles
+              .filter((role) => role.within || role.id === savedRole)
+              .map((role) => (
+                <option key={role.id} value={role.id}>
+                  {t(role.name)}
+                </option>
+              ))}
           </Select>
         </label>
         <label className="block text-sm">

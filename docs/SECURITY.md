@@ -144,8 +144,9 @@ without the fixes. It failed there, so it catches each flaw.
   detection deletes the object and returns 422. If clamd does not answer in
   time, the upload is refused (503) and the object is deleted. With scanning off,
   nothing is scanned. Note text is not sent to the scanner.
-- **Administration by others:** a role with `users.*` or `roles.manage` works
-  within its own permissions. It gives only roles and permissions it has, and
+- **Administration by others:** a role with `users.*`, `roles.manage` or
+  `auth.manage` works within its own permissions. It gives only roles and
+  permissions it has, also as the role of new accounts from a provider, and
   does not touch the account or the role of somebody who has more. The initial
   administrator and the Administrador role have no such limit
   (`server/admin-ceiling.ts`, `tests/server/admin-ceiling.test.ts`).

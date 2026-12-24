@@ -69,9 +69,11 @@ const REPLACED: Record<string, string> = {
   "@/lib/auth/server": `
     export const getAuth = async () => ({
       api: { signUpEmail: ({ body }) => globalThis.__serverFunctions.signUp(body) },
-    });`,
+    });
+    export const invalidateAuth = () => {};`,
   "@/lib/auth/ldap.server": `
     export const findPerson = async (config, uid) => globalThis.__serverFunctions.findPerson(uid);
+    export const testConnection = async () => ({ ok: false });
     export const searchPeople = async () => ({ people: [], more: false });
     export const ldapEmail = (person) => person.email;`,
 };

@@ -17,6 +17,7 @@ import {
   type SsoConfig,
 } from "@/lib/auth/providers.server";
 import { invalidateAuth } from "@/lib/auth/server";
+import { ceilingError, readCeiling } from "@/server/admin-ceiling";
 import { logActivity } from "@/server/audit";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -64,10 +65,12 @@ export const authState = createServerFn({ method: "GET" })
       id: string;
       name: string;
     }>`select id, name from app_role order by name`;
+    const ceiling = await readCeiling(sql, context.userId);
     return {
       ok: true as const,
       providers: (await readProviders(sql)).map(maskProvider),
-      roles,
+      // Whether the caller may give this role; see admin-ceiling.ts.
+      roles: roles.map((role) => ({ ...role, within: ceiling.role(role.id) })),
       callbacks: {
         google: `${origin}/api/auth/callback/google`,
         github: `${origin}/api/auth/callback/github`,
@@ -97,6 +100,11 @@ export const saveAuthProvider = createServerFn({ method: "POST" })
       id: string;
     }>`select id from app_role where id = ${data.defaultRole} limit 1`;
     if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+    // Keeping the role that was there gives nothing new, and the rest can still be changed.
+    if (data.defaultRole !== (await readProvider(sql, data.id)).defaultRole) {
+      const above = await ceilingError(sql, context.userId, { roleId: data.defaultRole });
+      if (above) return { ok: false as const, error: above };
+    }
     await writeProvider(sql, data.id, data);
     invalidateAuth();
     const saved = await readProvider(sql, data.id);
