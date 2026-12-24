@@ -5,6 +5,7 @@ import { FEDERATION_ERRORS, type FederationErrorCode } from "../../domain/federa
 import { hubAddress, writeJoinCode } from "../../domain/federation/join-code.ts";
 import type { FederationMessage } from "../../domain/federation/message.ts";
 import { canMove, type Side, type TrustState } from "../../domain/federation/trust.ts";
+import { delegatedOnly } from "../../domain/federation/report.ts";
 import {
   askedSchema,
   enrollSchema,
@@ -17,6 +18,7 @@ import { recordFederationEvent } from "./events.ts";
 import { adoptKey, type Identity, readIdentity } from "./identity.ts";
 import { keyIdOf, prepareNextKey } from "./instance-key.ts";
 import { certifyKey, newKeyProved, signMessage, verifyMessage } from "./signing.ts";
+import { saveReport } from "./status.ts";
 
 /**
  * The Hub's side of the trust: invitations, nodes and what they are answered. The Hub never opens
@@ -382,6 +384,8 @@ async function heartbeat(
         beat_issued_at = ${message.issuedAt}, seen_at = now()
       where id = ${nodeId}
     `;
+    if (now === "active" && input.report)
+      await saveReport(tx, nodeId, delegatedOnly(input.report, input.delegation));
     return { trust: now, continuity: next, event: now === trust ? null : `trust.${now}` };
   });
   if (!result) return refuse("unknown_key", 401);

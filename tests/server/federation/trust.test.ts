@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
-import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
-import type { Sql } from "../../../src/lib/db.ts";
+import { test } from "node:test";
 import { readJoinCode, writeJoinCode } from "../../../src/domain/federation/join-code.ts";
 import { federationDoor } from "../../../src/server/federation/door.ts";
 import { checkFederationEvents } from "../../../src/server/federation/events.ts";
@@ -20,118 +15,21 @@ import {
 import { ensureIdentity } from "../../../src/server/federation/identity.ts";
 import { createInstanceKey, KEY_FILE } from "../../../src/server/federation/instance-key.ts";
 import * as node from "../../../src/server/federation/node.ts";
-
-/** A Hub and its nodes in one process, each with its own database and its own folder of secrets. */
-
-const root = mkdtempSync(join(tmpdir(), "grafito-trust-"));
-const actor = { id: "u1", name: "Ana" };
-const open: PGlite[] = [];
-let empty: Blob;
-
-const wrap = (db: PGlite, on: Pick<PGlite, "query"> = db, inside = false): Sql => {
-  const query = async (text: string, values: unknown[] = []) => (await on.query(text, values)).rows;
-  const sql = Object.assign(
-    (strings: TemplateStringsArray, ...values: unknown[]) =>
-      query(
-        strings.reduce((text, part, index) => `${text}$${index}${part}`),
-        values,
-      ),
-    {
-      query,
-      transaction: (run: (sql: Sql) => Promise<unknown>): Promise<unknown> =>
-        inside
-          ? run(sql as unknown as Sql)
-          : db.transaction((tx) => run(wrap(db, tx as unknown as PGlite, true))),
-    },
-  );
-  return sql as unknown as Sql;
-};
-
-type Site = { sql: Sql; dir: string; db: PGlite };
-
-async function site(name: string, from: Blob = empty): Promise<Site> {
-  const db = new PGlite({ extensions: { pg_trgm }, loadDataDir: from });
-  open.push(db);
-  return { db, sql: wrap(db), dir: join(root, name) };
-}
-
-let central: Site;
-/** Everything that reaches the Hub. */
-const heard: string[] = [];
-const direct: Transport = async (_, path, message) => {
-  heard.push(message);
-  const reply = await hub.answerNode(central.sql, path.split("/").pop() as hub.Action, message, {
-    dir: central.dir,
-  });
-  return { status: reply.status, body: JSON.stringify(reply.body) };
-};
-const down: Transport = async () => {
-  throw new HubUnreachable("connection");
-};
-
-before(async () => {
-  const db = new PGlite({ extensions: { pg_trgm } });
-  for (const name of (await readdir("migrations")).filter((item) => item.endsWith(".sql")).sort())
-    await db.exec(await readFile(`migrations/${name}`, "utf8"));
-  empty = await db.dumpDataDir("none");
-  await db.close();
-  central = await site("hub");
-  await ensureIdentity(central.sql, central.dir);
-});
-after(async () => {
-  await Promise.all(open.map((db) => db.close()));
-  rmSync(root, { recursive: true, force: true });
-});
-
-async function invite(hours = 24): Promise<string> {
-  const made = await hub.createInvite(
-    central.sql,
-    actor,
-    { label: "", url: "https://hub.test", hours },
-    central.dir,
-  );
-  assert.ok(made.ok);
-  return made.code;
-}
-
-const enter = (at: Site, code: string, transport = direct) =>
-  node.join(
-    at.sql,
-    actor,
-    {
-      code,
-      name: "Sede",
-      delegation: [
-        { capability: "federation.users.read", approval: true },
-        { capability: "federation.roles.manage", approval: false },
-      ],
-      allowPrivate: false,
-      caPem: null,
-    },
-    { dir: at.dir, transport },
-  );
-
-/** One heartbeat, without waiting for its hour. */
-async function beat(at: Site, transport = direct) {
-  await at.sql`update federation_link set next_at = now(), lease_until = null`;
-  await node.tend(at.sql, { dir: at.dir, transport, software: "1.2.3" });
-  return (await node.showLink(at.sql))!;
-}
-const idOf = async (at: Site) =>
-  (await at.sql<{ instance_id: string }>`select instance_id from federation_self`)[0]!.instance_id;
-const seen = async (id: string) =>
-  (await hub.listNodes(central.sql)).find((item) => item.id === id)!;
-const decide = (id: string, to: "active" | "suspended" | "revoked") =>
-  hub.decide(central.sql, actor, id, to);
-
-async function linked(name: string) {
-  const at = await site(name);
-  assert.deepEqual(await enter(at, await invite()), { ok: true });
-  const id = await idOf(at);
-  assert.deepEqual(await decide(id, "active"), { ok: true });
-  assert.equal((await beat(at)).state, "active");
-  return { at, id };
-}
+import {
+  actor,
+  beat,
+  central,
+  decide,
+  direct,
+  down,
+  enter,
+  heard,
+  idOf,
+  invite,
+  linked,
+  seen,
+  site,
+} from "./bench.ts";
 
 test("a node joins, waits for the approval and becomes active", async () => {
   const a = await site("a");

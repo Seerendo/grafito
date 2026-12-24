@@ -315,6 +315,11 @@ services:
     restart: unless-stopped
     networks: [data]
     environment:
+      # Only to write down how the copy went.
+      PGHOST: postgres
+      PGUSER: grafito
+      PGDATABASE: grafito
+      PGPASSWORD: ${POSTGRES_PASSWORD:-grafito}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}

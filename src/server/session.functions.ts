@@ -4,11 +4,9 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { DESIGN_IDS } from "@/domain/design";
 import { allowedSessionTtl } from "@/domain/session";
 import { THEMES, type ThemeId } from "@/app/theme";
-import { relationalEngine } from "@/server/platform";
 import { assertLease, requireLease, revokeAll, revokeUser, writeTtl } from "@/server/lease";
+import { measureStores } from "@/server/measure";
 import { readPermissionGrants, readUserProfile, allows } from "@/server/profile";
-import { redisSpace } from "@/server/redis";
-import { minioSpace } from "@/server/storage";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -137,45 +135,5 @@ export const storageReport = createServerFn({ method: "GET" })
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
     if (!allows(profile, "admin.access")) return { ok: false as const, stores: [] };
-    const stores: {
-      id: string;
-      label: string;
-      total: number | null;
-      available: number | null;
-      used: number | null;
-    }[] = [];
-    try {
-      const rows = await sql<{
-        bytes: number;
-      }>`select pg_database_size(current_database())::bigint as bytes`;
-      const used = Number(rows[0]?.bytes);
-      const disk = relationalEngine() === "pglite" ? await localVolume() : null;
-      stores.push({
-        id: "postgres",
-        label: relationalEngine() === "postgres" ? "Postgres" : "Postgres embebido",
-        total: disk?.total ?? null,
-        available: disk?.available ?? null,
-        used: Number.isFinite(used) ? used : null,
-      });
-    } catch {
-      /* the relational source is down */
-    }
-    const [redis, files] = await Promise.all([redisSpace(), minioSpace()]);
-    if (redis) stores.push({ id: "redis", label: "Redis", ...redis });
-    if (files) stores.push({ id: "minio", label: "MinIO", ...files });
-    return { ok: true as const, stores };
+    return { ok: true as const, stores: await measureStores(sql) };
   });
-
-async function localVolume(): Promise<{ total: number; available: number } | null> {
-  try {
-    const { statfsSync } = await import("node:fs");
-    const stat = statfsSync(".data/pglite");
-    const block = Number(stat.bsize);
-    const total = Number(stat.blocks) * block;
-    const available = Number(stat.bavail) * block;
-    if (!Number.isFinite(total) || total <= 0) return null;
-    return { total, available };
-  } catch {
-    return null;
-  }
-}

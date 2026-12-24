@@ -3335,6 +3335,31 @@ A Hub restored from an old backup takes its nodes for copies, and they have to b
 for phase 6. Not checked: Firefox and Safari, `podman-compose`, many nodes, and the mail suite, though
 its HTTPS client (`src/server/mail/web.ts`) moved to `src/server/pinned-request.ts`; the bench uses it.
 
+## Round 169: federation, phase 3
+
+What nodes report, its summaries, alerts and retention. The same bench with a backup container for A
+(`tests/federation/federation.e2e.mjs`, 14, in Chrome), `tests/server/federation/status.test.ts` (12),
+`tests/domain/federation/report.test.ts` (5), and a simulated day, `tests/federation/day.ts`.
+
+| Check                                                                                                                                       | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| People, database size and memory on the Hub are those of A's own database and server; A's screen shows what it sent                         | ✅     |
+| Not known is "Sin datos" and not delegated "No delegado", on both screens; neither is a zero nor opens an alert                             | ✅     |
+| Undelegated sections never leave the node, also when withdrawn while it measures; nothing before the approval or suspended                  | ✅     |
+| Offline opens after its limit and not before, rings the bell once and ends by itself; a Hub just started does not take everybody for silent | ✅     |
+| A service down shows at once and rings after three minutes; suspected copy, node to approve, disk, key, old or failed backup                | ✅     |
+| 100 nodes for a day against Postgres 16: 144,000 reports, 100 rows of state, 2,400 hours, 100 days, 792 KB, 47 s                            | ✅     |
+| The backup containers write down database, files and check, good and failed; the hour of the last good one stays                            | ✅     |
+| `docker-compose.hub.yml`: backup and restore in new volumes is still the same instance                                                      | ✅     |
+| Without `FEDERATION_MODE`: no section, no rows, no line in the log, no console errors                                                       | ✅     |
+
+Two waits of the bench were too short and failed once each before this run: a node that found the Hub
+away tries again after waits that double, and a Hub just started waits for the limit before it takes
+anybody for silent.
+
+The 100 nodes write to the Hub's tables directly, without the network or signatures. Not checked:
+Firefox and Safari, `podman-compose`, a real disk of files filling up, and the mail suite.
+
 ## Useful commands
 
 ```bash

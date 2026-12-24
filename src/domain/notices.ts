@@ -18,6 +18,7 @@ export const NOTICE_KINDS = [
   "recording",
   "recording-cut",
   "recording-lost",
+  "federation",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -52,6 +53,7 @@ const SAYS: Record<NoticeKind, string> = {
   recording: "La grabación «{1}» está guardada",
   "recording-cut": "La grabación «{1}» se detuvo antes de tiempo. Lo grabado está guardado",
   "recording-lost": "No se pudo guardar la grabación «{1}»",
+  federation: "Federación: revisa «{1}»",
 };
 
 /** The sentence of a notice, to be translated with its two values. */

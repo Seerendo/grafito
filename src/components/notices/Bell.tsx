@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ClipboardList,
   FolderInput,
+  Handshake,
   MessageSquare,
   Share2,
   Users,
@@ -41,6 +42,7 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   recording: Video,
   "recording-cut": Video,
   "recording-lost": VideoOff,
+  federation: Handshake,
 };
 
 const when = (at: number) => {

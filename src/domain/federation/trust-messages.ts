@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isCapability } from "./capabilities.ts";
+import { reportSchema } from "./report.ts";
 import { TRUST_STATES } from "./trust.ts";
 
 /** What the messages of the trust carry (src/server/federation/hub.ts and node.ts). */
@@ -29,6 +30,8 @@ export const heartbeatSchema = z.object({
   paused: z.boolean(),
   delegation: delegationSchema,
   continuity: continuity.nullable(),
+  /** Only when the trust is active. One that is not understood does not stop the heartbeat. */
+  report: reportSchema.nullable().catch(null).default(null),
 });
 
 export const newKeySchema = z.object({ publicKey, proof });

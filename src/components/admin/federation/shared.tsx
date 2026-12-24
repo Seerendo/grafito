@@ -3,7 +3,7 @@ import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { fingerprint } from "@/domain/federation/join-code";
 import type { ShownEvent } from "@/server/federation/events";
-import { renameInstance } from "@/server/federation.functions";
+import { renameInstance, saveKeptDays } from "@/server/federation.functions";
 import { DANGER, FIELD, PLAIN, type Result, when } from "./board";
 
 /** Pieces of the two screens of the federation (HubBoard and NodeBoard). */
@@ -141,7 +141,22 @@ const OPERATION: Record<string, string> = {
   "link.revoked": "El Hub revocó esta instancia",
 };
 
-export function Events({ events }: { events: ShownEvent[] }) {
+export function Events({
+  events,
+  days,
+  busy,
+  run,
+}: {
+  events: ShownEvent[];
+  days: number;
+  busy: boolean;
+  run: (action: () => Promise<Result>) => Promise<unknown>;
+}) {
+  const [kept, setKept] = useState(String(days));
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(() => saveKeptDays({ data: { days: Number(kept) } }));
+  };
   return (
     <Card title={t("Actividad")}>
       <ul data-ui="federation-events" className="divide-y divide-line text-sm">
@@ -160,6 +175,24 @@ export function Events({ events }: { events: ShownEvent[] }) {
           </li>
         ))}
       </ul>
+      <form onSubmit={save} className="flex flex-wrap items-end gap-3 border-t border-line pt-4">
+        <label className="flex flex-col gap-1 text-sm">
+          {t("Días que se guarda")}
+          <input
+            name="kept-days"
+            type="number"
+            min={7}
+            max={3650}
+            required
+            value={kept}
+            onChange={(event) => setKept(event.target.value)}
+            className={FIELD}
+          />
+        </label>
+        <button type="submit" disabled={busy || kept === String(days)} className={PLAIN}>
+          {t("Guardar")}
+        </button>
+      </form>
     </Card>
   );
 }

@@ -84,6 +84,30 @@ copy_secret() {
   printf '%s\n' "$2" | rclone rcat "safe:secrets/$1"
 }
 
+# How the last copy went, for Grafito to report it: `database`, `files` or `check`, and true or false.
+# When it failed, the hour of the last good one stays. Not being able to write it spoils no copy.
+record() {
+  psql -qv ON_ERROR_STOP=1 >/dev/null 2>&1 <<SQL || true
+with now as (select (extract(epoch from now()) * 1000)::bigint as at)
+insert into app_setting (key, value)
+select 'backup_$1', json_build_object('at', at, 'ok', $2, 'okAt', case when $2 then at end,
+  'encrypted', ${ENCRYPTED:-0} = 1)::text from now
+on conflict (key) do update set value = case when $2 then excluded.value
+  else (excluded.value::jsonb || jsonb_build_object('okAt', app_setting.value::jsonb -> 'okAt'))::text
+  end;
+SQL
+}
+
+# Runs one of the copies and writes down how it went.
+recorded() {
+  if "$2"; then
+    record "$1" true
+  else
+    record "$1" false
+    return 1
+  fi
+}
+
 # An installation that has not started yet, or a new server waiting for its restore: a copy of
 # nothing would pass for the newest one.
 installed() {
@@ -275,7 +299,7 @@ case "${1:-db}" in
     [ -n "$ENCRYPTED" ] || say "copies are not encrypted: set BACKUP_PASSWORD (docs/OPERATIONS.md)"
     until installed; do nap 30; done
     while true; do
-      dump_db || true
+      recorded database dump_db || true
       nap "$INTERVAL"
     done
     ;;
@@ -284,7 +308,7 @@ case "${1:-db}" in
     # where the database service does not run.
     while true; do
       started=$(date +%s)
-      copy_files || true
+      recorded files copy_files || true
       while [ $(($(date +%s) - started)) -lt $((INTERVAL + 600)) ]; do
         nap 20
         [ "$(stat -c %Y "$MARK" 2>/dev/null || echo 0)" -ge "$started" ] && break
@@ -296,11 +320,21 @@ case "${1:-db}" in
       fail "the database has nothing to copy yet"
       exit 1
     }
-    dump_db
-    copy_files
+    recorded database dump_db
+    recorded files copy_files
     ;;
   list) rclone lsf "$DB" --files-only --include 'grafito-*.dump' | sort ;;
-  check) check "${2:-}" ;;
+  check)
+    # In a shell of its own and not inside a condition, where `set -e` would not count.
+    set +e
+    (
+      set -e
+      check "${2:-}"
+    )
+    status=$?
+    [ "$status" = 0 ] && record check true || record check false
+    exit "$status"
+    ;;
   restore-db)
     name=${2:-$(newest)}
     [ -n "$name" ]

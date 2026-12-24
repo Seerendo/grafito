@@ -10,7 +10,10 @@ import {
   rotateKey,
 } from "@/server/federation.functions";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
+import { History } from "./History";
+import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
+import { Summary } from "./Summary";
 
 type State = Extract<Awaited<ReturnType<typeof hubState>>, { ok: true }>;
 type Node = State["nodes"][number];
@@ -24,7 +27,7 @@ const CONNECTIVITY: Record<Connectivity, string> = {
   offline: "Sin conexión",
 };
 
-function status(node: Node): { text: string; bad?: boolean } {
+function status(node: Node, alerted: boolean): { text: string; bad?: boolean } {
   if (node.reason === "duplicate")
     return { text: "Posible copia: revócala y vincúlala otra vez", bad: true };
   if (node.trust === "enrolling") return { text: "Por aprobar" };
@@ -35,12 +38,14 @@ function status(node: Node): { text: string; bad?: boolean } {
     };
   if (node.trust === "revoked") return { text: "Revocada" };
   if (node.trust === "disconnected") return { text: "Se desvinculó" };
+  if (node.connectivity === "degraded" && alerted) return { text: "Con alertas", bad: true };
   return { text: CONNECTIVITY[node.connectivity], bad: node.connectivity === "offline" };
 }
 
 /** The nodes of this Hub and the invitations for others. */
 export function HubBoard() {
   const { data, error, busy, run } = useBoard<State>(read);
+  const [shown, setShown] = useState("");
   const [revoking, setRevoking] = useState<Node | null>(null);
   if (!data)
     return error ? (
@@ -55,13 +60,17 @@ export function HubBoard() {
   return (
     <div data-ui="federation-hub" className="space-y-4">
       <Failure text={error} />
+      <Summary state={data} />
       <Card title={t("Instancias")}>
         {data.nodes.length === 0 ? (
           <p className="text-sm text-muted">{t("Todavía no hay instancias vinculadas.")}</p>
         ) : (
           <ul className="divide-y divide-line">
             {data.nodes.map((node) => {
-              const { text, bad } = status(node);
+              const { text, bad } = status(
+                node,
+                data.alerts.some((alert) => alert.nodeId === node.id && !alert.closedAt),
+              );
               const ended = node.trust === "revoked" || node.trust === "disconnected";
               return (
                 <li
@@ -148,6 +157,31 @@ export function HubBoard() {
                       {node.trust === "enrolling" ? t("Rechazar") : t("Revocar")}
                     </button>
                   )}
+                  {ended || !node.approvedBy ? null : (
+                    <button
+                      type="button"
+                      aria-expanded={shown === node.id}
+                      onClick={() => setShown(shown === node.id ? "" : node.id)}
+                      className={PLAIN}
+                    >
+                      {t("Detalles")}
+                    </button>
+                  )}
+                  {shown === node.id && !ended ? (
+                    <div className="w-full space-y-4 rounded-md border border-line p-4">
+                      <p className="text-xs text-faint">
+                        {node.reportedAt
+                          ? t("Según informó la instancia el {0}", { 0: when(node.reportedAt) })
+                          : t("Todavía no hay informes.")}
+                      </p>
+                      {node.report ? (
+                        <>
+                          <ReportView report={node.report} delegated={node.delegation} />
+                          <History id={node.id} />
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -166,7 +200,7 @@ export function HubBoard() {
         run={run}
         onRotate={() => void run(() => rotateKey())}
       />
-      <Events events={data.events} />
+      <Events events={data.events} days={data.days} busy={busy} run={run} />
       {revoking ? (
         <Confirm
           title={t("Revocar «{0}»", { 0: revoking.name })}

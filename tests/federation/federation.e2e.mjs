@@ -186,12 +186,13 @@ const sendJoin = (site) =>
   pages[site].getByRole("button", { name: "Vincular", exact: true }).click();
 
 const row = (label) => pages.hub.locator(`[data-node="${label}"]`);
-const trust = (site, state) =>
+const trust = (site, state, ms) =>
   until(
     async () =>
       (await query("hub", `select trust from federation_node where id = $1`, [ids[site]]))[0]
         ?.trust === state,
     `${site} ${state} on the Hub`,
+    ms,
   );
 const link = (site, state) =>
   until(
@@ -261,6 +262,94 @@ test("B and C join too", async () => {
   await joined("b", "Sede B");
   await joined("c", "Sede C");
   await row("Sede C").getByText("En línea").waitFor();
+});
+
+const saveDelegation = (page) =>
+  page
+    .locator("section", { has: page.getByRole("heading", { name: "Lo que delego" }) })
+    .last()
+    .getByRole("button", { name: "Guardar" })
+    .click();
+
+test("A reports what it delegates: the same figures on both sides, and what is unknown says so", async () => {
+  const page = pages.a;
+  for (const name of ["monitoring", "storage", "backups", "security"])
+    await page.locator(`[name="federation.${name}.read"]`).check();
+  await saveDelegation(page);
+  const report = async () =>
+    (await query("hub", `select report from federation_status where node_id = $1`, [ids.a]))[0]
+      ?.report;
+  const got = await until(async () => {
+    const found = await report();
+    return found?.security && found.backups?.database && found;
+  }, "the report of A");
+  const [own] = await query("a", `select count(*)::int n from "user"`);
+  assert.equal(got.security.people, own.n);
+  const [size] = await query("a", `select pg_database_size('grafito')::bigint n`);
+  assert.ok(Math.abs(got.storage.database - Number(size.n)) < 5_000_000);
+  const memory = docker("exec", `${project}-a-app-1`, "node", "-p", "os.totalmem()").trim();
+  assert.equal(got.monitoring.memory.total, Number(memory));
+  assert.equal(got.storage.files, null);
+  assert.equal(got.services, undefined);
+  assert.deepEqual([got.backups.database.ok, got.backups.database.encrypted], [true, true]);
+
+  await row("Sede A").getByRole("button", { name: "Detalles" }).click();
+  const part = (name) => row("Sede A").locator(`[data-section="${name}"]`);
+  await part("services").getByText("No delegado").waitFor();
+  await part("storage").getByText("Sin datos").waitFor();
+  await part("security").getByText(`de ${own.n} personas`).waitFor();
+  await row("Sede A").locator('[data-ui="federation-history"] tbody tr').first().waitFor();
+  await page.getByText("Lo último que se envió").click();
+  await page.locator('[data-section="security"]').getByText(`de ${own.n} personas`).waitFor();
+  const people = pages.hub.locator('[data-figure="people"]');
+  await people.getByText("Según 1 de 3 instancias").waitFor();
+
+  // It has no antivirus container, and says so.
+  await pages.hub
+    .locator('[data-ui="federation-alerts"] [data-alert="service"]')
+    .getByText("Sede A")
+    .waitFor();
+  await row("Sede A").getByText("Con alertas").waitFor();
+  if (process.env.FEDERATION_SHOTS)
+    for (const site of ["hub", "a"])
+      await pages[site].screenshot({
+        path: join(process.env.FEDERATION_SHOTS, `report-${site}.png`),
+      });
+
+  // What is withdrawn goes from the Hub with the next report.
+  await page.locator('[name="federation.security.read"]').uncheck();
+  await saveDelegation(page);
+  await until(async () => !(await report()).security, "the section withdrawn");
+  await part("security").getByText("No delegado").waitFor();
+  await pages.hub
+    .locator('[data-ui="federation-alerts"] [data-alert="service"]')
+    .waitFor({ state: "detached" });
+});
+
+test("a backup that fails is told, and the hour of the last good one stays", async () => {
+  const status = async () =>
+    JSON.parse(
+      (await query("a", `select value from app_setting where key = 'backup_database'`))[0].value,
+    );
+  const good = await status();
+  // Its folder can no longer be written.
+  docker(
+    "exec",
+    "-e",
+    "BACKUP_PASSWORD=",
+    `${project}-a-backup-1`,
+    "sh",
+    "-c",
+    "sed 's#^ROOT=.*#ROOT=/proc/none#' /usr/local/bin/grafito-backup >/tmp/broken && ! sh /tmp/broken now",
+  );
+  const failed = await status();
+  assert.equal(failed.ok, false);
+  assert.equal(failed.okAt, good.okAt);
+  assert.ok(failed.at > good.at);
+  assert.match(docker("exec", `${project}-a-backup-1`, "grafito-backup", "check"), /check OK/);
+  const [check] = await query("a", `select value from app_setting where key = 'backup_check'`);
+  assert.equal(JSON.parse(check.value).ok, true);
+  await row("Sede A").locator('[data-section="backups"]').getByText("Falló").waitFor();
 });
 
 test("a used code is of no use, on the screen as well", async () => {
@@ -335,7 +424,8 @@ test("without the Hub, A works, suspends it at once, and tells it later", async 
       (await fetch("http://127.0.0.1:28080/api/health").catch(() => null))?.status === 200,
     "the Hub is back",
   );
-  await trust("a", "suspended");
+  // Its waits double with each failure, and the gateway of the Hub takes a while to find it again.
+  await trust("a", "suspended", 100_000);
   await pages.hub.reload();
   await row("Sede A").getByText("Suspendida por la instancia").waitFor();
   await pages.a.getByRole("button", { name: "Reanudar", exact: true }).click();
@@ -345,6 +435,16 @@ test("without the Hub, A works, suspends it at once, and tells it later", async 
 test("a node restarted that nobody visits calls the Hub by itself, and offline shows", async () => {
   compose("stop", "c-app");
   await row("Sede C").getByText("Sin conexión").waitFor({ timeout: 40_000 });
+  // The Hub was started a moment ago: it waits for the limit before it takes anybody for silent.
+  await pages.hub
+    .locator('[data-ui="federation-alerts"] [data-alert="offline"]')
+    .getByText("Sede C")
+    .waitFor({ timeout: 40_000 });
+  const [bell] = await query(
+    "hub",
+    `select count(*)::int n from notice where kind = 'federation' and title = 'Sede C'`,
+  );
+  assert.ok(bell.n >= 1);
   compose("start", "c-app");
   await row("Sede C").getByText("En línea").waitFor({ timeout: 40_000 });
 });

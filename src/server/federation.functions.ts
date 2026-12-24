@@ -14,6 +14,7 @@ import { keyIdOf } from "@/server/federation/instance-key";
 import * as node from "@/server/federation/node";
 import { requireLease } from "@/server/lease";
 import { isSystemAdmin, readUserProfile } from "@/server/profile";
+import * as status from "@/server/federation/status";
 import { APP_VERSION } from "@/server/version";
 
 /**
@@ -52,6 +53,7 @@ async function self(sql: Sql) {
   };
 }
 
+const byId = z.object({ id: z.uuid() });
 const nameInput = z.object({ name: z.string().trim().min(1).max(80) });
 export const renameInstance = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -73,22 +75,57 @@ export const hubState = createServerFn({ method: "GET" })
     const { sql } = admin;
     const limits = { heartbeatSeconds: heartbeatSeconds(), offlineSeconds: offlineSeconds() };
     const me = await self(sql);
-    const [nodes, invites, events] = await Promise.all([
+    const now = Date.now();
+    const [nodes, invites, events, reports, alerts, bytes, days] = await Promise.all([
       hub.listNodes(sql),
       hub.listInvites(sql),
       listFederationEvents(sql),
+      status.listReports(sql),
+      status.listAlerts(sql),
+      status.centralBytes(sql),
+      status.keptDays(sql),
     ]);
+    const failing = new Set(
+      alerts.filter((item) => !item.closedAt && item.kind !== "offline").map((item) => item.nodeId),
+    );
     return {
       ok: true as const,
       self: me,
       address: hubAddress(process.env.BETTER_AUTH_URL ?? "") ?? "",
       nodes: nodes.map((item) => ({
         ...item,
-        connectivity: connectivity(item.seenAt, Date.now(), limits),
+        connectivity: connectivity(item.seenAt, now, limits, failing.has(item.id)),
+        report: reports.get(item.id)?.report ?? null,
+        reportedAt: reports.get(item.id)?.at ?? null,
       })),
       invites,
       events,
+      alerts,
+      bytes,
+      days,
     };
+  });
+
+/** The summaries of one node: the last day by hours, or the last month by days. */
+export const nodeHistory = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => byId.extend({ period: z.enum(["hour", "day"]) }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await administrator(context.userId, "hub");
+    if (!admin) return { ok: false as const };
+    return { ok: true as const, rows: await status.listMetrics(admin.sql, data.id, data.period) };
+  });
+
+/** How long the record is kept, on either side; on the Hub, also the hours and the alerts. */
+export const saveKeptDays = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ days: z.number().int() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await administrator(context.userId, null);
+    if (!admin || federationMode(process.env.FEDERATION_MODE) === "standalone") return DENIED;
+    if (!(await status.setKeptDays(admin.sql, data.days)))
+      return { ok: false as const, error: "Entre 7 y 3650 días." };
+    return { ok: true as const };
   });
 
 export const inviteNode = createServerFn({ method: "POST" })
@@ -107,7 +144,6 @@ export const inviteNode = createServerFn({ method: "POST" })
     return admin ? hub.createInvite(admin.sql, admin.actor, data) : DENIED;
   });
 
-const byId = z.object({ id: z.uuid() });
 export const cancelInvite = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => byId.parse(input))
@@ -135,12 +171,13 @@ export const nodeState = createServerFn({ method: "GET" })
     if (!admin) return DENIED;
     const { sql } = admin;
     const me = await self(sql);
-    const [link, delegation, events] = await Promise.all([
+    const [link, delegation, events, days] = await Promise.all([
       node.showLink(sql),
       node.listDelegation(sql),
       listFederationEvents(sql),
+      status.keptDays(sql),
     ]);
-    return { ok: true as const, self: me, link, delegation, events };
+    return { ok: true as const, self: me, link, delegation, events, days };
   });
 
 const delegation = z

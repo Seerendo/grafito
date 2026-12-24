@@ -86,6 +86,22 @@ services:
     volumes: [a_secrets:/app/.data/secrets]
     depends_on: { a-db: { condition: service_healthy } }
 
+  # Its backups, encrypted: what they say of themselves reaches the Hub.
+  a-backup:
+    image: ${FEDERATION_TEST_BACKUP_IMAGE:-grafito-federation-test-backup}
+    build: ../../docker/backup
+    command: ["db"]
+    networks: [a]
+    environment:
+      PGHOST: a-db
+      PGUSER: grafito
+      PGDATABASE: grafito
+      PGPASSWORD: test
+      BACKUP_PASSWORD: only-for-this-test-bench
+    tmpfs: [/backups]
+    volumes: [a_secrets:/secrets:ro]
+    depends_on: { a-app: { condition: service_healthy } }
+
   b-db:
     <<: *postgres
     networks: [b]

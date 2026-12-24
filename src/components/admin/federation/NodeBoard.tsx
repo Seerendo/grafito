@@ -11,6 +11,7 @@ import {
   saveDelegated,
 } from "@/server/federation.functions";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
+import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
 
 type State = Extract<Awaited<ReturnType<typeof nodeState>>, { ok: true }>;
@@ -37,7 +38,7 @@ export function NodeBoard() {
       <Failure text={error} />
       {link ? <Link link={link} busy={busy} run={run} /> : null}
       {usable ? (
-        <DelegationCard saved={data.delegation} busy={busy} run={run} />
+        <DelegationCard saved={data.delegation} report={link.report} busy={busy} run={run} />
       ) : (
         <Join name={data.self.name} busy={busy} run={run} />
       )}
@@ -49,7 +50,7 @@ export function NodeBoard() {
           onRotate={link.state === "suspended" ? undefined : () => void run(() => rotateKey())}
         />
       ) : null}
-      <Events events={data.events} />
+      <Events events={data.events} days={data.days} busy={busy} run={run} />
     </div>
   );
 }
@@ -180,14 +181,33 @@ function DelegationList({
   );
 }
 
-const PREVIEW = "Por ahora solo se guarda la elección: el Hub todavía no puede pedir nada de esto.";
+const PREVIEW =
+  "Con los cinco primeros, el Hub recibe cada poco cifras y estados, sin nombres ni documentos. El resto solo se guarda: todavía no puede pedir nada de eso.";
 
-function DelegationCard({ saved, busy, run }: { saved: Delegation; busy: boolean; run: Run }) {
+function DelegationCard({
+  saved,
+  report,
+  busy,
+  run,
+}: {
+  saved: Delegation;
+  report: NonNullable<State["link"]>["report"];
+  busy: boolean;
+  run: Run;
+}) {
   const [value, setValue] = useState(saved);
   return (
     <Card title={t("Lo que delego")}>
       <p className="text-sm text-muted">{t(PREVIEW)}</p>
       <DelegationList value={value} onChange={setValue} />
+      {report ? (
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer content-center">
+            {t("Lo último que se envió")}
+          </summary>
+          <ReportView report={report} delegated={saved} />
+        </details>
+      ) : null}
       <button
         type="button"
         disabled={busy}

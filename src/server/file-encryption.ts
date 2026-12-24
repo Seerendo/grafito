@@ -78,8 +78,19 @@ export type FileEncryptionState = {
   originals: number;
 };
 
-export async function fileEncryptionState(sql: Sql): Promise<FileEncryptionState> {
+/** Whether new files are encrypted, without counting them. */
+export async function fileKeyState(sql: Sql): Promise<FileEncryptionState["state"]> {
   const id = await activeKeyId(sql);
+  if (!id) return "off";
+  try {
+    return heldKeys()?.some((key) => key.id === id) ? "on" : "missing";
+  } catch (error) {
+    console.error("[grafito] No se pudo leer la clave maestra de los archivos.", error);
+    return "missing";
+  }
+}
+
+export async function fileEncryptionState(sql: Sql): Promise<FileEncryptionState> {
   const rows = await sql.query<Record<"encrypted" | "total" | "failed" | "originals", number>>(
     `with files as (${namedFiles})
      select count(*)::int as total, count(c.storage_key)::int as encrypted,
@@ -89,14 +100,8 @@ export async function fileEncryptionState(sql: Sql): Promise<FileEncryptionState
      from files f left join blob_crypto c on c.storage_key = f.key
        left join blob_migration_failure m on m.storage_key = f.key`,
   );
-  let held: MasterKey[] | null = null;
-  try {
-    held = heldKeys();
-  } catch (error) {
-    console.error("[grafito] No se pudo leer la clave maestra de los archivos.", error);
-  }
   return {
-    state: !id ? "off" : held?.some((key) => key.id === id) ? "on" : "missing",
+    state: await fileKeyState(sql),
     encrypted: Number(rows[0]?.encrypted ?? 0),
     total: Number(rows[0]?.total ?? 0),
     existing: await encryptingExisting(sql),

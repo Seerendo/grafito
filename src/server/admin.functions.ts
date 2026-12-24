@@ -9,6 +9,7 @@ import { dropRecordings } from "@/server/call-recordings";
 import { forgetPerson } from "@/server/chat";
 import { removeUserFiles } from "@/server/files";
 import { requireLease, readTtl, revokeUser } from "@/server/lease";
+import { measureSystem } from "@/server/measure";
 import {
   ADMIN_EMAIL,
   STRONG_PASSWORD,
@@ -976,36 +977,7 @@ export const systemSnapshot = createServerFn({ method: "GET" })
     const sql = await requireLease(context.userId);
     const actor = await readUserProfile(sql, context.userId);
     if (!allows(actor, "monitor.view")) return { ok: false as const };
-    const os = await import("node:os");
-    const sample = () =>
-      os.cpus().map((cpu) => {
-        const times = Object.values(cpu.times).reduce((sum, value) => sum + value, 0);
-        return { idle: cpu.times.idle, total: times };
-      });
-    const before = sample();
-    await new Promise((resolve) => setTimeout(resolve, 180));
-    const after = sample();
-    let idle = 0;
-    let total = 0;
-    for (let index = 0; index < after.length; index += 1) {
-      idle += (after[index]?.idle ?? 0) - (before[index]?.idle ?? 0);
-      total += (after[index]?.total ?? 0) - (before[index]?.total ?? 0);
-    }
-    const cpu = total > 0 ? Math.max(0, Math.min(100, Math.round((1 - idle / total) * 100))) : 0;
-    const memTotal = os.totalmem();
-    const memFree = os.freemem();
-    const memory = process.memoryUsage();
-    return {
-      ok: true as const,
-      hostname: os.hostname(),
-      cpu,
-      cores: os.cpus().length,
-      load: os.loadavg().map((value) => Math.round(value * 100) / 100),
-      memTotal,
-      memFree,
-      uptime: Math.round(os.uptime()),
-      rss: memory.rss,
-    };
+    return { ok: true as const, ...(await measureSystem()) };
   });
 
 export const systemLogs = createServerFn({ method: "POST" })

@@ -73,3 +73,13 @@ export const CAPABILITY_LABEL: Record<Capability, string> = {
   "federation.policies.read": "Ver políticas",
   "federation.policies.manage": "Aplicar políticas",
 };
+
+export const SERVICE_LABEL: Record<string, string> = {
+  grafo: "Grafo",
+  latex: "LaTeX",
+  correo: "Correo",
+  videollamadas: "Videollamadas",
+  minio: "Archivos (MinIO)",
+  redis: "Redis",
+  antivirus: "Antivirus",
+};

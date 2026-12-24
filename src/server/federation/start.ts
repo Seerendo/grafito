@@ -3,7 +3,7 @@ import { federationMode } from "../../domain/federation/mode.ts";
 
 /**
  * Prepares the federation once the server runs, and in a node starts the loop that calls its Hub,
- * if it has one. In standalone it does nothing at all, and whatever fails here never stops Grafito from working.
+ * if it has one, or in a Hub the one that watches its nodes. In standalone it does nothing at all, and whatever fails here never stops Grafito from working.
  */
 export async function startFederation(sql: Sql): Promise<void> {
   try {
@@ -16,7 +16,9 @@ export async function startFederation(sql: Sql): Promise<void> {
     await sweepNonces(sql);
     if (mode === "hub") await (await import("./hub.ts")).sweepInvites(sql);
     const identity = await ensureIdentity(sql);
-    if (mode === "node") (await import("./loop.ts")).startNodeLoop();
+    const { startHubLoop, startNodeLoop } = await import("./loop.ts");
+    if (mode === "node") startNodeLoop();
+    else startHubLoop();
     if (identity.state === "ready")
       console.info(`[federation] ${mode} ${identity.instanceId}, key ${identity.key.id}`);
     else

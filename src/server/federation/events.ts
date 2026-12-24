@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import { clampRetentionDays } from "../../domain/audit-export.ts";
 import { recordAudit } from "../audit.ts";
+import { keptDays } from "./status.ts";
 
 /**
  * The record of the federation. Each row carries the hash of the one before, so a row changed or
@@ -27,7 +27,6 @@ export type FederationEvent = {
 };
 
 const START = Buffer.alloc(32);
-const DAYS = 90;
 const SWEEP_MS = 10 * 60 * 1000;
 const PAGE = 1000;
 let sweptAt = 0;
@@ -136,10 +135,7 @@ export async function recordFederationEvent(sql: Sql, event: FederationEvent): P
  * last one, which the next row follows.
  */
 export async function sweepFederationEvents(sql: Sql): Promise<void> {
-  const [setting] = await sql<{ value: string }>`
-    select value from app_setting where key = 'federation_event_days' limit 1
-  `;
-  const days = clampRetentionDays(Number(setting?.value)) ?? DAYS;
+  const days = await keptDays(sql);
   await sql`
     delete from federation_event where seq < coalesce(
       (select min(seq) from federation_event where at >= now() - ${`${days} days`}::interval),

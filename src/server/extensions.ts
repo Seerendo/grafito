@@ -19,6 +19,8 @@ export type ExtensionCheck = {
   service: boolean;
   /** Why it failed, for the administrator. */
   detail: string;
+  /** Its service was never set up here, which is not the same as down. */
+  absent?: boolean;
 };
 
 const CACHE_MS = 10_000;
@@ -29,7 +31,8 @@ const asking = new Map<string, Promise<ExtensionCheck>>();
 const NO_SERVICE: ExtensionCheck = { ok: true, service: false, detail: "" };
 
 async function health(url: string | null, what: string): Promise<ExtensionCheck> {
-  if (!url) return { ok: false, service: true, detail: `${what} no está configurado.` };
+  if (!url)
+    return { ok: false, service: true, detail: `${what} no está configurado.`, absent: true };
   try {
     const response = await fetch(`${url.replace(/\/+$/, "")}/health`, {
       signal: AbortSignal.timeout(PROBE_MS),
@@ -45,7 +48,8 @@ async function health(url: string | null, what: string): Promise<ExtensionCheck>
 async function probe(id: string): Promise<ExtensionCheck> {
   switch (id) {
     case "grafo": {
-      if (!grafeno()) return { ok: false, service: true, detail: "Grafeno no está configurado." };
+      if (!grafeno())
+        return { ok: false, service: true, detail: "Grafeno no está configurado.", absent: true };
       const ok = await grafenoReachable();
       return { ok, service: true, detail: ok ? "" : grafenoProblem() || "Grafeno no responde." };
     }
@@ -62,7 +66,8 @@ async function probe(id: string): Promise<ExtensionCheck> {
 
 /** LiveKit answers to whoever has its key: a room list says it runs and that the key is the same. */
 async function callsCheck(): Promise<ExtensionCheck> {
-  if (!livekitUrl()) return { ok: false, service: true, detail: "LiveKit no está configurado." };
+  if (!livekitUrl())
+    return { ok: false, service: true, detail: "LiveKit no está configurado.", absent: true };
   return livekit.rooms().then(
     () => ({ ok: true, service: true, detail: "" }),
     () => ({ ok: false, service: true, detail: "LiveKit no responde." }),
@@ -78,7 +83,12 @@ async function mailWorkerCheck(): Promise<ExtensionCheck> {
     const at = Number(rows[0]?.at ?? 0);
     return at > Date.now() - 60_000
       ? { ok: true, service: true, detail: "" }
-      : { ok: false, service: true, detail: "El servicio mail-sync no está en marcha." };
+      : {
+          ok: false,
+          service: true,
+          detail: "El servicio mail-sync no está en marcha.",
+          absent: at === 0,
+        };
   } catch {
     return { ok: false, service: true, detail: "El servicio mail-sync no está en marcha." };
   }

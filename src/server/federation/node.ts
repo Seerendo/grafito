@@ -6,6 +6,7 @@ import {
 } from "../../domain/federation/capabilities.ts";
 import { readJoinCode } from "../../domain/federation/join-code.ts";
 import { ANSWER_BYTES } from "../../domain/federation/message.ts";
+import { delegatedOnly, type Report, reportSchema } from "../../domain/federation/report.ts";
 import { answerSchema, type HubAnswer } from "../../domain/federation/trust-messages.ts";
 import { recordFederationEvent } from "./events.ts";
 import { type Action, type Actor, inviteProof, type Outcome, pathOf, type Ready } from "./hub.ts";
@@ -37,10 +38,19 @@ type LinkRow = {
   error: string;
   failures: number;
   heartbeat_seconds: number;
+  report: unknown;
 };
 
-/** `software`: the version of this Grafito, for the Hub to show. */
-type Options = { dir?: string; transport?: Transport; software?: string };
+/**
+ * `software`: the version of this Grafito, for the Hub to show. `measure`: what it says of itself
+ * (measure.ts), asked only for what is delegated.
+ */
+type Options = {
+  dir?: string;
+  transport?: Transport;
+  software?: string;
+  measure?: (sql: Sql, delegated: readonly Delegated[]) => Promise<Report>;
+};
 
 const ENDED: readonly LinkState[] = ["revoked", "disconnected"];
 /** Longer than a request to the Hub may take. */
@@ -387,6 +397,13 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
     if (identity?.state !== "ready") throw new HubRefused("no_key");
     const self = await finishRotation(sql, identity, link, options);
     const publicKey = await hubKeyOf(sql, link.hub_id);
+    const measured =
+      link.state === "active" && !link.paused && options.measure
+        ? await options.measure(sql, await listDelegation(sql))
+        : null;
+    // Read again: it may have been decided a moment ago, while it was measured.
+    const [paused, delegation] = [(await readLink(sql))?.paused ?? true, await listDelegation(sql)];
+    const report = measured && !paused ? delegatedOnly(measured, delegation) : null;
     const { answer, hubKey } = await ask(
       sql,
       self,
@@ -395,15 +412,15 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
       {
         name: identity.name,
         software: options.software ?? "",
-        // Read again: it may have been decided a moment ago.
-        paused: (await readLink(sql))?.paused ?? true,
-        delegation: await listDelegation(sql),
+        paused,
+        delegation,
         continuity: link.continuity,
+        report,
       },
       options.transport ?? callHub,
     );
     if (hubKey !== publicKey) await trustHubKey(sql, link.hub_id, hubKey);
-    await settle(sql, owner, link, answer);
+    await settle(sql, owner, link, answer, report);
   } catch (error) {
     const failures = link.failures + 1;
     await sql`
@@ -417,14 +434,21 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
 }
 
 /** What the Hub says about the trust. Leaving or suspending here is not undone by it. */
-async function settle(sql: Sql, owner: string, link: LinkRow, answer: HubAnswer): Promise<void> {
+async function settle(
+  sql: Sql,
+  owner: string,
+  link: LinkRow,
+  answer: HubAnswer,
+  report: Report | null,
+): Promise<void> {
   const state: LinkState = answer.trust === "pending" ? "enrolling" : answer.trust;
   const ended = ENDED.includes(state);
   const saved = await sql.transaction(async (tx) => {
     const rows = await tx`
       update federation_link set state = ${state}, reason = ${answer.reason},
         hub_name = ${answer.hubName}, continuity = coalesce(${answer.continuity ?? null}, continuity),
-        contact_at = now(), error = '', failures = 0, heartbeat_seconds = ${answer.heartbeatSeconds},
+        contact_at = now(), error = '', failures = 0,
+        report = ${report && JSON.stringify(report)}::jsonb, heartbeat_seconds = ${answer.heartbeatSeconds},
         -- Unless something was decided meanwhile (soon).
         next_at = case when next_at <= now() then now()
           else now() + ${`${answer.heartbeatSeconds} seconds`}::interval end,
@@ -489,6 +513,8 @@ export type NodeLink = {
   paused: boolean;
   contactAt: number | null;
   error: string;
+  /** What the Hub was told with the last heartbeat. */
+  report: Report | null;
 };
 
 export async function showLink(sql: Sql): Promise<NodeLink | null> {
@@ -504,6 +530,7 @@ export async function showLink(sql: Sql): Promise<NodeLink | null> {
     paused: link.paused,
     contactAt: link.contact_at ? +new Date(link.contact_at) : null,
     error: link.error && explain(link.error),
+    report: link.report ? reportSchema.parse(link.report) : null,
   };
 }
 

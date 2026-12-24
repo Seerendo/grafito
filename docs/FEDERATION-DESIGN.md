@@ -1,12 +1,13 @@
 # Grafito Federation: audit and technical design
 
-> **Status: Phases 1 and 2 are in the code; everything after them is a proposal.** Both were approved
-> on 2026-12-24, with decisions D1, D2 and D4. What exists: `FEDERATION_MODE`, the identity of the
-> instance, signed messages, invitations, registration, the choice of what to delegate, a minimal
-> heartbeat, change of keys, suspension, revocation, the detection of copies, a screen on each side,
-> and `docker-compose.hub.yml` (`src/domain/federation/`, `src/server/federation/`,
-> `src/components/admin/federation/`). **The Hub cannot read or change anything on a node yet.** The
-> marks and findings below describe the audited commit, before Phase 1.
+> **Status: Phases 1, 2 and 3 are in the code; everything after them is a proposal.** They were
+> approved on 2026-12-24, with decisions D1, D2 and D4. What exists: `FEDERATION_MODE`, identity,
+> signed messages, invitations, registration, delegation, heartbeat, change of keys, suspension,
+> revocation, the detection of copies, `docker-compose.hub.yml`, and what the nodes report with its
+> summaries, alerts and retention (`src/domain/federation/`, `src/server/federation/`,
+> `src/components/admin/federation/`, `src/server/measure.ts`). **The Hub cannot ask a node for
+> anything nor change anything on it yet.** The marks and findings below describe the audited commit,
+> before Phase 1.
 
 **Centralize governance, not storage.** One installation (the _Hub_) governs others (the _nodes_)
 that keep their own servers, data, keys, users and backups. An installation that never turns it on
@@ -438,11 +439,11 @@ administrator can require it always, and can remove it only where the table says
 
 | Capability                        | Backed by                                                                                      | State    | Approval                             | Phase |
 | --------------------------------- | ---------------------------------------------------------------------------------------------- | -------- | ------------------------------------ | ----- |
-| `federation.monitoring.read`      | `systemSnapshot`                                                                               | Modify   | No                                   | 3     |
-| `federation.storage.read`         | `storageReport`, `src/server/storage.ts`                                                       | Modify   | No                                   | 3     |
-| `federation.services.read`        | `readExtensions` in `src/server/extensions.ts`                                                 | Reusable | No                                   | 3     |
-| `federation.backups.read`         | —                                                                                              | New      | No                                   | 3     |
-| `federation.security.read`        | `fileEncryptionState`, `probeClamd`, counts of second factors                                  | Modify   | No                                   | 3     |
+| `federation.monitoring.read`      | `measureReport` in `src/server/measure.ts`                                                     | Done     | No                                   | 3     |
+| `federation.storage.read`         | The same                                                                                       | Done     | No                                   | 3     |
+| `federation.services.read`        | The same, from `readExtensions`                                                                | Done     | No                                   | 3     |
+| `federation.backups.read`         | The same, from what `docker/backup/grafito-backup` writes                                      | Done     | No                                   | 3     |
+| `federation.security.read`        | The same: counts, never who                                                                    | Done     | No                                   | 3     |
 | `federation.audit.read`           | `audit_event`; federation's own events, unless the node also delegates the rest, without names | Modify   | Optional                             | 4     |
 | `federation.users.read`           | `src/server/people.ts`                                                                         | Reusable | No                                   | 4     |
 | `federation.users.manage`         | Rules now inside `src/server/admin.functions.ts`                                               | Modify   | Optional; deleting, always           | 4     |
@@ -665,8 +666,9 @@ saves space in the only table that grows.
 | `federation_node`                                   | Hub  | Name, responsible, address (informative), trust, versions, capabilities, continuity hash   | Deleted by hand after revocation     |
 | `federation_invite`                                 | Hub  | Hash of the secret, label, expiry, use                                                     | 90 days after it ends                |
 | `federation_operator`                               | Hub  | Which person may use which capability on which node                                        | Withdrawn, or the account is deleted |
-| `federation_status`                                 | Hub  | **One row per node**: last report, last contact, latency                                   | Overwritten                          |
+| `federation_status`                                 | Hub  | **One row per node**: the last report                                                      | Overwritten                          |
 | `federation_metric`                                 | Hub  | Hourly and daily summaries                                                                 | 90 days, 2 years                     |
+| `federation_alert`                                  | Hub  | What needs a person, since when, and when it ended                                         | 90 days after it ends                |
 | `federation_operation`                              | Hub  | Commands: small input, state, attempts, minimum result                                     | 90 days after they end               |
 | `federation_policy`, `_version`, `_assignment`      | Hub  | Policies, their signed versions, compliance per node                                       | Kept while the policy lives          |
 | `federation_link`                                   | Node | One row: the Hub, its address, its CA, state, continuity, lease                            | The node leaves                      |
@@ -733,10 +735,15 @@ the first lever. At a more ordinary 100 events a day per node, the total is unde
 | Browser            | `no-store`; not in `localStorage`                                                                                                                |
 | Backups of the Hub | Contain only the above                                                                                                                           |
 
+Measured in Phase 3 with `tests/federation/day.ts`: a whole day of 100 nodes, 144,000 reports, leaves 100
+rows of state (184 KB) and 2,500 of summaries (608 KB). Written by 8 connections, as fast as they could,
+they took 47 s on a desktop computer; the Hub gets fewer than 2 a second.
+
 There is no cache of remote answers in the first version. If one is needed it will be optional, in
 memory, by person, node and delegation, with a lifetime and a size limit.
 
-Alerts: size and daily growth of the federation tables, free disk, and depth of the queue.
+The screen shows what the federation tables take. Their growth and the depth of the queue come with
+Phase 4, which is what can fill them.
 
 ## 14. Threat model (STRIDE)
 
@@ -779,7 +786,7 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
 | ------------------------------- | ----- | --------------------------------------------------------------------------- |
 | `0088_federation_identity.sql`  | 1     | `federation_self`, `federation_key`, `federation_nonce`, `federation_event` |
 | `0089_federation_trust.sql`     | 2     | `federation_node`, `_invite`, `_link`, `_delegation`                        |
-| `0090_federation_status.sql`    | 3     | `federation_status`, `federation_metric`                                    |
+| `0090_federation_status.sql`    | 3     | `federation_status`, `_metric`, `_alert`                                    |
 | `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`, `federation_operator`           |
 | `0092_federation_policy.sql`    | 5     | The four tables of policies                                                 |
 | `0093_federation_subject.sql`   | 7     | `federation_subject`                                                        |
@@ -889,6 +896,8 @@ Thirteen entries would be more than any other section has, so related ones are j
 | Políticas     | Accept, reject, exception                                   |
 | Auditoría     | What the Hub asked and what was answered                    |
 
+- Phase 3 adds to the screen of the Hub a summary with the alerts, and to each instance what it reported
+  and its history; to the node's, the last thing it sent.
 - **Resumen** reads only what the Hub stores: opening it asks no node anything.
 - **An instance** is asked on opening each tab, page by page. A remote list says where it comes from
   and at what time; nothing is shown as current when it is not.
@@ -1188,6 +1197,8 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 3:** reports from the nodes, hourly and daily summaries, alerts (also of a suspected copy and of
-a node to approve), retention, and the Hub's panel. It touches `src/server/admin.functions.ts` and
-`docker/backup/grafito-backup`, and still lets the Hub change nothing on a node.
+**Phase 4:** the Hub asks. Queries that are never stored (users, roles, organizations, workspaces,
+audit), and commands with the approval of the local administrator, under the ceiling of section 9.3,
+with who may ask for what (`federation_operator`). It is the first phase in which the Hub can change
+something on a node. It moves rules out of `src/server/admin.functions.ts`, with tests over the present
+behavior first.
