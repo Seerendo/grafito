@@ -64,20 +64,26 @@ export async function findDocs(
   });
 }
 
-/** Matches asked of Grafeno when a search is limited to some portfolios. */
+/** Matches asked of Grafeno when a search is limited to some documents. */
 const SCOPED_LIMIT = 5000;
 
 /**
- * The matches in some portfolios (null: the root), best first. Grafeno does not know where a
- * document is, so when its best `limit` matches are not all there are, the rest are asked for
- * before choosing: a portfolio's document is not lost behind better matches elsewhere.
+ * What a search is limited to: the documents directly in some portfolios (null: the root), or
+ * those that `reads` lets through, for somebody who may read a part of the vault.
+ */
+type Among = readonly (string | null)[] | ((docId: string) => boolean);
+
+/**
+ * The matches among some documents, best first. Grafeno does not know where a document is nor
+ * who reads it, so when its best `limit` matches are not all there are, the rest are asked for
+ * before choosing: none is lost behind better matches elsewhere.
  */
 async function findWithin(
   sql: Sql,
   ownerId: string,
   phrase: string,
   limit: number,
-  portfolios: readonly (string | null)[],
+  among: Among,
 ): Promise<TextHit[] | null> {
   let order = await findDocs(sql, ownerId, phrase, limit, true);
   if (order === null) return null;
@@ -88,13 +94,14 @@ async function findWithin(
     order = all.map((hit) => ({ id: hit.id, fragments: fragments.get(hit.id) ?? [] }));
   }
   if (order.length === 0) return [];
-  const ids = portfolios.filter((id) => id !== null);
+  if (typeof among === "function") return order.filter((hit) => among(hit.id)).slice(0, limit);
+  const ids = among.filter((id) => id !== null);
   const rows = await sql<{ id: string }>`
     select id from vault_doc
     where user_id = ${ownerId} and not deleted
       and id = any(string_to_array(${order.map((hit) => hit.id).join("\n")}, E'\\n'))
       and (portfolio_id = any(string_to_array(${ids.join("\n")}, E'\\n'))
-        or (${ids.length < portfolios.length} and portfolio_id is null))
+        or (${ids.length < among.length} and portfolio_id is null))
   `;
   const inside = new Set(rows.map((row) => row.id));
   return order.filter((hit) => inside.has(hit.id)).slice(0, limit);
@@ -104,19 +111,19 @@ async function findWithin(
  * Search a phrase in an owner's notes, tables and files. Grafeno finds the documents and orders
  * them; Postgres is only read by id, for each document's metadata and the text the passages come
  * from. Null when Grafeno is not configured or does not answer: search is unavailable then.
- * With `portfolios`, only documents directly in one of them (null: the root).
+ * With `among`, only some documents.
  */
 export async function queryContent(
   sql: Sql,
   ownerId: string,
   query: string,
   limit = SEARCH_LIMIT,
-  portfolios?: readonly (string | null)[],
+  among?: Among,
 ): Promise<ContentHit[] | null> {
   const q = query.trim();
   if (q.length < 2) return [];
-  const order = portfolios
-    ? await findWithin(sql, ownerId, q, limit, portfolios)
+  const order = among
+    ? await findWithin(sql, ownerId, q, limit, among)
     : await findDocs(sql, ownerId, q, limit, true);
   if (order === null) return null;
   if (order.length === 0) return [];

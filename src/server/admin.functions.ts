@@ -22,7 +22,7 @@ import { shownPermission } from "@/server/federation/access";
 import { ceilingError, readCeiling } from "@/server/admin-ceiling";
 import { allows, readUserProfile } from "@/server/profile";
 import { queryContent } from "@/server/index/query";
-import { readableShared } from "@/server/share";
+import { searchShared } from "@/server/index/shared-search";
 import { logActivity } from "@/server/audit";
 import { inOrder, pageQuery, peoplePage } from "@/server/people";
 import { probeClamd } from "@/server/clamav";
@@ -500,25 +500,16 @@ export const searchDocuments = createServerFn({ method: "POST" })
       passages: hit.passages,
       more: hit.more,
     }));
-    // Then what others share with the caller and the workspaces they are in: each owner's vault
-    // is searched, and only what the caller may read there is kept (see readableShared).
-    const shared: typeof empty.hits = [];
-    for (const [ownerId, readable] of await readableShared(sql, context.userId)) {
-      const theirs = await queryContent(sql, ownerId, q).catch(() => null);
-      for (const hit of theirs ?? []) {
-        const shareId = readable(hit.id);
-        if (!shareId) continue;
-        shared.push({
-          id: hit.id,
-          title: hit.title,
-          kind: hit.kind,
-          snippet: hit.snippet,
-          passages: hit.passages,
-          more: hit.more,
-          shareId,
-        });
-      }
-    }
+    // Then what others share with the caller and the workspaces they are in.
+    const shared = (await searchShared(sql, context.userId, q)).hits.map((hit) => ({
+      id: hit.id,
+      title: hit.title,
+      kind: hit.kind,
+      snippet: hit.snippet,
+      passages: hit.passages,
+      more: hit.more,
+      shareId: hit.shareId,
+    }));
     return { hits: [...found, ...shared], engine: documentEngine(), unavailable: false };
   });
 
