@@ -1,6 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
-import { apiCaller, apiError, failure, noteDenied, requirePermission } from "@/server/api";
+import {
+  apiCaller,
+  apiError,
+  failure,
+  noteDenied,
+  requirePermission,
+  requireVisit,
+} from "@/server/api";
 import { BLOCKED, docAllows } from "@/server/classification";
 import { noteDownload } from "@/server/download-audit";
 import { verifyFileUrl } from "@/server/file-links";
@@ -38,6 +45,9 @@ export const Route = createFileRoute("/api/files/$id")({
               noteDenied(sql, request, "Enlace de archivo no válido o caducado.", {}, "Archivos");
               return apiError(403, "El enlace caducó. Vuelve a abrir el documento.");
             }
+            // Whom it was given to: without a share, the owner.
+            const person = signed.userId || (signed.shareId ? "" : signed.ownerId);
+            if (person) await requireVisit(sql, person);
             if (
               signed.shareId &&
               !(signed.userId

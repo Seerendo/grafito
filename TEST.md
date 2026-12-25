@@ -3442,7 +3442,7 @@ disk image (its button is, in `npm test`).
 People of one instance in another. `tests/federation/people.e2e.mjs` (9, in Chrome), on the bench with a name for
 each instance (`people.yml`); `federation.e2e.mjs` (14), `policies.e2e.mjs` (8), `operations.e2e.mjs` (9) and
 `light.e2e.mjs` (7) again. In `npm test`, on PGLite: `tests/server/federation/people.test.ts` (18), with a Hub and its
-nodes in one process, and `guests.test.ts` (9), which calls the functions of the screens.
+nodes in one process, and `guests.test.ts` (10), which calls the functions of the screens.
 
 | Check                                                                                                                         | Result |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------ |
@@ -3454,6 +3454,7 @@ nodes in one process, and `guests.test.ts` (9), which calls the functions of the
 | No token, no form, no workspace to run, no other name, no other way in; they find only who shares something with them         | ✅     |
 | Deleted at A, without the permission or tired of it: out of B by itself. Closed on B: at once                                 | ✅     |
 | After 8 hours they are out, however the session is used                                                                       | ✅     |
+| A link to a file that a guest had open: refused when their visit ends, and when the document is taken back                    | ✅     |
 | The Hub puts another key in a card, or ends a visit with its own: B takes neither                                             | ✅     |
 | A changes its key and people go on; with one that does not follow, nobody until B compares it                                 | ✅     |
 | Without the introduction, with A revoked, or a day without the Hub, nobody comes in                                           | ✅     |

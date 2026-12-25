@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
-import { apiError, failure } from "@/server/api";
+import { apiError, failure, requireVisit } from "@/server/api";
 import { fileOf } from "@/server/chat-files";
 import { requireConversation } from "@/server/chat-items";
 import { noteDownload } from "@/server/download-audit";
@@ -24,6 +24,7 @@ export const Route = createFileRoute("/api/chat/files/$id")({
             return apiError(403, "El enlace caducó. Vuelve a abrir la conversación.");
           const { getSql } = await import("@/lib/db");
           const sql = await getSql();
+          await requireVisit(sql, pass.u);
           const grants = await readPermissionGrants(sql, pass.u);
           if (!allows(grants, PERMISSION.chatUse))
             return apiError(403, "No tienes permiso para usar el chat.");

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
 import { allows } from "@/server/profile";
-import { apiCaller, apiError, failure } from "@/server/api";
+import { apiCaller, apiError, failure, requireVisit } from "@/server/api";
 import { readToken } from "@/server/file-links";
 import { noteDownload } from "@/server/download-audit";
 import { planExport } from "@/server/export";
@@ -28,6 +28,7 @@ export const Route = createFileRoute("/api/portfolios/$id/download")({
             if (!ticket || ticket.kind !== "zip" || ticket.portfolioId !== params.id) {
               return apiError(403, "El enlace caducó. Vuelve a pedir la descarga.");
             }
+            await requireVisit(sql, ticket.ownerId);
             ownerId = ticket.ownerId;
             allow = { notes: ticket.notes, files: ticket.files };
           } else {

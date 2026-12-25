@@ -1,7 +1,7 @@
 import { MasterKeyMissing } from "./file-crypto/file-keys";
 import { DamagedFile } from "./file-crypto/tink-stream";
 import type { Sql } from "@/lib/db";
-import { assertLease } from "@/server/lease";
+import { assertLease, visitGoesOn } from "@/server/lease";
 import { readUserProfile, type UserProfile } from "@/server/profile";
 import { resolveToken, TOKEN_PREFIX } from "@/server/api-tokens";
 import { VaultError } from "@/server/vault";
@@ -108,6 +108,15 @@ export async function apiCaller(
   if (!lease.ok) throw apiError(401, "La sesión venció.");
   const profile = await readUserProfile(sql, user.id);
   return known({ sql, userId: user.id, profile, via: "session" }, request);
+}
+
+/**
+ * What a signed link lets a person do ends with their visit, when they are of another instance:
+ * the link itself lasts longer (server/lease.ts).
+ */
+export async function requireVisit(sql: Sql, userId: string): Promise<void> {
+  if (!(await visitGoesOn(sql, userId)))
+    throw apiError(403, "Tu visita a esta instancia terminó. Vuelve a entrar.");
 }
 
 export function requirePermission(profile: UserProfile, key: string, message: string): void {

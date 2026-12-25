@@ -257,6 +257,57 @@ test("the screens say no: their role, their account and their name", async () =>
   assert.equal((await session.updateAccount!({ as: "local", data: { name: "Ana" } })).ok, true);
 });
 
+test("a link to a file ends with the visit of whoever has it", async () => {
+  type Handlers = { GET(input: { request: Request; params: { id: string } }): Promise<Response> };
+  const files = (await loadFunctions("../routes/api/files/$id.ts")) as unknown as {
+    Route: { options: { server: { handlers: Handlers } } };
+  };
+  const { sharedTreeForUser } = await load<typeof import("../../../src/server/share.ts")>("share");
+  await person("owner", "miembro");
+  await person("other", "miembro");
+  await guestRoleOf(real, { instance_id: origin, name: "Sede A" });
+  await person("visitor", role, { source: "federation" });
+  await real`
+    insert into federation_guest (id, instance_id, sub, name, user_id, state, until)
+    values (gen_random_uuid(), ${origin}, gen_random_uuid(), 'Leo', 'visitor', 'admitted',
+      now() + interval '1 hour')
+  `;
+  await real`insert into vault_state (user_id, revision) values ('owner', 1)`;
+  await real`
+    insert into vault_doc (user_id, id, title, kind, content, file_name, file_mime, file_data,
+      created_at, updated_at, rev)
+    values ('owner', 'paper', 'Acta', 'file', '', 'acta.txt', 'text/plain', 'data:text/plain;base64,aG9sYQ==',
+      1, 1, 1)
+  `;
+  await real`
+    insert into share_item (id, owner_id, kind, target_id, title, visibility, access)
+    values ('s1', 'owner', 'document', 'paper', 'Acta', 'shared', 'read')
+  `;
+  for (const who of ["visitor", "other"])
+    await real`insert into share_grant (share_id, user_id, granted_at) values ('s1', ${who}, 1)`;
+  const linkOf = async (who: string) => {
+    const tree = await sharedTreeForUser(real, who, "s1", true);
+    return /\/api\/files\/paper\?[^"]+/.exec(tree!.body())![0];
+  };
+  const open = async (link: string) =>
+    (
+      await files.Route.options.server.handlers.GET({
+        request: new Request(`https://b.test${link}`),
+        params: { id: "paper" },
+      })
+    ).status;
+  const [theirs, another] = [await linkOf("visitor"), await linkOf("other")];
+  assert.notEqual(theirs, another);
+  assert.deepEqual([await open(theirs), await open(another)], [200, 200]);
+  await real`update federation_guest set until = now() where user_id = 'visitor'`;
+  assert.deepEqual([await open(theirs), await open(another)], [403, 200]);
+  // Back, but without the document, that somebody else still has.
+  await real`update federation_guest set until = now() + interval '1 hour' where user_id = 'visitor'`;
+  assert.equal(await open(theirs), 200);
+  await real`delete from share_grant where user_id = 'visitor'`;
+  assert.deepEqual([await open(theirs), await open(another)], [403, 200]);
+});
+
 test("nobody writes where they are from", () => {
   assert.equal(guestName("Ana Pérez", "Sede A"), "Ana Pérez · Sede A");
   assert.equal(guestName("Ana · Sede B", "Sede A"), "Ana Sede B · Sede A");

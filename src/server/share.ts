@@ -782,13 +782,15 @@ export async function sharedTreeForUser(
 ): Promise<TreeResponse | null> {
   const item = await grantedItem(sql, userId, shareId);
   if (!item) return null;
+  // The links of somebody of another instance name them: they end with their visit (api/files).
+  const named = (await isGuest(sql, userId)) ? userId : "";
   const packed = await packedEntry(
     sql,
     item,
-    canDownload ? "download" : "view",
+    `${canDownload ? "download" : "view"}${named && `:${named}`}`,
     (docId) => ({
-      url: signedFileUrl(docId, item.owner_id, false, item.id),
-      downloadUrl: canDownload ? signedFileUrl(docId, item.owner_id, true, item.id) : null,
+      url: signedFileUrl(docId, item.owner_id, false, item.id, named),
+      downloadUrl: canDownload ? signedFileUrl(docId, item.owner_id, true, item.id, named) : null,
     }),
     fresh,
   );

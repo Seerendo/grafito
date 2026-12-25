@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
-import { apiError, failure } from "@/server/api";
+import { apiError, failure, requireVisit } from "@/server/api";
 import { noteDownload } from "@/server/download-audit";
 import { planShared } from "@/server/export";
 import { sharedItems, type SharedZipTicket } from "@/server/export.functions";
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/api/shared/$id/download")({
           if (!items.success) return apiError(400, "No se entiende qué descargar.");
           const { getSql } = await import("@/lib/db");
           const sql = await getSql();
+          await requireVisit(sql, ticket.userId);
           const profile = await readUserProfile(sql, ticket.userId);
           const plan = await planShared(sql, ticket.userId, params.id, items.data, {
             notes: allows(profile, PERMISSION.notesExport),

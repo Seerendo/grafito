@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { apiError, failure } from "@/server/api";
+import { apiError, failure, requireVisit } from "@/server/api";
 import { noteDownload } from "@/server/download-audit";
 import { readToken } from "@/server/file-links";
 import { planPersonalData } from "@/server/personal-data";
@@ -19,6 +19,7 @@ export const Route = createFileRoute("/api/account/data")({
             return apiError(403, "El enlace caducó. Vuelve a pedir la descarga.");
           const { getSql } = await import("@/lib/db");
           const sql = await getSql();
+          await requireVisit(sql, ticket.userId);
           const entries = await planPersonalData(sql, ticket.userId, ticket.allow);
           await noteDownload(sql, request, {
             target: ticket.userId,
