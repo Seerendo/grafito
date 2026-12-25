@@ -3,6 +3,7 @@ import { DEFAULT_SESSION_TTL } from "@/domain/session";
 import { UnauthorizedError } from "@/lib/auth/verify.server";
 import { hangUp } from "@/server/chat-hub";
 import { livekitUrl } from "@/server/livekit";
+import { policyFloor } from "@/server/policy-floor";
 import { redisDropAllLeases, redisDropLease, redisHasLease, redisSetLease } from "@/server/redis";
 
 const MAX_TTL = 30 * 24 * 60 * 60;
@@ -13,12 +14,14 @@ let ttlCache: { at: number; value: number } | null = null;
 
 export async function readTtl(sql: Sql): Promise<number> {
   if (ttlCache && Date.now() - ttlCache.at < TTL_CACHE_MS) return ttlCache.value;
-  const value = await readTtlFresh(sql);
+  const [local, floor] = await Promise.all([readLocalTtl(sql), policyFloor(sql)]);
+  const value = Math.min(local, floor.session ?? local);
   ttlCache = { at: Date.now(), value };
   return value;
 }
 
-async function readTtlFresh(sql: Sql): Promise<number> {
+/** The one set here, without what a policy of the Hub asks for. */
+export async function readLocalTtl(sql: Sql): Promise<number> {
   const rows = await sql<{
     value: string;
   }>`select value from app_setting where key = 'session_ttl_seconds' limit 1`;
@@ -36,6 +39,17 @@ export async function writeTtl(sql: Sql, seconds: number): Promise<void> {
   `;
   ttlCache = null;
 }
+
+/** A policy shortened it: those already in end no later than it says. */
+export async function shortenLeases(sql: Sql, seconds: number): Promise<void> {
+  ttlCache = null;
+  const latest = new Date(Date.now() + seconds * 1000).toISOString();
+  await sql`update app_lease set expires_at = ${latest} where expires_at > ${latest}`;
+}
+
+export const forgetTtl = () => {
+  ttlCache = null;
+};
 
 async function liveSession(sql: Sql, userId: string): Promise<boolean> {
   const rows = await sql<{ id: string }>`

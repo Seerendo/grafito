@@ -773,7 +773,7 @@ function SessionPanel({ seconds }: { seconds: number }) {
             void setSessionTtl({ data: { seconds: picked } })
               .then((result) => {
                 if (!result.ok) {
-                  setError(t("No se aplicó."));
+                  setError(t("error" in result ? result.error : "No se aplicó."));
                   setBusy(false);
                   return;
                 }

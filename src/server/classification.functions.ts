@@ -9,9 +9,12 @@ import {
   docAllows,
   folderClass,
   levelLabel,
+  readLocalPolicy,
   readPolicy,
   writePolicy,
 } from "@/server/classification";
+import { mapCells } from "@/domain/federation/policies";
+import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 import { portfolioContext } from "@/server/space.functions";
@@ -76,7 +79,19 @@ export const saveClassPolicy = createServerFn({ method: "POST" })
     const profile = await readUserProfile(sql, context.userId);
     if (!data || !allows(profile, "security.manage"))
       return { ok: false as const, error: "Sin permiso." };
-    await writePolicy(sql, data);
+    const closed = new Set((await policyFloor(sql)).forbid);
+    // What the Hub closes is shown closed, and here stays as it was for when it no longer does.
+    let opens = false;
+    const local = closed.size ? await readLocalPolicy(sql) : data;
+    const cells = new Map<string, boolean>();
+    mapCells(local, (allowed, cell) => (cells.set(cell, allowed), allowed));
+    const kept = mapCells(data, (allowed, cell) => {
+      if (!closed.has(cell)) return allowed;
+      opens ||= allowed;
+      return cells.get(cell)!;
+    });
+    if (opens) return limitedByHub;
+    await writePolicy(sql, kept);
     await logActivity(sql, {
       actorId: context.userId,
       actorName: profile.loginName || profile.displayName,

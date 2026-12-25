@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { clampRetentionDays } from "../domain/audit-export.ts";
+import { policyFloor } from "./policy-floor.ts";
 
 /**
  * Structured server audit records actor, action, outcome and target. Administration changes
@@ -119,6 +120,12 @@ export async function logActivity(
 }
 
 export async function retentionDays(sql: Sql): Promise<number> {
+  const [local, floor] = await Promise.all([localRetentionDays(sql), policyFloor(sql)]);
+  return Math.max(local, floor.audit ?? local);
+}
+
+/** Those set here, without what a policy of the Hub asks for. */
+export async function localRetentionDays(sql: Sql): Promise<number> {
   const rows = await sql<{
     value: string;
   }>`select value from app_setting where key = 'audit_retention_days' limit 1`;

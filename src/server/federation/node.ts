@@ -11,6 +11,13 @@ import { ANSWER_BYTES } from "../../domain/federation/message.ts";
 import { delegatedOnly, type Report, reportSchema } from "../../domain/federation/report.ts";
 import { answerSchema, type HubAnswer } from "../../domain/federation/trust-messages.ts";
 import { recordFederationEvent } from "./events.ts";
+import {
+  enforce,
+  type PolicyEffects,
+  policiesToTell,
+  receivePolicies,
+  tellPending,
+} from "./received.ts";
 import { closeInbox } from "./inbox.ts";
 import { type Action, type Actor, inviteProof, type Outcome, pathOf, type Ready } from "./hub.ts";
 import { callHub, type HubAddress, HubUnreachable, type Transport } from "./hub-client.ts";
@@ -62,6 +69,8 @@ export type Options = {
   transport?: Transport;
   software?: string;
   measure?: (sql: Sql, delegated: readonly Delegated[]) => Promise<Report>;
+  /** What the policies of the Hub mean here (policy.ts). Without it none is told nor taken. */
+  policies?: PolicyEffects;
 };
 
 const ENDED: readonly LinkState[] = ["revoked", "disconnected"];
@@ -459,6 +468,10 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
         : null;
     // Read again: it may have been decided a moment ago, while it was measured.
     const [paused, delegation] = [(await readLink(sql))?.paused ?? true, await listDelegation(sql)];
+    const policies =
+      link.state === "active" && !paused && options.policies
+        ? await policiesToTell(sql, options.policies)
+        : undefined;
     const report = measured && !paused ? delegatedOnly(measured, delegation) : null;
     const { answer, hubKey } = await ask(
       sql,
@@ -472,11 +485,14 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
         delegation,
         continuity: link.continuity,
         report,
+        policies,
       },
       options.transport ?? callHub,
     );
     if (hubKey !== publicKey) await trustHubKey(sql, link.hub_id, hubKey);
     await settle(sql, owner, link, answer, report);
+    if (options.policies && policies && answer.policies && answer.trust === "active")
+      await takePolicies(sql, link, answer, hubKey, options.policies);
   } catch (error) {
     const failures = link.failures + 1;
     await sql`
@@ -487,6 +503,21 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
     `;
   }
   return true;
+}
+
+/** The policies that came with the answer. If something changed, the Hub hears it at once. */
+async function takePolicies(
+  sql: Sql,
+  link: LinkRow,
+  answer: HubAnswer,
+  publicKey: string,
+  effects: PolicyEffects,
+): Promise<void> {
+  const hub = { id: link.hub_id, name: answer.hubName, publicKey };
+  const news = await receivePolicies(sql, hub, answer.policies!);
+  const applied = await enforce(sql, effects);
+  if (news) await tellPending(sql, effects, hub.name);
+  if (news || applied) await soon(sql);
 }
 
 /** What the Hub says about the trust. Leaving or suspending here is not undone by it. */

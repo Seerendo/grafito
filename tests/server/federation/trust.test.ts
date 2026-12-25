@@ -389,7 +389,8 @@ test("the door: only in a Hub, with limits before any signature", async () => {
     process.env.FEDERATION_MODE = "hub";
     assert.equal((await ask("run")).status, 404);
     assert.equal((await ask("heartbeat")).status, 400);
-    assert.equal((await ask("heartbeat", "x".repeat(70_000))).status, 413);
+    assert.equal((await ask("poll", "x".repeat(70_000))).status, 413);
+    assert.equal((await ask("heartbeat", "x".repeat(270_000))).status, 413);
     // What a node answers may be longer than what it asks.
     assert.equal((await ask("answers", "x".repeat(70_000))).status, 400);
     assert.equal((await ask("answers", "x".repeat(270_000))).status, 413);

@@ -2,8 +2,8 @@
 
 One Grafito, the **Hub**, will govern others, the **nodes**, that keep their own servers, documents,
 keys, users and backups. It is in development: today instances can be linked, suspended and
-revoked, the Hub sees how each one is, and it can ask a node for its people, roles, organizations and
-workspaces and change them, **only as far as the node's administrator delegates**. The design and what
+revoked, the Hub sees how each one is, it can ask a node for its people, roles, organizations and
+workspaces and change them, and it can write policies for them, **only as far as the node's administrator delegates**. The design and what
 comes next are in [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md).
 
 It is off unless `FEDERATION_MODE` is set, and then nothing of it shows or runs.
@@ -69,10 +69,13 @@ and the list of what it delegates. Then, only of what its administrator delegate
 Figures and states: no names, documents, addresses nor messages of error. **Lo último que se envió**, on the node, shows it as it left. Nothing is sent before the
 Hub approves the node, nor while it is suspended.
 
+**Ver políticas** and **Aplicar políticas** send, for each [policy](#policies) the node was given, whether
+each rule is met and its figure: how long a session lasts, or how many people have no second factor.
+
 The rest of the list sends nothing by itself: it lets the Hub [ask](#asking-a-node).
 
-A delegation made while it was only kept, before migration 0090 for these five and before 0091 for the
-rest, is withdrawn by it: choose it again.
+A delegation made while it was only kept, before migration 0090 for these five, before 0092 for policies and
+before 0091 for the rest, is withdrawn by it: choose it again.
 
 ## Asking a node
 
@@ -108,6 +111,34 @@ date. A person who is also in another organization is out of that limit.
 
 Whoever holds the Hub can do all that was delegated without approval. Delegate with that in mind.
 
+## Policies
+
+On the Hub, **Políticas**: choose the rules, publish, and mark in **Detalles** the instances that get them.
+Changing one publishes a new version, signed like the first. An instance has up to ten.
+
+| Rule                                                                   | The Hub may                               |
+| ---------------------------------------------------------------------- | ----------------------------------------- |
+| Longest session, audit kept at least, what each classification forbids | Check and apply                           |
+| Antivirus on, where it answers                                         | Check and apply                           |
+| No documents deleted before, files encrypted, backup every, version    | Check                                     |
+| Second factor for everybody                                            | Check                                     |
+| Minimum password length over 8, longest life of tokens                 | Nothing yet: "Grafito no puede aplicarla" |
+
+**A policy can only make a node stricter, and deletes nothing.** The node's own setting is not touched: the
+stricter of both counts, and when the policy goes, or its rule is refused, the node's counts again.
+
+On the node, **Políticas del Hub** shows what each rule asks for:
+
+- **Aceptar** or **Rechazar**, rule by rule. With **Aplicar políticas** and without **Pedir mi aprobación**,
+  what is stricter applies by itself, and it can still be refused.
+- **Pedir una excepción**, with a reason that the Hub reads. The Hub gives it for 30 or 180 days, and can
+  take it back.
+- While a rule is accepted, the same setting in **Administración** cannot be saved below it.
+
+Several policies add up, and the strictest of each rule counts. When the node leaves, is revoked or stops
+delegating policies, what held stays as its own settings, to be changed as usual. Taking `FEDERATION_MODE`
+away without leaving first is different: only the node's own settings count then.
+
 ## Who may do what
 
 | Permission of the role                    | On   | Allows                                                                 |
@@ -115,7 +146,8 @@ Whoever holds the Hub can do all that was delegated without approval. Delegate w
 | Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                      |
 | Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators        |
 | Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores** |
-| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, suspend, leave                   |
+| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions    |
+| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave         |
 
 The system's administrators have them all, and only they can give them. The role also needs
 **Administrar**. Nobody assigns instances to themselves.

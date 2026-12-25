@@ -10,6 +10,7 @@ import {
   type ScanVerdict,
 } from "@/domain/clamav";
 import type { Sql } from "@/lib/db";
+import { policyFloor } from "./policy-floor";
 import { blobSize, deleteBlob, getBlob } from "./blobs";
 import { clamCommand, scanBytes, type ClamdEndpoint } from "./clamd-socket";
 
@@ -33,8 +34,21 @@ const KEYS = {
 
 export type ClamavSettings = ClamavConfig & { source: "saved" | "default" };
 
-/** Installation scanner settings, enabled by default. */
+/** Installation scanner settings, enabled by default, and also when a policy of the Hub says so. */
 export async function readClamavSettings(sql: Sql): Promise<ClamavSettings> {
+  const [local, floor] = await Promise.all([readLocalClamav(sql), policyFloor(sql)]);
+  return floor.antivirus ? scanning(local) : local;
+}
+
+/** On, at the address it has, or at the usual one. */
+export function scanning(settings: ClamavSettings): ClamavSettings {
+  if (settings.enabled) return settings;
+  const { host, port } = settings.host ? settings : clamavDefaults(process.env);
+  return { ...settings, enabled: true, host, port };
+}
+
+/** Those set here, without what a policy of the Hub asks for. */
+export async function readLocalClamav(sql: Sql): Promise<ClamavSettings> {
   const rows = await sql<{ key: string; value: string }>`
     select key, value from app_setting
     where key in (${KEYS.enabled}, ${KEYS.host}, ${KEYS.port}, ${KEYS.timeout})

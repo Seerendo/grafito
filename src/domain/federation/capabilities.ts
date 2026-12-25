@@ -22,7 +22,7 @@ export const CAPABILITIES = {
   "federation.workspaces.read": { approval: "none" },
   "federation.workspaces.manage": { approval: "optional" },
   "federation.policies.read": { approval: "none" },
-  "federation.policies.manage": { approval: "always" },
+  "federation.policies.manage": { approval: "optional" },
 } as const satisfies Record<string, { approval: Approval }>;
 
 export type Capability = keyof typeof CAPABILITIES;
@@ -73,8 +73,11 @@ export function aboveCeiling(holder: {
 export const limitable = (capability: Capability) =>
   /^federation\.(users|organizations|workspaces)\./.test(capability);
 
-/** Changing a role or a policy reaches everybody: not together with that limit. */
-export const reachesAll = (capability: Capability) =>
-  capability === "federation.roles.manage" || capability === "federation.policies.manage";
+/** Changing a role reaches everybody: not together with that limit. */
+export const reachesAll = (capability: Capability) => capability === "federation.roles.manage";
+
+/** Either of them lets the Hub send its policies: the second one, also make them hold. */
+export const takesPolicies = (items: Iterable<{ capability: string }>) =>
+  [...items].some((item) => item.capability.startsWith("federation.policies."));
 
 export const reachable = (permission: string) => WITHIN_REACH.has(permission);

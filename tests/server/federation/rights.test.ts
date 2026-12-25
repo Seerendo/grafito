@@ -40,6 +40,7 @@ before(async () => {
   await role("mira", "admin.access", "federation.view");
   await role("lleva", "admin.access", "federation.manage", "roles.manage");
   await role("opera", "admin.access", "federation.operate");
+  await role("norma", "admin.access", "federation.policies");
   await role("delega", "admin.access", "federation.delegate");
   await role("nadie", "admin.access", "roles.manage", "users.update");
   await person("jefa", "admin");
@@ -77,7 +78,13 @@ const CALLS: Record<string, unknown> = {
   cancelCommand: { id: NODE },
   operatorCandidates: { query: "" },
   saveOperator: { userId: "opera", nodeId: OTHER, capabilities: [] },
+  publishPolicy: { id: null, name: "X", startsAt: null, rules: { "audit.keep": 90 } },
+  deletePolicy: { id: NODE },
+  assignPolicy: { id: NODE, nodeId: OTHER, assigned: true },
+  decideException: { id: NODE, nodeId: OTHER, rule: "audit.keep", at: 1, until: null },
   nodeState: undefined,
+  decideRule: { id: NODE, version: 1, rule: "audit.keep", accept: true },
+  askException: { id: NODE, version: 1, rule: "audit.keep", reason: "x" },
   readCode: { code: "x" },
   saveDelegated: { delegation: [], organizations: null, until: null },
   orgCandidates: { query: "" },
@@ -103,7 +110,7 @@ async function open(as: string): Promise<string[]> {
 
 test("without a mode nobody has anything, whatever their role", async () => {
   mode("");
-  for (const as of ["jefa", "mira", "lleva", "opera", "delega"]) {
+  for (const as of ["jefa", "mira", "lleva", "opera", "norma", "delega"]) {
     assert.equal(await federation.federationSection!({ as }), null);
     assert.deepEqual(await open(as), []);
   }
@@ -126,15 +133,31 @@ test("on a Hub, each permission opens its part and no more", async () => {
     "saveKeptDays",
     "saveOperator",
   ]);
+  assert.deepEqual(await open("norma"), [
+    "assignPolicy",
+    "decideException",
+    "deletePolicy",
+    "hubState",
+    "nodeHistory",
+    "publishPolicy",
+  ]);
   assert.equal(await federation.federationSection!({ as: "nadie" }), null);
   assert.equal(await federation.federationSection!({ as: "opera" }), "hub");
 });
 
 test("on a node, only whoever may delegate", async () => {
   mode("node");
-  for (const as of ["nadie", "mira", "lleva", "opera"]) assert.deepEqual(await open(as), []);
+  for (const as of ["nadie", "mira", "lleva", "opera", "norma"])
+    assert.deepEqual(await open(as), []);
   const mine = await open("delega");
-  for (const name of ["nodeState", "saveDelegated", "decideReceived", "leaveHub"])
+  for (const name of [
+    "nodeState",
+    "saveDelegated",
+    "decideReceived",
+    "decideRule",
+    "askException",
+    "leaveHub",
+  ])
     assert.ok(mine.includes(name), name);
   assert.ok(!mine.includes("hubState"));
 });
@@ -196,7 +219,12 @@ test("the permissions shown are those of the mode", async () => {
       .map((item: { key: string }) => item.key)
       .filter((key: string) => key.startsWith("federation."));
   mode("hub");
-  assert.deepEqual(await shown(), ["federation.view", "federation.manage", "federation.operate"]);
+  assert.deepEqual(await shown(), [
+    "federation.view",
+    "federation.manage",
+    "federation.operate",
+    "federation.policies",
+  ]);
   mode("node");
   assert.deepEqual(await shown(), ["federation.delegate"]);
   mode("");

@@ -13,6 +13,7 @@ import {
 } from "@/server/federation.functions";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
 import { Inbox } from "./Inbox";
+import { ReceivedPolicies } from "./ReceivedPolicies";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
 
@@ -43,6 +44,7 @@ export function NodeBoard() {
       {usable ? (
         <>
           <Inbox received={data.received} hub={link.hubName || link.hubUrl} busy={busy} run={run} />
+          <ReceivedPolicies policies={data.policies} busy={busy} run={run} />
           <DelegationCard
             saved={data.delegation}
             savedOrgs={data.organizations}
@@ -142,10 +144,7 @@ function Link({ link, busy, run }: { link: NonNullable<State["link"]>; busy: boo
   );
 }
 
-/** Policies are not here: nothing asks for them yet. */
-const ALL = (Object.keys(CAPABILITIES) as Capability[]).filter(
-  (name) => !name.startsWith("federation.policies."),
-);
+const ALL = Object.keys(CAPABILITIES) as Capability[];
 
 function DelegationList({
   value,
@@ -197,7 +196,7 @@ function DelegationList({
 }
 
 const PREVIEW =
-  "Con los cinco primeros, el Hub recibe cada poco cifras y estados, sin nombres ni documentos. Con los demás puede consultar o cambiar eso desde allí. Nunca toca a administradores ni sus permisos, y eliminar siempre pide tu aprobación.";
+  "Con los cinco primeros, el Hub recibe cada poco cifras y estados, sin nombres ni documentos. Con los demás puede consultar o cambiar eso desde allí. Nunca toca a administradores ni sus permisos, y eliminar siempre pide tu aprobación. Una política solo puede hacer más estrictos tus ajustes; sin tu aprobación, si así lo eliges aquí.";
 
 function DelegationCard({
   saved,

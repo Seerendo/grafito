@@ -10,6 +10,7 @@ import {
 import { authMiddleware } from "@/lib/auth/middleware";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
+import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { logActivity, retentionDays, setRetentionDays } from "@/server/audit";
 
 /** Audit query, export and retention administration. */
@@ -117,6 +118,7 @@ export const saveAuditRetention = createServerFn({ method: "POST" })
     const days = clampRetentionDays(data.days);
     if (!gate.ok || days === null)
       return { ok: false as const, error: "La retención tiene que estar entre 7 y 3650 días." };
+    if (days < ((await policyFloor(gate.sql)).audit ?? 0)) return limitedByHub;
     await setRetentionDays(gate.sql, days);
     await logActivity(gate.sql, {
       actorId: context.userId,

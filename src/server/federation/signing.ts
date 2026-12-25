@@ -161,6 +161,24 @@ export async function followKeys(
   return current;
 }
 
+const POLICY_TYPE = "grafito-policy+jws";
+
+/** A policy, signed by itself: it can be checked long after the message that brought it. */
+export function signPolicy(key: InstanceKey, document: string): Promise<string> {
+  return new CompactSign(new TextEncoder().encode(document))
+    .setProtectedHeader({ alg: ALGORITHM, typ: POLICY_TYPE, kid: key.id })
+    .sign(key.privateKey);
+}
+
+/** The text of a policy signed with that key. Throws if it is not. */
+export async function openPolicy(token: string, publicKey: string): Promise<string> {
+  const { payload, protectedHeader } = await compactVerify(token, publicKeyOf(publicKey), {
+    algorithms: [ALGORITHM],
+  });
+  if (protectedHeader.typ !== POLICY_TYPE) throw new Error("not a policy");
+  return new TextDecoder("utf-8", { fatal: true }).decode(payload);
+}
+
 const proofText = (hubId: string, instanceId: string, keyId: string) =>
   Buffer.from(`grafito-federation-new-key\n${hubId}\n${instanceId}\n${keyId}`);
 

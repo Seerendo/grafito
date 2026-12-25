@@ -13,6 +13,7 @@ import { canAsk } from "./asking";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
 import { History } from "./History";
 import { Operations, Operators } from "./Operations";
+import { Policies } from "./Policies";
 import { Remote } from "./Remote";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
@@ -215,6 +216,15 @@ export function HubBoard() {
           </p>
         ) : null}
       </Card>
+      {may.view ? (
+        <Policies
+          policies={data.policies}
+          nodes={data.nodes}
+          may={may.policies}
+          busy={busy}
+          run={run}
+        />
+      ) : null}
       <Operations operations={data.operations} nodes={data.nodes} busy={busy} run={run} />
       {may.manage ? (
         <>

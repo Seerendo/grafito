@@ -6,6 +6,7 @@ import { allowedSessionTtl } from "@/domain/session";
 import { THEMES, type ThemeId } from "@/app/theme";
 import { assertLease, requireLease, revokeAll, revokeUser, writeTtl } from "@/server/lease";
 import { measureStores } from "@/server/measure";
+import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { readPermissionGrants, readUserProfile, allows } from "@/server/profile";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -38,6 +39,8 @@ export const setSessionTtl = createServerFn({ method: "POST" })
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
     if (!allows(profile, "session.manage")) return { ok: false as const };
+    const { session } = await policyFloor(sql);
+    if (session && data.seconds > session) return limitedByHub;
     await writeTtl(sql, data.seconds);
     await revokeAll(sql);
     return { ok: true as const };

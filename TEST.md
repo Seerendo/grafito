@@ -3389,6 +3389,28 @@ indexed by Grafeno, and A had no MinIO.
 Not checked: Firefox and Safari, a proxy of others in front of the Hub, mail of access to a person
 created from the Hub on a real server, and the mail suite.
 
+## Round 171: federation, phase 5
+
+Policies. `tests/federation/policies.e2e.mjs` (8, in Chrome) on the bench, where A decides rule by rule, B
+lets them apply and C does not delegate them; `federation.e2e.mjs` (14) and `operations.e2e.mjs` (9)
+again. In `npm test`, on PGLite: `tests/server/federation/policies.test.ts` (17) and `settings.test.ts`
+(4), and `tests/domain/federation/policies.test.ts` (6).
+
+| Check                                                                                                                                  | Result |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A weaker policy changes nothing; of several, and against the local setting, the strictest counts                                       | ✅     |
+| Withdrawn or refused, what each node had counts again, also if its administrator changed it meanwhile; its settings were never written | ✅     |
+| An older version, the same version with another text, another signer, another Hub: not taken                                           | ✅     |
+| Password length and token life say that Grafito cannot apply them; encryption, backups and document retention are only checked         | ✅     |
+| The antivirus is not turned on where it does not answer, and is not turned off if it stops answering                                   | ✅     |
+| An exception: asked for on the node, given on the Hub, over on its day, taken back; a node cannot give itself one                      | ✅     |
+| The administrator of a node cannot save less than an accepted policy; what the Hub closes does not overwrite their choice              | ✅     |
+| Leaving, revoked or no longer delegating: what held stays as local settings                                                            | ✅     |
+| Only `federation.policies` writes, assigns and answers exceptions; on the node, only `federation.delegate` decides                     | ✅     |
+| Without `FEDERATION_MODE`: no section, no rows, no line in the log, no console errors                                                  | ✅     |
+
+Not checked: Firefox and Safari, a real ClamAV behind a policy, and two replicas of a node with policies.
+
 ## Useful commands
 
 ```bash

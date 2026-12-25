@@ -1,12 +1,13 @@
 # Grafito Federation: audit and technical design
 
-> **Status: Phases 1 to 4 are in the code; everything after them is a proposal.** They were
+> **Status: Phases 1 to 5 are in the code; everything after them is a proposal.** They were
 > approved on 2026-12-24, with decisions D1, D2 and D4. What exists: `FEDERATION_MODE`, identity,
 > signed messages, invitations, registration, delegation, heartbeat, change of keys, suspension,
 > revocation, the detection of copies, `docker-compose.hub.yml`, what the nodes report with its
-> summaries, alerts and retention, and what the Hub asks: queries, commands, local approval and
-> operators (`src/domain/federation/`, `src/server/federation/`,
-> `src/components/admin/federation/`, `src/server/measure.ts`, `src/server/remote.ts`). The marks and findings below describe the audited commit,
+> summaries, alerts and retention, what the Hub asks (queries, commands, local approval and
+> operators) and its policies (`src/domain/federation/`, `src/server/federation/`,
+> `src/components/admin/federation/`, `src/server/measure.ts`, `src/server/remote.ts`,
+> `src/server/policy.ts`). The marks and findings below describe the audited commit,
 > before Phase 1.
 
 **Centralize governance, not storage.** One installation (the _Hub_) governs others (the _nodes_)
@@ -430,7 +431,7 @@ They follow `app_permission`, but only system administrators may grant them, so 
 `roles.manage` is not a way in. They are not created by the migration: `adminState` lists every row,
 and a standalone installation would show five permissions it cannot use. They are inserted when a
 mode is turned on (`src/server/federation/access.ts`), and hidden outside it. A role with one of them
-needs `admin.access` too, to open the administration. `federation.policies` comes with Phase 5.
+needs `admin.access` too, to open the administration.
 
 ### 9.3 Capabilities a node can delegate
 
@@ -453,8 +454,8 @@ administrator can require it always, and can remove it only where the table says
 | `federation.organizations.manage` | `src/server/orgs.ts`                                                              | Done   | Optional; deleting, always              | 4     |
 | `federation.workspaces.read`      | `workspaces` in `src/server/workspace.ts`: names, people and space, not documents | Done   | No                                      | 4     |
 | `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                | Done   | Optional                                | 4     |
-| `federation.policies.read`        | Settings of 9.4                                                                   | Modify | No                                      | 5     |
-| `federation.policies.manage`      | Settings of 9.4                                                                   | Modify | Always, unless stricter and optional    | 5     |
+| `federation.policies.read`        | Settings of 9.4                                                                   | Done   | No                                      | 5     |
+| `federation.policies.manage`      | Settings of 9.4                                                                   | Done   | Optional: it can only be stricter       | 5     |
 | `federation.documents.*`          | Shares and classification                                                         | New    | —                                       | 8     |
 | `federation.graph.query`          | `src/server/graph/read.ts`                                                        | Modify | —                                       | 9     |
 | `federation.mcp.invoke`           | `src/server/mcp/tools.ts`                                                         | Modify | —                                       | 10    |
@@ -491,7 +492,6 @@ Built in Phase 4 (`src/domain/federation/operations.ts`, `src/server/remote.ts`)
   organizations.
 - Limited to some organizations, these cannot be moved nor deleted from the Hub, only what is inside
   them, and a person who is also in another one is left alone.
-- `federation.policies.*` is not offered on the node's screen until Phase 5 can use it.
 
 **In the audit** the actor is `name @ Hub`, with no local user id. Nobody is impersonated.
 
@@ -516,6 +516,23 @@ node keeps it, compares it and answers `COMPLIANT`, `NON_COMPLIANT`, `PARTIALLY_
 `NOT_SUPPORTED`, `PENDING` or `UNKNOWN`, rule by rule. Its local decision is one of: recommendation,
 accepted requirement, local restriction (already stricter) or approved exception. When both sides
 set a value, **the stricter one wins**; the value it replaced is kept to go back to it.
+
+Built in Phase 5 (`src/domain/federation/policies.ts`, `src/server/federation/policies.ts` on the Hub,
+`src/server/federation/received.ts` and `src/server/policy.ts` on the node), with these decisions:
+
+- **A policy is a floor over the local setting, which is never written.** Whoever reads the setting
+  takes the stricter of both (`src/server/policy-floor.ts`). Going back is taking the floor away, and
+  what counts then is what the local administrator has now, not an old copy of it.
+- **For the audit, stricter is longer**, and for a session, shorter. No policy deletes anything.
+- The local administrator cannot save less than an accepted policy; they refuse the rule instead.
+- A new version that asks for no more than what was accepted needs no other yes. One that asks for more
+  waits, and the one before goes on meanwhile.
+- The antivirus is not turned on where it does not answer: every file would be refused.
+- An exception is asked for by the node, with a reason, and given by the Hub for a time, a year at most.
+- When the link ends, or policies are no longer delegated, what held is written as local settings.
+- They travel with the heartbeat, not with `/poll`: a node that delegates nothing else to ask for
+  has no request waiting.
+- What a node says of its compliance is its word. The Hub cannot prove it.
 
 ## 10. Connectivity
 
@@ -689,7 +706,7 @@ saves space in the only table that grows.
 | `federation_link`                                   | Node | One row: the Hub, its address, its CA, state, continuity, lease                            | The node leaves                      |
 | `federation_delegation`                             | Node | **The authority on what is delegated**: capability, organizations, approval, expiry        | Withdrawn                            |
 | `federation_inbox`                                  | Node | Commands received: idempotency, decision, result                                           | 90 days after they end               |
-| `federation_policy_received`                        | Node | Signed policy, local decision, the value it replaced                                       | Replaced or withdrawn                |
+| `federation_policy_received`                        | Node | Signed policy, local decision and exceptions, rule by rule                                 | Replaced or withdrawn                |
 | `federation_subject`, `federation_remote_reference` | Both | Phases 7 and 8: a person or resource of another instance, by instance and id               | —                                    |
 
 Against the brief's list: `trust` is a column of the node, `credentials` and `revocations` are states
@@ -855,14 +872,14 @@ create table if not exists federation_delegation (
 All on **the Hub**; the node exposes none. In any other mode they answer 404, like an address that
 does not exist. All are POST with a signed message.
 
-| Route (`/api/federation/v1`) | Phase            | For                                                                           | Brief's route it covers         |
-| ---------------------------- | ---------------- | ----------------------------------------------------------------------------- | ------------------------------- |
-| `POST /enroll`               | 2                | Use an invitation, with the delegation chosen                                 | The same                        |
-| `POST /heartbeat`            | 3 (minimal in 2) | Report, with the delegation; receives continuity, trust state and key changes | The same                        |
-| `POST /poll`                 | 4                | Receive operations, queries and policies                                      | `GET operations`, `policies`    |
-| `POST /answers`              | 4                | Acknowledgments, results, compliance                                          | `operations/{id}/ack`, `events` |
-| `POST /keys`                 | 2                | Rotate                                                                        | —                               |
-| `POST /disconnect`           | 2                | The node leaves                                                               | The same                        |
+| Route (`/api/federation/v1`) | Phase            | For                                                                         | Brief's route it covers         |
+| ---------------------------- | ---------------- | --------------------------------------------------------------------------- | ------------------------------- |
+| `POST /enroll`               | 2                | Use an invitation, with the delegation chosen                               | The same                        |
+| `POST /heartbeat`            | 3 (minimal in 2) | Report, delegation, compliance; receives trust state, key changes, policies | The same, `policies`            |
+| `POST /poll`                 | 4                | Receive operations and queries                                              | `GET operations`                |
+| `POST /answers`              | 4                | Acknowledgments and results                                                 | `operations/{id}/ack`, `events` |
+| `POST /keys`                 | 2                | Rotate                                                                      | —                               |
+| `POST /disconnect`           | 2                | The node leaves                                                             | The same                        |
 
 The joining code already carries the public key of the Hub, so nothing has to be asked before enrolling.
 
@@ -870,7 +887,7 @@ Revoking has no route: the Hub decides it on its screen, and the node hears `rev
 request. A node decides it locally.
 
 Limits: `/enroll` 10 per minute per address and 60 in total; the others 300 per minute per address,
-and 64 KB per message;
+and 64 KB per message, 256 KB in `/heartbeat` and `/answers`;
 `/answers` 120 per minute per node. The address comes from `requestIp`, already protected by
 `GRAFITO_TRUSTED_PROXY`.
 
@@ -1221,7 +1238,6 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 5:** policies. The Hub writes them, signed and with versions, and assigns them to nodes; each node
-applies only what is stricter than what it has, says what it cannot enforce, may be given an exception, and
-gets its own value back when one is withdrawn (section 9.4). It needs `federation.policies.*` delegated,
-a permission of its own on the Hub, and migration 0092.
+**Phase 6:** the light Hub and its limits. A profile that loads only what a Hub needs, a load test with 100
+simulated nodes that publishes processor, memory, disk and delay, and recovering the Hub from its backup
+without linking the nodes again (sections 6 and 18). With it the administrative MVP is complete.

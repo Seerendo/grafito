@@ -6,6 +6,7 @@ import { hubAddress, writeJoinCode } from "../../domain/federation/join-code.ts"
 import type { FederationMessage } from "../../domain/federation/message.ts";
 import { canMove, type Side, type TrustState } from "../../domain/federation/trust.ts";
 import { requestBytes } from "../../domain/federation/message.ts";
+import { takesPolicies } from "../../domain/federation/capabilities.ts";
 import { delegatedOnly } from "../../domain/federation/report.ts";
 import {
   answersSchema,
@@ -21,6 +22,7 @@ import { recordFederationEvent } from "./events.ts";
 import { adoptKey, type Identity, readIdentity } from "./identity.ts";
 import { keyIdOf, prepareNextKey } from "./instance-key.ts";
 import { limiter } from "./limiter.ts";
+import { dropAssignments, exchange, forgetResults } from "./policies.ts";
 import { certifyKey, newKeyProved, signMessage, verifyMessage } from "./signing.ts";
 import { saveReport } from "./status.ts";
 import { wake } from "./switchboard.ts";
@@ -64,7 +66,7 @@ const proofWith = (secretHash: Uint8Array, hubId: string, nodeId: string, keyId:
     .update(`grafito-federation-enroll\n${hubId}\n${nodeId}\n${keyId}`)
     .digest();
 
-async function ready(sql: Sql, dir?: string): Promise<Ready | null> {
+export async function ready(sql: Sql, dir?: string): Promise<Ready | null> {
   const identity = await readIdentity(sql, dir);
   return identity?.state === "ready" ? identity : null;
 }
@@ -148,7 +150,10 @@ export async function decide(
           then now() else approved_at end
       where id = ${nodeId}
     `;
-    if (to === "revoked") await closeOperations(tx, nodeId);
+    if (to === "revoked") {
+      await closeOperations(tx, nodeId);
+      await dropAssignments(tx, nodeId);
+    }
     return true;
   });
   if (!done) return { ok: false, error: "Ese cambio no es posible en el estado actual." };
@@ -401,7 +406,18 @@ async function heartbeat(
     `;
     if (now === "active" && input.report)
       await saveReport(tx, nodeId, delegatedOnly(input.report, input.delegation));
-    return { trust: now, continuity: next, event: now === trust ? null : `trust.${now}` };
+    const takes = takesPolicies(input.delegation);
+    if (!takes) await forgetResults(tx, nodeId);
+    const policies =
+      now === "active" && takes && input.policies
+        ? await exchange(tx, hub, nodeId, input.policies)
+        : undefined;
+    return {
+      trust: now,
+      continuity: next,
+      policies,
+      event: now === trust ? null : `trust.${now}`,
+    };
   });
   if (!result) return refuse("unknown_key", 401);
   if (result === "stale") return refuse("stale", 409);
@@ -511,6 +527,7 @@ async function disconnect(sql: Sql, message: FederationMessage, reply: Sign): Pr
       where id = ${nodeId}
     `;
     await closeOperations(tx, nodeId);
+    await dropAssignments(tx, nodeId);
     return "left" as const;
   });
   if (!trust) return refuse("unknown_key", 401);

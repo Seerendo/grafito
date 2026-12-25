@@ -6,6 +6,8 @@ import { waitAfter } from "./node.ts";
 const NODE_LOOK_MS = 3_000;
 const HUB_LOOK_MS = 10_000;
 const SWEEP_MS = 10 * 60_000;
+/** Policies start and exceptions end by themselves: looked at every so many turns. */
+const POLICY_TURNS = 10;
 
 const globalRef = globalThis as typeof globalThis & {
   __grafitoFederation__?: ReturnType<typeof setInterval>;
@@ -38,15 +40,30 @@ function every(ms: number, turn: (sweep: boolean) => Promise<void>): void {
  * Hub, and one of them does it (node.ts, tend). Without a Hub it only looks at an empty row.
  */
 export function startNodeLoop(): void {
+  let turns = 0;
   every(NODE_LOOK_MS, async (sweep) => {
-    const [{ getSql }, { tend }, { APP_VERSION }, { measureReport }] = await Promise.all([
+    const [
+      { getSql },
+      { tend },
+      { APP_VERSION },
+      { measureReport },
+      { policyEffects },
+      { enforce },
+    ] = await Promise.all([
       import("@/lib/db"),
       import("./node.ts"),
       import("@/server/version"),
       import("@/server/measure"),
+      import("@/server/policy"),
+      import("./received.ts"),
     ]);
     const sql = await getSql();
-    await tend(sql, { software: APP_VERSION, measure: measureReport });
+    if (turns++ % POLICY_TURNS === 0) await enforce(sql, policyEffects);
+    await tend(sql, {
+      software: APP_VERSION,
+      measure: measureReport,
+      policies: policyEffects,
+    });
     if (!sweep) return;
     await (await import("./signing.ts")).sweepNonces(sql);
     await (await import("./inbox.ts")).sweepInbox(sql);

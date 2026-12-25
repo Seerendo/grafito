@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isCapability } from "./capabilities.ts";
+import { assignedSchema, heldSchema, POLICIES_PER_NODE } from "./policies.ts";
 import { OPERATION_STATES } from "./operations.ts";
 import { reportSchema } from "./report.ts";
 import { TRUST_STATES } from "./trust.ts";
@@ -41,6 +42,8 @@ export const heartbeatSchema = z.object({
   continuity: continuity.nullable(),
   /** Only when the trust is active. One that is not understood does not stop the heartbeat. */
   report: reportSchema.nullable().catch(null).default(null),
+  /** Only when policies are delegated: those it holds, and how each rule stands. */
+  policies: z.array(heldSchema).max(POLICIES_PER_NODE).optional().catch(undefined),
 });
 
 export const newKeySchema = z.object({ publicKey, proof });
@@ -96,6 +99,8 @@ export const answerSchema = z.object({
   hubName: z.string().max(80).default(""),
   continuity: continuity.optional(),
   heartbeatSeconds: z.number().int().min(5).max(3600).default(60),
+  /** To a heartbeat: all the policies of the node. Without the list there is no news of them. */
+  policies: z.array(assignedSchema).max(POLICIES_PER_NODE).optional().catch(undefined),
   /** To a poll: what to do, what is no longer wanted, and what the Hub lost track of. */
   work: z.array(workSchema).max(WORK_AT_ONCE).default([]),
   cancel: z.array(z.uuid()).max(100).default([]),

@@ -11,6 +11,8 @@ import {
   LEVELS,
   parsePolicy,
 } from "@/domain/classification";
+import { underFloor } from "@/domain/federation/policies";
+import { policyFloor } from "./policy-floor";
 import { VaultError } from "./vault";
 
 /**
@@ -22,6 +24,12 @@ import { VaultError } from "./vault";
 const KEY = "classification_policy";
 
 export async function readPolicy(sql: Sql): Promise<ClassPolicy> {
+  const [local, floor] = await Promise.all([readLocalPolicy(sql), policyFloor(sql)]);
+  return underFloor(local, floor);
+}
+
+/** The one set here, without what a policy of the Hub closes. */
+export async function readLocalPolicy(sql: Sql): Promise<ClassPolicy> {
   const rows = await sql<{ value: string }>`select value from app_setting where key = ${KEY}`;
   if (!rows[0]) return DEFAULT_POLICY;
   try {
@@ -172,12 +180,17 @@ export async function folderClass(
 
 export async function writePolicy(sql: Sql, policy: ClassPolicy): Promise<void> {
   const before = await readPolicy(sql);
-  const reindex = LEVELS.some((level) => before[level].index !== policy[level].index);
   await sql`
     insert into app_setting (key, value) values (${KEY}, ${JSON.stringify(policy)})
     on conflict (key) do update set value = excluded.value
   `;
-  // What nobody classified follows its level's policy too.
+  await policyChanged(sql, before);
+}
+
+/** What nobody classified follows its level's policy too. */
+export async function policyChanged(sql: Sql, before: ClassPolicy): Promise<void> {
+  const policy = await readPolicy(sql);
+  const reindex = LEVELS.some((level) => before[level].index !== policy[level].index);
   const owners = await sql<{ user_id: string }>`select user_id from vault_state`;
   for (const owner of owners) await reviseClasses(sql, owner.user_id, reindex);
 }

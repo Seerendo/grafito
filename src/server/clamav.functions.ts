@@ -4,6 +4,7 @@ import { clamavEndpoint, parseClamavConfig } from "@/domain/clamav";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { logActivity } from "@/server/audit";
 import { pingEndpoint, probeClamd, readClamavSettings, writeClamavSettings } from "@/server/clamav";
+import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 
@@ -40,6 +41,7 @@ export const saveClamavSettings = createServerFn({ method: "POST" })
     if (!allowed) return { ok: false as const, error: "Sin permiso." };
     const parsed = parseClamavConfig(data);
     if (!parsed.ok) return { ok: false as const, error: parsed.error };
+    if (!parsed.config.enabled && (await policyFloor(sql)).antivirus) return limitedByHub;
     await writeClamavSettings(sql, parsed.config);
     await logActivity(sql, {
       actorId: context.userId,

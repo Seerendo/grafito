@@ -21,6 +21,11 @@ const PERMISSIONS: Record<FederationMode, readonly (readonly [string, string, st
       "Operar instancias",
       "Consultar y dar órdenes a las instancias que se le asignen.",
     ],
+    [
+      "federation.policies",
+      "Escribir políticas",
+      "Ver las instancias, escribir políticas, asignarlas y aprobar excepciones.",
+    ],
   ],
   node: [
     [
