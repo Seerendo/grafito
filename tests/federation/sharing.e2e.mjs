@@ -250,6 +250,19 @@ test("with it, they write who it is for, and A tells that person", async () => {
   await anaPage.locator('[data-ui="bell"]').click();
   await anaPage.getByText(`Beatriz Soler · Sede B compartió contigo «Contrato ${MARK}»`).waitFor();
   await shot(anaPage, "bell");
+
+  // On the desktop too, and in sight without scrolling.
+  await anaPage.goto(`${URLS.a}/`);
+  await anaPage.locator('[data-ui="start"]').click();
+  await anaPage
+    .locator('[data-ui="start-menu"]')
+    .getByRole("menuitem", { name: "Compartidos conmigo" })
+    .click();
+  const listed = anaPage.locator('[data-instance="Sede B"]').getByRole("link").first();
+  await listed.waitFor();
+  const box = await listed.boundingBox();
+  assert.ok(box.y + box.height < anaPage.viewportSize().height / 2, `at ${box.y}`);
+  await shot(anaPage, "desktop-list");
 });
 
 /** From the list of A, in another tab. */
@@ -297,6 +310,21 @@ test("whoever is new is still approved by B, and then ends in the document", asy
   const again = await open(`Contrato ${MARK}`);
   await again.waitForURL(`${URLS.b}/shared/**`);
   await again.getByText(`Texto ${MARK}`).first().waitFor();
+  // Who only visits is not given the sample of a new account.
+  await again.goto(`${URLS.b}/`);
+  await again.locator('[data-ui="start"]').click();
+  await again
+    .locator('[data-ui="start-menu"]')
+    .getByRole("menuitem", { name: "Carpeta Personal" })
+    .click();
+  // Not the icons of the desktop behind: those of the window.
+  const folder = again.locator('[data-ui="window"][data-focused="true"]');
+  await folder.waitFor();
+  await until(
+    async () => (await folder.locator("[data-desktop-icon]").count()) === 0,
+    "an empty folder",
+  );
+  await shot(again, "visitor-folder");
   await again.close();
 
   await ownerPage.locator('[data-ui="bell"] [data-ui="count"]').waitFor({ timeout: 30_000 });

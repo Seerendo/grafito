@@ -491,6 +491,7 @@ export function ShareListDesktop({
               }),
             );
         }}
+        fills={workspaces || !outside.places?.length}
         {...arranged}
       />
       {workspaces ? null : <RemoteShares {...outside} />}
@@ -794,6 +795,7 @@ export function IconGrid({
   onArrange,
   label,
   vertical = false,
+  fills = true,
 }: {
   icons: DesktopIcon[];
   selected: string[];
@@ -818,6 +820,8 @@ export function IconGrid({
   label: string;
   /** Fill down each column first, as a desktop does, as many rows as fit the height. */
   vertical?: boolean;
+  /** Take all the height, or leave what follows right under the icons. */
+  fills?: boolean;
 }) {
   const grid = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(6);
@@ -1053,7 +1057,7 @@ export function IconGrid({
         gridTemplateRows: `repeat(${rows}, ${CELL_HEIGHT - GAP}px)`,
         gap: GAP,
       }}
-      className="relative grid min-h-full content-start outline-none"
+      className={`relative grid content-start outline-none ${fills ? "min-h-full" : ""}`}
     >
       {icons.map((icon) => {
         const Icon = icon.icon ?? ICONS[icon.kind];

@@ -444,6 +444,10 @@ export async function turnPeople(
       ok: false,
       error: "Hace falta la dirección https:// de esta instancia en BETTER_AUTH_URL.",
     };
+  // Without a name the Hub gets no card of this instance, and never introduces it.
+  const [self] = await sql<{ name: string }>`select name from federation_self`;
+  if (on && !self?.name.trim())
+    return { ok: false, error: "Escribe antes el nombre que ven las demás y guárdalo." };
   await sql`update federation_self set people = ${on}`;
   if (!on) {
     await callBack(sql, null);

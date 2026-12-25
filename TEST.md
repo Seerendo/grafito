@@ -3489,6 +3489,27 @@ and its nodes in one process.
 Not checked: Firefox and Safari, three real servers with their own domains, and an Office document open in its editor at
 the moment of the withdrawal (that its next request is refused is, in `npm test`).
 
+## Round 175: federation, phases 7 and 8 on two real machines
+
+A server on the internet, behind Cloudflare, as Hub, and a new Grafito on a Windows PC as its node, at `http://localhost`.
+By hand, in the browser.
+
+| Check                                                                                                   | Result |
+| ------------------------------------------------------------------------------------------------------- | ------ |
+| Link, comparing fingerprints, and introduction of the two                                               | ✅     |
+| From the PC to the server: a folder arrives, is withdrawn in 4 s, is shared again and opens             | ✅     |
+| From the server to the PC: it arrives within its minute, and opens with the account of the PC           | ✅     |
+| That account reads the folder and has nothing to write with; of the rest of the server, it sees nothing | ✅     |
+| The PC stopped: the Hub warns 185 s after the last contact, and closes the warning when it is back      | ✅     |
+
+Found there, and corrected:
+
+- In **Compartidos conmigo** of the desktop, what comes from other instances was under an empty screen. The bench only
+  looked at `/shared`; now it looks at both.
+- People of other instances could be turned on without a name, and then the Hub never introduced the instance. Now it asks
+  for the name.
+- Who only visits was shown the sample of a new account.
+
 ## Useful commands
 
 ```bash

@@ -507,6 +507,8 @@ export const enFederation: Record<string, string> = {
   "Desde aquí no se puede entrar en esa instancia.":
     "You cannot sign in to that instance from here.",
   "Ya habías dejado de entrar ahí.": "You had already stopped signing in there.",
+  "Escribe antes el nombre que ven las demás y guárdalo.":
+    "Write the name the others see first, and save it.",
   "Hace falta la dirección https:// de esta instancia en BETTER_AUTH_URL.":
     "It needs the https:// address of this instance in BETTER_AUTH_URL.",
   "Esa instancia ya no está.": "That instance is no longer there.",

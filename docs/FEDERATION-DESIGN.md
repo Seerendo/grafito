@@ -1315,5 +1315,5 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 9:** the graph between instances. What is asked first is its design and threat model, as for the two
+**Phase 9:** search between instances. What is asked first is its design and threat model, as for the two
 before it. Nothing after the administrative MVP is needed to use what is there.

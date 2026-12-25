@@ -1,7 +1,9 @@
+import { can } from "@/app/permissions";
 import { isLive } from "@/app/presence";
 import { mergeLive } from "@/domain/vault/live";
 import { pushBatches, type VaultChangeSet as Changes } from "@/domain/vault/sync-batches";
 import type { Document, Portfolio } from "@/domain/vault/types";
+import { PERMISSION } from "@/domain/permissions";
 import { pullVault, pushVault } from "@/server/vault.functions";
 import {
   confirmDeletes,
@@ -250,7 +252,11 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
     meta = { rev: 0, docs: {}, portfolios: {} };
     writeMeta(userId, meta);
     // The server has nothing: the sample becomes this person's, with what they add from now on.
-    if (useVault.getState().seeded) useVault.setState({ seeded: false });
+    // Whoever may not create, as somebody visiting from another instance, has no use for it.
+    if (useVault.getState().seeded) {
+      if (can(PERMISSION.notesCreate)) useVault.setState({ seeded: false });
+      else useVault.getState().replaceVault([], []);
+    }
   }
 
   // Apply incoming changes unless newer local edits exist.

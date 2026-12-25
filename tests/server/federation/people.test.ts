@@ -419,8 +419,10 @@ test("a letter only goes to whom the Hub introduced", async () => {
 
 test("the Hub is one more instance", async () => {
   const hub: Place = { at: central, id: await idOf(central), url: "https://hub.test" };
-  await central.sql`update federation_self set name = 'Central'`;
   process.env.BETTER_AUTH_URL = hub.url;
+  await central.sql`update federation_self set name = ''`;
+  assert.equal((await turnPeople(central.sql, actor, true, effects)).ok, false, "without a name");
+  await central.sql`update federation_self set name = 'Central'`;
   assert.ok((await turnPeople(central.sql, actor, true, effects)).ok);
   await told(hub);
   const host = await place("withhub");
