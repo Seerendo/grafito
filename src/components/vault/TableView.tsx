@@ -119,6 +119,8 @@ import type { Reader } from "./TableDashboard";
 import { cellText } from "./cell-text";
 import { useTargets, type Target } from "./table-targets";
 import { t } from "@/app/i18n";
+import { rowsText } from "@/domain/count";
+import { Contained } from "@/components/ui/Failure";
 import { usePrinter } from "@/app/print";
 import { copyText } from "@/lib/clipboard";
 
@@ -933,7 +935,9 @@ export function TableView({
     const [header, ...data] = lines;
     if (!header || data.length === 0) return report("El archivo no tiene filas.");
     setBusy(true);
-    setMessage(t("Importando {n} filas…", { n: data.length }));
+    setMessage(
+      data.length === 1 ? t("Importando 1 fila…") : t("Importando {n} filas…", { n: data.length }),
+    );
     // Match columns by name; infer types when creating missing columns.
     const empty = rows.length === 0 && fields.length === 1 && fields[0]!.name === "Nombre";
     let known = [...fields];
@@ -985,7 +989,9 @@ export function TableView({
       setRows(fresh.rows);
       sinceRef.current = fresh.at;
     }
-    setMessage(t("Importadas {n} filas.", { n: data.length }));
+    setMessage(
+      data.length === 1 ? t("Importada 1 fila.") : t("Importadas {n} filas.", { n: data.length }),
+    );
   };
 
   const portfolioId = shareId
@@ -1224,13 +1230,7 @@ export function TableView({
           placeholder={t("Buscar en la tabla")}
           className="h-9 min-w-40 flex-1 sm:max-w-xs"
         />
-        <span className="text-xs text-faint">
-          {shown.length === rows.length
-            ? rows.length === 1
-              ? t("1 fila")
-              : t("{n} filas", { n: rows.length })
-            : t("{n} de {m} filas", { n: shown.length, m: rows.length })}
-        </span>
+        <span className="text-xs text-faint">{t(...rowsText(shown.length, rows.length))}</span>
         {Object.values(filters).some((value) => value.trim()) ? (
           <button
             type="button"
@@ -1591,18 +1591,20 @@ export function TableView({
           ) : null}
         </div>
       ) : layout.mode === "dashboard" ? (
-        <Suspense fallback={<p className="p-4 text-sm text-muted">{t("Cargando…")}</p>}>
-          <TableDashboard
-            widgets={layout.widgets}
-            fields={fields}
-            rows={shown}
-            filtered={shown.length !== rows.length}
-            read={read}
-            editable={editable}
-            onPdf={() => setPdf("all")}
-            onChange={(widgets) => updateLayout({ widgets })}
-          />
-        </Suspense>
+        <Contained>
+          <Suspense fallback={<p className="p-4 text-sm text-muted">{t("Cargando…")}</p>}>
+            <TableDashboard
+              widgets={layout.widgets}
+              fields={fields}
+              rows={shown}
+              filtered={shown.length !== rows.length}
+              read={read}
+              editable={editable}
+              onPdf={() => setPdf("all")}
+              onChange={(widgets) => updateLayout({ widgets })}
+            />
+          </Suspense>
+        </Contained>
       ) : (
         <TableBoards
           mode={layout.mode}
@@ -1627,18 +1629,20 @@ export function TableView({
       )}
 
       {pdf ? (
-        <Suspense fallback={null}>
-          <TablePdf
-            title={title.replace(/\.tabla$/i, "")}
-            fields={fields}
-            rows={pdf === "picked" ? pickedRows() : shown}
-            total={rows.length}
-            widgets={layout.widgets}
-            read={read}
-            textOf={(row, field) => display(field, cellOf(row, field))}
-            onClose={() => setPdf(false)}
-          />
-        </Suspense>
+        <Contained onFail={() => setPdf(false)}>
+          <Suspense fallback={null}>
+            <TablePdf
+              title={title.replace(/\.tabla$/i, "")}
+              fields={fields}
+              rows={pdf === "picked" ? pickedRows() : shown}
+              total={rows.length}
+              widgets={layout.widgets}
+              read={read}
+              textOf={(row, field) => display(field, cellOf(row, field))}
+              onClose={() => setPdf(false)}
+            />
+          </Suspense>
+        </Contained>
       ) : null}
       {settingValue && picked.size ? (
         <SetValueDialog

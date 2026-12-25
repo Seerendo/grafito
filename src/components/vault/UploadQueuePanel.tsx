@@ -61,14 +61,16 @@ function JobCard({ job }: { job: JobView }) {
     >
       <h2 className="truncate font-medium">{heading(job)}</h2>
       <p data-ui="upload-counts" className="mt-1 text-xs text-muted tabular-nums">
+        {t(files.total === 1 ? "{0} de 1 archivo" : "{0} de {1} archivos", {
+          0: files.done + files.existing,
+          1: files.total,
+        })}
         {folders.total > 0
-          ? t("{0} de {1} archivos · {2} de {3} carpetas", {
-              0: files.done + files.existing,
-              1: files.total,
-              2: folders.done,
-              3: folders.total,
-            })
-          : t("{0} de {1} archivos", { 0: files.done + files.existing, 1: files.total })}
+          ? ` · ${t(folders.total === 1 ? "{0} de 1 carpeta" : "{0} de {1} carpetas", {
+              0: folders.done,
+              1: folders.total,
+            })}`
+          : null}
       </p>
       {job.reading && active ? (
         <p data-ui="upload-reading" className="text-xs text-faint">

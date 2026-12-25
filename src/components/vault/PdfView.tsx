@@ -51,6 +51,8 @@ import {
 } from "@/app/comments";
 import { intl, t } from "@/app/i18n";
 import { reportViewer } from "@/app/files";
+import { missingPartText } from "@/app/missing-part";
+import { isMissingPart } from "@/lib/missing-part";
 import { printPdfDocument, usePrinter } from "@/app/print";
 import { loadPdfJs, type PdfJs } from "./pdf-lib";
 import { PdfPages } from "./PdfPages";
@@ -393,7 +395,7 @@ export function PdfView({
       } catch (failure) {
         if (cancelled) return;
         const problem = pdfProblem(failure);
-        setError(problem.message);
+        setError(isMissingPart(failure) ? missingPartText() : problem.message);
         reportViewer("pdf", problem.kind, performance.now() - started);
       }
     })();

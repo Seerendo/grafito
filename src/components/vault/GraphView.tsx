@@ -848,7 +848,13 @@ export function GraphView({
             {source?.name ? <span className="text-muted"> · {source.name}</span> : null}
           </h2>
           <p className="text-xs text-faint">
-            {visibleNotes.length} {t("documentos ·")} {visibleEdges.length} {t("vínculos")}
+            {visibleNotes.length === 1
+              ? t("1 documento")
+              : t("{n} documentos", { n: visibleNotes.length })}
+            {" · "}
+            {visibleEdges.length === 1
+              ? t("1 vínculo")
+              : t("{n} vínculos", { n: visibleEdges.length })}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1">

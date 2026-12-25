@@ -20,5 +20,7 @@ export function loadPdfJs(): Promise<PdfJs> {
     lib.GlobalWorkerOptions.workerSrc = worker.default;
     return lib;
   });
+  // What failed is asked for again the next time.
+  loader.catch(() => (loader = null));
   return loader;
 }

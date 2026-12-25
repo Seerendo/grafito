@@ -4,6 +4,7 @@ import { createPortal, flushSync } from "react-dom";
 import { intl, t } from "@/app/i18n";
 import { printPdfBytes, run } from "@/app/print";
 import { Modal } from "@/components/ui/Modal";
+import { rowsText } from "@/domain/count";
 import type { Widget } from "@/domain/vault/pivot";
 import type { TableField, TableRow } from "@/domain/vault/table";
 import { WidgetCard, type Reader } from "./TableDashboard";
@@ -93,10 +94,7 @@ export function TablePdf({
         width: pdf.internal.pageSize.getWidth(),
         height: pdf.internal.pageSize.getHeight(),
       };
-      const count =
-        rows.length === total
-          ? t("{n} filas", { n: total })
-          : t("{n} de {m} filas", { n: rows.length, m: total });
+      const count = t(...rowsText(rows.length, total));
       const date = new Date().toLocaleDateString(intl(), { dateStyle: "long" });
       write(pdf, title, MARGIN, MARGIN + 12, page.width - MARGIN * 2, 16, true);
       write(pdf, `${date} · ${count}`, MARGIN, MARGIN + 28, page.width - MARGIN * 2, 9);

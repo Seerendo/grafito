@@ -299,7 +299,7 @@ for (const engine of engines) {
       await home();
       const count = page
         .locator('[data-ui="window"][data-focused="true"]')
-        .getByText(/\d+ documentos · \d+ vínculos/);
+        .getByText(/\d+ documentos? · \d+ vínculos?/);
       await shortcut("Control+g", count);
       await until(
         async () => {

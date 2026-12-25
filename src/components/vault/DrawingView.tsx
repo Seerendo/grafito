@@ -4,6 +4,8 @@ import { useVault } from "@/app/vault/store";
 import { onBeforeRestore } from "@/app/office";
 import { createSaveQueue, type FlushResult, type SaveQueue } from "@/app/save-queue";
 import { bearerHeader } from "@/lib/auth/bearer";
+import { missingPartText } from "@/app/missing-part";
+import { isMissingPart } from "@/lib/missing-part";
 import { mergeDrawing, type Piece } from "@/domain/vault/drawing-merge";
 import { findByTitle } from "@/domain/vault/links";
 import { getLocale, t } from "@/app/i18n";
@@ -53,6 +55,8 @@ function loadExcalidraw(): Promise<Lib> {
     await import("@excalidraw/excalidraw/index.css");
     return import("@excalidraw/excalidraw");
   })();
+  // What failed is asked for again the next time.
+  loader.catch(() => (loader = null));
   return loader;
 }
 
@@ -195,14 +199,30 @@ export function DrawingView({
           appState: { ...restored.appState, collaborators: new Map() },
           files: restored.files,
         });
-      } catch {
-        if (!cancelled) setError(t("No se pudo abrir el dibujo."));
+      } catch (problem) {
+        if (!cancelled)
+          setError(isMissingPart(problem) ? missingPartText() : t("No se pudo abrir el dibujo."));
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [docId, shareId]);
+
+  // Escape closes a dialog of Excalidraw only from inside it. Exporting or copying turns off the
+  // button that was pressed, and with it the focus: from then on the key is handed to the dialog.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !event.isTrusted) return;
+      const dialog = document.querySelector(".excalidraw-modal-container .Modal__content");
+      if (!dialog || dialog.contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   /** Save pending changes now; resolves once nothing is left to save. */
   const flush = async (): Promise<FlushResult> => {

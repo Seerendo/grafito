@@ -7,6 +7,7 @@ import { printPicture, usePrinter } from "@/app/print";
 import { useVault } from "@/app/vault/store";
 import { syncVault } from "@/app/vault/sync";
 import type { VaultFile } from "@/domain/vault/types";
+import { Contained } from "@/components/ui/Failure";
 import { OfficeEditor } from "./OfficeEditor";
 import { PdfView } from "./PdfView";
 import { PdfSignatures } from "./PdfSignatures";
@@ -112,20 +113,24 @@ export function FileView({
         </p>
       );
     return (
-      <Suspense
-        fallback={
-          <p className="grid flex-1 place-items-center px-6 text-sm text-muted">{t("Cargando…")}</p>
-        }
-      >
-        <AppView
-          key={docId}
-          docId={docId}
-          title={title}
-          canPrint={links ? Boolean(links.downloadUrl) : can(PERMISSION.filesDownload)}
-          shareId={links ? shareId : undefined}
-          canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
-        />
-      </Suspense>
+      <Contained of={docId}>
+        <Suspense
+          fallback={
+            <p className="grid flex-1 place-items-center px-6 text-sm text-muted">
+              {t("Cargando…")}
+            </p>
+          }
+        >
+          <AppView
+            key={docId}
+            docId={docId}
+            title={title}
+            canPrint={links ? Boolean(links.downloadUrl) : can(PERMISSION.filesDownload)}
+            shareId={links ? shareId : undefined}
+            canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
+          />
+        </Suspense>
+      </Contained>
     );
   }
   return links ? (

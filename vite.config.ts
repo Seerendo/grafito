@@ -7,6 +7,7 @@ import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
+import { completeSpanish, isExcalidrawSpanish } from "./src/domain/i18n/excalidraw-es.ts";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
 function hasGlobbedMigrations(root: string): boolean {
@@ -58,6 +59,16 @@ function excalidrawAssetsPlugin(): Plugin {
   };
 }
 
+/** Excalidraw's Spanish lacks what its latest versions added: Grafito's words complete it. */
+function excalidrawSpanishPlugin(): Plugin {
+  return {
+    name: "grafito:excalidraw-spanish",
+    transform(code, id) {
+      return isExcalidrawSpanish(id) ? { code: completeSpanish(code), map: null } : null;
+    },
+  };
+}
+
 // Production Nitro preset: node-server emits .output/server/index.mjs for Docker; NITRO_PRESET=vercel targets Vercel.
 const nitroPreset = process.env.NITRO_PRESET?.trim() || "node-server";
 
@@ -77,6 +88,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [
     pgliteBootstrapPlugin(),
     excalidrawAssetsPlugin(),
+    excalidrawSpanishPlugin(),
     tailwindcss(),
     tanstackStart(),
     ...(command === "build" || isPreview

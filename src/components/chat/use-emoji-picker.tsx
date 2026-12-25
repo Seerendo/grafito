@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, type MouseEvent } from "react";
+import { Contained } from "@/components/ui/Failure";
 
 const EmojiPicker = lazy(() => import("./EmojiPicker"));
 
@@ -18,19 +19,21 @@ export function useEmojiPicker(label: string) {
     },
     close: () => setOpen(null),
     element: open ? (
-      <Suspense fallback={null}>
-        <EmojiPicker
-          key={`${open.at.x}:${open.at.y}`}
-          from={open.from}
-          at={open.at}
-          label={label}
-          onClose={() => setOpen(null)}
-          onPick={(emoji) => {
-            setOpen(null);
-            open.pick(emoji);
-          }}
-        />
-      </Suspense>
+      <Contained onFail={() => setOpen(null)}>
+        <Suspense fallback={null}>
+          <EmojiPicker
+            key={`${open.at.x}:${open.at.y}`}
+            from={open.from}
+            at={open.at}
+            label={label}
+            onClose={() => setOpen(null)}
+            onPick={(emoji) => {
+              setOpen(null);
+              open.pick(emoji);
+            }}
+          />
+        </Suspense>
+      </Contained>
     ) : null,
   };
 }

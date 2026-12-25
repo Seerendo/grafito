@@ -31,6 +31,7 @@ import { ChatButton, ChatNotices } from "@/components/chat/ChatPresence";
 import { Bell, FreshNotices } from "@/components/notices/Bell";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
 import { MailScreen } from "@/components/mail/MailScreen";
+import { Contained } from "@/components/ui/Failure";
 import { Toaster } from "@/components/ui/Toaster";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import {
@@ -332,14 +333,16 @@ export function WindowDesktop({
               phone={phone}
               z={10 + index}
             >
-              <WindowBody
-                window={window}
-                focused={window.id === focused}
-                onOpenNote={onOpenNote}
-                renderEditor={renderEditor}
-                renderShared={renderShared}
-                renderGraph={renderGraph}
-              />
+              <Contained of={window.view}>
+                <WindowBody
+                  window={window}
+                  focused={window.id === focused}
+                  onOpenNote={onOpenNote}
+                  renderEditor={renderEditor}
+                  renderShared={renderShared}
+                  renderGraph={renderGraph}
+                />
+              </Contained>
             </WindowFrame>
           );
         })}

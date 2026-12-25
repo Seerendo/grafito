@@ -3513,6 +3513,21 @@ Found there, and corrected:
 
 Then **Compartidos conmigo** got a tab for each instance: `sharing.e2e.mjs` (11) and `light.e2e.mjs` (8) again, in Chrome.
 
+## Round 176: a failure stays where it happens
+
+After an update, a tab from before asked for a file that the server no longer had, and the error took the whole desktop.
+`tests/e2e/failures.e2e.mjs` (3), in Chrome, and `npm test`.
+
+| Check                                                                                                    | Result |
+| -------------------------------------------------------------------------------------------------------- | ------ |
+| The code of **Videollamadas** answers 404: its window says so, and the desktop and other windows stay    | ✅     |
+| **Recargar la página** with the server away: it does not reload, and says why; with it back, it recovers | ✅     |
+| **Exportar imagen**: Escape closes it at once, after cancelling the file dialog and after copying        | ✅     |
+| "Tipo de flecha" in the drawing, and one file, folder, document or row in singular                       | ✅     |
+
+The file dialog of the system is stood in for: the browser is told that the person cancelled it. Not checked: Firefox and
+Safari. The welcome of Calc keeps a sentence in English: the Spanish of Collabora 26.04.6.2 does not have it.
+
 ## Useful commands
 
 ```bash
