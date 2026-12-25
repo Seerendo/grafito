@@ -3494,13 +3494,14 @@ the moment of the withdrawal (that its next request is refused is, in `npm test`
 A server on the internet, behind Cloudflare, as Hub, and a new Grafito on a Windows PC as its node, at `http://localhost`.
 By hand, in the browser.
 
-| Check                                                                                                   | Result |
-| ------------------------------------------------------------------------------------------------------- | ------ |
-| Link, comparing fingerprints, and introduction of the two                                               | ✅     |
-| From the PC to the server: a folder arrives, is withdrawn in 4 s, is shared again and opens             | ✅     |
-| From the server to the PC: it arrives within its minute, and opens with the account of the PC           | ✅     |
-| That account reads the folder and has nothing to write with; of the rest of the server, it sees nothing | ✅     |
-| The PC stopped: the Hub warns 185 s after the last contact, and closes the warning when it is back      | ✅     |
+| Check                                                                                                     | Result |
+| --------------------------------------------------------------------------------------------------------- | ------ |
+| Link, comparing fingerprints, and introduction of the two                                                 | ✅     |
+| From the PC to the server: a folder arrives, is withdrawn in 4 s, is shared again and opens               | ✅     |
+| From the server to the PC: it arrives within its minute, and opens with the account of the PC             | ✅     |
+| That account reads the folder and has nothing to write with; of the rest of the server, it sees nothing   | ✅     |
+| Withdrawn by the server: refused by its link in the same minute, and gone from the list of the PC in 43 s | ✅     |
+| The PC stopped: the Hub warns 185 s after the last contact, and closes the warning when it is back        | ✅     |
 
 Found there, and corrected:
 
