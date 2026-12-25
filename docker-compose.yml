@@ -166,6 +166,8 @@ services:
       CALLS_NODE_IP: ${CALLS_NODE_IP:-127.0.0.1}
       # Federation, in development (docs/FEDERATION.md): empty or standalone, hub, node.
       FEDERATION_MODE: ${FEDERATION_MODE:-}
+      # On a Hub: light leaves out the documents (docker-compose.hub.yml sets it).
+      FEDERATION_HUB_PROFILE: ${FEDERATION_HUB_PROFILE:-}
       # On a Hub: how often its nodes call, and when one counts as offline.
       FEDERATION_HEARTBEAT_INTERVAL_SECONDS: ${FEDERATION_HEARTBEAT_INTERVAL_SECONDS:-60}
       FEDERATION_OFFLINE_TIMEOUT_SECONDS: ${FEDERATION_OFFLINE_TIMEOUT_SECONDS:-180}

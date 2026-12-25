@@ -413,3 +413,17 @@ export function startNotifier(): void {
   }, TICK_MS);
   globalRef.__grafitoNotifier__.unref?.();
 }
+
+/** A light Hub has no documents to tell about: passwords sent by email and old notices. */
+export function startTidying(): void {
+  if (globalRef.__grafitoNotifier__) return;
+  globalRef.__grafitoNotifier__ = setInterval(() => {
+    void (async () => {
+      const { getSql } = await import("@/lib/db");
+      const sql = await getSql();
+      await purgeNotes(sql);
+      await (await import("./notices")).sweepNotices(sql);
+    })().catch((error: unknown) => console.error("[notify]", error));
+  }, TICK_MS);
+  globalRef.__grafitoNotifier__.unref?.();
+}

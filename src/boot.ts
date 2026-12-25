@@ -1,14 +1,16 @@
+import { hubProfile } from "./domain/federation/light.ts";
 import { federationMode } from "./domain/federation/mode.ts";
 
 /**
  * Runs when the built server starts, before any request (a Nitro plugin, vite.config.ts). A
- * mistyped FEDERATION_MODE stops it here with a message, instead of running as something else.
+ * mistyped FEDERATION_MODE or FEDERATION_HUB_PROFILE stops it here with a message, instead of running as something else.
  *
  * A node must call its Hub also after a restart that nobody visits, and the background loops
  * start with the first request (start.ts): this makes it.
  */
 export default function boot(): void {
   try {
+    hubProfile(process.env.FEDERATION_HUB_PROFILE);
     if (federationMode(process.env.FEDERATION_MODE) === "node") wake(20);
   } catch (error) {
     console.error(`[grafito] ${(error as Error).message}`);

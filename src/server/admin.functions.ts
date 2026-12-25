@@ -16,6 +16,7 @@ import {
   relationalEngine,
 } from "@/server/platform";
 import * as accounts from "@/server/accounts";
+import { isLightHub } from "@/domain/federation/light";
 import { federationMode } from "@/domain/federation/mode";
 import { shownPermission } from "@/server/federation/access";
 import { ceilingError, readCeiling } from "@/server/admin-ceiling";
@@ -182,7 +183,9 @@ export const adminState = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
+    const light = isLightHub(process.env);
     const empty = {
+      light,
       email: profile.email,
       loginName: profile.loginName,
       displayName: profile.displayName,
@@ -231,6 +234,7 @@ export const adminState = createServerFn({ method: "GET" })
     }
     return {
       isAdmin: true as const,
+      light,
       owner: profile.isAdmin,
       email: profile.email || ADMIN_EMAIL,
       loginName: profile.loginName || "admin",

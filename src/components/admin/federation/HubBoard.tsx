@@ -14,6 +14,7 @@ import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from 
 import { History } from "./History";
 import { Operations, Operators } from "./Operations";
 import { Policies } from "./Policies";
+import { Recovery, Restored } from "./Recovery";
 import { Remote } from "./Remote";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
@@ -64,9 +65,31 @@ export function HubBoard() {
   const decide = (id: string, to: "active" | "suspended" | "revoked") =>
     void run(() => decideNode({ data: { id, to } }));
 
+  const own = may.manage ? (
+    <>
+      <SelfCard
+        self={data.self}
+        busy={busy}
+        run={run}
+        onRotate={() => void run(() => rotateKey())}
+        missing={
+          data.recovery?.code
+            ? "La clave del Hub no está en este servidor: las instancias no lo reconocen. Escribe el código de recuperación para darle otra."
+            : "La clave del Hub no está en este servidor y no había código de recuperación. Crea uno, dale con él otra clave al Hub y vincula otra vez las instancias."
+        }
+      />
+      {data.recovery ? <Recovery exists={data.recovery.code} busy={busy} run={run} /> : null}
+    </>
+  ) : null;
+
   return (
     <div data-ui="federation-hub" className="space-y-4">
       <Failure text={error} />
+      {/* Without its key nothing else works: that comes first. */}
+      {data.self.keyId ? null : own}
+      {data.recovery?.restored ? (
+        <Restored state={data.recovery.restored} busy={busy} run={run} />
+      ) : null}
       {may.view ? <Summary state={data} /> : null}
       <Card title={t("Instancias")}>
         {data.nodes.length === 0 ? (
@@ -230,12 +253,7 @@ export function HubBoard() {
         <>
           <Operators operators={data.operators} nodes={active} busy={busy} run={run} />
           <Invitations state={data} busy={busy} run={run} />
-          <SelfCard
-            self={data.self}
-            busy={busy}
-            run={run}
-            onRotate={() => void run(() => rotateKey())}
-          />
+          {data.self.keyId ? own : null}
         </>
       ) : null}
       {may.view ? (

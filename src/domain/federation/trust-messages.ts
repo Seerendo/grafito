@@ -46,7 +46,12 @@ export const heartbeatSchema = z.object({
   policies: z.array(heldSchema).max(POLICIES_PER_NODE).optional().catch(undefined),
 });
 
-export const newKeySchema = z.object({ publicKey, proof });
+/** `chain`: when the Hub, restored from a copy, does not know the key that signs this. */
+export const newKeySchema = z.object({
+  publicKey,
+  proof,
+  chain: z.array(z.string().max(1000)).max(20).default([]),
+});
 
 /** In every message: the key of the Hub the node knows, to be told how the present one follows. */
 export const askedSchema = z.object({ hubKey: z.string().regex(/^[0-9a-f]{64}$/) });
@@ -99,6 +104,11 @@ export const answerSchema = z.object({
   hubName: z.string().max(80).default(""),
   continuity: continuity.optional(),
   heartbeatSeconds: z.number().int().min(5).max(3600).default(60),
+  /** The public half of the Hub's recovery code, and when it was last used. */
+  recovery: z
+    .object({ key: publicKey, at: z.number().int().nonnegative() })
+    .optional()
+    .catch(undefined),
   /** To a heartbeat: all the policies of the node. Without the list there is no news of them. */
   policies: z.array(assignedSchema).max(POLICIES_PER_NODE).optional().catch(undefined),
   /** To a poll: what to do, what is no longer wanted, and what the Hub lost track of. */
@@ -110,4 +120,9 @@ export const answerSchema = z.object({
 });
 export type HubAnswer = z.infer<typeof answerSchema>;
 
-export const certificateSchema = z.object({ instanceId: z.uuid(), publicKey });
+export const certificateSchema = z.object({
+  instanceId: z.uuid(),
+  publicKey,
+  /** When it was the recovery code that signed it. */
+  at: z.number().int().nonnegative().default(0),
+});

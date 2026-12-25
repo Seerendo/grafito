@@ -42,8 +42,20 @@ const requestDesign = createIsomorphicFn()
     return isDesign(value) ? value : DEFAULT_DESIGN;
   });
 
+/** A light Hub, by the environment of the server; the browser reads it from the page. */
+const requestLight = createIsomorphicFn()
+  .server(async (): Promise<boolean> => {
+    const { isLightHub } = await import("@/domain/federation/light");
+    return isLightHub(process.env);
+  })
+  .client(async (): Promise<boolean> => document.documentElement.dataset.hub === "light");
+
 export const Route = createRootRoute({
-  beforeLoad: async () => ({ locale: await requestLocale(), design: await requestDesign() }),
+  beforeLoad: async () => ({
+    locale: await requestLocale(),
+    design: await requestDesign(),
+    light: await requestLight(),
+  }),
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -69,7 +81,7 @@ export const Route = createRootRoute({
 const noop = () => () => undefined;
 
 function RootDocument() {
-  const { locale: initial, design } = Route.useRouteContext();
+  const { locale: initial, design, light } = Route.useRouteContext();
   // Set request language before rendering so SSR and hydration produce identical text.
   const hydrated = useSyncExternalStore(
     noop,
@@ -83,7 +95,12 @@ function RootDocument() {
   useEffect(() => installInputModality(), []);
 
   return (
-    <html lang={locale} data-design={design} suppressHydrationWarning>
+    <html
+      lang={locale}
+      data-design={design}
+      data-hub={light ? "light" : undefined}
+      suppressHydrationWarning
+    >
       <head>
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
@@ -93,7 +110,7 @@ function RootDocument() {
         <SessionWatch />
         {/* Changing language remounts the app with translated text. */}
         <Outlet key={locale} />
-        <UploadQueuePanel />
+        {light ? null : <UploadQueuePanel />}
         <Scripts />
       </body>
     </html>

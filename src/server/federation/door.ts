@@ -16,8 +16,11 @@ const SWEEP_MS = 10 * 60_000;
 
 const enrollsPerAddress = limiter(10);
 const enrolls = limiter(60);
-/** Several nodes may come out through one address. */
-const perAddress = limiter(300);
+/**
+ * Several nodes may come out through one address. A hundred nodes make some 350 a minute, and behind a proxy that Grafito does not know all of them
+ * come from the same address.
+ */
+const perAddress = limiter(3000);
 
 const answer = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), {

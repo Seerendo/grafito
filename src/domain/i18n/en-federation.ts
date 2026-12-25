@@ -378,4 +378,43 @@ export const enFederation: Record<string, string> = {
     "The antivirus does not answer: turning it on now would stop files from being uploaded.",
   "Una política del Hub no lo permite. Se decide en Administración → Federación.":
     "A policy of the Hub does not allow it. It is decided in Administration → Federation.",
+  // A light Hub, and recovering one.
+  "Este Hub es ligero: solo administra otras instalaciones y no guarda documentos ni archivos.":
+    "This is a light Hub: it only manages other installations and keeps no documents or files.",
+  "El Hub cambió su clave": "The Hub changed its key",
+  "El Hub volvió desde una copia": "The Hub came back from a backup",
+  "Código de recuperación creado": "Recovery code created",
+  "Hub recuperado con su código": "Hub recovered with its code",
+  "La clave del Hub no está en este servidor y no había código de recuperación. Crea uno, dale con él otra clave al Hub y vincula otra vez las instancias.":
+    "The Hub's key is not on this server, and there was no recovery code. Create one, use it to give the Hub another key, and link the instances again.",
+  "La clave del Hub no está en este servidor: las instancias no lo reconocen. Escribe el código de recuperación para darle otra.":
+    "The key of the Hub is not on this server: the instances do not recognize it. Type the recovery code to give it another one.",
+  "Este Hub volvió desde una copia": "This Hub came back from a backup",
+  "La copia llega hasta el {0}. Lo que se hizo aquí después no está.":
+    "The backup goes up to {0}. What was done here after that is missing.",
+  "Lo que se hizo aquí después de la copia no está.":
+    "What was done here after the backup is missing.",
+  "Han vuelto {0} de {1} instancias. No hay que vincularlas otra vez.":
+    "{0} of {1} instances are back. They do not have to be linked again.",
+  "Revisa lo que cambió después de la copia: instancias revocadas o suspendidas, invitaciones, quién puede pedir y políticas. Las instancias vinculadas después sí necesitan un código nuevo.":
+    "Check what changed after the backup: instances revoked or suspended, invitations, who may ask, and policies. Instances linked after it do need a new code.",
+  "Ya lo revisé": "I have checked it",
+  "Recuperación del Hub": "Recovering the Hub",
+  "Hay un código de recuperación. Sirve para dar otra clave al Hub si la perdió o se la robaron, sin vincular otra vez las instancias.":
+    "There is a recovery code. It gives the Hub another key if it was lost or stolen, without linking the instances again.",
+  "No hay código de recuperación. Sin él, si se pierde la clave del Hub hay que vincular otra vez todas las instancias.":
+    "There is no recovery code. Without it, if the key of the Hub is lost every instance has to be linked again.",
+  "Guárdalo fuera de este servidor, por ejemplo en papel. No se vuelve a mostrar y no se puede cambiar por otro. Quien lo tenga puede hacerse pasar por este Hub.":
+    "Keep it outside this server, for example on paper. It is not shown again and cannot be replaced by another one. Whoever has it can pass for this Hub.",
+  "Ya lo guardé": "I have saved it",
+  "Dar otra clave al Hub": "Give the Hub another key",
+  "Crear código de recuperación": "Create recovery code",
+  "Al restaurar una copia de la base de datos, el Hub lo nota solo. Si restauraste el disco o la máquina entera, dilo aquí.":
+    "When a backup of the database is restored, the Hub notices by itself. If you restored the disk or the whole machine, say so here.",
+  "Volvió desde una copia": "It came back from a backup",
+  "Aceptará de nuevo a sus instancias, también a las suspendidas como posible copia. Las órdenes y las invitaciones pendientes se cancelan.":
+    "It will accept its instances again, also those suspended as a possible copy. Pending commands and invitations are cancelled.",
+  "El código de recuperación no es válido.": "The recovery code is not valid.",
+  "Ese código no es el de este Hub.": "That code is not the one of this Hub.",
+  "Este Hub ya tiene un código de recuperación.": "This Hub already has a recovery code.",
 };

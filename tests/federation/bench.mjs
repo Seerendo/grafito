@@ -17,15 +17,41 @@ const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
 const engine = (process.env.E2E_BROWSERS ?? "chromium").split(",")[0];
 const PASSWORD = randomBytes(12).toString("base64url");
 const certs = mkdtempSync(join(tmpdir(), "grafito-federation-certs-"));
-const project = "grafito-federation-test";
+const LIGHT_ENV = {
+  GRAFITO_PORT: "28080",
+  BETTER_AUTH_URL: "http://127.0.0.1:28080",
+  POSTGRES_PASSWORD: "test",
+  BACKUP_PASSWORD: "only-for-this-test-bench",
+  BETTER_AUTH_SECRET: "",
+  GRAFITO_ENCRYPTION_KEY: "",
+  GRAFITO_TRUSTED_PROXY: "",
+  FEDERATION_HEARTBEAT_INTERVAL_SECONDS: process.env.FEDERATION_HEARTBEAT ?? "5",
+  FEDERATION_OFFLINE_TIMEOUT_SECONDS: process.env.FEDERATION_HEARTBEAT ? "180" : "15",
+};
+/** The light Hub, as it is installed, with one node: docker-compose.hub.yml and light.yml. */
+const light = process.env.FEDERATION_LIGHT === "1";
+const project = light ? "grafito-federation-light" : "grafito-federation-test";
 /** Other files over compose.yml (FEDERATION_FILES, by commas). */
-const files = ["compose.yml", ...(process.env.FEDERATION_FILES?.split(",") ?? [])];
+const files = light
+  ? ["../../docker-compose.hub.yml", "light.yml"]
+  : ["compose.yml", ...(process.env.FEDERATION_FILES?.split(",") ?? [])];
+// Not the .env of whoever runs it.
+writeFileSync(join(certs, "empty.env"), "");
 const compose = (...args) =>
   execFileSync(
     "docker",
-    ["compose", ...files.flatMap((name) => ["-f", `tests/federation/${name}`]), ...args],
+    [
+      "compose",
+      ...["-p", project, "--env-file", join(certs, "empty.env")],
+      ...files.flatMap((name) => ["-f", `tests/federation/${name}`]),
+      ...args,
+    ],
     {
-      env: { ...process.env, FEDERATION_TEST_CERTS: certs.replaceAll("\\", "/") },
+      env: {
+        ...process.env,
+        FEDERATION_TEST_CERTS: certs.replaceAll("\\", "/"),
+        ...(light ? LIGHT_ENV : {}),
+      },
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 256 * 1024 * 1024,
@@ -44,6 +70,7 @@ const SITES = {
   b: { port: 28082, db: 25432 },
   c: { port: 28083, db: 25433 },
 };
+if (light) for (const site of ["b", "c"]) delete SITES[site];
 
 function certificates() {
   const ssl = (...args) => execFileSync("openssl", args, { cwd: certs, stdio: "pipe" });
@@ -181,7 +208,7 @@ async function invite(label) {
   await page.locator('[name="invite-url"]').fill("https://hub.test");
   const shown = page.locator('[data-ui="join-code"]');
   const before = (await shown.count()) ? await shown.textContent() : "";
-  await page.getByRole("button", { name: "Crear código" }).click();
+  await page.getByRole("button", { name: "Crear código", exact: true }).click();
   return until(async () => {
     const code = (await shown.count()) ? await shown.textContent() : "";
     return code !== before && code;

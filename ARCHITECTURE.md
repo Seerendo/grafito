@@ -1720,6 +1720,23 @@ library when the window opens) and `docker/call-recorder` (Go).
   recorder to stop. Without news of it for a while `tendRecordings` closes the file with the parts
   that arrived. The first part is sent again at the end, with the duration and the index in it.
 
+## Federation
+
+With `FEDERATION_MODE` empty none of this runs. With `hub`, this Grafito governs others; with `node`, one Hub
+governs it, as far as its administrator delegates. [docs/FEDERATION.md](docs/FEDERATION.md) is the guide and
+[docs/FEDERATION-DESIGN.md](docs/FEDERATION-DESIGN.md) says why.
+
+- **Who calls**: only the node, by HTTPS to `/api/federation/v1/*` of the Hub (`server/federation/door.ts`).
+  Every message is signed (`signing.ts`) by a key kept outside the database (`instance-key.ts`).
+- **Hub** (`hub.ts`, `status.ts`, `asking.ts`, `policies.ts`, `recovery.ts`): the nodes, what they report, what
+  is asked of them, the policies, and its return from a backup.
+- **Node** (`node.ts`, `poll.ts`, `inbox.ts`, `received.ts`): the link, the request always held, what is
+  approved and done here, and what each policy changes. `server/remote.ts` is the ceiling of what a Hub
+  can do.
+- **Rules without I/O** in `domain/federation/`; the screens in `components/admin/federation/`.
+- **Light Hub** (`FEDERATION_HUB_PROFILE=light`): `domain/federation/light.ts` lists what it answers, and
+  `src/start.ts` refuses the rest. A new module of server functions is out of it until it is listed.
+
 ## MCP server
 
 Grafito has no AI assistant of its own (removed with migration 0047, which

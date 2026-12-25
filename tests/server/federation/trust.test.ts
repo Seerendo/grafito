@@ -15,6 +15,7 @@ import {
 import { ensureIdentity } from "../../../src/server/federation/identity.ts";
 import { createInstanceKey, KEY_FILE } from "../../../src/server/federation/instance-key.ts";
 import * as node from "../../../src/server/federation/node.ts";
+import { declareRestored } from "../../../src/server/federation/recovery.ts";
 import {
   actor,
   beat,
@@ -29,6 +30,7 @@ import {
   linked,
   seen,
   site,
+  toHub,
 } from "./bench.ts";
 
 test("a node joins, waits for the approval and becomes active", async () => {
@@ -321,19 +323,18 @@ test("a code made before the Hub changed its key still works", async () => {
 });
 
 // Until the recovery of the Hub is written (docs/FEDERATION-DESIGN.md, phase 6).
-test("a Hub put back from an old copy cannot tell its nodes from copies", async () => {
+test("the disk of a Hub put back from an old copy: its nodes look like copies until somebody says so", async () => {
   const { at, id } = await linked("old-hub");
   const back = await site("hub-back", await central.db.dumpDataDir("none"));
   await beat(at);
   await beat(at);
-  const link = await beat(at, async (_, path, message) => {
-    const reply = await hub.answerNode(back.sql, path.split("/").pop() as hub.Action, message, {
-      dir: central.dir,
-    });
-    return { status: reply.status, body: JSON.stringify(reply.body) };
-  });
+  const to = toHub(back.sql, central.dir);
+  const link = await beat(at, to);
   assert.equal(link.state, "suspended");
   assert.equal((await hub.listNodes(back.sql)).find((item) => item.id === id)!.reason, "duplicate");
+  assert.deepEqual(await declareRestored(back.sql, actor, central.dir), { ok: true });
+  assert.equal((await beat(at, to)).state, "active");
+  assert.equal((await beat(at, to)).state, "active");
 });
 
 test("one node cannot speak for another", async () => {

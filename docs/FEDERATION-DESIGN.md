@@ -1,11 +1,11 @@
 # Grafito Federation: audit and technical design
 
-> **Status: Phases 1 to 5 are in the code; everything after them is a proposal.** They were
+> **Status: Phases 1 to 6, the administrative MVP, are in the code; everything after them is a proposal.** They were
 > approved on 2026-12-24, with decisions D1, D2 and D4. What exists: `FEDERATION_MODE`, identity,
 > signed messages, invitations, registration, delegation, heartbeat, change of keys, suspension,
 > revocation, the detection of copies, `docker-compose.hub.yml`, what the nodes report with its
 > summaries, alerts and retention, what the Hub asks (queries, commands, local approval and
-> operators) and its policies (`src/domain/federation/`, `src/server/federation/`,
+> operators), its policies, the light profile and the recovery of the Hub (`src/domain/federation/`, `src/server/federation/`,
 > `src/components/admin/federation/`, `src/server/measure.ts`, `src/server/remote.ts`,
 > `src/server/policy.ts`). The marks and findings below describe the audited commit,
 > before Phase 1.
@@ -246,17 +246,45 @@ database was 12 MB. **This is a start at rest, not a capacity figure.**
 
 ### 6.2 What is missing
 
-It starts, but it would show a vault whose uploads fail. A light Hub that is honest needs
-(**New**, Phase 6): `FEDERATION_HUB_PROFILE=light`, which hides the vault, refuses uploads with a
-clear reason, and does not start the index, graph, Git and call loops. Organizations, sign-in,
-roles, audit and federation remain.
+It starts, but it would show a vault whose uploads fail. `FEDERATION_HUB_PROFILE=light` (Phase 6,
+`src/domain/federation/light.ts`) hides the vault, refuses uploads with a clear reason, and does not
+start the index, graph, Git, call and notice loops. Organizations, sign-in, roles, audit and
+federation remain.
+
+It is a list of what a light Hub answers, checked in one place (`src/start.ts`) before any address or
+server function runs: what is not on it is refused, also what is written tomorrow.
 
 ### 6.3 Size
 
 The target is 2 to 4 vCPU, 4 to 8 GB of RAM, 30 to 50 GB of disk and 20 to 100 nodes. A hundred
 nodes mean about 100 open requests and 6 short ones per second, far below the verification rate
-measured. Disk is worked out in [section 13](#13-minimum-central-storage). Phase 6 has to prove
-all of it with a load test; until then it is a target.
+measured. Disk is worked out in [section 13](#13-minimum-central-storage).
+
+Measured in Phase 6 with `tests/federation/load.e2e.mjs`: `docker-compose.hub.yml` as it is installed, and
+100 simulated nodes from the same desktop computer, each with its own key, a request always held, a
+heartbeat a minute with a full report, and three policies. Containers, not the machine:
+
+|                                               | At rest        | 100 nodes, 137 s | As many heartbeats as fit |
+| --------------------------------------------- | -------------- | ---------------- | ------------------------- |
+| Requests                                      | 0              | 5.4 per second   | 273 per second            |
+| Processor, app and Postgres                   | 6% of one core | 12% of one core  | 1.7 cores                 |
+| Memory, the four containers                   | 222 MB         | 247 MB           | 266 MB                    |
+| Delay of a heartbeat, median / 95% / most     |                | 15 / 29 / 137 ms | 348 / 442 / 1,017 ms      |
+| From **Suspender** to the node, median / most |                | 108 / 273 ms     |                           |
+| Opening the screen, median / most             |                | 281 / 349 ms     |                           |
+
+- 100 nodes make 1.7 heartbeats a second, so the ceiling of one app is some 160 times that. Even so the
+  design stops at 100: a slower server, larger networks and longer histories were not measured.
+- On disk, new: Postgres 72 MB, of them 32 MB of WAL; each copy, under 1 MB. How it grows is in section 13.
+- A copy takes 1.2 s, and restoring it 11 s until the Hub answers. The 100 nodes, all
+  calling at once, were back in 8 s, most of it the gateway looking for the app again; at their pace it takes the
+  minute between heartbeats.
+
+2 processors and 4 GB are more than enough for it; the container of the app stops at 1 GB
+(`HUB_APP_MEMORY`).
+
+The test found that opening the administration of a light Hub took 3.5 s every few seconds: it asked services
+that it does not have. Now it asks none.
 
 ## 7. Federated node
 
@@ -302,17 +330,33 @@ with a key that is worth nothing. The Hub accepts the last two values, so a node
 receiving and saving one is not taken for a clone. Heartbeats are ordered by the hour they were
 signed: one that arrives late is refused as `stale`, not taken for a copy.
 
-The same happens to every node when an old backup of **the Hub** is restored: it does not know the last
-values it gave. Until its recovery is written (Phase 6), they have to be linked again.
+**The Hub** restored from an old backup does not know the last values it gave, and every node would look
+like a copy. It notices that it was restored (Phase 6, `src/server/federation/recovery.ts`): the database
+keeps where it lives, the identifier of its Postgres and that of a table, and a restored dump makes the
+table anew. A copy of the disk leaves no such trace, so for that case its administrator says it. Then:
+
+- The next heartbeat of each node is taken whatever its value, once. Of two copies, the second to speak
+  is noticed as always. Those that were already taken for copies stay so, unless it is said by hand.
+- Pending operations and invitations are closed: they may have been cancelled or used since.
+- A node that changed its key after the copy is not known. It shows the chain of what each of its keys
+  signed about the next; it is taken only if it starts at the key the Hub has as active, whose holder
+  could change it anyway.
+- The Hub's own key may be later than its database. What each one signed is kept beside it, in
+  `federation-key.chain`, and it is followed only from the key the database names.
+- A new version of a policy goes above the one its nodes say they hold.
 
 Limit: a clone is noticed when both have spoken, and the first one speaks again. Until then, the Hub may be talking to the copy.
 
 `docker/backup/grafito-backup` copies secrets by name. The node's key is deliberately **not** added
 ([F4](#f4-the-nodes-key-stays-out-of-its-backups)). The Hub is different: losing its key would mean
-linking every node again, so with `BACKUP_PASSWORD` its copies include it. That keeps its identity, but is not a recovery yet, for
-the reason above. A recovery code like the one
-for files, whose public half every node keeps and which can only authorize a new Hub key, is left for
-Phase 6.
+linking every node again, so with `BACKUP_PASSWORD` its copies include it.
+
+Its **recovery code** (`grafito-hr1-…`) is another Ed25519 key, on paper, like the one for files. The Hub
+keeps only the public half, and says it in every signed answer; a node writes down the first one it hears
+and never another, so whoever steals the key of the Hub cannot replace the code. It does one thing: sign a
+new key for the Hub, with the time. A node takes it if it is later than the last one it followed, so an
+old signature does not bring back a key that was left. The code is not single-use, and it cannot be
+changed without linking again.
 
 ### 8.3 Registration
 
@@ -826,8 +870,9 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
 | `0090_federation_status.sql`    | 3     | `federation_status`, `_metric`, `_alert`                                    |
 | `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`, `federation_operator`           |
 | `0092_federation_policy.sql`    | 5     | The four tables of policies                                                 |
-| `0093_federation_subject.sql`   | 7     | `federation_subject`                                                        |
-| `0094_federation_reference.sql` | 8     | `federation_remote_reference`                                               |
+| `0093_federation_recovery.sql`  | 6     | Where the database lives, the last recovery, and the code each node knows   |
+| `0094_federation_subject.sql`   | 7     | `federation_subject`                                                        |
+| `0095_federation_reference.sql` | 8     | `federation_remote_reference`                                               |
 
 - Only `create table` and `create index`, with `if not exists`, a column of `federation_key` in 0089 and two
   of `federation_link` in 0091. 0090 and 0091 also withdraw what had been delegated while it was only kept.
@@ -886,8 +931,8 @@ The joining code already carries the public key of the Hub, so nothing has to be
 Revoking has no route: the Hub decides it on its screen, and the node hears `revoked` on its next
 request. A node decides it locally.
 
-Limits: `/enroll` 10 per minute per address and 60 in total; the others 300 per minute per address,
-and 64 KB per message, 256 KB in `/heartbeat` and `/answers`;
+Limits: `/enroll` 10 per minute per address and 60 in total; the others 3,000 per minute per address (a hundred
+nodes make some 350, and behind a proxy that Grafito was not told about they share one), and 64 KB per message, 256 KB in `/heartbeat` and `/answers`;
 `/answers` 120 per minute per node. The address comes from `requestIp`, already protected by
 `GRAFITO_TRUSTED_PROXY`.
 
@@ -1092,6 +1137,34 @@ model. Each phase ends with the delivery of the brief's section 43 and a separat
 | 12    | No arbitrary command, no volume deleted, no return to an incompatible version                                                                                                                                                                                              |
 | 13    | A decision, with cycles and revocation analyzed                                                                                                                                                                                                                            |
 
+### 21.1 The 20 criteria of the administrative MVP
+
+The tests are in `tests/server/federation/` (`*.test.ts`, in `npm test`) and `tests/federation/`
+(`*.e2e.mjs`, run by hand on the bench and noted in `TEST.md`).
+
+| #   | Criterion                                         | Where it is shown                                                                                                                                                            |
+| --- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Standalone, with no visible change                | `federation.test.ts`, "standalone leaves nothing behind"; the full Compose without `FEDERATION_MODE`, by hand in each round                                                  |
+| 2   | An instance works as a Hub                        | `federation.e2e.mjs`; as a light one, `light.e2e.mjs`                                                                                                                        |
+| 3   | Others register as nodes                          | `federation.e2e.mjs`, A, B and C; `trust.test.ts`                                                                                                                            |
+| 4   | Each node keeps its own infrastructure            | The bench: a network and a database for each. `federation.e2e.mjs`, "from A there is no way to B"                                                                            |
+| 5   | The Hub monitors them                             | `status.test.ts`; `federation.e2e.mjs`, "the same figures on both sides"                                                                                                     |
+| 6   | Delegated administration                          | `remote.test.ts`, `work.test.ts`; `operations.e2e.mjs`                                                                                                                       |
+| 7   | Local administrators limit and withdraw           | `remote.test.ts`, `work.test.ts` ("withdrawn or suspended", "limits of a delegation"); `operations.e2e.mjs`                                                                  |
+| 8   | Operations are authenticated and recorded         | `federation.test.ts` ("each reason to refuse a message", "the record"); `work.test.ts`                                                                                       |
+| 9   | Nodes go on without the Hub                       | `federation.e2e.mjs`, "without the Hub, A works"                                                                                                                             |
+| 10  | No documents are copied                           | `operations.e2e.mjs`, "nothing of the documents of A is on the Hub"                                                                                                          |
+| 11  | The Hub keeps no key of the nodes                 | `trust.test.ts`, "no private key is in a database"; `federation.e2e.mjs`, "what the Hub keeps has no private key"                                                            |
+| 12  | The Hub needs no access to their databases        | The bench gives it none; every operation goes by the node's own requests                                                                                                     |
+| 13  | Operations are idempotent                         | `work.test.ts`, "an answer that is lost, wherever, does not repeat the effect"                                                                                               |
+| 14  | Installation is documented                        | [FEDERATION.md](FEDERATION.md), `docker-compose.hub.yml`, `.env.example`                                                                                                     |
+| 15  | Automated tests                                   | These, in `.github/workflows/ci.yml` through `npm test`; the bench is by hand                                                                                                |
+| 16  | A reproducible environment of several             | `tests/federation/compose.yml`                                                                                                                                               |
+| 17  | Storage is shown to be independent                | `operations.e2e.mjs`, the growth of the Hub with 5.49 GB in A ([section 13](#13-minimum-central-storage))                                                                    |
+| 18  | File encryption stays as it was                   | No file of `src/server/file-crypto/` changes how files are sealed; its tests in `npm test`. No operation reads or sends its keys                                             |
+| 19  | Current installations go on                       | The migrations only add tables and columns of the federation; an installation updated with its data keeps it                                                                 |
+| 20  | No known critical vulnerability without treatment | `.github/workflows/security.yml` and `npm audit`. What the audit of the code found was corrected in the phase that needed it. It says what is known, not that there are none |
+
 ## 22. Complexity
 
 Relative sizes, compared with work already in this repository. They are not dates.
@@ -1238,6 +1311,7 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 6:** the light Hub and its limits. A profile that loads only what a Hub needs, a load test with 100
-simulated nodes that publishes processor, memory, disk and delay, and recovering the Hub from its backup
-without linking the nodes again (sections 6 and 18). With it the administrative MVP is complete.
+**Phase 7:** federated people. Somebody of one instance is recognized in another as `(instance, id)` and never by
+their email, signing in with their own (OIDC between instances), without shared passwords or cookies. It
+starts with its own design and threat model, before any code. Nothing after the administrative MVP is
+needed to use what is there.

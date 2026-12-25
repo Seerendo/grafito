@@ -8,9 +8,10 @@
 # put a reverse proxy with a certificate in front, as for any Grafito, and set BETTER_AUTH_URL to
 # that address. The secrets in .env are the same ones as in docker-compose.yml.
 #
-# One replica: several need Redis. Files cannot be uploaded here, because there is no antivirus.
-# With BACKUP_PASSWORD the copies include the key of the Hub. Nodes still have to be linked again
-# after restoring one (docs/FEDERATION.md).
+# One replica: several need Redis. It has no documents: FEDERATION_HUB_PROFILE=light leaves out the
+# vault, files, WebDAV, MCP and the rest, and what remains is the administration and the account.
+# With BACKUP_PASSWORD the copies include the key of the Hub. How it comes back from one, without
+# linking its nodes again: docs/FEDERATION.md, "Restoring the Hub".
 
 name: grafito-hub
 
@@ -56,6 +57,7 @@ services:
     environment:
       GRAFITO_FROM_DOCKER: "1"
       FEDERATION_MODE: hub
+      FEDERATION_HUB_PROFILE: light
       FEDERATION_HEARTBEAT_INTERVAL_SECONDS: ${FEDERATION_HEARTBEAT_INTERVAL_SECONDS:-60}
       FEDERATION_OFFLINE_TIMEOUT_SECONDS: ${FEDERATION_OFFLINE_TIMEOUT_SECONDS:-180}
       DATABASE_URL: postgres://grafito:${POSTGRES_PASSWORD:-grafito}@postgres:5432/grafito

@@ -1,4 +1,5 @@
 import { createMiddleware, createStart } from "@tanstack/react-start";
+import { isLightHub, LIGHT_REASON, lightFunction, lightPath } from "@/domain/federation/light";
 import { securityHeaders } from "@/lib/security-headers";
 import { editorOrigin, isSameOrigin } from "@/server/office-reach";
 
@@ -79,6 +80,8 @@ const withSecurityHeaders = createMiddleware().server(async ({ next, request }) 
   noteStart();
   startBackground();
   warnPublicDefaults();
+  if (isLightHub(process.env) && !lightPath(new URL(request.url).pathname))
+    return Response.json({ error: LIGHT_REASON }, { status: 403 });
   const result = await next();
   const headers = securityHeaders(process.env.NODE_ENV !== "production", officeOrigin(request.url));
   for (const [name, value] of Object.entries(headers)) {
@@ -87,6 +90,14 @@ const withSecurityHeaders = createMiddleware().server(async ({ next, request }) 
   return result;
 });
 
+/** A light Hub has no documents: whatever asks for them is refused here, and not one by one. */
+const withoutDocuments = createMiddleware({ type: "function" }).server(({ next, serverFnMeta }) => {
+  if (isLightHub(process.env) && !lightFunction(serverFnMeta.filename, serverFnMeta.name))
+    throw new Error(LIGHT_REASON);
+  return next();
+});
+
 export const startInstance = createStart(() => ({
+  functionMiddleware: [withoutDocuments],
   requestMiddleware: [withSecurityHeaders],
 }));

@@ -5,7 +5,7 @@ import {
   type KeyObject,
   randomBytes,
 } from "node:crypto";
-import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readOrCreate, secretsDir } from "../install-secrets.ts";
 
@@ -41,8 +41,12 @@ export function publicKeyOf(publicKey: string): KeyObject {
 function fromFile(content: string): InstanceKey {
   const digits = content.startsWith(PREFIX) ? content.slice(PREFIX.length) : "";
   if (!/^[0-9a-f]{64}$/.test(digits)) throw new Error(`${KEY_FILE} no es una clave válida.`);
+  return keyFromSeed(Buffer.from(digits, "hex"));
+}
+
+export function keyFromSeed(seed: Uint8Array): InstanceKey {
   const privateKey = createPrivateKey({
-    key: Buffer.concat([PKCS8, Buffer.from(digits, "hex")]),
+    key: Buffer.concat([PKCS8, seed]),
     format: "der",
     type: "pkcs8",
   });
@@ -63,6 +67,20 @@ export function findInstanceKey(id: string, dir = secretsDir()): InstanceKey | n
     if (key.id === id) return key;
   }
   return null;
+}
+
+/**
+ * What each key of a Hub signed about the next one, beside the key. The database has it too, but
+ * a restored one may be older than the key.
+ */
+const CHAIN_FILE = `${KEY_FILE}.chain`;
+export function keepCertificate(certificate: string, dir = secretsDir()): void {
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(join(dir, CHAIN_FILE), `${certificate}\n`, { mode: 0o600 });
+}
+export function keptCertificates(dir = secretsDir()): string[] {
+  const file = join(dir, CHAIN_FILE);
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
 }
 
 /** A new key that waits in its own file. An unfinished change goes on with the same one. */

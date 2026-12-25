@@ -60,6 +60,14 @@ export const direct: Transport = async (_, path, message) => {
   });
   return { status: reply.status, body: JSON.stringify(reply.body) };
 };
+/** The same to another Hub, or to a copy of it. */
+export const toHub =
+  (sql: Sql, dir: string): Transport =>
+  async (_, path, message) => {
+    const action = path.split("/").pop() as hub.Action;
+    const reply = await hub.answerNode(sql, action, message, { dir, holdMs: 0 });
+    return { status: reply.status, body: JSON.stringify(reply.body) };
+  };
 export const down: Transport = async () => {
   throw new HubUnreachable("connection");
 };

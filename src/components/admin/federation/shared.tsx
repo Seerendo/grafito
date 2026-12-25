@@ -39,11 +39,14 @@ export function SelfCard({
   busy,
   run,
   onRotate,
+  missing = "La clave de esta instancia no está en este servidor. Si restauraste una copia de seguridad, hay que vincularla otra vez.",
 }: {
   self: { name: string; keyId: string | null };
   busy: boolean;
   run: (action: () => Promise<Result>) => Promise<unknown>;
   onRotate?: () => void;
+  /** What to do when its key is not here. */
+  missing?: string;
 }) {
   const [name, setName] = useState(self.name);
   const save = (event: FormEvent) => {
@@ -81,9 +84,7 @@ export function SelfCard({
         </div>
       ) : (
         <p role="alert" className="text-sm text-danger">
-          {t(
-            "La clave de esta instancia no está en este servidor. Si restauraste una copia de seguridad, hay que vincularla otra vez.",
-          )}
+          {t(missing)}
         </p>
       )}
     </Card>
@@ -139,6 +140,10 @@ const OPERATION: Record<string, string> = {
   "link.active": "El Hub aprobó esta instancia",
   "link.suspended": "El Hub suspendió esta instancia",
   "link.revoked": "El Hub revocó esta instancia",
+  "link.hubkey": "El Hub cambió su clave",
+  "hub.restored": "El Hub volvió desde una copia",
+  "hub.recovery": "Código de recuperación creado",
+  "hub.recover": "Hub recuperado con su código",
   "operator.set": "Cambio de quién puede pedir",
   "operation.cancel": "Orden cancelada",
   "inbox.approve": "Orden del Hub aprobada",

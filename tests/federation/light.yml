@@ -1,0 +1,69 @@
+# TEST ONLY, over docker-compose.hub.yml, for tests/federation/light.e2e.mjs and load.e2e.mjs: the
+# light Hub as it is installed, the proxy with the certificate in front, and a node A. Paths are
+# relative to the root, where the first file is.
+
+name: grafito-federation-light
+
+services:
+  postgres:
+    ports: ["127.0.0.1:25430:5432"]
+    # Its network has no way out: the port is for the test to look at the database.
+    networks: [default, data]
+  app:
+    image: ${FEDERATION_TEST_IMAGE:-grafito-federation-test}
+  gateway:
+    networks:
+      default: { aliases: [hub-gateway] }
+  backup:
+    image: ${FEDERATION_TEST_BACKUP_IMAGE:-grafito-federation-test-backup}
+    volumes: ["hub_backups:/backups"]
+
+  hub-tls:
+    image: docker.io/library/nginx:1.31.11-alpine
+    networks:
+      default:
+      a: { aliases: [hub.test] }
+    volumes:
+      - ./tests/federation/tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${FEDERATION_TEST_CERTS:-./certs}:/certs:ro
+    depends_on: { gateway: { condition: service_started } }
+
+  a-db:
+    image: docker.io/library/postgres:16-alpine
+    networks: [a]
+    environment: { POSTGRES_USER: grafito, POSTGRES_PASSWORD: test, POSTGRES_DB: grafito }
+    tmpfs: [/var/lib/postgresql/data]
+    ports: ["127.0.0.1:25431:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U grafito -d grafito"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  a-app:
+    image: ${FEDERATION_TEST_IMAGE:-grafito-federation-test}
+    networks: [a]
+    ports: ["127.0.0.1:28081:8080"]
+    environment:
+      FEDERATION_MODE: node
+      DATABASE_URL: postgres://grafito:test@a-db:5432/grafito
+      BETTER_AUTH_URL: http://127.0.0.1:28081
+    volumes: ["a_secrets:/app/.data/secrets"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+    depends_on: { a-db: { condition: service_healthy } }
+
+networks:
+  a:
+
+volumes:
+  hub_backups:
+  a_secrets:

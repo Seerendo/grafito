@@ -2,6 +2,7 @@ import { Braces, Inbox, KeyRound, Mail, Palette, SlidersHorizontal, UserRound } 
 import { useEffect, useState } from "react";
 import { setAccountProfile } from "@/app/account-profile";
 import { useWindowView } from "@/app/window-context";
+import { useLightHub } from "@/app/light-hub";
 import { useMailAvailable } from "@/app/mail/available";
 import { usePermissions } from "@/app/permissions";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
@@ -46,6 +47,7 @@ export function AccountScreen() {
   const { user, isPending } = useCurrentUserState();
   const can = usePermissions();
   const mail = useMailAvailable();
+  const light = useLightHub();
   // The section lives in the window, so a reload or a link (/account?section=…) opens it.
   const [place, setPlace] = useWindowView("account");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -96,7 +98,9 @@ export function AccountScreen() {
   }
 
   const items = SECTIONS.filter(
-    (item) => (item.id !== "api" || can(PERMISSION.apiUse)) && (item.id !== "mailboxes" || mail),
+    (item) =>
+      (item.id !== "api" || (can(PERMISSION.apiUse) && !light)) &&
+      (item.id !== "mailboxes" || mail),
   );
   const current = items.find((item) => item.id === section) ?? null;
 

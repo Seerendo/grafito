@@ -127,7 +127,8 @@ docker compose start app mail-sync
 On a new server, with `./backups` and the same `BACKUP_PASSWORD` in `.env`,
 start only the storage first (`docker compose up -d backup minio-init`), write
 what `docker compose exec backup grafito-backup secrets` prints into `.env`,
-except `files-master-key`, then follow steps 2 and 3 and run
+except `files-master-key` and, on a Hub,
+[`federation-key`](FEDERATION.md#restoring-the-hub), then follow steps 2 and 3 and run
 `docker compose up -d`. If the files were encrypted, they open once an
 administrator types that `files-master-key`, or the recovery code kept apart, in
 Administración → Seguridad.

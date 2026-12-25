@@ -29,23 +29,29 @@ export class InvalidRecoveryCode extends Error {
   }
 }
 
-function checksum(secret: Uint8Array): string {
-  return createHash("sha256").update(PREFIX).update(secret).digest("hex").slice(0, 8);
+function checksum(secret: Uint8Array, prefix: string): string {
+  return createHash("sha256").update(prefix).update(secret).digest("hex").slice(0, 8);
 }
 
-export function recoveryCode(secret: Uint8Array): string {
+/** 32 bytes to keep on paper. The prefix says what they are for. */
+export function recoveryCode(secret: Uint8Array, prefix = PREFIX): string {
   const groups = Buffer.from(secret).toString("hex").match(/.{8}/g)!;
-  return [PREFIX, ...groups, checksum(secret)].join("-");
+  return [prefix, ...groups, checksum(secret, prefix)].join("-");
 }
 
 /** Spaces, line breaks and capitals do not matter. */
-export function readRecoveryCode(code: string): MasterKey {
+export function readCode(code: string, prefix: string): Buffer {
   const clean = code.toLowerCase().replace(/\s+/g, "");
-  if (!clean.startsWith(PREFIX)) throw new InvalidRecoveryCode();
-  const digits = clean.slice(PREFIX.length).replace(/-/g, "");
+  if (!clean.startsWith(prefix)) throw new InvalidRecoveryCode();
+  const digits = clean.slice(prefix.length).replace(/-/g, "");
   if (!/^[0-9a-f]{72}$/.test(digits)) throw new InvalidRecoveryCode();
   const secret = Buffer.from(digits.slice(0, 64), "hex");
-  if (checksum(secret) !== digits.slice(64)) throw new InvalidRecoveryCode();
+  if (checksum(secret, prefix) !== digits.slice(64)) throw new InvalidRecoveryCode();
+  return secret;
+}
+
+export function readRecoveryCode(code: string): MasterKey {
+  const secret = readCode(code, PREFIX);
   return { id: masterKeyId(secret), secret };
 }
 

@@ -20,6 +20,7 @@ import { listFederationEvents } from "@/server/federation/events";
 import { ensureIdentity, renameSelf } from "@/server/federation/identity";
 import { keyIdOf } from "@/server/federation/instance-key";
 import * as node from "@/server/federation/node";
+import * as recovery from "@/server/federation/recovery";
 import * as policies from "@/server/federation/policies";
 import * as received from "@/server/federation/received";
 import { policyEffects } from "@/server/policy";
@@ -125,6 +126,7 @@ export const hubState = createServerFn({ method: "GET" })
       operators,
       operations,
       written,
+      kept,
     ] = await Promise.all([
       hub.listNodes(sql),
       rights.has("manage") ? hub.listInvites(sql) : [],
@@ -137,6 +139,7 @@ export const hubState = createServerFn({ method: "GET" })
       rights.has("manage") ? asking.listOperators(sql) : [],
       asking.listOperations(sql, all ? null : context.userId),
       all ? policies.listPolicies(sql) : [],
+      rights.has("manage") ? recovery.recoveryState(sql) : null,
     ]);
     const failing = new Set(
       alerts.filter((item) => !item.closedAt && item.kind !== "offline").map((item) => item.nodeId),
@@ -177,6 +180,7 @@ export const hubState = createServerFn({ method: "GET" })
       operators,
       operations,
       policies: written,
+      recovery: kept,
       // For the roles of the nodes: those the ceiling lets give.
       permissions: await sql<{ key: string; label: string }>`
         select key, label from app_permission
@@ -543,6 +547,46 @@ export const leaveHub = createServerFn({ method: "POST" })
     const admin = await allowed(context.userId, "delegate");
     if (!admin) return DENIED;
     return settled(admin.sql, await node.leave(admin.sql, admin.actor, { software }));
+  });
+
+// Recovering the Hub (federation/recovery.ts) -----------------------------------------------------
+
+/** A code nobody has yet: it counts once whoever asked says that they keep it. */
+export const newRecoveryCode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) =>
+    (await allowed(context.userId, "manage"))
+      ? { ok: true as const, code: recovery.newRecovery() }
+      : DENIED,
+  );
+
+const codeInput = z.object({ code: z.string().max(200) });
+export const keepRecoveryCode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => codeInput.parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage");
+    return admin ? recovery.keepRecovery(admin.sql, admin.actor, data.code) : DENIED;
+  });
+
+export const recoverHub = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => codeInput.parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage");
+    return admin ? recovery.recover(admin.sql, admin.actor, data.code) : DENIED;
+  });
+
+/** `over`: what the copy could not know has been looked at. Otherwise, that there is a copy. */
+export const markRestored = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ over: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage");
+    if (!admin) return DENIED;
+    return data.over
+      ? recovery.closeRestored(admin.sql)
+      : recovery.declareRestored(admin.sql, admin.actor);
   });
 
 /** A new key for this instance, on either side. */

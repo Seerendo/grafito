@@ -132,6 +132,8 @@ export async function sweepNonces(sql: Sql): Promise<void> {
 }
 
 const KEY_TYPE = "grafito-federation-key+jws";
+/** The last ones: whoever is further behind is linked again. */
+export const MOST_CERTIFICATES = 20;
 
 /** The old key says which one follows it. */
 export function certifyKey(instanceId: string, old: InstanceKey, next: InstanceKey) {
@@ -142,23 +144,60 @@ export function certifyKey(instanceId: string, old: InstanceKey, next: InstanceK
     .sign(old.privateKey);
 }
 
-/** From a known key, through what each one signed about the next, to the present one. */
+const RECOVERY_TYPE = "grafito-federation-recovery+jws";
+
+/** `at` grows with each use, so that an old one does not bring back a key that was left. */
+export function certifyRecovery(
+  instanceId: string,
+  recovery: InstanceKey,
+  next: InstanceKey,
+  at: number,
+) {
+  return new CompactSign(
+    new TextEncoder().encode(JSON.stringify({ instanceId, publicKey: next.publicKey, at })),
+  )
+    .setProtectedHeader({ alg: ALGORITHM, typ: RECOVERY_TYPE, kid: recovery.id })
+    .sign(recovery.privateKey);
+}
+
+/** What one instance knows of the keys of another. `recoveryKey`: of its recovery code, public. */
+export type KnownKeys = {
+  publicKey: string;
+  recoveryKey?: string | null;
+  /** The last use of the recovery code that was followed. */
+  recoveredAt?: number;
+};
+export type Step = { publicKey: string; recoveredAt: number; certificate: string };
+
+/**
+ * From a known key to the present one, by the certificates that follow from what is known: signed
+ * by the last key, or by the recovery code. The others say nothing and are left out; one that
+ * should follow and does not hold is an error.
+ */
 export async function followKeys(
   instanceId: string,
-  publicKey: string,
+  known: KnownKeys,
   certificates: readonly string[],
-): Promise<string> {
-  let current = publicKey;
-  for (const certificate of certificates) {
-    const { payload, protectedHeader } = await compactVerify(certificate, publicKeyOf(current), {
+): Promise<Step[]> {
+  let { publicKey, recoveredAt = 0 } = known;
+  const steps: Step[] = [];
+  for (const certificate of certificates.slice(-MOST_CERTIFICATES)) {
+    const { kid, typ } = decodeProtectedHeader(certificate);
+    const byCode =
+      typ === RECOVERY_TYPE && !!known.recoveryKey && kid === keyIdOf(known.recoveryKey);
+    if (!byCode && !(typ === KEY_TYPE && kid === keyIdOf(publicKey))) continue;
+    const signer = byCode ? known.recoveryKey! : publicKey;
+    const { payload } = await compactVerify(certificate, publicKeyOf(signer), {
       algorithms: [ALGORITHM],
     });
-    if (protectedHeader.typ !== KEY_TYPE) throw new Error("not a key certificate");
     const next = certificateSchema.parse(JSON.parse(new TextDecoder().decode(payload)));
     if (next.instanceId !== instanceId) throw new Error("the key of another instance");
-    current = next.publicKey;
+    if (byCode && next.at <= recoveredAt) continue;
+    if (byCode) recoveredAt = next.at;
+    publicKey = next.publicKey;
+    steps.push({ publicKey, recoveredAt, certificate });
   }
-  return current;
+  return steps;
 }
 
 const POLICY_TYPE = "grafito-policy+jws";

@@ -17,7 +17,11 @@ export async function startFederation(sql: Sql): Promise<void> {
     await sweepNonces(sql);
     await addPermissions(sql, mode);
     if (mode === "hub") await (await import("./hub.ts")).sweepInvites(sql);
-    const identity = await ensureIdentity(sql);
+    let identity = await ensureIdentity(sql);
+    if (mode === "hub") {
+      await (await import("./recovery.ts")).lookOnce(sql);
+      identity = await ensureIdentity(sql);
+    }
     const { startHubLoop, startNodeLoop, startPolling } = await import("./loop.ts");
     if (mode === "node") {
       startNodeLoop();

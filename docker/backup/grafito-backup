@@ -321,7 +321,12 @@ case "${1:-db}" in
       exit 1
     }
     recorded database dump_db
-    recorded files copy_files
+    # A light Hub (docker-compose.hub.yml) has no storage of files, and is given no key to one.
+    if [ -n "${S3_SECRET_KEY:-}" ]; then
+      recorded files copy_files
+    else
+      say "no files to copy: S3_SECRET_KEY is not set"
+    fi
     ;;
   list) rclone lsf "$DB" --files-only --include 'grafito-*.dump' | sort ;;
   check)

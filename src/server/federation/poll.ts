@@ -18,7 +18,7 @@ import {
   tellAgain,
   untold,
 } from "./inbox.ts";
-import { addressOf, ask, hubKeyOf, type LinkRow, type Options, trustHubKey } from "./node.ts";
+import { ask, followHub, hubOf, type LinkRow, type Options } from "./node.ts";
 
 /**
  * The request a node keeps at its Hub to hear at once what it is asked, and what it answers. The
@@ -40,17 +40,17 @@ async function talk(
 ): Promise<HubAnswer> {
   const identity = await readIdentity(sql, options.dir);
   if (identity?.state !== "ready") throw new Error("no key");
-  const publicKey = await hubKeyOf(sql, link.hub_id);
-  const { answer, hubKey } = await ask(
+  const hub = await hubOf(sql, link);
+  const { answer, keys } = await ask(
     sql,
     identity,
-    { ...addressOf(link), id: link.hub_id, publicKey },
+    hub,
     action,
     payload,
     options.transport ?? callHub,
     action === "poll" ? { timeoutMs: POLL_MS, signal: options.signal } : undefined,
   );
-  if (hubKey !== publicKey) await trustHubKey(sql, link.hub_id, hubKey);
+  await followHub(sql, hub, keys);
   return answer;
 }
 

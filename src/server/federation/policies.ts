@@ -25,6 +25,8 @@ import { signPolicy } from "./signing.ts";
 const MAX_POLICIES = 200;
 const MAX_EXCEPTION_DAYS = 366;
 const DAY = 86_400_000;
+/** What a node says it holds counts up to here: it cannot use up the versions there are. */
+const BELIEVED = 900_000;
 
 export const digestOf = (document: string) => createHash("sha256").update(document).digest("hex");
 const lockNode = (tx: Sql, nodeId: string) =>
@@ -72,7 +74,12 @@ export async function publishPolicy(
       select version from federation_policy_version where policy_id = ${id}
       order by version desc limit 1
     `;
-    const next = Number(last?.version ?? 0) + 1;
+    // A node may hold a later one, from before this Hub was restored from a copy.
+    const [held] = await tx<{ version: number | null }>`
+      select max(held_version) as version from federation_policy_assignment
+      where policy_id = ${id} and held_version < ${BELIEVED}
+    `;
+    const next = Math.max(Number(last?.version ?? 0), Number(held?.version ?? 0)) + 1;
     const startsAt = new Date(input.startsAt ?? now).toISOString();
     const text = JSON.stringify(
       documentSchema.parse({

@@ -1,10 +1,11 @@
 # Federation
 
-One Grafito, the **Hub**, will govern others, the **nodes**, that keep their own servers, documents,
-keys, users and backups. It is in development: today instances can be linked, suspended and
-revoked, the Hub sees how each one is, it can ask a node for its people, roles, organizations and
-workspaces and change them, and it can write policies for them, **only as far as the node's administrator delegates**. The design and what
-comes next are in [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md).
+One Grafito, the **Hub**, governs others, the **nodes**, that keep their own servers, documents, keys,
+users and backups. The Hub sees how each one is, can ask a node for its people, roles, organizations and
+workspaces and change them, and can write policies for them, **only as far as the node's administrator
+delegates**. It is new, and tested with 100 simulated nodes but not yet in a real federation. Signing in
+or sharing between instances does not exist. The design and what comes next are in
+[FEDERATION-DESIGN.md](FEDERATION-DESIGN.md).
 
 It is off unless `FEDERATION_MODE` is set, and then nothing of it shows or runs.
 
@@ -21,8 +22,21 @@ After `docker compose up -d`, the system's administrators have **Administración
 The Hub needs an address with HTTPS that the nodes reach. A node needs no open port: it only goes out.
 Its containers must be able to reach the Hub, and both clocks must be right, within a minute.
 
+### A light Hub
+
 A Hub that only governs needs four containers: `docker-compose.hub.yml`, whose first lines say how to
-start it.
+start it. It opens in the administration, and it has **no documents**: no desktop, files, search, WebDAV,
+MCP, API, chat, mail accounts nor calls. Uploading to it is refused with the reason. What remains is people,
+roles, organizations, sign-in, outgoing email, sessions, monitoring, audit and the federation. It has no
+bell: the alerts are on its first screen.
+
+`FEDERATION_HUB_PROFILE=light` does it, and that file sets it. On a Hub that already has documents it
+hides them and deletes nothing: without it they are there again.
+
+With 100 simulated nodes, the four containers together took 12% of one core and 247 MB of memory, and a heartbeat
+was answered in 15 ms. A server of 2 processors, 4 GB of memory and 30 GB of disk is enough; copies are
+the largest part of the disk (`BACKUP_KEEP_DAYS`). What was measured and how is in
+[FEDERATION-DESIGN.md](FEDERATION-DESIGN.md#63-size).
 
 ## Linking a node
 
@@ -49,9 +63,48 @@ certificado**. The certificate is always checked.
   key is missing: the Hub revokes it, and it is linked again with a new code.
 - **Two copies of the same node** (a cloned machine, an old snapshot put back) are both suspended when
   the Hub hears them. Revoke it and link the right one again.
-- **The Hub's key is in its backups** only with `BACKUP_PASSWORD`. Restoring a backup of the Hub is not
-  solved yet: it no longer knows the last thing it told each node, takes them for copies, and they have
-  to be revoked and linked again. The nodes go on working meanwhile.
+- **The Hub** comes back from its backup without linking its nodes again: below.
+
+### Restoring the Hub
+
+Before anything happens, on the Hub: set `BACKUP_PASSWORD`, so that its copies include its key, and in
+**Recuperación del Hub** create the **recovery code** and keep it on paper, outside the server. There is one,
+for good. The nodes learn its public half with their next heartbeat, and take no other. A copy made before
+the code does not know it: make one then (`grafito-backup now`). Whoever has the code
+can pass for the Hub.
+
+| What happened                                 | What to do                                                                                                           |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The database has to go back, on this server   | Restore it, as below                                                                                                 |
+| Another server, with the address of the first | Bring `./backups-hub` and `BACKUP_PASSWORD`, restore as below, and then **Dar otra clave al Hub**, with the code     |
+| The disk or the whole machine was put back    | **Volvió desde una copia**: from inside, the database cannot tell                                                    |
+| The key of the Hub was stolen                 | Make the server safe first, then **Dar otra clave al Hub**. Each node stops believing the old key when it next calls |
+
+```bash
+docker compose -f docker-compose.hub.yml stop app
+docker compose -f docker-compose.hub.yml up -d --wait postgres backup
+docker compose -f docker-compose.hub.yml exec backup grafito-backup restore-db
+docker compose -f docker-compose.hub.yml up -d
+```
+
+[OPERATIONS.md](OPERATIONS.md#restore-to-a-point-in-time) says how to choose a copy, and what a full Hub
+needs besides. On another server, passwords stored in the database (outgoing email, LDAP) need the
+`GRAFITO_ENCRYPTION_KEY` that `grafito-backup secrets` prints, in `.env` before the last step. It also prints
+`federation-key`: written with that name in the `grafito_secrets` volume, before the last step too, it saves
+typing the code.
+
+The nodes come back by themselves with their next heartbeat, and the screen counts them. Then **check what
+the copy cannot know**, and press **Ya lo revisé**:
+
+- A node **revoked or suspended after the copy** is active again: revoke it again.
+- A node **linked after it** is not known here: unlink it there, and link it with a new code.
+- **Operators, policies and their exceptions** are those of the copy. A node keeps no policy the Hub no
+  longer has, though what held stays as its own settings.
+- Orders and invitations that were pending are cancelled, and are not sent again.
+
+While each node has not called, a clone of it could come back in its place; the second of the two to speak is
+noticed, as always. Without the key and without the code there is no way back: create a code then, give the Hub another key with
+it, and link every node again.
 
 ## What travels
 

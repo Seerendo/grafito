@@ -1,4 +1,5 @@
 import type { Sql } from "@/lib/db";
+import { isLightHub } from "@/domain/federation/light";
 import { canSwitch, extensionActive as activeFor } from "@/domain/extensions";
 import { grafeno, grafenoProblem, grafenoReachable } from "./graph/grafeno";
 import { latexUrl } from "./latex";
@@ -125,6 +126,7 @@ const CHOSEN_MS = 5_000;
 const chosen = new Map<string, { at: number; on: boolean }>();
 
 export async function extensionChosen(sql: Sql, id: string): Promise<boolean> {
+  if (isLightHub(process.env)) return false;
   const hit = chosen.get(id);
   if (hit && Date.now() - hit.at < CHOSEN_MS) return hit.on;
   const rows = await sql<{ enabled: unknown }>`
@@ -158,6 +160,8 @@ export type ExtensionState = {
 };
 
 export async function readExtensions(sql: Sql, fresh = false): Promise<ExtensionState[]> {
+  // It has none, and asking the services that are not there takes seconds.
+  if (isLightHub(process.env)) return [];
   const rows = await sql<{
     id: string;
     name: string;

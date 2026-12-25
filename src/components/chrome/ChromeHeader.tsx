@@ -5,6 +5,7 @@ import { Command } from "cmdk";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { initials, useAccountProfile } from "@/app/account-profile";
 import { leaveApp } from "@/app/leave";
+import { useLightHub } from "@/app/light-hub";
 import { exactPhraseFilter, findPassages, type Passage } from "@/domain/search-text";
 import { useTableIndex } from "@/app/table-index";
 import { useVault } from "@/app/vault/store";
@@ -74,6 +75,7 @@ export function AccountMenu({
   onAccount?: () => void;
 } = {}) {
   const profile = useAccountProfile();
+  const light = useLightHub();
   const userId = useCurrentUser()?.id;
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -180,18 +182,20 @@ export function AccountMenu({
             <LogOut className="size-4 text-muted" />
             {t("Salir")}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setUnsent(false);
-              void leaveApp(userId).then((left) => setUnsent(!left));
-            }}
-            className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
-          >
-            <MonitorX className="size-4 text-muted" />
-            {t("Salir y olvidar este equipo")}
-          </button>
+          {light ? null : (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setUnsent(false);
+                void leaveApp(userId).then((left) => setUnsent(!left));
+              }}
+              className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
+            >
+              <MonitorX className="size-4 text-muted" />
+              {t("Salir y olvidar este equipo")}
+            </button>
+          )}
           {unsent ? (
             <p role="alert" className="px-3 py-2 text-xs text-danger">
               {t("Hay cambios sin guardar en el servidor. No se cerró la sesión.")}

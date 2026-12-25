@@ -3411,6 +3411,32 @@ again. In `npm test`, on PGLite: `tests/server/federation/policies.test.ts` (17)
 
 Not checked: Firefox and Safari, a real ClamAV behind a policy, and two replicas of a node with policies.
 
+## Round 172: federation, phase 6
+
+The light Hub, its load and its recovery. `tests/federation/light.e2e.mjs` (7, in Chrome) and
+`load.e2e.mjs` (4), both on `docker-compose.hub.yml` as it is installed; `federation.e2e.mjs` (14),
+`policies.e2e.mjs` (8) and `operations.e2e.mjs` (9) again. In `npm test`, on PGLite:
+`tests/server/federation/recovery.test.ts` (9) and `tests/domain/federation/light.test.ts` (3).
+
+| Check                                                                                                               | Result |
+| ------------------------------------------------------------------------------------------------------------------- | ------ |
+| Four containers. Administration and account open with no error in the console; what asks for documents is not shown | ✅     |
+| Uploads, WebDAV, MCP, the API and server functions about documents are refused with the reason                      | ✅     |
+| Restored on the same server, after both sides changed their key: it notices, and the node goes on                   | ✅     |
+| Restored on another server without its key: the recovery code gives it another, and the node goes on                | ✅     |
+| A wrong code does nothing; an old use of the right one brings no key back; a node takes one code, once              | ✅     |
+| After restoring, the second copy of a node is still noticed; what was revoked or taken for a copy before it stays   | ✅     |
+| `grafito-backup now` failed on a light Hub, which has no storage of files: corrected                                | ✅     |
+| Opening its administration waited 3 s for services it does not have: corrected, 0.3 s with 100 nodes                | ✅     |
+| 100 simulated nodes at their usual pace: 12% of one core, 247 MB, heartbeats in 15 ms                               | ✅     |
+| Restored with 100 nodes: all of them back, in 8 s when they call at once                                            | ✅     |
+| Without `FEDERATION_MODE`: no section, no rows, no line in the log, no console errors                               | ✅     |
+
+The figures are in section 6.3 of [FEDERATION-DESIGN.md](docs/FEDERATION-DESIGN.md).
+
+Not checked: Firefox and Safari, a real server of 2 processors, 100 nodes over a real network, and a restored
+disk image (its button is, in `npm test`).
+
 ## Useful commands
 
 ```bash

@@ -171,8 +171,27 @@ function readNav(): { section: Section | null; leaf: Leaf | null; roleId: string
   }
 }
 
+/** What a light Hub does not have (domain/federation/light.ts). */
+const WITHOUT_DOCUMENTS = new Set<Section | Leaf>([
+  "seguridad",
+  "plugins",
+  "cuotas",
+  "cuotas-portafolio",
+  "espacios-trabajo",
+  "indexacion",
+  "grafo",
+  "espacio",
+  "asignado",
+  "fuentes",
+]);
+
 /** Role-filtered subsections shared by cards and sidebar navigation. */
-function leavesOf(
+function leavesOf(view: AdminView, section: Section) {
+  const leaves = allLeaves(view, section);
+  return view.light ? leaves.filter((item) => !WITHOUT_DOCUMENTS.has(item.id)) : leaves;
+}
+
+function allLeaves(
   view: AdminView,
   section: Section,
 ): { id: Leaf; label: string; icon: typeof Users }[] {
@@ -247,20 +266,20 @@ function allowed(view: AdminView, key: string) {
 type Federation = Awaited<ReturnType<typeof federationSection>>;
 
 function visibleNav(view: AdminView, federation: Federation) {
-  return NAV.filter((item) =>
+  return NAV.filter((item) => !view.light || !WITHOUT_DOCUMENTS.has(item.id)).filter((item) =>
     item.id === "federacion"
       ? federation
       : !item.need || item.need.some((key) => allowed(view, key)),
   );
 }
 
-/** The administration, in its window. */
-export function AdminScreen() {
+/** The administration, in its window. `start`: the section to open with. */
+export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
   const { focused } = useWindowInfo();
   const { user, isPending } = useCurrentUserState();
   const [view, setState] = useState<State | null>(null);
   // Restore position only after reload; normal navigation starts fresh.
-  const [section, setSection] = useState<Section | null>(() => readNav().section);
+  const [section, setSection] = useState<Section | null>(() => readNav().section ?? start);
   const [leaf, setLeaf] = useState<Leaf | null>(() => readNav().leaf);
   const [roleId, setRoleId] = useState<string | null>(() => readNav().roleId);
   const autoMenu = useAutoContextMenu();

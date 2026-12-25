@@ -20,10 +20,18 @@ import { closeOperations, takeAnswers, waitForWork } from "./asking.ts";
 import { heartbeatSeconds } from "./config.ts";
 import { recordFederationEvent } from "./events.ts";
 import { adoptKey, type Identity, readIdentity } from "./identity.ts";
-import { keyIdOf, prepareNextKey } from "./instance-key.ts";
+import { keepCertificate, keyIdOf, prepareNextKey } from "./instance-key.ts";
 import { limiter } from "./limiter.ts";
 import { dropAssignments, exchange, forgetResults } from "./policies.ts";
-import { certifyKey, newKeyProved, signMessage, verifyMessage } from "./signing.ts";
+import { lookOnce, noticeRestore } from "./recovery.ts";
+import {
+  certifyKey,
+  followKeys,
+  MOST_CERTIFICATES,
+  newKeyProved,
+  signMessage,
+  verifyMessage,
+} from "./signing.ts";
 import { saveReport } from "./status.ts";
 import { wake } from "./switchboard.ts";
 
@@ -173,15 +181,20 @@ export async function rotateHubKey(sql: Sql, actor: Actor, dir?: string): Promis
   const hub = await ready(sql, dir);
   if (!hub) return { ok: false, error: NOT_READY };
   const next = prepareNextKey(dir);
+  const certificate = await certifyKey(hub.instanceId, hub.key, next);
+  keepCertificate(certificate, dir);
   await adoptKey(sql, hub.instanceId, next, {
     dir,
-    certificate: await certifyKey(hub.instanceId, hub.key, next),
+    certificate,
     reason: `rotated by ${actor.name}`,
   });
   return { ok: true };
 }
 
-/** What each key signed about the next one, from the one a node knows. */
+/**
+ * What each key signed about the next one, from the one a node knows. One that is not here was
+ * made after the copy this Hub was restored from: the node looks for what it can follow.
+ */
 async function keysSince(sql: Sql, hub: Ready, known: string): Promise<string[]> {
   if (known === hub.key.id) return [];
   const rows = await sql<{ key_id: string; certificate: string | null }>`
@@ -189,7 +202,19 @@ async function keysSince(sql: Sql, hub: Ready, known: string): Promise<string[]>
     where instance_id = ${hub.instanceId} order by created_at
   `;
   const from = rows.findIndex((row) => row.key_id === known);
-  return from < 0 ? [] : rows.slice(from + 1).flatMap((row) => row.certificate ?? []);
+  return rows
+    .slice(from + 1)
+    .flatMap((row) => row.certificate ?? [])
+    .slice(-MOST_CERTIFICATES);
+}
+
+async function recoveryOf(sql: Sql): Promise<HubAnswer["recovery"]> {
+  const [row] = await sql<{ recovery_public_key: string | null; recovered_at: number | string }>`
+    select recovery_public_key, recovered_at from federation_self
+  `;
+  return row?.recovery_public_key
+    ? { key: row.recovery_public_key, at: Number(row.recovered_at) }
+    : undefined;
 }
 
 // What nodes ask --------------------------------------------------------------------------------
@@ -216,6 +241,7 @@ export async function answerNode(
   token: string,
   options: { dir?: string; now?: number; holdMs?: number; signal?: AbortSignal } = {},
 ): Promise<Reply> {
+  await lookOnce(sql, options.dir);
   const hub = await ready(sql, options.dir);
   if (!hub) return refuse("busy", 503);
   const expected = {
@@ -226,7 +252,12 @@ export async function answerNode(
   };
   const read = await verifyMessage(sql, token, {
     ...expected,
-    known: action === "enroll" ? claimed(token) : undefined,
+    known:
+      action === "enroll"
+        ? claimed(token)
+        : action === "keys"
+          ? await successor(sql, token)
+          : undefined,
   });
   if (!read.ok) {
     return refuse(read.code, FEDERATION_ERRORS[read.code].status);
@@ -236,6 +267,7 @@ export async function answerNode(
   if (!asked.success) return refuse("invalid_payload", 400);
   // In every answer: the key may have changed since the node knew it, or since the code was made.
   const keys = await keysSince(sql, hub, asked.data.hubKey);
+  const recovery = await recoveryOf(sql);
   const reply: Sign = async (answer) => ({
     status: 200,
     body: {
@@ -243,14 +275,14 @@ export async function answerNode(
         targetInstanceId: message.sourceInstanceId,
         path: message.path,
         correlationId: message.correlationId,
-        payload: { hubName: hub.name, heartbeatSeconds: heartbeatSeconds(), ...answer },
+        payload: { hubName: hub.name, heartbeatSeconds: heartbeatSeconds(), recovery, ...answer },
       }),
       ...(keys.length ? { keys } : {}),
     },
   });
 
   if (action === "enroll") return enroll(sql, hub, message, reply);
-  if (action === "heartbeat") return heartbeat(sql, hub, message, reply);
+  if (action === "heartbeat") return heartbeat(sql, hub, message, reply, options.dir);
   if (action === "keys") return newKey(sql, hub, message, reply);
   if (action === "poll") return poll(sql, message, reply, options);
   if (action === "answers") return answers(sql, message, reply);
@@ -258,6 +290,31 @@ export async function answerNode(
 }
 
 type Sign = (answer: Partial<HubAnswer> & { trust: TrustState }) => Promise<Reply>;
+
+/**
+ * A node whose key this Hub does not know, but follows from the one it does: the node changed it
+ * after the copy this Hub was restored from. It proves no less than a change signed by the old key.
+ */
+async function successor(
+  sql: Sql,
+  token: string,
+): Promise<{ instanceId: string; publicKey: string } | undefined> {
+  try {
+    const body = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
+    const { publicKey, chain } = newKeySchema.parse(body.payload);
+    if (!chain.length) return undefined;
+    const instanceId = String(body.sourceInstanceId);
+    const [known] = await sql<{ public_key: string }>`
+      select public_key from federation_key
+      where instance_id::text = ${instanceId} and state = 'active'
+    `;
+    if (!known) return undefined;
+    const steps = await followKeys(instanceId, { publicKey: known.public_key }, chain);
+    return steps.at(-1)?.publicKey === publicKey ? { instanceId, publicKey } : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Who an instance that enrolls says it is. Its signature must match before any of it is used. */
 function claimed(token: string): { instanceId: string; publicKey: string } | undefined {
@@ -361,65 +418,77 @@ async function enroll(
  * A node says that it is there, and gives back the last value it was given. Whoever gives an
  * older one is a copy, or the original after a copy spoke: nobody can tell which, so both stop.
  * The value before the last is taken too: the answer that carried the last may have been lost.
+ * After this Hub was restored from a copy it takes any value, once from each node (recovery.ts):
+ * of two copies, the second to speak is noticed as always.
  */
 async function heartbeat(
   sql: Sql,
   hub: Ready,
   message: FederationMessage,
   reply: Sign,
+  dir?: string,
 ): Promise<Reply> {
   const parsed = heartbeatSchema.safeParse(message.payload);
   if (!parsed.success) return refuse("invalid_payload", 400);
   const input = parsed.data;
   const nodeId = message.sourceInstanceId;
   const next = random();
-  const result = await sql.transaction(async (tx) => {
-    const [node] = await tx<NodeRow>`
+  const turn = (sure: boolean) =>
+    sql.transaction(async (tx) => {
+      const [node] = await tx<NodeRow>`
       select * from federation_node where id = ${nodeId} for update
     `;
-    if (!node) return null;
-    const { trust } = node;
-    if (trust === "revoked" || trust === "disconnected") return { trust, event: null };
-    if (node.beat_issued_at && Date.parse(message.issuedAt) <= +new Date(node.beat_issued_at))
-      return "stale";
-    const given = input.continuity ? sha256(input.continuity) : null;
-    if (node.trust_reason === "duplicate") return { trust, reason: "duplicate", event: null };
-    if (!given || !(same(node.continuity_hash, given) || same(node.continuity_previous, given))) {
-      await tx`
+      if (!node) return null;
+      const { trust } = node;
+      if (trust === "revoked" || trust === "disconnected") return { trust, event: null };
+      if (node.beat_issued_at && Date.parse(message.issuedAt) <= +new Date(node.beat_issued_at))
+        return "stale" as const;
+      const given = input.continuity ? sha256(input.continuity) : null;
+      if (node.trust_reason === "duplicate") return { trust, reason: "duplicate", event: null };
+      const last = [node.continuity_hash, node.continuity_previous];
+      if (node.continuity_hash && !(given && last.some((value) => same(value, given)))) {
+        if (!sure) return "unsure" as const;
+        await tx`
         update federation_node set trust = 'suspended', suspended_by = 'hub',
           trust_reason = 'duplicate', beat_issued_at = ${message.issuedAt}, updated_at = now()
         where id = ${nodeId}
       `;
-      return { trust: "suspended" as const, reason: "duplicate", event: "trust.duplicate" };
-    }
-    // What the local administrator decided counts as soon as it is known here.
-    let now: TrustState = trust;
-    if (input.paused && canMove(trust, "suspended", "node")) now = "suspended";
-    if (!input.paused && canMove(trust, "active", "node", node.suspended_by)) now = "active";
-    const by = now === trust ? node.suspended_by : now === "suspended" ? "node" : null;
-    await tx`
+        return { trust: "suspended" as const, reason: "duplicate", event: "trust.duplicate" };
+      }
+      // What the local administrator decided counts as soon as it is known here.
+      let now: TrustState = trust;
+      if (input.paused && canMove(trust, "suspended", "node")) now = "suspended";
+      if (!input.paused && canMove(trust, "active", "node", node.suspended_by)) now = "active";
+      const by = now === trust ? node.suspended_by : now === "suspended" ? "node" : null;
+      await tx`
       update federation_node set trust = ${now}, suspended_by = ${by},
         software_version = ${input.software}, delegation = ${JSON.stringify(input.delegation)}::jsonb,
         continuity_hash = ${sha256(next)}, continuity_previous = ${given},
         beat_issued_at = ${message.issuedAt}, seen_at = now()
       where id = ${nodeId}
     `;
-    if (now === "active" && input.report)
-      await saveReport(tx, nodeId, delegatedOnly(input.report, input.delegation));
-    const takes = takesPolicies(input.delegation);
-    if (!takes) await forgetResults(tx, nodeId);
-    const policies =
-      now === "active" && takes && input.policies
-        ? await exchange(tx, hub, nodeId, input.policies)
-        : undefined;
-    return {
-      trust: now,
-      continuity: next,
-      policies,
-      event: now === trust ? null : `trust.${now}`,
-    };
-  });
-  if (!result) return refuse("unknown_key", 401);
+      if (now === "active" && input.report)
+        await saveReport(tx, nodeId, delegatedOnly(input.report, input.delegation));
+      const takes = takesPolicies(input.delegation);
+      if (!takes) await forgetResults(tx, nodeId);
+      const policies =
+        now === "active" && takes && input.policies
+          ? await exchange(tx, hub, nodeId, input.policies)
+          : undefined;
+      return {
+        trust: now,
+        continuity: next,
+        policies,
+        event: now === trust ? null : `trust.${now}`,
+      };
+    });
+  let result = await turn(false);
+  if (result === "unsure") {
+    // Before taking it for a copy: it may be this Hub that went back in time.
+    await noticeRestore(sql, dir);
+    result = await turn(true);
+  }
+  if (!result || result === "unsure") return refuse("unknown_key", 401);
   if (result === "stale") return refuse("stale", 409);
   if (result.event)
     await recordFederationEvent(sql, {
@@ -454,7 +523,10 @@ async function newKey(
       select * from federation_node where id = ${nodeId} for update
     `;
     if (!node) return null;
-    if (node.trust !== "active" && node.trust !== "enrolling") return { trust: node.trust };
+    // One that follows a key from before a copy was restored has no other way to speak.
+    const follows = parsed.data.chain.length > 0 && canMove(node.trust, "revoked", "hub");
+    if (node.trust !== "active" && node.trust !== "enrolling" && !follows)
+      return { trust: node.trust };
     const [held] = await tx<{ instance_id: string; state: string }>`
       select instance_id, state from federation_key where key_id = ${keyId}
     `;

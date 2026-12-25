@@ -6,6 +6,8 @@
  * The global request middleware (src/start.ts) starts them on the first request of any kind.
  * They used to start with the first browser session (requireLease), so after a restart, MCP and
  * REST calls alone never copied new notes to the graph or the search index.
+ *
+ * A light Hub has no documents: only the federation, and what tidies the accounts.
  */
 export async function startBackgroundJobs(): Promise<void> {
   // Before the loops that read stored credentials.
@@ -15,6 +17,15 @@ export async function startBackgroundJobs(): Promise<void> {
   ]);
   const sql = await getSql();
   await rotateSealedSecrets(sql);
+  const { isLightHub } = await import("@/domain/federation/light");
+  if (isLightHub(process.env)) {
+    const [{ startTidying }, { startFederation }] = await Promise.all([
+      import("@/server/notify"),
+      import("@/server/federation/start"),
+    ]);
+    startTidying();
+    return startFederation(sql);
+  }
   const [
     { startNotifier },
     { startGitSync },

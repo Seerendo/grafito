@@ -8,10 +8,13 @@ export const FEDERATION_MODES = ["standalone", "hub", "node"] as const;
 export type FederationMode = (typeof FEDERATION_MODES)[number];
 
 export class InvalidFederationMode extends Error {
-  constructor(value: string) {
+  constructor(
+    value: string,
+    name = "FEDERATION_MODE",
+    valid: readonly string[] = FEDERATION_MODES,
+  ) {
     super(
-      `FEDERATION_MODE=${value.slice(0, 40)} no es válido: usa ${FEDERATION_MODES.join(", ")} ` +
-        "o déjalo vacío.",
+      `${name}=${value.slice(0, 40)} no es válido: usa ${valid.join(", ")} ` + "o déjalo vacío.",
     );
     this.name = "InvalidFederationMode";
   }

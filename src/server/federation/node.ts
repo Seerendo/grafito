@@ -23,7 +23,15 @@ import { type Action, type Actor, inviteProof, type Outcome, pathOf, type Ready 
 import { callHub, type HubAddress, HubUnreachable, type Transport } from "./hub-client.ts";
 import { adoptKey, ensureIdentity, type Identity, readIdentity, renameSelf } from "./identity.ts";
 import { type InstanceKey, keyIdOf, nextKeyWaits, prepareNextKey } from "./instance-key.ts";
-import { followKeys, newKeyProof, signMessage, verifyMessage } from "./signing.ts";
+import {
+  certifyKey,
+  followKeys,
+  type KnownKeys,
+  MOST_CERTIFICATES,
+  newKeyProof,
+  signMessage,
+  verifyMessage,
+} from "./signing.ts";
 
 /**
  * The node's side of the trust: its only Hub, what it delegates and the heartbeat. Everything the
@@ -58,6 +66,8 @@ export type LinkRow = {
   failures: number;
   heartbeat_seconds: number;
   report: unknown;
+  recovery_key: string | null;
+  recovered_at: number | string;
 };
 
 /**
@@ -104,16 +114,28 @@ export const reasonOf = (error: unknown): string => {
   return "bad_answer";
 };
 
+/** Where the Hub is and the keys it is known by. */
+export type KnownHub = HubAddress & { id: string } & KnownKeys;
+export async function hubOf(sql: Sql, link: LinkRow): Promise<KnownHub> {
+  return {
+    ...addressOf(link),
+    id: link.hub_id,
+    publicKey: await hubKeyOf(sql, link.hub_id),
+    recoveryKey: link.recovery_key,
+    recoveredAt: Number(link.recovered_at),
+  };
+}
+
 /** One question to the Hub. Whatever its signature does not cover changes nothing here. */
 export async function ask(
   sql: Sql,
   self: { instanceId: string; key: InstanceKey },
-  hub: HubAddress & { id: string; publicKey: string },
+  hub: KnownHub,
   action: Action,
   payload: Record<string, unknown>,
   transport: Transport,
   limits?: Parameters<Transport>[3],
-): Promise<{ answer: HubAnswer; hubKey: string }> {
+): Promise<{ answer: HubAnswer; keys: { publicKey: string; recoveredAt: number } }> {
   const path = pathOf(action);
   const correlationId = crypto.randomUUID();
   const message = await signMessage(self, {
@@ -134,7 +156,10 @@ export async function ask(
     throw new HubRefused(/^[a-z_]{1,40}$/.test(code) ? code : "bad_answer");
   }
   const keys = Array.isArray(body.keys) ? body.keys.filter((item) => typeof item === "string") : [];
-  const publicKey = await followKeys(hub.id, hub.publicKey, keys);
+  const { publicKey, recoveredAt } = (await followKeys(hub.id, hub, keys)).at(-1) ?? {
+    publicKey: hub.publicKey,
+    recoveredAt: hub.recoveredAt ?? 0,
+  };
   const read = await verifyMessage(sql, body.message, {
     target: self.instanceId,
     path,
@@ -144,7 +169,10 @@ export async function ask(
   if (!read.ok) throw new HubRefused(read.code === "clock_skew" ? read.code : "bad_answer");
   // The answer to this question, and not to another one.
   if (read.message.correlationId !== correlationId) throw new HubRefused("bad_answer");
-  return { answer: answerSchema.parse(read.message.payload), hubKey: publicKey };
+  return {
+    answer: answerSchema.parse(read.message.payload),
+    keys: { publicKey, recoveredAt },
+  };
 }
 
 export async function hubKeyOf(sql: Sql, hubId: string): Promise<string> {
@@ -167,6 +195,27 @@ export async function trustHubKey(sql: Sql, hubId: string, publicKey: string): P
     on conflict (key_id) do update set state = 'active', revoked_at = null, reason = ''
       where federation_key.instance_id = excluded.instance_id
   `;
+}
+
+/** The Hub answered with another key, that follows from the one it was known by. */
+export async function followHub(
+  sql: Sql,
+  hub: KnownHub,
+  now: { publicKey: string; recoveredAt: number },
+): Promise<void> {
+  if (now.publicKey === hub.publicKey) return;
+  const recovered = now.recoveredAt > (hub.recoveredAt ?? 0);
+  await sql.transaction(async (tx) => {
+    await trustHubKey(tx, hub.id, now.publicKey);
+    await tx`update federation_link set recovered_at = greatest(recovered_at, ${now.recoveredAt})`;
+  });
+  await recordFederationEvent(sql, {
+    sourceId: hub.id,
+    operation: "link.hubkey",
+    resource: keyIdOf(now.publicKey),
+    outcome: "ok",
+    reason: recovered ? "recovery" : "rotation",
+  });
 }
 
 // Joining and leaving ---------------------------------------------------------------------------
@@ -242,14 +291,15 @@ export async function join(
       where instance_id <> ${known.instanceId} and instance_id <> ${code.hubId}
         and state <> 'revoked'
     `;
-    await trustHubKey(tx, code.hubId, result.hubKey);
+    await trustHubKey(tx, code.hubId, result.keys.publicKey);
     await tx`delete from federation_link`;
     await tx`
       insert into federation_link (hub_id, hub_name, hub_url, ca_pem, allow_private, state,
-        continuity, contact_at, heartbeat_seconds, next_at)
+        continuity, contact_at, heartbeat_seconds, next_at, recovery_key, recovered_at)
       values (${code.hubId}, ${result.answer.hubName}, ${code.url}, ${input.caPem},
         ${input.allowPrivate}, 'enrolling', ${result.answer.continuity ?? null}, now(),
-        ${result.answer.heartbeatSeconds}, now() + interval '5 seconds')
+        ${result.answer.heartbeatSeconds}, now() + interval '5 seconds',
+        ${result.answer.recovery?.key ?? null}, ${result.answer.recovery?.at ?? 0})
     `;
     await writeDelegation(tx, actor, delegation);
   });
@@ -286,11 +336,7 @@ export async function leave(
   try {
     const identity = await readIdentity(sql, options.dir);
     if (identity?.state !== "ready") return { ok: true, told: false };
-    const hub = {
-      ...addressOf(link),
-      id: link.hub_id,
-      publicKey: await hubKeyOf(sql, link.hub_id),
-    };
+    const hub = await hubOf(sql, link);
     await ask(sql, identity, hub, "disconnect", {}, options.transport ?? callHub);
     return { ok: true, told: true };
   } catch {
@@ -461,7 +507,7 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
     const identity = await readIdentity(sql, options.dir);
     if (identity?.state !== "ready") throw new HubRefused("no_key");
     const self = await finishRotation(sql, identity, link, options);
-    const publicKey = await hubKeyOf(sql, link.hub_id);
+    const hub = await hubOf(sql, link);
     const measured =
       link.state === "active" && !link.paused && options.measure
         ? await options.measure(sql, await listDelegation(sql))
@@ -473,26 +519,32 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
         ? await policiesToTell(sql, options.policies)
         : undefined;
     const report = measured && !paused ? delegatedOnly(measured, delegation) : null;
-    const { answer, hubKey } = await ask(
-      sql,
-      self,
-      { ...addressOf(link), id: link.hub_id, publicKey },
-      "heartbeat",
-      {
-        name: identity.name,
-        software: options.software ?? "",
-        paused,
-        delegation,
-        continuity: link.continuity,
-        report,
-        policies,
-      },
-      options.transport ?? callHub,
-    );
-    if (hubKey !== publicKey) await trustHubKey(sql, link.hub_id, hubKey);
+    const beat = () =>
+      ask(
+        sql,
+        self,
+        hub,
+        "heartbeat",
+        {
+          name: identity.name,
+          software: options.software ?? "",
+          paused,
+          delegation,
+          continuity: link.continuity,
+          report,
+          policies,
+        },
+        options.transport ?? callHub,
+      );
+    const { answer, keys } = await beat().catch(async (error: unknown) => {
+      if (!(error instanceof HubRefused) || error.code !== "unknown_key") throw error;
+      if (!(await showChain(sql, self, hub, options))) throw error;
+      return beat();
+    });
+    await followHub(sql, hub, keys);
     await settle(sql, owner, link, answer, report);
     if (options.policies && policies && answer.policies && answer.trust === "active")
-      await takePolicies(sql, link, answer, hubKey, options.policies);
+      await takePolicies(sql, link, answer, keys.publicKey, options.policies);
   } catch (error) {
     const failures = link.failures + 1;
     await sql`
@@ -535,6 +587,10 @@ async function settle(
       update federation_link set state = ${state}, reason = ${answer.reason},
         hub_name = ${answer.hubName}, continuity = coalesce(${answer.continuity ?? null}, continuity),
         contact_at = now(), error = '', failures = 0,
+        -- Taken once: whoever stole the key of the Hub cannot put another in its place.
+        recovered_at = case when recovery_key is null then ${answer.recovery?.at ?? 0}::bigint
+          else recovered_at end,
+        recovery_key = coalesce(recovery_key, ${answer.recovery?.key ?? null}),
         report = ${report && JSON.stringify(report)}::jsonb, heartbeat_seconds = ${answer.heartbeatSeconds},
         -- Unless something was decided meanwhile (soon).
         next_at = case when next_at <= now() then now()
@@ -558,6 +614,24 @@ async function settle(
   });
 }
 
+/**
+ * The Hub does not know the key of this instance: if it was restored from a copy, it may know one
+ * from before. It is shown how that one led to this. False when there is nothing to show.
+ */
+async function showChain(sql: Sql, self: Ready, hub: KnownHub, options: Options): Promise<boolean> {
+  const rows = await sql<{ certificate: string }>`
+    select certificate from federation_key
+    where instance_id = ${self.instanceId} and certificate is not null
+    order by created_at desc limit ${MOST_CERTIFICATES}
+  `;
+  if (!rows.length) return false;
+  const proof = newKeyProof(self.key, hub.id, self.instanceId);
+  const chain = rows.map((row) => row.certificate).reverse();
+  const payload = { publicKey: self.key.publicKey, proof, chain };
+  await ask(sql, self, hub, "keys", payload, options.transport ?? callHub);
+  return true;
+}
+
 /** Announces the key that waits, signed by the old one, and only then uses it. */
 async function finishRotation(
   sql: Sql,
@@ -568,11 +642,7 @@ async function finishRotation(
   if (!nextKeyWaits(options.dir)) return identity;
   const next = prepareNextKey(options.dir);
   if (next.id !== identity.key.id) {
-    const hub = {
-      ...addressOf(link),
-      id: link.hub_id,
-      publicKey: await hubKeyOf(sql, link.hub_id),
-    };
+    const hub = await hubOf(sql, link);
     const { answer } = await ask(
       sql,
       identity,
@@ -587,7 +657,15 @@ async function finishRotation(
     // The Hub takes no key then: the old one goes on.
     if (answer.trust !== "active" && answer.trust !== "enrolling") return identity;
   }
-  await adoptKey(sql, identity.instanceId, next, { dir: options.dir, reason: "rotated" });
+  const certificate =
+    next.id === identity.key.id
+      ? undefined
+      : await certifyKey(identity.instanceId, identity.key, next);
+  await adoptKey(sql, identity.instanceId, next, {
+    dir: options.dir,
+    certificate,
+    reason: "rotated",
+  });
   return { ...identity, key: next };
 }
 
