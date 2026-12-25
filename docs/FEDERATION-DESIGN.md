@@ -733,25 +733,25 @@ no operation that takes a function name, SQL, a path, an address or a command. I
 they are valid. Identifiers are `uuid` where the rest of Grafito uses `text`: they are global, and it
 saves space in the only table that grows.
 
-| Table                                               | Side | Holds                                                                                      | Until                                |
-| --------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------ | ------------------------------------ |
-| `federation_self`                                   | Both | One row: `instance_id`, name, public key, `federation_id`                                  | The mode is removed                  |
-| `federation_key`                                    | Both | Public keys of each instance: active, retiring, revoked                                    | Kept: they verify the past           |
-| `federation_event`                                  | Both | Audit: who, what, where, capability, result, approval, correlation, hash of the one before | Retention, 90 days by default        |
-| `federation_nonce`                                  | Both | `messageId` seen                                                                           | 5 minutes                            |
-| `federation_node`                                   | Hub  | Name, responsible, address (informative), trust, versions, capabilities, continuity hash   | Deleted by hand after revocation     |
-| `federation_invite`                                 | Hub  | Hash of the secret, label, expiry, use                                                     | 90 days after it ends                |
-| `federation_operator`                               | Hub  | Which person may use which capability on which node                                        | Withdrawn, or the account is deleted |
-| `federation_status`                                 | Hub  | **One row per node**: the last report                                                      | Overwritten                          |
-| `federation_metric`                                 | Hub  | Hourly and daily summaries                                                                 | 90 days, 2 years                     |
-| `federation_alert`                                  | Hub  | What needs a person, since when, and when it ended                                         | 90 days after it ends                |
-| `federation_operation`                              | Hub  | Commands: small input, state, attempts, minimum result                                     | 90 days after they end               |
-| `federation_policy`, `_version`, `_assignment`      | Hub  | Policies, their signed versions, compliance per node                                       | Kept while the policy lives          |
-| `federation_link`                                   | Node | One row: the Hub, its address, its CA, state, continuity, lease                            | The node leaves                      |
-| `federation_delegation`                             | Node | **The authority on what is delegated**: capability, organizations, approval, expiry        | Withdrawn                            |
-| `federation_inbox`                                  | Node | Commands received: idempotency, decision, result                                           | 90 days after they end               |
-| `federation_policy_received`                        | Node | Signed policy, local decision and exceptions, rule by rule                                 | Replaced or withdrawn                |
-| `federation_subject`, `federation_remote_reference` | Both | Phases 7 and 8: a person or resource of another instance, by instance and id               | —                                    |
+| Table                                          | Side | Holds                                                                                                                                 | Until                                |
+| ---------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `federation_self`                              | Both | One row: `instance_id`, name, public key, `federation_id`                                                                             | The mode is removed                  |
+| `federation_key`                               | Both | Public keys of each instance: active, retiring, revoked                                                                               | Kept: they verify the past           |
+| `federation_event`                             | Both | Audit: who, what, where, capability, result, approval, correlation, hash of the one before                                            | Retention, 90 days by default        |
+| `federation_nonce`                             | Both | `messageId` seen                                                                                                                      | 5 minutes                            |
+| `federation_node`                              | Hub  | Name, responsible, address (informative), trust, versions, capabilities, continuity hash                                              | Deleted by hand after revocation     |
+| `federation_invite`                            | Hub  | Hash of the secret, label, expiry, use                                                                                                | 90 days after it ends                |
+| `federation_operator`                          | Hub  | Which person may use which capability on which node                                                                                   | Withdrawn, or the account is deleted |
+| `federation_status`                            | Hub  | **One row per node**: the last report                                                                                                 | Overwritten                          |
+| `federation_metric`                            | Hub  | Hourly and daily summaries                                                                                                            | 90 days, 2 years                     |
+| `federation_alert`                             | Hub  | What needs a person, since when, and when it ended                                                                                    | 90 days after it ends                |
+| `federation_operation`                         | Hub  | Commands: small input, state, attempts, minimum result                                                                                | 90 days after they end               |
+| `federation_policy`, `_version`, `_assignment` | Hub  | Policies, their signed versions, compliance per node                                                                                  | Kept while the policy lives          |
+| `federation_link`                              | Node | One row: the Hub, its address, its CA, state, continuity, lease                                                                       | The node leaves                      |
+| `federation_delegation`                        | Node | **The authority on what is delegated**: capability, organizations, approval, expiry                                                   | Withdrawn                            |
+| `federation_inbox`                             | Node | Commands received: idempotency, decision, result                                                                                      | 90 days after they end               |
+| `federation_policy_received`                   | Node | Signed policy, local decision and exceptions, rule by rule                                                                            | Replaced or withdrawn                |
+| `federation_remote_reference`                  | Both | Phase 8: a resource of another instance, by instance and id. Those of Phase 7 are in [its design](FEDERATION-PEOPLE-DESIGN.md#8-data) | —                                    |
 
 Against the brief's list: `trust` is a column of the node, `credentials` and `revocations` are states
 of `federation_key`, attempts are a counter with the last error, and `settings` go to `app_setting`
@@ -871,7 +871,7 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
 | `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`, `federation_operator`           |
 | `0092_federation_policy.sql`    | 5     | The four tables of policies                                                 |
 | `0093_federation_recovery.sql`  | 6     | Where the database lives, the last recovery, and the code each node knows   |
-| `0094_federation_subject.sql`   | 7     | `federation_subject`                                                        |
+| `0094_federation_people.sql`    | 7     | The four tables of [federated people](FEDERATION-PEOPLE-DESIGN.md#8-data)   |
 | `0095_federation_reference.sql` | 8     | `federation_remote_reference`                                               |
 
 - Only `create table` and `create index`, with `if not exists`, a column of `federation_key` in 0089 and two
@@ -1312,6 +1312,7 @@ reach of a prompt. They only meet in Phase 10, for reading.
 ## Approval requested
 
 **Phase 7:** federated people. Somebody of one instance is recognized in another as `(instance, id)` and never by
-their email, signing in with their own (OIDC between instances), without shared passwords or cookies. It
-starts with its own design and threat model, before any code. Nothing after the administrative MVP is
+their email, signing in with their own (OIDC between instances), without shared passwords or cookies. Its design and
+threat model are written, and none of it is in the code: [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md).
+What is asked is to build it, with its decisions E1 to E6. Nothing after the administrative MVP is
 needed to use what is there.
