@@ -24,6 +24,8 @@ import {
 import { t, intl } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopWindows } from "@/app/desktop-windows";
+import { useOutside } from "@/app/outside";
+import { RemoteShares } from "@/components/share/RemoteShares";
 import { refreshInbox, useInbox } from "@/app/inbox";
 import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
 import { usePermissions } from "@/app/permissions";
@@ -436,6 +438,7 @@ export function ShareListDesktop({
   onChanged?: (shareId: string) => void;
 }) {
   const inbox = useInbox();
+  const outside = useOutside();
   const items = inbox?.filter((item) => Boolean(item.workspace) === workspaces) ?? null;
   const [selected, setSelected] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
@@ -455,7 +458,7 @@ export function ShareListDesktop({
   return (
     <DesktopFrame place={place} trail={[{ label: title }]}>
       {items === null ? <p className="text-sm text-faint">{t("Cargando…")}</p> : null}
-      {items && items.length === 0 ? (
+      {items && items.length === 0 && (workspaces || outside.places?.length === 0) ? (
         <p className="text-sm text-faint">
           {workspaces
             ? t("No perteneces a ningún espacio de trabajo.")
@@ -482,11 +485,15 @@ export function ShareListDesktop({
           if (!key)
             menu.open(
               event,
-              backgroundItems(place, Boolean(arranged.layout), () => void refreshInbox()),
+              backgroundItems(place, Boolean(arranged.layout), () => {
+                void refreshInbox();
+                void outside.reload();
+              }),
             );
         }}
         {...arranged}
       />
+      {workspaces ? null : <RemoteShares {...outside} />}
       {menu.element}
     </DesktopFrame>
   );

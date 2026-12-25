@@ -114,8 +114,17 @@ export const enter = (at: Site, code: string, transport = direct) =>
     { dir: at.dir, transport },
   );
 
+/** What the bell was told, and what no level lets out (server/visits.ts has the real ones). */
+export const rung: { kind: string; userId: string; actor: string; title: string }[] = [];
+export const closedOut = new Set<string>();
+
 /** What ends with a visit, without what is not in these databases (server/lease.ts). */
 export const effects = {
+  opened: async (_: Sql, items: readonly { targetId: string }[]) =>
+    items.map((item) => !closedOut.has(item.targetId)),
+  tell: async (_: Sql, notice: (typeof rung)[number]) => {
+    rung.push(notice);
+  },
   cut: async (sql: Sql, userId: string) => {
     await sql`delete from "session" where "userId" = ${userId}`;
     await sql`delete from app_lease where user_id = ${userId}`;

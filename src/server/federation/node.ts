@@ -525,7 +525,7 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
         : undefined;
     const people =
       link.state === "active" && !paused && options.people
-        ? await peopleToTell(sql, self)
+        ? await peopleToTell(sql, self, options.people)
         : undefined;
     const report = measured && !paused ? delegatedOnly(measured, delegation) : null;
     const beat = () =>

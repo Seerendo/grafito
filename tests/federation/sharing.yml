@@ -1,0 +1,5 @@
+# TEST ONLY, over compose.yml and people.yml: C may be an instance of before Phase 8
+# (sharing.e2e.mjs), with FEDERATION_TEST_OLD_IMAGE.
+services:
+  c-app:
+    image: ${FEDERATION_TEST_OLD_IMAGE:-grafito-federation-test}

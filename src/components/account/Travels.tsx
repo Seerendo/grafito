@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { intl, t } from "@/app/i18n";
+import { useOutside } from "@/app/outside";
+import { RemoteShares } from "@/components/share/RemoteShares";
 import { endMyTravel, myTravels } from "@/server/visits.functions";
 
 type Travel = Awaited<ReturnType<typeof myTravels>>[number];
+
+/** On a light Hub, that has no «Compartidos conmigo» (share/RemoteShares.tsx). */
+export function SharedOutside() {
+  const outside = useOutside();
+  if (!outside.places?.length) return null;
+  return (
+    <section className="mt-8 max-w-lg border-t border-line pt-6">
+      <h2 className="text-base font-semibold">{t("Compartidos conmigo")}</h2>
+      <RemoteShares {...outside} />
+    </section>
+  );
+}
 
 /** The other instances where the person went with this account. */
 export function Travels() {

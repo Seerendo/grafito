@@ -3463,6 +3463,32 @@ nodes in one process, and `guests.test.ts` (10), which calls the functions of th
 Not checked: Firefox and Safari, three real servers with their own domains, and an external provider at the home. The hours
 were moved in the database, not waited for.
 
+## Round 174: federation, phase 8
+
+Sharing between instances. `tests/federation/sharing.e2e.mjs` (11, in Chrome), on the bench with A, B and C, where C runs
+the image of Phase 7; and again `people.e2e.mjs` (9), `federation.e2e.mjs` (14), `policies.e2e.mjs` (8),
+`operations.e2e.mjs` (9), `load.e2e.mjs` (4) and `light.e2e.mjs` (8, one of them new: a light Hub receives). In `npm test`, on PGLite:
+`tests/server/federation/outside.test.ts` (8), that calls the functions of the screens, and `offers.test.ts` (14), with a Hub
+and its nodes in one process.
+
+| Check                                                                                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Somebody of A who was never in B: notice, list, sign-in, approval, and ends in the document. The owner is told their name                                          | ✅     |
+| A user that does not exist, one without the permission and one that is there: the same to B, down to the length of what A says                                     | ✅     |
+| A folder with the four levels, given to the person, to their organization and in a workspace: 19 ways to a document, reading, plus writing, notices and signatures | ✅     |
+| Restringido stays closed from the screen, a policy of the Hub and the setting written by hand; a setting of before keeps the rest                                  | ✅     |
+| Without the permission: nobody of another instance is listed or added, by the dialog, the chat, MCP nor with their id                                              | ✅     |
+| Another one of A, somebody of C with the number of the offer, or the same one twice: nothing is given                                                              | ✅     |
+| False letters: another key, instance, offer or seal, old, or handed over again after a withdrawal                                                                  | ✅     |
+| 500 shares with A stopped, so that the letters wait at the Hub: no mark of a title, user or text in its database, its logs nor inside the letters                  | ✅     |
+| With the Hub stopped: what was shared opens; classified or revoked, the tree and a link to a file already open are refused                                         | ✅     |
+| C, of Phase 7: it signs in as before, and **Compartir** says that it has to update                                                                                 | ✅     |
+| The key of A changes with a letter on its way: it arrives, sealed again                                                                                            | ✅     |
+| Without `FEDERATION_MODE`: no field, permission, column nor section                                                                                                | ✅     |
+
+Not checked: Firefox and Safari, three real servers with their own domains, and an Office document open in its editor at
+the moment of the withdrawal (that its next request is refused is, in `npm test`).
+
 ## Useful commands
 
 ```bash

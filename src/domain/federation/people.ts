@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { hubAddress } from "./join-code.ts";
+import { OFFERS_BROUGHT } from "./offers.ts";
 
 /**
  * People of one instance in another (docs/FEDERATION-PEOPLE-DESIGN.md): what two instances sign for
@@ -52,6 +53,8 @@ export const cardSchema = z.object({
     .max(300)
     .refine((value) => instanceAddress(value) === value),
   publicKey: randomValue,
+  /** What is only for it is encrypted with this one. An instance of before has none. */
+  sealKey: randomValue.optional(),
   at: seconds,
 });
 export type Card = z.infer<typeof cardSchema>;
@@ -68,6 +71,8 @@ export const personSchema = z.object({
   auth_time: seconds,
   amr: z.array(z.string().max(10)).max(5),
   name: z.string().max(200),
+  /** What was offered to them there (offers.ts), as their instance keeps it. */
+  offers: z.array(z.uuid()).max(OFFERS_BROUGHT).default([]),
 });
 export type Person = z.infer<typeof personSchema>;
 
@@ -79,7 +84,7 @@ export const endingSchema = z.object({
   sub: z.uuid().nullable(),
   at: seconds,
 });
-/** The ending `re` is known. */
+/** The letter `re` is known, whatever came of it. */
 export const endedSchema = z.object({ iss: z.uuid(), aud: z.uuid(), id: z.uuid(), re: z.uuid() });
 
 const cardAndKeys = z.object({

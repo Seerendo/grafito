@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { OFFERS_AT_ONCE } from "@/domain/federation/offers";
 import { PERMISSION } from "@/domain/permissions";
 import { personName } from "@/server/access-trace";
 import { BLOCKED, linkAllowed } from "@/server/classification";
@@ -22,9 +23,20 @@ import { PAGE, peopleBelow, peopleNames } from "@/server/people";
 import { isTextAnchor } from "@/domain/vault/anchor";
 import type { ManualLink } from "@/domain/vault/types";
 import { NOT_YOURS, sharer, sharerFor } from "@/server/share-access";
+import {
+  dateOffers,
+  offerPlaces,
+  offersRefused,
+  arrivedBy,
+  offersWait,
+  sendOffers,
+  shownOffers,
+  withdrawOffer,
+} from "@/server/federation/offers";
 import { changeSharedLink } from "@/server/shared-link";
 import {
   ownerShares,
+  opensOutside,
   ownsTarget,
   revokeShareLink,
   revokeShareSubject,
@@ -34,6 +46,7 @@ import {
   shareOrgCandidates,
   sharedDocText,
   sharedWith,
+  NO_OUTSIDE,
   writePublished,
   writeShare,
 } from "@/server/share";
@@ -106,6 +119,13 @@ export const setShare = createServerFn({ method: "POST" })
         access: z.enum(["read", "edit", "admin"]).default("read"),
         userIds: z.array(id).max(200),
         orgIds: z.array(id).max(200).default([]),
+        /** Somebody of another instance who has never been here, by the user they have there. */
+        offers: z
+          .array(z.object({ instanceId: z.uuid(), login: z.string().max(100) }))
+          .max(OFFERS_AT_ONCE)
+          .default([]),
+        /** Whom the dialog knew to have it: somebody who came in meanwhile is not taken out. */
+        known: z.array(id).max(500).optional(),
         expiresAt: z.number().int().nullable().optional(),
         linkExpiresAt: z.number().int().nullable().optional(),
         /** A public folder: give everything inside it a public link of its own too. */
@@ -121,8 +141,31 @@ export const setShare = createServerFn({ method: "POST" })
     if (!canShare) return { ok: false as const, error: "Tu rol no permite compartir." };
     if (ownerId !== context.userId && !(await ownsTarget(sql, ownerId, data)))
       return { ok: false as const, error: "Eso ya no está." };
-    if (data.visibility === "shared" && data.userIds.length === 0 && data.orgIds.length === 0) {
-      return { ok: false as const, error: "Elige al menos un usuario u organización." };
+    const offers = data.visibility === "shared" ? data.offers : [];
+    const before =
+      data.visibility === "shared"
+        ? (await ownerShares(sql, ownerId)).find(
+            (share) => share.kind === data.kind && share.targetId === data.targetId,
+          )
+        : undefined;
+    if (before && data.known) {
+      const seen = new Set([...data.known, ...data.userIds]);
+      data.userIds.push(...(await arrivedBy(sql, before.id)).filter((one) => !seen.has(one)));
+    }
+    if (
+      data.visibility === "shared" &&
+      ![data.userIds, data.orgIds, offers].some((to) => to.length)
+    ) {
+      if (!before || !(await offersWait(sql, before.id)))
+        return { ok: false as const, error: "Elige al menos un usuario u organización." };
+    }
+    if (offers.length) {
+      const refused = !owner.outside
+        ? NO_OUTSIDE
+        : !(await opensOutside(sql, ownerId, data))
+          ? BLOCKED.outside
+          : await offersRefused(sql, context.userId, offers);
+      if (refused) return { ok: false as const, error: refused };
     }
     if (
       data.visibility === "public" &&
@@ -136,6 +179,16 @@ export const setShare = createServerFn({ method: "POST" })
       },
     );
     if (typeof written === "string") return { ok: false as const, error: written };
+    if (written.shareId && data.visibility === "shared") {
+      if (data.expiresAt !== undefined) await dateOffers(sql, written.shareId, data.expiresAt);
+      if (offers.length)
+        await sendOffers(sql, {
+          shareId: written.shareId,
+          sender: { id: context.userId, name: await personName(sql, context.userId) },
+          offers,
+          expiresAt: data.expiresAt ?? null,
+        });
+    }
     const branch =
       data.visibility === "public" && data.replicate && data.kind === "portfolio"
         ? await publishBranch(sql, ownerId, data.targetId, (target) =>
@@ -162,6 +215,47 @@ const target = z.object({
   targetId: id,
   via: id.optional(),
 });
+
+/** To which instances this may be offered, and the offers of it that nobody took. */
+export const shareOutside = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => target.parse(input))
+  .handler(async ({ context, data }) => {
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner?.canShare) return { places: [], offers: [], arrived: [] };
+    const { sql, ownerId } = owner;
+    const there = (await ownerShares(sql, ownerId)).find(
+      (share) => share.kind === data.kind && share.targetId === data.targetId,
+    );
+    return {
+      places: owner.outside ? await offerPlaces(sql) : [],
+      offers: there ? await shownOffers(sql, there.id) : [],
+      /** Who took one: whoever has the dialog open may not know of them yet. */
+      arrived: there ? await arrivedBy(sql, there.id) : [],
+    };
+  });
+
+/** Take back an offer that nobody took yet: the permission to share outside is not needed for it. */
+export const withdrawShareOffer = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => target.extend({ offerId: z.uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const owner = await sharerFor(context.userId, data.via, data);
+    if (!owner) return { ok: false as const, error: NOT_YOURS };
+    const { sql, canShare, ownerId } = owner;
+    if (!canShare) return { ok: false as const, error: "Tu rol no permite compartir." };
+    const there = (await ownerShares(sql, ownerId)).find(
+      (share) => share.kind === data.kind && share.targetId === data.targetId,
+    );
+    if (!there) return { ok: false as const, error: "Eso ya no está." };
+    const done = await withdrawOffer(
+      sql,
+      there.id,
+      data.offerId,
+      await personName(sql, context.userId),
+    );
+    return done.ok ? { ok: true as const, offers: await shownOffers(sql, there.id) } : done;
+  });
 
 /** Remove a recipient and archive its grant interval. */
 export const revokeShareGrant = createServerFn({ method: "POST" })

@@ -1,8 +1,8 @@
 # Grafito Federation: audit and technical design
 
-> **Status: Phases 1 to 6, the administrative MVP, and Phase 7 ([federated people](FEDERATION-PEOPLE-DESIGN.md)) are in
-> the code; everything after them is a proposal.** The first six were approved on 2026-12-24, with decisions D1,
-> D2 and D4, and the seventh on 2026-12-25. What exists of the MVP: `FEDERATION_MODE`, identity,
+> **Status: Phases 1 to 6, the administrative MVP, Phase 7 ([federated people](FEDERATION-PEOPLE-DESIGN.md)) and Phase 8
+> ([sharing](FEDERATION-SHARING-DESIGN.md)) are in the code; everything after them is a proposal.** The first six were
+> approved on 2026-12-24, with decisions D1, D2 and D4, and the other two on 2026-12-25. What exists of the MVP: `FEDERATION_MODE`, identity,
 > signed messages, invitations, registration, delegation, heartbeat, change of keys, suspension,
 > revocation, the detection of copies, `docker-compose.hub.yml`, what the nodes report with its
 > summaries, alerts and retention, what the Hub asks (queries, commands, local approval and
@@ -506,7 +506,7 @@ administrator can require it always, and can remove it only where the table says
 | `federation.mcp.invoke`           | `src/server/mcp/tools.ts`                                                         | Modify | —                                       | 10    |
 | `federation.updates.request`      | —                                                                                 | New    | Always                                  | 12    |
 
-Reading documents is never part of administration. It arrives in Phase 8 through a share that someone
+Reading documents is never part of administration. It arrived in Phase 8 through a share that someone
 with rights over the document makes on purpose, between two instances and out of reach of the Hub
 ([its design](FEDERATION-SHARING-DESIGN.md)).
 
@@ -808,7 +808,7 @@ the first lever. At a more ordinary 100 events a day per node, the total is unde
 | Redis              | Answers cross replicas by Pub/Sub, which is not stored, and **never as a key**: Redis saves snapshots. Losing one only makes the query fail      |
 | Logs               | Codes, ids, sizes and durations only, as `src/server/telemetry.ts` does                                                                          |
 | nginx              | Buffering is already off in both directions, so bodies do not reach its temporary files. The outside proxy needs the same; the guide will say so |
-| Temporary files    | None used. Phase 8, as designed, relays none                                                                                                     |
+| Temporary files    | None used. Phase 8 relays no document                                                                                                            |
 | Audit              | Counts and ids, not rows nor searched words                                                                                                      |
 | Browser            | `no-store`; not in `localStorage`                                                                                                                |
 | Backups of the Hub | Contain only the above                                                                                                                           |
@@ -880,7 +880,7 @@ Numbers are provisional: whichever change is merged first takes the next one. Th
   of `federation_link` in 0091. 0090 and 0091 also withdraw what had been delegated while it was only kept.
   No table from before the federation changes and no row is written: a standalone installation gets empty tables.
   0094 is the exception: it adds to four of them the limit of whoever is of another instance, which no row of
-  before breaks.
+  before breaks. 0095 adds columns to two tables of the federation.
 - Each phase brings only its own tables, so nothing is created before its code exists.
 - They must also run on PGLite, which the unit tests and `npm run dev` use. 0088 does.
 - `federation_nonce` was going to be `unlogged`. It is an ordinary table: emptied by a crash of
@@ -1315,9 +1315,5 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 8:** sharing between instances. Somebody shares a document with a person of another instance, who sees it
-in their own and opens it without a copy of it staying there. Its design and threat model are written, and none
-of it is in the code: [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md). What is asked is to build it, with its
-decisions G1 to G7. Until then, whoever is of another instance signs in to the one that has the document
-([FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md)). Nothing after the administrative MVP is needed to
-use what is there.
+**Phase 9:** the graph between instances. What is asked first is its design and threat model, as for the two
+before it. Nothing after the administrative MVP is needed to use what is there.

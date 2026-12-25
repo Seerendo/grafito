@@ -150,6 +150,41 @@ export async function openedTo(
   return new Set(closed ? userIds.filter((id) => !guests.has(id)) : userIds);
 }
 
+/** Of each of these documents and folders, whether it is there and may go to other instances. */
+export async function openOutside(
+  sql: Sql,
+  items: readonly { ownerId: string; kind: "document" | "portfolio"; targetId: string }[],
+): Promise<boolean[]> {
+  const ids = [...new Set(items.map((item) => item.targetId))].join("\n");
+  const rows = await sql<{ kind: string; owner: string; id: string; folder: string | null }>`
+    select 'document' as kind, user_id as owner, id, portfolio_id as folder from vault_doc
+      where id = any(string_to_array(${ids}, E'\\n')) and not deleted
+    union all
+    select 'portfolio', user_id, id, id from vault_portfolio
+      where id = any(string_to_array(${ids}, E'\\n')) and not deleted
+  `;
+  const keyOf = (kind: string, owner: string, id: string) => JSON.stringify([kind, owner, id]);
+  const folders = new Map(rows.map((row) => [keyOf(row.kind, row.owner, row.id), row.folder]));
+  const marked = new Set(
+    (await sql<{ id: string }>`select distinct owner_id as id from folder_class`).map(
+      (row) => row.id,
+    ),
+  );
+  // Whoever classified nothing is like the rest who did not.
+  const known = new Map<string, Promise<Classes>>();
+  const classesFor = (ownerId: string) => {
+    const key = marked.has(ownerId) ? ownerId : "";
+    if (!known.has(key)) known.set(key, classesOf(sql, ownerId));
+    return known.get(key)!;
+  };
+  const opens: boolean[] = [];
+  for (const { kind, ownerId, targetId } of items) {
+    const folder = folders.get(keyOf(kind, ownerId, targetId));
+    opens.push(folder !== undefined && (await classesFor(ownerId)).allows(folder, "outside"));
+  }
+  return opens;
+}
+
 /** Moving something to a less strict folder lowers its level: only who manages it may. */
 export async function refuseLowering(
   sql: Sql,

@@ -174,6 +174,11 @@ const OPERATION: Record<string, string> = {
   "people.admit": "Persona de otra instancia aprobada",
   "people.close": "Persona de otra instancia cerrada",
   "people.ended": "Otra instancia terminó una visita",
+  "offer.send": "Algo compartido con otra instancia",
+  "offer.take": "Alguien de otra instancia recogió lo compartido",
+  "offer.withdraw": "Retirado algo compartido con otra instancia",
+  "offer.receive": "Otra instancia comparte algo con alguien de aquí",
+  "offer.gone": "Otra instancia retiró algo compartido",
   ...OPERATION_LABEL,
 };
 

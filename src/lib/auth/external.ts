@@ -37,23 +37,28 @@ const failureOf = async (response: Response) =>
   "No se pudo iniciar sesión con esa instancia.";
 
 /** To another instance, to sign in there and come back. The error, if there is one. */
-export async function signInFromHome(home: string): Promise<string | null> {
-  const response = await post("start", { home });
+export async function signInFromHome(home: string, offer?: string): Promise<string | null> {
+  const response = await post("start", { home, offer });
   if (!response.ok) return t(await failureOf(response));
   window.location.assign(((await response.json()) as { url: string }).url);
   return null;
 }
 
-/** Back from it. `waiting`: who has to let them in. */
+/** Back from it. `waiting`: who has to let them in. `open`: the share they were going to. */
 export async function comeIn(
   token: string,
   state: string,
-): Promise<{ ok: true; waiting: string | null } | { ok: false; error: string }> {
+): Promise<
+  { ok: true; waiting: string | null; open?: string | null } | { ok: false; error: string }
+> {
   const response = await post("sign-in", { token, state });
   if (!response.ok) return { ok: false, error: await failureOf(response) };
-  const { waiting } = (await response.json()) as { waiting: string | null };
+  const { waiting, open } = (await response.json()) as {
+    waiting: string | null;
+    open?: string | null;
+  };
   if (waiting === null) rememberBearerFrom(response);
-  return { ok: true, waiting };
+  return { ok: true, waiting, open };
 }
 
 /** Redirect to Google, GitHub, Microsoft or configured SSO. */

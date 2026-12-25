@@ -1,5 +1,8 @@
 import type { Sql } from "@/lib/db";
+import type { NoticeTarget } from "../../domain/notices.ts";
+import type { ShareKind } from "../../domain/share.ts";
 import { GUEST_START, guestRole } from "../../domain/federation/guests.ts";
+import { offerSchema, withdrawalSchema } from "../../domain/federation/offers.ts";
 import {
   type Card,
   CARD_KEYS,
@@ -16,8 +19,11 @@ import {
 import { recordFederationEvent } from "./events.ts";
 import type { Actor, Outcome, Ready } from "./hub.ts";
 import { exchangePeople } from "./introductions.ts";
-import { keyIdOf } from "./instance-key.ts";
+import { type InstanceKey, keyIdOf } from "./instance-key.ts";
 import { readIdentity } from "./identity.ts";
+import { sealOffer, sweepOffers, tendOffers } from "./offers.ts";
+import { dropReference, keepReference, readOffer, sweepReferences } from "./references.ts";
+import { sealKeyOf } from "./sealing.ts";
 import { followKeys, openStatement, signStatement } from "./signing.ts";
 
 /**
@@ -28,10 +34,29 @@ import { followKeys, openStatement, signStatement } from "./signing.ts";
  * compared, which is followed when it changes and never replaced by another.
  */
 
-/** What the rest of Grafito does when a visit ends (server/lease.ts). */
-export type PeopleEffects = { cut(sql: Sql, userId: string): Promise<void> };
+/** What the rest of Grafito does or knows (server/visits.ts). */
+export type PeopleEffects = {
+  /** A visit ended (server/lease.ts). */
+  cut(sql: Sql, userId: string): Promise<void>;
+  /** Of each of these, whether it is there and its level lets it out (server/classification.ts). */
+  opened(
+    sql: Sql,
+    items: readonly { ownerId: string; kind: ShareKind; targetId: string }[],
+  ): Promise<boolean[]>;
+  /** Something for the bell (server/notices.ts). */
+  tell(
+    sql: Sql,
+    notice: {
+      kind: "share" | "taken";
+      userId: string;
+      actor: string;
+      title: string;
+      target: NoticeTarget;
+    },
+  ): Promise<void>;
+};
 
-/** An ending nobody answered is told again. */
+/** A letter nobody answered is told again. */
 const TELL_AGAIN = "10 minutes";
 const LETTER_DAYS = 30;
 const AT_ONCE = 500;
@@ -53,6 +78,7 @@ export type PeerRow = {
   approval: boolean;
   second_factor: boolean;
   ended_at: number | string;
+  seal_key: string | null;
 };
 
 export const peopleOn = async (sql: Sql): Promise<boolean> =>
@@ -77,6 +103,7 @@ async function ownCard(sql: Sql, self: Ready): Promise<PeopleTold["card"]> {
     name: self.name,
     url,
     publicKey: self.key.publicKey,
+    sealKey: sealKeyOf(self.key),
     at: Math.floor(nowSeconds() / DAY) * DAY,
   };
   const rows = await sql<{ certificate: string }>`
@@ -112,37 +139,54 @@ async function noticeEndings(sql: Sql): Promise<void> {
   `;
 }
 
-type Letter = { id: string; to_id: string; kind: string; sub: string | null; re: string | null };
+type Letter = {
+  id: string;
+  to_id: string;
+  kind: "ending" | "ended" | "offer" | "withdrawal";
+  sub: string | null;
+  re: string | null;
+  offer_id: string | null;
+  at: number | string;
+};
+
+/** What a letter says, or null when it cannot be said now. */
+async function written(sql: Sql, from: string, letter: Letter): Promise<object | null> {
+  const at = Number(letter.at);
+  if (letter.kind === "ending") return { sub: letter.sub, at };
+  if (letter.kind === "ended") return { re: letter.re };
+  if (letter.kind === "withdrawal") return { offer: letter.offer_id, at };
+  const sealed = await sealOffer(sql, from, letter.offer_id!);
+  return sealed === null ? null : { offer: letter.offer_id, at, sealed };
+}
 
 /** What goes to the Hub, or undefined when this instance takes no part and has nothing to say. */
-export async function peopleToTell(sql: Sql, self: Ready): Promise<PeopleTold | undefined> {
+export async function peopleToTell(
+  sql: Sql,
+  self: Ready,
+  effects: PeopleEffects,
+): Promise<PeopleTold | undefined> {
   await noticeEndings(sql);
+  await tendOffers(sql, effects);
   const card = await ownCard(sql, self);
-  const waiting = await sql<Letter & { at: number | string }>`
-    select id, to_id, kind, sub, re, at from federation_letter
-    where sent_at is null or sent_at < now() - ${TELL_AGAIN}::interval
+  // An offer waits for the key to write to whom it is for.
+  const waiting = await sql<Letter>`
+    select id, to_id, kind, sub, re, offer_id, at from federation_letter l
+    where (sent_at is null or sent_at < now() - ${TELL_AGAIN}::interval)
+      and (kind <> 'offer' or exists (select 1 from federation_peer p
+        where p.instance_id = l.to_id and p.seal_key is not null and p.public_key = p.card_key))
     order by created_at limit ${LETTERS}
   `;
   const [link] = await sql<{ peers_digest: string }>`select peers_digest from federation_link`;
   if (!card && !waiting.length && !link?.peers_digest) return undefined;
-  // Signed now and not when they were written: the key may have changed.
-  const letters = await Promise.all(
-    waiting.map(async ({ id, to_id, kind, sub, re, at }) => {
-      const base = { iss: self.instanceId, aud: to_id, id };
-      return {
-        id,
-        to: to_id,
-        token:
-          kind === "ending"
-            ? await signStatement(
-                self.key,
-                "ending",
-                JSON.stringify({ ...base, sub, at: Number(at) }),
-              )
-            : await signStatement(self.key, "ended", JSON.stringify({ ...base, re })),
-      };
-    }),
-  );
+  // Signed now and not when they were written: a key may have changed.
+  const letters: PeopleTold["letters"] = [];
+  for (const letter of waiting) {
+    const { id, to_id: to, kind } = letter;
+    const said = await written(sql, self.instanceId, letter);
+    if (!said) continue;
+    const whole = JSON.stringify({ iss: self.instanceId, aud: to, id, ...said });
+    letters.push({ id, to, token: await signStatement(self.key, kind, whole) });
+  }
   return { card, letters, known: link?.peers_digest ?? "" };
 }
 
@@ -150,7 +194,7 @@ export async function peopleToTell(sql: Sql, self: Ready): Promise<PeopleTold | 
 
 export async function receivePeople(
   sql: Sql,
-  self: { instanceId: string },
+  self: { instanceId: string; key: InstanceKey },
   told: PeopleTold,
   news: PeopleNews,
   effects: PeopleEffects,
@@ -173,7 +217,7 @@ export async function receivePeople(
     `;
   } else await sql`update federation_peer set renewed_at = now() where introduced`;
   await sql`update federation_link set peers_digest = ${news.digest}`;
-  for (const letter of news.letters) await takeLetter(sql, self.instanceId, letter);
+  for (const letter of news.letters) await takeLetter(sql, self, letter, effects);
   await endVisits(sql, effects);
 }
 
@@ -216,10 +260,12 @@ async function takeCard(
         )
       : false;
   await sql`
-    insert into federation_peer (instance_id, name, url, card_key, card_at)
-    values (${id}, ${card.name}, ${card.url}, ${card.publicKey}, ${card.at})
+    insert into federation_peer (instance_id, name, url, card_key, card_at, seal_key)
+    values (${id}, ${card.name}, ${card.url}, ${card.publicKey}, ${card.at},
+      ${card.sealKey ?? null})
     on conflict (instance_id) do update set name = excluded.name, url = excluded.url,
-      card_key = excluded.card_key, card_at = excluded.card_at, introduced = true, renewed_at = now(),
+      card_key = excluded.card_key, card_at = excluded.card_at, seal_key = excluded.seal_key,
+      introduced = true, renewed_at = now(),
       public_key = case when ${follows} then excluded.card_key else federation_peer.public_key end
   `;
   if (kept !== null && kept !== card.publicKey && known!.card_key !== card.publicKey)
@@ -235,22 +281,57 @@ async function takeCard(
 /** What another instance says, by the key that was compared here: nobody else ends its visits. */
 async function takeLetter(
   sql: Sql,
-  selfId: string,
+  self: { instanceId: string; key: InstanceKey },
   { from, token }: PeopleNews["letters"][number],
+  effects: PeopleEffects,
 ): Promise<void> {
   const peer = await readPeer(sql, from);
   if (!peer?.public_key) return;
-  const read = async (kind: "ending" | "ended"): Promise<unknown> => {
+  const read = async (kind: Letter["kind"]): Promise<unknown> => {
     try {
       return JSON.parse(await openStatement(token, kind, peer.public_key!));
     } catch {
       return null;
     }
   };
-  const mine = (item: { iss: string; aud: string }) => item.iss === from && item.aud === selfId;
+  const mine = (item: { iss: string; aud: string }) =>
+    item.iss === from && item.aud === self.instanceId;
+  /** Answers that it is known, and writes it down the first time. */
+  const heard = async (operation: string, re: string, id: string, reason = "", resource = "") => {
+    const told = await sql`
+      insert into federation_letter (id, to_id, kind, re, at)
+      select gen_random_uuid(), ${from}, 'ended', ${re}, ${nowSeconds()}
+      where not exists (select 1 from federation_letter where re = ${re} and to_id = ${from})
+      returning id
+    `;
+    if (told.length)
+      await recordFederationEvent(sql, {
+        correlationId: id,
+        sourceId: from,
+        operation,
+        resource,
+        outcome: "ok",
+        reason,
+      });
+  };
   const known = endedSchema.safeParse(await read("ended")).data;
   if (known && mine(known)) {
     await sql`delete from federation_letter where id = ${known.re} and to_id = ${from}`;
+    return;
+  }
+  const offer = offerSchema.safeParse(await read("offer")).data;
+  if (offer && mine(offer)) {
+    const inside = await readOffer(self.key, from, offer);
+    // Written with a key of before, or not for here: without an answer it comes again.
+    if (!inside) return;
+    const reason = await keepReference(sql, peer, offer, inside, effects);
+    await heard("offer.receive", offer.id, offer.offer, reason);
+    return;
+  }
+  const withdrawal = withdrawalSchema.safeParse(await read("withdrawal")).data;
+  if (withdrawal && mine(withdrawal)) {
+    await dropReference(sql, from, withdrawal.offer);
+    await heard("offer.gone", withdrawal.id, withdrawal.offer);
     return;
   }
   const ending = endingSchema.safeParse(await read("ending")).data;
@@ -270,20 +351,7 @@ async function takeLetter(
     delete from federation_guest where instance_id = ${from} and state = 'waiting'
       and token_at <= ended_at
   `;
-  const told = await sql`
-    insert into federation_letter (id, to_id, kind, re, at)
-    select gen_random_uuid(), ${from}, 'ended', ${ending.id}, ${nowSeconds()}
-    where not exists (select 1 from federation_letter where re = ${ending.id} and to_id = ${from})
-    returning id
-  `;
-  if (told.length)
-    await recordFederationEvent(sql, {
-      correlationId: ending.id,
-      sourceId: from,
-      operation: "people.ended",
-      resource: ending.sub ?? "",
-      outcome: "ok",
-    });
+  await heard("people.ended", ending.id, ending.id, "", ending.sub ?? "");
 }
 
 // The end of the visits -------------------------------------------------------------------------
@@ -315,6 +383,9 @@ export async function dropPeers(sql: Sql): Promise<void> {
   `;
   await sql`update federation_subject set ended_at = ${nowSeconds()} where ended_at is null`;
   await sql`delete from federation_letter`;
+  await sql`
+    update federation_offer set state = 'ended', changed_at = now() where state = 'sent'
+  `;
   await sql`update federation_link set peers_digest = ''`;
 }
 
@@ -322,7 +393,7 @@ export async function dropPeers(sql: Sql): Promise<void> {
 export async function tendOwnPeople(sql: Sql, effects: PeopleEffects, dir?: string): Promise<void> {
   const self = await readIdentity(sql, dir);
   if (self?.state === "ready") {
-    const told = await peopleToTell(sql, self);
+    const told = await peopleToTell(sql, self, effects);
     if (told) {
       const news = await exchangePeople(sql, self.instanceId, told);
       await receivePeople(sql, self, told, news, effects);
@@ -339,6 +410,8 @@ export async function sweepPeople(sql: Sql): Promise<void> {
   await sql`
     delete from federation_letter where created_at < now() - ${`${LETTER_DAYS} days`}::interval
   `;
+  await sweepOffers(sql);
+  await sweepReferences(sql);
 }
 
 // What the administrators of here decide --------------------------------------------------------

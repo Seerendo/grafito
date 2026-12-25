@@ -252,6 +252,13 @@ function PeerItem({
       <p className="text-xs text-muted">
         {t("Huella")}: <Fingerprint keyId={peer.keyId} />
       </p>
+      {peer.shared ? (
+        <p className="text-xs text-muted">
+          {peer.shared === 1
+            ? t("1 elemento compartido con su gente")
+            : t("{0} elementos compartidos con su gente", { 0: String(peer.shared) })}
+        </p>
+      ) : null}
       {trouble ? <p className="text-sm text-danger">{t(trouble)}</p> : null}
       {accepted && !peer.keyChanged ? null : (
         <p className="text-sm text-muted">

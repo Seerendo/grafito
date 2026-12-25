@@ -154,6 +154,21 @@ const SUBJECTS: Subject[] = [
       where g.user_id = $1`,
   },
   {
+    file: "compartido-entre-instancias",
+    query: `select 'shared with you' as direction, coalesce(p.name, r.instance_id::text) as instance,
+        r.title, r.shared_by as by, r.kind, r.created_at, r.opened_at, r.hidden, r.gone_at is not null as ended
+      from federation_remote_reference r left join federation_peer p on p.instance_id = r.instance_id
+      where r.user_id = $1
+      union all
+      select 'offered by you', coalesce(p.name, o.instance_id::text), s.title,
+        coalesce(nullif(o.login, ''), g.name), s.kind, o.created_at, null, false,
+        o.state in ('withdrawn', 'ended')
+      from federation_offer o left join federation_peer p on p.instance_id = o.instance_id
+      left join share_item s on s.id = o.share_id
+      left join federation_guest g on g.id = o.guest_id
+      where o.sent_by = $1`,
+  },
+  {
     file: "notificaciones",
     query: `select kind, actor_name, title, created_at, read_at from notice
       where user_id = $1 order by created_at`,

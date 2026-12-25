@@ -29,10 +29,13 @@ import {
   setPublicExcluded,
   setShare,
   shareOrgs,
+  shareOutside,
   shareTrail,
   shareUsers,
+  withdrawShareOffer,
 } from "@/server/share.functions";
 import { t } from "@/app/i18n";
+import { type Invited, type Outside, ShareOutside } from "./ShareOutside";
 
 const loadPeople = (query: string, keep: string[]) => shareUsers({ data: { query, keep } });
 type OrgCandidate = Awaited<ReturnType<typeof shareOrgs>>[number];
@@ -72,6 +75,8 @@ export function ShareDialog({
   const [visibility, setVisibility] = useState<Visibility>(current?.visibility ?? "private");
   const [access, setAccess] = useState<"read" | "edit" | "admin">(current?.access ?? "read");
   const [selected, setSelected] = useState<Set<string>>(new Set(current?.userIds ?? []));
+  /** Whom this dialog knows to have it: the server takes nobody else out when it is saved. */
+  const [known, setKnown] = useState<string[]>(current?.userIds ?? []);
   const [selectedOrgs, setSelectedOrgs] = useState<Set<string>>(new Set(current?.orgIds ?? []));
   const [orgs, setOrgs] = useState<OrgCandidate[]>([]);
   const [query, setQuery] = useState("");
@@ -90,6 +95,9 @@ export function ShareDialog({
   const [replicate, setReplicate] = useState(false);
   const [note, setNote] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
+  const [outside, setOutside] = useState<Outside>({ places: [], offers: [], arrived: [] });
+  const [invited, setInvited] = useState<Invited[]>([]);
+  const [writing, setWriting] = useState<Invited | null>(null);
 
   // A workspace's shares arrive after the dialog opens: what it shows starts from them.
   useEffect(() => {
@@ -102,6 +110,7 @@ export function ShareDialog({
         setVisibility(found.visibility);
         setAccess(found.access);
         setSelected(new Set(found.userIds));
+        setKnown(found.userIds);
         setSelectedOrgs(new Set(found.orgIds));
       })
       .catch(() => setTheirs([]));
@@ -112,6 +121,26 @@ export function ShareDialog({
       .then(setPlaces)
       .catch(() => setPlaces([]));
   }, [kind, id, via]);
+
+  useEffect(() => {
+    void shareOutside({ data: { kind, targetId: id, via } })
+      .then(setOutside)
+      .catch(() => setOutside({ places: [], offers: [], arrived: [] }));
+  }, [kind, id, via]);
+
+  // Somebody of another instance came in since the shares of this browser were read.
+  const came = outside.arrived.filter((one) => !known.includes(one)).join("\n");
+  useEffect(() => {
+    if (via || !came) return;
+    const ids = came.split("\n");
+    void myShares({ data: {} })
+      .then((list) => {
+        setMyShares(list);
+        setKnown((before) => [...new Set([...before, ...ids])]);
+        setSelected((before) => new Set([...before, ...ids]));
+      })
+      .catch(() => {});
+  }, [via, came]);
 
   const uniform = useMemo(() => {
     const all = [...(current?.grants ?? []), ...(current?.orgGrants ?? [])];
@@ -199,7 +228,9 @@ export function ShareDialog({
           visibility,
           access,
           userIds: [...selected],
+          known,
           orgIds: [...selectedOrgs],
+          offers: visibility === "shared" ? [...invited, ...(writing ? [writing] : [])] : [],
           ...(expiresAt !== undefined ? { expiresAt } : {}),
           ...(linkExpiresAt !== undefined ? { linkExpiresAt } : {}),
           replicate: visibility === "public" && kind === "portfolio" && replicate,
@@ -212,6 +243,7 @@ export function ShareDialog({
       }
       setGrantTouched(false);
       setLinkTouched(false);
+      setInvited([]);
       keepShares(result.shares);
       loadTrail();
       if (result.branch) {
@@ -268,6 +300,20 @@ export function ShareDialog({
           return next;
         });
       loadTrail();
+    } catch {
+      setError(t("No se pudo guardar."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const withdraw = async (offerId: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await withdrawShareOffer({ data: { kind, targetId: id, via, offerId } });
+      if (result.ok) setOutside((known) => ({ ...known, offers: result.offers }));
+      else setError(result.error);
     } catch {
       setError(t("No se pudo guardar."));
     } finally {
@@ -424,6 +470,14 @@ export function ShareDialog({
               />
             ))}
           </ul>
+          <ShareOutside
+            outside={outside}
+            invited={invited}
+            busy={busy}
+            onInvite={setInvited}
+            onWriting={setWriting}
+            onWithdraw={(offerId) => void withdraw(offerId)}
+          />
         </div>
       ) : null}
 

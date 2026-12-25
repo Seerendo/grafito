@@ -4,8 +4,8 @@ One Grafito, the **Hub**, governs others, the **nodes**, that keep their own ser
 users and backups. The Hub sees how each one is, can ask a node for its people, roles, organizations and
 workspaces and change them, and can write policies for them, **only as far as the node's administrator
 delegates**. The people of one can also [sign in to another](#people-of-other-instances), if both want it.
-It is new, and tested with 100 simulated nodes but not yet in a real federation. Sharing a document
-between instances does not exist. The design and what comes next are in
+They can also [share documents](#sharing-with-another-instance) with each other.
+It is new, and tested with 100 simulated nodes but not yet in a real federation. The design and what comes next are in
 [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md).
 
 It is off unless `FEDERATION_MODE` is set, and then nothing of it shows or runs.
@@ -224,18 +224,53 @@ Accepting A is trusting whoever administers it: they could sign in to B as anybo
 key of A changes without following from the one before, nobody of A comes in until B compares it again. Without the
 Hub, people go on signing in for a day. What they wrote in B stays there. A light Hub sends its people and takes nobody.
 
+## Sharing with another instance
+
+Beatriz, of **Sede B**, shares a document or a folder with Ana, of **Sede A**. Ana sees it at home, in **Compartidos
+conmigo**, and it opens in B with her account of A. The document never leaves B, and the Hub knows neither what is
+shared nor with whom. It needs [people of A to be able to come in](#people-of-other-instances), and the browser of Ana
+to reach B.
+
+1. In B, the roles that may do it get **Compartir con otras instancias**, besides **Compartir**. None has it at first.
+2. Beatriz opens **Compartir** → **Compartida** → **Alguien de otra instancia**, chooses Sede A and writes the user that
+   Ana has there. If it does not exist, nobody tells her: it stays as **Enviado**, for 30 days at most.
+3. Ana gets a notice. The first time she opens it, B approves her if it approves everybody new. Then she ends in the
+   document, and Beatriz is told her name.
+
+Whoever has been in B already is chosen in the ordinary list, and is told at home just the same.
+
+**What goes out** is decided by the [classification of the folder](OPERATIONS.md#folder-classification), each time it
+is read: Público and Interno do, Confidencial only if the administrator opens it, and Restringido never. What nobody
+classified is Interno. What does not go out does not show, not even inside a shared folder.
+
+They read, or edit if they are allowed to and their role has it. They cannot share it on.
+
+| To end it                                                                      | What was shared                    | In the list of Ana  |
+| ------------------------------------------------------------------------------ | ---------------------------------- | ------------------- |
+| Beatriz revokes it, its date comes, it is deleted or its level does not go out | Closed at the next read            | In some two minutes |
+| Nobody took it, or whoever sent it may not share outside any more              | Nobody can take it                 | In some two minutes |
+| B stops taking people of A                                                     | Closed, and kept if they come back | Stays               |
+
+What was already read, downloaded or copied cannot be taken back. An Office document that is open closes when its editor
+asks again. Ana may take something out of her list, or **Dejar de recibir** from B; Beatriz is not told.
+
+An instance that has not updated since before this says so in **Compartir**, and people go on signing in. A light Hub
+receives, in **Cuenta**, and shares nothing. Whoever administers A could take what is sent to its people: accepting A
+is trusting them.
+
 ## Who may do what
 
-| Permission of the role                    | On   | Allows                                                                       |
-| ----------------------------------------- | ---- | ---------------------------------------------------------------------------- |
-| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                            |
-| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators              |
-| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores**       |
-| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions          |
-| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave               |
-| Entrar en otras instancias (`.travel`)    | Both | Sign in to the instances that were accepted. It is not of the administration |
+| Permission of the role                    | On   | Allows                                                                        |
+| ----------------------------------------- | ---- | ----------------------------------------------------------------------------- |
+| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                             |
+| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators               |
+| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores**        |
+| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions           |
+| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave                |
+| Entrar en otras instancias (`.travel`)    | Both | Sign in to the instances that were accepted. It is not of the administration  |
+| Compartir con otras instancias (`.share`) | Both | Share with people of other instances. Neither is this one, nor on a light Hub |
 
-The system's administrators have them all, and only they can give them. For all but the last, the role also needs
+The system's administrators have them all, and only they can give them. For all but the last two, the role also needs
 **Administrar**. Nobody assigns instances to themselves.
 
 ## On the Hub

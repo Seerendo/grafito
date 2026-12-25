@@ -5,9 +5,11 @@ import { Mark } from "@/components/brand/Mark";
 import { AppFrame } from "@/components/chrome/AppFrame";
 import { sharedWithMe } from "@/server/share.functions";
 import { fetchPublicTree, fetchSharedTree } from "@/app/shared-open";
+import { useOutside } from "@/app/outside";
 import { useSharedView } from "@/app/shared-view";
 import type { SharedTree } from "@/server/share";
 import { OrgSharesSection } from "./OrgShares";
+import { RemoteShares } from "./RemoteShares";
 import { SharedViewer } from "./SharedViewer";
 import { NotePdfHost } from "@/components/vault/NotePdf";
 import { PrintNotice } from "@/components/vault/PrintButton";
@@ -19,6 +21,7 @@ type Inbox = Awaited<ReturnType<typeof sharedWithMe>>;
 export function SharedWithMeScreen() {
   const [items, setItems] = useState<Inbox | null>(null);
   const [error, setError] = useState("");
+  const outside = useOutside();
 
   useEffect(() => {
     void sharedWithMe()
@@ -33,7 +36,7 @@ export function SharedWithMeScreen() {
           <h1 className="font-serif text-3xl tracking-tight">{t("Compartidos conmigo")}</h1>
           {error ? <p className="mt-6 text-sm text-danger">{t(error)}</p> : null}
           {!items && !error ? <p className="mt-6 text-sm text-muted">{t("Cargando…")}</p> : null}
-          {items && items.length === 0 ? (
+          {items && items.length === 0 && outside.places?.length === 0 ? (
             <p className="mt-6 text-sm text-muted">
               {t("Nadie ha compartido nada contigo todavía.")}
             </p>
@@ -65,6 +68,7 @@ export function SharedWithMeScreen() {
               })}
             </ul>
           ) : null}
+          <RemoteShares {...outside} />
           <OrgSharesSection />
         </div>
       </div>

@@ -16,6 +16,7 @@ import {
 import { recordFederationEvent } from "./events.ts";
 import type { Actor, Outcome, Ready } from "./hub.ts";
 import { keyIdOf } from "./instance-key.ts";
+import { openOffer, sharedByInstance, takeOffers } from "./offers.ts";
 import {
   endVisits,
   inTouch,
@@ -24,6 +25,7 @@ import {
   peopleOn,
   readPeer,
 } from "./peers.ts";
+import { offersFor } from "./references.ts";
 import { openStatement, signStatement } from "./signing.ts";
 
 /**
@@ -101,6 +103,7 @@ export async function depart(
     auth_time: inSeconds(who.signedInAt),
     amr: who.secondFactor ? ["pwd", "mfa"] : [],
     name: who.name.slice(0, 80),
+    offers: await offersFor(sql, who.id, input.to),
   };
   const token = await signStatement(self.key, "person", JSON.stringify(person));
   await recordFederationEvent(sql, {
@@ -167,6 +170,8 @@ const journeySchema = z.object({
   state: randomValue,
   nonce: randomValue,
   until: z.number(),
+  /** The offer they were opening: only its id, that is looked for among what is theirs. */
+  offer: z.uuid().optional(),
 });
 
 /**
@@ -178,6 +183,7 @@ export async function setOut(
   self: { instanceId: string },
   home: string,
   now = Date.now(),
+  offer?: string,
 ): Promise<Outcome<{ url: string; cookie: string }>> {
   const peer = await receivesFrom(sql, home);
   if (!peer) return { ok: false, error: "Esta instancia no recibe ahora a personas de esa otra." };
@@ -187,6 +193,7 @@ export async function setOut(
     state: hash(state),
     nonce: hash(nonce),
     until: now + JOURNEY_SECONDS * 1000,
+    ...(offer ? { offer } : {}),
   };
   const query = new URLSearchParams({ to: self.instanceId, state, nonce });
   return {
@@ -216,7 +223,8 @@ export type MakeAccount = (guest: {
 }) => Promise<string>;
 
 export type Arrival =
-  | { state: "in"; userId: string }
+  /** `open`: the share they were opening; null when it is not theirs, or no more. */
+  | { state: "in"; userId: string; open?: string | null }
   | { state: "waiting"; instance: string }
   | { state: "refused"; error: ArrivalError };
 
@@ -225,7 +233,7 @@ export async function arrive(
   sql: Sql,
   self: { instanceId: string },
   input: { token: string; state: string; cookie: string },
-  makeAccount: MakeAccount,
+  rest: { makeAccount: MakeAccount; effects: PeopleEffects },
   now = Date.now(),
 ): Promise<Arrival> {
   const refuse = (error: ArrivalError): Arrival => ({ state: "refused", error });
@@ -324,7 +332,7 @@ export async function arrive(
   }
   const userId =
     guest.user_id ??
-    (await makeAccount({
+    (await rest.makeAccount({
       id: guest.id,
       name,
       plainName: person.name,
@@ -347,7 +355,17 @@ export async function arrive(
     resource: person.sub,
     outcome: "ok",
   });
-  return { state: "in", userId };
+  await takeOffers(
+    sql,
+    { id: guest.id, userId, name, instanceId: person.iss },
+    person.offers,
+    rest.effects,
+  );
+  return {
+    state: "in",
+    userId,
+    ...(journey.offer ? { open: await openOffer(sql, userId, journey.offer, rest.effects) } : {}),
+  };
 }
 
 type GuestRow = {
@@ -401,6 +419,8 @@ export type ShownPeer = {
   incoming: boolean;
   approval: boolean;
   secondFactor: boolean;
+  /** How many things of here are shared with its people. */
+  shared: number;
 };
 export type ShownGuest = {
   id: string;
@@ -420,6 +440,7 @@ export async function peopleState(sql: Sql) {
     select *, state = 'admitted' and coalesce(until > now(), false) as here from federation_guest
     order by (state <> 'waiting'), lower(name), id limit 300
   `;
+  const shared = await sharedByInstance(sql);
   return {
     on: await peopleOn(sql),
     peers: peers.map((peer): ShownPeer => ({
@@ -434,6 +455,7 @@ export async function peopleState(sql: Sql) {
       incoming: peer.incoming,
       approval: peer.approval,
       secondFactor: peer.second_factor,
+      shared: shared.get(peer.instance_id) ?? 0,
     })),
     guests: guests.map((guest): ShownGuest => ({
       id: guest.id,

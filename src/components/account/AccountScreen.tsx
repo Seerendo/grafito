@@ -21,7 +21,7 @@ import { MailForm } from "./MailForm";
 import { PersonalData } from "./PersonalData";
 import { ProfileForm } from "./ProfileForm";
 import { SecondFactor } from "./SecondFactor";
-import { Travels } from "./Travels";
+import { SharedOutside, Travels } from "./Travels";
 import { t } from "@/app/i18n";
 
 /**
@@ -151,6 +151,7 @@ export function AccountScreen() {
                         }}
                       />
                     )}
+                    {light ? <SharedOutside /> : null}
                     <Travels />
                     <PersonalData />
                   </>

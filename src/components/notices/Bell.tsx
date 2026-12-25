@@ -8,6 +8,7 @@ import {
   Handshake,
   MessageSquare,
   Share2,
+  UserCheck,
   Users,
   Video,
   VideoOff,
@@ -31,6 +32,7 @@ import type { Notice, NoticeKind } from "@/domain/notices";
 
 const ICONS: Record<NoticeKind, LucideIcon> = {
   share: Share2,
+  taken: UserCheck,
   form: ClipboardList,
   transfer: FolderInput,
   calendar: CalendarDays,

@@ -210,6 +210,8 @@ const STATEMENTS = {
   person: "grafito-federation-person+jwt",
   ending: "grafito-federation-ending+jws",
   ended: "grafito-federation-ended+jws",
+  offer: "grafito-federation-offer+jws",
+  withdrawal: "grafito-federation-withdrawal+jws",
 } as const;
 export type Statement = keyof typeof STATEMENTS;
 

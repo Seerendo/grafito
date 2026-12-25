@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import type { Locale } from "@/domain/i18n";
+import { guestsAmong } from "./guests";
 import {
   alertMail,
   changesMail,
@@ -298,8 +299,11 @@ export async function deliverNotice(
   await ring(sql, input);
   try {
     const settings = await readMailSettings(sql);
+    // Whoever is of another instance is told there of what is shared, and has no mail here.
+    const away = input.kind === "share" ? await guestsAmong(sql, input.userIds) : new Set<string>();
+    const ids = new Set(input.userIds.filter((id) => id && id !== input.actorId && !away.has(id)));
+    if (away.size && !ids.size && !input.orgIds.length) return quiet;
     if (!mailReady(settings)) return { ...quiet, mailOff: true };
-    const ids = new Set(input.userIds.filter((id) => id && id !== input.actorId));
     for (const orgId of input.orgIds) {
       for (const member of await orgMembers(sql, orgId)) {
         if (member !== input.actorId) ids.add(member);

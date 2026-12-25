@@ -7,7 +7,16 @@ import { isLightHub } from "@/domain/federation/light";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getAuth } from "@/lib/auth/server";
 import { ensureIdentity } from "@/server/federation/identity";
+import { openOffer } from "@/server/federation/offers";
+import {
+  hideReference,
+  openReference,
+  remoteShares,
+  stopReferences,
+} from "@/server/federation/references";
 import { depart, destination, homes, stopTravel, travelsOf } from "@/server/federation/visits";
+import { isGuest } from "@/server/guests";
+import { peopleEffects } from "@/server/visits";
 import { requireLease } from "@/server/lease";
 import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
 
@@ -78,6 +87,63 @@ export const travel = createServerFn({ method: "POST" })
       },
       data,
     );
+  });
+
+/** What people of other instances share with this one, by instance. */
+export const sharedFromOutside = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const who = await traveller(context.userId);
+    return who ? remoteShares(who.sql, context.userId) : [];
+  });
+
+const reference = z.object({ instance: z.uuid(), offer: z.uuid() });
+
+/** The address where something shared from another instance opens. */
+export const openFromOutside = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => reference.parse(input))
+  .handler(async ({ context, data }) => {
+    const who = await traveller(context.userId);
+    if (!who) return NOWHERE;
+    const self = await ensureIdentity(who.sql);
+    return openReference(who.sql, self, context.userId, data.instance, data.offer);
+  });
+
+export const hideFromOutside = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => reference.parse(input))
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    await hideReference(sql, context.userId, data.instance, data.offer);
+    return { ok: true as const };
+  });
+
+export const stopFromOutside = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ instance: z.uuid(), stop: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    await stopReferences(sql, context.userId, data.instance, data.stop);
+    return { ok: true as const };
+  });
+
+/**
+ * Somebody with a session here comes to open what was offered to them: the share, if they have it
+ * already. `guest`: their account is of another instance, and not one of here.
+ */
+export const openOffered = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ offer: z.uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    const takes = federated() && !isLightHub(process.env);
+    return {
+      share: takes ? await openOffer(sql, context.userId, data.offer, peopleEffects) : null,
+      // Where nobody of another instance comes in there is no other account to sign in with.
+      guest: !takes || (await isGuest(sql, context.userId)),
+      as: (await readUserProfile(sql, context.userId)).displayName,
+    };
   });
 
 /** For the account: where the person went. */

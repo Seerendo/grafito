@@ -6,6 +6,7 @@ import { GUEST_SOURCE } from "@/domain/federation/guests";
 import { isLightHub } from "@/domain/federation/light";
 import { federationMode } from "@/domain/federation/mode";
 import { ARRIVAL_ERRORS, JOURNEY_SECONDS, randomValue } from "@/domain/federation/people";
+import type { MakeAccount } from "@/server/federation/visits";
 import type { Sql } from "../db";
 import { getSql } from "../db";
 import { provisionExternalUser } from "./provision.server";
@@ -26,16 +27,16 @@ const cookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/"
 const TRIES = 60;
 
 const load = async () => {
-  const [{ readIdentity }, visits, { guestRoleOf }, { limiter }, { requestIp }] = await Promise.all(
-    [
+  const [{ readIdentity }, visits, { guestRoleOf }, { limiter }, { requestIp }, { peopleEffects }] =
+    await Promise.all([
       import("@/server/federation/identity"),
       import("@/server/federation/visits"),
       import("@/server/federation/peers"),
       import("@/server/federation/limiter"),
       import("@/server/audit"),
-    ],
-  );
-  return { readIdentity, visits, guestRoleOf, limiter, requestIp };
+      import("@/server/visits"),
+    ]);
+  return { readIdentity, visits, guestRoleOf, limiter, requestIp, effects: peopleEffects };
 };
 let allow: ((name: string) => boolean) | undefined;
 
@@ -60,11 +61,11 @@ export function federationPlugin(): BetterAuthPlugin {
     endpoints: {
       federationStart: createAuthEndpoint(
         "/federation/start",
-        { method: "POST", body: z.object({ home: z.uuid() }) },
+        { method: "POST", body: z.object({ home: z.uuid(), offer: z.uuid().optional() }) },
         async (ctx) => {
           const sql = await getSql();
           const { self, visits } = await door(sql, ctx.request);
-          const left = await visits.setOut(sql, self, ctx.body.home);
+          const left = await visits.setOut(sql, self, ctx.body.home, undefined, ctx.body.offer);
           if (!left.ok) throw new APIError("FORBIDDEN", { message: left.error });
           ctx.setCookie(JOURNEY_COOKIE, left.cookie, {
             ...cookieOptions,
@@ -81,12 +82,12 @@ export function federationPlugin(): BetterAuthPlugin {
         },
         async (ctx) => {
           const sql = await getSql();
-          const { self, visits, guestRoleOf } = await door(sql, ctx.request);
+          const { self, visits, guestRoleOf, effects } = await door(sql, ctx.request);
           const cookie = ctx.getCookie(JOURNEY_COOKIE) ?? "";
           // Good for one try.
           ctx.setCookie(JOURNEY_COOKIE, "", { ...cookieOptions, maxAge: 0 });
           const adapter = ctx.context.internalAdapter;
-          const arrival = await visits.arrive(sql, self, { ...ctx.body, cookie }, async (guest) => {
+          const makeAccount: MakeAccount = async (guest) => {
             // Its own id, so it is never the address of somebody of here.
             const email = `${guest.id}@federation.grafito.app`;
             const user =
@@ -109,7 +110,13 @@ export function federationPlugin(): BetterAuthPlugin {
               }),
             });
             return user.id;
-          });
+          };
+          const arrival = await visits.arrive(
+            sql,
+            self,
+            { ...ctx.body, cookie },
+            { makeAccount, effects },
+          );
           if (arrival.state === "refused")
             throw new APIError("FORBIDDEN", { message: ARRIVAL_ERRORS[arrival.error] });
           if (arrival.state === "waiting")
@@ -118,7 +125,7 @@ export function federationPlugin(): BetterAuthPlugin {
           if (!user) throw new APIError("FORBIDDEN", { message: ARRIVAL_ERRORS.invalid });
           const session = await adapter.createSession(user.id);
           await setSessionCookie(ctx, { session, user });
-          return ctx.json({ waiting: null, token: session.token });
+          return ctx.json({ waiting: null, token: session.token, open: arrival.open });
         },
       ),
     },

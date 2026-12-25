@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "@/app/i18n";
-import { comeIn } from "@/lib/auth/external";
-import { travel, travelTo } from "@/server/visits.functions";
+import { comeIn, signInFromHome } from "@/lib/auth/external";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { openFromOutside, openOffered, travel, travelTo } from "@/server/visits.functions";
 import { AuthShell } from "./AuthShell";
 
 /** Going to another instance with the account of here, and coming in with that of another one. */
@@ -94,8 +95,98 @@ export function Departure({ to, state, nonce }: { to: string; state: string; non
   );
 }
 
+const GONE = "Eso ya no está compartido contigo.";
+const sharePath = (shareId: string) => `/shared/${encodeURIComponent(shareId)}`;
+
+/** What is going on, or why it stopped. */
+function Progress({ title, error, back = "/" }: { title: string; error: string; back?: string }) {
+  return (
+    <Page title={title}>
+      {error ? (
+        <>
+          <p role="alert" className="text-sm text-danger">
+            {t(error)}
+          </p>
+          <a href={back} className={PLAIN}>
+            {t("Ir a Grafito")}
+          </a>
+        </>
+      ) : (
+        <p className="text-sm text-muted">{t("Abriendo…")}</p>
+      )}
+    </Page>
+  );
+}
+
+/** From here to something shared at another instance. */
+export function Leaving({ instance, offer }: { instance: string; offer: string }) {
+  const [error, setError] = useState("");
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    void openFromOutside({ data: { instance, offer } })
+      .then((result) => {
+        if (result.ok) window.location.replace(result.url);
+        else setError(result.error);
+      })
+      .catch(() => setError("No se pudo abrir."));
+  }, [instance, offer]);
+  return <Progress title={t("Abrir en otra instancia")} error={error} />;
+}
+
+/**
+ * Somebody comes from their instance to what was shared with them. Whoever is in already and has
+ * it goes straight to it; the rest sign in with their instance and come back to it.
+ */
+export function Opening({ home, offer }: { home: string; offer: string }) {
+  const { user, isPending } = useCurrentUserState();
+  const [error, setError] = useState("");
+  /** Who is in, with an account of here that would be left. */
+  const [as, setAs] = useState<string | null>(null);
+  const asked = useRef(false);
+  const go = async () => {
+    setAs(null);
+    const failed = await signInFromHome(home, offer).catch(() => "No se pudo abrir.");
+    if (failed) setError(failed);
+  };
+  const userId = user?.id;
+  useEffect(() => {
+    if (isPending || asked.current) return;
+    asked.current = true;
+    if (!userId) return void go();
+    void openOffered({ data: { offer } })
+      .then((found) => {
+        if (found.share) window.location.replace(sharePath(found.share));
+        else if (found.guest) void go();
+        else setAs(found.as);
+      })
+      // The session was over.
+      .catch(() => go());
+    // It runs once: `go` is of the same render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPending, userId]);
+  if (as === null) return <Progress title={t("Abrir lo compartido")} error={error} back="/login" />;
+  return (
+    <Page title={t("Abrir lo compartido")}>
+      <p className="text-sm">
+        {t(
+          "Ahora estás aquí como «{0}». Se compartió con tu cuenta de la otra instancia: para abrirlo, sales de esta y entras con aquella.",
+          { 0: as },
+        )}
+      </p>
+      <button type="button" onClick={() => void go()} className={PRIMARY}>
+        {t("Continuar")}
+      </button>
+      <a href="/" className={PLAIN}>
+        {t("Cancelar")}
+      </a>
+    </Page>
+  );
+}
+
 export function Arrival() {
-  const [state, setState] = useState<{ error?: string; waiting?: string }>({});
+  const [state, setState] = useState<{ error?: string; waiting?: string; inside?: boolean }>({});
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current) return;
@@ -108,7 +199,8 @@ export function Arrival() {
       .then((result) => {
         if (!result.ok) setState({ error: result.error });
         else if (result.waiting !== null) setState({ waiting: result.waiting });
-        else window.location.replace("/");
+        else if (result.open === null) setState({ error: GONE, inside: true });
+        else window.location.replace(result.open ? sharePath(result.open) : "/");
       });
   }, []);
   return (
@@ -127,8 +219,8 @@ export function Arrival() {
         <p className="text-sm text-muted">{t("Entrando…")}</p>
       )}
       {state.waiting !== undefined || state.error ? (
-        <a href="/login" className={PLAIN}>
-          {t("Volver")}
+        <a href={state.inside ? "/" : "/login"} className={PLAIN}>
+          {state.inside ? t("Ir a Grafito") : t("Volver")}
         </a>
       ) : null}
     </Page>

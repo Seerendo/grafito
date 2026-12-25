@@ -23,7 +23,8 @@ const access =
   await load<typeof import("../../../src/server/federation/access.ts")>("federation/access");
 const { guestRoleOf } =
   await load<typeof import("../../../src/server/federation/peers.ts")>("federation/peers");
-const { viewItems } = await load<typeof import("../../../src/server/chat-items.ts")>("chat-items");
+const { itemsToSend, viewItems } =
+  await load<typeof import("../../../src/server/chat-items.ts")>("chat-items");
 const { planShared } = await load<typeof import("../../../src/server/export.ts")>("export");
 const { uploadTarget } =
   await load<typeof import("../../../src/server/upload-target.ts")>("upload-target");
@@ -394,8 +395,10 @@ test("without the permission nobody of another instance is added, by any way", a
 
   await allow(true);
   assert.deepEqual(await listed(), [true, true]);
-  assert.equal((await give(["mate", "another"])).ok, true);
+  const given = (await give(["mate", "another"])) as unknown as { notice: { mailOff: boolean } };
   assert.equal(await has("another"), true);
+  // They are told at home: that there is no mail here is not said of them.
+  assert.equal(given.notice.mailOff, false);
   // Without it again: what was given stays, can be kept while changing the rest, and taken away.
   await allow(false);
   assert.equal((await give(["another", "far"])).ok, true);
@@ -418,8 +421,245 @@ test("without the permission nobody of another instance is added, by any way", a
   assert.match(closed.error ?? "", /clasificación/);
   assert.equal(await byMcp(), true);
 
+  // Sent in a conversation with them, and with somebody of here.
+  await sql`
+    insert into chat_conversation (id, kind, last_at, created_at) values ('talk', 'group', 1, 1)
+  `;
+  for (const who of ["owner", "mate", "another"])
+    await sql`
+      insert into chat_member (conversation_id, user_id, joined_at) values ('talk', ${who}, 1)
+    `;
+  const bySending = async (level: string, may: boolean) => {
+    await allow(may);
+    const doc = `owner-${level}-file`;
+    await itemsToSend(
+      sql,
+      "owner",
+      { id: "talk", orgId: null } as never,
+      [{ kind: "document", id: doc }] as never,
+      true,
+      { isAdmin: false, permissions: ["notes.share"] },
+    );
+    const rows = await sql<{ user_id: string }>`
+      select g.user_id from share_grant g join share_item s on s.id = g.share_id
+      where s.target_id = ${doc} order by 1
+    `;
+    return rows.map((row) => row.user_id);
+  };
+  assert.deepEqual(await bySending("internal", false), ["mate"]);
+  assert.deepEqual(await bySending("confidential", true), ["mate"]);
+  assert.deepEqual(await bySending("internal", true), ["another", "mate"]);
+
   // And with the federation off, it is as if nobody had it.
   process.env.FEDERATION_MODE = "standalone";
   assert.deepEqual(await listed(), [false, false]);
+  process.env.FEDERATION_MODE = "node";
+});
+
+test("somebody who was never here is offered it from the same dialog", async () => {
+  const { sealKeyOf } =
+    await load<typeof import("../../../src/server/federation/sealing.ts")>("federation/sealing");
+  const { keyFromSeed } =
+    await load<typeof import("../../../src/server/federation/instance-key.ts")>(
+      "federation/instance-key",
+    );
+  const { tendOffers } =
+    await load<typeof import("../../../src/server/federation/offers.ts")>("federation/offers");
+  const { peopleEffects } = await load<typeof import("../../../src/server/visits.ts")>("visits");
+  const key = keyFromSeed(new Uint8Array(32).fill(3));
+  await sql`
+    insert into federation_self (instance_id, name, key_id, public_key, people)
+    values (${crypto.randomUUID()}, 'Sede B', ${key.id}, ${key.publicKey}, true)
+    on conflict do nothing
+  `;
+  await sql`update federation_self set people = true`;
+  await sql`
+    insert into federation_peer
+      (instance_id, name, url, card_key, public_key, incoming, seal_key)
+    values (${origin}, 'Sede A', 'https://a.test', ${key.publicKey}, ${key.publicKey}, true,
+      ${sealKeyOf(key)})
+  `;
+  const target = { kind: "document", targetId: "owner-public-note" };
+  const set = (more: Record<string, unknown> = {}, as = "owner") =>
+    forms.setShare!({
+      as,
+      data: {
+        ...target,
+        title: "Nota",
+        visibility: "shared",
+        userIds: [],
+        offers: [{ instanceId: origin, login: "Leo.Ruiz" }],
+        ...more,
+      },
+    });
+  const outside = async () =>
+    (await forms.shareOutside!({ as: "owner", data: target })) as unknown as {
+      places: unknown[];
+      offers: { id: string; login: string; state: string }[];
+      arrived: string[];
+    };
+  const role = (on: boolean) =>
+    on
+      ? sql`
+          insert into app_role_permission (role_id, permission_key)
+          values ('miembro', 'federation.share') on conflict do nothing
+        `
+      : sql`
+          delete from app_role_permission
+          where role_id = 'miembro' and permission_key = 'federation.share'
+        `;
+
+  await role(false);
+  forgetRoleGrants();
+  assert.match((await set()).error ?? "", /Tu rol/);
+  assert.deepEqual((await outside()).places, []);
+  await role(true);
+  forgetRoleGrants();
+  assert.match((await set({ targetId: "owner-confidential-note" })).error ?? "", /clasificación/);
+  assert.match((await set({ offers: [] })).error ?? "", /Elige al menos/);
+  // Refused, nothing was written.
+  assert.equal(
+    (await sql`select 1 from share_item where target_id like '%-note' and owner_id = 'owner'`)
+      .length,
+    0,
+  );
+  const saved = await set();
+  assert.equal(saved.ok, true, String(saved.error));
+  const shown = await outside();
+  assert.deepEqual(shown.places, [{ id: origin, name: "Sede A", ready: true }]);
+  assert.deepEqual(
+    shown.offers.map(({ login, state }) => [login, state]),
+    [["leo.ruiz", "sent"]],
+  );
+  // With one waiting, the share is there with nobody in it, and can be saved so.
+  assert.equal((await set({ offers: [], access: "edit" })).ok, true);
+  // It is not somebody else's to see or take back.
+  const byMate = await forms.withdrawShareOffer!({
+    as: "mate",
+    data: { ...target, offerId: shown.offers[0]!.id },
+  });
+  assert.equal(byMate.ok, false);
+
+  // With the levels as they are: classified, nobody takes it any more.
+  await tendOffers(sql, peopleEffects);
+  assert.equal((await outside()).offers[0]?.state, "sent");
+  await classes.classifyFolder(sql, {
+    ownerId: "owner",
+    portfolioId: "owner-public",
+    level: "restricted",
+    actorId: "owner",
+  });
+  await tendOffers(sql, peopleEffects);
+  assert.equal((await outside()).offers[0]?.state, "ended");
+  await classes.classifyFolder(sql, {
+    ownerId: "owner",
+    portfolioId: "owner-public",
+    level: "public",
+    actorId: "owner",
+  });
+  const gone = await forms.withdrawShareOffer!({
+    as: "owner",
+    data: { ...target, offerId: shown.offers[0]!.id },
+  });
+  assert.deepEqual([gone.ok, (await outside()).offers], [true, []]);
+
+  // Somebody comes in while the dialog of the owner is open: saving it does not take them out.
+  assert.equal((await set()).ok, true);
+  const [coming] = (await outside()).offers;
+  await sql`
+    update federation_offer set state = 'taken', login = '',
+      guest_id = (select id from federation_guest where user_id = 'guest')
+    where id = ${coming!.id}
+  `;
+  await sql`
+    insert into share_grant (share_id, user_id, granted_at)
+    select share_id, 'guest', 1 from federation_offer where id = ${coming!.id}
+  `;
+  const has = async () =>
+    (
+      await sql`
+        select 1 from share_grant g join federation_offer o on o.share_id = g.share_id
+        where o.id = ${coming!.id} and g.user_id = 'guest'
+      `
+    ).length === 1;
+  assert.deepEqual((await outside()).arrived, ["guest"]);
+  assert.equal((await set({ offers: [], known: [] })).ok, true);
+  assert.equal(await has(), true);
+  assert.equal((await set({ offers: [], userIds: ["mate"], known: [] })).ok, true);
+  assert.equal(await has(), true);
+  // Seen, and taken out on purpose.
+  assert.equal((await set({ offers: [], userIds: ["mate"], known: ["guest"] })).ok, true);
+  assert.equal(await has(), false);
+
+  // Sent again and taken back by whoever sent it, even without the permission.
+  assert.equal((await set()).ok, true);
+  await role(false);
+  forgetRoleGrants();
+  const [again] = (await outside()).offers;
+  const back = await forms.withdrawShareOffer!({
+    as: "owner",
+    data: { ...target, offerId: again!.id },
+  });
+  assert.equal(back.ok, true);
+  assert.equal(
+    (
+      await sql`
+        select 1 from federation_letter where kind = 'withdrawal'
+          and offer_id in (${shown.offers[0]!.id}, ${again!.id})
+      `
+    ).length,
+    2,
+    "both are told",
+  );
+  // The public link of something is not taken away by offers that cannot go with it.
+  assert.equal((await set({ visibility: "public" })).ok, true);
+  assert.deepEqual((await outside()).offers, []);
+});
+
+test("what is shared from outside is only for whoever may go, and goes in their copy", async () => {
+  const visits = await loadFunctions("visits.functions.ts");
+  const offer = crypto.randomUUID();
+  await sql`update federation_peer set outgoing = true`;
+  await sql`
+    insert into federation_remote_reference (instance_id, offer_id, user_id, kind, title, shared_by)
+    values (${origin}, ${offer}, 'mate', 'document', 'Acta', 'Beatriz')
+  `;
+  const seen = async (as: string) =>
+    (await visits.sharedFromOutside!({ as })) as unknown as { items: { title: string }[] }[];
+  assert.deepEqual(await seen("mate"), []);
+  await sql`
+    insert into app_role_permission (role_id, permission_key) values ('miembro', 'federation.travel')
+    on conflict do nothing
+  `;
+  forgetRoleGrants();
+  assert.equal((await seen("mate"))[0]?.items[0]?.title, "Acta");
+  assert.deepEqual(await seen("owner"), []);
+  const { planPersonalData } =
+    await load<typeof import("../../../src/server/personal-data.ts")>("personal-data");
+  const copy = async (id: string) => {
+    const entries = await planPersonalData(sql, id, { notes: false, files: false });
+    const found = entries.find((entry) => entry.path.includes("compartido-entre-instancias"))!;
+    return Buffer.from((await found.read()) as Uint8Array).toString("utf8");
+  };
+  assert.match(await copy("mate"), /"title": "Acta",\s+"by": "Beatriz"/);
+  assert.match(await copy("owner"), /"offered by you"/);
+  await visits.hideFromOutside!({ as: "owner", data: { instance: origin, offer } });
+  assert.equal((await seen("mate")).length, 1);
+  await visits.stopFromOutside!({ as: "mate", data: { instance: origin, stop: true } });
+  await visits.hideFromOutside!({ as: "mate", data: { instance: origin, offer } });
+  assert.deepEqual(
+    (await seen("mate")).map((place) => place.items),
+    [[]],
+  );
+  // Somebody of here is told that it is not for this account.
+  const there = await visits.openOffered!({ as: "mate", data: { offer } });
+  assert.deepEqual(there, { share: null, guest: false, as: "mate" });
+  process.env.FEDERATION_MODE = "standalone";
+  assert.deepEqual(await seen("mate"), []);
+  assert.equal(
+    ((await visits.openOffered!({ as: "mate", data: { offer } })) as unknown as { guest: boolean })
+      .guest,
+    true,
+  );
   process.env.FEDERATION_MODE = "node";
 });

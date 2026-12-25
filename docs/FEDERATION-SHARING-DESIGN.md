@@ -1,8 +1,11 @@
 # Sharing between instances: design of Phase 8
 
-> **Status: a proposal. None of it is in the code.** It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and
-> stands on [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md), and uses their marks: **New** does not exist,
-> **Modify** exists and changes. The code it cites was read at commit `6d2024f`.
+> **Status: built, with decisions G1 to G7 as recommended (2026-12-25).** It follows
+> [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md),
+> and uses their marks, which describe commit `6d2024f`, before it: **New** did not exist, **Modify** existed and
+> changed. The code is in `offers.ts`, `references.ts` and `sealing.ts` of `src/server/federation/`, and the level in
+> `src/server/classification.ts` and `src/server/share.ts`. What building it changed is in
+> [section 14](#14-what-building-it-changed). How it is used: [FEDERATION.md](FEDERATION.md#sharing-with-another-instance).
 
 Somebody of one instance (the **host**) shares a document or a folder with a person of another one (their **home**).
 It appears in **Compartidos conmigo** at home, and opens on the host. The document never leaves the host: neither
@@ -170,11 +173,12 @@ heartbeat B looks for the offers whose right is no longer there. It is what Phas
 
 `0095_federation_reference.sql`. Two new tables and changes in tables of the federation.
 
-| Table                         | Side | Holds                                                                                                                           |
-| ----------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `federation_offer`            | Host | Share, instance, user as it was written until it is taken, access and date, state: sent, taken, withdrawn or ended; who took it |
-| `federation_remote_reference` | Home | Person, instance, id of the offer, title, who shares it, document or folder, when; whether they took it out                     |
-| `federation_letter`           | Both | **Modify**: the two new kinds, and of which offer                                                                               |
+| Table                         | Side | Holds                                                                                                                             |
+| ----------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `federation_offer`            | Host | Share, instance, user as it was written until it is taken, who sent it, date, state: sent, taken, withdrawn or ended; who took it |
+| `federation_remote_reference` | Home | Person, instance, id of the offer, title, who shares it, document or folder, when; whether they took it out                       |
+| `federation_remote_stop`      | Home | Person and instance they want nothing more from                                                                                   |
+| `federation_letter`           | Both | **Modify**: the two new kinds, and of which offer                                                                                 |
 
 - The Hub keeps nothing new. The letters on their way are in `federation_post`, sealed, until they are handed over.
 - A share exists from the offer, with nobody in it: closing it, or deleting the document, ends its offers.
@@ -261,3 +265,26 @@ On the bench of A, B and C, in a browser, and on PGLite for each refusal. It is 
 The general design estimated XL. Without passing documents through the Hub, and with Office already working, it is
 **L**. The most delicate part is the first: more than forty files ask about shares, and one that forgets to look at the
 level would show what should not be seen. That is why test 4 goes through every one of them.
+
+## 14. What building it changed
+
+- **An offer has no access of its own.** What it gives is that of the share, like for anybody else in it. Two levels in
+  one share would need another screen.
+- **What is given to somebody who was there already is found, not told by who gives it**, as the withdrawals are: before
+  each contact B looks for what its guests have and their instance has not heard. So the chat and MCP count too.
+- **A level that closes and opens again** brings the reference back for whoever had taken it. An offer that nobody had
+  taken ends, and is sent again by hand.
+- **What is sealed carries a mark** of who sends it and of which offer. Without it, somebody who got hold of a letter could
+  sign the same sealed part as theirs.
+- **A reference that is withdrawn leaves its number for 31 days**, without title nor name, so that an old letter handed over
+  again does not bring it back. A letter older than 30 days is not believed.
+- **A letter sealed for a key that has just changed** is not answered, and goes again sealed for the new one.
+- **A title** has 120 letters or 300 bytes, whichever comes first, so that a letter fits whatever its alphabet: about 100
+  Chinese characters.
+- **The administrators of the system may share outside** without anybody giving it to them, as they may go to other
+  instances: their role has every permission and cannot lose one.
+- **The policy of a Hub that closes Otras instancias** needs the node to be of this phase. One of Phase 7 answers that it
+  does not support that rule.
+- **Saving the share takes out only whom the dialog knew.** Somebody may take an offer while it is open, and saving it
+  would have removed them.
+- **Whoever is in B with an account of B** and opens an offer is asked before leaving it for the one of A.

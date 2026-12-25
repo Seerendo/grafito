@@ -538,4 +538,41 @@ export const enFederation: Record<string, string> = {
     "Share documents and folders with people of other instances, if their classification allows it.",
   "Tu visita a esta instancia terminó. Vuelve a entrar.":
     "Your visit to this instance is over. Sign in again.",
+  "1 elemento compartido con su gente": "1 item shared with its people",
+  "{0} elementos compartidos con su gente": "{0} items shared with its people",
+  "Algo compartido con otra instancia": "Something shared with another instance",
+  "Alguien de otra instancia recogió lo compartido":
+    "Somebody of another instance took what was shared",
+  "Retirado algo compartido con otra instancia":
+    "Something shared with another instance, withdrawn",
+  "Otra instancia comparte algo con alguien de aquí":
+    "Another instance shares something with somebody of here",
+  "Otra instancia retiró algo compartido": "Another instance withdrew something shared",
+  "Abrir en otra instancia": "Open at another instance",
+  "Ahora estás aquí como «{0}». Se compartió con tu cuenta de la otra instancia: para abrirlo, sales de esta y entras con aquella.":
+    "You are here as “{0}”. It was shared with your account of the other instance: to open it, you leave this one and sign in with that one.",
+  "Abriendo…": "Opening…",
+  "Abrir lo compartido": "Open what was shared",
+  "En {0}": "At {0}",
+  "Dejar de recibir": "Stop receiving",
+  "Volver a recibir": "Receive again",
+  "Lo nuevo que se comparta contigo allí no te llega.":
+    "New things shared with you there do not reach you.",
+  "Quitar «{0}» de la lista": "Remove “{0}” from the list",
+  "Quitar de la lista": "Remove from the list",
+  "Escribe el usuario que tiene en su instancia.": "Write the user they have at their instance.",
+  "Elige su instancia.": "Choose their instance.",
+  "Alguien de otra instancia": "Somebody of another instance",
+  "Su usuario allí": "Their user there",
+  "Terminó sin que nadie lo recogiera": "It ended and nobody took it",
+  "Se envía al guardar. Verás su nombre cuando lo abra; si ese usuario no existe, nadie te lo dirá.":
+    "It is sent when you save. You will see their name when they open it; if that user does not exist, nobody will tell you.",
+  "{0} tiene que actualizar Grafito para recibir lo que se comparta.":
+    "{0} has to update Grafito to receive what is shared.",
+  Retirar: "Withdraw",
+  "Esa instancia tiene que actualizar Grafito para recibirlo.":
+    "That instance has to update Grafito to receive it.",
+  "Alguien ya lo recogió o ya no está.": "Somebody already took it, or it is no longer there.",
+  "Como mucho 50 avisos sin recoger. Retira alguno.": "At most 50 offers waiting. Withdraw one.",
+  "{0} ya puede abrir «{1}»": "{0} can already open “{1}”",
 };

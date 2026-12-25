@@ -180,6 +180,35 @@ test("A is linked, and the Hub gets a recovery code", async () => {
   );
 });
 
+test("what another instance shares with somebody of the Hub is in their account", async () => {
+  await query("hub", `update federation_self set people = true`);
+  await query(
+    "hub",
+    `insert into federation_peer (instance_id, name, url, card_key, public_key, outgoing)
+     values ($1, 'Sede A', 'https://a.test', 'k', 'k', true)
+     on conflict (instance_id) do update set outgoing = true, public_key = 'k'`,
+    [ids.a],
+  );
+  await query(
+    "hub",
+    `insert into federation_remote_reference (instance_id, offer_id, user_id, kind, title, shared_by)
+     select $1, gen_random_uuid(), user_id, 'document', 'Acta', 'Beatriz' from app_admin`,
+    [ids.a],
+  );
+  const page = await pages.hub.context().newPage();
+  await page.goto(`${BASE}/account`);
+  await page
+    .locator('nav[aria-label="Cuenta"]')
+    .getByRole("button", { name: "Datos de la cuenta", exact: true })
+    .click();
+  await page.locator('[data-instance="Sede A"]').getByRole("link", { name: "Acta" }).waitFor();
+  await shot("light-shared", page);
+  await page.close();
+  await query("hub", `delete from federation_remote_reference`);
+  await query("hub", `delete from federation_peer`);
+  await query("hub", `update federation_self set people = false`);
+});
+
 test("restored on the same server: the Hub notices, and A goes on by itself", async () => {
   const since = await linkedAt();
   assert.match(compose("exec", "-T", "backup", "grafito-backup", "now"), /encrypted/);

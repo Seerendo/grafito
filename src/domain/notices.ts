@@ -7,6 +7,7 @@ import type { WindowView } from "./vault/windows";
 
 export const NOTICE_KINDS = [
   "share",
+  "taken",
   "form",
   "transfer",
   "calendar",
@@ -42,6 +43,7 @@ export type Notice = {
 
 const SAYS: Record<NoticeKind, string> = {
   share: "{0} compartió contigo «{1}»",
+  taken: "{0} ya puede abrir «{1}»",
   form: "{0} te envió el formulario «{1}»",
   transfer: "{0} te transfirió «{1}»",
   calendar: "{0} compartió contigo el calendario «{1}»",

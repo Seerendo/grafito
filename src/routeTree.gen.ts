@@ -31,6 +31,8 @@ import { Route as DavSplatRouteImport } from './routes/dav/$'
 import { Route as FTokenRouteImport } from './routes/f/$token'
 import { Route as FederationGoRouteImport } from './routes/federation/go'
 import { Route as FederationInRouteImport } from './routes/federation/in'
+import { Route as FederationOpenRouteImport } from './routes/federation/open'
+import { Route as FederationToRouteImport } from './routes/federation/to'
 import { Route as FormsTokenRouteImport } from './routes/forms/$token'
 import { Route as FormulariosTokenRouteImport } from './routes/formularios/$token'
 import { Route as MailIndexRouteImport } from './routes/mail.index'
@@ -179,6 +181,16 @@ const FederationGoRoute = FederationGoRouteImport.update({
 const FederationInRoute = FederationInRouteImport.update({
   id: '/federation/in',
   path: '/federation/in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FederationOpenRoute = FederationOpenRouteImport.update({
+  id: '/federation/open',
+  path: '/federation/open',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FederationToRoute = FederationToRouteImport.update({
+  id: '/federation/to',
+  path: '/federation/to',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FormsTokenRoute = FormsTokenRouteImport.update({
@@ -400,6 +412,8 @@ export interface FileRoutesByFullPath {
   '/f/$token': typeof FTokenRoute
   '/federation/go': typeof FederationGoRoute
   '/federation/in': typeof FederationInRoute
+  '/federation/open': typeof FederationOpenRoute
+  '/federation/to': typeof FederationToRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
   '/mail/calendar': typeof MailCalendarRoute
@@ -462,6 +476,8 @@ export interface FileRoutesByTo {
   '/f/$token': typeof FTokenRoute
   '/federation/go': typeof FederationGoRoute
   '/federation/in': typeof FederationInRoute
+  '/federation/open': typeof FederationOpenRoute
+  '/federation/to': typeof FederationToRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
   '/mail/calendar': typeof MailCalendarRoute
@@ -526,6 +542,8 @@ export interface FileRoutesById {
   '/f/$token': typeof FTokenRoute
   '/federation/go': typeof FederationGoRoute
   '/federation/in': typeof FederationInRoute
+  '/federation/open': typeof FederationOpenRoute
+  '/federation/to': typeof FederationToRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
   '/mail/calendar': typeof MailCalendarRoute
@@ -591,6 +609,8 @@ export interface FileRouteTypes {
     | '/f/$token'
     | '/federation/go'
     | '/federation/in'
+    | '/federation/open'
+    | '/federation/to'
     | '/forms/$token'
     | '/formularios/$token'
     | '/mail/calendar'
@@ -653,6 +673,8 @@ export interface FileRouteTypes {
     | '/f/$token'
     | '/federation/go'
     | '/federation/in'
+    | '/federation/open'
+    | '/federation/to'
     | '/forms/$token'
     | '/formularios/$token'
     | '/mail/calendar'
@@ -716,6 +738,8 @@ export interface FileRouteTypes {
     | '/f/$token'
     | '/federation/go'
     | '/federation/in'
+    | '/federation/open'
+    | '/federation/to'
     | '/forms/$token'
     | '/formularios/$token'
     | '/mail/calendar'
@@ -780,6 +804,8 @@ export interface RootRouteChildren {
   FTokenRoute: typeof FTokenRoute
   FederationGoRoute: typeof FederationGoRoute
   FederationInRoute: typeof FederationInRoute
+  FederationOpenRoute: typeof FederationOpenRoute
+  FederationToRoute: typeof FederationToRoute
   FormsTokenRoute: typeof FormsTokenRoute
   FormulariosTokenRoute: typeof FormulariosTokenRoute
   PTokenRoute: typeof PTokenRoute
@@ -965,6 +991,20 @@ declare module '@tanstack/react-router' {
       path: '/federation/in'
       fullPath: '/federation/in'
       preLoaderRoute: typeof FederationInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/federation/open': {
+      id: '/federation/open'
+      path: '/federation/open'
+      fullPath: '/federation/open'
+      preLoaderRoute: typeof FederationOpenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/federation/to': {
+      id: '/federation/to'
+      path: '/federation/to'
+      fullPath: '/federation/to'
+      preLoaderRoute: typeof FederationToRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forms/$token': {
@@ -1377,6 +1417,8 @@ const rootRouteChildren: RootRouteChildren = {
   FTokenRoute: FTokenRoute,
   FederationGoRoute: FederationGoRoute,
   FederationInRoute: FederationInRoute,
+  FederationOpenRoute: FederationOpenRoute,
+  FederationToRoute: FederationToRoute,
   FormsTokenRoute: FormsTokenRoute,
   FormulariosTokenRoute: FormulariosTokenRoute,
   PTokenRoute: PTokenRoute,
