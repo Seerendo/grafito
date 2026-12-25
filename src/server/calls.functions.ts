@@ -276,7 +276,7 @@ export const callPeople = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     try {
       const { sql } = await openCalls(context.userId);
-      const ids = await peopleAllowed(sql, PERMISSION.callsUse, data.query, [context.userId]);
+      const ids = await peopleAllowed(sql, PERMISSION.callsUse, data.query, context.userId);
       return { ok: true as const, people: await peopleNames(sql, ids) };
     } catch (error) {
       return callFailure(error);

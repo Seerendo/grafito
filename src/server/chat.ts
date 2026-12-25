@@ -27,6 +27,7 @@ import type { Sql } from "@/lib/db";
 import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
 import { membersAmong, type Audience } from "./chat-hub.ts";
 import { notice } from "./notices.ts";
+import { findable } from "./guests.ts";
 
 /**
  * Conversations, who is in them and their messages. Every call starts from what the person may
@@ -735,8 +736,9 @@ export async function markRead(
 
 // ── Conversations ────────────────────────────────────────────────────────────
 
-/** Which of these people may use the chat. */
-async function allowedAmong(sql: Sql, ids: readonly string[]) {
+/** Which of these people may use the chat, of those whom the actor may find. */
+async function allowedAmong(sql: Sql, actorId: string, asked: readonly string[]) {
+  const ids = await findable(sql, actorId, asked);
   return sql<{ id: string; name: string }>`
     select u.id, u.name from "user" u
     where u.id = any(string_to_array(${ids.join("\n")}, E'\\n')) and (
@@ -755,7 +757,7 @@ export async function openDirect(sql: Sql, actor: Actor, peerId: string): Promis
     select id from chat_conversation where direct_key = ${key}
   `;
   if (there[0]) return there[0].id;
-  if (!(await allowedAmong(sql, [peerId])).length)
+  if (!(await allowedAmong(sql, actor.id, [peerId])).length)
     throw new ChatError("Esa persona no puede usar el chat.");
   const now = Date.now();
   return sql.transaction(async (tx) => {
@@ -809,6 +811,7 @@ export async function createGroup(
   const name = nameOf(input.name);
   const people = await allowedAmong(
     sql,
+    actor.id,
     input.people.filter((id) => id !== actor.id),
   );
   if (!people.length) throw new ChatError("Elige al menos a una persona.");
@@ -909,7 +912,7 @@ export async function addMembers(
   ids: readonly string[],
 ): Promise<ChatMessage | null> {
   const { name } = await groupFor(sql, actor.id, id);
-  const people = await allowedAmong(sql, ids);
+  const people = await allowedAmong(sql, actor.id, ids);
   if (!people.length) throw new ChatError("Elige al menos a una persona.");
   let joined: { id: string; name: string }[] = [];
   const message = await sql.transaction(async (tx) => {

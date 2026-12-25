@@ -163,6 +163,14 @@ async function enter(site, email) {
   return page;
 }
 
+/** Somebody in front of a browser, who has not been anywhere yet. */
+async function visitor() {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
+  return page;
+}
+
 /** Somebody with a role, and the password of the bench. */
 async function account(site, name, roleId) {
   const id = randomUUID();
@@ -288,6 +296,7 @@ export {
   joined,
   link,
   pages,
+  PASSWORD,
   project,
   query,
   row,
@@ -296,4 +305,5 @@ export {
   SITES,
   trust,
   until,
+  visitor,
 };

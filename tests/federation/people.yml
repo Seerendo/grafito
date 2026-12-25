@@ -1,0 +1,11 @@
+# TEST ONLY, over compose.yml: each instance with a name of its own, because a browser gives the
+# same cookies to every port of a host (people.e2e.mjs).
+services:
+  hub-app:
+    environment: { BETTER_AUTH_URL: "http://hub.localhost:28080" }
+  a-app:
+    environment: { BETTER_AUTH_URL: "http://a.localhost:28081" }
+  b-app:
+    environment: { BETTER_AUTH_URL: "http://b.localhost:28082" }
+  c-app:
+    environment: { BETTER_AUTH_URL: "http://c.localhost:28083" }

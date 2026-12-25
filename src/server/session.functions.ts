@@ -8,6 +8,7 @@ import { assertLease, requireLease, revokeAll, revokeUser, writeTtl } from "@/se
 import { measureStores } from "@/server/measure";
 import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { readPermissionGrants, readUserProfile, allows } from "@/server/profile";
+import { isGuest } from "@/server/guests";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -55,7 +56,11 @@ export const accountState = createServerFn({ method: "GET" })
       select id from "account"
       where "userId" = ${context.userId} and "providerId" = 'credential' and password is not null limit 1
     `;
-    return { ...profile, localPassword: local.length > 0 };
+    return {
+      ...profile,
+      localPassword: local.length > 0,
+      guest: await isGuest(sql, context.userId),
+    };
   });
 
 /** Account interface-language preference. */
@@ -111,6 +116,11 @@ export const updateAccount = createServerFn({ method: "POST" })
       return { ok: false as const, error: "El correo no es válido." };
     }
     const sql = await requireLease(context.userId);
+    if (await isGuest(sql, context.userId)) {
+      const { displayName } = await readUserProfile(sql, context.userId);
+      if (data.name !== displayName)
+        return { ok: false as const, error: "Tu nombre es el que tienes en tu instancia." };
+    }
     await sql`update "user" set name = ${data.name}, "updatedAt" = now() where id = ${context.userId}`;
     const { externalEmail } = await import("@/lib/auth/provision.server");
     // External providers control email through syncExternalEmail.

@@ -58,7 +58,7 @@ export async function provisionExternalUser(
 }
 
 /** Synthetic local/LDAP fallback email addresses do not belong to real recipients. */
-const SYNTHETIC = /@(?:ldap\.)?grafito\.app$/i;
+const SYNTHETIC = /@(?:(?:ldap|federation)\.)?grafito\.app$/i;
 
 /**
  * Refresh external account email from its provider on each sign-in and disallow local editing.

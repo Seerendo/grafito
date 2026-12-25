@@ -13,6 +13,7 @@ import { canAsk } from "./asking";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
 import { History } from "./History";
 import { Operations, Operators } from "./Operations";
+import { Introductions, PeopleCard } from "./People";
 import { Policies } from "./Policies";
 import { Recovery, Restored } from "./Recovery";
 import { Remote } from "./Remote";
@@ -253,6 +254,10 @@ export function HubBoard() {
         <>
           <Operators operators={data.operators} nodes={active} busy={busy} run={run} />
           <Invitations state={data} busy={busy} run={run} />
+          {data.introduced ? <Introductions state={data.introduced} busy={busy} run={run} /> : null}
+          {data.people && data.self.keyId ? (
+            <PeopleCard people={data.people} busy={busy} run={run} />
+          ) : null}
           {data.self.keyId ? own : null}
         </>
       ) : null}

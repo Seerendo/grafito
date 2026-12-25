@@ -3,8 +3,9 @@
 One Grafito, the **Hub**, governs others, the **nodes**, that keep their own servers, documents, keys,
 users and backups. The Hub sees how each one is, can ask a node for its people, roles, organizations and
 workspaces and change them, and can write policies for them, **only as far as the node's administrator
-delegates**. It is new, and tested with 100 simulated nodes but not yet in a real federation. Signing in
-or sharing between instances does not exist. The design and what comes next are in
+delegates**. The people of one can also [sign in to another](#people-of-other-instances), if both want it.
+It is new, and tested with 100 simulated nodes but not yet in a real federation. Sharing a document
+between instances does not exist. The design and what comes next are in
 [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md).
 
 It is off unless `FEDERATION_MODE` is set, and then nothing of it shows or runs.
@@ -192,17 +193,49 @@ Several policies add up, and the strictest of each rule counts. When the node le
 delegating policies, what held stays as its own settings, to be changed as usual. Taking `FEDERATION_MODE`
 away without leaving first is different: only the node's own settings count then.
 
+## People of other instances
+
+Somebody of **Sede A** signs in to **Sede B** with their account of A. B never sees their password nor their email,
+shows them as **Ana Pérez · Sede A**, and decides what they may do. No server calls another one: the
+browser goes to A and comes back, so it has to reach both.
+
+1. In **Federación → Personas de otras instancias**, the administrators of A and B turn it on. It needs the
+   `https` address of each one in `BETTER_AUTH_URL`.
+2. In the Hub, **Presentaciones** introduces A and B. In a minute each one sees the other.
+3. Both administrators compare the fingerprints by telephone, and accept: A marks **Los nuestros pueden entrar
+   allí**, and B **Los suyos pueden entrar aquí**. The other way round is decided apart.
+4. In A, the roles whose people may go get **Entrar en otras instancias**. None has it at first.
+5. The sign-in page of B has a button **Sede A**. Whoever is new waits until B approves them, unless B turns that
+   off.
+
+What they may do in B is in **Roles**, in **Personas de Sede A**: at first, reading and downloading what is
+shared with them. It can have more, but never sharing, publishing, tokens, WebDAV, MCP, mail or
+administration, and they find only the people who share something with them.
+
+| To end it                                                                          | When                                      |
+| ---------------------------------------------------------------------------------- | ----------------------------------------- |
+| B closes a person, or stops taking those of A                                      | At once                                   |
+| A deletes the account, takes the permission from their role, or stops sending to B | In some two minutes                       |
+| The person, in **Cuenta → Otras instancias → Dejar de entrar**                     | In some two minutes                       |
+| The Hub removes the introduction, or suspends or revokes A                         | In the next contact of B, within a minute |
+| Nobody hears of it, because the Hub is down                                        | At most 8 hours after they signed in to B |
+
+Accepting A is trusting whoever administers it: they could sign in to B as anybody **of A**, within that limit. If the
+key of A changes without following from the one before, nobody of A comes in until B compares it again. Without the
+Hub, people go on signing in for a day. What they wrote in B stays there. A light Hub sends its people and takes nobody.
+
 ## Who may do what
 
-| Permission of the role                    | On   | Allows                                                                 |
-| ----------------------------------------- | ---- | ---------------------------------------------------------------------- |
-| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                      |
-| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators        |
-| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores** |
-| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions    |
-| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave         |
+| Permission of the role                    | On   | Allows                                                                       |
+| ----------------------------------------- | ---- | ---------------------------------------------------------------------------- |
+| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                            |
+| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators              |
+| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores**       |
+| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions          |
+| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave               |
+| Entrar en otras instancias (`.travel`)    | Both | Sign in to the instances that were accepted. It is not of the administration |
 
-The system's administrators have them all, and only they can give them. The role also needs
+The system's administrators have them all, and only they can give them. For all but the last, the role also needs
 **Administrar**. Nobody assigns instances to themselves.
 
 ## On the Hub

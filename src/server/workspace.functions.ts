@@ -15,6 +15,7 @@ import {
   workspaceChildren,
   workspaces,
 } from "@/server/workspace";
+import { isGuest } from "@/server/guests";
 
 /**
  * Workspace administration requires space.manage for organization workspace creation, quota and
@@ -193,6 +194,11 @@ export const setWorkspaceAdmin = createServerFn({ method: "POST" })
         error: "Solo puede administrarlo alguien de esa organización o de sus suborganizaciones.",
       };
     }
+    if (data.admin && (await isGuest(sql, data.userId)))
+      return {
+        ok: false as const,
+        error: "Alguien de otra instancia no puede administrar un espacio de trabajo.",
+      };
     if (data.admin) {
       await sql`
         insert into share_grant (share_id, user_id, access, granted_at) values (${row.share_id}, ${data.userId}, 'admin', ${Date.now()})

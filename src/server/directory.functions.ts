@@ -14,6 +14,7 @@ import { ceilingError } from "@/server/admin-ceiling";
 import { logActivity } from "@/server/audit";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
+import { GUEST_ROLE, isGuestRole } from "@/domain/federation/guests";
 
 /**
  * Add people from the directory (LDAP or Active Directory) before their first sign-in: the
@@ -81,6 +82,7 @@ export const addFromDirectory = createServerFn({ method: "POST" })
     const { sql, actor, provider } = found;
     const role = await sql<{ id: string }>`select id from app_role where id = ${data.roleId}`;
     if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+    if (isGuestRole(data.roleId)) return { ok: false as const, error: GUEST_ROLE };
     const above = await ceilingError(sql, context.userId, { roleId: data.roleId });
     if (above) return { ok: false as const, error: above };
     const added: string[] = [];

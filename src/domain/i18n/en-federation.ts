@@ -417,4 +417,113 @@ export const enFederation: Record<string, string> = {
   "El código de recuperación no es válido.": "The recovery code is not valid.",
   "Ese código no es el de este Hub.": "That code is not the one of this Hub.",
   "Este Hub ya tiene un código de recuperación.": "This Hub already has a recovery code.",
+
+  // People of other instances
+  "Dos instancias presentadas pueden dejar que la gente de una entre en la otra. Lo aceptan sus administradores; el Hub no ve quién entra.":
+    "Two introduced instances may let the people of one into the other. Their administrators accept it; the Hub does not see who comes in.",
+  "Hacen falta dos instancias que hayan activado las personas de otras instancias.":
+    "It takes two instances that have turned on people of other instances.",
+  "Una instancia": "One instance",
+  "La otra": "The other one",
+  "Quitar la presentación": "Remove the introduction",
+  "Quien esté de visita en la otra instancia sale en el próximo contacto.":
+    "Whoever is visiting the other instance is signed out at the next contact.",
+  "Personas de otras instancias": "People of other instances",
+  "Dejar que el Hub presente esta instancia a otras":
+    "Let the Hub introduce this instance to others",
+  "El administrador del Hub todavía no ha presentado a ninguna.":
+    "The administrator of the Hub has not introduced any yet.",
+  "Han entrado aquí": "Have come in here",
+  "Quien esté aquí de visita sale ahora, y los nuestros salen de las otras. Lo que hicieron se queda.":
+    "Whoever is visiting is signed out now, and ours are signed out of the others. What they did stays.",
+  "El Hub ya no la presenta: nadie entra.": "The Hub no longer introduces it: nobody comes in.",
+  "Su clave cambió y no viene de la anterior: nadie entra hasta que compares la huella y guardes.":
+    "Its key changed and does not follow from the previous one: nobody comes in until you compare the fingerprint and save.",
+  "Sin noticias del Hub desde hace un día: nadie entra.":
+    "No news from the Hub for a day: nobody comes in.",
+  "Antes de aceptar, comprueba con el otro administrador que la huella es la misma.":
+    "Before accepting, check with the other administrator that the fingerprint is the same.",
+  "Los nuestros pueden entrar allí": "Ours may sign in there",
+  "Los suyos pueden entrar aquí": "Theirs may sign in here",
+  "Pedir el segundo factor": "Ask for the second factor",
+  "Lo que pueden hacer está en Roles, en «Personas de {0}».":
+    "What they may do is in Roles, under “Personas de {0}”.",
+  Presentaciones: "Introductions",
+  "Elegir…": "Choose…",
+  Presentar: "Introduce",
+  "Esperan entrar": "Waiting to come in",
+  "Dejar las otras instancias": "Leave the other instances",
+  Dejar: "Leave",
+  "Aprobar a cada persona nueva": "Approve each new person",
+  "Dentro ahora": "Inside now",
+  Cerrada: "Closed",
+  "Volver a admitir": "Admit again",
+  "Instancias presentadas": "Instances introduced",
+  "Personas de otras instancias, activadas": "People of other instances, turned on",
+  "Personas de otras instancias, desactivadas": "People of other instances, turned off",
+  "Presentación retirada": "Introduction removed",
+  "Cambio de quién puede entrar de otra instancia":
+    "Change of who may come in from another instance",
+  "Otra instancia cambió su clave": "Another instance changed its key",
+  "Alguien fue a otra instancia": "Somebody went to another instance",
+  "Entrada desde otra instancia": "Sign-in from another instance",
+  "Alguien de otra instancia espera entrar": "Somebody of another instance is waiting to come in",
+  "Persona de otra instancia aprobada": "Person of another instance approved",
+  "Persona de otra instancia cerrada": "Person of another instance closed",
+  "Otra instancia terminó una visita": "Another instance ended a visit",
+  "Entrar en {0}": "Sign in to {0}",
+  "Sabrá tu nombre, «{0}», de qué instancia vienes y si usas el segundo factor. Ni tu correo ni tu contraseña.":
+    "It will know your name, “{0}”, which instance you come from and whether you use the second factor. Neither your email nor your password.",
+  "Falta la aprobación": "Waiting for approval",
+  "Quien administra esta instancia tiene que aprobar tu entrada. Cuando lo haga, vuelve a entrar desde aquí.":
+    "Whoever administers this instance has to approve you. When they do, sign in again from here.",
+  "Otra instancia": "Another instance",
+  "si tu cuenta es de otra instancia": "if your account is of another instance",
+  "Buscar tu instancia": "Search for your instance",
+  "No se pudo iniciar sesión con esa instancia.": "Could not sign in with that instance.",
+  "Cerrar la sesión aquí no la cierra allí: dura ocho horas como mucho.":
+    "Signing out here does not sign you out there: it lasts eight hours at most.",
+  "Última vez: {0}": "Last time: {0}",
+  "Dejar de entrar": "Stop signing in",
+  "Otras instancias": "Other instances",
+  Terminada: "Ended",
+  "Las personas de otras instancias no pueden tener ese permiso.":
+    "People of other instances cannot have that permission.",
+  "El rol de otra instancia es solo para su gente.":
+    "The role of another instance is only for its people.",
+  "Esa cuenta es de otra instancia: su nombre y su rol no se cambian aquí.":
+    "That account is of another instance: its name and role are not changed here.",
+  "Ese ingreso venció o empezó en otro navegador. Vuelve a intentarlo.":
+    "That sign-in expired or began in another browser. Try again.",
+  "Esta instancia no recibe ahora a personas de esa otra.":
+    "This instance is not taking people of that one now.",
+  "No se pudo comprobar quién eres. Vuelve a intentarlo.":
+    "Could not verify who you are. Try again.",
+  "Esta instancia pide el segundo factor. Actívalo en la tuya, en Cuenta, y vuelve a entrar.":
+    "This instance asks for the second factor. Turn it on in yours, in Account, and sign in again.",
+  "Esta instancia cerró tu acceso.": "This instance closed your access.",
+  "Hay demasiadas personas por aprobar. Prueba más tarde.":
+    "There are too many people waiting for approval. Try later.",
+  "Desde aquí no se puede entrar en esa instancia.":
+    "You cannot sign in to that instance from here.",
+  "Ya habías dejado de entrar ahí.": "You had already stopped signing in there.",
+  "Hace falta la dirección https:// de esta instancia en BETTER_AUTH_URL.":
+    "It needs the https:// address of this instance in BETTER_AUTH_URL.",
+  "Esa instancia ya no está.": "That instance is no longer there.",
+  "Su huella cambió. Compárala otra vez.": "Its fingerprint changed. Compare it again.",
+  "El Hub ya no presenta a esa instancia.": "The Hub no longer introduces that instance.",
+  "Elige dos instancias distintas.": "Choose two different instances.",
+  "Las dos tienen que haber activado las personas de otras instancias.":
+    "Both must have turned on people of other instances.",
+  "Como mucho 100 presentaciones por instancia.": "At most 100 introductions per instance.",
+  "Esa presentación ya no está.": "That introduction is no longer there.",
+  "Ese cambio ya estaba hecho.": "That change was already made.",
+  "Entrar en otras instancias": "Sign in to other instances",
+  "Ir a las instancias que se acepten, con su propia cuenta de aquí.":
+    "Go to the accepted instances with their own account of here.",
+  "Tu nombre es el que tienes en tu instancia.": "Your name is the one you have in your instance.",
+  "Las personas de otras instancias no publican formularios.":
+    "People of other instances do not publish forms.",
+  "Alguien de otra instancia no puede administrar un espacio de trabajo.":
+    "Somebody of another instance cannot run a workspace.",
 };

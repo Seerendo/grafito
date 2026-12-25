@@ -89,7 +89,7 @@ export const shareOrgs = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { sql, canShare } = await sharer(context.userId);
     if (!canShare) return [];
-    return shareOrgCandidates(sql);
+    return shareOrgCandidates(sql, context.userId);
   });
 
 /** Change visibility of an owned note or portfolio. */

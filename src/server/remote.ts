@@ -23,6 +23,7 @@ import { inOrder, PAGE, peoplePage } from "@/server/people";
 import { forgetRoleGrants } from "@/server/profile";
 import { workspacesUsed } from "@/server/space-pages";
 import { checkWorkspaceBytes, createWorkspace, workspaces } from "@/server/workspace";
+import { isGuestRole } from "@/domain/federation/guests";
 
 /**
  * What the operations of the federation do on a node (domain/federation/operations.ts), with the
@@ -36,7 +37,9 @@ import { checkWorkspaceBytes, createWorkspace, workspaces } from "@/server/works
 /** The Hub has no account here: how far it goes is a list in the code (capabilities.ts). */
 async function remoteCeiling(sql: Sql): Promise<Ceiling> {
   const held = await permissionsByRole(sql);
-  const role = (roleId: string) => !aboveCeiling({ roleId, permissions: held.get(roleId) ?? [] });
+  // Those of another instance are between it and this one.
+  const role = (roleId: string) =>
+    !isGuestRole(roleId) && !aboveCeiling({ roleId, permissions: held.get(roleId) ?? [] });
   return {
     permission: reachable,
     role,

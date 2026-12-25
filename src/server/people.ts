@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Sql } from "@/lib/db";
+import { sightOf } from "./guests.ts";
 
 /**
  * People searched and read a page at a time, for the administration: an installation may have a
@@ -148,13 +149,14 @@ export async function peopleBelow(
   );
 }
 
-/** The first people whose role has a permission, but for some. */
+/** The first people whose role has a permission, but for whoever asks, who may find them. */
 export async function peopleAllowed(
   sql: Sql,
   permission: string,
   query: string,
-  except: readonly string[],
+  asker: string,
 ): Promise<string[]> {
+  const sight = await sightOf(sql, asker);
   return idsOf(
     sql,
     [
@@ -162,7 +164,13 @@ export async function peopleAllowed(
           select 1 from app_user_role r join app_role_permission p on p.role_id = r.role_id
           where r.user_id = u.id and p.permission_key = ${param(permission)})
         or exists (select 1 from app_admin a where a.user_id = u.id))`,
-      (param) => `u.id <> all(string_to_array(${param(except.join("\n"))}, E'\\n'))`,
+      (param) => `u.id <> ${param(asker)}`,
+      ...(sight
+        ? [
+            (param: (value: unknown) => string) =>
+              `u.id = any(string_to_array(${param([...sight.people].join("\n"))}, E'\\n'))`,
+          ]
+        : []),
       ...(await named(sql, query)),
     ],
     PAGE,

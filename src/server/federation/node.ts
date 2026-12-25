@@ -19,6 +19,7 @@ import {
   tellPending,
 } from "./received.ts";
 import { closeInbox } from "./inbox.ts";
+import { dropPeers, type PeopleEffects, peopleToTell, receivePeople } from "./peers.ts";
 import { type Action, type Actor, inviteProof, type Outcome, pathOf, type Ready } from "./hub.ts";
 import { callHub, type HubAddress, HubUnreachable, type Transport } from "./hub-client.ts";
 import { adoptKey, ensureIdentity, type Identity, readIdentity, renameSelf } from "./identity.ts";
@@ -81,6 +82,8 @@ export type Options = {
   measure?: (sql: Sql, delegated: readonly Delegated[]) => Promise<Report>;
   /** What the policies of the Hub mean here (policy.ts). Without it none is told nor taken. */
   policies?: PolicyEffects;
+  /** What happens when a visit ends (peers.ts). Without it there are none. */
+  people?: PeopleEffects;
 };
 
 const ENDED: readonly LinkState[] = ["revoked", "disconnected"];
@@ -292,6 +295,7 @@ export async function join(
         and state <> 'revoked'
     `;
     await trustHubKey(tx, code.hubId, result.keys.publicKey);
+    await dropPeers(tx);
     await tx`delete from federation_link`;
     await tx`
       insert into federation_link (hub_id, hub_name, hub_url, ca_pem, allow_private, state,
@@ -327,6 +331,7 @@ export async function leave(
   if (!link) return { ok: false, error: "Esta instancia no está vinculada." };
   await sql`delete from federation_delegation`;
   await closeInbox(sql);
+  await dropPeers(sql);
   await recordFederationEvent(sql, {
     targetId: link.hub_id,
     actor: actor.name,
@@ -518,6 +523,10 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
       link.state === "active" && !paused && options.policies
         ? await policiesToTell(sql, options.policies)
         : undefined;
+    const people =
+      link.state === "active" && !paused && options.people
+        ? await peopleToTell(sql, self)
+        : undefined;
     const report = measured && !paused ? delegatedOnly(measured, delegation) : null;
     const beat = () =>
       ask(
@@ -533,6 +542,7 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
           continuity: link.continuity,
           report,
           policies,
+          people,
         },
         options.transport ?? callHub,
       );
@@ -545,6 +555,8 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
     await settle(sql, owner, link, answer, report);
     if (options.policies && policies && answer.policies && answer.trust === "active")
       await takePolicies(sql, link, answer, keys.publicKey, options.policies);
+    if (options.people && people && answer.people && answer.trust === "active")
+      await receivePeople(sql, self, people, answer.people, options.people);
   } catch (error) {
     const failures = link.failures + 1;
     await sql`
@@ -602,6 +614,7 @@ async function settle(
     if (rows.length && ended) {
       await tx`delete from federation_delegation`;
       await closeInbox(tx);
+      await dropPeers(tx);
     }
     return rows.length > 0;
   });

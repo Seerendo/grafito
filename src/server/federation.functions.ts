@@ -25,6 +25,11 @@ import * as policies from "@/server/federation/policies";
 import * as received from "@/server/federation/received";
 import { policyEffects } from "@/server/policy";
 import * as inbox from "@/server/federation/inbox";
+import * as introductions from "@/server/federation/introductions";
+import * as peers from "@/server/federation/peers";
+import * as visits from "@/server/federation/visits";
+import { isLightHub } from "@/domain/federation/light";
+import { peopleEffects } from "@/server/visits";
 import { workNow } from "@/server/federation/poll";
 import { requireLease } from "@/server/lease";
 import { orgsPage, listOrgs } from "@/server/orgs";
@@ -127,6 +132,8 @@ export const hubState = createServerFn({ method: "GET" })
       operations,
       written,
       kept,
+      introduced,
+      people,
     ] = await Promise.all([
       hub.listNodes(sql),
       rights.has("manage") ? hub.listInvites(sql) : [],
@@ -140,6 +147,8 @@ export const hubState = createServerFn({ method: "GET" })
       asking.listOperations(sql, all ? null : context.userId),
       all ? policies.listPolicies(sql) : [],
       rights.has("manage") ? recovery.recoveryState(sql) : null,
+      rights.has("manage") ? introductions.listIntroductions(sql) : null,
+      rights.has("manage") ? peopleHere(sql) : null,
     ]);
     const failing = new Set(
       alerts.filter((item) => !item.closedAt && item.kind !== "offline").map((item) => item.nodeId),
@@ -181,6 +190,8 @@ export const hubState = createServerFn({ method: "GET" })
       operations,
       policies: written,
       recovery: kept,
+      introduced,
+      people,
       // For the roles of the nodes: those the ceiling lets give.
       permissions: await sql<{ key: string; label: string }>`
         select key, label from app_permission
@@ -389,18 +400,22 @@ export const nodeState = createServerFn({ method: "GET" })
     if (!admin) return DENIED;
     const { sql } = admin;
     const me = await self(sql);
-    const [link, delegation, organizations, orders, held, events, days] = await Promise.all([
-      node.showLink(sql),
-      node.listDelegation(sql),
-      limitedTo(sql),
-      inbox.listReceived(sql, remoteEffects),
-      received.listPoliciesReceived(sql, policyEffects),
-      listFederationEvents(sql),
-      status.keptDays(sql),
-    ]);
+    const [link, delegation, organizations, orders, held, events, days, people] = await Promise.all(
+      [
+        node.showLink(sql),
+        node.listDelegation(sql),
+        limitedTo(sql),
+        inbox.listReceived(sql, remoteEffects),
+        received.listPoliciesReceived(sql, policyEffects),
+        listFederationEvents(sql),
+        status.keptDays(sql),
+        peopleHere(sql),
+      ],
+    );
     return {
       ok: true as const,
       self: me,
+      people,
       link,
       delegation,
       organizations,
@@ -409,6 +424,64 @@ export const nodeState = createServerFn({ method: "GET" })
       events,
       days,
     };
+  });
+
+// People of other instances --------------------------------------------------------------------
+
+/** A light Hub has nothing to let anybody in to: its people only go. */
+const peopleHere = async (sql: Sql) => ({
+  ...(await visits.peopleState(sql)),
+  receives: !isLightHub(process.env),
+});
+
+export const introduceInstances = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ one: z.uuid(), other: z.uuid(), introduced: z.boolean() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage");
+    if (!admin) return DENIED;
+    const act = data.introduced ? introductions.introduce : introductions.separate;
+    return act(admin.sql, admin.actor, data.one, data.other);
+  });
+
+export const turnPeople = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ on: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage", "delegate");
+    return admin ? peers.turnPeople(admin.sql, admin.actor, data.on, peopleEffects) : DENIED;
+  });
+
+export const savePeer = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    byId
+      .extend({
+        keyId: z.string().max(80),
+        outgoing: z.boolean(),
+        incoming: z.boolean(),
+        approval: z.boolean(),
+        secondFactor: z.boolean(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage", "delegate");
+    if (!admin) return DENIED;
+    const incoming = data.incoming && !isLightHub(process.env);
+    return peers.savePeer(admin.sql, admin.actor, { ...data, incoming }, peopleEffects);
+  });
+
+export const decideGuest = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => byId.extend({ to: z.enum(["admitted", "closed"]) }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage", "delegate");
+    return admin
+      ? visits.decideGuest(admin.sql, admin.actor, data.id, data.to, peopleEffects)
+      : DENIED;
   });
 
 /** The organizations of the delegation with their names, or null for all. */

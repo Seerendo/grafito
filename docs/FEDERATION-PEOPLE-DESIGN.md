@@ -1,8 +1,11 @@
 # Federated people: design of Phase 7
 
-> **Status: a proposal. None of it is in the code.** It follows
-> [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and uses its marks: **New** does not exist, **Modify** exists
-> and changes. The code it cites was read at commit `53f54a4`.
+> **Status: built, with decisions E1 to E6 as recommended (2026-12-25).** It follows
+> [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and uses its marks, which describe commit `53f54a4`, before it:
+> **New** did not exist, **Modify** existed and changed. The code is in `peers.ts`, `visits.ts` and
+> `introductions.ts` of `src/server/federation/`, in `src/lib/auth/federation-plugin.server.ts`, and its limit in
+> `src/domain/federation/guests.ts` and `src/server/guests.ts`. What building it changed is in
+> [section 14](#14-what-building-it-changed). How it is used: [FEDERATION.md](FEDERATION.md#people-of-other-instances).
 
 Somebody of one instance (their **home**) signs in to another (the **host**) with the account they already have.
 The host never sees their password, knows them as `(instance, id)` and not by their email, and decides alone
@@ -69,7 +72,7 @@ sequenceDiagram
   H-->>B: The card of A
   LA->>LA: Compare both fingerprints, by a means they trust
   LA->>A: "Our people may enter B"
-  LA->>B: "People of A may enter here", with a role
+  LA->>B: "People of A may enter here"
 ```
 
 Each side decides its own half, and either half alone does nothing. From then on **B keeps the key of A as its
@@ -131,8 +134,8 @@ What travels, signed with Ed25519 (`EdDSA`) by the key of the instance A, with a
 Then, whether A is still accepted and introduced, the second factor if B asks for it, and whether the person
 was closed.
 
-- **The email is not sent.** Nothing needs it. A guest who wants notices by email writes an address in their
-  account of B, as somebody from LDAP without one does today; it is never used to know who they are.
+- **The email is not sent.** Nothing needs it. So a guest gets the notices of B on its screen and not by email: an
+  account from outside cannot write an address of its own.
 - After the `#` the token reaches no log, no proxy and no `Referer`. The page removes it from the address before
   doing anything else. It is sent to its own server with `POST`, so `form-action` and `connect-src` in
   `src/lib/security-headers.ts` stay as they are.
@@ -164,8 +167,8 @@ two hosts that compare notes cannot tell from it that they have the same guest. 
 
 ## 6. What a guest may do
 
-An ordinary account of B, with the role that B chose for the people of A, **and a limit above that role that no
-screen can lift**:
+An ordinary account of B, with **a role for the people of A and for nobody else, that the database does not let
+have more than this**:
 
 | Allowed, if the role has it                                                  | Never                                                                                          |
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -174,16 +177,17 @@ screen can lift**:
 | `graph.view`, `notes.delete` of what is theirs                               | `notes.share`, `links.manage`, public links of documents and applications, `git.sync`          |
 |                                                                              | `notes.export`, `mailbox.use`, `calls.record`; a password or a second factor of their own here |
 
-- It is a list of what is allowed, applied where permissions are read (`readUserProfile`, `readPermissionGrants`
-  and `peopleAllowed`), so a permission added tomorrow is out of it. `resolveToken` refuses the token of
-  a guest even if there is one.
+- It is a list of what is allowed, so a permission added tomorrow is out of it. Two constraints and a trigger of
+  `0094_federation_people.sql` hold it, whatever a screen or an order of the Hub says: that role has nothing out of
+  the list, the people of other instances have only that role, and nobody else has it. `resolveToken` refuses the
+  token of a guest even if there is one.
 - Permissions alone are not enough. Publishing the form of a table asks only for being able to edit it
   (`tableSaveForm`, in `src/server/table.functions.ts`), and whoever runs a workspace or an organization
   hands out access by that and not by a permission. A guest is refused in those places by name, and cannot
   run either of them.
 - A guest does not go on from here to a third instance: `federation.travel` is not in the list either.
-- The role is a new one, **Invitado** (`notes.read` and `files.download`), or another that B chooses. The role
-  `admin` cannot be chosen, and would give nothing above the list.
+- The role is called **Personas de Sede A**. It starts with `notes.read` and `files.download`, and is changed in
+  **Roles** like the others, within the list.
 - **A guest finds only who already shares something with them** or is in their organizations, not the whole
   installation. The people of B do find guests, with their origin.
 - Classification counts as for anybody. Adding "not for guests" to what a class forbids belongs to Phase 8, with
@@ -216,14 +220,17 @@ it, with their name. Deleting their account in B is for its administrators, as w
 ## 8. Data
 
 `0094_federation_people.sql` (it replaces the names reserved in section 15 of the general design). Only new
-tables, and columns in tables of the federation; an installation without federation gets them empty.
+tables, columns in tables of the federation, and the limit of section 6 on `app_role_permission`, `app_user_role`,
+`share_grant` and `share_org_member`, that only concerns guests; an installation without federation gets them empty.
 
-| Table                     | Side     | Holds                                                                                                                                                     |
-| ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `federation_peer`         | Instance | Another one it was introduced to: card, key kept, last renewal; whether ours may go, whether theirs may come, with which role, approval and second factor |
-| `federation_subject`      | Home     | Person, host, `sub`, when they agreed, when it ended and whether the host knows it                                                                        |
-| `federation_guest`        | Host     | `(instance_id, sub)`, name, local account, state: waiting, admitted or closed; who admitted them                                                          |
-| `federation_introduction` | Hub      | Which two instances know each other, and who decided it                                                                                                   |
+| Table                                | Side     | Holds                                                                                                                                    |
+| ------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `federation_peer`                    | Instance | Another one it was introduced to: card, key kept, last renewal; whether ours may go, whether theirs may come, approval and second factor |
+| `federation_subject`                 | Home     | Person, host, `sub`, when they agreed, when it ended and whether the host knows it                                                       |
+| `federation_guest`                   | Host     | `(instance_id, sub)`, name, local account, state: waiting, admitted or closed; who admitted them                                         |
+| `federation_letter`                  | Instance | What it has to tell another one, until it answers                                                                                        |
+| `federation_introduction`            | Hub      | Which two instances know each other, and who decided it                                                                                  |
+| `federation_card`, `federation_post` | Hub      | The card of each instance, and what one tells another on its way                                                                         |
 
 - When somebody is deleted at home, their row in `federation_subject` loses the person and stays until the host has
   the ending.
@@ -239,11 +246,12 @@ next one. An instance of before does not send them, and simply takes no part.
 
 - **Hub, Federación → Presentaciones**: pairs of instances. Only those whose administrators turned it on.
 - **Instance, Federación → Personas de otras instancias**: for each one it was introduced to, its fingerprint,
-  **Los nuestros pueden entrar allí**, **Los suyos pueden entrar aquí**, role, approval and second factor; who
+  **Los nuestros pueden entrar allí**, **Los suyos pueden entrar aquí**, approval and second factor; who
   waits; who has come, with **Cerrar**.
-- **Sign-in**: **Entrar con otra instancia**, only when some was accepted. With more than eight, a box to search.
-- **Account → Otras instancias**: where one has entered, when for the last time, and **Dejar de entrar**, which sends
-  an ending.
+- **Sign-in**: a button with the name of each instance accepted, and none without them. With more than eight, a box
+  to search.
+- **Account → Datos de la cuenta**, **Otras instancias**: where one has entered, when for the last time, and **Dejar
+  de entrar**, which sends an ending.
 - A permission for roles, `federation.travel` (**Entrar en otras instancias**), that no role has at first.
 
 A light Hub takes part as home, so that whoever governs can visit a node as one more guest, below the limit of
@@ -266,7 +274,7 @@ section 6. As host it has nothing to show, and takes nobody.
 | Staying after being removed                            | Endings, 8 hours, no tokens, no public links                                                               | What they downloaded or copied                                                                        |
 | Collecting the names of the installation               | A guest finds only whom they already share with                                                            | The names in what is shared with them                                                                 |
 | Names made to deceive ("Administrador")                | The origin always beside the name, put by the host; control characters removed                             | Two similar names of the same origin                                                                  |
-| Flooding with requests                                 | Limits by address and by origin; 100 waiting; the signature is checked before anything is written          | —                                                                                                     |
+| Flooding with requests                                 | A limit by address; 100 waiting for each origin; the signature is checked before anything is written       | —                                                                                                     |
 | Denying it                                             | An entry on both sides for each sign-in, ending and decision, with the same `jti`                          | Each side can change its own record; the chain shows it                                               |
 | Personal data in another organization                  | Only the name, after the person agrees; off by default                                                     | The institutions settle who answers for it, as in decision D8                                         |
 
@@ -294,7 +302,7 @@ On the bench of A, B and C, in a browser, and on PGLite for each refusal. It is 
 | E1  | Through the browser, without servers calling each other?              | Yes. It works behind a NAT, and the Hub does not see who enters where                                         |
 | E2  | Does the host approve each new person?                                | Yes by default; each host can turn it off for one origin                                                      |
 | E3  | How long may somebody go on when nobody hears that they were removed? | 8 hours. Less makes them go back to their instance more often; a click when their session there is still open |
-| E4  | Is the email sent?                                                    | No. An institution hands over less, and who wants notices writes one in the host                              |
+| E4  | Is the email sent?                                                    | No. An institution hands over less; guests get no notices by email                                            |
 | E5  | May guests have personal tokens, WebDAV or MCP?                       | No. They work without a session, and would outlive the 8 hours                                                |
 | E6  | May an administrator join a guest and a local account?                | No, not in this version                                                                                       |
 
@@ -307,3 +315,20 @@ On the bench of A, B and C, in a browser, and on PGLite for each refusal. It is 
 
 Size L, as estimated. The most delicate part is the second, because it touches what every account goes through:
 it goes in a commit of its own, and must change nothing for whoever is not a guest.
+
+## 14. What building it changed
+
+- **A role for each origin** instead of choosing one. Chosen freely, a role of B could have been given more later by
+  whoever did not think of the guests. With its own, the database can hold the limit, and each origin can have
+  a different one.
+- **Guests get no email.** The proposal said that they could write an address; the code does not let an account
+  from outside do it, and it was right.
+- **The second factor is that the account has it on** at its home (`amr` with `mfa`). For somebody whose home signs
+  in by LDAP or another provider, the home does not know, and says no.
+- **The Hub does what a node does**, as one more instance: it exchanges with itself what a node sends in its
+  heartbeat.
+- **The card changes once a day at most**, so that the Hub sends the introductions again only when something is
+  different. Up to 100 introductions for each instance.
+- An address is `https`. `http` is only for `localhost` and its names, for tests on one machine.
+
+What is tested is in round 173 of [TEST.md](../TEST.md).

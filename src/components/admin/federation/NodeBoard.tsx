@@ -13,6 +13,7 @@ import {
 } from "@/server/federation.functions";
 import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
 import { Inbox } from "./Inbox";
+import { PeopleCard } from "./People";
 import { ReceivedPolicies } from "./ReceivedPolicies";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
@@ -52,6 +53,9 @@ export function NodeBoard() {
             busy={busy}
             run={run}
           />
+          {link.state === "active" ? (
+            <PeopleCard people={data.people} busy={busy} run={run} />
+          ) : null}
         </>
       ) : (
         <Join name={data.self.name} busy={busy} run={run} />

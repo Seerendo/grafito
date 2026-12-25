@@ -112,6 +112,9 @@ export async function resolveToken(sql: Sql, token: string): Promise<ResolvedTok
     select t.id, t.name, t.user_id, t.read_only, t.surfaces,
       t.last_used_at is null or t.last_used_at < now() - interval '1 minute' as stale from api_token t join "user" u on u.id = t.user_id
     where t.token_hash = ${hash(token)} and (t.expires_at is null or t.expires_at > now())
+      -- It works without a session, so nobody of another instance has one (guests.ts).
+      and not exists (
+        select 1 from app_user_role r where r.user_id = t.user_id and r.source = 'federation')
     limit 1
   `;
   const row = rows[0];

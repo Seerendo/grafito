@@ -20,7 +20,7 @@ const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) =>
 
 await db.exec(`
   create table app_admin (user_id text primary key);
-  create table app_user_role (user_id text primary key, role_id text not null);
+  create table app_user_role (user_id text primary key, role_id text not null, source text not null default 'local');
   insert into app_admin values ('dueno');
   insert into app_user_role values ('dueno', 'admin'), ('ana', 'admin'), ('luis', 'miembro');
 `);

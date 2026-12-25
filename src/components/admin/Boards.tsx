@@ -26,6 +26,12 @@ import {
 import { indexStatus, reindexContent } from "@/server/index.functions";
 import { graphStatus, rebuildGraph } from "@/server/graph.functions";
 import { intl, t } from "@/app/i18n";
+import {
+  GUEST_LIMIT,
+  GUEST_PERMISSIONS,
+  GUEST_SOURCE,
+  isGuestRole,
+} from "@/domain/federation/guests";
 
 export type AdminView = Extract<Awaited<ReturnType<typeof adminState>>, { isAdmin: true }>;
 
@@ -53,7 +59,8 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
     return <p className="text-sm text-muted">{t("Este rol no administra usuarios.")}</p>;
   }
   // Only the roles the server would let one give (src/server/admin-ceiling.ts).
-  const roles = view.roles.filter((role) => role.within);
+  // The people of another instance have the role of it, and nobody else (guests.ts).
+  const roles = view.roles.filter((role) => role.within && !isGuestRole(role.id));
   // For somebody new: Miembro or, out of one's reach, the role that allows the least.
   const newRole =
     roles.find((role) => role.id === "miembro") ??
@@ -109,7 +116,7 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
             key={person.id}
             className="flex items-center gap-2 border-b border-line last:border-b-0"
           >
-            {can(view, "users.update") && person.within ? (
+            {can(view, "users.update") && person.within && person.source !== GUEST_SOURCE ? (
               <button
                 type="button"
                 onClick={() => {
@@ -243,6 +250,7 @@ const SOURCE_LABEL: Record<string, string> = {
   github: "GitHub",
   microsoft: "Microsoft",
   sso: "SSO",
+  federation: "Otra instancia",
 };
 
 /** External provider that provisioned an account. */
@@ -346,7 +354,7 @@ function SourceTag({ source }: { source: string }) {
   if (!label) return null;
   return (
     <span className="shrink-0 rounded border border-line px-1.5 text-[11px] leading-5 text-faint">
-      {label}
+      {t(label)}
     </span>
   );
 }
@@ -739,17 +747,20 @@ function RoleGrid({
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {group.items.map((permission) => {
                 const on = role.locked || role.permissions.includes(permission.key);
+                const guests = isGuestRole(role.id) && !GUEST_PERMISSIONS.includes(permission.key);
                 const lacking = !canGive(permission.key);
                 return (
                   <button
                     key={permission.key}
                     type="button"
                     aria-pressed={on}
-                    disabled={role.locked || !role.within || lacking}
+                    disabled={role.locked || !role.within || lacking || guests}
                     title={
-                      role.within && lacking
-                        ? t("No puedes dar un permiso que tú no tienes.")
-                        : undefined
+                      guests
+                        ? t(GUEST_LIMIT)
+                        : role.within && lacking
+                          ? t("No puedes dar un permiso que tú no tienes.")
+                          : undefined
                     }
                     onClick={() => {
                       setError("");

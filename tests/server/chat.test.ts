@@ -86,7 +86,7 @@ after(() => db.close());
 await db.exec(`
   create table "user" (id text primary key, name text not null, "createdAt" timestamptz not null default now());
   create table app_admin (user_id text primary key references "user"(id), login_name text);
-  create table app_user_role (user_id text primary key references "user"(id) on delete cascade, role_id text, login_name text);
+  create table app_user_role (user_id text primary key references "user"(id) on delete cascade, role_id text, login_name text, source text not null default 'local');
   create table app_permission (key text primary key, label text, description text, area text, sort int);
   create table app_role_permission (role_id text, permission_key text, primary key (role_id, permission_key));
   create table app_setting (key text primary key, value text);
@@ -262,13 +262,8 @@ test("el canal de un espacio es de su organización y de las de debajo", async (
 });
 
 test("solo se ofrece a quien puede usar el chat", async () => {
-  assert.deepEqual(await peopleAllowed(sql, "chat.use", "", ["ana"]), [
-    "eva",
-    "leo",
-    "luis",
-    "root",
-  ]);
-  assert.deepEqual(await peopleAllowed(sql, "chat.use", "sin", []), []);
+  assert.deepEqual(await peopleAllowed(sql, "chat.use", "", "ana"), ["eva", "leo", "luis", "root"]);
+  assert.deepEqual(await peopleAllowed(sql, "chat.use", "sin", "ana"), []);
 });
 
 test("pasado el plazo los mensajes se borran y no cuentan como pendientes", async () => {

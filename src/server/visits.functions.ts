@@ -1,0 +1,96 @@
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { z } from "zod";
+import { randomValue } from "@/domain/federation/people";
+import { federationMode } from "@/domain/federation/mode";
+import { isLightHub } from "@/domain/federation/light";
+import { authMiddleware } from "@/lib/auth/middleware";
+import { getAuth } from "@/lib/auth/server";
+import { ensureIdentity } from "@/server/federation/identity";
+import { depart, destination, homes, stopTravel, travelsOf } from "@/server/federation/visits";
+import { requireLease } from "@/server/lease";
+import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
+
+/**
+ * What a person does with the other instances (server/federation/visits.ts). Coming in is in
+ * lib/auth/federation-plugin.server.ts, and what the administrators decide in
+ * federation.functions.ts.
+ */
+
+const federated = () => federationMode(process.env.FEDERATION_MODE) !== "standalone";
+const NOWHERE = {
+  ok: false as const,
+  error: "Desde aquí no se puede entrar en esa instancia.",
+};
+
+/** Public: the instances whose people may come in here. */
+export const guestHomes = createServerFn({ method: "GET" }).handler(async () => {
+  if (!federated() || isLightHub(process.env)) return [];
+  const { getSql } = await import("@/lib/db");
+  return homes(await getSql()).catch(() => []);
+});
+
+/** Whoever may go to other instances, or null. */
+async function traveller(userId: string) {
+  if (!federated()) return null;
+  const sql = await requireLease(userId);
+  const profile = await readUserProfile(sql, userId);
+  if (!allows(profile, "federation.travel") && !(await isSystemAdmin(sql, userId))) return null;
+  return { sql, profile };
+}
+
+export const travelTo = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ to: z.uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const who = await traveller(context.userId);
+    const there = who && (await destination(who.sql, context.userId, data.to));
+    return there ? { ok: true as const, ...there, as: who.profile.displayName } : NOWHERE;
+  });
+
+/** The person agreed. Gives the address to go to, with who they are for that instance. */
+export const travel = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ to: z.uuid(), state: randomValue, nonce: randomValue }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const who = await traveller(context.userId);
+    if (!who) return NOWHERE;
+    const { sql, profile } = who;
+    const [self, open] = await Promise.all([
+      ensureIdentity(sql),
+      getAuth().then((auth) => auth.api.getSession({ headers: getRequest().headers })),
+    ]);
+    if (self.state !== "ready" || open?.user.id !== context.userId) return NOWHERE;
+    const [row] = await sql<{ second_factor: boolean | null }>`
+      select "twoFactorEnabled" as second_factor from "user" where id = ${context.userId}
+    `;
+    return depart(
+      sql,
+      self,
+      {
+        id: context.userId,
+        name: profile.displayName,
+        login: profile.loginName || profile.displayName,
+        signedInAt: +new Date(open.session.createdAt),
+        secondFactor: row?.second_factor === true,
+      },
+      data,
+    );
+  });
+
+/** For the account: where the person went. */
+export const myTravels = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    if (!federated()) return [];
+    return travelsOf(await requireLease(context.userId), context.userId);
+  });
+
+export const endMyTravel = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id: z.uuid() }).parse(input))
+  .handler(async ({ context, data }) =>
+    stopTravel(await requireLease(context.userId), context.userId, data.id),
+  );

@@ -67,6 +67,7 @@ export type {
   SharedTree,
   ShareAccess,
 } from "@/domain/shared-tree";
+import { findable, isGuest, sightOf } from "./guests.ts";
 
 const RANK: Record<ShareAccess, number> = { read: 1, edit: 2, admin: 3 };
 
@@ -1336,11 +1337,15 @@ async function publicItem(sql: Sql, token: string): Promise<ItemRecord | null> {
 /** Available organization recipients. */
 export async function shareOrgCandidates(
   sql: Sql,
+  userId: string,
 ): Promise<{ id: string; name: string; parentId: string | null }[]> {
   const rows = await sql<{ id: string; name: string; parent_id: string | null }>`
     select id, name, parent_id from app_org order by name
   `;
-  return rows.map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id }));
+  const sight = await sightOf(sql, userId);
+  return rows
+    .filter((row) => !sight || sight.orgs.has(row.id))
+    .map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id }));
 }
 
 /** What a list of people is asked for: a piece of a name, and those already chosen. */
@@ -1396,11 +1401,20 @@ export async function shareCandidates(
         left join app_admin a on a.user_id = u.id
         order by u.name
       `;
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name?.trim() || "Sin nombre",
-    loginName: row.login_name ?? "",
-  }));
+  const seen = new Set(
+    await findable(
+      sql,
+      userId,
+      rows.map((row) => row.id),
+    ),
+  );
+  return rows
+    .filter((row) => seen.has(row.id))
+    .map((row) => ({
+      id: row.id,
+      name: row.name?.trim() || "Sin nombre",
+      loginName: row.login_name ?? "",
+    }));
 }
 
 // Portfolio members for quota and access management; see space.ts.
@@ -1714,6 +1728,8 @@ export async function runWorkspaceOwner(
 ): Promise<string | null> {
   const item = await grantedItem(sql, userId, shareId);
   if (!item || item.owner_id === userId || item.access !== "admin") return null;
+  // An organization may give it to all its people: those of another instance run nothing here.
+  if (await isGuest(sql, userId)) return null;
   return (await workspaceByOwner(sql, item.owner_id)) ? item.owner_id : null;
 }
 

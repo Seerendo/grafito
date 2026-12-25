@@ -1733,6 +1733,10 @@ governs it, as far as its administrator delegates. [docs/FEDERATION.md](docs/FED
 - **Node** (`node.ts`, `poll.ts`, `inbox.ts`, `received.ts`): the link, the request always held, what is
   approved and done here, and what each policy changes. `server/remote.ts` is the ceiling of what a Hub
   can do.
+- **People of other instances** (`introductions.ts` on the Hub, `peers.ts` and `visits.ts` on each instance,
+  `lib/auth/federation-plugin.server.ts`): the browser carries a token signed by their instance. They have the source
+  `federation` and a role `guest:<instance>`, whose limit is in the database (migration 0094); `assertLease` ends
+  their visit, and `server/guests.ts` says whom they find. A new list of people has to ask it.
 - **Rules without I/O** in `domain/federation/`; the screens in `components/admin/federation/`.
 - **Light Hub** (`FEDERATION_HUB_PROFILE=light`): `domain/federation/light.ts` lists what it answers, and
   `src/start.ts` refuses the rest. A new module of server functions is out of it until it is listed.

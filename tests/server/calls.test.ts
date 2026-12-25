@@ -82,7 +82,7 @@ const PEOPLE = ["ana", "luis", "eva", "leo", "p1", "p2", "p3"];
 await db.exec(`
   create table "user" (id text primary key, name text not null, "createdAt" timestamptz not null default now());
   create table app_admin (user_id text primary key references "user"(id), login_name text);
-  create table app_user_role (user_id text primary key references "user"(id) on delete cascade, role_id text, login_name text);
+  create table app_user_role (user_id text primary key references "user"(id) on delete cascade, role_id text, login_name text, source text not null default 'local');
   create table app_permission (key text primary key, label text, description text, area text, sort int);
   create table app_role_permission (role_id text, permission_key text, primary key (role_id, permission_key));
   create table app_setting (key text primary key, value text);

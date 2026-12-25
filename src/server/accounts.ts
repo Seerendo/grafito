@@ -7,6 +7,14 @@ import { removeUserFiles } from "@/server/files";
 import { revokeUser } from "@/server/lease";
 import { emailForUsername } from "@/server/platform";
 import { allows, forgetRoleGrants, readUserProfile } from "@/server/profile";
+import {
+  GUEST_ACCOUNT,
+  GUEST_LIMIT,
+  GUEST_PERMISSIONS,
+  GUEST_ROLE,
+  GUEST_SOURCE,
+  isGuestRole,
+} from "@/domain/federation/guests";
 
 /**
  * The rules of the administration of people and roles, for whoever acts: somebody with a session
@@ -102,6 +110,8 @@ export async function setPermission(
     permission: data.key,
   });
   if (above) return { ok: false as const, error: above };
+  if (data.granted && isGuestRole(data.roleId) && !GUEST_PERMISSIONS.includes(data.key))
+    return { ok: false as const, error: GUEST_LIMIT };
   if (data.granted) {
     await sql`
       insert into app_role_permission (role_id, permission_key)
@@ -136,6 +146,7 @@ export async function createAccount(sql: Sql, actor: Administrator, data: NewAcc
     id: string;
   }>`select id from app_role where id = ${data.roleId} limit 1`;
   if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+  if (isGuestRole(data.roleId)) return { ok: false as const, error: GUEST_ROLE };
   const above = await ceilingRefusal(sql, await actor.ceiling(), { roleId: data.roleId });
   if (above) return { ok: false as const, error: above };
   const login = data.username.trim().toLowerCase();
@@ -200,10 +211,12 @@ export async function updateAccount(
   `;
   const row = current[0];
   if (!row) return { ok: false as const, error: "Ese usuario no está." };
+  if (row.source === GUEST_SOURCE) return { ok: false as const, error: GUEST_ACCOUNT };
   const role = await sql<{
     id: string;
   }>`select id from app_role where id = ${data.roleId} limit 1`;
   if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+  if (isGuestRole(data.roleId)) return { ok: false as const, error: GUEST_ROLE };
   const above = await ceilingRefusal(sql, await actor.ceiling(), {
     userId: data.userId,
     roleId: data.roleId,

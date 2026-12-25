@@ -480,7 +480,8 @@ export async function transferTarget(
   const rows = await sql<{ id: string; name: string | null }>`
     select u.id, u.name from "user" u
     where u.id = ${userId} and u.id not in (select owner_id from workspace)
-      and (exists (select 1 from app_user_role r where r.user_id = u.id)
+      and (exists (select 1 from app_user_role r
+          where r.user_id = u.id and r.source <> 'federation')
         or exists (select 1 from app_admin a where a.user_id = u.id))
   `;
   return rows[0] ? { id: rows[0].id, name: rows[0].name?.trim() || "Sin nombre" } : null;

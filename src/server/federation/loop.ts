@@ -49,6 +49,8 @@ export function startNodeLoop(): void {
       { measureReport },
       { policyEffects },
       { enforce },
+      { endVisits, sweepPeople },
+      { peopleEffects },
     ] = await Promise.all([
       import("@/lib/db"),
       import("./node.ts"),
@@ -56,15 +58,22 @@ export function startNodeLoop(): void {
       import("@/server/measure"),
       import("@/server/policy"),
       import("./received.ts"),
+      import("./peers.ts"),
+      import("@/server/visits"),
     ]);
     const sql = await getSql();
-    if (turns++ % POLICY_TURNS === 0) await enforce(sql, policyEffects);
+    if (turns++ % POLICY_TURNS === 0) {
+      await enforce(sql, policyEffects);
+      await endVisits(sql, peopleEffects);
+    }
     await tend(sql, {
       software: APP_VERSION,
       measure: measureReport,
       policies: policyEffects,
+      people: peopleEffects,
     });
     if (!sweep) return;
+    await sweepPeople(sql);
     await (await import("./signing.ts")).sweepNonces(sql);
     await (await import("./inbox.ts")).sweepInbox(sql);
   });
@@ -111,13 +120,23 @@ export function startPolling(): void {
 export function startHubLoop(): void {
   const upSince = Date.now();
   every(HUB_LOOK_MS, async (sweep) => {
-    const [{ getSql }, { sweepStatus, watchNodes }] = await Promise.all([
+    const [
+      { getSql },
+      { sweepStatus, watchNodes },
+      { sweepPeople, tendOwnPeople },
+      { peopleEffects },
+    ] = await Promise.all([
       import("@/lib/db"),
       import("./status.ts"),
+      import("./peers.ts"),
+      import("@/server/visits"),
     ]);
     const sql = await getSql();
     await watchNodes(sql, { upSince });
+    await tendOwnPeople(sql, peopleEffects);
     if (!sweep) return;
+    await sweepPeople(sql);
+    await (await import("./introductions.ts")).sweepPost(sql);
     await sweepStatus(sql);
     await (await import("./signing.ts")).sweepNonces(sql);
     await (await import("./hub.ts")).sweepInvites(sql);

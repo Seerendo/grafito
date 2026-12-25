@@ -1,7 +1,8 @@
 # Grafito Federation: audit and technical design
 
-> **Status: Phases 1 to 6, the administrative MVP, are in the code; everything after them is a proposal.** They were
-> approved on 2026-12-24, with decisions D1, D2 and D4. What exists: `FEDERATION_MODE`, identity,
+> **Status: Phases 1 to 6, the administrative MVP, and Phase 7 ([federated people](FEDERATION-PEOPLE-DESIGN.md)) are in
+> the code; everything after them is a proposal.** The first six were approved on 2026-12-24, with decisions D1,
+> D2 and D4, and the seventh on 2026-12-25. What exists of the MVP: `FEDERATION_MODE`, identity,
 > signed messages, invitations, registration, delegation, heartbeat, change of keys, suspension,
 > revocation, the detection of copies, `docker-compose.hub.yml`, what the nodes report with its
 > summaries, alerts and retention, what the Hub asks (queries, commands, local approval and
@@ -863,20 +864,22 @@ institutions that federate have to settle who is responsible for personal data b
 
 Numbers are provisional: whichever change is merged first takes the next one. The last existing one is 0087.
 
-| File                            | Phase | Creates                                                                     |
-| ------------------------------- | ----- | --------------------------------------------------------------------------- |
-| `0088_federation_identity.sql`  | 1     | `federation_self`, `federation_key`, `federation_nonce`, `federation_event` |
-| `0089_federation_trust.sql`     | 2     | `federation_node`, `_invite`, `_link`, `_delegation`                        |
-| `0090_federation_status.sql`    | 3     | `federation_status`, `_metric`, `_alert`                                    |
-| `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`, `federation_operator`           |
-| `0092_federation_policy.sql`    | 5     | The four tables of policies                                                 |
-| `0093_federation_recovery.sql`  | 6     | Where the database lives, the last recovery, and the code each node knows   |
-| `0094_federation_people.sql`    | 7     | The four tables of [federated people](FEDERATION-PEOPLE-DESIGN.md#8-data)   |
-| `0095_federation_reference.sql` | 8     | `federation_remote_reference`                                               |
+| File                            | Phase | Creates                                                                               |
+| ------------------------------- | ----- | ------------------------------------------------------------------------------------- |
+| `0088_federation_identity.sql`  | 1     | `federation_self`, `federation_key`, `federation_nonce`, `federation_event`           |
+| `0089_federation_trust.sql`     | 2     | `federation_node`, `_invite`, `_link`, `_delegation`                                  |
+| `0090_federation_status.sql`    | 3     | `federation_status`, `_metric`, `_alert`                                              |
+| `0091_federation_operation.sql` | 4     | `federation_operation`, `federation_inbox`, `federation_operator`                     |
+| `0092_federation_policy.sql`    | 5     | The four tables of policies                                                           |
+| `0093_federation_recovery.sql`  | 6     | Where the database lives, the last recovery, and the code each node knows             |
+| `0094_federation_people.sql`    | 7     | The tables of [federated people](FEDERATION-PEOPLE-DESIGN.md#8-data), and their limit |
+| `0095_federation_reference.sql` | 8     | `federation_remote_reference`                                                         |
 
 - Only `create table` and `create index`, with `if not exists`, a column of `federation_key` in 0089 and two
   of `federation_link` in 0091. 0090 and 0091 also withdraw what had been delegated while it was only kept.
   No table from before the federation changes and no row is written: a standalone installation gets empty tables.
+  0094 is the exception: it adds to four of them the limit of whoever is of another instance, which no row of
+  before breaks.
 - Each phase brings only its own tables, so nothing is created before its code exists.
 - They must also run on PGLite, which the unit tests and `npm run dev` use. 0088 does.
 - `federation_nonce` was going to be `unlogged`. It is an ordinary table: emptied by a crash of
@@ -1311,8 +1314,8 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 7:** federated people. Somebody of one instance is recognized in another as `(instance, id)` and never by
-their email, signing in with their own (OIDC between instances), without shared passwords or cookies. Its design and
-threat model are written, and none of it is in the code: [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md).
-What is asked is to build it, with its decisions E1 to E6. Nothing after the administrative MVP is
-needed to use what is there.
+**Phase 8:** sharing between instances. Somebody shares a document with a person of another instance, who opens it
+without a copy of it staying there. As with Phase 7, first its design and its threat model, and none of it is in the
+code. Until then, whoever is of another instance signs in to the one that has the document
+([FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md)). Nothing after the administrative MVP is needed to
+use what is there.

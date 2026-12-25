@@ -14,6 +14,7 @@ import { ensureDbReady, getPglite, getSql } from "../db";
 import { pgliteDialect } from "./pglite-dialect";
 import { STRONG_PASSWORD } from "@/server/platform";
 import { AUTH_COOKIE_PREFIX, SESSION_TOKEN_COOKIE } from "./cookies";
+import { federationPlugin } from "./federation-plugin.server";
 import { ldapPlugin } from "./ldap-plugin.server";
 import {
   domainAllowed,
@@ -138,7 +139,10 @@ function buildAuth(providers: ProviderRow[]) {
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
         const failed = ctx.context.returned instanceof APIError;
-        const signIn = ctx.path === "/sign-in/email" || ctx.path === "/ldap/sign-in";
+        const signIn =
+          ctx.path === "/sign-in/email" ||
+          ctx.path === "/ldap/sign-in" ||
+          ctx.path === "/federation/sign-in";
         const change = ctx.path === "/change-password";
         const code = ctx.path.startsWith("/two-factor/verify-");
         if (!((signIn || code) && failed) && !change) return;
@@ -239,8 +243,28 @@ function buildAuth(providers: ProviderRow[]) {
           },
         },
       },
+      account: {
+        create: {
+          // Somebody of another instance comes in through it and in no other way: a second one
+          // would still be open when that instance says that they left.
+          before: async (account) => {
+            if (account.providerId.startsWith("federation:")) return;
+            const { isGuest } = await import("@/server/guests");
+            if (await isGuest(await getSql(), account.userId))
+              throw new APIError("FORBIDDEN", { message: "GUEST_ACCOUNT" });
+          },
+        },
+      },
       user: {
         update: {
+          // Their name says where they are from: it is written when they come in (visits.ts).
+          before: async (_, context) => {
+            const id = context?.path === "/update-user" && context.context.session?.user.id;
+            if (!id) return;
+            const { isGuest } = await import("@/server/guests");
+            if (await isGuest(await getSql(), id))
+              throw new APIError("FORBIDDEN", { message: "GUEST_ACCOUNT" });
+          },
           after: async (user, context) => {
             const on = (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled;
             if (context?.path === "/two-factor/verify-totp" && on)
@@ -286,6 +310,7 @@ function buildAuth(providers: ProviderRow[]) {
 
     plugins: [
       ldapPlugin(),
+      federationPlugin(),
       ...(sso
         ? [
             genericOAuth({

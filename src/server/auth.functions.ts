@@ -21,6 +21,7 @@ import { ceilingError, readCeiling } from "@/server/admin-ceiling";
 import { logActivity } from "@/server/audit";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
+import { GUEST_ROLE, isGuestRole } from "@/domain/federation/guests";
 
 /** Authentication administration functions and public sign-in metadata. */
 
@@ -70,7 +71,9 @@ export const authState = createServerFn({ method: "GET" })
       ok: true as const,
       providers: (await readProviders(sql)).map(maskProvider),
       // Whether the caller may give this role; see admin-ceiling.ts.
-      roles: roles.map((role) => ({ ...role, within: ceiling.role(role.id) })),
+      roles: roles
+        .filter((role) => !isGuestRole(role.id))
+        .map((role) => ({ ...role, within: ceiling.role(role.id) })),
       callbacks: {
         google: `${origin}/api/auth/callback/google`,
         github: `${origin}/api/auth/callback/github`,
@@ -100,6 +103,7 @@ export const saveAuthProvider = createServerFn({ method: "POST" })
       id: string;
     }>`select id from app_role where id = ${data.defaultRole} limit 1`;
     if (!role[0]) return { ok: false as const, error: "Ese rol no existe." };
+    if (isGuestRole(data.defaultRole)) return { ok: false as const, error: GUEST_ROLE };
     // Keeping the role that was there gives nothing new, and the rest can still be changed.
     if (data.defaultRole !== (await readProvider(sql, data.id)).defaultRole) {
       const above = await ceilingError(sql, context.userId, { roleId: data.defaultRole });

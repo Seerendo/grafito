@@ -18,6 +18,7 @@ import { computeFormulas } from "@/domain/vault/formula";
 import { CalendarError, calendarFor, listCalendars } from "./calendar";
 import { readEvents, referencedEvents, searchEvents, type CalendarEvent } from "./calendar-events";
 import { readFields, safeJson } from "./table-fields";
+import { sightOf } from "./guests.ts";
 
 /**
  * What the cells that hold only ids point to: rows of another table, people and calendar events.
@@ -212,9 +213,12 @@ async function peopleLike(sql: Sql, like: string): Promise<RefChoice[]> {
  * People by a piece of their name: from two letters, so the whole list is never given. Neither
  * their login nor their email leaves the server.
  */
-export async function personChoices(sql: Sql, query: string): Promise<RefChoice[]> {
+export async function personChoices(sql: Sql, userId: string, query: string): Promise<RefChoice[]> {
   const term = query.trim().toLowerCase();
-  return term.length < 2 ? [] : peopleLike(sql, `%${escaped(term)}%`);
+  if (term.length < 2) return [];
+  const found = await peopleLike(sql, `%${escaped(term)}%`);
+  const sight = await sightOf(sql, userId);
+  return found.filter((one) => !sight || ("userId" in one.ref && sight.people.has(one.ref.userId)));
 }
 
 /** Events of the person's calendars: those with the text, or the next ones without it. */

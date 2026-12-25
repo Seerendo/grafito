@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "../lib/db.ts";
+import { sightOf } from "./guests.ts";
 
 /**
  * Calendars, who has them and who they are shared with (migration 0071). Every read and write
@@ -288,7 +289,7 @@ export async function searchSubjects(
   const term = query.trim().toLowerCase();
   if (term.length < 2) return [];
   const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-  return sql<Omit<CalendarShare, "access">>`
+  const found = await sql<Omit<CalendarShare, "access">>`
     (select 'org' as kind, o.id, o.name, '' as detail from app_org o
       where lower(o.name) like ${like} order by o.name limit 8)
     union all
@@ -304,6 +305,8 @@ export async function searchSubjects(
       ))
       limit 12)
   `;
+  const sight = await sightOf(sql, userId);
+  return found.filter((one) => !sight || sight[one.kind === "org" ? "orgs" : "people"].has(one.id));
 }
 
 /** Give or take away access. Whether it is new, and to what, for the notice. */
@@ -316,6 +319,11 @@ export async function setCalendarShare(
   const found = await calendarFor(sql, userId, calendarId, "manage");
   const now = Date.now();
   const old = { name: found.name, fresh: false };
+  const sight = input.access === null ? null : await sightOf(sql, userId);
+  if (sight && !sight[input.kind === "org" ? "orgs" : "people"].has(input.id))
+    throw new CalendarError(
+      input.kind === "org" ? "Esa organización no existe." : "Esa persona no existe.",
+    );
   if (input.kind === "user") {
     if (input.access === null) {
       await sql`delete from calendar_user_grant

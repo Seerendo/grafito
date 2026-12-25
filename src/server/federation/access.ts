@@ -7,6 +7,11 @@ import { systemAdminIds } from "../profile.ts";
  * an installation without it does not show permissions it cannot use, and only the system's
  * administrators give them (admin-ceiling.ts).
  */
+const TRAVEL = [
+  "federation.travel",
+  "Entrar en otras instancias",
+  "Ir a las instancias que se acepten, con su propia cuenta de aquí.",
+] as const;
 const PERMISSIONS: Record<FederationMode, readonly (readonly [string, string, string])[]> = {
   standalone: [],
   hub: [
@@ -26,6 +31,7 @@ const PERMISSIONS: Record<FederationMode, readonly (readonly [string, string, st
       "Escribir políticas",
       "Ver las instancias, escribir políticas, asignarlas y aprobar excepciones.",
     ],
+    TRAVEL,
   ],
   node: [
     [
@@ -33,6 +39,7 @@ const PERMISSIONS: Record<FederationMode, readonly (readonly [string, string, st
       "Delegar en el Hub",
       "Elegir qué se delega en el Hub, aprobar lo que pide, suspenderlo y desvincularse.",
     ],
+    TRAVEL,
   ],
 };
 

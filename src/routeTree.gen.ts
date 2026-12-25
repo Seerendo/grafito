@@ -29,6 +29,8 @@ import { Route as CompartidosShareIdRouteImport } from './routes/compartidos/$sh
 import { Route as DavIndexRouteImport } from './routes/dav/index'
 import { Route as DavSplatRouteImport } from './routes/dav/$'
 import { Route as FTokenRouteImport } from './routes/f/$token'
+import { Route as FederationGoRouteImport } from './routes/federation/go'
+import { Route as FederationInRouteImport } from './routes/federation/in'
 import { Route as FormsTokenRouteImport } from './routes/forms/$token'
 import { Route as FormulariosTokenRouteImport } from './routes/formularios/$token'
 import { Route as MailIndexRouteImport } from './routes/mail.index'
@@ -167,6 +169,16 @@ const DavSplatRoute = DavSplatRouteImport.update({
 const FTokenRoute = FTokenRouteImport.update({
   id: '/f/$token',
   path: '/f/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FederationGoRoute = FederationGoRouteImport.update({
+  id: '/federation/go',
+  path: '/federation/go',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FederationInRoute = FederationInRouteImport.update({
+  id: '/federation/in',
+  path: '/federation/in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FormsTokenRoute = FormsTokenRouteImport.update({
@@ -386,6 +398,8 @@ export interface FileRoutesByFullPath {
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
   '/f/$token': typeof FTokenRoute
+  '/federation/go': typeof FederationGoRoute
+  '/federation/in': typeof FederationInRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
   '/mail/calendar': typeof MailCalendarRoute
@@ -446,6 +460,8 @@ export interface FileRoutesByTo {
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
   '/f/$token': typeof FTokenRoute
+  '/federation/go': typeof FederationGoRoute
+  '/federation/in': typeof FederationInRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
   '/mail/calendar': typeof MailCalendarRoute
@@ -508,6 +524,8 @@ export interface FileRoutesById {
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
   '/f/$token': typeof FTokenRoute
+  '/federation/go': typeof FederationGoRoute
+  '/federation/in': typeof FederationInRoute
   '/forms/$token': typeof FormsTokenRoute
   '/formularios/$token': typeof FormulariosTokenRoute
   '/mail/calendar': typeof MailCalendarRoute
@@ -571,6 +589,8 @@ export interface FileRouteTypes {
     | '/compartidos/$shareId'
     | '/dav/$'
     | '/f/$token'
+    | '/federation/go'
+    | '/federation/in'
     | '/forms/$token'
     | '/formularios/$token'
     | '/mail/calendar'
@@ -631,6 +651,8 @@ export interface FileRouteTypes {
     | '/compartidos/$shareId'
     | '/dav/$'
     | '/f/$token'
+    | '/federation/go'
+    | '/federation/in'
     | '/forms/$token'
     | '/formularios/$token'
     | '/mail/calendar'
@@ -692,6 +714,8 @@ export interface FileRouteTypes {
     | '/compartidos/$shareId'
     | '/dav/$'
     | '/f/$token'
+    | '/federation/go'
+    | '/federation/in'
     | '/forms/$token'
     | '/formularios/$token'
     | '/mail/calendar'
@@ -754,6 +778,8 @@ export interface RootRouteChildren {
   CompartidosShareIdRoute: typeof CompartidosShareIdRoute
   DavSplatRoute: typeof DavSplatRoute
   FTokenRoute: typeof FTokenRoute
+  FederationGoRoute: typeof FederationGoRoute
+  FederationInRoute: typeof FederationInRoute
   FormsTokenRoute: typeof FormsTokenRoute
   FormulariosTokenRoute: typeof FormulariosTokenRoute
   PTokenRoute: typeof PTokenRoute
@@ -925,6 +951,20 @@ declare module '@tanstack/react-router' {
       path: '/f/$token'
       fullPath: '/f/$token'
       preLoaderRoute: typeof FTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/federation/go': {
+      id: '/federation/go'
+      path: '/federation/go'
+      fullPath: '/federation/go'
+      preLoaderRoute: typeof FederationGoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/federation/in': {
+      id: '/federation/in'
+      path: '/federation/in'
+      fullPath: '/federation/in'
+      preLoaderRoute: typeof FederationInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forms/$token': {
@@ -1335,6 +1375,8 @@ const rootRouteChildren: RootRouteChildren = {
   CompartidosShareIdRoute: CompartidosShareIdRoute,
   DavSplatRoute: DavSplatRoute,
   FTokenRoute: FTokenRoute,
+  FederationGoRoute: FederationGoRoute,
+  FederationInRoute: FederationInRoute,
   FormsTokenRoute: FormsTokenRoute,
   FormulariosTokenRoute: FormulariosTokenRoute,
   PTokenRoute: PTokenRoute,

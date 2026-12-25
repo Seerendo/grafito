@@ -35,7 +35,7 @@ test("a light Hub answers no address that leads to a document", () => {
 test("a light Hub answers the server functions of its list, and those exist", () => {
   const files = readdirSync("src/server").filter((name) => name.endsWith(".functions.ts"));
   const answered = files.filter((name) => lightFunction(`src/server/${name}`, "x"));
-  assert.equal(answered.length, 9);
+  assert.equal(answered.length, 10);
   for (const name of ["files", "vault", "share", "chat", "workspace", "transfer", "table"])
     assert.ok(!lightFunction(`src/server/${name}.functions.ts`, "x"), name);
   assert.ok(lightFunction("src\\server\\admin.functions.ts", "adminState"));

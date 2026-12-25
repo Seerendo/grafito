@@ -5,7 +5,14 @@ import {
   signInWithPassword as passwordSignIn,
 } from "@/lib/auth/password";
 import { completeSignIn } from "@/lib/auth/two-factor";
-import { ldapSignIn, providerErrorMessage, signInWithProvider } from "@/lib/auth/external";
+import {
+  ldapSignIn,
+  providerErrorMessage,
+  signInFromHome,
+  signInWithProvider,
+} from "@/lib/auth/external";
+import { guestHomes } from "@/server/visits.functions";
+import { AuthShell } from "./AuthShell";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { authMethods } from "@/server/auth.functions";
 import { TextField } from "@/components/ui/TextField";
@@ -149,9 +156,9 @@ export function AccessGate({ children }: { children: ReactNode }) {
 
   if (installError) {
     return (
-      <Shell>
+      <AuthShell>
         <p className="text-sm text-danger">{t(installError)}</p>
-      </Shell>
+      </AuthShell>
     );
   }
 
@@ -188,9 +195,9 @@ export function AccessGate({ children }: { children: ReactNode }) {
 
   if (!install || isPending || (user && !account)) {
     return (
-      <Shell>
+      <AuthShell>
         <p className="text-sm text-muted">{t("Cargando…")}</p>
-      </Shell>
+      </AuthShell>
     );
   }
 
@@ -237,7 +244,7 @@ function SetupForm({
   };
 
   return (
-    <Shell>
+    <AuthShell>
       <p className="text-xs font-medium tracking-widest text-faint uppercase">{t("Grafito")}</p>
       <h1 className="mt-2 font-serif text-3xl">{t("Primera vez")}</h1>
       <form onSubmit={submit} className="mt-5 space-y-3">
@@ -270,11 +277,59 @@ function SetupForm({
           {busy ? t("Creando…") : t("Crear administrador")}
         </button>
       </form>
-    </Shell>
+    </AuthShell>
   );
 }
 
 type Methods = Awaited<ReturnType<typeof authMethods>>;
+type Home = Awaited<ReturnType<typeof guestHomes>>[number];
+
+/** More than these are looked for by name. */
+const HOMES_SHOWN = 8;
+
+function Homes({
+  homes,
+  busy,
+  onPick,
+}: {
+  homes: Home[];
+  busy: boolean;
+  onPick: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const wanted = query.trim().toLowerCase();
+  const found = homes.filter((home) => home.name.toLowerCase().includes(wanted));
+  return (
+    <div data-ui="guest-homes" className="mt-5">
+      <p className="flex items-center gap-3 text-xs text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+        {t("si tu cuenta es de otra instancia")}
+      </p>
+      <div className="mt-3 grid gap-2">
+        {homes.length > HOMES_SHOWN ? (
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label={t("Buscar tu instancia")}
+            placeholder={t("Buscar tu instancia")}
+            className="h-11 w-full rounded-md border border-line bg-inset px-3 text-sm"
+          />
+        ) : null}
+        {found.slice(0, HOMES_SHOWN).map((home) => (
+          <button
+            key={home.id}
+            type="button"
+            disabled={busy}
+            onClick={() => onPick(home.id)}
+            className="min-h-11 w-full rounded-md border border-line px-3 text-sm break-words text-fg hover:bg-elevated disabled:opacity-60"
+          >
+            {home.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
   const [username, setUsername] = useState("");
@@ -282,6 +337,7 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [methods, setMethods] = useState<Methods | null>(null);
+  const [homes, setHomes] = useState<Home[]>([]);
   const [mode, setMode] = useState<"local" | "ldap">("local");
   /** The password was right and the second factor is missing. */
   const [pending, setPending] = useState<string | null>(null);
@@ -291,6 +347,11 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
     void authMethods()
       .then(setMethods)
       .catch(() => setMethods(null));
+    // Whoever came here to go somewhere else is of here.
+    if (window.location.pathname !== "/federation/go")
+      void guestHomes()
+        .then(setHomes)
+        .catch(() => setHomes([]));
     // Better Auth redirects here with ?error= when an external provider fails.
     const code = new URLSearchParams(window.location.search).get("error");
     if (code) setError(providerErrorMessage(code));
@@ -360,7 +421,7 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
 
   if (pending !== null)
     return (
-      <Shell>
+      <AuthShell>
         <p className="text-xs font-medium tracking-widest text-faint uppercase">{t("Grafito")}</p>
         <h1 className="mt-2 font-serif text-3xl">{t("Segundo factor")}</h1>
         <form onSubmit={submitCode} className="mt-5 space-y-3">
@@ -391,7 +452,7 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
             {t("Volver")}
           </button>
         </form>
-      </Shell>
+      </AuthShell>
     );
 
   const external = [
@@ -400,7 +461,7 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
   ];
 
   return (
-    <Shell>
+    <AuthShell>
       <p className="text-xs font-medium tracking-widest text-faint uppercase">{t("Grafito")}</p>
       <h1 className="mt-2 font-serif text-3xl">{t("Entrar")}</h1>
       {methods?.ldap ? (
@@ -486,7 +547,24 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
           </div>
         </div>
       ) : null}
-    </Shell>
+      {homes.length > 0 ? (
+        <Homes
+          homes={homes}
+          busy={busy}
+          onPick={(id) => {
+            setBusy(true);
+            setError("");
+            void signInFromHome(id)
+              .catch(() => t("No se pudo iniciar sesión con esa instancia."))
+              .then((message) => {
+                if (!message) return;
+                setError(message);
+                setBusy(false);
+              });
+          }}
+        />
+      ) : null}
+    </AuthShell>
   );
 }
 
@@ -540,7 +618,7 @@ function ChangePassword({
   };
 
   return (
-    <Shell>
+    <AuthShell>
       <p className="text-xs font-medium tracking-widest text-faint uppercase">{loginName}</p>
       <h1 className="mt-2 font-serif text-3xl">{t("Cambia la contraseña")}</h1>
       <form onSubmit={submit} className="mt-5 space-y-3">
@@ -569,16 +647,6 @@ function ChangePassword({
           {busy ? t("Guardando…") : t("Guardar y entrar")}
         </button>
       </form>
-    </Shell>
-  );
-}
-
-function Shell({ children }: { children: ReactNode }) {
-  return (
-    <main data-ui="auth" className="grid min-h-dvh place-items-center bg-bg px-4 py-8 text-fg">
-      <div data-ui="auth-card" className="w-full max-w-sm border border-line bg-surface p-6">
-        {children}
-      </div>
-    </main>
+    </AuthShell>
   );
 }

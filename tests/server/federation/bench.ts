@@ -114,6 +114,14 @@ export const enter = (at: Site, code: string, transport = direct) =>
     { dir: at.dir, transport },
   );
 
+/** What ends with a visit, without what is not in these databases (server/lease.ts). */
+export const effects = {
+  cut: async (sql: Sql, userId: string) => {
+    await sql`delete from "session" where "userId" = ${userId}`;
+    await sql`delete from app_lease where user_id = ${userId}`;
+  },
+};
+
 /** One heartbeat, without waiting for its hour. */
 export async function beat(
   at: Site,
@@ -121,7 +129,7 @@ export async function beat(
   measure?: NonNullable<Parameters<typeof node.tend>[1]>["measure"],
 ) {
   await at.sql`update federation_link set next_at = now(), lease_until = null`;
-  await node.tend(at.sql, { dir: at.dir, transport, software: "1.2.3", measure });
+  await node.tend(at.sql, { dir: at.dir, transport, software: "1.2.3", measure, people: effects });
   return (await node.showLink(at.sql))!;
 }
 export const idOf = async (at: Site) =>

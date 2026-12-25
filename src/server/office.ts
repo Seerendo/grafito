@@ -1,6 +1,7 @@
 import { editorOrigin, isSameOrigin, officeProblem } from "./office-reach.ts";
 import type { Sql } from "@/lib/db";
 import { readToken, signToken } from "./file-links";
+import { visitGoesOn } from "@/server/lease";
 
 /**
  * Optional Collabora integration over /wopi/files/:id. COLLABORA_URL is the browser URL or
@@ -129,6 +130,8 @@ export function issueOfficeToken(data: OfficeToken): { token: string; expiresAt:
  * the document (security finding GRAF-11). Saving checks edit access separately.
  */
 export async function officeTokenStillGranted(sql: Sql, token: OfficeToken): Promise<boolean> {
+  // The visit of somebody of another instance ends, and what they had open with it.
+  if (!(await visitGoesOn(sql, token.u))) return false;
   if (!token.s || token.u === token.o) return true;
   const { grantedDocOwner } = await import("@/server/share");
   return (await grantedDocOwner(sql, token.u, token.s, token.d)) === token.o;

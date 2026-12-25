@@ -24,6 +24,7 @@ import type { Sql } from "@/lib/db";
 import { audienceOf, conversationFor, note, requirePosting, type Actor } from "./chat.ts";
 import { tell, type Audience } from "./chat-hub.ts";
 import { livekit, type Hook, type Media } from "./livekit.ts";
+import { findable } from "./guests.ts";
 
 /**
  * Video calls: who may enter one, who is in it and what is written in it. The media goes through
@@ -305,10 +306,8 @@ const nameOf = (text: string) =>
 
 /** Call some people: those who are not in it already. */
 async function ring(sql: Sql, room: Room, actor: Actor, ids: readonly string[]): Promise<number> {
-  const people = await allowedAmong(
-    sql,
-    ids.filter((id) => id !== actor.id),
-  );
+  const others = ids.filter((id) => id !== actor.id);
+  const people = await allowedAmong(sql, await findable(sql, actor.id, others));
   if (!people.length) return 0;
   const rows = await sql<{ user_id: string }>`
     insert into call_person (call_id, user_id, state, state_at)

@@ -24,11 +24,46 @@ export async function ldapSignIn(
   return { ok: true };
 }
 
+async function post(path: string, body: unknown): Promise<Response> {
+  return fetch(`/api/auth/federation/${path}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+const failureOf = async (response: Response) =>
+  ((await response.json().catch(() => null)) as { message?: string } | null)?.message ||
+  "No se pudo iniciar sesión con esa instancia.";
+
+/** To another instance, to sign in there and come back. The error, if there is one. */
+export async function signInFromHome(home: string): Promise<string | null> {
+  const response = await post("start", { home });
+  if (!response.ok) return t(await failureOf(response));
+  window.location.assign(((await response.json()) as { url: string }).url);
+  return null;
+}
+
+/** Back from it. `waiting`: who has to let them in. */
+export async function comeIn(
+  token: string,
+  state: string,
+): Promise<{ ok: true; waiting: string | null } | { ok: false; error: string }> {
+  const response = await post("sign-in", { token, state });
+  if (!response.ok) return { ok: false, error: await failureOf(response) };
+  const { waiting } = (await response.json()) as { waiting: string | null };
+  if (waiting === null) rememberBearerFrom(response);
+  return { ok: true, waiting };
+}
+
 /** Redirect to Google, GitHub, Microsoft or configured SSO. */
 export async function signInWithProvider(
   provider: "google" | "github" | "microsoft" | "sso",
 ): Promise<string | null> {
-  const urls = { callbackURL: "/", errorCallbackURL: "/login" };
+  // The page of a journey to another instance is where they were going (routes/federation).
+  const { pathname, search } = window.location;
+  const going = pathname === "/federation/go";
+  const urls = { callbackURL: going ? pathname + search : "/", errorCallbackURL: "/login" };
   // Since Better Auth 1.7 the OIDC provider is a social provider like the others.
   const { error } = await authClient.signIn.social({ provider, ...urls });
   return error ? error.message || t("No se pudo iniciar sesión con ese proveedor.") : null;

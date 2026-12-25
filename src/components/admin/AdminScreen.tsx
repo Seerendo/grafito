@@ -328,6 +328,12 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
+  // What is done in the federation adds and changes roles, so the rest is read again after it.
+  useEffect(() => {
+    if (section === "federacion") return load;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
+
   // Esc goes back one step, only with this window in front.
   useEffect(() => {
     if (!focused) return;

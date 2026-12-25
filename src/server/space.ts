@@ -4,6 +4,7 @@ import { descendantIds } from "@/domain/vault/portfolios";
 import { vaultIndex, type IndexPortfolio } from "./vault-index";
 import { workspaceByOwner, workspaceOwnLimit } from "./workspace";
 import { isSystemAdmin } from "./profile";
+import { isGuest } from "./guests.ts";
 
 export { checkShares, formatBytes } from "@/domain/space";
 
@@ -123,6 +124,8 @@ export async function userLimit(
     bytes: unknown;
   }>`select bytes from space_user where user_id = ${userId} limit 1`;
   if (rows[0]) return { bytes: Number(rows[0].bytes), own: true };
+  // Somebody of another instance has none of their own until it is given to them.
+  if (await isGuest(sql, userId)) return { bytes: 0, own: false };
   return { bytes: await defaultUserLimit(sql), own: false };
 }
 

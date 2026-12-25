@@ -440,7 +440,7 @@ export const chatPeople = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     try {
       const { sql } = await open(context.userId);
-      const ids = await peopleAllowed(sql, "chat.use", data.query, [context.userId]);
+      const ids = await peopleAllowed(sql, "chat.use", data.query, context.userId);
       return { ok: true as const, people: await peopleNames(sql, ids) };
     } catch (error) {
       return failure(error);

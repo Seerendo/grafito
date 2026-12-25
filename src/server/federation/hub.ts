@@ -21,6 +21,7 @@ import { heartbeatSeconds } from "./config.ts";
 import { recordFederationEvent } from "./events.ts";
 import { adoptKey, type Identity, readIdentity } from "./identity.ts";
 import { keepCertificate, keyIdOf, prepareNextKey } from "./instance-key.ts";
+import { exchangePeople, forgetPeople } from "./introductions.ts";
 import { limiter } from "./limiter.ts";
 import { dropAssignments, exchange, forgetResults } from "./policies.ts";
 import { lookOnce, noticeRestore } from "./recovery.ts";
@@ -475,10 +476,16 @@ async function heartbeat(
         now === "active" && takes && input.policies
           ? await exchange(tx, hub, nodeId, input.policies)
           : undefined;
+      if (!input.people) await forgetPeople(tx, nodeId);
+      const people =
+        now === "active" && input.people
+          ? await exchangePeople(tx, nodeId, input.people)
+          : undefined;
       return {
         trust: now,
         continuity: next,
         policies,
+        people,
         event: now === trust ? null : `trust.${now}`,
       };
     });

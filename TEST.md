@@ -3437,6 +3437,31 @@ The figures are in section 6.3 of [FEDERATION-DESIGN.md](docs/FEDERATION-DESIGN.
 Not checked: Firefox and Safari, a real server of 2 processors, 100 nodes over a real network, and a restored
 disk image (its button is, in `npm test`).
 
+## Round 173: federation, phase 7
+
+People of one instance in another. `tests/federation/people.e2e.mjs` (9, in Chrome), on the bench with a name for
+each instance (`people.yml`); `federation.e2e.mjs` (14), `policies.e2e.mjs` (8), `operations.e2e.mjs` (9) and
+`light.e2e.mjs` (7) again. In `npm test`, on PGLite: `tests/server/federation/people.test.ts` (18), with a Hub and its
+nodes in one process, and `guests.test.ts` (9), which calls the functions of the screens.
+
+| Check                                                                                                                         | Result |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Introduced by the Hub and accepted on both sides, with the same fingerprint on both screens; either half alone does nothing   | ✅     |
+| From B to the sign-in of A and back: asked the first time, waits, is approved and is in. The token is in no address asked for | ✅     |
+| False tokens: another key, that of the Hub, another type, instance, journey or browser, late, too long, or used before        | ✅     |
+| Two people with the same name and email in A and C are two in B, and the account of B with that email is not touched          | ✅     |
+| Of every permission there is, the role of the guests takes only those of the list, also written straight in the database      | ✅     |
+| No token, no form, no workspace to run, no other name, no other way in; they find only who shares something with them         | ✅     |
+| Deleted at A, without the permission or tired of it: out of B by itself. Closed on B: at once                                 | ✅     |
+| After 8 hours they are out, however the session is used                                                                       | ✅     |
+| The Hub puts another key in a card, or ends a visit with its own: B takes neither                                             | ✅     |
+| A changes its key and people go on; with one that does not follow, nobody until B compares it                                 | ✅     |
+| Without the introduction, with A revoked, or a day without the Hub, nobody comes in                                           | ✅     |
+| Without `FEDERATION_MODE`: no button, no permission, no rows, no console errors                                               | ✅     |
+
+Not checked: Firefox and Safari, three real servers with their own domains, and an external provider at the home. The hours
+were moved in the database, not waited for.
+
 ## Useful commands
 
 ```bash

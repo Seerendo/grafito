@@ -142,6 +142,18 @@ const SUBJECTS: Subject[] = [
       from call_person p join call_room c on c.id = p.call_id where p.user_id = $1 order by c.created_at`,
   },
   {
+    file: "otras-instancias",
+    query: `select 'went to' as visit, coalesce(p.name, s.instance_id::text) as instance, s.sub::text as id,
+        s.agreed_at as since, s.last_at, s.ended_at is not null as ended
+      from federation_subject s left join federation_peer p on p.instance_id = s.instance_id
+      where s.user_id = $1
+      union all
+      select 'came from', coalesce(p.name, g.instance_id::text), g.sub::text, g.created_at, g.until,
+        g.state <> 'admitted'
+      from federation_guest g left join federation_peer p on p.instance_id = g.instance_id
+      where g.user_id = $1`,
+  },
+  {
     file: "notificaciones",
     query: `select kind, actor_name, title, created_at, read_at from notice
       where user_id = $1 order by created_at`,

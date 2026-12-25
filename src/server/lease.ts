@@ -115,15 +115,41 @@ async function grantLease(
   return { ok: true, expiresAt: expires.toISOString() };
 }
 
+/**
+ * Whether somebody of another instance is still here: a few hours after they came in through it
+ * (federation/visits.ts), however they use the session. Everybody else always is.
+ */
+export async function visitGoesOn(sql: Sql, userId: string): Promise<boolean> {
+  return !(await leaseOf(sql, userId)).over;
+}
+
+/** The lease, and whether the visit is over: asked together because every request asks. */
+async function leaseOf(
+  sql: Sql,
+  userId: string,
+): Promise<{ expiresAt: Date | null; over: boolean }> {
+  const rows = await sql<{ expires_at: unknown; over: boolean }>`
+    select (select expires_at from app_lease where user_id = ${userId}) as expires_at,
+      exists (
+        select 1 from app_user_role r where r.user_id = ${userId} and r.source = 'federation'
+          and not exists (
+            select 1 from federation_guest g
+            where g.user_id = r.user_id and g.state = 'admitted' and g.until > now())
+      ) as over
+  `;
+  return { expiresAt: asDate(rows[0]?.expires_at), over: rows[0]?.over === true };
+}
+
 export async function assertLease(
   sql: Sql,
   userId: string,
 ): Promise<{ ok: true; expiresAt: string } | { ok: false }> {
   const ttl = await readTtl(sql);
-  const rows = await sql<{ expires_at: unknown }>`
-    select expires_at from app_lease where user_id = ${userId} limit 1
-  `;
-  const expiresAt = asDate(rows[0]?.expires_at);
+  const { expiresAt, over } = await leaseOf(sql, userId);
+  if (over) {
+    await revokeUser(sql, userId);
+    return { ok: false };
+  }
   if (!expiresAt) {
     if (!(await liveSession(sql, userId))) return { ok: false };
     return grantLease(sql, userId, ttl);

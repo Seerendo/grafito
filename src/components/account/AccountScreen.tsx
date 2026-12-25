@@ -21,6 +21,7 @@ import { MailForm } from "./MailForm";
 import { PersonalData } from "./PersonalData";
 import { ProfileForm } from "./ProfileForm";
 import { SecondFactor } from "./SecondFactor";
+import { Travels } from "./Travels";
 import { t } from "@/app/i18n";
 
 /**
@@ -100,7 +101,9 @@ export function AccountScreen() {
   const items = SECTIONS.filter(
     (item) =>
       (item.id !== "api" || (can(PERMISSION.apiUse) && !light)) &&
-      (item.id !== "mailboxes" || mail),
+      (item.id !== "mailboxes" || mail) &&
+      // Their password is at their instance, and their address is not known here.
+      !(profile.guest && (item.id === "password" || item.id === "email")),
   );
   const current = items.find((item) => item.id === section) ?? null;
 
@@ -135,15 +138,20 @@ export function AccountScreen() {
                 {!current ? <OptionGrid items={items} onPick={setSection} /> : null}
                 {current?.id === "profile" ? (
                   <>
-                    <ProfileForm
-                      userId={user.id}
-                      initial={{ name: profile.displayName }}
-                      identity={{
-                        loginName: profile.loginName,
-                        isAdmin: profile.isAdmin,
-                        canAdmin: profile.canAdmin,
-                      }}
-                    />
+                    {profile.guest ? (
+                      <p className="text-sm">{profile.displayName}</p>
+                    ) : (
+                      <ProfileForm
+                        userId={user.id}
+                        initial={{ name: profile.displayName }}
+                        identity={{
+                          loginName: profile.loginName,
+                          isAdmin: profile.isAdmin,
+                          canAdmin: profile.canAdmin,
+                        }}
+                      />
+                    )}
+                    <Travels />
                     <PersonalData />
                   </>
                 ) : null}

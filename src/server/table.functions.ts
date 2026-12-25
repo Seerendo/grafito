@@ -41,6 +41,7 @@ import {
   updateCell,
   updateRows,
 } from "@/server/table";
+import { isGuest } from "@/server/guests";
 import { eventChoices, personChoices, rowChoices, shownColumns } from "@/server/table-refs";
 
 /**
@@ -246,6 +247,12 @@ export const tableSaveForm = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
+    // Being able to edit is enough for this, but it gives something to people outside.
+    if (await isGuest(ctx.sql, context.userId))
+      return {
+        ok: false as const,
+        error: "Las personas de otras instancias no publican formularios.",
+      };
     const saved = await saveForm(ctx.sql, ctx.ownerId, data.docId, data, ctx.actor);
     if (!saved.ok || (data.userIds === undefined && data.orgIds === undefined)) return saved;
     const synced = await syncFormInvites(ctx.sql, ctx.ownerId, data.docId, {
@@ -279,7 +286,7 @@ export const tableFormPeople = createServerFn({ method: "POST" })
     return {
       users: await shareCandidates(ctx.sql, context.userId, data.query, data.keep),
       // They came with the first list.
-      orgs: data.query ? [] : await shareOrgCandidates(ctx.sql),
+      orgs: data.query ? [] : await shareOrgCandidates(ctx.sql, context.userId),
     };
   });
 
@@ -320,7 +327,10 @@ export const tableRefChoices = createServerFn({ method: "GET" })
     const ctx = await tableAccess(context.userId, data, true);
     if (!ctx) return denied;
     if (data.type === "user")
-      return { ok: true as const, choices: await personChoices(ctx.sql, data.query) };
+      return {
+        ok: true as const,
+        choices: await personChoices(ctx.sql, context.userId, data.query),
+      };
     if (data.type === "event") {
       if (!ctx.viewer.calendar)
         return { ok: false as const, error: "Tu rol no puede usar el calendario." };

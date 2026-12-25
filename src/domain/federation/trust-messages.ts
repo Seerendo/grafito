@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isCapability } from "./capabilities.ts";
 import { assignedSchema, heldSchema, POLICIES_PER_NODE } from "./policies.ts";
+import { peopleNewsSchema, peopleToldSchema } from "./people.ts";
 import { OPERATION_STATES } from "./operations.ts";
 import { reportSchema } from "./report.ts";
 import { TRUST_STATES } from "./trust.ts";
@@ -44,6 +45,8 @@ export const heartbeatSchema = z.object({
   report: reportSchema.nullable().catch(null).default(null),
   /** Only when policies are delegated: those it holds, and how each rule stands. */
   policies: z.array(heldSchema).max(POLICIES_PER_NODE).optional().catch(undefined),
+  /** Only when its people may visit other instances, or theirs come here (people.ts). */
+  people: peopleToldSchema.optional().catch(undefined),
 });
 
 /** `chain`: when the Hub, restored from a copy, does not know the key that signs this. */
@@ -111,6 +114,7 @@ export const answerSchema = z.object({
     .catch(undefined),
   /** To a heartbeat: all the policies of the node. Without the list there is no news of them. */
   policies: z.array(assignedSchema).max(POLICIES_PER_NODE).optional().catch(undefined),
+  people: peopleNewsSchema.optional().catch(undefined),
   /** To a poll: what to do, what is no longer wanted, and what the Hub lost track of. */
   work: z.array(workSchema).max(WORK_AT_ONCE).default([]),
   cancel: z.array(z.uuid()).max(100).default([]),

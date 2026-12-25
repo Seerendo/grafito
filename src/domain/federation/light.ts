@@ -38,6 +38,7 @@ const MODULES = new Set([
   "orgs",
   "personal-data",
   "session",
+  "visits",
 ]);
 /** In them, what is about documents or their services. */
 const REFUSED = new Set([

@@ -200,23 +200,43 @@ export async function followKeys(
   return steps;
 }
 
-const POLICY_TYPE = "grafito-policy+jws";
+/**
+ * What an instance says to another one, or to anybody, apart from the messages: it can be checked
+ * long after. Each kind has its type, so that none passes for another.
+ */
+const STATEMENTS = {
+  policy: "grafito-policy+jws",
+  card: "grafito-federation-card+jws",
+  person: "grafito-federation-person+jwt",
+  ending: "grafito-federation-ending+jws",
+  ended: "grafito-federation-ended+jws",
+} as const;
+export type Statement = keyof typeof STATEMENTS;
 
-/** A policy, signed by itself: it can be checked long after the message that brought it. */
-export function signPolicy(key: InstanceKey, document: string): Promise<string> {
-  return new CompactSign(new TextEncoder().encode(document))
-    .setProtectedHeader({ alg: ALGORITHM, typ: POLICY_TYPE, kid: key.id })
+export function signStatement(key: InstanceKey, kind: Statement, text: string): Promise<string> {
+  return new CompactSign(new TextEncoder().encode(text))
+    .setProtectedHeader({ alg: ALGORITHM, typ: STATEMENTS[kind], kid: key.id })
     .sign(key.privateKey);
 }
 
-/** The text of a policy signed with that key. Throws if it is not. */
-export async function openPolicy(token: string, publicKey: string): Promise<string> {
+/** The text of a statement of that kind signed with that key. Throws if it is not. */
+export async function openStatement(
+  token: string,
+  kind: Statement,
+  publicKey: string,
+): Promise<string> {
   const { payload, protectedHeader } = await compactVerify(token, publicKeyOf(publicKey), {
     algorithms: [ALGORITHM],
   });
-  if (protectedHeader.typ !== POLICY_TYPE) throw new Error("not a policy");
+  if (protectedHeader.typ !== STATEMENTS[kind]) throw new Error(`not a ${kind}`);
   return new TextDecoder("utf-8", { fatal: true }).decode(payload);
 }
+
+/** A policy, signed by itself. */
+export const signPolicy = (key: InstanceKey, document: string) =>
+  signStatement(key, "policy", document);
+export const openPolicy = (token: string, publicKey: string) =>
+  openStatement(token, "policy", publicKey);
 
 const proofText = (hubId: string, instanceId: string, keyId: string) =>
   Buffer.from(`grafito-federation-new-key\n${hubId}\n${instanceId}\n${keyId}`);

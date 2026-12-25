@@ -43,7 +43,7 @@ after(() => db.close());
 await db.exec(`
   create table "user" (id text primary key, name text not null);
   create table app_admin (user_id text primary key, login_name text);
-  create table app_user_role (user_id text primary key, role_id text, login_name text);
+  create table app_user_role (user_id text primary key, role_id text, login_name text, source text not null default 'local');
   create table app_permission (key text primary key, label text, description text, area text, sort int);
   create table app_role_permission (role_id text, permission_key text, primary key (role_id, permission_key));
   create table app_org (id text primary key, name text not null, parent_id text);

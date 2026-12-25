@@ -162,6 +162,18 @@ const OPERATION: Record<string, string> = {
   "policy.unask": "Excepción quitada",
   "policy.apply": "Ajustes según las políticas",
   "policy.keep": "Las políticas quedan como ajustes propios",
+  "people.on": "Personas de otras instancias, activadas",
+  "people.off": "Personas de otras instancias, desactivadas",
+  "people.introduce": "Instancias presentadas",
+  "people.separate": "Presentación retirada",
+  "people.accept": "Cambio de quién puede entrar de otra instancia",
+  "people.key": "Otra instancia cambió su clave",
+  "people.go": "Alguien fue a otra instancia",
+  "people.enter": "Entrada desde otra instancia",
+  "people.wait": "Alguien de otra instancia espera entrar",
+  "people.admit": "Persona de otra instancia aprobada",
+  "people.close": "Persona de otra instancia cerrada",
+  "people.ended": "Otra instancia terminó una visita",
   ...OPERATION_LABEL,
 };
 
