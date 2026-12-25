@@ -13,6 +13,16 @@ export async function isGuest(sql: Sql, userId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** Of these people, those of another instance. */
+export async function guestsAmong(sql: Sql, ids: readonly string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await sql<{ user_id: string }>`
+    select user_id from app_user_role
+    where source = ${GUEST_SOURCE} and user_id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+  `;
+  return new Set(rows.map((row) => row.user_id));
+}
+
 export type Sight = { people: Set<string>; orgs: Set<string> };
 
 /**

@@ -526,4 +526,16 @@ export const enFederation: Record<string, string> = {
     "People of other instances do not publish forms.",
   "Alguien de otra instancia no puede administrar un espacio de trabajo.":
     "Somebody of another instance cannot run a workspace.",
+  // Sharing between instances (docs/FEDERATION-SHARING-DESIGN.md).
+  "Lo restringido nunca sale a otras instancias.":
+    "What is restricted never goes out to other instances.",
+  "Su clasificación no permite compartirlo con otras instancias.":
+    "Its classification does not allow sharing it with other instances.",
+  "Tu rol no permite compartir con personas de otras instancias.":
+    "Your role does not allow sharing with people of other instances.",
+  "Compartir con otras instancias": "Share with other instances",
+  "Compartir documentos y carpetas con personas de otras instancias, si su clasificación lo permite.":
+    "Share documents and folders with people of other instances, if their classification allows it.",
+  "Tu visita a esta instancia terminó. Vuelve a entrar.":
+    "Your visit to this instance is over. Sign in again.",
 };

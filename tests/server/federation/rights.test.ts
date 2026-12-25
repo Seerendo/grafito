@@ -225,9 +225,10 @@ test("the permissions shown are those of the mode", async () => {
     "federation.operate",
     "federation.policies",
     "federation.travel",
+    "federation.share",
   ]);
   mode("node");
-  assert.deepEqual(await shown(), ["federation.delegate", "federation.travel"]);
+  assert.deepEqual(await shown(), ["federation.delegate", "federation.travel", "federation.share"]);
   mode("");
   assert.deepEqual(await shown(), []);
 });

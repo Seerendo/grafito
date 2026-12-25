@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import { documentLevel } from "@/domain/workspace-view";
+import { outsideRule } from "@/server/classification";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 import { grantedDocOwner, shareForUser } from "@/server/share";
@@ -55,7 +56,9 @@ export const sharedProperties = createServerFn({ method: "GET" })
       share.access === "read" && (await workspaceByOwner(sql, share.ownerId))
         ? await workspaceGrants(sql, share.ownerId, context.userId)
         : null;
+    const opens = await outsideRule(sql, share.ownerId, context.userId);
     const bytes = rows
+      .filter((row) => !opens || opens(row.portfolio_id))
       .filter(
         (row) => !grants || documentLevel(grants, { id: row.id, portfolioId: row.portfolio_id }),
       )

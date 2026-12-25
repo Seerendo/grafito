@@ -12,6 +12,7 @@ import {
   parsePolicy,
 } from "@/domain/classification";
 import { underFloor } from "@/domain/federation/policies";
+import { guestsAmong, isGuest } from "./guests.ts";
 import { policyFloor } from "./policy-floor";
 import { VaultError } from "./vault";
 
@@ -107,7 +108,47 @@ export const BLOCKED: Record<ClassAction, string> = {
   mcp: "Su clasificación no permite el acceso por MCP.",
   download: "Su clasificación no permite descargarlo.",
   index: "Su clasificación no permite buscar en su contenido.",
+  outside: "Su clasificación no permite compartirlo con otras instancias.",
 };
+
+/**
+ * Whether what is in a folder of somebody opens to this person. Only whoever is of another
+ * instance is held back by its level; null for the rest, for whom there is nothing to look at.
+ */
+export type Opens = (portfolioId: string | null) => boolean;
+
+export async function outsideRule(
+  sql: Sql,
+  ownerId: string,
+  userId: string,
+): Promise<Opens | null> {
+  if (ownerId === userId || !(await isGuest(sql, userId))) return null;
+  const classes = await classesOf(sql, ownerId);
+  return (id) => classes.allows(id, "outside");
+}
+
+/** The same for one document. */
+export async function docOpensTo(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  userId: string,
+): Promise<boolean> {
+  const opens = await outsideRule(sql, ownerId, userId);
+  return !opens || opens(await folderOf(sql, ownerId, docId));
+}
+
+/** Of these people, those whom the level of a folder lets read what is in it. */
+export async function openedTo(
+  sql: Sql,
+  ownerId: string,
+  portfolioId: string | null,
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  const guests = await guestsAmong(sql, userIds);
+  const closed = guests.size > 0 && !(await classesOf(sql, ownerId)).allows(portfolioId, "outside");
+  return new Set(closed ? userIds.filter((id) => !guests.has(id)) : userIds);
+}
 
 /** Moving something to a less strict folder lowers its level: only who manages it may. */
 export async function refuseLowering(

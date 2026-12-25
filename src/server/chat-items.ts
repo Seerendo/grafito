@@ -6,7 +6,10 @@ import { PERMISSION } from "@/domain/permissions";
 import { apiError } from "@/server/api";
 import { ChatError, conversationFor, requirePosting, type Found } from "@/server/chat";
 import { allows } from "@/server/profile";
-import { ownerShares, shareForUser, sharedWith, writeShare } from "@/server/share";
+import { outsideRule } from "@/server/classification";
+import { guestsAmong } from "@/server/guests";
+import { opensOutside, ownerShares, shareForUser, sharedWith, writeShare } from "@/server/share";
+import { maySharePast } from "@/server/share-access";
 import { vaultIndex } from "@/server/vault-index";
 import { workspaceGrants } from "@/server/workspace";
 
@@ -87,14 +90,19 @@ export async function viewItems(
         share.workspace && share.access !== "admin" && share.access !== "edit"
           ? await workspaceGrants(sql, ownerId, userId)
           : null;
+      const opens = await outsideRule(sql, ownerId, userId);
       for (const item of left) {
         if (item.kind === "portfolio") {
-          if (inside?.has(item.id) && (!grants || folderLevel(grants, item.id)))
+          if (
+            inside?.has(item.id) &&
+            (!opens || opens(item.id)) &&
+            (!grants || folderLevel(grants, item.id))
+          )
             put(item, share.id);
           continue;
         }
         const document = index.docById.get(item.id);
-        if (!document) continue;
+        if (!document || (opens && !opens(document.portfolioId))) continue;
         const covered = inside ? inside.has(document.portfolioId ?? "") : target === item.id;
         if (covered && (!grants || documentLevel(grants, document))) put(item, share.id);
       }
@@ -165,17 +173,25 @@ export async function itemsToSend(
         `
       ).map((row) => row.user_id);
   const orgs = conversation.orgId ? [conversation.orgId] : [];
+  const guests = await guestsAmong(sql, people);
+  const outside = guests.size > 0 && (await maySharePast(sql, userId));
   for (const item of own) {
     const share = shareOf(item);
     // Sharing it with people would take its public link away.
     if (share?.visibility === "public") continue;
+    // Whoever is of another instance gets the message, and what is in it only if it may go out.
+    const out =
+      outside && (await opensOutside(sql, userId, { kind: item.kind, targetId: item.id }));
+    const given = people.filter((id) => out || !guests.has(id));
+    if (!given.length && !orgs.length) continue;
     const written = await writeShare(sql, userId, {
+      outside: out,
       kind: item.kind,
       targetId: item.id,
       title: views[items.indexOf(item)]!.title,
       visibility: "shared",
       access: share?.access ?? "read",
-      userIds: [...(share?.grants.map((grant) => grant.id) ?? []), ...people],
+      userIds: [...(share?.grants.map((grant) => grant.id) ?? []), ...given],
       orgIds: [...(share?.orgGrants.map((grant) => grant.id) ?? []), ...orgs],
     });
     if (!written.shareId || (share?.access ?? "read") === "read") continue;

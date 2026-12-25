@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
-import { ACTION_LABEL, ACTIONS, LEVEL_LABEL, LEVELS } from "@/domain/classification";
+import { ACTION_LABEL, ACTIONS, alwaysClosed, LEVEL_LABEL, LEVELS } from "@/domain/classification";
 import { type Capability, takesPolicies } from "@/domain/federation/capabilities";
 import {
   overall,
@@ -494,7 +494,7 @@ function RuleField({
       {LEVELS.map((level) => (
         <div key={level} className="flex flex-wrap items-center gap-x-4">
           <span className="min-w-28 text-muted">{t(LEVEL_LABEL[level])}</span>
-          {ACTIONS.map((action) => {
+          {ACTIONS.filter((action) => !alwaysClosed(level, action)).map((action) => {
             const cell = `${level}.${action}`;
             return (
               <label key={cell} className="flex min-h-11 items-center gap-2 text-xs">

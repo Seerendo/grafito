@@ -4,6 +4,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import type { FolderLevel, OwnLevel } from "@/domain/workspace-view";
 import { requireLease } from "@/server/lease";
 import { shareForUser } from "@/server/share";
+import { outsideRefusal } from "@/server/share-access";
 import { withSigningCopies } from "@/server/signature-copy";
 import { portfolioContext } from "@/server/space.functions";
 import { getDoc } from "@/server/vault";
@@ -108,6 +109,14 @@ export const setDocumentPersonAccess = createServerFn({ method: "POST" })
     if (!person) return { ok: false as const, error: "Esa persona no es de la organización." };
     if (person.admin)
       return { ok: false as const, error: "Los administradores ya ven todo el espacio." };
+    const refused = await outsideRefusal(
+      ctx.sql,
+      context.userId,
+      data.userId,
+      person.access,
+      data.access,
+    );
+    if (refused) return { ok: false as const, error: refused };
     const ids = await withSigningCopies(ctx.sql, ctx.ownerId, ctx.doc.id);
     await setDocumentAccess(ctx.sql, ctx.ownerId, ids, data.userId, data.access);
     return { ok: true as const, ...(await describe(ctx)) };

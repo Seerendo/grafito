@@ -49,7 +49,17 @@ async function sharedReaders(sql: Sql, ownerId: string, docId: string): Promise<
     union
     select user_id from app_org_member where org_id in (select id from orgs)
   `;
-  const readers = rows.map((row) => row.user_id);
+  const [place] = await sql<{ portfolio_id: string | null }>`
+    select portfolio_id from vault_doc where user_id = ${ownerId} and id = ${docId}
+  `;
+  const { openedTo } = await import("./classification");
+  const opened = await openedTo(
+    sql,
+    ownerId,
+    place?.portfolio_id ?? null,
+    rows.map((row) => row.user_id),
+  );
+  const readers = [...opened];
   // A workspace is shared whole, but each person reads only what they were given in it.
   const { workspaceByOwner, workspaceDocumentReaders } = await import("./workspace");
   const workspace = await workspaceByOwner(sql, ownerId);

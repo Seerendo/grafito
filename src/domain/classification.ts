@@ -16,7 +16,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
 /** What was not classified. */
 export const DEFAULT_LEVEL: Level = "internal";
 
-export const ACTIONS = ["publicLink", "mcp", "download", "index"] as const;
+export const ACTIONS = ["publicLink", "mcp", "download", "index", "outside"] as const;
 export type ClassAction = (typeof ACTIONS)[number];
 
 export const ACTION_LABEL: Record<ClassAction, string> = {
@@ -24,25 +24,33 @@ export const ACTION_LABEL: Record<ClassAction, string> = {
   mcp: "Agentes (MCP)",
   download: "Descargar",
   index: "Buscar en el contenido",
+  outside: "Otras instancias",
 };
+
+/** What nobody can open: it is read as closed however it was saved. */
+export const alwaysClosed = (level: Level, action: ClassAction): boolean =>
+  level === "restricted" && action === "outside";
 
 export type ClassPolicy = Record<Level, Record<ClassAction, boolean>>;
 
-const all = { publicLink: true, mcp: true, download: true, index: true };
+const all = { publicLink: true, mcp: true, download: true, index: true, outside: true };
 
 /** What is not classified behaves as before there were levels. */
 export const DEFAULT_POLICY: ClassPolicy = {
   public: all,
   internal: all,
-  confidential: { ...all, publicLink: false },
-  restricted: { publicLink: false, mcp: false, download: false, index: true },
+  confidential: { ...all, publicLink: false, outside: false },
+  restricted: { publicLink: false, mcp: false, download: false, index: true, outside: false },
 };
 
 export function isLevel(value: unknown): value is Level {
   return LEVELS.includes(value as Level);
 }
 
-/** A saved policy; null when anything is missing, so a damaged one never opens what it closed. */
+/**
+ * A saved policy; null when anything is missing, so a damaged one never opens what it closed. One
+ * from before there were other instances says nothing of them, and keeps all it says.
+ */
 export function parsePolicy(value: unknown): ClassPolicy | null {
   if (!value || typeof value !== "object") return null;
   const source = value as Record<string, Record<string, unknown> | undefined>;
@@ -50,9 +58,10 @@ export function parsePolicy(value: unknown): ClassPolicy | null {
   for (const level of LEVELS) {
     policy[level] = {} as Record<ClassAction, boolean>;
     for (const action of ACTIONS) {
-      const allowed = source[level]?.[action];
+      let allowed = source[level]?.[action];
+      if (action === "outside" && allowed === undefined) allowed = DEFAULT_POLICY[level][action];
       if (typeof allowed !== "boolean") return null;
-      policy[level][action] = allowed;
+      policy[level][action] = allowed && !alwaysClosed(level, action);
     }
   }
   return policy;

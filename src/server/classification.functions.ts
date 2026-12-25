@@ -13,6 +13,7 @@ import {
   readPolicy,
   writePolicy,
 } from "@/server/classification";
+import { federationMode } from "@/domain/federation/mode";
 import { mapCells } from "@/domain/federation/policies";
 import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { requireLease } from "@/server/lease";
@@ -68,7 +69,11 @@ export const classPolicyState = createServerFn({ method: "GET" })
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
     if (!allows(profile, "security.manage")) return { ok: false as const };
-    return { ok: true as const, policy: await readPolicy(sql) };
+    return {
+      ok: true as const,
+      policy: await readPolicy(sql),
+      federated: federationMode(process.env.FEDERATION_MODE) !== "standalone",
+    };
   });
 
 export const saveClassPolicy = createServerFn({ method: "POST" })

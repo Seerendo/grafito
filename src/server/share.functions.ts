@@ -7,6 +7,7 @@ import { BLOCKED, linkAllowed } from "@/server/classification";
 import { requireLease } from "@/server/lease";
 import { deliverNotice } from "@/server/notify";
 import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
+import { VaultError } from "@/server/vault";
 import {
   administeredOrgs,
   orgShareMembers,
@@ -78,9 +79,9 @@ export const shareUsers = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => peopleQuery.parse(input))
   .handler(async ({ context, data }) => {
-    const { sql, canShare } = await sharer(context.userId);
+    const { sql, canShare, outside } = await sharer(context.userId);
     if (!canShare) return [];
-    return shareCandidates(sql, context.userId, data.query, data.keep);
+    return shareCandidates(sql, context.userId, data.query, data.keep, outside);
   });
 
 /** Available organization recipients. */
@@ -128,7 +129,13 @@ export const setShare = createServerFn({ method: "POST" })
       !(await linkAllowed(sql, ownerId, data.kind, data.targetId))
     )
       return { ok: false as const, error: BLOCKED.publicLink };
-    const written = await writeShare(sql, ownerId, data);
+    const written = await writeShare(sql, ownerId, { ...data, outside: owner.outside }).catch(
+      (error: unknown) => {
+        if (error instanceof VaultError) return error.message;
+        throw error;
+      },
+    );
+    if (typeof written === "string") return { ok: false as const, error: written };
     const branch =
       data.visibility === "public" && data.replicate && data.kind === "portfolio"
         ? await publishBranch(sql, ownerId, data.targetId, (target) =>

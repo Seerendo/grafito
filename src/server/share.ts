@@ -24,7 +24,16 @@ import {
 } from "@/domain/share";
 import { exclusionsOf } from "./share-admin";
 import { downloadRules, mayDownload } from "./workspace-download";
-import { type Classes, classesOf, docAllows, linkAllowed } from "./classification";
+import {
+  BLOCKED,
+  type Classes,
+  classesOf,
+  docAllows,
+  docOpensTo,
+  linkAllowed,
+  openedTo,
+  outsideRule,
+} from "./classification";
 import { signedFileUrl } from "./file-links";
 import { isSystemAdmin } from "./profile";
 import { portfolioLineage } from "./space";
@@ -67,7 +76,9 @@ export type {
   SharedTree,
   ShareAccess,
 } from "@/domain/shared-tree";
-import { findable, isGuest, sightOf } from "./guests.ts";
+import { GUEST_SOURCE } from "../domain/federation/guests.ts";
+import { findable, guestsAmong, isGuest, sightOf } from "./guests.ts";
+import { VaultError } from "./vault";
 
 const RANK: Record<ShareAccess, number> = { read: 1, edit: 2, admin: 3 };
 
@@ -259,6 +270,36 @@ export async function archiveShare(
   }
 }
 
+export const NO_OUTSIDE = "Tu rol no permite compartir con personas de otras instancias.";
+
+/** Nobody of another instance is added without the permission for it, nor to what is closed to them. */
+async function refuseGuests(
+  sql: Sql,
+  ownerId: string,
+  input: ShareTarget & { userIds: string[]; outside?: boolean },
+  shareId: string,
+): Promise<void> {
+  const guests = await guestsAmong(sql, input.userIds);
+  if (!guests.size) return;
+  const there = await sql<{ user_id: string }>`
+    select user_id from share_grant where share_id = ${shareId}
+  `;
+  for (const row of there) guests.delete(row.user_id);
+  if (!guests.size) return;
+  if (!input.outside) throw new VaultError(NO_OUTSIDE, 403);
+  if (!(await opensOutside(sql, ownerId, input))) throw new VaultError(BLOCKED.outside, 403);
+}
+
+/** Whether the level of a document or folder lets it out to other instances. */
+export async function opensOutside(
+  sql: Sql,
+  ownerId: string,
+  target: ShareTarget,
+): Promise<boolean> {
+  if (target.kind === "document") return docAllows(sql, ownerId, target.targetId, "outside");
+  return (await classesOf(sql, ownerId)).allows(target.targetId, "outside");
+}
+
 /** Create, update or remove visibility for an owned document/portfolio. */
 export async function writeShare(
   sql: Sql,
@@ -273,6 +314,8 @@ export async function writeShare(
     expiresAt?: number | null;
     /** Equivalent expiry for the public link. */
     linkExpiresAt?: number | null;
+    /** Whether whoever shares may give it to people of other instances (share-access.ts). */
+    outside?: boolean;
   },
 ): Promise<{ shareId: string | null; addedUserIds: string[]; addedOrgIds: string[] }> {
   const endedBy = await personName(sql, ownerId);
@@ -285,6 +328,7 @@ export async function writeShare(
     limit 1
   `;
   const current = existing[0];
+  if (input.visibility === "shared") await refuseGuests(sql, ownerId, input, current?.id ?? "");
   if (input.visibility === "private") {
     if (current) {
       await archiveShare(sql, ownerId, current.id, endedBy);
@@ -617,6 +661,8 @@ async function packedEntry(
   variant: string,
   links: FileLinks,
   fresh = false,
+  /** Of somebody of another instance, whose variant is theirs alone. */
+  guest = false,
 ): Promise<{ share: PackedTree["share"]; entry: PackedEntry; key: string }> {
   const share = {
     id: item.id,
@@ -680,8 +726,9 @@ async function packedEntry(
       index.portfolios,
       index.documents,
     );
+    if (guest) covered = withoutClosed(classes, covered, index.documents, "outside");
     if (item.visibility === "public") {
-      covered = withoutClosed(classes, covered, index.documents);
+      covered = withoutClosed(classes, covered, index.documents, "publicLink");
       covered = withoutExcluded(covered, excluded, index.portfolios, index.documents);
     }
     const docs: string[] = [];
@@ -721,8 +768,9 @@ async function packedEntry(
     const portfolios = await readPortfolios(sql, item.owner_id);
     const documents = await readDocs(sql, item.owner_id, true);
     let covered = coveredBy({ kind: item.kind, targetId: item.target_id }, portfolios, documents);
+    if (guest) covered = withoutClosed(classes, covered, documents, "outside");
     if (item.visibility === "public") {
-      covered = withoutClosed(classes, covered, documents);
+      covered = withoutClosed(classes, covered, documents, "publicLink");
       covered = withoutExcluded(covered, excluded, portfolios, documents);
     }
     body = packBody(
@@ -793,6 +841,7 @@ export async function sharedTreeForUser(
       downloadUrl: canDownload ? signedFileUrl(docId, item.owner_id, true, item.id, named) : null,
     }),
     fresh,
+    named !== "",
   );
   const limited = await limitWorkspaceTree(
     sql,
@@ -868,7 +917,7 @@ async function limitWorkspaceTree(
   );
   const sorted = <T>(record: Readonly<Record<string, T>>) =>
     Object.entries(record).sort((a, b) => a[0].localeCompare(b[0]));
-  const folders = sorted(grants.folders);
+  const folders = sorted(grants.folders).filter(([id]) => seen.has(id));
   const own = sorted(grants.docs);
   const shown = new Set(documents.map((document) => document.id));
   const body = withAccess(
@@ -889,6 +938,16 @@ async function limitWorkspaceTree(
   };
 }
 
+async function folderOpens(
+  sql: Sql,
+  ownerId: string,
+  userId: string,
+  portfolioId: string | null,
+): Promise<boolean> {
+  const opens = await outsideRule(sql, ownerId, userId);
+  return !opens || opens(portfolioId);
+}
+
 /** Whether shared portfolio content may be created or modified. */
 export async function mayWriteInPortfolio(
   sql: Sql,
@@ -897,6 +956,7 @@ export async function mayWriteInPortfolio(
   portfolioId: string | null,
 ): Promise<boolean> {
   if (share.access === "admin") return true;
+  if (!(await folderOpens(sql, share.ownerId, userId, portfolioId))) return false;
   const workspace = await workspaceByOwner(sql, share.ownerId);
   if (!workspace) return canWrite(share.access);
   if (share.access === "edit") return true;
@@ -911,6 +971,7 @@ export async function mayReadInPortfolio(
   userId: string,
   portfolioId: string | null,
 ): Promise<boolean> {
+  if (!(await folderOpens(sql, share.ownerId, userId, portfolioId))) return false;
   const workspace = await workspaceByOwner(sql, share.ownerId);
   if (!workspace) return true;
   if (share.access === "admin" || share.access === "edit") return true;
@@ -929,6 +990,7 @@ async function documentRight(
   userId: string,
   docId: string,
 ): Promise<FolderLevel | null> {
+  if (!(await docOpensTo(sql, share.ownerId, docId, userId))) return null;
   if (canWrite(share.access)) return "edit";
   if (!(await workspaceByOwner(sql, share.ownerId))) return "read";
   return workspaceDocumentLevel(sql, share.ownerId, docId, userId);
@@ -954,6 +1016,8 @@ export async function mayWriteBranch(
   userId: string,
   folderIds: readonly string[],
 ): Promise<boolean> {
+  const opens = await outsideRule(sql, share.ownerId, userId);
+  if (opens && !folderIds.every(opens)) return false;
   if (canWrite(share.access)) return true;
   if (!(await workspaceByOwner(sql, share.ownerId))) return false;
   const grants = await workspaceGrants(sql, share.ownerId, userId);
@@ -993,13 +1057,14 @@ export async function publicTreeFor(
 
 type Covered = ReturnType<typeof coveredBy>;
 
-/** Without the classified folders inside that a public link may not show. */
+/** Without the classified folders inside that a public link, or another instance, may not see. */
 function withoutClosed(
   classes: Classes,
   covered: Covered,
   documents: readonly { id: string; portfolioId: string | null }[],
+  action: "publicLink" | "outside",
 ): Covered {
-  const open = (id: string | null) => classes.allows(id, "publicLink");
+  const open = (id: string | null) => classes.allows(id, action);
   return {
     ...covered,
     portfolioIds: new Set([...covered.portfolioIds].filter(open)),
@@ -1085,12 +1150,14 @@ export async function readableShared(
       share.workspace && share.access !== "admin" && share.access !== "edit"
         ? await workspaceGrants(sql, share.ownerId, userId)
         : null;
+    const opens = await outsideRule(sql, share.ownerId, userId);
     const check = (docId: string): string | null => {
       const document = index.docById.get(docId);
       if (!document) return null;
       if (inside === null ? docId !== targetId : !inside.has(document.portfolioId ?? ""))
         return null;
       if (granted && !documentLevel(granted, document)) return null;
+      if (opens && !opens(document.portfolioId)) return null;
       return share.id;
     };
     checks.set(share.ownerId, [...(checks.get(share.ownerId) ?? []), check]);
@@ -1130,6 +1197,7 @@ export async function sharedWith(
     id: string;
     owner_id: string;
     kind: ShareKind;
+    target_id: string;
     title: string;
     owner_name: string;
     rank: unknown;
@@ -1140,7 +1208,7 @@ export async function sharedWith(
       union
       select o.parent_id from app_org o join mine m on o.id = m.id where o.parent_id is not null
     )
-    select s.id, s.owner_id, s.kind, s.title, u.name as owner_name,
+    select s.id, s.owner_id, s.kind, s.target_id, s.title, u.name as owner_name,
       exists (select 1 from workspace w where w.owner_id = s.owner_id) as workspace,
       case when ${admin} and exists (select 1 from workspace w where w.share_id = s.id) then 3 else coalesce(
         (
@@ -1164,7 +1232,15 @@ export async function sharedWith(
       )
     order by u.name, s.title
   `;
-  return rows.map((row) => ({
+  const guest = await isGuest(sql, userId);
+  const shown = [];
+  for (const row of rows)
+    if (
+      !guest ||
+      (await opensOutside(sql, row.owner_id, { kind: row.kind, targetId: row.target_id }))
+    )
+      shown.push(row);
+  return shown.map((row) => ({
     id: row.id,
     ownerId: row.owner_id,
     kind: row.kind,
@@ -1300,6 +1376,13 @@ async function grantedItem(sql: Sql, userId: string, shareId: string): Promise<I
     limit 1
   `;
   const item = rows[0] ?? null;
+  if (
+    item &&
+    item.owner_id !== userId &&
+    (await isGuest(sql, userId)) &&
+    !(await opensOutside(sql, item.owner_id, { kind: item.kind, targetId: item.target_id }))
+  )
+    return null;
   if (item && item.owner_id !== userId) {
     await noteAccess(sql, {
       ownerId: item.owner_id,
@@ -1368,6 +1451,8 @@ export async function shareCandidates(
   userId: string,
   query = "",
   keep: readonly string[] = [],
+  /** Also those of other instances; without it, only the ones already chosen. */
+  guests = true,
 ): Promise<{ id: string; name: string; loginName: string }[]> {
   const term = query.trim().toLowerCase();
   const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
@@ -1381,9 +1466,12 @@ export async function shareCandidates(
         where u.id <> ${userId} and u.id not in (select owner_id from workspace)
           and u.id = any(array(
             (select id from "user" where lower(name) like ${like}
-              and id not in (select owner_id from workspace) limit ${MAX_CANDIDATES + 1})
+              and id not in (select owner_id from workspace)
+              and (${guests} or id not in (select user_id from app_user_role where source = ${GUEST_SOURCE}))
+              limit ${MAX_CANDIDATES + 1})
             union
             (select user_id from app_user_role where lower(login_name) like ${like}
+              and (${guests} or source is distinct from ${GUEST_SOURCE})
               limit ${MAX_CANDIDATES + 1})
             union (select user_id from app_admin where lower(login_name) like ${like})
           ))
@@ -1394,6 +1482,7 @@ export async function shareCandidates(
         from (
           (select id, name from "user"
             where id <> ${userId} and id not in (select owner_id from workspace)
+              and (${guests} or id not in (select user_id from app_user_role where source = ${GUEST_SOURCE}))
             order by name limit ${MAX_CANDIDATES})
           union
           (select id, name from "user" where id = any(string_to_array(${keep.join("\n")}, E'\\n'))
@@ -1533,7 +1622,10 @@ export async function portfolioMembers(
     }
     for (const member of here.values()) add(member);
   }
-  return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const reading = await openedTo(sql, ownerId, portfolioId, [...byUser.keys()]);
+  return [...byUser.values()]
+    .filter((member) => reading.has(member.userId))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** User access to an owner's portfolio, or null without shared access. */
@@ -1545,6 +1637,7 @@ export async function portfolioAccess(
 ): Promise<ShareAccess | null> {
   if (userId === ownerId) return "admin";
   if ((await isSystemAdmin(sql, userId)) && (await workspaceByOwner(sql, ownerId))) return "admin";
+  if (!(await folderOpens(sql, ownerId, userId, portfolioId))) return null;
   await retireExpired(sql);
   const lineage = await portfolioLineage(sql, ownerId, portfolioId);
   if (lineage.length === 0) return null;

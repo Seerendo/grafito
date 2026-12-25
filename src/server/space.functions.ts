@@ -6,7 +6,9 @@ import type { Document } from "@/domain/vault/types";
 import { MAX_FILE_NAME, MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import type { Sql } from "@/lib/db";
 import { notice } from "@/server/notices";
+import { outsideRule } from "@/server/classification";
 import { requireLease } from "@/server/lease";
+import { outsideRefusal } from "@/server/share-access";
 import { downloadRules, setDownload } from "@/server/workspace-download";
 import { allows, isSystemAdmin, readUserProfile, systemAdminIds } from "@/server/profile";
 import { blobSize } from "@/server/blobs";
@@ -149,7 +151,12 @@ async function describeMembers(context: Context, userId: string) {
   const names = await sql<{
     name: string;
   }>`select name from vault_portfolio where user_id = ${ownerId} and id = ${portfolioId} limit 1`;
-  const usage = await portfolioUsage(sql, ownerId, portfolioId);
+  const usage = await portfolioUsage(
+    sql,
+    ownerId,
+    portfolioId,
+    await outsideRule(sql, ownerId, userId),
+  );
   const limits = await memberLimits(sql, ownerId, portfolioId);
   const limit = await portfolioLimit(sql, ownerId, portfolioId);
   const workspace = await workspaceByOwner(sql, ownerId);
@@ -329,6 +336,14 @@ export const setMemberAccess = createServerFn({ method: "POST" })
           error: "Ese acceso viene de un portafolio superior; cámbialo desde allí.",
         };
     }
+    const refused = await outsideRefusal(
+      ctx.sql,
+      context.userId,
+      data.userId,
+      member.access,
+      data.access,
+    );
+    if (refused) return { ok: false as const, error: refused };
     await setGrantAccess(ctx.sql, data.memberShareId, data.userId, data.access);
     return { ok: true as const, ...(await describePortfolio(ctx, context.userId)) };
   });
@@ -363,6 +378,14 @@ export const setWorkspaceAccess = createServerFn({ method: "POST" })
     if (!person) return { ok: false as const, error: "Esa persona no es de la organización." };
     if (person.admin)
       return { ok: false as const, error: "Los administradores ya ven todo el espacio." };
+    const refused = await outsideRefusal(
+      ctx.sql,
+      context.userId,
+      data.userId,
+      person.access,
+      data.access,
+    );
+    if (refused) return { ok: false as const, error: refused };
     // Read from the table: folders an upload made a moment ago are already there, and those it
     // makes afterwards inherit the access (migration 0065).
     const ids = data.replicate

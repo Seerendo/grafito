@@ -6,6 +6,8 @@ import { appDocument } from "@/server/app";
 import { appLinkState, publishApp, unpublishApp } from "@/server/app-link";
 import { BLOCKED, linkAllowed } from "@/server/classification";
 import { deliverNotice } from "@/server/notify";
+import { maySharePast } from "@/server/share-access";
+import { VaultError } from "@/server/vault";
 import { listOrgs } from "@/server/orgs";
 import { peopleBelow, peopleNames } from "@/server/people";
 import { isSystemAdmin } from "@/server/profile";
@@ -75,6 +77,8 @@ async function findSubject(
   ctx: Ctx,
   to: string,
   only: "user" | "org" | null,
+  /** Also people of other instances. */
+  outside: boolean,
 ): Promise<{ subject: Subject } | { error: string; choices?: string[] }> {
   const key = to.trim().toLowerCase();
   if (!key) return { error: "Di con quién: una persona o una organización." };
@@ -90,7 +94,7 @@ async function findSubject(
   const people =
     only === "org"
       ? []
-      : (await shareCandidates(ctx.sql, ctx.userId, to)).map((person) => ({
+      : (await shareCandidates(ctx.sql, ctx.userId, to, [], outside)).map((person) => ({
           kind: "user" as const,
           id: person.id,
           name: person.loginName ? `${person.name} (${person.loginName})` : person.name,
@@ -205,7 +209,9 @@ export async function setPermission(
   if (!owner) return fail(label, NOT_THEIRS);
   if (input.access === "admin" && target.kind === "document")
     return fail(label, "Administrador solo se da en portafolios; para un documento, edición.");
-  const found = await findSubject(ctx, input.to, input.only);
+  const outside = await maySharePast(ctx.sql, ctx.userId);
+  // Whoever may not share with them can still take it away.
+  const found = await findSubject(ctx, input.to, input.only, outside || input.access === "none");
   if ("error" in found)
     return fail(label, found.error, found.choices ? { choices: found.choices } : {});
   const { subject } = found;
@@ -235,6 +241,7 @@ export async function setPermission(
       "Tiene un enlace público: hazlo privado con set_visibility antes de compartirlo con personas u organizaciones.",
     );
   const written = await writeShare(ctx.sql, owner, {
+    outside,
     kind: target.kind,
     targetId: target.targetId,
     title: target.title,
@@ -242,7 +249,11 @@ export async function setPermission(
     access: current?.access ?? "read",
     userIds: [...(current?.userIds ?? []), ...(subject.kind === "user" ? [subject.id] : [])],
     orgIds: [...(current?.orgIds ?? []), ...(subject.kind === "org" ? [subject.id] : [])],
+  }).catch((error: unknown) => {
+    if (error instanceof VaultError) return error.message;
+    throw error;
   });
+  if (typeof written === "string") return fail(label, written);
   if (!written.shareId) return fail(label, "No se pudo compartir.");
   if (subject.kind === "user")
     await setGrantAccess(ctx.sql, written.shareId, subject.id, input.access);

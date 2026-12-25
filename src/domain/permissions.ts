@@ -19,6 +19,8 @@ export const PERMISSION = {
   chatUse: "chat.use",
   callsUse: "calls.use",
   callsRecord: "calls.record",
+  /** Only while the federation is on (server/federation/access.ts). */
+  federationShare: "federation.share",
 } as const;
 
 export type PermissionKey = (typeof PERMISSION)[keyof typeof PERMISSION];

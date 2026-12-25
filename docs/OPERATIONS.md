@@ -478,6 +478,9 @@ get a level is in the [README](../README.md#classifying-folders). It is
 `classification_policy` in `app_setting`, and the levels are in `folder_class`.
 Turning off **Buscar en el contenido** takes the documents out of the index and
 the search service in the next minutes; turning it on indexes them again.
+With the [federation](FEDERATION.md) on there is one more, **Otras instancias**: whether people
+of other instances may see it, whichever way it reached them. It is closed at first for
+**Confidencial**, and always for **Restringido**.
 
 ## File cleanup
 

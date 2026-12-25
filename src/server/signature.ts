@@ -11,6 +11,7 @@ import {
   type Stamp,
 } from "@/domain/signature-rules";
 import { deleteBlob, readBlob, putBlob } from "@/server/blobs";
+import { openedTo } from "@/server/classification";
 import { newFileKey } from "@/server/files";
 import { editableTarget, grantedDocOwner, portfolioMembers, sharedWith } from "@/server/share";
 import { isSystemAdmin } from "@/server/profile";
@@ -193,8 +194,10 @@ export async function signatureAudience(
     grantedIds: [...granted.keys()],
     hiddenIds: hidden,
   });
+  const opened = await openedTo(sql, ownerId, doc.portfolioId, ids);
   const people: SignaturePerson[] = [];
   for (const id of ids) {
+    if (!opened.has(id)) continue;
     const known = granted.get(id) ?? (await personById(sql, id));
     if (known) people.push({ ...known, self: id === callerId });
   }

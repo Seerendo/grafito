@@ -35,7 +35,7 @@ import { recordAudit, requestIp, startsDownload } from "@/server/audit";
 import { blockUnsafeBlob } from "@/server/clamav";
 import { readExtensionRules } from "@/server/file-rules";
 import { deleteBlob, maxUploadBytes, putBlob } from "@/server/blobs";
-import { BLOCKED, classesOf, refuseLowering } from "@/server/classification";
+import { BLOCKED, classesOf, outsideRule, refuseLowering } from "@/server/classification";
 import { mayDownload, NO_DOWNLOAD } from "@/server/workspace-download";
 import { fileResponse, migrateLegacyFiles, newFileKey } from "@/server/files";
 import {
@@ -1017,8 +1017,9 @@ async function folderChildren(
     portfolioId !== share?.rootId
   )
     return [];
+  const opens = share ? await outsideRule(bag.sql, ownerId, bag.userId) : null;
   const portfolios = (await portfoliosOf(bag, ownerId)).filter(
-    (item) => item.parentId === portfolioId,
+    (item) => item.parentId === portfolioId && (!opens || opens(item.id)),
   );
   const docs = await docsIn(bag.sql, ownerId, portfolioId);
   if (visible !== "all" && portfolioId)
@@ -1036,6 +1037,7 @@ async function folderChildren(
   }
   for (const doc of docs) {
     if (visible !== "all" && !documentLevel(visible.grants, doc)) continue;
+    if (opens && !opens(doc.portfolioId)) continue;
     if (!davShows(profileOf(bag), doc.kind)) continue;
     listed.push({
       id: doc.id,

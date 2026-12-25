@@ -3,6 +3,8 @@ import { t } from "@/app/i18n";
 import {
   ACTION_LABEL,
   ACTIONS,
+  alwaysClosed,
+  type ClassAction,
   type ClassPolicy,
   LEVEL_LABEL,
   LEVELS,
@@ -12,13 +14,16 @@ import { classPolicyState, saveClassPolicy } from "@/server/classification.funct
 /** What each level of classification allows, for every folder in the system. */
 export function ClassificationForm() {
   const [policy, setPolicy] = useState<ClassPolicy | null>(null);
+  const [actions, setActions] = useState<readonly ClassAction[]>([]);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void classPolicyState()
       .then((answer) => {
-        if (answer.ok) setPolicy(answer.policy);
+        if (!answer.ok) return;
+        setActions(ACTIONS.filter((action) => answer.federated || action !== "outside"));
+        setPolicy(answer.policy);
       })
       .catch(() => undefined);
   }, []);
@@ -53,7 +58,7 @@ export function ClassificationForm() {
           <thead className="text-left text-xs text-faint">
             <tr>
               <th className="py-2 pr-3 font-medium">{t("Nivel")}</th>
-              {ACTIONS.map((action) => (
+              {actions.map((action) => (
                 <th key={action} className="px-3 py-2 font-medium">
                   {t(ACTION_LABEL[action])}
                 </th>
@@ -64,12 +69,18 @@ export function ClassificationForm() {
             {LEVELS.map((level) => (
               <tr key={level} className="border-t border-line">
                 <th className="py-2 pr-3 text-left font-normal">{t(LEVEL_LABEL[level])}</th>
-                {ACTIONS.map((action) => (
+                {actions.map((action) => (
                   <td key={action} className="px-3 py-2">
                     <input
                       type="checkbox"
                       aria-label={`${t(LEVEL_LABEL[level])}: ${t(ACTION_LABEL[action])}`}
                       checked={policy[level][action]}
+                      disabled={alwaysClosed(level, action)}
+                      title={
+                        alwaysClosed(level, action)
+                          ? t("Lo restringido nunca sale a otras instancias.")
+                          : undefined
+                      }
                       onChange={(event) =>
                         setPolicy({
                           ...policy,

@@ -41,7 +41,7 @@ test("folders in a circle, or already gone, do not hang nor lose their level", (
 });
 
 test("what is not classified allows everything, as before there were levels", () => {
-  assert.deepEqual(Object.values(DEFAULT_POLICY.internal), [true, true, true, true]);
+  assert.deepEqual(Object.values(DEFAULT_POLICY.internal), [true, true, true, true, true]);
 });
 
 test("a saved policy is taken whole or not at all", () => {

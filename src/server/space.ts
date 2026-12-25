@@ -101,8 +101,11 @@ export async function portfolioUsage(
   sql: Sql,
   ownerId: string,
   portfolioId: string,
+  /** Only of what opens to who asks (classification.ts). */
+  opens: ((portfolioId: string) => boolean) | null = null,
 ): Promise<{ total: number; byUser: Map<string, number> }> {
-  const ids = descendantIds(await ownerPortfolios(sql, ownerId), portfolioId);
+  const all = descendantIds(await ownerPortfolios(sql, ownerId), portfolioId);
+  const ids = opens ? new Set([...all].filter(opens)) : all;
   return usageOf(await fileSums(sql, ownerId), ids);
 }
 

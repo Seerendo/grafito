@@ -1,4 +1,6 @@
+import { isLightHub } from "../../domain/federation/light.ts";
 import type { FederationMode } from "../../domain/federation/mode.ts";
+import { PERMISSION } from "../../domain/permissions.ts";
 import type { Sql } from "@/lib/db";
 import { systemAdminIds } from "../profile.ts";
 
@@ -11,6 +13,11 @@ const TRAVEL = [
   "federation.travel",
   "Entrar en otras instancias",
   "Ir a las instancias que se acepten, con su propia cuenta de aquí.",
+] as const;
+const SHARE = [
+  PERMISSION.federationShare,
+  "Compartir con otras instancias",
+  "Compartir documentos y carpetas con personas de otras instancias, si su clasificación lo permite.",
 ] as const;
 const PERMISSIONS: Record<FederationMode, readonly (readonly [string, string, string])[]> = {
   standalone: [],
@@ -32,6 +39,7 @@ const PERMISSIONS: Record<FederationMode, readonly (readonly [string, string, st
       "Ver las instancias, escribir políticas, asignarlas y aprobar excepciones.",
     ],
     TRAVEL,
+    SHARE,
   ],
   node: [
     [
@@ -40,12 +48,17 @@ const PERMISSIONS: Record<FederationMode, readonly (readonly [string, string, st
       "Elegir qué se delega en el Hub, aprobar lo que pide, suspenderlo y desvincularse.",
     ],
     TRAVEL,
+    SHARE,
   ],
 };
 
+/** A light Hub has no documents to share. */
+const permissionsOf = (mode: FederationMode) =>
+  PERMISSIONS[mode].filter((item) => item !== SHARE || !isLightHub(process.env));
+
 /** Adds those of the mode. The others stay with what was granted, and are not shown. */
 export async function addPermissions(sql: Sql, mode: FederationMode): Promise<void> {
-  for (const [index, [key, label, description]] of PERMISSIONS[mode].entries())
+  for (const [index, [key, label, description]] of permissionsOf(mode).entries())
     await sql`
       insert into app_permission (key, label, description, area, sort)
       values (${key}, ${label}, ${description}, 'Federación', ${900 + index})
@@ -54,7 +67,7 @@ export async function addPermissions(sql: Sql, mode: FederationMode): Promise<vo
 }
 
 export const shownPermission = (key: string, mode: FederationMode) =>
-  !key.startsWith("federation.") || PERMISSIONS[mode].some(([mine]) => mine === key);
+  !key.startsWith("federation.") || permissionsOf(mode).some(([mine]) => mine === key);
 
 /** Who decides on a node, to be told that something waits. */
 export async function peopleWhoDelegate(sql: Sql): Promise<string[]> {
