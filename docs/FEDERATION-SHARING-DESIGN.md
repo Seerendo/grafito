@@ -118,7 +118,7 @@ is sent, between 1,509 and 1,936. The limit of today, 2,000, is enough.
 
 ## 5. At home
 
-**Compartidos conmigo** gets a part for each instance: title, who shares it, and since when. Opening goes to the
+**Compartidos conmigo** gets a tab for each instance: title, who shares it, and since when. Opening goes to the
 host, signs in without asking if it can, and ends in the document and not in the desktop. The way back only
 takes the id of an offer or of a share, never an address, so it cannot send anybody somewhere else.
 
@@ -192,7 +192,7 @@ heartbeat B looks for the offers whose right is no longer there. It is what Phas
 
 - **Compartir**: below the people, **Alguien de otra instancia**: which one, and their user there. Those sent show
   with their state and **Retirar**.
-- **Compartidos conmigo**: what is on other instances, by instance.
+- **Compartidos conmigo**: what is on other instances, a tab for each one.
 - **The bell**: at home, that somebody shared something; at the host, that somebody took it.
 - **Seguridad → Clasificación**: the line **Otras instancias**, with **Restringido** fixed.
 - **Federación → Personas de otras instancias**: for each instance, how many things are shared with its people. Numbers,

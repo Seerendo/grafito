@@ -9,7 +9,7 @@ import { useOutside } from "@/app/outside";
 import { useSharedView } from "@/app/shared-view";
 import type { SharedTree } from "@/server/share";
 import { OrgSharesSection } from "./OrgShares";
-import { RemoteShares } from "./RemoteShares";
+import { SharesByInstance } from "./RemoteShares";
 import { SharedViewer } from "./SharedViewer";
 import { NotePdfHost } from "@/components/vault/NotePdf";
 import { PrintNotice } from "@/components/vault/PrintButton";
@@ -34,42 +34,47 @@ export function SharedWithMeScreen() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-2xl px-4 py-8">
           <h1 className="font-serif text-3xl tracking-tight">{t("Compartidos conmigo")}</h1>
-          {error ? <p className="mt-6 text-sm text-danger">{t(error)}</p> : null}
-          {!items && !error ? <p className="mt-6 text-sm text-muted">{t("Cargando…")}</p> : null}
-          {items && items.length === 0 && outside.places?.length === 0 ? (
-            <p className="mt-6 text-sm text-muted">
-              {t("Nadie ha compartido nada contigo todavía.")}
-            </p>
-          ) : null}
-          {items && items.length > 0 ? (
-            <ul className="mt-6 overflow-hidden rounded-lg border border-line bg-surface">
-              {items.map((item) => {
-                const Icon = item.kind === "portfolio" ? FolderOpen : FileText;
-                return (
-                  <li key={item.id} className="border-b border-line last:border-b-0">
-                    <Link
-                      to="/shared/$shareId"
-                      params={{ shareId: item.id }}
-                      className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-elevated"
-                    >
-                      <Icon className="size-4 shrink-0 text-faint" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm">
-                          {item.title || t("Sin título")}
-                        </span>
-                        <span className="block text-xs text-muted">
-                          {item.kind === "portfolio" ? t("Portafolio") : t("Nota")} {t("· de")}{" "}
-                          {item.ownerName}
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-          <RemoteShares {...outside} />
-          <OrgSharesSection />
+          <div className="mt-6">
+            <SharesByInstance {...outside} none={items?.length === 0}>
+              <div>
+                {error ? <p className="text-sm text-danger">{t(error)}</p> : null}
+                {!items && !error ? <p className="text-sm text-muted">{t("Cargando…")}</p> : null}
+                {items && items.length === 0 && outside.places ? (
+                  <p className="text-sm text-muted">
+                    {t("Nadie ha compartido nada contigo todavía.")}
+                  </p>
+                ) : null}
+                {items && items.length > 0 ? (
+                  <ul className="overflow-hidden rounded-lg border border-line bg-surface">
+                    {items.map((item) => {
+                      const Icon = item.kind === "portfolio" ? FolderOpen : FileText;
+                      return (
+                        <li key={item.id} className="border-b border-line last:border-b-0">
+                          <Link
+                            to="/shared/$shareId"
+                            params={{ shareId: item.id }}
+                            className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-elevated"
+                          >
+                            <Icon className="size-4 shrink-0 text-faint" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm">
+                                {item.title || t("Sin título")}
+                              </span>
+                              <span className="block text-xs text-muted">
+                                {item.kind === "portfolio" ? t("Portafolio") : t("Nota")}{" "}
+                                {t("· de")} {item.ownerName}
+                              </span>
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+                <OrgSharesSection />
+              </div>
+            </SharesByInstance>
+          </div>
         </div>
       </div>
     </AppFrame>

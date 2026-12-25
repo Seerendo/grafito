@@ -3511,6 +3511,8 @@ Found there, and corrected:
   for the name.
 - Who only visits was shown the sample of a new account.
 
+Then **Compartidos conmigo** got a tab for each instance: `sharing.e2e.mjs` (11) and `light.e2e.mjs` (8) again, in Chrome.
+
 ## Useful commands
 
 ```bash

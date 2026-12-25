@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { useOutside } from "@/app/outside";
-import { RemoteShares } from "@/components/share/RemoteShares";
+import { SharesByInstance } from "@/components/share/RemoteShares";
 import { endMyTravel, myTravels } from "@/server/visits.functions";
 
 type Travel = Awaited<ReturnType<typeof myTravels>>[number];
@@ -13,7 +13,9 @@ export function SharedOutside() {
   return (
     <section className="mt-8 max-w-lg border-t border-line pt-6">
       <h2 className="text-base font-semibold">{t("Compartidos conmigo")}</h2>
-      <RemoteShares {...outside} />
+      <div className="mt-4 max-w-2xl">
+        <SharesByInstance {...outside} />
+      </div>
     </section>
   );
 }

@@ -2,6 +2,7 @@
 export const enFederation: Record<string, string> = {
   Federación: "Federation",
   "Esta instancia": "This instance",
+  "Sin abrir": "Not opened",
   "Nombre que ven las demás": "Name the others see",
   Huella: "Fingerprint",
   "Cambiar la clave": "Change the key",

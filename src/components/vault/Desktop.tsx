@@ -25,7 +25,7 @@ import { t, intl } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { useOutside } from "@/app/outside";
-import { RemoteShares } from "@/components/share/RemoteShares";
+import { SharesByInstance } from "@/components/share/RemoteShares";
 import { refreshInbox, useInbox } from "@/app/inbox";
 import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
 import { usePermissions } from "@/app/permissions";
@@ -455,10 +455,10 @@ export function ShareListDesktop({
     // A shared folder takes files dropped on it; whether they may stay there, the share says.
     drop: item.kind === "portfolio",
   }));
-  return (
-    <DesktopFrame place={place} trail={[{ label: title }]}>
+  const own = (
+    <>
       {items === null ? <p className="text-sm text-faint">{t("Cargando…")}</p> : null}
-      {items && items.length === 0 && (workspaces || outside.places?.length === 0) ? (
+      {items && items.length === 0 && (workspaces || outside.places) ? (
         <p className="text-sm text-faint">
           {workspaces
             ? t("No perteneces a ningún espacio de trabajo.")
@@ -491,10 +491,19 @@ export function ShareListDesktop({
               }),
             );
         }}
-        fills={workspaces || !outside.places?.length}
         {...arranged}
       />
-      {workspaces ? null : <RemoteShares {...outside} />}
+    </>
+  );
+  return (
+    <DesktopFrame place={place} trail={[{ label: title }]}>
+      {workspaces ? (
+        own
+      ) : (
+        <SharesByInstance {...outside} none={items?.length === 0}>
+          {own}
+        </SharesByInstance>
+      )}
       {menu.element}
     </DesktopFrame>
   );
@@ -795,7 +804,6 @@ export function IconGrid({
   onArrange,
   label,
   vertical = false,
-  fills = true,
 }: {
   icons: DesktopIcon[];
   selected: string[];
@@ -820,8 +828,6 @@ export function IconGrid({
   label: string;
   /** Fill down each column first, as a desktop does, as many rows as fit the height. */
   vertical?: boolean;
-  /** Take all the height, or leave what follows right under the icons. */
-  fills?: boolean;
 }) {
   const grid = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(6);
@@ -1057,7 +1063,7 @@ export function IconGrid({
         gridTemplateRows: `repeat(${rows}, ${CELL_HEIGHT - GAP}px)`,
         gap: GAP,
       }}
-      className={`relative grid content-start outline-none ${fills ? "min-h-full" : ""}`}
+      className="relative grid min-h-full grow content-start outline-none"
     >
       {icons.map((icon) => {
         const Icon = icon.icon ?? ICONS[icon.kind];

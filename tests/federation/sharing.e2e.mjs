@@ -263,6 +263,14 @@ test("with it, they write who it is for, and A tells that person", async () => {
   const box = await listed.boundingBox();
   assert.ok(box.y + box.height < anaPage.viewportSize().height / 2, `at ${box.y}`);
   await shot(anaPage, "desktop-list");
+  // A tab for each instance: with nothing shared here, it starts in the one that has something.
+  const tab = (name) => anaPage.getByRole("tab", { name });
+  assert.equal(await tab("Sede B").getAttribute("aria-selected"), "true");
+  await tab("Esta instancia").click();
+  await listed.waitFor({ state: "detached" });
+  await anaPage.getByText("Nadie ha compartido nada contigo todavía.").waitFor();
+  await tab("Sede B").click();
+  await listed.waitFor();
 });
 
 /** From the list of A, in another tab. */
