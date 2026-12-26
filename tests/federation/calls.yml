@@ -1,0 +1,56 @@
+# TEST ONLY, over compose.yml and people.yml: B has the real server of the video calls and, in
+# front, Grafito's gateway, that carries what opens a call (calls.e2e.mjs). b-livekit-shut takes its
+# place at the end, in a network without a way out: its media ports are as good as closed.
+services:
+  b-app:
+    networks: !override { b: { aliases: [app] }, shut: { aliases: [app] } }
+    ports: !override []
+    environment: { CALLS_URL: "http://livekit:7880" }
+    volumes: [b_calls:/app/.data/calls]
+  b-livekit: &livekit
+    image: docker.io/livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    networks: { b: { aliases: [livekit] } }
+    user: "1000:1000"
+    ports: ["127.0.0.1:27882:27882/udp", "127.0.0.1:27881:27881"]
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        key_file: /keys/keys.yaml
+        rtc:
+          udp_port: 27882
+          tcp_port: 27881
+          node_ip: 127.0.0.1
+          use_external_ip: false
+          advertise_internal_ip: false
+        room: { auto_create: false }
+        token_revocation: { enabled: true }
+        webhook: { api_key: grafito, urls: ["http://app:8080/api/calls/hook"] }
+        logging: { level: warn, pion_level: error }
+    volumes: [b_calls:/keys:ro]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on: { b-app: { condition: service_healthy } }
+  b-livekit-shut:
+    <<: *livekit
+    profiles: [shut]
+    networks: { shut: { aliases: [livekit] } }
+    ports: []
+  b-gateway:
+    image: docker.io/library/nginx:1.31.11-alpine
+    networks: [b, shut]
+    ports: ["127.0.0.1:28082:8080"]
+    environment:
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      NGINX_ENVSUBST_FILTER: "^(NGINX_LOCAL_RESOLVERS|GRAFITO_WOPI_PUBLIC|GRAFITO_TRUSTED_PROXY|CALLS_UPSTREAM)$$"
+      CALLS_UPSTREAM: livekit:7880 resolve
+      GRAFITO_WOPI_PUBLIC: "false"
+      GRAFITO_TRUSTED_PROXY: 127.0.0.1
+    volumes: [../../docker/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro]
+    depends_on: { b-app: { condition: service_healthy } }
+networks:
+  shut: { internal: true }
+volumes:
+  b_calls:

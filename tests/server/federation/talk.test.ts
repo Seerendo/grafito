@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fresh, newsAnswer, type Talk, talksOf } from "../../../src/domain/federation/news.ts";
+import {
+  fresh,
+  newsAnswer,
+  type Ring,
+  type Talk,
+  talksOf,
+} from "../../../src/domain/federation/news.ts";
 import { guestRole } from "../../../src/domain/federation/guests.ts";
 import { follow, onlineAmong, tell } from "../../../src/server/chat-hub.ts";
 import { readIdentity } from "../../../src/server/federation/identity.ts";
@@ -47,10 +53,23 @@ async function good(...args: Parameters<typeof pass>) {
   return given.pass;
 }
 let talks: Talk[] = [];
+let rings: Ring[] = [];
+const declined: string[] = [];
 const some = (unread: number, last = unread): Talk[] => [
   { id: "c-1", name: "Beatriz", unread, last },
 ];
-const parts: NewsParts = { talks: async () => talks, follow, count: async () => null, holdMs: 400 };
+const parts: NewsParts = {
+  talks: async () => talks,
+  rings: async () => rings,
+  decline: async (_, userId, callId) => {
+    declined.push(`${userId}/${callId}`);
+    rings = rings.filter((one) => one.id !== callId);
+    tell({ people: [userId] }, { type: "call", call: { do: "quiet", callId } });
+  },
+  follow,
+  count: async () => null,
+  holdMs: 400,
+};
 async function ask(
   home: Place,
   host: Place,
@@ -346,4 +365,68 @@ test("una conversación se abre al entrar, si es de esa persona", async () => {
   assert.equal(await go(), null);
   talking.add(`${userId}/c-9`);
   assert.deepEqual(await go(), { conversation: "c-9" });
+});
+
+test("una llamada suena en casa al momento, y se rechaza por la misma puerta", async () => {
+  const { home, host } = await pair("th");
+  const who = await person(home);
+  const userId = await visit(home, host, who);
+  await setListening(home.at.sql, who.id, host.id, true);
+  const token = await good(home, host, who, "news");
+  talks = [];
+  rings = [];
+  const quiet = newsAnswer.parse((await ask(home, host, token)).body);
+  assert.deepEqual(quiet.rings, []);
+
+  const held = ask(home, host, token, quiet.mark, { rest: { holdMs: 5000 } });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const ring = { id: "call-1", name: "Reunión", from: "Beatriz Soler" };
+  rings = [ring];
+  const card = { id: ring.id, name: ring.name, conversationId: null };
+  tell({ people: [userId] }, { type: "call", call: { do: "ring", call: card, from: ring.from } });
+  const told = await held;
+  assert.ok(told.ms < 2000, `${told.ms}`);
+  const answer = newsAnswer.parse(told.body);
+  assert.deepEqual(answer.rings, [ring]);
+
+  // Said no in one page, the question that another one holds is answered too.
+  const other = ask(home, host, token, answer.mark, { rest: { holdMs: 5000 } });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const started = Date.now();
+  const said = await newsDoor(
+    new Request(`${host.url}/api/federation/news`, {
+      method: "POST",
+      headers: { origin: home.url, authorization: `Bearer ${token}` },
+      body: JSON.stringify({ decline: ring.id }),
+    }),
+    crypto.randomUUID(),
+    async () => host.at.sql,
+    { ...parts, dir: host.at.dir, holdMs: 5000 },
+  );
+  assert.equal(said.status, 200);
+  assert.ok(Date.now() - started < 1000);
+  assert.deepEqual(declined, [`${userId}/${ring.id}`]);
+  assert.deepEqual(newsAnswer.parse((await other).body).rings, []);
+
+  // The pass of a search declines nothing, nor does what is no id.
+  const search = await good(home, host, who, "search");
+  assert.equal((await ask(home, host, search)).status, 403);
+  // An instance of before says nothing of calls.
+  assert.deepEqual(newsAnswer.parse({ mark: "x", talks: [] }).rings, []);
+});
+
+test("quien viene a una llamada llega a ella, si aquí puede usarlas", async () => {
+  const { home, host } = await pair("ti");
+  const who = await person(home);
+  const userId = await visit(home, host, who);
+  const go = async () =>
+    (
+      (await comes(host, await journey(home, host, who, undefined, { call: "call-9" }))) as {
+        open?: unknown;
+      }
+    ).open;
+  assert.deepEqual(await go(), { call: "call-9" });
+  mute.add(userId);
+  assert.equal(await go(), null);
+  mute.delete(userId);
 });

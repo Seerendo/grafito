@@ -1,7 +1,6 @@
 # Chat, calendar and calls between instances: design of Phase 11
 
-> **Status: parts 11.1 (hearing at home), 11.2 (chat) and 11.3 (calendar) are built (2026-12-26); 11.4 (calls) is not**,
-> nor the number of K5. It is used as [FEDERATION.md](FEDERATION.md#talking-with-another-instance) says. It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
+> **Status: the four parts are built (2026-12-26): hearing at home, chat, calendar and calls.** The number of K5 is not. It is used as [FEDERATION.md](FEDERATION.md#talking-with-another-instance) says. It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
 > [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md) (Phase 7), [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md)
 > (Phase 8) and [FEDERATION-SEARCH-DESIGN.md](FEDERATION-SEARCH-DESIGN.md) (Phase 9). Its marks describe commit `c82b136`,
 > before building it: **New** did not exist, **Modify** existed and would change.
@@ -340,7 +339,27 @@ of the conversation (K5) goes apart, before or after.
 | Sharing one              | `src/server/federation/invitations.ts`, and the permission in `calendarShare` (`src/server/calendar.functions.ts`) |
 | The tables               | `migrations/0101_federation_calendar.sql`                                                                          |
 
-Done otherwise:
+| Part (11.4)                | Where                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Ringing, and declining     | `rings` and `decline` in `src/domain/federation/news.ts` and `news-door.ts`; `ringingFor` in `src/server/calls.ts` |
+| At home                    | `src/app/news-elsewhere.ts`, `src/components/calls/IncomingCalls.tsx`                                              |
+| Ending in the call         | `openGoing` in `src/server/federation/visits.ts`; the link, in `src/components/access/AccessGate.tsx`              |
+| Told that it is recorded   | `callBefore` and `callEnter` in `src/server/calls.functions.ts`, `src/components/calls/CallsScreen.tsx`            |
+| The test of the connection | `callReach` in `src/server/calls.functions.ts`, `src/app/calls/reach.ts`                                           |
+| Half of the places         | `roomForInstance` in `src/server/calls.ts`                                                                         |
+
+Done otherwise, in the calls:
+
+- **It needed no table nor mark in the card.** An instance of before hears of messages as always, and not of calls.
+- Answering ends in the look before entering, and not inside: a browser gives sound to a page after a press on it, and that is where the
+  recording and the network are told.
+- **The server asks for the yes to being recorded**, and not only the screen. If it starts while somebody waits at the door, they are
+  asked before they enter. Whoever is inside when it starts is told then, as anybody.
+- The test enters an empty room for a moment. In Firefox it is not made: without the microphone on, that browser hides its
+  addresses and the answer would be a false no.
+- Somebody of another instance whose visit is closed is out of the call at once.
+
+Done otherwise, in the rest:
 
 - **Seeing the calendars of an instance is chosen, off at first**, as hearing is and apart from it: that instance then knows when
   they are looked at.
@@ -355,10 +374,11 @@ Done otherwise:
 - The last page that closes loses nothing: what is unread comes again from the host when Grafito is opened.
 - The 3 and the 200 questions held are counted in each copy of the app; those of a minute, in Redis when there is one.
 
-Tests: `tests/server/federation/talk.test.ts` and `calendar.test.ts` on PGLite, and `tests/federation/talk.e2e.mjs` and
-`calendars.e2e.mjs` on the bench.
+Tests: `tests/server/federation/talk.test.ts` and `calendar.test.ts`, and `tests/server/calls.test.ts`, on PGLite; and
+`tests/federation/talk.e2e.mjs`, `calendars.e2e.mjs` and `calls.e2e.mjs` on the bench.
 
 Measured there, in Chrome: a message was told at home in 0.05 to 0.1 s when a question was waiting, and in 1.9 s when it fell in the
 pause of 2 s between two. With 199 questions held, the sign-in page of B took 6 ms as before.
 
-**Not tried yet:** Firefox and Safari; and a home on the internet with a host in a local network, on two machines.
+**Not tried yet:** Firefox and Safari; a real recording with somebody of another instance in it, whose notice was tried with one written in
+the database; and a home on the internet with a host in a local network, on two machines.

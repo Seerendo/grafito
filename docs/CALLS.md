@@ -77,6 +77,11 @@ way above.
   Tailscale, whose address LiveKit also offers.
 - Enter a call from a phone with the Wi-Fi off.
 
+### People of other instances
+
+Whoever comes from another instance of the [federation](FEDERATION.md#calls-with-another-instance) connects to these same two
+ports, from their own network. Open them for those networks, or give those people your VPN.
+
 ## How many fit
 
 Administración → Seguridad → **Videollamadas** sets the limits. When something does not fit, whoever

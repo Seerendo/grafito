@@ -3,8 +3,9 @@ import type { CalendarParts } from "@/server/federation/calendar-door";
 import type { NewsParts } from "@/server/federation/news-door";
 import type { SearchParts } from "@/server/federation/search-door";
 import { calendarAnswerOf } from "@/domain/federation/calendars";
-import { talksOf } from "@/domain/federation/news";
+import { RINGS, talksOf } from "@/domain/federation/news";
 import { RESULTS, VAULTS_WAIT_MS } from "@/domain/federation/search";
+import type { Sql } from "@/lib/db";
 import { revokeUser } from "@/server/lease";
 
 /** What the federation asks of the rest of Grafito about people (federation/peers.ts). */
@@ -73,6 +74,7 @@ export const peopleEffects: PeopleEffects = {
       () => false,
     );
   },
+  calls: mayCall,
 };
 
 /** The calendars that somebody of another instance has here, and what is in them those days. */
@@ -101,6 +103,24 @@ export const newsForGuest: NewsParts["talks"] = async (sql, userId) => {
   ]);
   if (!allows(await readPermissionGrants(sql, userId), "chat.use")) return [];
   return talksOf(await listConversations(sql, userId));
+};
+
+/** Whether they may use the calls of here at all: who enters each one is seen there (calls.ts). */
+async function mayCall(sql: Sql, userId: string): Promise<boolean> {
+  const [{ readPermissionGrants, allows }, { extensionActive }] = await Promise.all([
+    import("@/server/profile"),
+    import("@/server/extensions"),
+  ]);
+  if (!allows(await readPermissionGrants(sql, userId), "calls.use")) return false;
+  return extensionActive(sql, "videollamadas");
+}
+
+/** The calls that ring here for somebody of another instance. */
+export const ringsForGuest: NewsParts["rings"] = async (sql, userId) => {
+  const { ringingFor } = await import("@/server/calls");
+  // Nearly always there is none, and nothing else is asked.
+  const rings = await ringingFor(sql, userId, RINGS);
+  return rings.length && (await mayCall(sql, userId)) ? rings : [];
 };
 
 /** What somebody of another instance finds here: what they would find if they came in. */

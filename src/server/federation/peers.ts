@@ -71,6 +71,8 @@ export type PeopleEffects = {
   ): Promise<string | null>;
   /** Whether somebody sees a calendar (server/calendar.ts). */
   schedules(sql: Sql, userId: string, calendarId: string): Promise<boolean>;
+  /** Whether they may use the calls of here. */
+  calls(sql: Sql, userId: string): Promise<boolean>;
 };
 
 /** A letter nobody answered is told again. */

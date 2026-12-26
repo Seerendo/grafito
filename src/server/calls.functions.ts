@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { MAX_CALL_NAME, MAX_CALL_TEXT, MAX_INVITED } from "@/domain/calls";
@@ -21,6 +22,7 @@ import {
   listCalls,
   putOut,
   raiseHand,
+  recordingOf,
   readCall,
   readLimits,
   setRole,
@@ -32,7 +34,7 @@ import { ChatError, type Actor } from "@/server/chat";
 import { extensionActive } from "@/server/extensions";
 import { isGuest } from "@/server/guests";
 import { requireLease } from "@/server/lease";
-import { MediaError, networkWarning, passFor } from "@/server/livekit";
+import { livekit, MediaError, networkWarning, passFor, passForTest } from "@/server/livekit";
 import { peopleAllowed, peopleNames } from "@/server/people";
 import { allows, readPermissionGrants, readUserProfile } from "@/server/profile";
 import { vaultChoices } from "@/server/vault-choices";
@@ -143,18 +145,73 @@ export const callStart = createServerFn({ method: "POST" })
     }
   });
 
-/** Enter a call: what to connect to LiveKit with, or that they have to wait at the door. */
-export const callEnter = createServerFn({ method: "POST" })
+/**
+ * For the look before entering: the call, if it is known to them, and whether it is being
+ * recorded, that whoever has its link is told too.
+ */
+export const callBefore = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ callId: id }).parse(input))
   .handler(async ({ context, data }) => {
     try {
+      const { sql } = await openCalls(context.userId);
+      const [calls, guest, recording] = await Promise.all([
+        listCalls(sql, context.userId),
+        isGuest(sql, context.userId),
+        recordingOf(sql, data.callId),
+      ]);
+      const call = calls.find((one) => one.id === data.callId) ?? null;
+      return { ok: true as const, call, guest, recorded: recording !== null };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+/** Into an empty room, to see whether the network of whoever comes from outside reaches it. */
+export const callReach = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    try {
+      await openCalls(context.userId);
+      notTooFast(context.userId);
+      const room = `test-${randomUUID()}`;
+      await livekit.openTest(room);
+      return { ok: true as const, pass: passForTest(room) };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+/**
+ * Enter a call: what to connect to LiveKit with, or that they have to wait at the door. Whoever
+ * comes from another instance is told first that it is being recorded, and says so with `told`.
+ */
+export const callEnter = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ callId: id, told: z.boolean().default(false) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
       const { sql, actor } = await openCalls(context.userId);
       notTooFast(context.userId);
+      if (
+        !data.told &&
+        (await recordingOf(sql, data.callId)) &&
+        (await isGuest(sql, context.userId))
+      )
+        return { ok: true as const, recorded: true as const };
       const entered = await enterCall(sql, actor, data.callId);
-      if (!entered.in) return { ok: true as const, waiting: true as const, name: entered.name };
+      if (!entered.in)
+        return {
+          ok: true as const,
+          recorded: false as const,
+          waiting: true as const,
+          name: entered.name,
+        };
       return {
         ok: true as const,
+        recorded: false as const,
         waiting: false as const,
         pass: passFor(data.callId, actor),
         call: await readCall(sql, context.userId, data.callId),

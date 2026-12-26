@@ -1,4 +1,4 @@
-import { DoorOpen, PhoneOff } from "lucide-react";
+import { Circle, DoorOpen, PhoneOff } from "lucide-react";
 import { useEffect } from "react";
 import { useChoices } from "@/app/calls/choices";
 import { useCallsLive } from "@/app/calls/live";
@@ -7,7 +7,7 @@ import { t } from "@/app/i18n";
 import { useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { CallRoom } from "./CallRoom";
-import { Before, Lobby, PLAIN, PRIMARY } from "./Lobby";
+import { Before, Lobby, PLAIN, PRIMARY, Recorded } from "./Lobby";
 
 /** The window of the video calls: choosing one, the look before entering, and the call. */
 export function CallsScreen() {
@@ -59,6 +59,32 @@ export function CallsScreen() {
         >
           {t("Cancelar")}
         </button>
+      </Middle>
+    );
+  if (phase === "recorded" && callId && mine)
+    return (
+      <Middle ui="call-recorded">
+        <Circle aria-hidden="true" className="size-10 fill-danger text-danger" />
+        <Recorded guest />
+        <div className="flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => void enter(callId, useChoices.getState(), true)}
+            className={PRIMARY}
+          >
+            {t("Entrar ahora")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              hangUp();
+              setPlace({ kind: "calls" });
+            }}
+            className={PLAIN}
+          >
+            {t("Cancelar")}
+          </button>
+        </div>
       </Middle>
     );
   if (phase === "ended" && callId && mine)

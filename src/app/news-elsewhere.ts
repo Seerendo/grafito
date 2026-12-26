@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { announce } from "@/app/chat/live";
-import { openWorker } from "@/app/elsewhere";
+import { askPlace, openWorker } from "@/app/elsewhere";
 import { t } from "@/app/i18n";
 import {
   fresh,
@@ -8,8 +8,10 @@ import {
   NEWS_WAIT_MS,
   newsAnswer,
   PAUSE_MS,
+  type Ring,
   type Talk,
 } from "@/domain/federation/news";
+import { RING_MS } from "@/domain/calls";
 import { placesToHear, searchPass } from "@/server/visits.functions";
 
 /**
@@ -20,13 +22,14 @@ import { placesToHear, searchPass } from "@/server/visits.functions";
  */
 
 export type NewsPlace = Awaited<ReturnType<typeof placesToHear>>[number];
-export type Elsewhere = { place: NewsPlace; talks: Talk[] };
+export type Elsewhere = { place: NewsPlace; talks: Talk[]; rings: Ring[] };
 export type FreshTalk = { id: string; place: NewsPlace; talk: Talk };
+/** A call of another instance that rings here. */
+export type RingThere = { place: NewsPlace; ring: Ring };
 
-export const useElsewhere = create<{ heard: Elsewhere[]; fresh: FreshTalk[] }>(() => ({
-  heard: [],
-  fresh: [],
-}));
+type State = { heard: Elsewhere[]; fresh: FreshTalk[]; ringing: RingThere[] };
+const NOTHING: State = { heard: [], fresh: [], ringing: [] };
+export const useElsewhere = create<State>(() => NOTHING);
 export const useHeardUnread = () =>
   useElsewhere((state) => state.heard.reduce((sum, one) => sum + one.talks.length, 0));
 
@@ -55,8 +58,66 @@ export const saysTalk = ({ place, talk }: { place: NewsPlace; talk: Talk }) =>
     ? t("{0} · {1}: 1 mensaje sin leer", { 0: talk.name, 1: place.name })
     : t("{0} · {1}: {2} mensajes sin leer", { 0: talk.name, 1: place.name, 2: talk.unread });
 
+/** Those that were answered here, or rang for long enough. */
+const settled = new Map<string, number>();
+const ringKey = (place: NewsPlace, id: string) => `${place.id}:${id}`;
+
+function settle(place: NewsPlace, id: string): void {
+  const now = Date.now();
+  for (const [key, until] of settled) if (until < now) settled.delete(key);
+  settled.set(ringKey(place, id), now + 2 * RING_MS);
+  useElsewhere.setState((state) => ({
+    ringing: state.ringing.filter((one) => one.place.id !== place.id || one.ring.id !== id),
+  }));
+}
+
+export const saysRing = ({ place, ring }: RingThere) =>
+  t("{0} te llama", { 0: `${ring.from} · ${place.name}` });
+
+/** The calls that ring there now, and no others. */
+function takeRings(place: NewsPlace, rings: readonly Ring[]): void {
+  const mine = rings
+    .filter((ring) => (settled.get(ringKey(place, ring.id)) ?? 0) < Date.now())
+    .map((ring) => ({ place, ring }));
+  const { ringing } = useElsewhere.getState();
+  const known = new Set(ringing.map((one) => ringKey(one.place, one.ring.id)));
+  useElsewhere.setState({
+    ringing: [...ringing.filter((one) => one.place.id !== place.id), ...mine],
+  });
+  for (const one of mine) {
+    const key = ringKey(place, one.ring.id);
+    if (known.has(key)) continue;
+    announce(`call:${key}`, saysRing(one), one.ring.name, key);
+    setTimeout(() => settle(place, one.ring.id), RING_MS);
+  }
+}
+
+/** Into the call, at that instance, in another tab. */
+export function answerThere({ place, ring }: RingThere): void {
+  settle(place, ring.id);
+  const query = new URLSearchParams({ home: place.home, call: ring.id });
+  window.open(`${place.url}/federation/open?${query}`, "_blank", "noopener");
+}
+
+/** They will not come: whoever calls is told. */
+export function declineThere({ place, ring }: RingThere): void {
+  settle(place, ring.id);
+  void askPlace(
+    place,
+    {
+      kind: "news",
+      path: NEWS_PATH,
+      body: { decline: ring.id },
+      waitMs: NEWS_WAIT_MS,
+      read: (answer) => newsAnswer.parse(answer),
+    },
+    new AbortController().signal,
+  );
+}
+
 /** What an instance has now. The first time it is counted, and not told as something new. */
-function take({ place, talks }: Elsewhere): void {
+function take({ place, talks, rings = [] }: Elsewhere): void {
+  takeRings(place, rings);
   const { heard } = useElsewhere.getState();
   const before = heard.find((one) => one.place.id === place.id)?.talks ?? null;
   const news = fresh(before, talks).map((talk) => ({
@@ -68,7 +129,7 @@ function take({ place, talks }: Elsewhere): void {
   useElsewhere.setState((state) => ({
     heard: [
       ...state.heard.filter((one) => one.place.id !== place.id),
-      { place, talks: [...talks] },
+      { place, talks: [...talks], rings: [...rings] },
     ].sort((a, b) => a.place.name.localeCompare(b.place.name)),
     fresh: [
       ...state.fresh.filter(
@@ -89,6 +150,7 @@ const only = (ids: readonly string[]) =>
   useElsewhere.setState((state) => ({
     heard: state.heard.filter((one) => ids.includes(one.place.id)),
     fresh: state.fresh.filter((one) => ids.includes(one.place.id)),
+    ringing: state.ringing.filter((one) => ids.includes(one.place.id)),
   }));
 
 const wait = (ms: number, signal: AbortSignal) =>
@@ -131,7 +193,7 @@ async function hear(place: NewsPlace, signal: AbortSignal): Promise<void> {
           good = true;
           if (news.mark !== seen) {
             seen = news.mark;
-            const heard = { place, talks: news.talks };
+            const heard = { place, talks: news.talks, rings: news.rings };
             take(heard);
             channel?.postMessage({ heard } satisfies Passed);
           }
@@ -212,7 +274,8 @@ export function startElsewhere(me: string): () => void {
     end.abort();
     channel = null;
     restart = null;
-    useElsewhere.setState({ heard: [], fresh: [] });
+    useElsewhere.setState(NOTHING);
+    settled.clear();
   };
 }
 

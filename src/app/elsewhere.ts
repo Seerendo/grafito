@@ -42,10 +42,12 @@ const FAILED: Record<number, Failed> = {
   503: "unavailable",
 };
 
+type PassKind = "search" | "calendar" | "news";
+
 /** Only in memory, and for whoever is in. */
 const passes = new Map<string, { pass: string; until: number }>();
 
-async function passFor(kind: "search" | "calendar", to: string, fresh: boolean) {
+async function passFor(kind: PassKind, to: string, fresh: boolean) {
   const key = `${useVault.getState().owner}:${kind}:${to}`;
   const held = passes.get(key);
   if (!fresh && held && held.until - 30_000 > Date.now()) return held.pass;
@@ -59,7 +61,7 @@ async function passFor(kind: "search" | "calendar", to: string, fresh: boolean) 
 export async function askPlace<Answer>(
   place: Elsewhere,
   question: {
-    kind: "search" | "calendar";
+    kind: PassKind;
     path: string;
     body: object;
     waitMs: number;

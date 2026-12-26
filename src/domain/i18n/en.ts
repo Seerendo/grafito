@@ -3459,7 +3459,8 @@ export const en: Record<string, string> = {
   "{0} te invita a conversar": "{0} invites you to talk",
   "{0} aceptó tu invitación a conversar": "{0} accepted your invitation to talk",
   "En otras instancias": "At other instances",
-  "Avisarme aquí de los mensajes que me lleguen allí": "Tell me here of the messages I get there",
+  "Avisarme aquí de los mensajes y las llamadas que me lleguen allí":
+    "Tell me here of the messages and calls I get there",
   "Con Grafito abierto. Esa instancia sabrá cuándo lo tienes abierto; esta no sabe qué te llega.":
     "While Grafito is open. That instance will know when you have it open; this one does not know what you get.",
   "Esa instancia no puede avisarte aquí ahora.": "That instance cannot tell you here now.",
@@ -3532,4 +3533,13 @@ export const en: Record<string, string> = {
     "Somebody of another instance took a shared calendar",
   "Retirado un calendario compartido con otra instancia":
     "A calendar shared with another instance was withdrawn",
+  "Eso ya no está compartido contigo. También puede ser que aquí no tengas permiso para usarlo.":
+    "That is no longer shared with you. It may also be that you have no permission to use it here.",
+  "Contestar en {0}": "Answer at {0}",
+  "La grabación se queda en esta instancia, no en la tuya.":
+    "The recording stays at this instance, not at yours.",
+  "Tu red no llega al vídeo de esta instancia. Puede que haga falta su red o su VPN: pregunta a quien la administra.":
+    "Your network does not reach the video of this instance. Its network or its VPN may be needed: ask whoever administers it.",
+  "Ya hay muchas personas de tu instancia en videollamadas de aquí. Inténtalo dentro de un rato.":
+    "There are many people of your instance in video calls here already. Try again in a while.",
 };

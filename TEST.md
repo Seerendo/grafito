@@ -3668,6 +3668,28 @@ Hub and instances A, B and C, each with its own database, one person in Lima and
 | On a phone nothing is wider than the screen                                                                                | ✅     |
 | An instance of before (`c82b136`) is told apart, and goes on as it was                                                     | ✅     |
 
+## Round 184: calls between instances
+
+`tests/federation/calls.e2e.mjs` (9) is new, with two tests more in `tests/server/calls.test.ts` and two in
+`tests/server/federation/talk.test.ts`; also `npm test` (1056). In Chrome with an invented camera, with a Hub, instances A, B and
+C, and the real LiveKit at B. `sharing.e2e.mjs` (12), `search.e2e.mjs`
+(11), `talk.e2e.mjs` (12) and `calendars.e2e.mjs` (10) were run again, and `calendar.e2e.mjs` and `calls.e2e.mjs` of `tests/e2e`.
+
+| Check                                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------------------------ | ------ |
+| A call of B rings at A, with only the page of A open: in 2 s or less                                               | ✅     |
+| **Rechazar** tells who calls; when they hang up it stops ringing                                                   | ✅     |
+| **Contestar en Sede B** ends in the call, with picture and sound at both sides, and it does not ring again there   | ✅     |
+| With the link, somebody of C signs in with their instance and waits at the door                                    | ✅     |
+| A recording that starts while they wait: they are asked before they enter; whoever comes later sees it before      | ✅     |
+| Closed by B in the middle, they are out of the call in 0.4 s                                                        | ✅     |
+| With the media ports out of reach it is said before entering                                                       | ✅     |
+| The people of one instance take half of the places at most                                                         | ✅     |
+| Neither the call nor who calls is in the databases of the Hub, A and C, nor the call in the logs                   | ✅     |
+| An instance of before (`bd264de`) goes on hearing of messages, and nothing rings                                   | ✅     |
+
+The recording was written by hand in the database: the bench has no recorder.
+
 ## Useful commands
 
 ```bash

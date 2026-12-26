@@ -75,6 +75,16 @@ export const passFor = (room: string, person: { id: string; name: string }) =>
     PASS_SECONDS,
   );
 
+/** Into a room for testing: nothing is sent nor heard there. */
+export const passForTest = (room: string) =>
+  sign(
+    {
+      sub: room,
+      video: { room, roomJoin: true, canSubscribe: true, canPublish: false, canPublishData: false },
+    },
+    PASS_SECONDS,
+  );
+
 /** The recorder hears and sees one call, and nobody sees it. */
 export const passForRecorder = (room: string, recordingId: string) =>
   sign(
@@ -127,6 +137,15 @@ export type Inside = {
 export const livekit = {
   async open(room: string): Promise<void> {
     await ask("CreateRoom", { name: room, empty_timeout: 120, departure_timeout: 60 });
+  },
+  /** One for a moment, that is no call: to see whether a browser reaches it. */
+  async openTest(room: string): Promise<void> {
+    await ask("CreateRoom", {
+      name: room,
+      empty_timeout: 20,
+      departure_timeout: 1,
+      max_participants: 1,
+    });
   },
   async close(room: string): Promise<void> {
     await ask("DeleteRoom", { room });

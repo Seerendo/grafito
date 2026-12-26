@@ -264,7 +264,14 @@ before(
   async () => {
     certificates();
     compose("up", "-d", "--wait", "--no-build");
-    const launch = engine === "chrome" ? { channel: "chrome" } : {};
+    const launch =
+      engine === "chrome"
+        ? {
+            channel: "chrome",
+            // An invented camera and microphone, for the calls.
+            args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+          }
+        : {};
     browser = await playwright[engine === "chrome" ? "chromium" : engine].launch(launch);
     await Promise.all(Object.keys(SITES).map(administrator));
   },

@@ -169,20 +169,27 @@ export async function homes(sql: Sql): Promise<{ id: string; name: string }[]> {
 }
 
 export type { Going };
-/** What opens: a share, and a document of it; a conversation; or the calendar, and a day of it. */
+/**
+ * What opens: a share, and a document of it; a conversation; the calendar, and a day of it; or a
+ * call, where it is said whether they enter or wait at the door.
+ */
 export type Opens =
-  { share: string; doc?: string } | { conversation: string } | { calendar: string; day?: string };
+  | { share: string; doc?: string }
+  | { conversation: string }
+  | { calendar: string; day?: string }
+  | { call: string };
 
 /** What they were going to, if it is theirs. */
 export async function openGoing(
   sql: Sql,
   userId: string,
-  { offer, item, conversation, calendar }: Going,
+  { offer, item, conversation, calendar, call }: Going,
   effects: PeopleEffects,
 ): Promise<Opens | null> {
   if (conversation && (await effects.talks(sql, userId, conversation))) return { conversation };
   if (calendar && (await effects.schedules(sql, userId, calendar.id)))
     return { calendar: calendar.id, ...(calendar.day ? { day: calendar.day } : {}) };
+  if (call && (await effects.calls(sql, userId))) return { call };
   const invited = offer && !item ? await openInvitation(sql, userId, offer, effects) : null;
   if (invited) return invited;
   const share = item
@@ -389,7 +396,7 @@ export async function arrive(
   return {
     state: "in",
     userId,
-    ...(journey.offer || journey.item || journey.conversation || journey.calendar
+    ...(journey.offer || journey.item || journey.conversation || journey.calendar || journey.call
       ? { open: await openGoing(sql, userId, journey, rest.effects) }
       : {}),
   };

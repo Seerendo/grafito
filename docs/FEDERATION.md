@@ -287,7 +287,7 @@ with her account of A. Two things have to be so in B: the role of Sede A has **C
    tells her whether it exists, and an invitation that nobody takes ends after 30 days. She may take it back.
 2. Ana gets a notice in A, in some two minutes. She opens it, enters B, and the conversation is there. Until then Beatriz cannot
    write to her: there is nobody to encrypt for.
-3. So as to hear in A of what she is written in B, Ana marks **Avisarme aquí de los mensajes que me lleguen allí** in **Cuenta →
+3. So as to hear in A of what she is written in B, Ana marks **Avisarme aquí de los mensajes y las llamadas que me lleguen allí** in **Cuenta →
    Otras instancias**. It is off at first, and is chosen for each instance, five at most.
 
 - The bell of A says who and how many, and never what: the text stays in B. It only works with Grafito open in A and if her browser
@@ -322,6 +322,23 @@ version of Grafito.
 - Taking the calendar from her is done as with anybody. One shared before this version stays, but giving more needs the permission.
 - The calendar of an organization of B is seen by the people of A who are in it.
 - **Not there:** being invited to one event and answering. The calendars of mail accounts do it by email.
+
+## Calls with another instance
+
+A call is always at the instance that starts it, with its server, its limits and its recordings. In B, the role of Sede A needs
+**Videollamadas** (**Usuarios → Roles**).
+
+- **It rings at home.** If Ana hears of B (**Cuenta → Otras instancias → Avisarme aquí**) and has Grafito of A open, a call of
+  Beatriz rings there. **Contestar en Sede B** opens B in another tab, at the call. **Rechazar** tells Beatriz.
+- **By its link.** On the page of B, Ana chooses **Sede A** and comes to the call. If she was not invited, she waits at the door until
+  who runs it lets her in. If B approves each new person, that comes first: do it before the day of the call.
+- **Her network has to reach the media ports of B**, `7882/udp` or `7881/tcp` ([CALLS.md](CALLS.md#reaching-the-server)). If they
+  are only open inside B, she needs its network or its VPN, whatever the federation says. It is tested before entering, and the
+  screen says so when they are not reached. In Firefox that is only known when entering.
+- **If it is being recorded she is told before entering**, and that the recording stays in B. She cannot record.
+- She can start a call from a conversation where she is, and no other.
+- The people of an instance take half of the places in calls of B at most.
+- With Grafito closed at home nothing rings, and there is no notice of a missed call.
 
 ## Reading with an assistant
 

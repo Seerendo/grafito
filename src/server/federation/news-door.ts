@@ -6,6 +6,7 @@ import {
   NEWS_HELD,
   NEWS_INSTANCE_HELD,
   newsQuestion,
+  type Ring,
   type Talk,
 } from "../../domain/federation/news.ts";
 import { type DoorParts, guestDoor } from "./guest-door.ts";
@@ -19,6 +20,9 @@ import { type DoorParts, guestDoor } from "./guest-door.ts";
 /** What the rest of Grafito does (routes/api/federation/news.ts). */
 export type NewsParts = DoorParts & {
   talks(sql: Sql, userId: string): Promise<Talk[]>;
+  /** The calls that ring for them now. */
+  rings(sql: Sql, userId: string): Promise<Ring[]>;
+  decline(sql: Sql, userId: string, callId: string): Promise<void>;
   /** Server/chat-hub.ts. */
   follow(userId: string): Promise<{
     next(ms: number, signal?: AbortSignal): Promise<boolean>;
@@ -27,10 +31,10 @@ export type NewsParts = DoorParts & {
   holdMs?: number;
 };
 
-const markOf = (talks: readonly Talk[]) =>
-  createHash("sha256").update(JSON.stringify(talks)).digest("base64url").slice(0, 22);
+const markOf = (news: object) =>
+  createHash("sha256").update(JSON.stringify(news)).digest("base64url").slice(0, 22);
 
-export const newsDoor = guestDoor<{ seen: string }, NewsParts>("news", {
+export const newsDoor = guestDoor<{ seen: string; decline?: string }, NewsParts>("news", {
   perAddress: 3000,
   perPerson: NEWS_A_MINUTE,
   instanceHeld: NEWS_INSTANCE_HELD,
@@ -38,13 +42,18 @@ export const newsDoor = guestDoor<{ seen: string }, NewsParts>("news", {
   bytes: 1024,
   read: (body) => newsQuestion.safeParse(body).data,
   async answer({ sql, who, question, signal, still }, parts) {
-    const until = Date.now() + (parts.holdMs ?? HOLD_MS);
+    // Whoever says no is answered at once: another question is held already.
+    const until = Date.now() + (question.decline ? 0 : (parts.holdMs ?? HOLD_MS));
+    if (question.decline) await parts.decline(sql, who.userId, question.decline);
     // From before looking, so that nothing falls in between.
     const news = await parts.follow(who.userId);
     try {
       for (;;) {
-        const talks = await parts.talks(sql, who.userId);
-        const answer = { mark: markOf(talks), talks };
+        const [talks, rings] = await Promise.all([
+          parts.talks(sql, who.userId),
+          parts.rings(sql, who.userId),
+        ]);
+        const answer = { mark: markOf({ talks, rings }), talks, rings };
         const left = until - Date.now();
         if (answer.mark !== question.seen || left <= 0 || signal.aborted) return answer;
         if (!(await news.next(left, signal))) return answer;

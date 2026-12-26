@@ -284,6 +284,13 @@ function SetupForm({
 type Methods = Awaited<ReturnType<typeof authMethods>>;
 type Home = Awaited<ReturnType<typeof guestHomes>>[number];
 
+/** The link of a call takes whoever comes from another instance to that call. */
+function goingTo() {
+  const asked = new URLSearchParams(window.location.search);
+  const call = asked.get("open") === "calls" ? asked.get("call") : null;
+  return call ? { call } : {};
+}
+
 /** More than these are looked for by name. */
 const HOMES_SHOWN = 8;
 
@@ -554,7 +561,7 @@ function LoginForm({ onSignedIn }: { onSignedIn: (password: string) => void }) {
           onPick={(id) => {
             setBusy(true);
             setError("");
-            void signInFromHome(id)
+            void signInFromHome(id, goingTo())
               .catch(() => t("No se pudo iniciar sesión con esa instancia."))
               .then((message) => {
                 if (!message) return;

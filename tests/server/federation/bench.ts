@@ -155,6 +155,7 @@ export const effects = {
       () => true,
       () => false,
     ),
+  calls: async (_: Sql, userId: string) => !mute.has(userId),
   cut: async (sql: Sql, userId: string) => {
     await sql`delete from "session" where "userId" = ${userId}`;
     await sql`delete from app_lease where user_id = ${userId}`;

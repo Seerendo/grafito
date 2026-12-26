@@ -85,7 +85,7 @@ export type Person = z.infer<typeof personSchema>;
 
 /**
  * What somebody comes to: something offered, a document found by searching from their instance, a
- * conversation, or a day of a calendar.
+ * conversation, a day of a calendar, or a call.
  */
 export const goingSchema = z.object({
   offer: z.uuid().optional(),
@@ -100,6 +100,7 @@ export const goingSchema = z.object({
         .optional(),
     })
     .optional(),
+  call: itemId.optional(),
 });
 
 export type Going = z.infer<typeof goingSchema>;
