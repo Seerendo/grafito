@@ -18,7 +18,13 @@ import {
 import { safeFileName } from "@/domain/mail/message";
 import { createApp as saveApp, proposePages } from "@/server/app";
 import { deleteBlob, putBlob } from "@/server/blobs";
-import { BLOCKED, classesOf, refuseLowering, type Classes } from "@/server/classification";
+import {
+  BLOCKED,
+  classesOf,
+  docAllows,
+  refuseLowering,
+  type Classes,
+} from "@/server/classification";
 import { newFileKey } from "@/server/files";
 import { ringComment } from "@/server/notify";
 import { checkSpace } from "@/server/space";
@@ -370,15 +376,19 @@ async function searchDocs(
   if (!scope) for (const doc of view.docs) owners.add(doc.ownerId);
   for (const ownerId of owners) {
     // Grafeno finds titles and text alike; null: it does not answer, so there is no search.
-    const strays = view.docs.filter(
-      (doc) => doc.ownerId === ownerId && doc.homeId !== undefined && inScope(scope, doc),
+    // Of somebody else's vault, only among what may be read: nothing is lost behind the rest.
+    const theirs = new Set(
+      view.docs
+        .filter((doc) => doc.ownerId === ownerId && inScope(scope, doc))
+        .map((doc) => doc.id),
     );
+    const own = scope ? [...scope.portfolios] : undefined;
     const hits = await queryContent(
       sql,
       ownerId,
       query,
       MCP_SEARCH_LIMIT,
-      scope ? [...new Set([...scope.portfolios, ...strays.map(homeOf)])] : undefined,
+      ownerId === userId ? own : (id) => theirs.has(id),
     );
     if (hits === null) return null;
     for (const hit of hits) {
@@ -442,7 +452,13 @@ async function writableOwner(sql: Sql, userId: string, doc: CorpusDoc): Promise<
   return target.ownerId;
 }
 
-export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: string) {
+export function openCorpus(
+  sql: Sql,
+  userId: string,
+  caps: VaultCaps,
+  actor: string,
+  { calendar = true }: { calendar?: boolean } = {},
+) {
   let current: Assembled | null = null;
   let reach = reachOf(sql);
   const view = async (): Promise<Assembled> => {
@@ -461,13 +477,11 @@ export function openCorpus(sql: Sql, userId: string, caps: VaultCaps, actor: str
     const { shareId } = doc;
     return {
       userId,
-      calendar: allows(profile, PERMISSION.calendarUse),
-      ...(shareId
-        ? {
-            reads: async (tableId: string) =>
-              (await grantedDocOwner(sql, userId, shareId, tableId)) === doc.ownerId,
-          }
-        : {}),
+      calendar: calendar && allows(profile, PERMISSION.calendarUse),
+      // Also what the level of the other table lets agents reach.
+      reads: async (tableId: string) =>
+        (!shareId || (await grantedDocOwner(sql, userId, shareId, tableId)) === doc.ownerId) &&
+        (await docAllows(sql, doc.ownerId, tableId, "mcp")),
     };
   };
   /** A folder holding something agents may not reach is not theirs to move or delete. */
