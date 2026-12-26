@@ -192,6 +192,9 @@ export function CalendarList({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">
                         {calendar.kind === "scheduled" ? t(calendar.name) : calendar.name}
+                        {calendar.kind === "mail" && calendar.level === "read"
+                          ? ` · ${t("Solo lectura")}`
+                          : null}
                       </span>
                       {calendar.ownerName ? (
                         <span className="block truncate text-xs text-faint">

@@ -1,4 +1,4 @@
-import { Monitor, Search } from "lucide-react";
+import { CalendarClock, Monitor, Search } from "lucide-react";
 import {
   Fragment,
   lazy,
@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@/app/i18n";
+import { dateKey } from "@/app/calendar/dates";
 import { keepOAuthReturn, launchView, type Launch } from "@/app/desktop-launch";
 import { frontGraph, openGraphWindow, useDesktopWindows } from "@/app/desktop-windows";
 import { useShareTree, useShareTrees } from "@/app/share-trees";
@@ -101,6 +102,14 @@ export function WindowDesktop({
   const owner = useVault((state) => state.owner);
   const can = usePermissions();
   const canRead = can(PERMISSION.notesRead);
+  const calendar = can(PERMISSION.calendarUse);
+  const [agendaOwner, setAgendaOwner] = useState<string | null>(null);
+  const agenda = calendar && !!owner && agendaOwner === owner;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeAgenda = () => {
+    setAgendaOwner(null);
+    trigger.current?.focus();
+  };
   const canUpload = can(PERMISSION.filesUpload) || can(PERMISSION.notesCreate);
   const activeId = useVault((state) => state.activeId);
   const documents = useVault((state) => state.documents);
@@ -271,11 +280,14 @@ export function WindowDesktop({
   const menu = useContextMenu();
 
   return (
-    <div data-ui="window-desktop" className="flex h-full min-h-0 flex-col rounded-[inherit]">
+    <div
+      data-ui="window-desktop"
+      className="relative flex h-full min-h-0 flex-col rounded-[inherit]"
+    >
       <div
         ref={surface}
         data-ui="desktop"
-        className="group/desk relative min-h-0 flex-1 overflow-hidden bg-bg [border-top-left-radius:inherit] [border-top-right-radius:inherit]"
+        className={`group/desk relative min-h-0 flex-1 overflow-hidden bg-bg [border-top-left-radius:inherit] [border-top-right-radius:inherit] ${agenda ? "lg:mr-96" : ""}`}
       >
         <div className="absolute inset-0 overflow-y-auto p-4">
           <div className="mb-3 empty:hidden">
@@ -347,10 +359,31 @@ export function WindowDesktop({
           );
         })}
       </div>
+      {agenda ? (
+        <aside
+          id="desktop-agenda"
+          data-ui="agenda-dock"
+          aria-label={t("Agenda lateral")}
+          className="absolute top-0 right-0 bottom-14 z-40 w-full max-w-96 border-l border-line bg-surface shadow-xl lg:shadow-none"
+        >
+          <Contained of="agenda" onFail={closeAgenda}>
+            <CalendarScreen
+              dock={{
+                close: closeAgenda,
+                expand: (date) => {
+                  closeAgenda();
+                  const view = { kind: "calendar", view: "day", date: dateKey(date) } as const;
+                  useDesktopWindows.getState().setView(open(view), view);
+                },
+              }}
+            />
+          </Contained>
+        </aside>
+      ) : null}
       <nav
         data-ui="taskbar"
         aria-label={t("Barra de tareas")}
-        className="flex h-14 shrink-0 items-center gap-1.5 border-t border-line bg-surface px-2"
+        className="flex h-14 shrink-0 items-center gap-0.5 border-t border-line bg-surface px-1 sm:gap-1.5 sm:px-2"
       >
         <StartMenu icons={icons} onOpen={openPlace} onGraph={onGraph} />
         {onSearch ? (
@@ -387,6 +420,21 @@ export function WindowDesktop({
             phone={phone}
             onClose={closeTabMenu}
           />
+        ) : null}
+        {calendar ? (
+          <button
+            type="button"
+            data-ui="agenda-toggle"
+            ref={trigger}
+            aria-label={t("Agenda lateral")}
+            title={t("Agenda lateral")}
+            aria-expanded={agenda}
+            aria-controls={agenda ? "desktop-agenda" : undefined}
+            onClick={() => setAgendaOwner(agenda ? null : owner)}
+            className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated aria-expanded:bg-accent/15 aria-expanded:text-accent"
+          >
+            <CalendarClock className="size-5" />
+          </button>
         ) : null}
         <ChatButton />
         <Bell />

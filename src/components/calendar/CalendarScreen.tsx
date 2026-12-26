@@ -41,6 +41,7 @@ import { ScheduledCard } from "@/components/mail/Scheduled";
 import type { ContextItem } from "@/components/ui/ContextMenu";
 import { Modal } from "@/components/ui/Modal";
 import { useContextMenu } from "@/components/ui/use-context-menu";
+import { agendaRange, agendaTargets } from "@/domain/calendar/agenda";
 import { parseRule } from "@/domain/calendar/rule";
 import {
   calendarDeleteEvent,
@@ -55,6 +56,7 @@ import {
 } from "@/server/calendar.functions";
 import type { CalendarEvent, Scope } from "@/server/calendar-events";
 import type { ScheduledView } from "@/server/mail/scheduled";
+import { AgendaBar, type AgendaDock } from "./AgendaBar";
 import { CalendarList } from "./CalendarList";
 import { DateJump } from "./DateJump";
 import { EventCard } from "./EventCard";
@@ -97,26 +99,47 @@ function ownColor(id: string): string {
   return PALETTE[sum % PALETTE.length]!;
 }
 
-export function CalendarScreen() {
+const CHANGED = "grafito:calendar-changed";
+
+export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
+  const compact = !!dock;
+  const [pending, setPending] = useState(false);
+  const [mailCreating, setMailCreating] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [today, setToday] = useState(() => dateKey(new Date()));
+  useEffect(() => {
+    if (!compact) return;
+    const tick = () => setToday(dateKey(new Date()));
+    const timer = setInterval(tick, 60_000);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", tick);
+    };
+  }, [compact]);
   const [place, setPlace] = useWindowView("calendar");
   const { focused } = useWindowInfo();
-  const mode: Mode =
+  const normal: Mode =
     place?.view === "year" ? "year" : (MODES.find((item) => item.id === place?.view)?.id ?? "week");
-  const day = place?.date;
+  const mode: Mode = compact ? "list" : normal;
+  const day = compact ? (place?.date ?? today) : place?.date;
   const anchor = useMemo(() => (day ? fromKey(day) : startOfDay(new Date())), [day]);
   const go = useCallback(
-    (next: { mode?: Mode; date?: Date }) =>
+    (next: { mode?: Mode; date?: Date }) => {
+      if (dock && next.mode === "day") return dock.expand(next.date ?? anchor);
+      const date = dateKey(next.date ?? anchor);
       setPlace({
         kind: "calendar",
         view: next.mode ?? mode,
-        date: dateKey(next.date ?? anchor),
-      }),
-    [setPlace, mode, anchor],
+        date: dock && date === today ? undefined : date,
+      });
+    },
+    [dock, setPlace, mode, anchor, today],
   );
 
   // What fits: on a narrow window the week is three days and the month a small one.
   const root = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(1000);
+  const [width, setWidth] = useState(compact ? 384 : 1000);
   useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
@@ -128,11 +151,11 @@ export function CalendarScreen() {
   }, []);
   const narrow = width < 640;
   const [side, setSide] = useState<boolean | null>(null);
-  const sideOpen = side ?? width >= 900;
+  const sideOpen = side ?? (!compact && width >= 900);
 
   const range = useMemo(
-    () => rangeOf(mode, anchor, { week: narrow ? 3 : 7 }),
-    [mode, anchor, narrow],
+    () => (compact ? agendaRange(anchor) : rangeOf(mode, anchor, { week: narrow ? 3 : 7 })),
+    [compact, mode, anchor, narrow],
   );
   const from = range.from.getTime();
   const to = range.to.getTime();
@@ -146,51 +169,87 @@ export function CalendarScreen() {
   const [seen, setSeen] = useState<Seen>(EMPTY);
   const [mailEvents, setMailEvents] = useState<MailEvent[]>([]);
   const ticket = useRef(0);
+  const calendarTicket = useRef(0);
+  const [calendarError, setCalendarError] = useState("");
   const looked = useRef(false);
 
   const loadCalendars = useCallback(async () => {
+    const request = ++calendarTicket.current;
     const answer = await calendarState().catch(() => null);
+    if (request !== calendarTicket.current) return;
+    setCalendarError("");
     if (answer?.ok) {
       setCalendars(answer.calendars);
       // Mail accounts whose calendars nobody looked for yet: once per window.
       if (answer.unread && !looked.current) {
         looked.current = true;
         const found = await calendarFindMail().catch(() => null);
+        if (request !== calendarTicket.current) return;
         if (found?.ok && found.calendars.length > answer.calendars.length)
           setCalendars(found.calendars);
       }
-    } else setProblem(answer?.error ?? "No se pudo leer el calendario.");
+    } else {
+      setCalendars([]);
+      setCalendarError(answer?.error ?? "No se pudo leer el calendario.");
+    }
   }, []);
   const load = useCallback(async () => {
     const mine = ++ticket.current;
     const kept = cache.current.get(key);
-    if (kept) setSeen(kept);
+    setSeen(kept ?? EMPTY);
+    setSyncing(true);
     setMailEvents(mailCache.current.get(key) ?? []);
     const data = { from, to };
     // The mail's servers may be slow: they never hold the rest.
-    void calendarMailEvents({ data })
+    const external = calendarMailEvents({ data })
       .catch(() => null)
       .then((answer) => {
-        if (!answer?.ok || mine !== ticket.current) return;
+        if (mine !== ticket.current) return;
+        if (!answer?.ok) {
+          mailCache.current.delete(key);
+          setMailEvents([]);
+          setMailProblems([answer?.error ?? "No se pudo sincronizar CalDAV."]);
+          return;
+        }
+        if (mailCache.current.size > 40) mailCache.current.clear();
         mailCache.current.set(key, answer.events);
         setMailEvents(answer.events);
         setMailProblems(answer.problems);
       });
     const answer = await calendarEvents({ data }).catch(() => null);
     if (mine !== ticket.current) return;
-    if (!answer?.ok) return setProblem(answer?.error ?? "No se pudo leer el calendario.");
-    setProblem("");
-    if (cache.current.size > 40) cache.current.clear();
-    cache.current.set(key, answer);
-    setSeen(answer);
+    if (answer?.ok) {
+      setProblem("");
+      if (cache.current.size > 40) cache.current.clear();
+      cache.current.set(key, answer);
+      setSeen(answer);
+    } else {
+      cache.current.delete(key);
+      setSeen(EMPTY);
+      setProblem(answer?.error ?? "No se pudo leer el calendario.");
+    }
+    await external;
+    if (mine === ticket.current) setSyncing(false);
   }, [key, from, to]);
   /** After a change: what was kept no longer counts. */
-  const reload = useCallback(async () => {
+  const refresh = useCallback(async () => {
     cache.current.clear();
     mailCache.current.clear();
     await Promise.all([loadCalendars(), load()]);
-    pokeAlerts();
   }, [load, loadCalendars]);
+  // The panel and the full calendar may both be open. Notify without echoing refreshes.
+  const reload = useCallback(() => {
+    pokeAlerts();
+    window.dispatchEvent(new CustomEvent(CHANGED, { detail: ticket }));
+    return refresh();
+  }, [refresh]);
+  useEffect(() => {
+    const other = (event: Event) => {
+      if ((event as CustomEvent).detail !== ticket) void refresh();
+    };
+    window.addEventListener(CHANGED, other);
+    return () => window.removeEventListener(CHANGED, other);
+  }, [refresh]);
 
   useEffect(() => {
     void loadCalendars();
@@ -200,7 +259,10 @@ export function CalendarScreen() {
   }, [load]);
   useEffect(() => {
     const again = () => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible") {
+        void loadCalendars();
+        void load();
+      }
     };
     const timer = setInterval(again, POLL_MS);
     window.addEventListener("focus", again);
@@ -208,8 +270,8 @@ export function CalendarScreen() {
       clearInterval(timer);
       window.removeEventListener("focus", again);
     };
-  }, [load]);
-  useWindowRefresh(() => void reload());
+  }, [load, loadCalendars]);
+  useWindowRefresh(() => void refresh());
 
   const colorOf = useCallback(
     (id: string) => calendars?.find((item) => item.id === id)?.color || ownColor(id),
@@ -224,6 +286,11 @@ export function CalendarScreen() {
       ),
     [calendars],
   );
+  const targets = agendaTargets(calendars ?? []);
+  const hasExternal = calendars?.some((item) => item.kind === "mail");
+  useEffect(() => {
+    if (!targets.length) setMailCreating(false);
+  }, [targets.length]);
   const canEdit = useCallback((id: string) => writable.some((item) => item.id === id), [writable]);
 
   const { entries, sources } = useMemo(() => {
@@ -246,7 +313,11 @@ export function CalendarScreen() {
         startDate: event.startDate,
         endDate: event.endDate,
         // In an organization's calendar, whose it is matters as much as where.
-        detail: [event.location, calendar?.kind === "own" ? "" : event.author]
+        detail: [
+          compact ? calendar?.name : "",
+          event.location,
+          calendar?.kind === "own" ? "" : event.author,
+        ]
           .filter(Boolean)
           .join(" · "),
         look: event.done ? "done" : "plain",
@@ -298,6 +369,7 @@ export function CalendarScreen() {
     for (const event of mailEvents) {
       if (!shown.has(event.calendarId)) continue;
       const id = `caldav:${event.id}`;
+      const origin = calendars?.find((item) => item.id === event.calendarId);
       sources.set(id, { kind: "mail", event });
       entries.push({
         key: id,
@@ -308,7 +380,9 @@ export function CalendarScreen() {
         end: event.end,
         startDate: event.startDate,
         endDate: event.endDate,
-        detail: event.location,
+        detail: compact
+          ? [origin?.name, origin?.ownerName, event.location].filter(Boolean).join(" · ")
+          : event.location,
         answer: event.mine,
         look:
           event.mine === "DECLINED"
@@ -328,7 +402,7 @@ export function CalendarScreen() {
       });
     }
     return { entries, sources };
-  }, [seen, mailEvents, calendars, colorOf, canEdit]);
+  }, [seen, mailEvents, calendars, colorOf, canEdit, compact]);
 
   // ── What is open ───────────────────────────────────────────────────────────────
   const [opened, setOpened] = useState<{ source: Source; anchor: DOMRect } | null>(null);
@@ -354,11 +428,11 @@ export function CalendarScreen() {
     const today = anchor <= now && now < addDays(anchor, 1);
     const inside = now >= range.from && now < range.to;
     const base = today || (inside && mode !== "day") ? now : anchor;
-    const hour = base === now ? Math.min(23, now.getHours() + 1) : 9;
-    const start = at(dateKey(base), `${hour}:00`);
+    const start =
+      base === now ? at(dateKey(now), `${now.getHours() + 1}:00`) : at(dateKey(base), "09:00");
     setForm({
       kind,
-      slot: slot ?? { allDay: false, start, end: start + 3_600_000, day: dateKey(base) },
+      slot: slot ?? { allDay: false, start, end: start + 3_600_000, day: dateKey(new Date(start)) },
     });
   };
   const createIn = (slot: Slot, kind: "event" | "reminder" = "event") => {
@@ -484,9 +558,21 @@ export function CalendarScreen() {
   // Keys, only with this window in front and nothing being written.
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event) => {
+    if (compact) {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector('[role="dialog"], [role="menu"]')
+      ) {
+        if (sideOpen) setSide(false);
+        else dock?.close();
+      }
+      return;
+    }
     if (!focused || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented)
       return;
     const target = event.target as HTMLElement;
+    if (target.closest('[data-ui="agenda-dock"]')) return;
     if (target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]"))
       return;
     if (document.querySelector("[role=dialog], [role=menu]")) return;
@@ -557,9 +643,22 @@ export function CalendarScreen() {
 
   return (
     <WindowScreen>
+      {dock ? (
+        <AgendaBar
+          dock={dock}
+          anchor={anchor}
+          pending={pending}
+          toggle={() => setPending(!pending)}
+          syncing={syncing}
+          refresh={() => void refresh()}
+          reminder={writable.length ? () => create("reminder") : undefined}
+          external={targets.length ? () => setMailCreating(true) : undefined}
+          showSources={hasExternal && !targets.length ? () => setSide(true) : undefined}
+        />
+      ) : null}
       <div
         ref={root}
-        data-ui="calendar"
+        data-ui={dock ? "agenda-calendar" : "calendar"}
         className="relative flex min-h-0 flex-1 overflow-hidden bg-surface"
       >
         {sideOpen ? sidebar : null}
@@ -641,16 +740,18 @@ export function CalendarScreen() {
               </button>
             )}
             {narrow ? <span aria-hidden="true" className="order-1 basis-full" /> : null}
-            <div className={narrow ? "order-2 ml-auto" : ""}>
-              <ModeSwitch mode={mode} onChange={(next) => go({ mode: next })} />
-            </div>
+            {compact ? null : (
+              <div className={narrow ? "order-2 ml-auto" : ""}>
+                <ModeSwitch mode={mode} onChange={(next) => go({ mode: next })} />
+              </div>
+            )}
           </header>
-          {problem || mailProblems.length || seen.more ? (
+          {calendarError || problem || mailProblems.length || seen.more ? (
             <div
               role="alert"
               className="shrink-0 border-b border-line px-3 py-1.5 text-xs text-danger"
             >
-              {problem ? <p>{t(problem)}</p> : null}
+              {calendarError || problem ? <p>{t(calendarError || problem)}</p> : null}
               {mailProblems.map((item) => (
                 <p key={item}>{t(item)}</p>
               ))}
@@ -659,7 +760,27 @@ export function CalendarScreen() {
               ) : null}
             </div>
           ) : null}
-          {mode === "month" ? (
+          {compact ? (
+            <ListView
+              key={key}
+              {...views}
+              compact
+              entries={entries.filter((entry) => {
+                if (!pending) return true;
+                const source = sources.get(entry.key);
+                return (
+                  source?.kind === "event" && source.event.kind === "reminder" && !source.event.done
+                );
+              })}
+              empty={
+                syncing
+                  ? t("Cargando…")
+                  : pending
+                    ? t("No hay recordatorios pendientes.")
+                    : t("No hay eventos.")
+              }
+            />
+          ) : mode === "month" ? (
             <>
               <MonthGrid
                 {...views}
@@ -720,6 +841,20 @@ export function CalendarScreen() {
           onChange={() => void reload()}
         />
       ) : null}
+      {mailCreating && targets.length ? (
+        <MailEventDialog
+          day={anchor}
+          calendars={targets}
+          calendarName=""
+          editable
+          onClose={() => setMailCreating(false)}
+          onSaved={() => {
+            setMailCreating(false);
+            setPending(false);
+            void reload();
+          }}
+        />
+      ) : null}
       {mailEvent ? (
         <MailEventDialog
           event={mailEvent}
@@ -747,6 +882,7 @@ export function CalendarScreen() {
           onClose={() => setForm(null)}
           onSaved={() => {
             setForm(null);
+            if (!form.event) setPending(false);
             void reload();
           }}
         />
