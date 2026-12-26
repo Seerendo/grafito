@@ -43,8 +43,20 @@ function termsOf(doc: Source) {
   return new Set(words.filter((word) => !generic.has(word) && /\p{L}/u.test(word)));
 }
 
-/** Index only the personal documents the caller can see. No remote account or full graph fetch. */
+// The vault replaces the document array on edits. Keep one index per immutable snapshot,
+// shared by the palette and the details pane, even when selecting a different file remounts it.
+const snapshots = new WeakMap<readonly Source[], ReturnType<typeof buildIndex>>();
+
 export function connectionIndex(documents: readonly Source[]) {
+  const previous = snapshots.get(documents);
+  if (previous) return previous;
+  const index = buildIndex(documents);
+  snapshots.set(documents, index);
+  return index;
+}
+
+/** Index only the personal documents the caller can see. No remote account or full graph fetch. */
+function buildIndex(documents: readonly Source[]) {
   const byId = new Map(documents.map((doc) => [doc.id, doc]));
   const titles = new Map<string, string | null>();
   const names = new Map<string, string[]>();
@@ -66,7 +78,10 @@ export function connectionIndex(documents: readonly Source[]) {
     }
   }
   // Parse a note only when it actually enters the diagram.
-  const outgoing = (id: string) => {
+  const visited = new Map<string, ReadonlySet<string>>();
+  const outgoing = (id: string): ReadonlySet<string> => {
+    const existing = visited.get(id);
+    if (existing) return existing;
     const doc = byId.get(id);
     const targets = new Set<string>();
     if (!doc) return targets;
@@ -80,6 +95,7 @@ export function connectionIndex(documents: readonly Source[]) {
       }
     }
     targets.delete(id);
+    visited.set(id, targets);
     return targets;
   };
   return { byId, names, incoming, outgoing };
