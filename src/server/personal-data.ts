@@ -169,6 +169,12 @@ const SUBJECTS: Subject[] = [
       where o.sent_by = $1`,
   },
   {
+    file: "claves-de-asistentes",
+    query: `select k.name, k.prefix, k.created_at, k.expires_at, k.last_used_at
+      from federation_agent_key k join federation_guest g on g.id = k.guest_id
+      where g.user_id = $1 order by k.created_at`,
+  },
+  {
     file: "notificaciones",
     query: `select kind, actor_name, title, created_at, read_at from notice
       where user_id = $1 order by created_at`,

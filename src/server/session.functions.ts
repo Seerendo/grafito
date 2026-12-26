@@ -8,6 +8,7 @@ import { assertLease, requireLease, revokeAll, revokeUser, writeTtl } from "@/se
 import { measureStores } from "@/server/measure";
 import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { readPermissionGrants, readUserProfile, allows } from "@/server/profile";
+import { agentsFor } from "@/server/federation/agents";
 import { isGuest } from "@/server/guests";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -56,10 +57,13 @@ export const accountState = createServerFn({ method: "GET" })
       select id from "account"
       where "userId" = ${context.userId} and "providerId" = 'credential' and password is not null limit 1
     `;
+    const guest = await isGuest(sql, context.userId);
     return {
       ...profile,
       localPassword: local.length > 0,
-      guest: await isGuest(sql, context.userId),
+      guest,
+      /** Of another instance, and may read here with an assistant. */
+      agents: guest && (await agentsFor(sql, context.userId)),
     };
   });
 

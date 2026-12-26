@@ -177,6 +177,8 @@ const OPERATION: Record<string, string> = {
   "offer.send": "Algo compartido con otra instancia",
   "search.pass": "Alguien buscó en otra instancia",
   "search.answer": "Alguien de otra instancia buscó aquí",
+  "agents.key": "Alguien de otra instancia creó una clave para su asistente",
+  "agents.revoke": "Alguien de otra instancia revocó la clave de su asistente",
   "offer.take": "Alguien de otra instancia recogió lo compartido",
   "offer.withdraw": "Retirado algo compartido con otra instancia",
   "offer.receive": "Otra instancia comparte algo con alguien de aquí",

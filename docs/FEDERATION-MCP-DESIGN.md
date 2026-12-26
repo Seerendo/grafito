@@ -1,9 +1,10 @@
 # MCP between instances: design of Phase 10
 
-> **Status: design, nothing is built.** It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
+> **Status: built (2026-12-26), with the recommendations J1 to J8.** What was done otherwise is in
+> [section 13](#13-what-was-built). It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
 > [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md) (Phase 7), [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md)
-> (Phase 8) and [FEDERATION-SEARCH-DESIGN.md](FEDERATION-SEARCH-DESIGN.md) (Phase 9). Its marks describe commit `93d9c42`:
-> **New** does not exist, **Modify** exists and would change.
+> (Phase 8) and [FEDERATION-SEARCH-DESIGN.md](FEDERATION-SEARCH-DESIGN.md) (Phase 9). Its marks describe commit `93d9c42`,
+> before this phase: **New** did not exist, **Modify** existed and changed.
 
 The assistant of somebody of one instance (their **home**) reads what they may already read at another one (the
 **host**). It asks the host directly, with a key that the person made there during a visit. Neither the home nor the Hub
@@ -226,3 +227,33 @@ credential of a guest that works without a session.
 | J6  | Is whoever shares told?                                             | Yes, in the share dialog                                                                           |
 | J7  | Does it write?                                                      | No. It would need another design                                                                   |
 | J8  | Correct now what the search of the agents loses?                    | Yes. It affects whoever uses an assistant with what others share, with federation or without it    |
+
+## 13. What was built
+
+| Part                         | Where                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is lost, corrected      | `searchDocs` in `src/server/mcp/corpus.ts`                                                                                                   |
+| Limits and the list of tools | `src/domain/federation/agents.ts`                                                                                                            |
+| The key, made and read       | `src/server/federation/agents.ts`                                                                                                            |
+| The door                     | `src/server/federation/agent-door.ts`, `src/routes/api/federation/mcp.ts`                                                                    |
+| What is answered, and marked | `src/server/mcp/visitor.ts`, `markedFrom` in `src/server/mcp/localize.ts`                                                                    |
+| The screens                  | `AgentKeys.tsx` in `src/components/account`, `People.tsx` in `src/components/admin/federation`, `ShareOutside.tsx` in `src/components/vault` |
+| The table and the columns    | `migrations/0097_federation_agents.sql`                                                                                                      |
+
+Done otherwise:
+
+- Whether a second factor was used is kept with the person, from their last visit, and not with each key.
+- Turning the switch off, not taking the people of an instance, or closing somebody **deletes** the keys: turning it on
+  again does not bring them back.
+- An instance has room for 4 calls at once; the others wait up to 5 seconds, since an assistant asks several things together.
+- A request with several calls together (a batch of JSON-RPC) is refused, so that the limits count each one.
+- **A table does not show the rows of another one that its level closes to agents.** A column that points to another table
+  asked whether the person could read it, and not whether an agent could. It holds for `/api/mcp` too.
+- Events of the calendar that a table points to are not shown at this door.
+
+Tests: `tests/server/federation/agents.test.ts` and `tests/server/mcp/visitor.test.ts` on PGLite, and
+`tests/federation/agents.e2e.mjs` on the bench, where Claude Code connects as a client. What is lost was tested with 150
+documents before the shared ones, over the 100 that are asked for at first, and not with 5,000.
+
+**Not tried yet:** an assistant working with the tools for real (Claude Code connected and nothing else), one that connects from
+the cloud of its provider, and two instances on different machines.

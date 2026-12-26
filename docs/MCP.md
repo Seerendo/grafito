@@ -54,6 +54,10 @@ setx GRAFITO_TOKEN "gft_..."
 export GRAFITO_TOKEN="gft_..."   # add it to ~/.bashrc or ~/.zshrc
 ```
 
+To read what somebody of **another instance** shared with you there, use the address and
+the key (`gfa_…`) that it gives you, in the same places as the ones below. It only reads:
+[FEDERATION.md](FEDERATION.md#reading-with-an-assistant).
+
 ## Claude Code (CLI)
 
 ```bash

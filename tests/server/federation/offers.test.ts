@@ -113,7 +113,7 @@ test("somebody who was never there gets it, opens it and is known by name", asyn
   const bea = await owner(host);
   const shareId = await shared(host, bea);
   assert.deepEqual(await offerPlaces(host.at.sql), [
-    { id: home.id, name: "Sede offer-a", ready: true },
+    { id: home.id, name: "Sede offer-a", ready: true, agents: false },
   ]);
   rung.length = 0;
   heard.length = 0;
@@ -567,7 +567,7 @@ test("an instance of before goes on signing in, and is offered nothing", async (
   const bea = await owner(host);
   await host.at.sql`update federation_peer set seal_key = null`;
   assert.deepEqual(await offerPlaces(host.at.sql), [
-    { id: home.id, name: "Sede before-a", ready: false },
+    { id: home.id, name: "Sede before-a", ready: false, agents: false },
   ]);
   assert.match(
     (await offersRefused(host.at.sql, bea.id, [{ instanceId: home.id, login: "ana" }]))!,

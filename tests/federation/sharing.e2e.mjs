@@ -217,6 +217,7 @@ test("without the permission the dialog says nothing of other instances", async 
 });
 
 test("with it, they write who it is for, and A tells that person", async () => {
+  await query("b", `update federation_peer set agents = true where name = 'Sede A'`);
   anaPage = await someone("a", ana);
   await until(
     async () => {
@@ -234,6 +235,9 @@ test("with it, they write who it is for, and A tells that person", async () => {
     60_000,
   );
   const outside = dialog().locator('[data-ui="share-outside"]');
+  await outside
+    .getByText("Puede leerlo con un asistente (MCP) la gente de: Sede A.", { exact: true })
+    .waitFor();
   if (old) await outside.getByText("Sede C tiene que actualizar Grafito").waitFor();
   else await outside.locator('[name="outside-instance"]').selectOption({ label: "Sede A" });
   await outside.locator('[name="outside-login"]').fill(anaLogin);

@@ -3572,6 +3572,28 @@ new; also `uploads` (4), `signature-copy` (5), `pdf-signatures`, `failures` (3),
 Not checked: Firefox and Safari. A PDF signed before with an image like that one stays without its mark: its owner rejects
 the signature and it is signed again.
 
+## Round 179: reading at another instance with an assistant
+
+Phase 10 of the federation. `tests/server/federation/agents.test.ts` (8), `tests/server/mcp/visitor.test.ts` (8) and
+`tests/federation/agents.e2e.mjs` (9, Chrome and Claude Code 2.1.345) are new. Also the benches `people`, `sharing` and
+`search`, and `npm test`.
+
+| Check                                                                                                                     | Result |
+| ------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Off at first: the visitor sees nothing of it and cannot make a key                                                        | ✅     |
+| On, they make one in **Cuenta**, that is shown once; on a phone it fits                                                   | ✅     |
+| With it they list, search and read a note; of the four levels, only those that both columns allow                         | ✅     |
+| Five tools, by name: each of the others is refused, also when the role may write                                          | ✅     |
+| The key does not open `/api/mcp`, REST, WebDAV or a session; a personal token does not open this door; nor does a page    | ✅     |
+| Revoked, ended, eight days without a visit, closed, without the second factor, or a day without the Hub: the same refusal | ✅     |
+| Everything comes marked as of another institution, titles too                                                             | ✅     |
+| Neither the Hub nor A has the questions, the documents or the key; B does not have the questions                          | ✅     |
+| With the Hub stopped it goes on; turning it off ends the keys; whoever shares is told                                     | ✅     |
+| What is shared is found behind 150 better matches that are not, also with `/api/mcp`                                      | ✅     |
+| A table does not show rows of another that is closed to agents, also with `/api/mcp`                                      | ✅     |
+
+Not checked: a conversation in which an assistant uses the tools, one that connects from the cloud, and two machines.
+
 ## Useful commands
 
 ```bash

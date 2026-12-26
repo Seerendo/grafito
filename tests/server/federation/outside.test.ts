@@ -526,7 +526,7 @@ test("somebody who was never here is offered it from the same dialog", async () 
   const saved = await set();
   assert.equal(saved.ok, true, String(saved.error));
   const shown = await outside();
-  assert.deepEqual(shown.places, [{ id: origin, name: "Sede A", ready: true }]);
+  assert.deepEqual(shown.places, [{ id: origin, name: "Sede A", ready: true, agents: false }]);
   assert.deepEqual(
     shown.offers.map(({ login, state }) => [login, state]),
     [["leo.ruiz", "sent"]],

@@ -54,6 +54,7 @@ export async function accept(here: Place, there: Place, choice: Choice) {
       incoming: false,
       approval: true,
       secondFactor: false,
+      agents: false,
       ...choice,
     },
     effects,

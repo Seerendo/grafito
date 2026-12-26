@@ -80,6 +80,7 @@ export type PeerRow = {
   incoming: boolean;
   approval: boolean;
   second_factor: boolean;
+  agents: boolean;
   ended_at: number | string;
   seal_key: string | null;
   search: boolean;
@@ -475,6 +476,8 @@ export type PeerChoice = {
   incoming: boolean;
   approval: boolean;
   secondFactor: boolean;
+  /** They may read here with an assistant (federation/agents.ts). */
+  agents: boolean;
 };
 
 /** `keyId`: the fingerprint that was on the screen, so that no other key is accepted with it. */
@@ -492,20 +495,28 @@ export async function savePeer(
   if (opens && !peer.introduced)
     return { ok: false, error: "El Hub ya no presenta a esa instancia." };
   if (input.incoming) await guestRoleOf(sql, peer);
+  const agents = input.incoming && input.agents;
   await sql`
     update federation_peer set outgoing = ${input.outgoing}, incoming = ${input.incoming},
       approval = ${input.approval}, second_factor = ${input.secondFactor},
+      agents = ${agents},
       public_key = case when ${opens} then card_key else public_key end,
       accepted_by = ${actor.name}
     where instance_id = ${input.id} and card_key = ${peer.card_key}
   `;
   if (!input.outgoing) await callBack(sql, input.id);
+  // Turned on again, those of before are not good.
+  if (!agents)
+    await sql`
+      delete from federation_agent_key where guest_id in (
+        select id from federation_guest where instance_id = ${input.id})
+    `;
   await endVisits(sql, effects);
   await recordFederationEvent(sql, {
     targetId: input.id,
     actor: actor.name,
     operation: "people.accept",
-    resource: [input.outgoing && "outgoing", input.incoming && "incoming"]
+    resource: [input.outgoing && "outgoing", input.incoming && "incoming", agents && "agents"]
       .filter(Boolean)
       .join(" "),
     outcome: "ok",

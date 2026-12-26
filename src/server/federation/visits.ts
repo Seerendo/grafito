@@ -320,7 +320,8 @@ export async function arrive(
       const state = known.state === "waiting" && !peer.approval ? "admitted" : known.state;
       const [row] = await tx<GuestRow>`
         update federation_guest set name = ${name}, state = ${state},
-          token_at = greatest(token_at, ${person.iat}::bigint)
+          token_at = greatest(token_at, ${person.iat}::bigint),
+          second_factor = ${person.amr.includes("mfa")}
         where id = ${known.id} returning *
       `;
       return row!;
@@ -333,9 +334,9 @@ export async function arrive(
       if (Number(waiting?.n) >= WAITING) return "full" as const;
     }
     const [row] = await tx<GuestRow>`
-      insert into federation_guest (id, instance_id, sub, name, state, token_at)
+      insert into federation_guest (id, instance_id, sub, name, state, token_at, second_factor)
       values (${crypto.randomUUID()}, ${person.iss}, ${person.sub}, ${name},
-        ${peer.approval ? "waiting" : "admitted"}, ${person.iat})
+        ${peer.approval ? "waiting" : "admitted"}, ${person.iat}, ${person.amr.includes("mfa")})
       returning *
     `;
     return row!;
@@ -416,6 +417,7 @@ export async function decideGuest(
     where id = ${id} and state <> ${to} returning instance_id, name
   `;
   if (!guest) return { ok: false, error: "Ese cambio ya estaba hecho." };
+  if (to === "closed") await sql`delete from federation_agent_key where guest_id = ${id}`;
   await endVisits(sql, effects);
   await recordFederationEvent(sql, {
     sourceId: guest.instance_id,
@@ -443,6 +445,10 @@ export type ShownPeer = {
   incoming: boolean;
   approval: boolean;
   secondFactor: boolean;
+  agents: boolean;
+  /** The keys for an assistant that its people have now, and when one was last used. */
+  keys: number;
+  keyUsedAt: number | null;
   /** How many things of here are shared with its people. */
   shared: number;
 };
@@ -465,6 +471,15 @@ export async function peopleState(sql: Sql) {
     order by (state <> 'waiting'), lower(name), id limit 300
   `;
   const shared = await sharedByInstance(sql);
+  const keys = new Map(
+    (
+      await sql<{ id: string; n: number; used: Date | string | null }>`
+        select g.instance_id as id, count(*)::int as n, max(k.last_used_at) as used
+        from federation_agent_key k join federation_guest g on g.id = k.guest_id
+        where k.expires_at > now() group by g.instance_id
+      `
+    ).map((row) => [row.id, row]),
+  );
   return {
     on: await peopleOn(sql),
     peers: peers.map((peer): ShownPeer => ({
@@ -479,6 +494,11 @@ export async function peopleState(sql: Sql) {
       incoming: peer.incoming,
       approval: peer.approval,
       secondFactor: peer.second_factor,
+      agents: peer.agents,
+      keys: Number(keys.get(peer.instance_id)?.n ?? 0),
+      keyUsedAt: keys.get(peer.instance_id)?.used
+        ? +new Date(keys.get(peer.instance_id)!.used!)
+        : null,
       shared: shared.get(peer.instance_id) ?? 0,
     })),
     guests: guests.map((guest): ShownGuest => ({

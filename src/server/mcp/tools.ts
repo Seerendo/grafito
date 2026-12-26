@@ -15,7 +15,7 @@ import { sharingTools } from "./tools/sharing.ts";
 import { mailMoreTools, mailTools } from "./tools/mail.ts";
 import type { Tool } from "./tools/tool.ts";
 import type { ToolCall, ToolSpec } from "./types.ts";
-import { localizeResult, localizeSpec } from "./localize.ts";
+import { localizeResult, localizeSpec, markedFrom } from "./localize.ts";
 import { translate, type Locale } from "@/domain/i18n";
 
 /**
@@ -62,16 +62,24 @@ export function vaultTools(
   userId: string,
   profile: UserProfile,
   locale: Locale = "es",
-  token: { readOnly?: boolean; note?: (call: CallNote) => void } = {},
+  token: {
+    readOnly?: boolean;
+    note?: (call: CallNote) => void;
+    /** Somebody of another instance: only these tools, and all they give is marked as of here. */
+    visitor?: { host: string; tools: readonly string[] };
+  } = {},
 ): {
   tools: { spec: ToolSpec; writes: boolean; destructive: boolean }[];
   run: (call: ToolCall) => Promise<ToolOutcome>;
 } {
-  const corpus = openCorpus(sql, userId, capsFor(profile), `${profile.displayName} (MCP)`);
+  const { visitor } = token;
+  const actor = `${profile.displayName} (MCP)`;
+  const corpus = openCorpus(sql, userId, capsFor(profile), actor, { calendar: !visitor });
   const allowed = ALL_TOOLS.filter(
     (tool) =>
       (profile.isAdmin || profile.permissions.includes(tool.permission)) &&
-      !(token.readOnly && tool.writes),
+      !(token.readOnly && tool.writes) &&
+      (!visitor || visitor.tools.includes(tool.spec.name)),
   );
   const context = { sql, userId, profile };
   return {
@@ -97,12 +105,20 @@ export function vaultTools(
           target: targetOf(event, result),
           outcome: event.ok ? "ok" : "error",
         });
-        return { text: JSON.stringify(localizeResult(result, locale)), isError: !event.ok };
+        const shown = localizeResult(result, locale);
+        return {
+          text: JSON.stringify(visitor ? markedFrom(shown, visitor.host, locale) : shown),
+          isError: !event.ok,
+        };
       } catch (error) {
         token.note?.({ tool: call.name, target: "", outcome: "error" });
         const message =
           error instanceof VaultError ? error.message : "Error al ejecutar la herramienta.";
-        if (!(error instanceof VaultError)) console.error("[mcp]", call.name, error);
+        if (!(error instanceof VaultError)) {
+          // The text of an error may carry what a visitor searched.
+          const said = visitor ? (error instanceof Error ? error.name : "error") : error;
+          console.error("[mcp]", call.name, said);
+        }
         return { text: JSON.stringify({ error: translate(locale, message) }), isError: true };
       }
     },

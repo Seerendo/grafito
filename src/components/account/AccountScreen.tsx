@@ -1,4 +1,13 @@
-import { Braces, Inbox, KeyRound, Mail, Palette, SlidersHorizontal, UserRound } from "lucide-react";
+import {
+  Bot,
+  Braces,
+  Inbox,
+  KeyRound,
+  Mail,
+  Palette,
+  SlidersHorizontal,
+  UserRound,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { setAccountProfile } from "@/app/account-profile";
 import { useWindowView } from "@/app/window-context";
@@ -12,6 +21,7 @@ import { PERMISSION } from "@/domain/permissions";
 import { RedirectToSignIn } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { accountState } from "@/server/session.functions";
+import { AgentKeys } from "./AgentKeys";
 import { ApiTokens } from "./ApiTokens";
 import { AppearanceForm } from "./AppearanceForm";
 import { PasswordForm } from "./PasswordForm";
@@ -30,7 +40,7 @@ import { t } from "@/app/i18n";
  */
 
 type Section =
-  "profile" | "email" | "mailboxes" | "preferences" | "appearance" | "password" | "api";
+  "profile" | "email" | "mailboxes" | "preferences" | "appearance" | "password" | "api" | "agents";
 
 type Profile = Awaited<ReturnType<typeof accountState>>;
 
@@ -42,6 +52,7 @@ const SECTIONS: SettingsItem<Section>[] = [
   { id: "appearance", label: "Apariencia", icon: Palette },
   { id: "password", label: "Contraseña", icon: KeyRound },
   { id: "api", label: "API", icon: Braces },
+  { id: "agents", label: "Asistentes (MCP)", icon: Bot },
 ];
 
 export function AccountScreen() {
@@ -102,6 +113,7 @@ export function AccountScreen() {
     (item) =>
       (item.id !== "api" || (can(PERMISSION.apiUse) && !light)) &&
       (item.id !== "mailboxes" || mail) &&
+      (item.id !== "agents" || profile.agents) &&
       // Their password is at their instance, and their address is not known here.
       !(profile.guest && (item.id === "password" || item.id === "email")),
   );
@@ -167,6 +179,7 @@ export function AccountScreen() {
                   </>
                 ) : null}
                 {current?.id === "api" ? <ApiTokens /> : null}
+                {current?.id === "agents" ? <AgentKeys /> : null}
               </div>
             </div>
           </div>

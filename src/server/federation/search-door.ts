@@ -8,6 +8,7 @@ import {
   QUESTION_BYTES,
   questionSchema,
 } from "../../domain/federation/search.ts";
+import { within } from "./body.ts";
 import { readIdentity } from "./identity.ts";
 import { limiter } from "./limiter.ts";
 import { readSearchPass, searchHomes } from "./search.ts";
@@ -35,18 +36,6 @@ export type SearchParts = {
 const perAddress = limiter(300);
 const perPerson = limiter(PERSON_A_MINUTE);
 const running = new Map<string, number>();
-
-async function within(request: Request, bytes: number): Promise<string | null> {
-  if (Number(request.headers.get("content-length") ?? 0) > bytes || !request.body) return null;
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const part of request.body as unknown as AsyncIterable<Uint8Array>) {
-    size += part.length;
-    if (size > bytes) return null;
-    parts.push(part);
-  }
-  return Buffer.concat(parts).toString("utf8");
-}
 
 export async function searchDoor(
   request: Request,

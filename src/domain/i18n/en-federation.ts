@@ -1,6 +1,36 @@
 /** English for the federation (components/admin/federation). Merged in domain/i18n.ts. */
 export const enFederation: Record<string, string> = {
   Federación: "Federation",
+  "Asistentes (MCP)": "Assistants (MCP)",
+  "Permitir asistentes (MCP)": "Allow assistants (MCP)",
+  "Solo leen, y solo los niveles que permiten a la vez «Agentes (MCP)» y «Otras instancias». Lo que leen llega a la empresa del asistente que use cada persona.":
+    "They only read, and only the levels that allow both “Agents (MCP)” and “Other instances”. What they read reaches the company of the assistant that each person uses.",
+  "1 clave": "1 key",
+  "{0} claves": "{0} keys",
+  "último uso: {0}": "last used: {0}",
+  "usada {0}": "used {0}",
+  "sin usar": "not used",
+  "1 día": "1 day",
+  "Crear clave": "Create key",
+  "Copiar clave": "Copy key",
+  "Cópiala ahora: no se volverá a mostrar.": "Copy it now: it will not be shown again.",
+  "Dirección del servidor MCP": "Address of the MCP server",
+  "Con una clave, tu asistente (Claude, un IDE…) puede listar, buscar y leer lo que compartieron contigo aquí. No puede cambiar nada.":
+    "With a key, your assistant (Claude, an IDE…) can list, search and read what was shared with you here. It cannot change anything.",
+  "Lo que lea tu asistente sale de «{0}» y llega a la empresa que lo ofrece.":
+    "What your assistant reads leaves “{0}” and reaches the company that offers it.",
+  "Una clave se para si pasas {0} días sin entrar aquí, y sigue cuando vuelves.":
+    "A key stops if you do not come in here for {0} days, and goes on when you come back.",
+  "Esta instancia no deja leer con un asistente desde la tuya.":
+    "This instance does not let people of yours read with an assistant.",
+  "Ya tienes 5 claves. Revoca una antes de crear otra.":
+    "You already have 5 keys. Revoke one before creating another.",
+  "Puede leerlo con un asistente (MCP) la gente de: {0}.":
+    "It can be read with an assistant (MCP) by people of: {0}.",
+  "Alguien de otra instancia creó una clave para su asistente":
+    "Somebody of another instance created a key for their assistant",
+  "Alguien de otra instancia revocó la clave de su asistente":
+    "Somebody of another instance revoked the key of their assistant",
   "Alguien buscó en otra instancia": "Somebody searched at another instance",
   "Alguien de otra instancia buscó aquí": "Somebody of another instance searched here",
   "Desde aquí no se puede buscar en esa instancia.": "That instance cannot be searched from here.",

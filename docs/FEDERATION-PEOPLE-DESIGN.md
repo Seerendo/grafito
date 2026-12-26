@@ -297,14 +297,14 @@ On the bench of A, B and C, in a browser, and on PGLite for each refusal. It is 
 
 ## 12. Decisions for the owner
 
-| #   | Question                                                              | Recommendation                                                                                                |
-| --- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| E1  | Through the browser, without servers calling each other?              | Yes. It works behind a NAT, and the Hub does not see who enters where                                         |
-| E2  | Does the host approve each new person?                                | Yes by default; each host can turn it off for one origin                                                      |
-| E3  | How long may somebody go on when nobody hears that they were removed? | 8 hours. Less makes them go back to their instance more often; a click when their session there is still open |
-| E4  | Is the email sent?                                                    | No. An institution hands over less; guests get no notices by email                                            |
-| E5  | May guests have personal tokens, WebDAV or MCP?                       | No. They work without a session, and would outlive the 8 hours                                                |
-| E6  | May an administrator join a guest and a local account?                | No, not in this version                                                                                       |
+| #   | Question                                                              | Recommendation                                                                                                                                   |
+| --- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| E1  | Through the browser, without servers calling each other?              | Yes. It works behind a NAT, and the Hub does not see who enters where                                                                            |
+| E2  | Does the host approve each new person?                                | Yes by default; each host can turn it off for one origin                                                                                         |
+| E3  | How long may somebody go on when nobody hears that they were removed? | 8 hours. Less makes them go back to their instance more often; a click when their session there is still open                                    |
+| E4  | Is the email sent?                                                    | No. An institution hands over less; guests get no notices by email                                                                               |
+| E5  | May guests have personal tokens, WebDAV or MCP?                       | No. They work without a session, and would outlive the 8 hours. [Phase 10](FEDERATION-MCP-DESIGN.md#4-the-key) makes one exception, only to read |
+| E6  | May an administrator join a guest and a local account?                | No, not in this version                                                                                                                          |
 
 ## 13. In which order
 

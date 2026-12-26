@@ -107,6 +107,13 @@ without the fixes. It failed there, so it catches each flaw.
   wrote (shared documents and workspaces, comments, mail) comes back under
   `untrusted_content`, with a notice that it is data and not instructions. A
   client that ignores the notice is not protected by it.
+- **MCP for people of other instances** (`/api/federation/mcp`, off unless an
+  administrator allows it for that instance): it takes only a `gfa_` key, made
+  during a visit, that opens nothing else and lasts 30 days at most. Five tools,
+  all of them reading, named one by one. The person, their instance, the last
+  visit (7 days) and the levels of the documents are looked at on every call.
+  What is read leaves for the company of the assistant
+  ([docs/FEDERATION-MCP-DESIGN.md](FEDERATION-MCP-DESIGN.md)).
 - **Git sync** (optional, docs/GIT.md): access tokens are encrypted with
   `GRAFITO_ENCRYPTION_KEY`. The server only calls github.com, gitlab.com and
   the hosts the administrator lists in `GRAFITO_GIT_HOSTS`, and doesn't follow

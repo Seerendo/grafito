@@ -464,6 +464,7 @@ export const savePeer = createServerFn({ method: "POST" })
         incoming: z.boolean(),
         approval: z.boolean(),
         secondFactor: z.boolean(),
+        agents: z.boolean(),
       })
       .parse(input),
   )

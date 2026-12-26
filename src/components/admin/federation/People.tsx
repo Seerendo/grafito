@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { t } from "@/app/i18n";
+import { intl, t } from "@/app/i18n";
 import {
   decideGuest,
   introduceInstances,
@@ -157,7 +157,8 @@ export function PeopleCard({ people, busy, run }: { people: People; busy: boolea
                   peer.outgoing +
                   peer.incoming +
                   peer.approval +
-                  peer.secondFactor
+                  peer.secondFactor +
+                  peer.agents
                 }
                 peer={peer}
                 receives={people.receives}
@@ -211,6 +212,7 @@ function PeerItem({
   const [incoming, setIncoming] = useState(peer.incoming);
   const [approval, setApproval] = useState(peer.approval);
   const [secondFactor, setSecondFactor] = useState(peer.secondFactor);
+  const [agents, setAgents] = useState(peer.agents);
   const accepted = peer.outgoing || peer.incoming;
   const trouble = !peer.introduced
     ? "El Hub ya no la presenta: nadie entra."
@@ -240,7 +242,15 @@ function PeerItem({
   const save = () =>
     void run(() =>
       savePeer({
-        data: { id: peer.id, keyId: peer.keyId, outgoing, incoming, approval, secondFactor },
+        data: {
+          id: peer.id,
+          keyId: peer.keyId,
+          outgoing,
+          incoming,
+          approval,
+          secondFactor,
+          agents,
+        },
       }),
     );
   return (
@@ -281,6 +291,23 @@ function PeerItem({
                 true,
               )
             : null}
+          {incoming ? box("agents", t("Permitir asistentes (MCP)"), agents, setAgents, true) : null}
+          {incoming && agents ? (
+            <p className="pl-14 text-xs text-muted">
+              {t(
+                "Solo leen, y solo los niveles que permiten a la vez «Agentes (MCP)» y «Otras instancias». Lo que leen llega a la empresa del asistente que use cada persona.",
+              )}
+            </p>
+          ) : null}
+          {peer.keys ? (
+            <p data-ui="agent-keys-count" className="pl-14 text-xs text-muted">
+              {peer.keys === 1 ? t("1 clave") : t("{0} claves", { 0: peer.keys })}
+              {" · "}
+              {peer.keyUsedAt
+                ? t("último uso: {0}", { 0: new Date(peer.keyUsedAt).toLocaleString(intl()) })
+                : t("sin usar")}
+            </p>
+          ) : null}
           {incoming ? (
             <p className="pl-7 text-xs text-muted">
               {t("Lo que pueden hacer está en Roles, en «Personas de {0}».", { 0: peer.name })}

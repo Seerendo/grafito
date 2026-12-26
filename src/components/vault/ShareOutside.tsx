@@ -39,6 +39,7 @@ export function ShareOutside({
     [instanceId, written, onWriting],
   );
   if (!outside.places.length && !outside.offers.length) return null;
+  const agents = outside.places.filter((place) => place.agents);
   const nameOf = (id: string) => outside.places.find((place) => place.id === id)?.name ?? "";
   const add = () => {
     if (!instanceId || !written) {
@@ -114,6 +115,13 @@ export function ShareOutside({
             })}
           </p>
         ))}
+      {agents.length ? (
+        <p data-ui="share-agents" className="text-xs text-muted">
+          {t("Puede leerlo con un asistente (MCP) la gente de: {0}.", {
+            0: agents.map((place) => place.name).join(", "),
+          })}
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {t(error)}

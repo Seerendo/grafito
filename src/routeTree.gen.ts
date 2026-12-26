@@ -45,6 +45,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCallsHookRouteImport } from './routes/api/calls/hook'
 import { Route as ApiChatStreamRouteImport } from './routes/api/chat/stream'
 import { Route as ApiDrawingsIdRouteImport } from './routes/api/drawings/$id'
+import { Route as ApiFederationMcpRouteImport } from './routes/api/federation/mcp'
 import { Route as ApiFederationSearchRouteImport } from './routes/api/federation/search'
 import { Route as ApiFederationSearchWorkerRouteImport } from './routes/api/federation/search-worker'
 import { Route as ApiFilesIdRouteImport } from './routes/api/files/$id'
@@ -255,6 +256,11 @@ const ApiDrawingsIdRoute = ApiDrawingsIdRouteImport.update({
   path: '/api/drawings/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFederationMcpRoute = ApiFederationMcpRouteImport.update({
+  id: '/api/federation/mcp',
+  path: '/api/federation/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFederationSearchRoute = ApiFederationSearchRouteImport.update({
   id: '/api/federation/search',
   path: '/api/federation/search',
@@ -441,6 +447,7 @@ export interface FileRoutesByFullPath {
   '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
+  '/api/federation/mcp': typeof ApiFederationMcpRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -507,6 +514,7 @@ export interface FileRoutesByTo {
   '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
+  '/api/federation/mcp': typeof ApiFederationMcpRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -575,6 +583,7 @@ export interface FileRoutesById {
   '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
+  '/api/federation/mcp': typeof ApiFederationMcpRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -644,6 +653,7 @@ export interface FileRouteTypes {
     | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
+    | '/api/federation/mcp'
     | '/api/federation/search'
     | '/api/federation/search-worker'
     | '/api/files/$id'
@@ -710,6 +720,7 @@ export interface FileRouteTypes {
     | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
+    | '/api/federation/mcp'
     | '/api/federation/search'
     | '/api/federation/search-worker'
     | '/api/files/$id'
@@ -777,6 +788,7 @@ export interface FileRouteTypes {
     | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
+    | '/api/federation/mcp'
     | '/api/federation/search'
     | '/api/federation/search-worker'
     | '/api/files/$id'
@@ -843,6 +855,7 @@ export interface RootRouteChildren {
   ApiCallsHookRoute: typeof ApiCallsHookRoute
   ApiChatStreamRoute: typeof ApiChatStreamRoute
   ApiDrawingsIdRoute: typeof ApiDrawingsIdRoute
+  ApiFederationMcpRoute: typeof ApiFederationMcpRoute
   ApiFederationSearchRoute: typeof ApiFederationSearchRoute
   ApiFederationSearchWorkerRoute: typeof ApiFederationSearchWorkerRoute
   ApiFilesIdRoute: typeof ApiFilesIdRoute
@@ -1116,6 +1129,13 @@ declare module '@tanstack/react-router' {
       path: '/api/drawings/$id'
       fullPath: '/api/drawings/$id'
       preLoaderRoute: typeof ApiDrawingsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/federation/mcp': {
+      id: '/api/federation/mcp'
+      path: '/api/federation/mcp'
+      fullPath: '/api/federation/mcp'
+      preLoaderRoute: typeof ApiFederationMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/federation/search': {
@@ -1472,6 +1492,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCallsHookRoute: ApiCallsHookRoute,
   ApiChatStreamRoute: ApiChatStreamRoute,
   ApiDrawingsIdRoute: ApiDrawingsIdRoute,
+  ApiFederationMcpRoute: ApiFederationMcpRoute,
   ApiFederationSearchRoute: ApiFederationSearchRoute,
   ApiFederationSearchWorkerRoute: ApiFederationSearchWorkerRoute,
   ApiFilesIdRoute: ApiFilesIdRoute,

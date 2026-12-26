@@ -29,14 +29,17 @@ const takesFrom = (peer: Place) => peer.incoming && inTouch(peer);
 /** The instances to whose people something may be shared. `ready`: whether it knows how to hear it. */
 export async function offerPlaces(
   sql: Sql,
-): Promise<{ id: string; name: string; ready: boolean }[]> {
+): Promise<{ id: string; name: string; ready: boolean; agents: boolean }[]> {
   if (!(await peopleOn(sql))) return [];
   const peers = await sql<Place>`
     select * from federation_peer where incoming order by lower(name), instance_id
   `;
-  return peers
-    .filter(takesFrom)
-    .map((peer) => ({ id: peer.instance_id, name: peer.name, ready: peer.seal_key !== null }));
+  return peers.filter(takesFrom).map((peer) => ({
+    id: peer.instance_id,
+    name: peer.name,
+    ready: peer.seal_key !== null,
+    agents: peer.agents,
+  }));
 }
 
 export type NewOffer = { instanceId: string; login: string };

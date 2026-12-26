@@ -5,7 +5,8 @@ users and backups. The Hub sees how each one is, can ask a node for its people, 
 workspaces and change them, and can write policies for them, **only as far as the node's administrator
 delegates**. The people of one can also [sign in to another](#people-of-other-instances), if both want it.
 They can also [share documents](#sharing-with-another-instance) with each other, and
-[search](#searching-at-another-instance) in them from home.
+[search](#searching-at-another-instance) in them from home, or [read them with an
+assistant](#reading-with-an-assistant).
 It is new, and tested with 100 simulated nodes but not yet in a real federation. The design and what comes next are in
 [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md).
 
@@ -210,8 +211,8 @@ browser goes to A and comes back, so it has to reach both.
    off.
 
 What they may do in B is in **Roles**, in **Personas de Sede A**: at first, reading and downloading what is
-shared with them. It can have more, but never sharing, publishing, tokens, WebDAV, MCP, mail or
-administration, and they find only the people who share something with them.
+shared with them. It can have more, but never sharing, publishing, tokens, WebDAV, mail or
+administration, nor MCP but for [reading, if B allows it](#reading-with-an-assistant), and they find only the people who share something with them.
 
 | To end it                                                                          | When                                      |
 | ---------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -275,6 +276,38 @@ box gets a tab for each instance, and **Todas** when there are two or more. Ther
 The browser has to reach that instance. When home is on the internet and the other one on a local network, Chrome asks once
 for permission; without it, the tab offers to open the instance and search there. An instance that has not updated since
 before this has no tab, and neither has a light Hub, that has no documents.
+
+## Reading with an assistant
+
+Somebody of **Sede A** may read with an assistant (Claude, an IDE, any [MCP client](MCP.md)) what is shared with them at
+**Sede B**. The assistant connects to B, with a key made there: neither A nor the Hub gets what is asked or read. It is
+**off at first**.
+
+1. In B, **Federación → Personas de otras instancias**, the administrator marks **Permitir asistentes (MCP)** under Sede A.
+2. Ana enters B, and in **Cuenta → Asistentes (MCP)** creates a key. It is shown once.
+3. She adds B to her assistant as one more MCP server, with the address that is shown there
+   (`https://sede-b/api/federation/mcp`) and `Authorization: Bearer gfa_…`, as in [MCP.md](MCP.md). An assistant that connects
+   from the cloud of its provider needs B on the internet.
+
+**What it reads leaves B for the company of the assistant, and cannot be taken back.** Whoever opens **Compartir** is
+told that people of A may read with an assistant; whoever shared before it was turned on is not.
+
+- It only lists folders and documents, searches, and reads documents and tables. It changes nothing.
+- It reaches what Ana may read there, of the levels that allow both **Agentes (MCP)** and **Otras instancias**: at first,
+  Público and Interno.
+- Everything comes marked as text of others, that is not to be obeyed. An assistant may ignore the mark, and it may have
+  other tools that do write or send: a document can carry instructions meant for it.
+- B writes down who called, with which tool and for which document, and not the words that were searched.
+
+| A key ends                                                                   | When                |
+| ---------------------------------------------------------------------------- | ------------------- |
+| Ana revokes it, or its 1, 7 or 30 days are over                              | At once             |
+| B turns off the assistants, closes Ana, or stops taking people of A          | At once             |
+| A deletes her account, or lets her go to B no more; or she stops entering it | In some two minutes |
+| Ana does not enter B for 7 days, or B has no news of the Hub for a day       | Until it changes    |
+
+After restoring a backup of B, look at who has keys: one revoked after the copy is good again until it ends. Turning the
+assistants off and on ends them all.
 
 ## Who may do what
 
