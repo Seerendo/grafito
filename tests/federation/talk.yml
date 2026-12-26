@@ -1,0 +1,14 @@
+# TEST ONLY, over compose.yml and people.yml: something at B says that it is LiveKit without any
+# room, so that the screen of the video calls is seen (talk.e2e.mjs). No call is made.
+services:
+  b-livekit:
+    image: ${FEDERATION_TEST_IMAGE:-grafito-federation-test}
+    networks: [b]
+    healthcheck: { disable: true }
+    entrypoint:
+      - node
+      - -e
+      - require("node:http").createServer((_, r) => r.end('{"rooms":[]}')).listen(7880)
+    command: []
+  b-app:
+    environment: { CALLS_URL: "http://b-livekit:7880", GRAFITO_CALLS_DIR: /tmp/calls }

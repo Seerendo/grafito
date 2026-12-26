@@ -9,13 +9,17 @@ import {
 import { recordFederationEvent } from "./events.ts";
 import type { Outcome, Ready } from "./hub.ts";
 import { keyIdOf } from "./instance-key.ts";
+import { firstToday, guestFirstToday, listensTo } from "./listening.ts";
 import { inTouch, type PeerRow, peopleOn, readPeer } from "./peers.ts";
 import { openStatement, signStatement } from "./signing.ts";
 
 /**
  * Searching at another instance, and letting its people search here
- * (docs/FEDERATION-SEARCH-DESIGN.md). What they may read is not decided here.
+ * (docs/FEDERATION-SEARCH-DESIGN.md). What they may read is not decided here. The passes to hear
+ * what is new there (news.ts) are the same, but none serves for the other.
  */
+
+export type PassKind = "search" | "news";
 
 const inSeconds = (ms: number) => Math.floor(ms / 1000);
 
@@ -49,12 +53,17 @@ export async function giveSearchPass(
   who: { id: string; login: string; secondFactor: boolean },
   to: string,
   now = Date.now(),
+  kind: PassKind = "search",
 ): Promise<Outcome<{ pass: string; until: number }>> {
   const [subject] = await sql<{ sub: string }>`
     select sub from federation_subject
     where user_id = ${who.id} and instance_id = ${to} and ended_at is null
   `;
-  if (!subject || !(await searchAddress(sql, to)))
+  if (
+    !subject ||
+    !(await searchAddress(sql, to)) ||
+    (kind === "news" && !(await listensTo(sql, who.id, to)))
+  )
     return { ok: false, error: "Desde aquí no se puede buscar en esa instancia." };
   const iat = inSeconds(now);
   const pass: SearchPass = {
@@ -66,16 +75,18 @@ export async function giveSearchPass(
     exp: iat + PASS_SECONDS,
     amr: who.secondFactor ? ["pwd", "mfa"] : [],
   };
-  await recordFederationEvent(sql, {
-    correlationId: pass.jti,
-    targetId: to,
-    actor: who.login,
-    operation: "search.pass",
-    outcome: "ok",
-  });
+  // One goes for the next all day long: that is written down once.
+  if (kind === "search" || (await firstToday(sql, who.id, to)))
+    await recordFederationEvent(sql, {
+      correlationId: pass.jti,
+      targetId: to,
+      actor: who.login,
+      operation: `${kind}.pass`,
+      outcome: "ok",
+    });
   return {
     ok: true,
-    pass: await signStatement(self.key, "search", JSON.stringify(pass)),
+    pass: await signStatement(self.key, kind, JSON.stringify(pass)),
     until: pass.exp * 1000,
   };
 }
@@ -106,11 +117,12 @@ export async function readSearchPass(
   homes: readonly PeerRow[],
   token: string,
   now = Date.now(),
+  kind: PassKind = "search",
 ): Promise<{ guestId: string; userId: string; instanceId: string } | null> {
   for (const peer of homes) {
     let pass: SearchPass;
     try {
-      pass = passSchema.parse(JSON.parse(await openStatement(token, "search", peer.public_key!)));
+      pass = passSchema.parse(JSON.parse(await openStatement(token, kind, peer.public_key!)));
     } catch {
       continue;
     }
@@ -138,12 +150,12 @@ export async function readSearchPass(
         ${new Date((pass.exp + SKEW_SECONDS) * 1000).toISOString()})
       on conflict do nothing returning message_id
     `;
-    if (first.length)
+    if (first.length && (kind === "search" || (await guestFirstToday(sql, guest.id))))
       await recordFederationEvent(sql, {
         correlationId: pass.jti,
         sourceId: pass.iss,
         actor: guest.name,
-        operation: "search.answer",
+        operation: `${kind}.answer`,
         outcome: "ok",
       });
     return { guestId: guest.id, userId: guest.user_id, instanceId: pass.iss };

@@ -63,6 +63,8 @@ type Thread = {
 
 type State = {
   conversations: Conversation[] | null;
+  /** The person is of another instance: what they write here is kept here. */
+  guest: boolean;
   threads: Record<string, Thread>;
   /** The conversation on screen, kept when everything is read again. */
   current: string | null;
@@ -77,6 +79,7 @@ type State = {
 
 const EMPTY: State = {
   conversations: null,
+  guest: false,
   threads: {},
   current: null,
   error: "",
@@ -142,7 +145,7 @@ export function loadList(): Promise<void> {
       if (answer?.ok) {
         const conversations = await openPreviews(answer.conversations);
         if (again) continue;
-        set({ conversations, error: "" });
+        set({ conversations, guest: answer.guest, error: "" });
         for (const message of meanwhile) bringUp(message);
       } else set({ error: answer?.error ?? FAILED });
     } while (again);

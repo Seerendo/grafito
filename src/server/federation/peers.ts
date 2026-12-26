@@ -22,6 +22,7 @@ import type { Actor, Outcome, Ready } from "./hub.ts";
 import { exchangePeople } from "./introductions.ts";
 import { type InstanceKey, keyIdOf } from "./instance-key.ts";
 import { readIdentity } from "./identity.ts";
+import { sealInvitation, sweepInvitations, tendInvitations } from "./invitations.ts";
 import { sealOffer, sweepOffers, tendOffers } from "./offers.ts";
 import { dropReference, keepReference, readOffer, sweepReferences } from "./references.ts";
 import { sealKeyOf } from "./sealing.ts";
@@ -50,13 +51,17 @@ export type PeopleEffects = {
   tell(
     sql: Sql,
     notice: {
-      kind: "share" | "taken";
+      kind: "share" | "taken" | "invite" | "joined";
       userId: string;
       actor: string;
       title: string;
       target: NoticeTarget;
     },
   ): Promise<void>;
+  /** The conversation of two people of here, made if there was none; null when they may not. */
+  talk(sql: Sql, from: string, to: string): Promise<string | null>;
+  /** Whether somebody is in a conversation (server/chat.ts). */
+  talks(sql: Sql, userId: string, conversationId: string): Promise<boolean>;
 };
 
 /** A letter nobody answered is told again. */
@@ -84,6 +89,7 @@ export type PeerRow = {
   ended_at: number | string;
   seal_key: string | null;
   search: boolean;
+  news: boolean;
 };
 
 export const peopleOn = async (sql: Sql): Promise<boolean> =>
@@ -109,8 +115,8 @@ async function ownCard(sql: Sql, self: Ready): Promise<PeopleTold["card"]> {
     url,
     publicKey: self.key.publicKey,
     sealKey: sealKeyOf(self.key),
-    // A light Hub has no documents.
-    ...(isLightHub(process.env) ? {} : { search: true as const }),
+    // A light Hub has neither documents nor chat.
+    ...(isLightHub(process.env) ? {} : { search: true as const, news: true as const }),
     at: Math.floor(nowSeconds() / DAY) * DAY,
   };
   const rows = await sql<{ certificate: string }>`
@@ -162,7 +168,9 @@ async function written(sql: Sql, from: string, letter: Letter): Promise<object |
   if (letter.kind === "ending") return { sub: letter.sub, at };
   if (letter.kind === "ended") return { re: letter.re };
   if (letter.kind === "withdrawal") return { offer: letter.offer_id, at };
-  const sealed = await sealOffer(sql, from, letter.offer_id!);
+  const sealed =
+    (await sealOffer(sql, from, letter.offer_id!)) ??
+    (await sealInvitation(sql, from, letter.offer_id!));
   return sealed === null ? null : { offer: letter.offer_id, at, sealed };
 }
 
@@ -174,6 +182,7 @@ export async function peopleToTell(
 ): Promise<PeopleTold | undefined> {
   await noticeEndings(sql);
   await tendOffers(sql, effects);
+  await tendInvitations(sql);
   const card = await ownCard(sql, self);
   // An offer waits for the key to write to whom it is for.
   const waiting = await sql<Letter>`
@@ -268,12 +277,12 @@ async function takeCard(
       : false;
   await sql`
     insert into federation_peer (instance_id, name, url, card_key, card_at, seal_key,
-      search)
+      search, news)
     values (${id}, ${card.name}, ${card.url}, ${card.publicKey}, ${card.at},
-      ${card.sealKey ?? null}, ${card.search === true})
+      ${card.sealKey ?? null}, ${card.search === true}, ${card.news === true})
     on conflict (instance_id) do update set name = excluded.name, url = excluded.url,
       card_key = excluded.card_key, card_at = excluded.card_at, seal_key = excluded.seal_key,
-      search = excluded.search,
+      search = excluded.search, news = excluded.news,
       introduced = true, renewed_at = now(),
       public_key = case when ${follows} then excluded.card_key else federation_peer.public_key end
   `;
@@ -395,6 +404,9 @@ export async function dropPeers(sql: Sql): Promise<void> {
   await sql`
     update federation_offer set state = 'ended', changed_at = now() where state = 'sent'
   `;
+  await sql`
+    update federation_invitation set state = 'ended', changed_at = now() where state = 'sent'
+  `;
   await sql`update federation_link set peers_digest = ''`;
 }
 
@@ -420,6 +432,7 @@ export async function sweepPeople(sql: Sql): Promise<void> {
     delete from federation_letter where created_at < now() - ${`${LETTER_DAYS} days`}::interval
   `;
   await sweepOffers(sql);
+  await sweepInvitations(sql);
   await sweepReferences(sql);
 }
 

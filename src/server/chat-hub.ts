@@ -48,12 +48,19 @@ type Listener = {
 type Hub = {
   id: string;
   people: Map<string, Set<Listener>>;
+  /** Who waits for something to change, without having Grafito open here (`follow`). */
+  following: Map<string, Set<() => void>>;
   beat?: ReturnType<typeof setInterval>;
   listening?: Promise<void>;
 };
 
 const globalRef = globalThis as typeof globalThis & { __grafitoChat__?: Hub };
-const hub = (): Hub => (globalRef.__grafitoChat__ ??= { id: randomUUID(), people: new Map() });
+const hub = (): Hub =>
+  (globalRef.__grafitoChat__ ??= {
+    id: randomUUID(),
+    people: new Map(),
+    following: new Map(),
+  });
 
 const encoder = new TextEncoder();
 const BEAT = encoder.encode(": \n\n");
@@ -86,7 +93,7 @@ function write(userId: string, listener: Listener, bytes: Uint8Array): void {
 
 /** Those of `org` who have Grafito open here. */
 async function openMembers(org: string): Promise<string[]> {
-  const open = [...hub().people.keys()];
+  const open = [...new Set([...hub().people.keys(), ...hub().following.keys()])];
   if (!open.length) return [];
   const { getSql } = await import("@/lib/db");
   return membersAmong(await getSql(), org, open);
@@ -110,11 +117,20 @@ export async function membersAmong(
   return rows.map((row) => row.user_id);
 }
 
+/** What may change what somebody has unread. */
+const STIRS = new Set<ChatEvent["type"]>(["message", "read", "conversation", "gone", "resync"]);
+
 async function deliver({ to, event, end }: Wire): Promise<void> {
-  const { people } = hub();
-  if (!people.size) return;
+  const { people, following } = hub();
+  if (!people.size && !following.size) return;
   const ids =
-    to === "all" ? [...people.keys()] : "people" in to ? to.people : await openMembers(to.org);
+    to === "all"
+      ? [...new Set([...people.keys(), ...following.keys()])]
+      : "people" in to
+        ? to.people
+        : await openMembers(to.org);
+  if (!event || STIRS.has(event.type))
+    for (const id of ids) for (const stir of [...(following.get(id) ?? [])]) stir();
   const bytes = event ? lineOf(event) : null;
   const ofChat = event ? !["notice", "notices", "resync", "call"].includes(event.type) : false;
   for (const id of ids)
@@ -261,6 +277,48 @@ export function openStream(
       if (listener) drop(userId, listener);
     },
   });
+}
+
+/**
+ * To wait until something may have changed for a person. It gives them no session here, and does
+ * not show them as connected: it is for whoever hears from another instance (federation/news-door.ts).
+ */
+export async function follow(userId: string): Promise<{
+  /** True when something happened since the last time; false when the time was over. */
+  next(ms: number, signal?: AbortSignal): Promise<boolean>;
+  stop(): void;
+}> {
+  const { following } = hub();
+  let stirred = false;
+  let wake: (() => void) | undefined;
+  const stir = () => {
+    stirred = true;
+    wake?.();
+  };
+  const mine = following.get(userId) ?? new Set();
+  mine.add(stir);
+  following.set(userId, mine);
+  await Promise.race([listen(), new Promise((resolve) => setTimeout(resolve, LISTEN_WAIT_MS))]);
+  return {
+    next: (ms, signal) =>
+      new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", done);
+          wake = undefined;
+          resolve(stirred);
+          stirred = false;
+        };
+        const timer = setTimeout(done, ms);
+        wake = done;
+        signal?.addEventListener("abort", done);
+        if (stirred || signal?.aborted) done();
+      }),
+    stop() {
+      mine.delete(stir);
+      if (!mine.size && following.get(userId) === mine) following.delete(userId);
+    },
+  };
 }
 
 /** The server is stopping: let go of every browser, which comes back by itself. */

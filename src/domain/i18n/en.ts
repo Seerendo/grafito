@@ -3454,4 +3454,43 @@ export const en: Record<string, string> = {
   "Personas con el documento abierto": "People with the document open",
   Editando: "Editing",
   Viendo: "Viewing",
+  "{0} · {1}: 1 mensaje sin leer": "{0} · {1}: 1 unread message",
+  "{0} · {1}: {2} mensajes sin leer": "{0} · {1}: {2} unread messages",
+  "{0} te invita a conversar": "{0} invites you to talk",
+  "{0} aceptó tu invitación a conversar": "{0} accepted your invitation to talk",
+  "En otras instancias": "At other instances",
+  "Avisarme aquí de los mensajes que me lleguen allí": "Tell me here of the messages I get there",
+  "Con Grafito abierto. Esa instancia sabrá cuándo lo tienes abierto; esta no sabe qué te llega.":
+    "While Grafito is open. That instance will know when you have it open; this one does not know what you get.",
+  "Esa instancia no puede avisarte aquí ahora.": "That instance cannot tell you here now.",
+  "Como mucho 5 instancias a la vez.": "At most 5 instances at once.",
+  "Invitación a conversar": "Invitation to talk",
+  "Esta conversación se guarda en esta instancia, y no en la tuya.":
+    "This conversation is kept at this instance, and not at yours.",
+  "Es solo para esta instancia: el de la tuya es otro, y no abre estos mensajes.":
+    "It is only for this instance: the one of yours is another, and does not open these messages.",
+  "Las personas de otras instancias no crean grupos aquí.":
+    "People of other instances do not create groups here.",
+  "Las personas de otras instancias llaman desde una conversación en la que estén.":
+    "People of other instances call from a conversation they are in.",
+  "Las personas de esa instancia no pueden usar el chat aquí. Lo decide quien administra.":
+    "People of that instance may not use the chat here. The administrator decides it.",
+  "Las personas de {0} no pueden usar el chat aquí. Lo decide quien administra.":
+    "People of {0} may not use the chat here. The administrator decides it.",
+  "{0} tiene que actualizar Grafito para recibir invitaciones.":
+    "{0} has to update Grafito to receive invitations.",
+  "No tienes permiso para compartir con otras instancias.":
+    "You may not share with other instances.",
+  "Invitar a alguien de otra instancia": "Invite somebody of another instance",
+  Invitar: "Invite",
+  "Invitación enviada.": "Invitation sent.",
+  "La conversación aparece cuando esa persona entre; hasta entonces no puedes escribirle. Si ese usuario no existe, nadie te lo dirá.":
+    "The conversation appears when that person comes in; until then you cannot write to them. If that user does not exist, nobody will tell you.",
+  "Alguien escucha los avisos de otra instancia": "Somebody hears the notices of another instance",
+  "Alguien de otra instancia escucha los avisos de aquí":
+    "Somebody of another instance hears the notices of here",
+  "Invitación a conversar enviada a otra instancia": "Invitation to talk sent to another instance",
+  "Alguien de otra instancia aceptó una invitación a conversar":
+    "Somebody of another instance accepted an invitation to talk",
+  "Retirada una invitación a conversar": "An invitation to talk was withdrawn",
 };

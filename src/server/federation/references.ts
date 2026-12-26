@@ -95,11 +95,12 @@ export async function keepReference(
     `;
     return known ? "" : "too many";
   }
+  const chat = inside.kind === "chat";
   await effects.tell(sql, {
-    kind: "share",
+    kind: chat ? "invite" : "share",
     userId,
     actor: guestName(by, peer.name),
-    title: title || "Sin título",
+    title: chat ? "" : title || "Sin título",
     target: { href: referencePath(peer.instance_id, offer.offer) },
   });
   return "";
@@ -128,7 +129,7 @@ export async function offersFor(sql: Sql, userId: string, instanceId: string): P
 
 export type RemoteItem = {
   id: string;
-  kind: "document" | "portfolio";
+  kind: "document" | "portfolio" | "chat";
   title: string;
   by: string;
   at: number;

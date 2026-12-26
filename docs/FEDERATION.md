@@ -277,6 +277,28 @@ The browser has to reach that instance. When home is on the internet and the oth
 for permission; without it, the tab offers to open the instance and search there. An instance that has not updated since
 before this has no tab, and neither has a light Hub, that has no documents.
 
+## Talking with another instance
+
+Beatriz, of B, wants to talk with Ana, of A, who may never have been there. The conversation lives at B, and Ana comes to it
+with her account of A. Two things have to be so in B: the role of Sede A has **Chat** (**Usuarios → Roles**), and Beatriz has
+**Compartir con otras instancias**. Both instances need this version of Grafito.
+
+1. In **Chat → Nueva conversación → Invitar a alguien de otra instancia**, Beatriz writes the user that Ana has in A. Nobody
+   tells her whether it exists, and an invitation that nobody takes ends after 30 days. She may take it back.
+2. Ana gets a notice in A, in some two minutes. She opens it, enters B, and the conversation is there. Until then Beatriz cannot
+   write to her: there is nobody to encrypt for.
+3. So as to hear in A of what she is written in B, Ana marks **Avisarme aquí de los mensajes que me lleguen allí** in **Cuenta →
+   Otras instancias**. It is off at first, and is chosen for each instance, five at most.
+
+- The bell of A says who and how many, and never what: the text stays in B. It only works with Grafito open in A and if her browser
+  reaches B; the browser may ask for permission when B is in a local network.
+- While she listens B knows when she has Grafito open. The people of B do not: it does not show her as connected. A knows that she
+  listens, and not what she is told. The Hub sees neither.
+- Messages are encrypted as inside an instance, with **another recovery code for each instance**. Whoever controls the server of B
+  gives out the keys and the page, so it does not protect from them.
+- They stay in B, for as long as B keeps them. A has no copy of them.
+- Whoever comes from another instance does not create groups in B, and calls only from a conversation where they are.
+
 ## Reading with an assistant
 
 Somebody of **Sede A** may read with an assistant (Claude, an IDE, any [MCP client](MCP.md)) what is shared with them at
@@ -311,15 +333,15 @@ assistants off and on ends them all.
 
 ## Who may do what
 
-| Permission of the role                    | On   | Allows                                                                        |
-| ----------------------------------------- | ---- | ----------------------------------------------------------------------------- |
-| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                             |
-| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators               |
-| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores**        |
-| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions           |
-| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave                |
-| Entrar en otras instancias (`.travel`)    | Both | Sign in to the instances that were accepted. It is not of the administration  |
-| Compartir con otras instancias (`.share`) | Both | Share with people of other instances. Neither is this one, nor on a light Hub |
+| Permission of the role                    | On   | Allows                                                                                                 |
+| ----------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                                                      |
+| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators                                        |
+| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores**                                 |
+| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions                                    |
+| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave                                         |
+| Entrar en otras instancias (`.travel`)    | Both | Sign in to the instances that were accepted. It is not of the administration                           |
+| Compartir con otras instancias (`.share`) | Both | Share with people of other instances, and invite them to talk. Neither is this one, nor on a light Hub |
 
 The system's administrators have them all, and only they can give them. For all but the last two, the role also needs
 **Administrar**. Nobody assigns instances to themselves.

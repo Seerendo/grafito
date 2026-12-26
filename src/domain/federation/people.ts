@@ -57,6 +57,8 @@ export const cardSchema = z.object({
   sealKey: randomValue.optional(),
   /** It answers a search of the people it takes (search.ts). An instance of before does not. */
   search: z.literal(true).optional(),
+  /** It says what is new, and takes invitations to talk (news.ts). The same. */
+  news: z.literal(true).optional(),
   at: seconds,
 });
 export type Card = z.infer<typeof cardSchema>;

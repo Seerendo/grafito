@@ -97,8 +97,10 @@ export function Departure({ to, state, nonce }: { to: string; state: string; non
 }
 
 const GONE = "Eso ya no está compartido contigo.";
-const sharePath = ({ share, doc }: Opens) =>
-  `/shared/${encodeURIComponent(share)}${doc ? `?${new URLSearchParams({ doc })}` : ""}`;
+const pathOf = (going: Opens) =>
+  "conversation" in going
+    ? `/chat?${new URLSearchParams(going)}`
+    : `/shared/${encodeURIComponent(going.share)}${going.doc ? `?${new URLSearchParams({ doc: going.doc })}` : ""}`;
 
 /** What is going on, or why it stopped. */
 function Progress({ title, error, back = "/" }: { title: string; error: string; back?: string }) {
@@ -159,7 +161,7 @@ export function Opening({ home, going }: { home: string; going: Going }) {
     if (!userId) return void go();
     void openOffered({ data: going })
       .then((found) => {
-        if (found.open) window.location.replace(sharePath(found.open));
+        if (found.open) window.location.replace(pathOf(found.open));
         else if (found.guest) void go();
         else setAs(found.as);
       })
@@ -202,7 +204,7 @@ export function Arrival() {
         if (!result.ok) setState({ error: result.error });
         else if (result.waiting !== null) setState({ waiting: result.waiting });
         else if (result.open === null) setState({ error: GONE, inside: true });
-        else window.location.replace(result.open ? sharePath(result.open) : "/");
+        else window.location.replace(result.open ? pathOf(result.open) : "/");
       });
   }, []);
   return (

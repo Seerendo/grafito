@@ -68,6 +68,7 @@ export function federationPlugin(): BetterAuthPlugin {
             home: z.uuid(),
             offer: z.uuid().optional(),
             item: z.object({ share: itemId, doc: itemId }).optional(),
+            conversation: itemId.optional(),
           }),
         },
         async (ctx) => {

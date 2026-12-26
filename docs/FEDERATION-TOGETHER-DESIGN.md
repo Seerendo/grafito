@@ -1,9 +1,10 @@
 # Chat, calendar and calls between instances: design of Phase 11
 
-> **Status: proposal (2026-12-26). Nothing is built.** It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
+> **Status: parts 11.1 (hearing at home) and 11.2 (chat) are built (2026-12-26); 11.3 (calendar) and 11.4 (calls) are not**,
+> nor the number of K5. It is used as [FEDERATION.md](FEDERATION.md#talking-with-another-instance) says. It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
 > [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md) (Phase 7), [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md)
-> (Phase 8) and [FEDERATION-SEARCH-DESIGN.md](FEDERATION-SEARCH-DESIGN.md) (Phase 9). Its marks describe commit `c82b136`:
-> **New** does not exist, **Modify** exists and would change.
+> (Phase 8) and [FEDERATION-SEARCH-DESIGN.md](FEDERATION-SEARCH-DESIGN.md) (Phase 9). Its marks describe commit `c82b136`,
+> before building it: **New** did not exist, **Modify** existed and would change.
 
 Somebody of one instance (their **home**) writes to people of another one (the **host**), enters its calls and sees its
 calendars. As with documents, each conversation, call and calendar lives at one host, and nothing is copied. What is
@@ -110,10 +111,11 @@ their visits, second factor).
 - **A pass of its own type.** The one of the search does not open this door, nor this one the search.
 - A question waits for up to 25 seconds when there is nothing new. The host asks its database once at the start, and then its
   own notices wake it, as with an open browser of there.
-- It gives, and nothing more: for each conversation with something unread, its id, its name and how many; for each call that
+- It gives, and nothing more (the calls and the calendars, with 11.3 and 11.4): for each conversation with something unread, its id, its name and how many; for each call that
   rings, its id, its name and who calls; and whether the calendars changed. **Never the text of a message**, encrypted or not.
 - What they may not see any more is not in the answer, because it comes from `listConversations`, `listCalls` and
   `listCalendars`, that look at the rights each time.
+- What was asked is not written down, and that somebody listens, once a day.
 - Listening is **not** a visit: it gives no session and does not extend the 8 hours.
 
 ### 4.3 At home
@@ -121,7 +123,7 @@ their visits, second factor).
 - **It is chosen.** In **Cuenta → Otras instancias**, for each one: **Avisarme aquí**, off at first. Listening by itself would
   make browsers ask for permission to reach a local network, and tell each host when somebody is at their computer.
 - One tab listens for all those that are open, and passes it to the others.
-- The bell and the button of the chat show it with the name of the instance. What comes is text of others: it is shown as
+- The bell shows it with the name of the instance, and not the button of the chat, that opens the chat of here. What comes is text of others: it is shown as
   text, cut, and never as a link of its own.
 - It is kept in memory, and goes when the tab closes.
 
@@ -225,7 +227,8 @@ them out of the call, as it does today with any session: a call longer than the 
 | The host | What it keeps today of its chat, calendars and calls; the invitations that it sent; and once a day for each person that they listened |
 
 A migration (**New**), additive: `federation_invitation` at the host, `federation_remote_invitation` and `federation_listen` at
-home, and two more kinds of letter. The card says with one more field that an instance knows this, as with the search: with one of
+home, and two more kinds of letter. (Built with the letters and the list of what was offered, that already had what was needed:
+`federation_invitation`, `federation_listen`, and no more.) The card says with one more field that an instance knows this, as with the search: with one of
 before nothing of this is offered, and the rest goes on.
 
 ## 9. Limits
@@ -233,8 +236,8 @@ before nothing of this is offered, and the rest goes on.
 | What                                   | Limit                                        |
 | -------------------------------------- | -------------------------------------------- |
 | Hosts that a person listens to         | 5                                            |
-| Questions held at once                 | 2 for each person, 200 for each instance     |
-| Questions of a person                  | 30 a minute                                  |
+| Questions held at once                 | 3 for each person, 200 for each instance     |
+| Questions of a person                  | 60 a minute                                  |
 | An answer                              | 64 KB; 50 conversations, 500 events          |
 | Invitations waiting                    | 50 for each sender, together with the offers |
 | Guests of an instance in calls at once | Half of what the host admits in all          |
@@ -313,3 +316,31 @@ of the conversation (K5) goes apart, before or after.
 | K6  | May a guest make groups, or start calls outside a conversation?           | No. It takes away something that they can do today where the administrator gave them those permissions                  |
 | K7  | Leave the invitations to an event, with their answers, for later?         | Yes. Attendees have to exist inside an instance first                                                                   |
 | K8  | Build the four parts, or only some?                                       | 11.1 and 11.2 first. 11.4 only if the media ports of the host will be reachable by the others, by the Internet or a VPN |
+
+## 14. What was built
+
+| Part (11.1 and 11.2)      | Where                                                                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Shapes and limits         | `src/domain/federation/news.ts`                                                                                            |
+| The door                  | `src/server/federation/news-door.ts` and `src/routes/api/federation/news.ts`, over `guest-door.ts`, that the search shares |
+| What wakes a question     | `follow` in `src/server/chat-hub.ts`                                                                                       |
+| Whom one listens to       | `src/server/federation/listening.ts`, `src/components/account/Travels.tsx`                                                 |
+| Who asks, in the browser  | `src/app/news-elsewhere.ts` and `src/app/elsewhere.ts`; it is shown by `src/components/notices/Bell.tsx`                   |
+| The invitations           | `src/server/federation/invitations.ts`, `src/components/chat/InviteOutside.tsx`                                            |
+| Ending in a conversation  | `openGoing` in `src/server/federation/visits.ts`, `/federation/open`                                                       |
+| What a guest may not (K6) | `createGroup` in `src/server/chat.ts`, `createCall` in `src/server/calls.ts`                                               |
+| The tables                | `migrations/0100_federation_talk.sql`                                                                                      |
+
+Done otherwise:
+
+- An invitation travels as an offer does, with the same letters and in the same list at home, marked as one to talk.
+- It opens from its notice too, straight to the conversation.
+- The last page that closes loses nothing: what is unread comes again from the host when Grafito is opened.
+- The 3 and the 200 questions held are counted in each copy of the app; those of a minute, in Redis when there is one.
+
+Tests: `tests/server/federation/talk.test.ts` on PGLite, and `tests/federation/talk.e2e.mjs` on the bench.
+
+Measured there, in Chrome: a message was told at home in 0.05 to 0.1 s when a question was waiting, and in 1.9 s when it fell in the
+pause of 2 s between two. With 199 questions held, the sign-in page of B took 6 ms as before.
+
+**Not tried yet:** Firefox and Safari; and a home on the internet with a host in a local network, on two machines.

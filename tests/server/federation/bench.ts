@@ -118,6 +118,9 @@ export const enter = (at: Site, code: string, transport = direct) =>
 export const rung: { kind: string; userId: string; actor: string; title: string }[] = [];
 export const closedOut = new Set<string>();
 export const readable = new Set<string>();
+/** Who may not use the chat, and the conversations there are: `user/conversation`. */
+export const mute = new Set<string>();
+export const talking = new Set<string>();
 
 /** What ends with a visit, without what is not in these databases (server/lease.ts). */
 export const effects = {
@@ -129,6 +132,13 @@ export const effects = {
   tell: async (_: Sql, notice: (typeof rung)[number]) => {
     rung.push(notice);
   },
+  talk: async (_: Sql, from: string, to: string) => {
+    if (mute.has(from) || mute.has(to)) return null;
+    const id = `talk-${from}-${to}`;
+    talking.add(`${from}/${id}`).add(`${to}/${id}`);
+    return id;
+  },
+  talks: async (_: Sql, userId: string, id: string) => talking.has(`${userId}/${id}`),
   cut: async (sql: Sql, userId: string) => {
     await sql`delete from "session" where "userId" = ${userId}`;
     await sql`delete from app_lease where user_id = ${userId}`;

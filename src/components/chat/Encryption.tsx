@@ -10,6 +10,7 @@ import {
   useKeys,
   wayOf,
 } from "@/app/chat/keys";
+import { useChatStore } from "@/app/chat/store";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
@@ -82,6 +83,7 @@ function Code({
 
 /** Make the person's key: the first time the chat is opened, or in place of one that was lost. */
 export function Protect({ how, onDone }: { how: "create" | "reset"; onDone?: () => void }) {
+  const guest = useChatStore((state) => state.guest);
   const [draft, setDraft] = useState<Awaited<ReturnType<typeof draftKey>> | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -107,6 +109,11 @@ export function Protect({ how, onDone }: { how: "create" | "reset"; onDone?: () 
           "Tus conversaciones directas y tus grupos van cifrados de punto a punto: solo los leen quienes están en ellos. Con este código los abres en otro navegador.",
         )}
       </p>
+      {guest ? (
+        <p className="mt-3 text-sm">
+          {t("Es solo para esta instancia: el de la tuya es otro, y no abre estos mensajes.")}
+        </p>
+      ) : null}
       {draft ? <Code code={draft.code} saved={saved} onSaved={setSaved} /> : null}
       <p className="mt-3 text-sm text-muted">
         {t(

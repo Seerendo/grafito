@@ -63,7 +63,15 @@ import { deleteBlob } from "@/server/blobs";
 import { signToken } from "@/server/file-links";
 import { vaultChoices } from "@/server/vault-choices";
 import { readNotices } from "@/server/notices";
+import {
+  invite,
+  invitePlaces,
+  shownInvitations,
+  withdrawInvitation,
+} from "@/server/federation/invitations";
+import { isGuest } from "@/server/guests";
 import { requireLease } from "@/server/lease";
+import { maySharePast } from "@/server/share-access";
 import { peopleAllowed, peopleNames } from "@/server/people";
 import { allows, readPermissionGrants, readUserProfile } from "@/server/profile";
 
@@ -151,8 +159,12 @@ export const chatList = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     try {
       const { sql } = await open(context.userId);
-      const conversations = (await listConversations(sql, context.userId)).map(shown);
-      return { ok: true as const, conversations };
+      const [found, guest] = await Promise.all([
+        listConversations(sql, context.userId),
+        isGuest(sql, context.userId),
+      ]);
+      /** `guest`: of another instance, where this chat is not kept. */
+      return { ok: true as const, conversations: found.map(shown), guest };
     } catch (error) {
       return failure(error);
     }
@@ -459,6 +471,51 @@ export const chatOpenDirect = createServerFn({ method: "POST" })
     } catch (error) {
       return failure(error);
     }
+  });
+
+/** Whom of other instances may be invited to talk, and those invited who did not come yet. */
+export const chatOutside = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const nothing = { places: [], invitations: [] };
+    try {
+      const { sql } = await open(context.userId);
+      const [may, invitations] = await Promise.all([
+        maySharePast(sql, context.userId),
+        shownInvitations(sql, context.userId),
+      ]);
+      return { places: may ? await invitePlaces(sql) : [], invitations };
+    } catch (error) {
+      failure(error);
+      return nothing;
+    }
+  });
+
+export const chatInvite = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ instanceId: z.uuid(), login: z.string().max(200) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      notTooFast(actor.id);
+      if (!(await maySharePast(sql, actor.id)))
+        throw new ChatError("No tienes permiso para compartir con otras instancias.");
+      return await invite(sql, actor, data);
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Taking one back asks for no permission. */
+export const chatUninvite = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id: z.uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const sql = await requireLease(context.userId);
+    const [who] = await sql<{ name: string }>`select name from "user" where id = ${context.userId}`;
+    return withdrawInvitation(sql, { id: context.userId, name: who?.name ?? "" }, data.id);
   });
 
 export const chatCreateGroup = createServerFn({ method: "POST" })

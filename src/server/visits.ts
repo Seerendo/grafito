@@ -1,5 +1,7 @@
 import type { PeopleEffects } from "@/server/federation/peers";
+import type { NewsParts } from "@/server/federation/news-door";
 import type { SearchParts } from "@/server/federation/search-door";
+import { talksOf } from "@/domain/federation/news";
 import { RESULTS, VAULTS_WAIT_MS } from "@/domain/federation/search";
 import { revokeUser } from "@/server/lease";
 
@@ -22,6 +24,40 @@ export const peopleEffects: PeopleEffects = {
     const { notice } = await import("@/server/notices");
     await notice(sql, { ...rest, actorId: "", people: [userId] });
   },
+  async talk(sql, from, to) {
+    const [{ openDirect, ChatError }, { readPermissionGrants, allows }, { tell }] =
+      await Promise.all([
+        import("@/server/chat"),
+        import("@/server/profile"),
+        import("@/server/chat-hub"),
+      ]);
+    if (!allows(await readPermissionGrants(sql, from), "chat.use")) return null;
+    try {
+      const conversationId = await openDirect(sql, { id: from, name: "" }, to);
+      tell({ people: [from] }, { type: "conversation", conversationId });
+      return conversationId;
+    } catch (error) {
+      if (error instanceof ChatError) return null;
+      throw error;
+    }
+  },
+  async talks(sql, userId, conversationId) {
+    const { conversationFor } = await import("@/server/chat");
+    return conversationFor(sql, userId, conversationId).then(
+      () => true,
+      () => false,
+    );
+  },
+};
+
+/** What somebody of another instance has unread in the chat of here. */
+export const newsForGuest: NewsParts["talks"] = async (sql, userId) => {
+  const [{ listConversations }, { readPermissionGrants, allows }] = await Promise.all([
+    import("@/server/chat"),
+    import("@/server/profile"),
+  ]);
+  if (!allows(await readPermissionGrants(sql, userId), "chat.use")) return [];
+  return talksOf(await listConversations(sql, userId));
 };
 
 /** What somebody of another instance finds here: what they would find if they came in. */

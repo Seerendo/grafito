@@ -47,7 +47,8 @@ export const withdrawalSchema = z.object({
 export const sealedOffer = z
   .object({
     mark: z.string().max(30),
-    kind: z.enum(["document", "portfolio"]),
+    /** `chat`: an invitation to talk (server/federation/invitations.ts), without a title. */
+    kind: z.enum(["document", "portfolio", "chat"]),
     title: z.string().max(TITLE_LETTERS * 2),
     by: z.string().max(NAME_LETTERS * 2),
     login: z.string().max(80).optional(),

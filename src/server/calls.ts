@@ -24,7 +24,7 @@ import type { Sql } from "@/lib/db";
 import { audienceOf, conversationFor, note, requirePosting, type Actor } from "./chat.ts";
 import { tell, type Audience } from "./chat-hub.ts";
 import { livekit, type Hook, type Media } from "./livekit.ts";
-import { findable } from "./guests.ts";
+import { findable, isGuest } from "./guests.ts";
 
 /**
  * Video calls: who may enter one, who is in it and what is written in it. The media goes through
@@ -333,6 +333,10 @@ export async function createCall(
   const conversation = input.conversationId
     ? await conversationFor(sql, actor.id, input.conversationId)
     : null;
+  if (!conversation && (await isGuest(sql, actor.id)))
+    throw new CallError(
+      "Las personas de otras instancias llaman desde una conversación en la que estén.",
+    );
   const limits = await readLimits(sql);
   const now = Date.now();
   const id = randomUUID();

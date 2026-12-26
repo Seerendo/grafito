@@ -1315,7 +1315,7 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 11:** [chat, calendar and calls between instances](FEDERATION-TOGETHER-DESIGN.md). It has its design, in parts that
-are approved one by one, and nothing is built. Phase 10,
+**Phase 11:** [chat, calendar and calls between instances](FEDERATION-TOGETHER-DESIGN.md). It goes in parts that
+are approved one by one: hearing at home and chat are built, calendar and calls are not. Phase 10,
 [MCP between instances, for reading](FEDERATION-MCP-DESIGN.md), is built.
 Nothing after the administrative MVP is needed to use what is there.

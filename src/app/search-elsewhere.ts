@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openWorker } from "@/app/elsewhere";
 import { useVault } from "@/app/vault/store";
-import {
-  answerSchema,
-  type RemoteHit,
-  SEARCH_PATH,
-  WAIT_MS,
-  WORKER_PATH,
-} from "@/domain/federation/search";
+import { answerSchema, type RemoteHit, SEARCH_PATH, WAIT_MS } from "@/domain/federation/search";
 import { placesToSearch, searchPass } from "@/server/visits.functions";
 
 /**
@@ -35,22 +30,13 @@ async function passFor(id: string, fresh: boolean): Promise<string | null> {
   return given.pass;
 }
 
-function ask(place: SearchPlace, pass: string, q: string, signal: AbortSignal) {
-  return new Promise<{ status: number; text: string } | "late">((resolve) => {
-    const worker = new Worker(`${WORKER_PATH}?${new URLSearchParams({ to: place.id })}`);
-    const end = (answer: { status: number; text: string } | "late") => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
-      worker.terminate();
-      resolve(answer);
-    };
-    const stop = () => end({ status: 0, text: "" });
-    const timer = setTimeout(() => end("late"), WAIT_MS);
-    signal.addEventListener("abort", stop);
-    worker.onerror = stop;
-    worker.onmessage = ({ data }: MessageEvent<{ status: number; text: string }>) => end(data);
-    worker.postMessage({ url: place.url + SEARCH_PATH, pass, q });
-  });
+async function ask(place: SearchPlace, pass: string, q: string, signal: AbortSignal) {
+  const worker = openWorker(place.id);
+  try {
+    return await worker.ask(place.url + SEARCH_PATH, pass, { q }, WAIT_MS, signal);
+  } finally {
+    worker.close();
+  }
 }
 
 const FAILED: Record<number, Failed> = {
