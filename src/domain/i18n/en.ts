@@ -913,6 +913,8 @@ export const en: Record<string, string> = {
   "Restaurar notas de ejemplo": "Restore sample notes",
   "Tu rol no permite subir archivos.": "Your role doesn't allow uploading files.",
   Importadas: "Imported",
+  "Todas las extensiones": "All extensions",
+  "Buscando en el contenido…": "Searching contents…",
   "Paleta de comandos": "Command palette",
   "Buscar por título, contenido o comandos": "Search by title, content or commands",
   Vincular: "Link",

@@ -87,25 +87,32 @@ export function findPassages(
   radius = PASSAGE_RADIUS,
   limit = PASSAGE_LIMIT,
 ): { items: Passage[]; more: number } {
+  return passageFinder(query, radius, limit)(body);
+}
+
+/** Compile the phrase once for a batch of local notes. matchAll never advances the shared regex. */
+export function passageFinder(query: string, radius = PASSAGE_RADIUS, limit = PASSAGE_LIMIT) {
   const pattern = phrasePattern(query);
-  if (!pattern) return { items: [], more: 0 };
-  const hay = collapse(body);
-  const items: Passage[] = [];
-  let count = 0;
-  for (const match of hay.matchAll(pattern)) {
-    if (!match[0]) continue;
-    count += 1;
-    if (items.length >= limit) continue;
-    const at = match.index ?? 0;
-    const start = Math.max(0, at - radius);
-    const end = Math.min(hay.length, at + match[0].length + radius);
-    items.push({
-      before: `${start > 0 ? "…" : ""}${hay.slice(start, at)}`,
-      match: match[0],
-      after: `${hay.slice(at + match[0].length, end)}${end < hay.length ? "…" : ""}`,
-    });
-  }
-  return { items, more: Math.max(0, count - items.length) };
+  return (body: string): { items: Passage[]; more: number } => {
+    if (!pattern || !body) return { items: [], more: 0 };
+    const hay = collapse(body);
+    const items: Passage[] = [];
+    let count = 0;
+    for (const match of hay.matchAll(pattern)) {
+      if (!match[0]) continue;
+      count += 1;
+      if (items.length >= limit) continue;
+      const at = match.index ?? 0;
+      const start = Math.max(0, at - radius);
+      const end = Math.min(hay.length, at + match[0].length + radius);
+      items.push({
+        before: `${start > 0 ? "…" : ""}${hay.slice(start, at)}`,
+        match: match[0],
+        after: `${hay.slice(at + match[0].length, end)}${end < hay.length ? "…" : ""}`,
+      });
+    }
+    return { items, more: Math.max(0, count - items.length) };
+  };
 }
 
 /**

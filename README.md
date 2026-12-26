@@ -1211,8 +1211,21 @@ without touching the tables:
 
 ### Search
 
-The header search and **Ctrl+K** match titles at once. After a short pause
-they also look for the exact phrase inside notes, tables and files (PDF,
+The header search and **Ctrl+K** match titles, original filenames and folder
+paths as you type. In your personal vault, words can be in any order. Exact
+names and prefixes come first. **Ver más** shows the next 40 matches.
+
+Pick an extension in the menu to see its file count and filter the list,
+or type `.pdf`, `*.pdf` or `ext:pdf`. Use `ext:pdf,docx` for either format,
+`ext:md` for Markdown, and `in:"Salud pública"` for a folder and its descendants.
+Combine them, for example `dengue in:Loja ext:pdf,xlsx`. These filters only
+search metadata in the personal vault. Clearing the extension keeps the other
+words. The index lives in memory and is rebuilt when documents or folders change.
+To compare title filtering on 50,000 generated names, run
+`node --experimental-strip-types scripts/bench-file-search.ts`.
+
+After a short pause, searches without those filters
+also look for the exact phrase inside notes, tables and files (PDF,
 Word, Excel, PowerPoint and OpenDocument). Each time it appears, the search
 shows the surrounding words and marks the phrase in bold. A result opens at
 the first place it was found, and a click on one of the lines opens it at that
