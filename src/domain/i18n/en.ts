@@ -1492,6 +1492,11 @@ export const en: Record<string, string> = {
   "Pedir firmas": "Request signatures",
   "Pedir firmas…": "Request signatures…",
   "{n} firmadas": "{n} signed",
+  "1 firmada": "1 signed",
+  "1 pendiente": "1 pending",
+  "Ya firmó": "Already signed",
+  "Esa imagen está en blanco: no se vería en la página.":
+    "That image is blank: it would not be seen on the page.",
   "Sin firmas": "No signatures",
   "{n} pendientes": "{n} pending",
   "{0} te pidió firmar": "{0} asked you to sign",

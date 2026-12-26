@@ -18,6 +18,7 @@ import pg from "pg";
 
 const base = (process.env.E2E_BASE_URL ?? "http://127.0.0.1:18080").replace(/\/+$/, "");
 const playwright = await import(process.env.E2E_PLAYWRIGHT ?? "playwright");
+const { storedFile } = await import("./stored-file.mjs");
 const { openDocument, openPlace, showFolder } = await import("./vault-harness.mjs");
 const engines = (process.env.E2E_BROWSERS ?? "chromium,firefox").split(",");
 const PASSWORD = process.env.E2E_PASSWORD ?? "Prueba-Carga-2026";
@@ -209,14 +210,21 @@ async function signIn(browser) {
 /**
  * Drop a folder tree on a desktop icon the way a browser hands it over: filesystem entries
  * from webkitGetAsEntry, so folders keep their paths and empty folders arrive too.
- * tree: { name: { file: [size, base64?] } | { folder: tree } }.
+ * tree: { name: { file: [size, base64?] } | { folder: tree } }; "bands" in place of the base64
+ * gives each 64 KB its own value, so a part out of place is noticed.
  */
 async function dropTree(page, selector, tree) {
   await page.evaluate(
     ({ selector, tree }) => {
       const makeFile = (name, [size, b64]) =>
         new File(
-          [b64 ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) : new Uint8Array(size)],
+          [
+            b64 === "bands"
+              ? new Uint8Array(size).map((_, at) => (at >> 16) & 255)
+              : b64
+                ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+                : new Uint8Array(size),
+          ],
           name,
         );
       const entry = (name, node) =>
@@ -373,6 +381,101 @@ for (const engine of engines) {
         (await win.locator('[data-ui="folder-count"]').first().textContent())?.trim(),
         "3 carpetas · 0 archivos · en total: 4 carpetas · 30 archivos",
       );
+      await context.close();
+    });
+
+    test("a paused file goes on after the parts already sent, and cancelling drops them", async () => {
+      const { context, page } = await signIn(browser);
+      const sent = [];
+      let starts = 0;
+      let drops = 0;
+      let holdPart = 3;
+      await page.route("**/api/files/uploads**", async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.pathname.endsWith("/uploads")) starts += 1;
+        if (url.pathname.endsWith("/complete") && request.postDataJSON().abort) drops += 1;
+        const part = Number(url.searchParams.get("part"));
+        // Left without an answer: the pause comes while this part is on its way.
+        if (part && part === holdPart) return;
+        if (part) sent.push(part);
+        await route.continue();
+      });
+      await page.goto(`${base}/`);
+      const drop = async (name) => {
+        await (
+          await showFolder(page, null)
+        )
+          .locator('[data-desktop-icon="port:e2eup-dest"]')
+          .waitFor();
+        await dropTree(page, '[data-desktop-icon="port:e2eup-dest"]', {
+          [name]: { file: [40 * MB, "bands"] },
+        });
+      };
+      const card = page.locator('[data-ui="upload-queue"] article').first();
+      const percent = async () =>
+        Number(/(\d+)%/.exec((await card.textContent()) ?? "")?.[1] ?? -1);
+      const reach = async (value) => {
+        const end = Date.now() + 30_000;
+        while ((await percent()) < value && Date.now() < end) await page.waitForTimeout(50);
+        return percent();
+      };
+      await drop("grande.bin");
+      const before = await reach(40);
+      assert.equal(before, 40, "two parts of five");
+      await card.getByRole("button", { name: "Pausar" }).click();
+      await page.locator('article[data-job="paused"]').waitFor();
+      assert.equal(drops, 0, "the server keeps the parts");
+      // Every value shown from here on, to see that it never goes back.
+      await page.evaluate(() => {
+        window.shown = [];
+        new MutationObserver(() => {
+          const text = document.querySelector('[data-ui="upload-queue"]')?.textContent ?? "";
+          const value = /(\d+)%/.exec(text)?.[1];
+          if (value) window.shown.push(Number(value));
+        }).observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+      holdPart = 0;
+      await card.getByRole("button", { name: "Reanudar" }).click();
+      await page.locator('article[data-job="done"]').waitFor();
+      const shown = await page.evaluate(() => window.shown);
+      assert.ok(shown.length > 0 && Math.min(...shown) >= 40, `shown ${shown}`);
+      assert.deepEqual(sent, [1, 2, 3, 4, 5], "each part once");
+      assert.equal(starts, 1);
+      const client = database();
+      await client.connect();
+      try {
+        const bytes = await storedFile(
+          async (text, values) => (await client.query(text, values)).rows,
+          (
+            await client.query(
+              `select file_key from vault_doc where user_id = $1 and file_name = 'grande.bin' and not deleted`,
+              [userId],
+            )
+          ).rows[0].file_key,
+        );
+        assert.equal(bytes.length, 40 * MB);
+        assert.ok(
+          Buffer.from(bytes).equals(
+            Buffer.from(new Uint8Array(40 * MB).map((_, at) => (at >> 16) & 255)),
+          ),
+          "the same bytes",
+        );
+      } finally {
+        await client.end();
+      }
+      await card.getByRole("button", { name: "Cerrar", exact: true }).click();
+
+      holdPart = 2;
+      await drop("otra.bin");
+      await reach(20);
+      await card.getByRole("button", { name: "Pausar" }).click();
+      await page.locator('article[data-job="paused"]').waitFor();
+      const dropped = drops;
+      await card.getByRole("button", { name: "Cancelar" }).click();
+      await page.locator('article[data-job="cancelled"]').waitFor();
+      await page.waitForTimeout(500);
+      assert.equal(drops, dropped + 1, "the server is told to forget the parts");
       await context.close();
     });
 

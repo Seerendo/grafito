@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { UploadError } from "@/app/files";
+import { heldUpload, UploadError, type HeldUpload } from "@/app/files";
 import { t } from "@/app/i18n";
 import { NO_RULES, type ExtensionRules } from "@/domain/file-extensions";
 import {
@@ -20,8 +20,8 @@ import { extensionRules } from "@/server/file-rules.functions";
  * to innermost, one at a time; then files go up a few at a time, each into a folder that already
  * exists on the server. A file counts as uploaded only when the server stored it and its
  * document (see UploadDestination.putFile): from then on it can be opened, shared or deleted.
- * A job can be paused (files in flight are abandoned and sent again on resume), resumed or
- * cancelled. Jobs live in this tab: a reload asks first, and dropping the same folder again
+ * A job can be paused (files in flight stop, and go on after the parts the server already has on
+ * resume), resumed or cancelled. Jobs live in this tab: a reload asks first, and dropping the same folder again
  * afterwards skips what already arrived (same name and size in the same folder).
  */
 
@@ -41,7 +41,8 @@ export type UploadDestination = {
   /**
    * Resolves once the server stored the file and the document that holds it, under docId when
    * the destination takes the browser's ids. name is the name to store it under: the file's own,
-   * shortened when the server would not take it (see domain/vault/upload-names.ts).
+   * shortened when the server would not take it (see domain/vault/upload-names.ts). held keeps
+   * the parts already sent when signal stops the file, for the next call with the same one.
    */
   putFile: (
     file: File,
@@ -50,6 +51,7 @@ export type UploadDestination = {
     importId: string,
     docId: string,
     name: string,
+    held: HeldUpload,
   ) => Promise<void>;
   /** Let the views catch up with the server: called when a job stops. */
   checkpoint: () => Promise<void>;
@@ -101,6 +103,8 @@ type Job = {
   status: JobStatus;
   /** Files in flight, by entry index. */
   flight: Map<number, AbortController>;
+  /** Parts the server has of files a pause stopped, by entry index. */
+  held: Map<number, HeldUpload>;
   current: string;
   error: string;
   waiters: (() => void)[];
@@ -222,6 +226,8 @@ async function fileStep(job: Job, index: number): Promise<void> {
     return;
   }
   entry.docId ??= uuid();
+  const held = job.held.get(index) ?? heldUpload();
+  job.held.set(index, held);
   const controller = new AbortController();
   job.flight.set(index, controller);
   job.current = entry.path;
@@ -234,10 +240,12 @@ async function fileStep(job: Job, index: number): Promise<void> {
       job.id,
       entry.docId,
       entry.name,
+      held,
     );
+    job.held.delete(index);
     job.batch.set(index, "done");
   } catch (error) {
-    // Paused or cancelled during the transfer: the file stays pending and is sent again on
+    // Paused or cancelled during the transfer: the file stays pending and goes on from there on
     // resume. An answer from the server (a refusal) is reported even then.
     if (controller.signal.aborted && !(error instanceof UploadError)) return;
     const status = error instanceof UploadError ? error.status : null;
@@ -341,6 +349,9 @@ function reconcile(job: Job): void {
 
 /** Wake whoever waits for the job, and log what it measured. */
 function finish(job: Job): void {
+  // Nothing goes on with these any more.
+  for (const held of job.held.values()) held.drop();
+  job.held.clear();
   for (const wake of job.waiters.splice(0)) wake();
   const counts = job.batch.counts;
   const report: JobReport = {
@@ -407,6 +418,7 @@ export async function enqueueUpload(
     ids: new Map([["", destination.rootId]]),
     status: "running",
     flight: new Map(),
+    held: new Map(),
     current: "",
     error: "",
     waiters: [],

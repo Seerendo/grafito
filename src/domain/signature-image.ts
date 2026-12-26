@@ -11,6 +11,10 @@ const PAPER = 28;
 const INK = 110;
 /** Alpha under which a pixel counts as empty when the margins are cut. */
 const EMPTY = 16;
+/** Luminance from which a border can be paper; a darker one is part of the picture. */
+const LIGHT = 128;
+/** Channel value from which an opaque pixel cannot be told from a white page. */
+const WHITE = 245;
 
 /**
  * The largest rectangle with the image's proportions that fits inside box, centred in it.
@@ -70,12 +74,17 @@ export function paperColor(
 /**
  * Make the paper transparent in place. Each pixel's alpha follows how much darker it is than the
  * paper; its colour is taken back out of the paper blend, so the edges of the strokes keep the
- * ink's colour instead of a pale halo. An image with its own transparency is left as it is.
+ * ink's colour instead of a pale halo. An image with its own transparency is left as it is, and
+ * so is one that would lose everything: a dark background is no paper, and strokes too faint to
+ * tell from theirs are better stamped with it than not at all.
  */
 export function clearPaper(rgba: Uint8ClampedArray, width: number, height: number): void {
   if (width < 1 || height < 1 || hasTransparency(rgba)) return;
   const [pr, pg, pb] = paperColor(rgba, width, height);
   const paper = luminance(pr, pg, pb);
+  if (paper < LIGHT) return;
+  const original = rgba.slice();
+  let visible = false;
   for (let at = 0; at < rgba.length; at += 4) {
     const r = rgba[at]!;
     const g = rgba[at + 1]!;
@@ -95,7 +104,18 @@ export function clearPaper(rgba: Uint8ClampedArray, width: number, height: numbe
     rgba[at + 1] = unblend(g, pg);
     rgba[at + 2] = unblend(b, pb);
     rgba[at + 3] = Math.round(alpha * 255);
+    if (rgba[at + 3]! > EMPTY) visible = true;
   }
+  if (!visible) rgba.set(original);
+}
+
+/** Nothing of the image would be seen on a white page: all of it transparent or white. */
+export function isBlank(rgba: Uint8ClampedArray): boolean {
+  for (let at = 0; at < rgba.length; at += 4) {
+    if (rgba[at + 3]! <= EMPTY) continue;
+    if (rgba[at]! < WHITE || rgba[at + 1]! < WHITE || rgba[at + 2]! < WHITE) return false;
+  }
+  return true;
 }
 
 /**

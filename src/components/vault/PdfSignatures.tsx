@@ -4,7 +4,7 @@ import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
 import { syncVault } from "@/app/vault/sync";
 import { useSignatures } from "@/app/signatures";
-import { transparentSignature } from "@/app/signature-image";
+import { BlankSignature, transparentSignature } from "@/app/signature-image";
 import { signatureBoxes, signedMark as markOf } from "@/domain/signature-view";
 import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
@@ -37,7 +37,7 @@ export function PdfSignatures({
   const [placing, setPlacing] = useState(false);
   const [draft, setDraft] = useState<Box | null>(null);
   const [people, setPeople] = useState<
-    { id: string; name: string; loginName: string; self?: boolean }[] | null
+    { id: string; name: string; loginName: string; self?: boolean; signed?: boolean }[] | null
   >(null);
   const [picked, setPicked] = useState("");
   const [query, setQuery] = useState("");
@@ -56,7 +56,9 @@ export function PdfSignatures({
   useEffect(() => {
     if (!placing) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPlacing(false);
+      if (event.key !== "Escape") return;
+      setPlacing(false);
+      setError("");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -185,11 +187,24 @@ export function PdfSignatures({
         return;
       }
       // A photo or scan on paper becomes a transparent PNG cut to its strokes.
-      const image = await transparentSignature(file).catch(() => data);
+      const image = await transparentSignature(file).catch((failure: unknown) => {
+        if (failure instanceof BlankSignature) return null;
+        return data;
+      });
+      if (image === null) {
+        setError(t("Esa imagen está en blanco: no se vería en la página."));
+        return;
+      }
       await signWith({ id, image });
     } catch {
       setError(t("No se pudo estampar la firma en el PDF."));
     }
+  };
+
+  /** What went wrong with this rectangle goes with it. */
+  const closeDraft = () => {
+    setDraft(null);
+    setError("");
   };
 
   const closeCertificate = () => {
@@ -269,7 +284,10 @@ export function PdfSignatures({
               shareId={shareId}
               load={load}
               placing={placing}
-              onPlace={() => setPlacing((value) => !value)}
+              onPlace={() => {
+                setError("");
+                setPlacing((value) => !value);
+              }}
               onOpenCopy={(copy) => void openCopy(copy)}
               actions={{
                 onReject: (id) => {
@@ -322,7 +340,7 @@ export function PdfSignatures({
         }}
       />
       {draft ? (
-        <Modal title={t("Elige quién firma en este espacio")} onClose={() => setDraft(null)}>
+        <Modal title={t("Elige quién firma en este espacio")} onClose={closeDraft}>
           <p className="text-sm text-muted">
             {t(
               "Cada persona firma en su recuadro con una imagen o con un certificado .p12. El certificado dibuja un QR y el nombre. La imagen, el certificado y la contraseña se usan una sola vez y no se guardan.",
@@ -350,8 +368,9 @@ export function PdfSignatures({
                       type="button"
                       role="radio"
                       aria-checked={on}
+                      disabled={person.signed}
                       onClick={() => setPicked(person.id)}
-                      className="flex h-11 w-full items-center gap-3 px-3 text-left text-sm hover:bg-elevated"
+                      className="flex h-11 w-full items-center gap-3 px-3 text-left text-sm hover:bg-elevated disabled:opacity-60 disabled:hover:bg-transparent"
                     >
                       <span
                         className={`grid size-4 place-items-center rounded-full border ${on ? "border-accent bg-accent" : "border-line"}`}
@@ -359,6 +378,9 @@ export function PdfSignatures({
                       <span className="min-w-0 flex-1 truncate">{person.name}</span>
                       {person.self ? (
                         <span className="shrink-0 text-xs text-accent">{t("Tú")}</span>
+                      ) : null}
+                      {person.signed ? (
+                        <span className="shrink-0 text-xs text-muted">{t("Ya firmó")}</span>
                       ) : null}
                       {person.loginName ? (
                         <span className="shrink-0 text-xs text-faint">{person.loginName}</span>
@@ -373,7 +395,7 @@ export function PdfSignatures({
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDraft(null)}
+              onClick={closeDraft}
               className="h-11 rounded-md px-3 text-sm text-muted hover:bg-elevated"
             >
               {t("Cancelar")}

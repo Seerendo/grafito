@@ -104,11 +104,11 @@ async function sharedDestination(
       if (!result?.ok) throw new Error(result?.error ?? "No se pudo crear el portafolio.");
       return result.id;
     },
-    putFile: async (file, folderId, signal, importId, _docId, name) => {
+    putFile: async (file, folderId, signal, importId, _docId, name, held) => {
       const stored = await uploadVaultFile(
         file,
         { shareId, portfolioId: folderId },
-        { signal, importId, name },
+        { signal, importId, name, held },
       );
       const result = await addSharedFile({
         data: {

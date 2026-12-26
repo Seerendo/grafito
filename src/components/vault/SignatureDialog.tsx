@@ -6,6 +6,7 @@ import { useSharedView } from "@/app/shared-view";
 import { intl, t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { loadSignatures, useSignatures } from "@/app/signatures";
+import { pendingText, signedText } from "@/domain/count";
 import { boxActions } from "@/domain/signature-rules";
 import type { SignatureLoad, SigningCopy } from "@/domain/signature-view";
 import { myPendingSignatures } from "@/server/signature.functions";
@@ -163,8 +164,8 @@ export function SignatureBar({
       ) : null}
       {load.status === "ready" ? (
         <span className="truncate text-muted compact:hidden">
-          {signed > 0 ? t("{n} firmadas", { n: signed }) : t("Sin firmas")}
-          {pending > 0 ? ` · ${t("{n} pendientes", { n: pending })}` : ""}
+          {t(...signedText(signed))}
+          {pending > 0 ? ` · ${t(...pendingText(pending))}` : ""}
         </span>
       ) : null}
       {mine ? (

@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream, type PDFImage } from "pdf-lib";
 import { boxToPdf, type SignatureBox } from "../domain/signature-box.ts";
 import { fitInBox } from "../domain/signature-image.ts";
 
@@ -37,6 +37,21 @@ export function imageKind(bytes: Uint8Array): "png" | "jpg" | null {
   return null;
 }
 
+/** Alpha above which a pixel of the image can be seen; as EMPTY in domain/signature-image.ts. */
+const EMPTY = 16;
+
+/** Whether an embedded image has any pixel to see: one without a mask always does. */
+async function showsSomething(pdf: PDFDocument, image: PDFImage): Promise<boolean> {
+  await image.embed();
+  const drawn = pdf.context.lookup(image.ref);
+  if (!(drawn instanceof PDFRawStream)) return true;
+  const mask = drawn.dict.lookup(PDFName.of("SMask"));
+  if (!(mask instanceof PDFRawStream)) return true;
+  return decodePDFRawStream(mask)
+    .decode()
+    .some((alpha) => alpha > EMPTY);
+}
+
 /** Stamp the image and return a new PDF. Callers must not persist the source image. */
 export async function stampSignature(
   pdfBytes: Uint8Array,
@@ -57,13 +72,19 @@ export async function stampSignature(
   if (!page) throw new Error("El recuadro no cabe en la página.");
   const crop = page.getCropBox();
   const placed = boxToPdf(box, crop.width, crop.height, page.getRotation().angle);
+  let seen = true;
   try {
     const embedded = kind === "png" ? await pdf.embedPng(image) : await pdf.embedJpg(image);
-    page.drawImage(embedded, signaturePlacement(embedded.width, embedded.height, crop, placed));
-    return pdf.save();
+    seen = await showsSomething(pdf, embedded);
+    if (seen) {
+      page.drawImage(embedded, signaturePlacement(embedded.width, embedded.height, crop, placed));
+      return await pdf.save();
+    }
   } catch {
     throw new Error("No se pudo estampar la firma en el PDF.");
   }
+  // Never a request that reads "signed" over a page where nothing shows.
+  throw new Error("Esa imagen está en blanco: no se vería en la página.");
 }
 
 /** Where the image goes: inside the rectangle, centred, keeping its proportions. */

@@ -65,6 +65,22 @@ export type UploadDoc = {
   actor: string;
 };
 
+type StartedUpload = { key: string; uploadId: string; partSize: number };
+
+/**
+ * An upload somebody may stop and go on with: what the server already has of the file. Whoever
+ * made it calls drop when it is not going on, so the server forgets those parts.
+ */
+export type HeldUpload = {
+  started: StartedUpload | null;
+  parts: { part: number; etag: string }[];
+  drop: () => void;
+};
+
+export function heldUpload(): HeldUpload {
+  return { started: null, parts: [], drop: () => undefined };
+}
+
 /**
  * Upload a file in parts, returning its key and size or throwing an explanatory Error. target
  * identifies the destination portfolio for quota accounting and an optional shareId. With
@@ -82,6 +98,8 @@ export async function uploadVaultFile(
     /** A file sent in the chat: its conversation, and its measures when it is a picture. */
     chat?: { conversationId: string; width: number | null; height: number | null };
     onSent?: (bytes: number) => void;
+    /** Stopped by signal, the parts sent stay here and the next call goes on after them. */
+    held?: HeldUpload;
   } = {},
 ): Promise<{ key: string; size: number; doc?: Document; revision?: number; file?: ChatFile }> {
   const signal = options.signal;
@@ -96,28 +114,49 @@ export async function uploadVaultFile(
   // The chat shows its own, beside what is being written.
   const progress = (sent: number) =>
     chat ? options.onSent?.(sent) : track({ id, name, sent, total: file.size }, id);
-  progress(0);
-  let started: { key: string; uploadId: string; partSize: number } | null = null;
-  try {
-    started = await call<{ key: string; uploadId: string; partSize: number }>(
-      "/api/files/uploads",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify({
-          name,
-          mime,
-          size: file.size,
-          ...target,
-          ...(chat ? { chat: chat.conversationId } : {}),
-        }),
-        signal,
-      },
-    );
-    const parts: { part: number; etag: string }[] = [];
-    let offset = 0;
-    let part = 1;
-    do {
+  const held = options.held ?? heldUpload();
+  const begin = () =>
+    call<StartedUpload>("/api/files/uploads", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({
+        name,
+        mime,
+        size: file.size,
+        ...target,
+        ...(chat ? { chat: chat.conversationId } : {}),
+      }),
+      signal,
+    });
+  /** Tell the server to forget the parts it has. */
+  const forget = () => {
+    const started = held.started;
+    held.started = null;
+    held.parts = [];
+    held.drop = () => undefined;
+    if (!started) return;
+    void call("/api/files/uploads/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({
+        key: started.key,
+        uploadId: started.uploadId,
+        abort: true,
+        ...target,
+      }),
+    }).catch((failure: unknown) => {
+      // The unfinished upload expires in storage on its own.
+      console.warn("[upload] an unfinished upload could not be cancelled", failure);
+    });
+  };
+  // What is sent already, which is something only when an earlier try was stopped.
+  const sent = () => Math.min(file.size, held.parts.length * (held.started?.partSize ?? 0));
+  progress(sent());
+  /** Send the parts the server does not have yet. */
+  const send = async (started: StartedUpload) => {
+    let offset = sent();
+    let part = held.parts.length + 1;
+    while (offset < file.size || held.parts.length === 0) {
       const chunk = file.slice(offset, offset + started.partSize);
       const query = new URLSearchParams({
         key: started.key,
@@ -131,42 +170,55 @@ export async function uploadVaultFile(
         body: chunk,
         signal,
       });
-      parts.push({ part, etag });
+      held.parts.push({ part, etag });
       offset += chunk.size;
       part += 1;
       progress(offset);
-    } while (offset < file.size);
-    return await call<Awaited<ReturnType<typeof uploadVaultFile>>>("/api/files/uploads/complete", {
-      method: "POST",
-      headers: { "content-type": "application/json", ...headers },
-      body: JSON.stringify({
-        key: started.key,
-        uploadId: started.uploadId,
-        parts,
-        ...target,
-        ...(options.doc ? { doc: options.doc } : {}),
-        ...(chat ? { chat: { ...chat, name, mime } } : {}),
-      }),
-      // Not cut by a pause or a cancel: once the parts are sent, the server finishes the file
-      // (scan, document) either way, and the answer says which, so nothing stored goes
-      // unreported. Only the transfer above stops at once.
-    });
-  } catch (error) {
-    if (started) {
-      void call("/api/files/uploads/complete", {
+    }
+  };
+  try {
+    const resumed = held.started !== null;
+    held.started ??= await begin();
+    held.drop = forget;
+    try {
+      await send(held.started);
+    } catch (error) {
+      // The server no longer takes parts of the upload that was stopped (a day went by, say):
+      // the file goes from the start, once.
+      if (!resumed || !(error instanceof UploadError)) throw error;
+      forget();
+      progress(0);
+      held.started = await begin();
+      held.drop = forget;
+      await send(held.started);
+    }
+    const { started, parts } = held;
+    const stored = await call<Awaited<ReturnType<typeof uploadVaultFile>>>(
+      "/api/files/uploads/complete",
+      {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
         body: JSON.stringify({
           key: started.key,
           uploadId: started.uploadId,
-          abort: true,
+          parts,
           ...target,
+          ...(options.doc ? { doc: options.doc } : {}),
+          ...(chat ? { chat: { ...chat, name, mime } } : {}),
         }),
-      }).catch((failure: unknown) => {
-        // The unfinished upload expires in storage on its own.
-        console.warn("[upload] an unfinished upload could not be cancelled", failure);
-      });
-    }
+        // Not cut by a pause or a cancel: once the parts are sent, the server finishes the file
+        // (scan, document) either way, and the answer says which, so nothing stored goes
+        // unreported. Only the transfer above stops at once.
+      },
+    );
+    held.started = null;
+    held.parts = [];
+    held.drop = () => undefined;
+    return stored;
+  } catch (error) {
+    // Stopped by whoever holds the parts: they stay for the next try, until drop is called.
+    const stopped = options.held && signal?.aborted && !(error instanceof UploadError);
+    if (!stopped) forget();
     throw error instanceof Error ? error : new Error(t("No se pudo subir."));
   } finally {
     track(null, id);

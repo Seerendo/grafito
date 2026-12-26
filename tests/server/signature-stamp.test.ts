@@ -33,6 +33,20 @@ test("una firma PNG se estampa y el PDF sigue teniendo su página", async () => 
   assert.equal(imageKind(new Uint8Array(PNG)), "png");
 });
 
+test("una imagen del todo transparente no se estampa", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const clear = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const bytes = await pdf.save();
+  await assert.rejects(
+    () => stampSignature(bytes, new Uint8Array(clear), { page: 1, x: 0, y: 0, w: 0.2, h: 0.2 }),
+    /en blanco/,
+  );
+});
+
 test("lo que no es una imagen no se estampa", async () => {
   const pdf = await PDFDocument.create();
   pdf.addPage();

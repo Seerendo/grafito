@@ -22,7 +22,7 @@ import {
   stampCertificate,
 } from "@/server/signature-p12";
 import { decodeSignatureImage, pdfPageCount, stampSignature } from "@/server/signature-stamp";
-import { isSigningCopy, signingCopy } from "@/server/signature-copy";
+import { isSigningCopy, signingCopy, signingCopyOf } from "@/server/signature-copy";
 import { getDoc, replaceFile, VaultError } from "@/server/vault";
 import type { Document } from "@/domain/vault/types";
 
@@ -318,6 +318,41 @@ export async function listSignatures(
   }));
 }
 
+/** Whether the signatures of this PDF go on it, not on a copy of it; see signedOn. */
+async function signsItself(sql: Sql, ownerId: string, doc: Document): Promise<boolean> {
+  if (await isSigningCopy(sql, ownerId, doc.id)) return true;
+  const signed = await sql<{ status: string; file_after: string | null }>`
+    select status, file_after from doc_signature
+    where owner_id = ${ownerId} and doc_id = ${doc.id} and status = 'signed' and page is not null
+  `;
+  if (signed.length === 0) return false;
+  const state = await stampState(sql, ownerId, doc.id, doc.file?.key ?? "");
+  return signed.some((row) => !staleIn(state, row));
+}
+
+/**
+ * Who can be given a rectangle on this PDF, and who cannot any more because their signature is
+ * already in it (placeSignatureBox refuses them). Makes no copy.
+ */
+export async function signatureCandidates(
+  sql: Sql,
+  ownerId: string,
+  docId: string,
+  callerId: string,
+): Promise<(SignaturePerson & { signed: boolean })[]> {
+  const people = await signatureAudience(sql, ownerId, docId, callerId);
+  const doc = await getDoc(sql, ownerId, docId);
+  if (!doc?.file?.key) return people.map((person) => ({ ...person, signed: false }));
+  const on = (await signsItself(sql, ownerId, doc))
+    ? docId
+    : (await signingCopyOf(sql, ownerId, docId, doc.file.key))?.docId;
+  const rows = on ? await listSignatures(sql, ownerId, on) : [];
+  return people.map((person) => ({
+    ...person,
+    signed: placementBlocked(rows.filter((row) => row.signerId === person.id)),
+  }));
+}
+
 /**
  * The document this PDF is signed on: itself when it is already a copy made for that, or when
  * somebody signed it before there were copies (those signatures are in its pages); otherwise its
@@ -334,15 +369,7 @@ async function signedOn(
   },
 ): Promise<{ ok: true; docId: string } | { ok: false; error: string }> {
   const { ownerId, doc } = input;
-  if (await isSigningCopy(sql, ownerId, doc.id)) return { ok: true, docId: doc.id };
-  const signed = await sql<{ status: string; file_after: string | null }>`
-    select status, file_after from doc_signature
-    where owner_id = ${ownerId} and doc_id = ${doc.id} and status = 'signed' and page is not null
-  `;
-  if (signed.length > 0) {
-    const state = await stampState(sql, ownerId, doc.id, doc.file?.key ?? "");
-    if (signed.some((row) => !staleIn(state, row))) return { ok: true, docId: doc.id };
-  }
+  if (await signsItself(sql, ownerId, doc)) return { ok: true, docId: doc.id };
   return signingCopy(sql, {
     ownerId,
     doc,

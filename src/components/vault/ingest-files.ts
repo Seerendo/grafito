@@ -105,7 +105,7 @@ export function personalDestination(portfolioId: string | null): UploadDestinati
             doc.file?.name === name &&
             doc.file.size === size,
         ),
-    putFile: async (file, folderId, signal, importId, docId, name) => {
+    putFile: async (file, folderId, signal, importId, docId, name, held) => {
       const vault = useVault.getState();
       const actor = actorName();
       if (isMarkdownFile(file)) {
@@ -145,6 +145,7 @@ export function personalDestination(portfolioId: string | null): UploadDestinati
           signal,
           importId,
           name,
+          held,
           doc: {
             id: docId,
             title: vault.freeTitle(folderId, base, "file"),

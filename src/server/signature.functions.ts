@@ -15,7 +15,7 @@ import {
   removeSignatureBox,
   requestSignatures,
   signPdfBox,
-  signatureAudience,
+  signatureCandidates,
   signatureOwner,
 } from "@/server/signature";
 import { signingCopyOf, signingShare } from "@/server/signature-copy";
@@ -71,7 +71,7 @@ export const signaturePeople = createServerFn({ method: "GET" })
   .handler(async ({ context: auth, data }) => {
     const { sql, ownerId, canRequest } = await context(auth.userId, data.docId, data.shareId);
     if (!ownerId || !canRequest) return [];
-    return signatureAudience(sql, ownerId, data.docId, auth.userId);
+    return signatureCandidates(sql, ownerId, data.docId, auth.userId);
   });
 
 export const askSignatures = createServerFn({ method: "POST" })

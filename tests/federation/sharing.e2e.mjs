@@ -583,3 +583,72 @@ test("the administration of B sees how much is shared, and not what", async () =
   await peer("b", "Sede A").scrollIntoViewIfNeeded();
   await shot(page, "administration");
 });
+
+test("allowed to edit with the note open, both write at once, and taken back it closes", async () => {
+  const title = `Contrato ${MARK}`;
+  const stored = async () =>
+    (await query("b", `select content from vault_doc where id = 'contract'`))[0].content;
+  const edit = (page) => page.getByRole("button", { name: "Editar", exact: true });
+  await guestPage.getByText(`Texto ${MARK}`).first().waitFor();
+  assert.equal(await edit(guestPage).count(), 0);
+  await openShare("doc:contract");
+  await dialog().getByRole("radio", { name: "Puede editar" }).click();
+  await dialog().getByRole("button", { name: "Guardar", exact: true }).click();
+  await dialog().waitFor({ state: "detached" });
+  // Their role in B only reads at first, and then nothing offers what would not be saved.
+  await guestPage.waitForTimeout(6000);
+  assert.equal(await edit(guestPage).count(), 0);
+  await query(
+    "b",
+    `insert into app_role_permission (role_id, permission_key)
+     select role_id, 'notes.edit' from app_user_role where user_id = $1`,
+    [await guestId()],
+  );
+  await until(
+    async () => {
+      await guestPage.reload();
+      return edit(guestPage)
+        .waitFor({ timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        );
+    },
+    "the role edits",
+    60_000,
+  );
+  await edit(guestPage).click();
+  const theirs = guestPage.getByLabel(`Editar ${title}`);
+  await ownerPage
+    .locator('[data-ui="window"] [data-desktop-icon="doc:contract"]')
+    .first()
+    .dblclick();
+  await edit(ownerPage).click();
+  const mine = ownerPage.getByLabel("Contenido de la nota");
+  await mine.press("Control+Home");
+  await theirs.press("Control+End");
+  const [a, b] = ["Beatriz escribe al principio. ", " Ana escribe al final."];
+  await Promise.all([
+    ownerPage.keyboard.type(a, { delay: 60 }),
+    guestPage.keyboard.type(b, { delay: 60 }),
+  ]);
+  const whole = `${a}Texto ${MARK}${b}`;
+  await until(async () => (await stored()) === whole, "both parts", 30_000);
+  await until(async () => (await theirs.inputValue()) === whole, "at the guest", 30_000);
+  await shot(guestPage, "both");
+
+  // Its window would cover the folder.
+  await ownerPage
+    .locator('[data-ui="window"][data-kind="document"] [data-ui="window-close"]')
+    .first()
+    .click();
+  await openShare("doc:contract");
+  await dialog()
+    .locator("li", { hasText: `Ana ${MARK}` })
+    .getByRole("button", { name: "Revocar" })
+    .click();
+  await theirs.waitFor({ state: "detached", timeout: 30_000 });
+  await shot(guestPage, "taken-back");
+  assert.equal(await stored(), whole);
+  await dialog().getByRole("button", { name: "Cancelar" }).click();
+});

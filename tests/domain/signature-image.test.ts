@@ -5,6 +5,7 @@ import {
   fitInBox,
   hasTransparency,
   inkBounds,
+  isBlank,
   paperColor,
 } from "../../src/domain/signature-image.ts";
 
@@ -63,6 +64,32 @@ test("un PNG que ya es transparente se deja como está", () => {
   const before = [...rgba];
   clearPaper(rgba, 4, 4);
   assert.deepEqual([...rgba], before);
+});
+
+test("un dibujo sobre fondo oscuro no es papel: se deja como está", () => {
+  const rgba = scan(20, 10, [15, 15, 15], { x0: 4, x1: 15, y: 5 });
+  const before = [...rgba];
+  clearPaper(rgba, 20, 10);
+  assert.deepEqual([...rgba], before);
+  // The mark of one dark pixel, whose border is all of it.
+  const dot = new Uint8ClampedArray([0, 0, 0, 255]);
+  clearPaper(dot, 1, 1);
+  assert.deepEqual([...dot], [0, 0, 0, 255]);
+});
+
+test("un trazo demasiado tenue se queda con su papel, no desaparece", () => {
+  const rgba = scan(20, 10, [250, 250, 250], { x0: 4, x1: 15, y: 5 });
+  for (let x = 4; x <= 15; x += 1) rgba.set([230, 230, 230, 255], (5 * 20 + x) * 4);
+  const before = [...rgba];
+  clearPaper(rgba, 20, 10);
+  assert.deepEqual([...rgba], before);
+  assert.equal(isBlank(rgba), false);
+});
+
+test("una imagen vacía o toda blanca está en blanco", () => {
+  assert.equal(isBlank(new Uint8ClampedArray(16)), true);
+  assert.equal(isBlank(new Uint8ClampedArray(16).fill(255)), true);
+  assert.equal(isBlank(new Uint8ClampedArray([15, 15, 15, 255])), false);
 });
 
 test("los márgenes vacíos se recortan alrededor del trazo", () => {

@@ -112,6 +112,8 @@ export function SharedViewer({
 }) {
   const ordered = useMemo(() => orderDocuments(tree), [tree]);
   const canLink = useCan(PERMISSION.linksManage);
+  // Shared for editing is not enough: who visits from another instance may only read at first.
+  const roleEdits = useCan(PERMISSION.notesEdit);
   const [ownId, setOwnId] = useState<string | null>(startId ?? ordered[0]?.id ?? null);
   const activeId = docId ?? ownId;
   const setActiveId = onOpenDoc ?? setOwnId;
@@ -189,6 +191,8 @@ export function SharedViewer({
     active?.kind === "markdown" && !loading && !editing ? active.content : null,
     readRef,
   );
+  /** The last access the server told, with its note. */
+  const heardAccess = useRef("");
   const people = useNotePresence({
     docId: active && !active.file && !loading && !tree.share.token ? active.id : null,
     editing,
@@ -198,10 +202,13 @@ export function SharedViewer({
     known: active ? Date.parse(active.updatedAt) : 0,
     onNewer: (newer) =>
       newer.text === null || receive({ ...newer.text, updatedAt: newer.updatedAt }),
-    // Their access changed with the note open: it closes, or stops being edited.
+    // Their access changed with the note open: it closes, stops being edited or can be edited.
     onAccess: (access) => {
       if (!active) return;
       const id = active.id;
+      const change = `${id}:${access}`;
+      const heard = heardAccess.current === change;
+      heardAccess.current = change;
       if (access !== null && gone.has(id))
         setGone((current) => new Set([...current].filter((other) => other !== id)));
       if (access === null) {
@@ -211,6 +218,9 @@ export function SharedViewer({
       } else if (editing && access === "read") {
         setEditing(false);
         void reload().then(() => setMessage("Ya no puedes editar esta nota."));
+      } else if (!heard && (access === "edit") !== docWritable) {
+        // Once for each change: what the tree says may be less for another reason.
+        void reload();
       }
     },
   });
@@ -291,7 +301,12 @@ export function SharedViewer({
   const folderLevel = sharedPortfolioLevel(tree, here);
   const level = !active || folderLevel === "admin" ? folderLevel : docWritable ? "edit" : "read";
   const canEdit =
-    docWritable && Boolean(onChange) && active?.kind === "markdown" && !loading && !missing;
+    roleEdits &&
+    docWritable &&
+    Boolean(onChange) &&
+    active?.kind === "markdown" &&
+    !loading &&
+    !missing;
   const canAdd = writable && Boolean(onChange) && tree.share.kind === "portfolio";
   // The windows that link and manage space live in the vault, not in the page of a share.
   const inVault = !index;

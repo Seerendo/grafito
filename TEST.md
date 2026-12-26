@@ -3549,6 +3549,29 @@ of before this phase, 10. Also the benches of sharing (11), people (9) and the l
 
 Not checked: two machines with home on the internet and the other on a local network, Firefox and Safari.
 
+## Round 178: what is signed is seen, and a paused file goes on
+
+Signing with a PNG on a dark background stamped nothing: the background was taken for paper and the whole image became
+transparent, while the request read "Firmada". `tests/e2e/signature-seen.e2e.mjs` (3) and `share-changes.e2e.mjs` (3) are
+new; also `uploads` (4), `signature-copy` (5), `pdf-signatures`, `failures` (3), `everyday`, `live-editing`, in Chrome, and
+`npm test`.
+
+| Check                                                                                                                                      | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| The app's icon signs a one-page PDF of Writer: its pixels are in the rectangle, centred, and nothing beside                                | ✅     |
+| The same after opening it again, and in the file downloaded, seen in Chrome's own viewer                                                   | ✅     |
+| Strokes too faint to tell from their paper keep it; a blank image is refused, here and at the server                                       | ✅     |
+| Who signed already is shown as **Ya firmó** and cannot be chosen, on the copy and on the original                                          | ✅     |
+| The error of a rectangle goes when it is cancelled; "1 firmada" and "1 pendiente"                                                          | ✅     |
+| A file of 40 MB paused at 40 % goes on from there: each of its five parts is sent once, and the bytes match                                | ✅     |
+| Cancelling after a pause tells the server to forget the parts                                                                              | ✅     |
+| A note open for reading can be edited as soon as its owner allows it; both write at once and nothing is lost                               | ✅     |
+| Taken back while open, it closes, what is typed does not arrive, and it is no longer among what is shared                                  | ✅     |
+| The same between two instances (`tests/federation/sharing.e2e.mjs`), once their role in B may edit; before that, **Editar** is not offered | ✅     |
+
+Not checked: Firefox and Safari. A PDF signed before with an image like that one stays without its mark: its owner rejects
+the signature and it is signed again.
+
 ## Useful commands
 
 ```bash

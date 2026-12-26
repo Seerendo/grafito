@@ -1,4 +1,4 @@
-import { clearPaper, inkBounds } from "@/domain/signature-image";
+import { clearPaper, inkBounds, isBlank } from "@/domain/signature-image";
 
 /**
  * Turn an uploaded signature (a photo or scan on paper, or a PNG) into a transparent PNG cut to
@@ -9,6 +9,9 @@ import { clearPaper, inkBounds } from "@/domain/signature-image";
 const MAX_SIDE = 1600;
 /** The server refuses images over 500 KB; stay under it. */
 const MAX_BYTES = 480_000;
+
+/** The image has nothing that would be seen on the page. */
+export class BlankSignature extends Error {}
 
 export async function transparentSignature(file: Blob): Promise<string> {
   const bitmap = await createImageBitmap(file);
@@ -35,6 +38,7 @@ async function render(bitmap: ImageBitmap, scale: number): Promise<Blob> {
   if (!context) throw new Error("No 2D canvas");
   context.drawImage(bitmap, 0, 0, width, height);
   const pixels = context.getImageData(0, 0, width, height);
+  if (isBlank(pixels.data)) throw new BlankSignature();
   clearPaper(pixels.data, width, height);
   const bounds = inkBounds(pixels.data, width, height) ?? { x: 0, y: 0, width, height };
   const out = document.createElement("canvas");
