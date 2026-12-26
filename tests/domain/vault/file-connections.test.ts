@@ -101,3 +101,14 @@ test("una palabra ubicua no genera cientos de sugerencias", () => {
   const docs = Array.from({ length: 100 }, (_, i) => note(String(i), `Proyecto ${i}`));
   assert.deepEqual(connectionsFor(connectionIndex(docs), "0", null), []);
 });
+
+test("reutiliza el índice al navegar y retira los vínculos al cambiar la bóveda", () => {
+  const docs = [note("a", "Uno", "[[Dos]]"), note("b", "Dos")];
+  const first = connectionIndex(docs);
+  assert.equal(connectionIndex(docs), first);
+  assert.equal(first.outgoing("a"), first.outgoing("a"));
+  assert.deepEqual([...first.outgoing("a")], ["b"]);
+  const next = connectionIndex([docs[0]!]);
+  assert.notEqual(first, next);
+  assert.deepEqual(connectionsFor(next, "a", null), []);
+});

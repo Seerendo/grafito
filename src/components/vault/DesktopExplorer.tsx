@@ -272,7 +272,11 @@ export function IconList({
   };
 
   const keyDown = (event: KeyboardEvent) => {
-    if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]"))
+    if (
+      (event.target as HTMLElement).closest(
+        "input, textarea, select, [contenteditable=true], [data-sort-column]",
+      )
+    )
       return;
     if (useVault.getState().dialog) return;
     const preview = onPreview && previewKey(event.nativeEvent, selected);
