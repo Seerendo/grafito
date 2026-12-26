@@ -100,7 +100,9 @@ const GONE = "Eso ya no está compartido contigo.";
 const pathOf = (going: Opens) =>
   "conversation" in going
     ? `/chat?${new URLSearchParams(going)}`
-    : `/shared/${encodeURIComponent(going.share)}${going.doc ? `?${new URLSearchParams({ doc: going.doc })}` : ""}`;
+    : "calendar" in going
+      ? `/calendar${going.day ? `?${new URLSearchParams({ view: "week", date: going.day })}` : ""}`
+      : `/shared/${encodeURIComponent(going.share)}${going.doc ? `?${new URLSearchParams({ doc: going.doc })}` : ""}`;
 
 /** What is going on, or why it stopped. */
 function Progress({ title, error, back = "/" }: { title: string; error: string; back?: string }) {

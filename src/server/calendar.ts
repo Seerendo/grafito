@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "../lib/db.ts";
+import { GUEST_SOURCE } from "../domain/federation/guests.ts";
 import { sightOf } from "./guests.ts";
 
 /**
@@ -136,8 +137,12 @@ async function readCalendars(
   });
 }
 
+/** Those there are, without making one for whoever has none. */
+export const calendarsOf = (sql: Sql, userId: string): Promise<CalendarView[]> =>
+  readCalendars(sql, userId, null);
+
 export async function listCalendars(sql: Sql, userId: string): Promise<CalendarView[]> {
-  const found = await readCalendars(sql, userId, null);
+  const found = await calendarsOf(sql, userId);
   if (found.some((item) => item.kind === "own")) return found;
   // The first time: one of their own. The fixed id makes two windows at once make one.
   await sql`
@@ -258,6 +263,8 @@ export type CalendarShare = {
   name: string;
   detail: string;
   access: "read" | "edit";
+  /** Of another instance. */
+  outside: boolean;
 };
 
 export async function calendarShares(
@@ -267,29 +274,40 @@ export async function calendarShares(
 ): Promise<CalendarShare[]> {
   await calendarFor(sql, userId, calendarId, "manage");
   const rows = await sql<CalendarShare>`
-    select 'org' as kind, o.id, o.name, '' as detail, g.access, 0 as place
+    select 'org' as kind, o.id, o.name, '' as detail, g.access, false as outside, 0 as place
     from calendar_org_grant g join app_org o on o.id = g.org_id where g.calendar_id = ${calendarId}
     union all
-    select 'user', u.id, u.name, coalesce(r.login_name, a.login_name, ''), g.access, 1
+    select 'user', u.id, u.name, coalesce(r.login_name, a.login_name, ''), g.access,
+      coalesce(r.source, '') = ${GUEST_SOURCE}, 1
     from calendar_user_grant g join "user" u on u.id = g.user_id
     left join app_user_role r on r.user_id = u.id
     left join app_admin a on a.user_id = u.id
     where g.calendar_id = ${calendarId}
     order by place, name
   `;
-  return rows.map(({ kind, id, name, detail, access }) => ({ kind, id, name, detail, access }));
+  return rows.map(({ kind, id, name, detail, access, outside }) => ({
+    kind,
+    id,
+    name,
+    // The login of somebody of another instance is made up here.
+    detail: outside ? "" : detail,
+    access,
+    outside,
+  }));
 }
+
+export type CalendarSubject = Omit<CalendarShare, "access" | "outside">;
 
 /** Who a calendar may be shared with, by name or login: never the whole list of people. */
 export async function searchSubjects(
   sql: Sql,
   userId: string,
   query: string,
-): Promise<Omit<CalendarShare, "access">[]> {
+): Promise<CalendarSubject[]> {
   const term = query.trim().toLowerCase();
   if (term.length < 2) return [];
   const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-  const found = await sql<Omit<CalendarShare, "access">>`
+  const found = await sql<CalendarSubject>`
     (select 'org' as kind, o.id, o.name, '' as detail from app_org o
       where lower(o.name) like ${like} order by o.name limit 8)
     union all
@@ -358,4 +376,20 @@ export async function setCalendarShare(
   `;
   if (!rows.length) throw new CalendarError("Esa organización no existe.");
   return { name: found.name, fresh: rows[0]!.fresh === true };
+}
+
+/** Give a calendar to somebody, who never gets less than they have. Its name. */
+export async function giveCalendar(
+  sql: Sql,
+  userId: string,
+  calendarId: string,
+  to: { id: string; access: "read" | "edit" },
+): Promise<string> {
+  const { name } = await calendarFor(sql, userId, calendarId, "manage");
+  const had = (await calendarShares(sql, userId, calendarId)).find(
+    (one) => one.kind === "user" && one.id === to.id,
+  )?.access;
+  if (had !== "edit" && had !== to.access)
+    await setCalendarShare(sql, userId, calendarId, { kind: "user", ...to });
+  return name;
 }

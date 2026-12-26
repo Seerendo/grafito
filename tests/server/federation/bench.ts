@@ -7,6 +7,7 @@ import { after, before } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { Sql } from "../../../src/lib/db.ts";
+import { calendarFor, giveCalendar } from "../../../src/server/calendar.ts";
 import * as hub from "../../../src/server/federation/hub.ts";
 import { HubUnreachable, type Transport } from "../../../src/server/federation/hub-client.ts";
 import { ensureIdentity } from "../../../src/server/federation/identity.ts";
@@ -139,6 +140,21 @@ export const effects = {
     return id;
   },
   talks: async (_: Sql, userId: string, id: string) => talking.has(`${userId}/${id}`),
+  /** The calendars are the real ones; only the permission to use them is of `mute`. */
+  schedule: async (
+    sql: Sql,
+    from: string,
+    to: string,
+    { id, access }: { id: string; access: "read" | "edit" },
+  ) =>
+    mute.has(from) || mute.has(to)
+      ? null
+      : giveCalendar(sql, from, id, { id: to, access }).catch(() => null),
+  schedules: async (sql: Sql, userId: string, id: string) =>
+    calendarFor(sql, userId, id, "read").then(
+      () => true,
+      () => false,
+    ),
   cut: async (sql: Sql, userId: string) => {
     await sql`delete from "session" where "userId" = ${userId}`;
     await sql`delete from app_lease where user_id = ${userId}`;

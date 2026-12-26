@@ -164,8 +164,8 @@ async function enter(site, email) {
 }
 
 /** Somebody in front of a browser, who has not been anywhere yet. */
-async function visitor() {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+async function visitor(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   return page;

@@ -482,7 +482,7 @@ export const chatOutside = createServerFn({ method: "GET" })
       const { sql } = await open(context.userId);
       const [may, invitations] = await Promise.all([
         maySharePast(sql, context.userId),
-        shownInvitations(sql, context.userId),
+        shownInvitations(sql, { userId: context.userId }),
       ]);
       return { places: may ? await invitePlaces(sql) : [], invitations };
     } catch (error) {

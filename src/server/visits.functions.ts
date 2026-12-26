@@ -1,14 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { randomValue } from "@/domain/federation/people";
+import { goingSchema, randomValue } from "@/domain/federation/people";
 import { federationMode } from "@/domain/federation/mode";
 import { isLightHub } from "@/domain/federation/light";
 import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getAuth } from "@/lib/auth/server";
 import { ensureIdentity } from "@/server/federation/identity";
-import { itemId } from "@/domain/federation/search";
+import { readOutsideId } from "@/domain/federation/calendars";
 import { giveSearchPass, searchPlaces } from "@/server/federation/search";
 import {
   hideReference,
@@ -25,6 +25,7 @@ import {
   travelsOf,
 } from "@/server/federation/visits";
 import { listenPlaces, setListening } from "@/server/federation/listening";
+import { preferences } from "@/server/calendar";
 import { isGuest } from "@/server/guests";
 import { peopleEffects } from "@/server/visits";
 import { requireLease } from "@/server/lease";
@@ -114,11 +115,13 @@ export const placesToSearch = createServerFn({ method: "GET" })
     return places.map((place) => ({ ...place, home: instanceId }));
   });
 
-/** To search at one of them, or to hear from it, from the browser. What is said is not told here. */
+/** To ask one of them something from the browser. What is said is not told here. */
 export const searchPass = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    z.object({ to: z.uuid(), kind: z.enum(["search", "news"]).default("search") }).parse(input),
+    z
+      .object({ to: z.uuid(), kind: z.enum(["search", "news", "calendar"]).default("search") })
+      .parse(input),
   )
   .handler(async ({ context, data }) => {
     const who = await traveller(context.userId);
@@ -155,6 +158,46 @@ export const hearFrom = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ instance: z.uuid(), on: z.boolean() }).parse(input))
   .handler(async ({ context, data }) =>
     setListening(await requireLease(context.userId), context.userId, data.instance, data.on),
+  );
+
+/**
+ * The instances whose calendars the person may see here, whether they do, and what they chose of
+ * each calendar. What is in them is not known here.
+ */
+export const placesToLook = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const who = await traveller(context.userId);
+    const places = who ? await listenPlaces(who.sql, context.userId, "calendar") : [];
+    if (!places.length) return [];
+    const { sql } = who!;
+    const [{ instanceId }, chosen] = await Promise.all([
+      ensureIdentity(sql),
+      preferences(sql, context.userId),
+    ]);
+    return places.map((place) => ({
+      ...place,
+      home: instanceId,
+      chosen: Object.fromEntries(
+        [...chosen].flatMap(([key, choice]) => {
+          const outside = readOutsideId(key);
+          return outside?.instanceId === place.id ? [[outside.calendarId, choice]] : [];
+        }),
+      ),
+    }));
+  });
+
+export const lookAt = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ instance: z.uuid(), on: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) =>
+    setListening(
+      await requireLease(context.userId),
+      context.userId,
+      data.instance,
+      data.on,
+      "calendar",
+    ),
   );
 
 /** What people of other instances share with this one, by instance. */
@@ -203,15 +246,7 @@ export const stopFromOutside = createServerFn({ method: "POST" })
  */
 export const openOffered = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: unknown) =>
-    z
-      .object({
-        offer: z.uuid().optional(),
-        item: z.object({ share: itemId, doc: itemId }).optional(),
-        conversation: itemId.optional(),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => goingSchema.parse(input))
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const takes = federated() && !isLightHub(process.env);

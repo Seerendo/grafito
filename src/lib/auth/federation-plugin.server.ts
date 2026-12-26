@@ -5,8 +5,12 @@ import { z } from "zod";
 import { GUEST_SOURCE } from "@/domain/federation/guests";
 import { isLightHub } from "@/domain/federation/light";
 import { federationMode } from "@/domain/federation/mode";
-import { ARRIVAL_ERRORS, JOURNEY_SECONDS, randomValue } from "@/domain/federation/people";
-import { itemId } from "@/domain/federation/search";
+import {
+  ARRIVAL_ERRORS,
+  goingSchema,
+  JOURNEY_SECONDS,
+  randomValue,
+} from "@/domain/federation/people";
 import type { MakeAccount } from "@/server/federation/visits";
 import type { Sql } from "../db";
 import { getSql } from "../db";
@@ -64,12 +68,7 @@ export function federationPlugin(): BetterAuthPlugin {
         "/federation/start",
         {
           method: "POST",
-          body: z.object({
-            home: z.uuid(),
-            offer: z.uuid().optional(),
-            item: z.object({ share: itemId, doc: itemId }).optional(),
-            conversation: itemId.optional(),
-          }),
+          body: goingSchema.extend({ home: z.uuid() }),
         },
         async (ctx) => {
           const sql = await getSql();

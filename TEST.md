@@ -3649,6 +3649,25 @@ for each MB of text.
 | The text is in no database nor log, and the names of people are not in the Hub                                                 | ✅     |
 | An instance of before (`c82b136`) is told apart, and goes on as it was                                                         | ✅     |
 
+## Round 183: calendars between instances
+
+`tests/server/federation/calendar.test.ts` (5) and `tests/federation/calendars.e2e.mjs` (10) are new; also `npm test` (1052). In Chrome, with a
+Hub and instances A, B and C, each with its own database, one person in Lima and the other in Madrid. `talk.e2e.mjs` (12) was run again.
+
+| Check                                                                                                                      | Result |
+| -------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A calendar is shared with somebody who never came: a notice at home, and it is theirs when they come                       | ✅     |
+| Without the permission it is not shared outside; one shared before stays, and is not made more                             | ✅     |
+| Nothing is asked of the other instance until the person chooses it                                                         | ✅     |
+| Its events show next to one's own by week, month and year: with hours in two time zones, of all day, and repeating          | ✅     |
+| The description does not come, and no title is in the databases of A and the Hub, nor in the logs                          | ✅     |
+| It opens there on its day; a copy goes to one's own calendar                                                               | ✅     |
+| What changes at B is seen at A; what is hidden stays hidden after opening it again                                         | ✅     |
+| With the Hub stopped it goes on; with B stopped its group says so, and the rest is seen                                    | ✅     |
+| No longer shared, or without the calendar for that role, it goes from the screen                                           | ✅     |
+| On a phone nothing is wider than the screen                                                                                | ✅     |
+| An instance of before (`c82b136`) is told apart, and goes on as it was                                                     | ✅     |
+
 ## Useful commands
 
 ```bash

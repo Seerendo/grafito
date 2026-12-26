@@ -8,8 +8,8 @@ import { type PassKind, readSearchPass, searchHomes } from "./search.ts";
 
 /**
  * What a browser at another instance may ask here for its person, with a pass that their instance
- * signed: a search (search-door.ts), or what is new (news-door.ts). It opens no session and takes
- * no cookie. What is asked is not written down, not even in an error.
+ * signed: a search (search-door.ts), what is new (news-door.ts), or their calendars
+ * (calendar-door.ts). It opens no session and takes no cookie. What is asked is not written down, not even in an error.
  */
 
 type Who = NonNullable<Awaited<ReturnType<typeof readSearchPass>>>;

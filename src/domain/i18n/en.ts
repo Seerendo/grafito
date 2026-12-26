@@ -3493,4 +3493,43 @@ export const en: Record<string, string> = {
   "Alguien de otra instancia aceptó una invitación a conversar":
     "Somebody of another instance accepted an invitation to talk",
   "Retirada una invitación a conversar": "An invitation to talk was withdrawn",
+  "Las personas de {0} no pueden usar el calendario aquí. Lo decide quien administra.":
+    "The people of {0} may not use the calendar here. Whoever administers decides it.",
+  "Las personas de esa instancia no pueden usar el calendario aquí. Lo decide quien administra.":
+    "The people of that instance may not use the calendar here. Whoever administers decides it.",
+  "Esa instancia no puede mostrar aquí sus calendarios ahora.":
+    "That instance cannot show its calendars here now.",
+  "Compartir con alguien de otra instancia": "Share with somebody of another instance",
+  "Verá el calendario entero, también lo que se escriba después. Le llega un aviso a su instancia y lo ve cuando entre. Si ese usuario no existe, nadie te lo dirá.":
+    "They will see the whole calendar, also what is written later. They get a notice at their instance and see it when they come in. If that user does not exist, nobody will tell you.",
+  "Las personas de otras instancias ven este calendario entero, también lo que se escriba después.":
+    "The people of other instances see this whole calendar, also what is written later.",
+  "No se llega a {0} desde este navegador. Si pide permiso para la red local, acéptalo.":
+    "{0} cannot be reached from this browser. If it asks for permission for the local network, accept it.",
+  "{0} tarda demasiado en responder.": "{0} takes too long to answer.",
+  "{0} no te deja ver sus calendarios ahora.": "{0} does not let you see its calendars now.",
+  "{0} no puede responder ahora.": "{0} cannot answer now.",
+  "{0} tiene demasiadas consultas. Se probará de nuevo.":
+    "{0} has too many questions. It will be tried again.",
+  "{0} respondió algo que no se entiende.": "{0} answered something that is not understood.",
+  "Abrir en {0}": "Open at {0}",
+  "Márcala para ver aquí los calendarios que tienes allí. Esa instancia sabrá cuándo los miras.":
+    "Check it to see here the calendars you have there. That instance will know when you look at them.",
+  "Hay más eventos de los que caben: mira menos días.":
+    "There are more events than fit: look at fewer days.",
+  "No tienes calendarios allí.": "You have no calendars there.",
+  "Aquí solo se ve. La descripción se lee allí.":
+    "Here it is only seen. The description is read there.",
+  "Añadir a mi calendario": "Add to my calendar",
+  "Es una copia de este día: no seguirá los cambios de {0}.":
+    "It is a copy of this day: it will not follow the changes of {0}.",
+  "Alguien ve aquí sus calendarios de otra instancia":
+    "Somebody sees here their calendars of another instance",
+  "Alguien de otra instancia ve desde allí los calendarios de aquí":
+    "Somebody of another instance sees from there the calendars of here",
+  "Calendario compartido con otra instancia": "Calendar shared with another instance",
+  "Alguien de otra instancia recogió un calendario compartido":
+    "Somebody of another instance took a shared calendar",
+  "Retirado un calendario compartido con otra instancia":
+    "A calendar shared with another instance was withdrawn",
 };

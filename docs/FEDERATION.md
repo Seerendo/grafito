@@ -299,6 +299,30 @@ with her account of A. Two things have to be so in B: the role of Sede A has **C
 - They stay in B, for as long as B keeps them. A has no copy of them.
 - Whoever comes from another instance does not create groups in B, and calls only from a conversation where they are.
 
+## Seeing the calendars of another instance
+
+Beatriz, of B, shares a calendar with Ana, of A, who sees it in A next to her own. The calendar stays at B. In B, the role of
+Sede A needs **Calendario** (**Usuarios → Roles**) and Beatriz needs **Compartir con otras instancias**. Both instances need this
+version of Grafito.
+
+1. In the menu of the calendar, **Compartir → Compartir con alguien de otra instancia**, Beatriz writes the user that Ana has in A,
+   and whether she sees it or schedules in it. As with a conversation, nobody tells her whether that user exists. Whoever came to
+   B already is found by name, as anybody else.
+2. Ana gets a notice in A, in some two minutes, and the calendar is hers when she enters B.
+3. In A, **Calendario** has the group **Otras instancias**. Ana marks **Sede B**, and what she has there shows with the rest. It is
+   off at first, and five instances can be marked at most.
+
+- **All of the calendar goes out, also what is written later.** Calendars have no classification.
+- In A they are only seen: title, hours, place and whether it repeats. The description is read in B, and changes are made there:
+  **Abrir en Sede B**. **Añadir a mi calendario** writes a copy of that day, that does not follow the original.
+- A keeps nothing of what is in them, only which ones Ana hid and their color. There are no reminders in A for them.
+- What changes in B is seen when the window comes to the front, or in two minutes. If her browser does not reach B, its group says so
+  and the rest is seen.
+- While Ana has it marked, B knows when she looks at her calendar.
+- Taking the calendar from her is done as with anybody. One shared before this version stays, but giving more needs the permission.
+- The calendar of an organization of B is seen by the people of A who are in it.
+- **Not there:** being invited to one event and answering. The calendars of mail accounts do it by email.
+
 ## Reading with an assistant
 
 Somebody of **Sede A** may read with an assistant (Claude, an IDE, any [MCP client](MCP.md)) what is shared with them at
@@ -333,15 +357,15 @@ assistants off and on ends them all.
 
 ## Who may do what
 
-| Permission of the role                    | On   | Allows                                                                                                 |
-| ----------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
-| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                                                      |
-| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators                                        |
-| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores**                                 |
-| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions                                    |
-| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave                                         |
-| Entrar en otras instancias (`.travel`)    | Both | Sign in to the instances that were accepted. It is not of the administration                           |
-| Compartir con otras instancias (`.share`) | Both | Share with people of other instances, and invite them to talk. Neither is this one, nor on a light Hub |
+| Permission of the role                    | On   | Allows                                                                                                                         |
+| ----------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Ver la federación (`federation.view`)     | Hub  | See the instances, their state, alerts and record                                                                              |
+| Administrar la federación (`.manage`)     | Hub  | Also invite, approve, suspend, revoke, and choose the operators                                                                |
+| Operar instancias (`.operate`)            | Hub  | See and ask only the instances and subjects assigned in **Operadores**                                                         |
+| Escribir políticas (`.policies`)          | Hub  | See the instances, write and assign policies, and answer exceptions                                                            |
+| Delegar en el Hub (`federation.delegate`) | Node | The whole section: delegate, approve, policies, suspend, leave                                                                 |
+| Entrar en otras instancias (`.travel`)    | Both | Sign in to the instances that were accepted. It is not of the administration                                                   |
+| Compartir con otras instancias (`.share`) | Both | Share documents and calendars with people of other instances, and invite them to talk. Neither is this one, nor on a light Hub |
 
 The system's administrators have them all, and only they can give them. For all but the last two, the role also needs
 **Administrar**. Nobody assigns instances to themselves.

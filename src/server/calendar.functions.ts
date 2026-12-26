@@ -4,6 +4,7 @@ import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { parseIcs, toIcs } from "@/domain/calendar/ics";
 import { DAY_MS, MINUTE_MS } from "@/domain/calendar/time";
+import { readOutsideId } from "@/domain/federation/calendars";
 import { requireLease } from "@/server/lease";
 import { recordAudit } from "@/server/audit";
 import {
@@ -34,6 +35,15 @@ import {
   updateEvent,
 } from "@/server/calendar-events";
 import { extensionActive } from "@/server/extensions";
+import {
+  invite,
+  invitePlaces,
+  shownInvitations,
+  withdrawInvitation,
+} from "@/server/federation/invitations";
+import { listensTo } from "@/server/federation/listening";
+import { maySharePast, outsideRefusal } from "@/server/share-access";
+import { NO_OUTSIDE } from "@/server/share";
 import { ringPeople } from "@/server/notify";
 import * as mail from "@/server/mail/calendar";
 import { scheduledBetween, takeFailures } from "@/server/mail/scheduled";
@@ -382,12 +392,21 @@ export const calendarDelete = createServerFn({ method: "POST" })
 export const calendarPreference = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
-    z.object({ id, shown: z.boolean().optional(), color: color.optional() }).parse(input),
+    z
+      .object({
+        // Also that of a calendar of another instance (outsideId).
+        id: z.string().min(1).max(200),
+        shown: z.boolean().optional(),
+        color: color.optional(),
+      })
+      .parse(input),
   )
   .handler(async ({ context, data }) => {
     try {
       const { sql, profile } = await open(context.userId);
+      const outside = readOutsideId(data.id);
       const known =
+        (outside && (await listensTo(sql, context.userId, outside.instanceId, "calendar"))) ||
         data.id === SCHEDULED ||
         (await listCalendars(sql, context.userId)).some((item) => item.id === data.id) ||
         ((await mailReady(sql, profile)) &&
@@ -452,6 +471,19 @@ export const calendarShare = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     try {
       const { sql, profile } = await open(context.userId);
+      if (data.kind === "user" && data.access) {
+        const had = (await calendarShares(sql, context.userId, data.id)).find(
+          (one) => one.kind === "user" && one.id === data.subject,
+        );
+        const no = await outsideRefusal(
+          sql,
+          context.userId,
+          data.subject,
+          had?.access ?? null,
+          data.access,
+        );
+        if (no) throw new CalendarError(no);
+      }
       const given = await setCalendarShare(sql, context.userId, data.id, {
         kind: data.kind,
         id: data.subject,
@@ -483,6 +515,66 @@ export const calendarShare = createServerFn({ method: "POST" })
         } a ${data.kind === "org" ? "la organización" : "la persona"} ${data.subject}`,
       });
       return { ok: true as const };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** With whom of other instances it may be shared, and who was invited and did not come yet. */
+export const calendarOutside = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await open(context.userId);
+      await calendarFor(sql, context.userId, data.id, "manage");
+      const [may, invitations] = await Promise.all([
+        maySharePast(sql, context.userId),
+        shownInvitations(sql, { calendarId: data.id }),
+      ]);
+      return { places: may ? await invitePlaces(sql, "calendar") : [], invitations };
+    } catch (error) {
+      failure(error);
+      return { places: [], invitations: [] };
+    }
+  });
+
+export const calendarInvite = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        id,
+        instanceId: z.uuid(),
+        login: z.string().max(200),
+        access: z.enum(["read", "edit"]),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      await calendarFor(sql, actor.id, data.id, "manage");
+      if (!(await maySharePast(sql, actor.id))) throw new CalendarError(NO_OUTSIDE);
+      return await invite(sql, actor, {
+        instanceId: data.instanceId,
+        login: data.login,
+        calendar: { id: data.id, access: data.access },
+      });
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+/** Taking one back asks only for managing the calendar. */
+export const calendarUninvite = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id, invitation: z.uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await open(context.userId);
+      await calendarFor(sql, actor.id, data.id, "manage");
+      return await withdrawInvitation(sql, actor, data.invitation, data.id);
     } catch (error) {
       return failure(error);
     }

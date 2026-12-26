@@ -1,6 +1,8 @@
 import type { PeopleEffects } from "@/server/federation/peers";
+import type { CalendarParts } from "@/server/federation/calendar-door";
 import type { NewsParts } from "@/server/federation/news-door";
 import type { SearchParts } from "@/server/federation/search-door";
+import { calendarAnswerOf } from "@/domain/federation/calendars";
 import { talksOf } from "@/domain/federation/news";
 import { RESULTS, VAULTS_WAIT_MS } from "@/domain/federation/search";
 import { revokeUser } from "@/server/lease";
@@ -48,6 +50,47 @@ export const peopleEffects: PeopleEffects = {
       () => false,
     );
   },
+  async schedule(sql, from, to, { id, access }) {
+    const [{ CalendarError, giveCalendar }, { readPermissionGrants, allows }] = await Promise.all([
+      import("@/server/calendar"),
+      import("@/server/profile"),
+    ]);
+    const may = await Promise.all([from, to].map((who) => readPermissionGrants(sql, who)));
+    if (!may.every((one) => allows(one, "calendar.use"))) return null;
+    return giveCalendar(sql, from, id, { id: to, access }).catch((error: unknown) => {
+      if (error instanceof CalendarError) return null;
+      throw error;
+    });
+  },
+  async schedules(sql, userId, calendarId) {
+    const [{ calendarFor }, { readPermissionGrants, allows }] = await Promise.all([
+      import("@/server/calendar"),
+      import("@/server/profile"),
+    ]);
+    if (!allows(await readPermissionGrants(sql, userId), "calendar.use")) return false;
+    return calendarFor(sql, userId, calendarId, "read").then(
+      () => true,
+      () => false,
+    );
+  },
+};
+
+/** The calendars that somebody of another instance has here, and what is in them those days. */
+export const calendarsForGuest: CalendarParts["look"] = async (sql, userId, { from, to }) => {
+  const [{ calendarsOf }, { readEvents }, { readPermissionGrants, allows }] = await Promise.all([
+    import("@/server/calendar"),
+    import("@/server/calendar-events"),
+    import("@/server/profile"),
+  ]);
+  if (!allows(await readPermissionGrants(sql, userId), "calendar.use")) return "refused";
+  const calendars = await calendarsOf(sql, userId);
+  const { events, more } = await readEvents(
+    sql,
+    calendars.map((one) => one.id),
+    from,
+    to,
+  );
+  return calendarAnswerOf(calendars, events, more);
 };
 
 /** What somebody of another instance has unread in the chat of here. */

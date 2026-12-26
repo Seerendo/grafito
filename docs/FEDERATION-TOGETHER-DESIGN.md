@@ -1,6 +1,6 @@
 # Chat, calendar and calls between instances: design of Phase 11
 
-> **Status: parts 11.1 (hearing at home) and 11.2 (chat) are built (2026-12-26); 11.3 (calendar) and 11.4 (calls) are not**,
+> **Status: parts 11.1 (hearing at home), 11.2 (chat) and 11.3 (calendar) are built (2026-12-26); 11.4 (calls) is not**,
 > nor the number of K5. It is used as [FEDERATION.md](FEDERATION.md#talking-with-another-instance) says. It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
 > [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md) (Phase 7), [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md)
 > (Phase 8) and [FEDERATION-SEARCH-DESIGN.md](FEDERATION-SEARCH-DESIGN.md) (Phase 9). Its marks describe commit `c82b136`,
@@ -326,19 +326,37 @@ of the conversation (K5) goes apart, before or after.
 | What wakes a question     | `follow` in `src/server/chat-hub.ts`                                                                                       |
 | Whom one listens to       | `src/server/federation/listening.ts`, `src/components/account/Travels.tsx`                                                 |
 | Who asks, in the browser  | `src/app/news-elsewhere.ts` and `src/app/elsewhere.ts`; it is shown by `src/components/notices/Bell.tsx`                   |
-| The invitations           | `src/server/federation/invitations.ts`, `src/components/chat/InviteOutside.tsx`                                            |
+| The invitations           | `src/server/federation/invitations.ts`, `src/components/share/InviteOutside.tsx`                                           |
 | Ending in a conversation  | `openGoing` in `src/server/federation/visits.ts`, `/federation/open`                                                       |
 | What a guest may not (K6) | `createGroup` in `src/server/chat.ts`, `createCall` in `src/server/calls.ts`                                               |
 | The tables                | `migrations/0100_federation_talk.sql`                                                                                      |
 
+| Part (11.3)              | Where                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Shapes and limits        | `src/domain/federation/calendars.ts`                                                                               |
+| The door                 | `src/server/federation/calendar-door.ts` and `src/routes/api/federation/calendar.ts`, over `guest-door.ts`         |
+| Whose calendars one sees | `src/server/federation/listening.ts`, chosen in **Calendario** itself                                              |
+| Who asks, and the screen | `src/app/calendar/elsewhere.ts`, `src/components/calendar/OutsideCalendars.tsx`                                    |
+| Sharing one              | `src/server/federation/invitations.ts`, and the permission in `calendarShare` (`src/server/calendar.functions.ts`) |
+| The tables               | `migrations/0101_federation_calendar.sql`                                                                          |
+
 Done otherwise:
 
+- **Seeing the calendars of an instance is chosen, off at first**, as hearing is and apart from it: that instance then knows when
+  they are looked at.
+- The door of the news says nothing of calendars. The window asks the days on screen when it opens, when it comes back to the
+  front and every two minutes, as it does with one's own. It has a door and a pass of its own: 60 questions a minute for each
+  person, 20 at once for each instance. A year is asked in six parts.
+- Home does keep which of those calendars somebody hid and the color they gave them, by their id, without a name.
+- Somebody of outside who is given a calendar hears of it at home, whichever way it was given; and it goes from there when it is taken
+  away, or their role loses **Calendario**.
 - An invitation travels as an offer does, with the same letters and in the same list at home, marked as one to talk.
 - It opens from its notice too, straight to the conversation.
 - The last page that closes loses nothing: what is unread comes again from the host when Grafito is opened.
 - The 3 and the 200 questions held are counted in each copy of the app; those of a minute, in Redis when there is one.
 
-Tests: `tests/server/federation/talk.test.ts` on PGLite, and `tests/federation/talk.e2e.mjs` on the bench.
+Tests: `tests/server/federation/talk.test.ts` and `calendar.test.ts` on PGLite, and `tests/federation/talk.e2e.mjs` and
+`calendars.e2e.mjs` on the bench.
 
 Measured there, in Chrome: a message was told at home in 0.05 to 0.1 s when a question was waiting, and in 1.9 s when it fell in the
 pause of 2 s between two. With 199 questions held, the sign-in page of B took 6 ms as before.

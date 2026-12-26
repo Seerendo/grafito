@@ -1,9 +1,10 @@
 import { Building2, EllipsisVertical, Plus, UserRound, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PALETTE } from "@/app/calendar/entry";
 import { zone } from "@/app/calendar/dates";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
+import { InviteOutside } from "@/components/share/InviteOutside";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { useContextMenu } from "@/components/ui/use-context-menu";
@@ -13,14 +14,17 @@ import {
   calendarExport,
   calendarFindPeople,
   calendarImport,
+  calendarInvite,
   calendarLeave,
+  calendarOutside,
   calendarPeople,
   calendarPreference,
   calendarRename,
   calendarShare,
+  calendarUninvite,
   type ShownCalendar,
 } from "@/server/calendar.functions";
-import type { CalendarShare } from "@/server/calendar";
+import type { CalendarShare, CalendarSubject } from "@/server/calendar";
 
 /**
  * The calendars the person has, in groups, each with its color and a box to show it; and what
@@ -259,7 +263,7 @@ export function CalendarList({
   );
 }
 
-function NameDialog({
+export function NameDialog({
   calendar,
   color: first,
   onClose,
@@ -395,25 +399,25 @@ function DeleteCalendar({
   );
 }
 
-type Found = Omit<CalendarShare, "access">;
-
 /** Who else sees a calendar, or schedules in it. */
 function ShareCalendar({ calendar, onClose }: { calendar: ShownCalendar; onClose: () => void }) {
   const [people, setPeople] = useState<CalendarShare[] | null>(null);
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<Found[]>([]);
+  const [found, setFound] = useState<CalendarSubject[]>([]);
   const [error, setError] = useState("");
   const org = calendar.kind === "org";
   const { id } = calendar;
 
-  useEffect(() => {
-    void calendarPeople({ data: { id } })
-      .catch(() => null)
-      .then((answer) => {
-        if (answer?.ok) setPeople(answer.people);
-        else setError(answer?.error ?? "No se pudo completar.");
-      });
+  const read = useCallback(async () => {
+    const answer = await calendarPeople({ data: { id } }).catch(() => null);
+    if (answer?.ok) setPeople(answer.people);
+    else setError(answer?.error ?? "No se pudo completar.");
   }, [id]);
+  const readOutside = useCallback(() => calendarOutside({ data: { id } }), [id]);
+  const [outsideAccess, setOutsideAccess] = useState<"read" | "edit">(org ? "edit" : "read");
+  useEffect(() => {
+    void read();
+  }, [read]);
   useEffect(() => {
     let alive = true;
     const timer = setTimeout(() => {
@@ -428,7 +432,7 @@ function ShareCalendar({ calendar, onClose }: { calendar: ShownCalendar; onClose
     };
   }, [query]);
 
-  const set = async (subject: Found, access: "read" | "edit" | null) => {
+  const set = async (subject: CalendarSubject, access: "read" | "edit" | null) => {
     setError("");
     const answer = await calendarShare({
       data: { id, kind: subject.kind, subject: subject.id, access },
@@ -446,15 +450,17 @@ function ShareCalendar({ calendar, onClose }: { calendar: ShownCalendar; onClose
         ? (current ?? []).map((item) =>
             item.kind === subject.kind && item.id === subject.id ? { ...item, access } : item,
           )
-        : [...rest, { ...subject, access }];
+        : [...rest, { ...subject, access, outside: false }];
     });
+    // Whether they are of another instance is known by the server.
+    if (access) void read();
   };
-  const add = (subject: Found) => {
+  const add = (subject: CalendarSubject) => {
     setQuery("");
     setFound([]);
     void set(subject, org ? "edit" : "read");
   };
-  const icon = (kind: Found["kind"]) =>
+  const icon = (kind: CalendarSubject["kind"]) =>
     kind === "org" ? (
       <Building2 aria-hidden="true" className="size-4 shrink-0 text-faint" />
     ) : (
@@ -552,6 +558,33 @@ function ShareCalendar({ calendar, onClose }: { calendar: ShownCalendar; onClose
             </li>
           ))}
         </ul>
+        {people?.some((item) => item.outside) ? (
+          <p data-ui="calendar-goes-out" className="text-xs text-muted">
+            {t(
+              "Las personas de otras instancias ven este calendario entero, también lo que se escriba después.",
+            )}
+          </p>
+        ) : null}
+        <InviteOutside
+          title={t("Compartir con alguien de otra instancia")}
+          note={t(
+            "Verá el calendario entero, también lo que se escriba después. Le llega un aviso a su instancia y lo ve cuando entre. Si ese usuario no existe, nadie te lo dirá.",
+          )}
+          noRole="Las personas de {0} no pueden usar el calendario aquí. Lo decide quien administra."
+          read={readOutside}
+          send={(to) => calendarInvite({ data: { id, ...to, access: outsideAccess } })}
+          takeBack={(invitation) => calendarUninvite({ data: { id, invitation } })}
+        >
+          <Select
+            label={t("Permiso")}
+            height="h-11"
+            value={outsideAccess}
+            onChange={(access) => setOutsideAccess(access as "read" | "edit")}
+          >
+            <option value="read">{t("Puede ver")}</option>
+            <option value="edit">{t("Puede agendar")}</option>
+          </Select>
+        </InviteOutside>
         {error ? (
           <p role="alert" className="text-danger">
             {t(error)}

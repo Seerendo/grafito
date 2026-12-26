@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { hubAddress } from "./join-code.ts";
 import { OFFERS_BROUGHT } from "./offers.ts";
+import { itemId } from "./search.ts";
 
 /**
  * People of one instance in another (docs/FEDERATION-PEOPLE-DESIGN.md): what two instances sign for
@@ -59,6 +60,8 @@ export const cardSchema = z.object({
   search: z.literal(true).optional(),
   /** It says what is new, and takes invitations to talk (news.ts). The same. */
   news: z.literal(true).optional(),
+  /** It shows its calendars, and takes those that are shared (calendars.ts). The same. */
+  calendars: z.literal(true).optional(),
   at: seconds,
 });
 export type Card = z.infer<typeof cardSchema>;
@@ -79,6 +82,27 @@ export const personSchema = z.object({
   offers: z.array(z.uuid()).max(OFFERS_BROUGHT).default([]),
 });
 export type Person = z.infer<typeof personSchema>;
+
+/**
+ * What somebody comes to: something offered, a document found by searching from their instance, a
+ * conversation, or a day of a calendar.
+ */
+export const goingSchema = z.object({
+  offer: z.uuid().optional(),
+  item: z.object({ share: itemId, doc: itemId }).optional(),
+  conversation: itemId.optional(),
+  calendar: z
+    .object({
+      id: itemId,
+      day: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+    })
+    .optional(),
+});
+
+export type Going = z.infer<typeof goingSchema>;
 
 /** `sub`: whose visits are over; null, everybody's. */
 export const endingSchema = z.object({

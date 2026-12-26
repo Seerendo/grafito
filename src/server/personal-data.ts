@@ -169,7 +169,8 @@ const SUBJECTS: Subject[] = [
       where o.sent_by = $1
       union all
       select 'invited by you', coalesce(p.name, i.instance_id::text), '',
-        coalesce(nullif(i.login, ''), g.name), 'chat', i.created_at, null, false,
+        coalesce(nullif(i.login, ''), g.name),
+        case when i.calendar_id is null then 'chat' else 'calendar' end, i.created_at, null, false,
         i.state in ('withdrawn', 'ended')
       from federation_invitation i left join federation_peer p on p.instance_id = i.instance_id
       left join federation_guest g on g.id = i.guest_id
@@ -178,7 +179,12 @@ const SUBJECTS: Subject[] = [
       select 'you hear from', coalesce(p.name, l.instance_id::text), '', '', 'notices',
         l.created_at, null, false, false
       from federation_listen l left join federation_peer p on p.instance_id = l.instance_id
-      where l.user_id = $1`,
+      where l.user_id = $1
+      union all
+      select 'you see the calendars of', coalesce(p.name, v.instance_id::text), '', '', 'calendar',
+        v.created_at, null, false, false
+      from federation_calendar_view v left join federation_peer p on p.instance_id = v.instance_id
+      where v.user_id = $1`,
   },
   {
     file: "claves-de-asistentes",

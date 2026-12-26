@@ -9,17 +9,18 @@ import {
 import { recordFederationEvent } from "./events.ts";
 import type { Outcome, Ready } from "./hub.ts";
 import { keyIdOf } from "./instance-key.ts";
-import { firstToday, guestFirstToday, listensTo } from "./listening.ts";
+import { firstToday, type Followed, guestFirstToday, listensTo } from "./listening.ts";
 import { inTouch, type PeerRow, peopleOn, readPeer } from "./peers.ts";
 import { openStatement, signStatement } from "./signing.ts";
 
 /**
  * Searching at another instance, and letting its people search here
  * (docs/FEDERATION-SEARCH-DESIGN.md). What they may read is not decided here. The passes to hear
- * what is new there (news.ts) are the same, but none serves for the other.
+ * what is new there (news.ts), and to see the calendars (calendar-door.ts), are the same, but none
+ * serves for another.
  */
 
-export type PassKind = "search" | "news";
+export type PassKind = "search" | Followed;
 
 const inSeconds = (ms: number) => Math.floor(ms / 1000);
 
@@ -62,7 +63,7 @@ export async function giveSearchPass(
   if (
     !subject ||
     !(await searchAddress(sql, to)) ||
-    (kind === "news" && !(await listensTo(sql, who.id, to)))
+    (kind !== "search" && !(await listensTo(sql, who.id, to, kind)))
   )
     return { ok: false, error: "Desde aquí no se puede buscar en esa instancia." };
   const iat = inSeconds(now);
@@ -76,7 +77,7 @@ export async function giveSearchPass(
     amr: who.secondFactor ? ["pwd", "mfa"] : [],
   };
   // One goes for the next all day long: that is written down once.
-  if (kind === "search" || (await firstToday(sql, who.id, to)))
+  if (kind === "search" || (await firstToday(sql, who.id, to, kind)))
     await recordFederationEvent(sql, {
       correlationId: pass.jti,
       targetId: to,
@@ -150,7 +151,7 @@ export async function readSearchPass(
         ${new Date((pass.exp + SKEW_SECONDS) * 1000).toISOString()})
       on conflict do nothing returning message_id
     `;
-    if (first.length && (kind === "search" || (await guestFirstToday(sql, guest.id))))
+    if (first.length && (kind === "search" || (await guestFirstToday(sql, guest.id, kind))))
       await recordFederationEvent(sql, {
         correlationId: pass.jti,
         sourceId: pass.iss,

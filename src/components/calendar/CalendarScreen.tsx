@@ -1,6 +1,7 @@
 import {
   AlarmClock,
   Bell,
+  Building2,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -28,7 +29,8 @@ import {
   titleOf,
   type Mode,
 } from "@/app/calendar/dates";
-import { PALETTE, type Entry } from "@/app/calendar/entry";
+import { colorOutside, useCalendarsElsewhere, type OutsideEvent } from "@/app/calendar/elsewhere";
+import { ownColor, type Entry } from "@/app/calendar/entry";
 import { whenWords } from "@/app/calendar/words";
 import { t } from "@/app/i18n";
 import type { MenuEvent } from "@/app/touch";
@@ -59,6 +61,7 @@ import { CalendarList } from "./CalendarList";
 import { DateJump } from "./DateJump";
 import { EventCard } from "./EventCard";
 import { EventForm, ScopeDialog } from "./EventForm";
+import { OutsideCalendars, OutsideCard } from "./OutsideCalendars";
 import {
   ListView,
   MiniMonth,
@@ -72,7 +75,8 @@ import {
 
 /**
  * The calendar: the person's own, their organizations', those shared with them and, when they
- * want, those of their mail accounts and the mail waiting to go out. Day, week, month and list
+ * want, those of their mail accounts, the mail waiting to go out and those they have at other
+ * instances. Day, week, month and list
  * over the same range of events; what is seen is kept in memory, so going back and forth is
  * immediate, and is read again when the window comes back and every two minutes.
  */
@@ -85,17 +89,11 @@ type Seen = { events: CalendarEvent[]; scheduled: ScheduledView[]; more: boolean
 type Source =
   | { kind: "event"; event: CalendarEvent }
   | { kind: "mail"; event: MailEvent }
+  | { kind: "outside"; shown: OutsideEvent }
   | { kind: "scheduled"; message: ScheduledView };
 
 const POLL_MS = 120_000;
 const EMPTY: Seen = { events: [], scheduled: [], more: false };
-
-/** Its color by default: always the same one for the same calendar. */
-function ownColor(id: string): string {
-  let sum = 0;
-  for (const char of id) sum = (sum * 31 + char.charCodeAt(0)) >>> 0;
-  return PALETTE[sum % PALETTE.length]!;
-}
 
 export function CalendarScreen() {
   const [place, setPlace] = useWindowView("calendar");
@@ -138,6 +136,8 @@ export function CalendarScreen() {
   const to = range.to.getTime();
   const key = `${from}-${to}`;
 
+  const outside = useCalendarsElsewhere(from, to);
+  const { reload: reloadOutside, events: outsideEvents } = outside;
   const [calendars, setCalendars] = useState<ShownCalendar[] | null>(null);
   const [problem, setProblem] = useState("");
   const [mailProblems, setMailProblems] = useState<string[]>([]);
@@ -209,7 +209,10 @@ export function CalendarScreen() {
       window.removeEventListener("focus", again);
     };
   }, [load]);
-  useWindowRefresh(() => void reload());
+  useWindowRefresh(() => {
+    void reload();
+    void reloadOutside();
+  });
 
   const colorOf = useCallback(
     (id: string) => calendars?.find((item) => item.id === id)?.color || ownColor(id),
@@ -327,8 +330,30 @@ export function CalendarScreen() {
         ),
       });
     }
+    for (const shown of outsideEvents) {
+      const { event, calendar, place } = shown;
+      const id = `${calendar.key}:${event.id}:${event.occurrence ?? ""}`;
+      sources.set(id, { kind: "outside", shown });
+      entries.push({
+        key: id,
+        title: event.title,
+        color: colorOutside(calendar),
+        allDay: event.allDay,
+        start: event.start,
+        end: event.end,
+        startDate: event.startDate,
+        endDate: event.endDate,
+        detail: [event.location, place.name].filter(Boolean).join(" · "),
+        look: event.done ? "done" : "plain",
+        point: event.kind === "reminder" || event.end === event.start,
+        mark: <Building2 aria-label={place.name} className="size-3 shrink-0 text-muted" />,
+        icons: event.repeats ? (
+          <Repeat aria-label={t("Se repite")} className="size-3 shrink-0 text-muted" />
+        ) : null,
+      });
+    }
     return { entries, sources };
-  }, [seen, mailEvents, calendars, colorOf, canEdit]);
+  }, [seen, mailEvents, outsideEvents, calendars, colorOf, canEdit]);
 
   // ── What is open ───────────────────────────────────────────────────────────────
   const [opened, setOpened] = useState<{ source: Source; anchor: DOMRect } | null>(null);
@@ -337,6 +362,7 @@ export function CalendarScreen() {
     event?: CalendarEvent;
     slot?: Slot;
     kind?: "event" | "reminder";
+    copy?: Omit<OutsideEvent, "calendar">;
   } | null>(null);
   const [asking, setAsking] = useState<{ event: CalendarEvent; to: Moved | null } | null>(null);
   const [searching, setSearching] = useState(false);
@@ -518,6 +544,7 @@ export function CalendarScreen() {
   }, [entries]);
   const openedEvent = opened?.source.kind === "event" ? opened.source.event : null;
   const mailEvent = opened?.source.kind === "mail" ? opened.source.event : null;
+  const there = opened?.source.kind === "outside" ? opened.source.shown : null;
   const iconButton = "grid size-9 shrink-0 place-items-center rounded-md hover:bg-elevated";
 
   const sidebar = (
@@ -552,6 +579,7 @@ export function CalendarScreen() {
           onReload={() => void reload()}
         />
       ) : null}
+      <OutsideCalendars {...outside} />
     </aside>
   );
 
@@ -718,6 +746,21 @@ export function CalendarScreen() {
           anchor={opened.anchor}
           onClose={close}
           onChange={() => void reload()}
+        />
+      ) : null}
+      {there ? (
+        <OutsideCard
+          shown={there}
+          anchor={opened!.anchor}
+          onClose={close}
+          onCopy={
+            writable.length
+              ? () => {
+                  close();
+                  setForm({ copy: there });
+                }
+              : null
+          }
         />
       ) : null}
       {mailEvent ? (

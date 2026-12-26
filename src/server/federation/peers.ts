@@ -51,7 +51,7 @@ export type PeopleEffects = {
   tell(
     sql: Sql,
     notice: {
-      kind: "share" | "taken" | "invite" | "joined";
+      kind: "share" | "taken" | "invite" | "joined" | "calendar";
       userId: string;
       actor: string;
       title: string;
@@ -62,6 +62,15 @@ export type PeopleEffects = {
   talk(sql: Sql, from: string, to: string): Promise<string | null>;
   /** Whether somebody is in a conversation (server/chat.ts). */
   talks(sql: Sql, userId: string, conversationId: string): Promise<boolean>;
+  /** Share a calendar with somebody of here, and its name; null when either of them may not. */
+  schedule(
+    sql: Sql,
+    from: string,
+    to: string,
+    calendar: { id: string; access: "read" | "edit" },
+  ): Promise<string | null>;
+  /** Whether somebody sees a calendar (server/calendar.ts). */
+  schedules(sql: Sql, userId: string, calendarId: string): Promise<boolean>;
 };
 
 /** A letter nobody answered is told again. */
@@ -90,6 +99,7 @@ export type PeerRow = {
   seal_key: string | null;
   search: boolean;
   news: boolean;
+  calendars: boolean;
 };
 
 export const peopleOn = async (sql: Sql): Promise<boolean> =>
@@ -115,8 +125,10 @@ async function ownCard(sql: Sql, self: Ready): Promise<PeopleTold["card"]> {
     url,
     publicKey: self.key.publicKey,
     sealKey: sealKeyOf(self.key),
-    // A light Hub has neither documents nor chat.
-    ...(isLightHub(process.env) ? {} : { search: true as const, news: true as const }),
+    // A light Hub has neither documents, chat nor calendars.
+    ...(isLightHub(process.env)
+      ? {}
+      : { search: true as const, news: true as const, calendars: true as const }),
     at: Math.floor(nowSeconds() / DAY) * DAY,
   };
   const rows = await sql<{ certificate: string }>`
@@ -277,12 +289,13 @@ async function takeCard(
       : false;
   await sql`
     insert into federation_peer (instance_id, name, url, card_key, card_at, seal_key,
-      search, news)
+      search, news, calendars)
     values (${id}, ${card.name}, ${card.url}, ${card.publicKey}, ${card.at},
-      ${card.sealKey ?? null}, ${card.search === true}, ${card.news === true})
+      ${card.sealKey ?? null}, ${card.search === true}, ${card.news === true},
+      ${card.calendars === true})
     on conflict (instance_id) do update set name = excluded.name, url = excluded.url,
       card_key = excluded.card_key, card_at = excluded.card_at, seal_key = excluded.seal_key,
-      search = excluded.search, news = excluded.news,
+      search = excluded.search, news = excluded.news, calendars = excluded.calendars,
       introduced = true, renewed_at = now(),
       public_key = case when ${follows} then excluded.card_key else federation_peer.public_key end
   `;

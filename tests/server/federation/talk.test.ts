@@ -210,7 +210,7 @@ test("invitar a quien nunca entró: lo sabe en casa, y la conversación se hace 
   assert.deepEqual(await send(`@${who.login.toUpperCase()}`), { ok: true });
   assert.deepEqual(await send(who.login), { ok: true }, "the same one waits already");
   assert.deepEqual(await send("no-existe"), { ok: true });
-  const shown = await shownInvitations(host.at.sql, beatriz.id);
+  const shown = await shownInvitations(host.at.sql, { userId: beatriz.id });
   assert.deepEqual(
     shown.map((one) => one.state),
     ["sent", "sent"],
@@ -223,7 +223,7 @@ test("invitar a quien nunca entró: lo sabe en casa, y la conversación se hace 
   );
   // The Hub sees neither, and both look the same to whoever invites.
   assert.ok(!heard.some((text) => decoded(text).includes("Beatriz")));
-  assert.deepEqual(await shownInvitations(host.at.sql, beatriz.id), shown);
+  assert.deepEqual(await shownInvitations(host.at.sql, { userId: beatriz.id }), shown);
 
   const [there] = await remoteShares(home.at.sql, who.id);
   const [item] = there!.items;
@@ -250,7 +250,7 @@ test("invitar a quien nunca entró: lo sabe en casa, y la conversación se hace 
   // And again later, by its notice.
   assert.deepEqual(((await go()) as { open: unknown }).open, arrival.open);
   assert.equal(rung.filter((one) => one.kind === "joined").length, 1);
-  assert.equal((await shownInvitations(host.at.sql, beatriz.id)).length, 1);
+  assert.equal((await shownInvitations(host.at.sql, { userId: beatriz.id })).length, 1);
 });
 
 const decoded = (text: string) =>
@@ -273,7 +273,7 @@ test("una invitación se retira, vence, y sin el permiso no vale", async () => {
   await send();
   await deliver();
   assert.equal((await items()).length, 1);
-  const [one] = await shownInvitations(host.at.sql, beatriz.id);
+  const [one] = await shownInvitations(host.at.sql, { userId: beatriz.id });
   assert.equal((await withdrawInvitation(host.at.sql, { id: "x", name: "x" }, one!.id)).ok, false);
   assert.deepEqual(await withdrawInvitation(host.at.sql, beatriz, one!.id), { ok: true });
   // Before the news of it: it opens nothing.
@@ -294,7 +294,7 @@ test("una invitación se retira, vence, y sin el permiso no vale", async () => {
   await deliver();
   assert.deepEqual(await items(), []);
   assert.deepEqual(
-    (await shownInvitations(host.at.sql, beatriz.id)).map((sent) => sent.state),
+    (await shownInvitations(host.at.sql, { userId: beatriz.id })).map((sent) => sent.state),
     ["ended"],
   );
 

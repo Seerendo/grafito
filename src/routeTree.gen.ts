@@ -45,6 +45,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCallsHookRouteImport } from './routes/api/calls/hook'
 import { Route as ApiChatStreamRouteImport } from './routes/api/chat/stream'
 import { Route as ApiDrawingsIdRouteImport } from './routes/api/drawings/$id'
+import { Route as ApiFederationCalendarRouteImport } from './routes/api/federation/calendar'
 import { Route as ApiFederationMcpRouteImport } from './routes/api/federation/mcp'
 import { Route as ApiFederationNewsRouteImport } from './routes/api/federation/news'
 import { Route as ApiFederationSearchRouteImport } from './routes/api/federation/search'
@@ -257,6 +258,11 @@ const ApiDrawingsIdRoute = ApiDrawingsIdRouteImport.update({
   path: '/api/drawings/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFederationCalendarRoute = ApiFederationCalendarRouteImport.update({
+  id: '/api/federation/calendar',
+  path: '/api/federation/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFederationMcpRoute = ApiFederationMcpRouteImport.update({
   id: '/api/federation/mcp',
   path: '/api/federation/mcp',
@@ -453,6 +459,7 @@ export interface FileRoutesByFullPath {
   '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
+  '/api/federation/calendar': typeof ApiFederationCalendarRoute
   '/api/federation/mcp': typeof ApiFederationMcpRoute
   '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
@@ -521,6 +528,7 @@ export interface FileRoutesByTo {
   '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
+  '/api/federation/calendar': typeof ApiFederationCalendarRoute
   '/api/federation/mcp': typeof ApiFederationMcpRoute
   '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
@@ -591,6 +599,7 @@ export interface FileRoutesById {
   '/api/calls/hook': typeof ApiCallsHookRoute
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
+  '/api/federation/calendar': typeof ApiFederationCalendarRoute
   '/api/federation/mcp': typeof ApiFederationMcpRoute
   '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
@@ -662,6 +671,7 @@ export interface FileRouteTypes {
     | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
+    | '/api/federation/calendar'
     | '/api/federation/mcp'
     | '/api/federation/news'
     | '/api/federation/search'
@@ -730,6 +740,7 @@ export interface FileRouteTypes {
     | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
+    | '/api/federation/calendar'
     | '/api/federation/mcp'
     | '/api/federation/news'
     | '/api/federation/search'
@@ -799,6 +810,7 @@ export interface FileRouteTypes {
     | '/api/calls/hook'
     | '/api/chat/stream'
     | '/api/drawings/$id'
+    | '/api/federation/calendar'
     | '/api/federation/mcp'
     | '/api/federation/news'
     | '/api/federation/search'
@@ -867,6 +879,7 @@ export interface RootRouteChildren {
   ApiCallsHookRoute: typeof ApiCallsHookRoute
   ApiChatStreamRoute: typeof ApiChatStreamRoute
   ApiDrawingsIdRoute: typeof ApiDrawingsIdRoute
+  ApiFederationCalendarRoute: typeof ApiFederationCalendarRoute
   ApiFederationMcpRoute: typeof ApiFederationMcpRoute
   ApiFederationNewsRoute: typeof ApiFederationNewsRoute
   ApiFederationSearchRoute: typeof ApiFederationSearchRoute
@@ -1142,6 +1155,13 @@ declare module '@tanstack/react-router' {
       path: '/api/drawings/$id'
       fullPath: '/api/drawings/$id'
       preLoaderRoute: typeof ApiDrawingsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/federation/calendar': {
+      id: '/api/federation/calendar'
+      path: '/api/federation/calendar'
+      fullPath: '/api/federation/calendar'
+      preLoaderRoute: typeof ApiFederationCalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/federation/mcp': {
@@ -1512,6 +1532,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCallsHookRoute: ApiCallsHookRoute,
   ApiChatStreamRoute: ApiChatStreamRoute,
   ApiDrawingsIdRoute: ApiDrawingsIdRoute,
+  ApiFederationCalendarRoute: ApiFederationCalendarRoute,
   ApiFederationMcpRoute: ApiFederationMcpRoute,
   ApiFederationNewsRoute: ApiFederationNewsRoute,
   ApiFederationSearchRoute: ApiFederationSearchRoute,
