@@ -57,10 +57,21 @@ export async function offersRefused(
     if (!place) return "Esta instancia no recibe ahora a personas de esa otra.";
     if (!place.ready) return "Esa instancia tiene que actualizar Grafito para recibirlo.";
   }
+  return tooManyWait(sql, senderId, offers.length);
+}
+
+/** Of what somebody sent and nobody took: the shares, and the invitations to talk. */
+export async function tooManyWait(
+  sql: Sql,
+  senderId: string,
+  more: number,
+): Promise<string | null> {
   const [waiting] = await sql<{ n: number }>`
-    select count(*)::int as n from federation_offer where sent_by = ${senderId} and state = 'sent'
+    select (select count(*) from federation_offer where sent_by = ${senderId} and state = 'sent')::int
+      + (select count(*) from federation_invitation
+          where sent_by = ${senderId} and state = 'sent')::int as n
   `;
-  return Number(waiting?.n) + offers.length > OFFERS_WAITING
+  return Number(waiting?.n) + more > OFFERS_WAITING
     ? `Como mucho ${OFFERS_WAITING} avisos sin recoger. Retira alguno.`
     : null;
 }

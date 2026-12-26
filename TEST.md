@@ -3629,6 +3629,26 @@ for each MB of text.
 | In a workspace, only whoever may edit the folder gives it a colour, and all see it                                                   | ✅     |
 | A name of 150 characters without spaces does not widen the share dialog, on a phone either                                           | ✅     |
 
+## Round 182: hearing at home, and talking with another instance
+
+`tests/server/federation/talk.test.ts` (8) and `tests/federation/talk.e2e.mjs` (12) are new, with a test more in
+`federation/guests`; also `npm test`. In Chrome, with a Hub and instances A, B and C, each with its own database.
+`search.e2e.mjs` (11) and `sharing.e2e.mjs` (12) were passed again.
+
+| Check                                                                                                                          | Result |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Somebody who never came is invited, gets a notice at home, comes, and both write encrypted                                     | ✅     |
+| A user that does not exist looks the same to whoever invites; without the permission nobody invites; taken back, opens nothing | ✅     |
+| Nothing is asked of the other instance until the person chooses it; of two pages open, one asks                                | ✅     |
+| With the page of B closed, a message is told at A in less than 3 seconds, with who and how many and never the text             | ✅     |
+| Listening does not show the person as connected, and the pass of the search does not serve for it, nor the other way round     | ✅     |
+| It goes on with the Hub stopped, and after B restarts                                                                          | ✅     |
+| With 200 questions held, B answers its own people as before, and the next ones are told to come later                          | ✅     |
+| Without the chat, or closed, nothing more is told                                                                              | ✅     |
+| Whoever is of another instance makes no groups, and calls only from a conversation                                             | ✅     |
+| The text is in no database nor log, and the names of people are not in the Hub                                                 | ✅     |
+| An instance of before (`c82b136`) is told apart, and goes on as it was                                                         | ✅     |
+
 ## Useful commands
 
 ```bash

@@ -1,6 +1,7 @@
 import { Shield, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useChatLive } from "@/app/chat/live";
+import { useChatStore } from "@/app/chat/store";
 import { t } from "@/app/i18n";
 import { useChosen, type Person } from "@/app/people";
 import { toast } from "@/app/toast";
@@ -16,6 +17,7 @@ import {
   type GroupChange,
 } from "@/server/chat.functions";
 import type { Member } from "@/server/chat";
+import { InviteOutside } from "./InviteOutside";
 
 async function loadPeople(query: string): Promise<Person[]> {
   const answer = await chatPeople({ data: { query } });
@@ -40,6 +42,7 @@ export function NewChat({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const chosen = useChosen();
+  const guest = useChatStore((state) => state.guest);
 
   const finish = async (work: ReturnType<typeof chatOpenDirect | typeof chatCreateGroup>) => {
     setBusy(true);
@@ -102,13 +105,16 @@ export function NewChat({
               if (!busy) void finish(chatOpenDirect({ data: { userId: person.id } }));
             }}
           />
-          <button
-            type="button"
-            onClick={() => setGroup(true)}
-            className="mt-3 h-10 w-full rounded-md border border-line text-sm text-fg hover:bg-elevated"
-          >
-            {t("Nuevo grupo")}
-          </button>
+          {guest ? null : (
+            <button
+              type="button"
+              onClick={() => setGroup(true)}
+              className="mt-3 h-10 w-full rounded-md border border-line text-sm text-fg hover:bg-elevated"
+            >
+              {t("Nuevo grupo")}
+            </button>
+          )}
+          <InviteOutside />
         </>
       )}
       {error ? <p className="mt-3 text-sm text-danger">{t(error)}</p> : null}

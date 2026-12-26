@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FolderInput,
   Handshake,
+  MessageCircle,
   MessageSquare,
   Share2,
   UserCheck,
@@ -18,6 +19,14 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { startChat } from "@/app/chat/live";
 import { getLocale, t } from "@/app/i18n";
+import {
+  hideTalk,
+  openTalk,
+  saysTalk,
+  startElsewhere,
+  useElsewhere,
+  useHeardUnread,
+} from "@/app/news-elsewhere";
 import {
   clearAll,
   countLabel,
@@ -45,6 +54,8 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   "recording-cut": Video,
   "recording-lost": VideoOff,
   federation: Handshake,
+  invite: MessageCircle,
+  joined: UserCheck,
 };
 
 const when = (at: number) => {
@@ -74,12 +85,15 @@ export function Count({ value, className = "" }: { value: number; className?: st
 /** The bell of the taskbar. It also keeps the connection that the chat and the notices share. */
 export function Bell() {
   const owner = useVault((state) => state.owner);
-  const unread = useNotices((state) => state.unread);
+  const unread = useNotices((state) => state.unread) + useHeardUnread();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (owner) return startChat(owner);
+  }, [owner]);
+  useEffect(() => {
+    if (owner) return startElsewhere(owner);
   }, [owner]);
   useEffect(() => {
     if (!open) return;
@@ -127,7 +141,7 @@ function Panel({ onClose }: { onClose: () => void }) {
     <section
       data-ui="notices"
       aria-label={t("Notificaciones")}
-      className="fixed right-2 bottom-16 z-50 flex max-h-[min(32rem,calc(100dvh-6rem))] w-96 max-w-[calc(100vw-1rem)] flex-col rounded-xl border border-line bg-surface shadow-2xl"
+      className="fixed right-2 bottom-16 z-50 flex max-h-[min(32rem,calc(100dvh-6rem))] w-96 max-w-[calc(100vw-2.25rem)] flex-col rounded-xl border border-line bg-surface shadow-2xl"
     >
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
         <h2 className="font-semibold">{t("Notificaciones")}</h2>
@@ -141,6 +155,7 @@ function Panel({ onClose }: { onClose: () => void }) {
           </button>
         ) : null}
       </header>
+      <Heard onClose={onClose} />
       {list?.length ? (
         <ul className="min-h-0 overflow-y-auto p-1">
           {list.map((notice) => (
@@ -173,6 +188,39 @@ function Panel({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** What is unread at other instances: it stays until it is read there. */
+function Heard({ onClose }: { onClose: () => void }) {
+  const heard = useElsewhere((state) => state.heard);
+  const talks = heard.flatMap(({ place, talks }) => talks.map((talk) => ({ place, talk })));
+  if (!talks.length) return null;
+  return (
+    <section
+      data-ui="heard"
+      aria-label={t("En otras instancias")}
+      className="max-h-56 shrink-0 overflow-y-auto border-b border-line p-1"
+    >
+      <h3 className="px-3 pt-2 pb-1 text-xs font-medium text-muted">{t("En otras instancias")}</h3>
+      <ul>
+        {talks.map((one) => (
+          <li key={`${one.place.id}:${one.talk.id}`}>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                openTalk(one.place, one.talk.id);
+              }}
+              className="flex w-full items-start gap-3 rounded-lg p-3 text-left text-sm hover:bg-elevated"
+            >
+              <MessageCircle className="mt-0.5 size-5 shrink-0 text-accent" />
+              <span className="line-clamp-3 min-w-0 flex-1 break-words">{saysTalk(one)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Said({ notice }: { notice: Notice }) {
   const Icon = ICONS[notice.kind];
   return (
@@ -189,9 +237,34 @@ function Said({ notice }: { notice: Notice }) {
 /** What just arrived, for a moment, in the corner. */
 export function FreshNotices() {
   const fresh = useNotices((state) => state.fresh);
-  if (!fresh.length) return null;
+  const talks = useElsewhere((state) => state.fresh);
+  if (!fresh.length && !talks.length) return null;
   return (
     <div data-ui="fresh-notices" role="status" className="flex flex-col gap-2">
+      {talks.map((one) => (
+        <div
+          key={one.id}
+          data-heard={one.place.name}
+          className="flex items-start gap-1 rounded-xl border border-line bg-surface p-3 text-sm shadow-2xl"
+        >
+          <button
+            type="button"
+            onClick={() => openTalk(one.place, one.talk.id)}
+            className="flex min-w-0 flex-1 items-start gap-3 text-left"
+          >
+            <MessageCircle className="mt-0.5 size-5 shrink-0 text-accent" />
+            <span className="line-clamp-3 min-w-0 flex-1 break-words">{saysTalk(one)}</span>
+          </button>
+          <button
+            type="button"
+            aria-label={t("Cerrar")}
+            onClick={() => hideTalk(one.id)}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ))}
       {fresh.map((notice) => (
         <div
           key={notice.id}

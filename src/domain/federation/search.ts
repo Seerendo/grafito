@@ -101,7 +101,8 @@ export function answerOf(found: readonly Found[], partial: boolean): SearchAnswe
 
 /**
  * Asks from a worker, whose own rules let it talk to that one address: the page keeps talking
- * only to its own server. It gives back text, that the page checks.
+ * only to its own server. It gives back text, that the page checks. It serves for one question
+ * after another (app/elsewhere.ts).
  */
 export const WORKER_CODE = `onmessage = async ({ data }) => {
   try {
@@ -109,7 +110,7 @@ export const WORKER_CODE = `onmessage = async ({ data }) => {
       method: "POST", mode: "cors", credentials: "omit", redirect: "error",
       referrerPolicy: "no-referrer", cache: "no-store",
       headers: { "content-type": "application/json", authorization: "Bearer " + data.pass },
-      body: JSON.stringify({ q: data.q }),
+      body: JSON.stringify(data.body),
     });
     const reader = answer.body.getReader();
     const parts = [];

@@ -46,6 +46,7 @@ import { Route as ApiCallsHookRouteImport } from './routes/api/calls/hook'
 import { Route as ApiChatStreamRouteImport } from './routes/api/chat/stream'
 import { Route as ApiDrawingsIdRouteImport } from './routes/api/drawings/$id'
 import { Route as ApiFederationMcpRouteImport } from './routes/api/federation/mcp'
+import { Route as ApiFederationNewsRouteImport } from './routes/api/federation/news'
 import { Route as ApiFederationSearchRouteImport } from './routes/api/federation/search'
 import { Route as ApiFederationSearchWorkerRouteImport } from './routes/api/federation/search-worker'
 import { Route as ApiFilesIdRouteImport } from './routes/api/files/$id'
@@ -261,6 +262,11 @@ const ApiFederationMcpRoute = ApiFederationMcpRouteImport.update({
   path: '/api/federation/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFederationNewsRoute = ApiFederationNewsRouteImport.update({
+  id: '/api/federation/news',
+  path: '/api/federation/news',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFederationSearchRoute = ApiFederationSearchRouteImport.update({
   id: '/api/federation/search',
   path: '/api/federation/search',
@@ -448,6 +454,7 @@ export interface FileRoutesByFullPath {
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/federation/mcp': typeof ApiFederationMcpRoute
+  '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -515,6 +522,7 @@ export interface FileRoutesByTo {
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/federation/mcp': typeof ApiFederationMcpRoute
+  '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -584,6 +592,7 @@ export interface FileRoutesById {
   '/api/chat/stream': typeof ApiChatStreamRoute
   '/api/drawings/$id': typeof ApiDrawingsIdRoute
   '/api/federation/mcp': typeof ApiFederationMcpRoute
+  '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
   '/api/files/$id': typeof ApiFilesIdRoute
@@ -654,6 +663,7 @@ export interface FileRouteTypes {
     | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/federation/mcp'
+    | '/api/federation/news'
     | '/api/federation/search'
     | '/api/federation/search-worker'
     | '/api/files/$id'
@@ -721,6 +731,7 @@ export interface FileRouteTypes {
     | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/federation/mcp'
+    | '/api/federation/news'
     | '/api/federation/search'
     | '/api/federation/search-worker'
     | '/api/files/$id'
@@ -789,6 +800,7 @@ export interface FileRouteTypes {
     | '/api/chat/stream'
     | '/api/drawings/$id'
     | '/api/federation/mcp'
+    | '/api/federation/news'
     | '/api/federation/search'
     | '/api/federation/search-worker'
     | '/api/files/$id'
@@ -856,6 +868,7 @@ export interface RootRouteChildren {
   ApiChatStreamRoute: typeof ApiChatStreamRoute
   ApiDrawingsIdRoute: typeof ApiDrawingsIdRoute
   ApiFederationMcpRoute: typeof ApiFederationMcpRoute
+  ApiFederationNewsRoute: typeof ApiFederationNewsRoute
   ApiFederationSearchRoute: typeof ApiFederationSearchRoute
   ApiFederationSearchWorkerRoute: typeof ApiFederationSearchWorkerRoute
   ApiFilesIdRoute: typeof ApiFilesIdRoute
@@ -1136,6 +1149,13 @@ declare module '@tanstack/react-router' {
       path: '/api/federation/mcp'
       fullPath: '/api/federation/mcp'
       preLoaderRoute: typeof ApiFederationMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/federation/news': {
+      id: '/api/federation/news'
+      path: '/api/federation/news'
+      fullPath: '/api/federation/news'
+      preLoaderRoute: typeof ApiFederationNewsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/federation/search': {
@@ -1493,6 +1513,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatStreamRoute: ApiChatStreamRoute,
   ApiDrawingsIdRoute: ApiDrawingsIdRoute,
   ApiFederationMcpRoute: ApiFederationMcpRoute,
+  ApiFederationNewsRoute: ApiFederationNewsRoute,
   ApiFederationSearchRoute: ApiFederationSearchRoute,
   ApiFederationSearchWorkerRoute: ApiFederationSearchWorkerRoute,
   ApiFilesIdRoute: ApiFilesIdRoute,
@@ -1516,13 +1537,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

@@ -166,7 +166,19 @@ const SUBJECTS: Subject[] = [
       from federation_offer o left join federation_peer p on p.instance_id = o.instance_id
       left join share_item s on s.id = o.share_id
       left join federation_guest g on g.id = o.guest_id
-      where o.sent_by = $1`,
+      where o.sent_by = $1
+      union all
+      select 'invited by you', coalesce(p.name, i.instance_id::text), '',
+        coalesce(nullif(i.login, ''), g.name), 'chat', i.created_at, null, false,
+        i.state in ('withdrawn', 'ended')
+      from federation_invitation i left join federation_peer p on p.instance_id = i.instance_id
+      left join federation_guest g on g.id = i.guest_id
+      where i.sent_by = $1
+      union all
+      select 'you hear from', coalesce(p.name, l.instance_id::text), '', '', 'notices',
+        l.created_at, null, false, false
+      from federation_listen l left join federation_peer p on p.instance_id = l.instance_id
+      where l.user_id = $1`,
   },
   {
     file: "claves-de-asistentes",

@@ -27,7 +27,7 @@ import type { Sql } from "@/lib/db";
 import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
 import { membersAmong, type Audience } from "./chat-hub.ts";
 import { notice } from "./notices.ts";
-import { findable } from "./guests.ts";
+import { findable, isGuest } from "./guests.ts";
 
 /**
  * Conversations, who is in them and their messages. Every call starts from what the person may
@@ -809,6 +809,8 @@ export async function createGroup(
   input: { name: string; people: readonly string[] },
 ): Promise<{ id: string; message: ChatMessage }> {
   const name = nameOf(input.name);
+  if (await isGuest(sql, actor.id))
+    throw new ChatError("Las personas de otras instancias no crean grupos aquí.");
   const people = await allowedAmong(
     sql,
     actor.id,

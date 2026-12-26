@@ -24,6 +24,7 @@ import {
   stopTravel,
   travelsOf,
 } from "@/server/federation/visits";
+import { listenPlaces, setListening } from "@/server/federation/listening";
 import { isGuest } from "@/server/guests";
 import { peopleEffects } from "@/server/visits";
 import { requireLease } from "@/server/lease";
@@ -113,10 +114,12 @@ export const placesToSearch = createServerFn({ method: "GET" })
     return places.map((place) => ({ ...place, home: instanceId }));
   });
 
-/** To search at one of them, from the browser. What is searched is not said here. */
+/** To search at one of them, or to hear from it, from the browser. What is said is not told here. */
 export const searchPass = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ to: z.uuid() }).parse(input))
+  .validator((input: unknown) =>
+    z.object({ to: z.uuid(), kind: z.enum(["search", "news"]).default("search") }).parse(input),
+  )
   .handler(async ({ context, data }) => {
     const who = await traveller(context.userId);
     const self = who && (await ensureIdentity(who.sql));
@@ -131,8 +134,28 @@ export const searchPass = createServerFn({ method: "POST" })
         secondFactor: await secondFactorOf(sql, context.userId),
       },
       data.to,
+      Date.now(),
+      data.kind,
     );
   });
+
+/** The instances that may tell the person here what is new for them there, and whether they do. */
+export const placesToHear = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const who = await traveller(context.userId);
+    const places = who ? await listenPlaces(who.sql, context.userId) : [];
+    if (!places.length) return [];
+    const { instanceId } = await ensureIdentity(who!.sql);
+    return places.map((place) => ({ ...place, home: instanceId }));
+  });
+
+export const hearFrom = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ instance: z.uuid(), on: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) =>
+    setListening(await requireLease(context.userId), context.userId, data.instance, data.on),
+  );
 
 /** What people of other instances share with this one, by instance. */
 export const sharedFromOutside = createServerFn({ method: "GET" })
@@ -185,6 +208,7 @@ export const openOffered = createServerFn({ method: "GET" })
       .object({
         offer: z.uuid().optional(),
         item: z.object({ share: itemId, doc: itemId }).optional(),
+        conversation: itemId.optional(),
       })
       .parse(input),
   )

@@ -44,6 +44,7 @@ export function ChatScreen() {
   const id = place?.conversation ?? null;
   const conversations = useChatStore((state) => state.conversations);
   const error = useChatStore((state) => state.error);
+  const guest = useChatStore((state) => state.guest);
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState<"direct" | "group" | null>(null);
   const go = useCallback(
@@ -148,7 +149,7 @@ export function ChatScreen() {
             onContextMenu={(event) =>
               menu.open(event, [
                 { label: t("Nuevo mensaje directo"), onClick: () => setAdding("direct") },
-                { label: t("Nuevo grupo"), onClick: () => setAdding("group") },
+                ...(guest ? [] : [{ label: t("Nuevo grupo"), onClick: () => setAdding("group") }]),
               ])
             }
             className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
@@ -164,7 +165,7 @@ export function ChatScreen() {
                 <Group
                   title={t("Canales y grupos")}
                   add={t("Nuevo grupo")}
-                  onAdd={() => setAdding("group")}
+                  onAdd={guest ? undefined : () => setAdding("group")}
                   items={shown.filter((item) => item.kind !== "direct")}
                   current={id}
                   onOpen={go}
@@ -387,7 +388,8 @@ function Group({
   add: string;
   items: Conversation[];
   current: string | null;
-  onAdd: () => void;
+  /** Without it, nobody adds here. */
+  onAdd?: () => void;
   onOpen: (id: string) => void;
   onMenu: (event: React.MouseEvent, item: Conversation) => void;
 }) {
@@ -407,15 +409,17 @@ function Group({
           <ChevronDown className={`size-3.5 shrink-0 ${folded ? "-rotate-90" : ""}`} />
           <span className="truncate">{title}</span>
         </button>
-        <button
-          type="button"
-          aria-label={add}
-          title={add}
-          onClick={onAdd}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
-        >
-          <Plus className="size-4" />
-        </button>
+        {onAdd ? (
+          <button
+            type="button"
+            aria-label={add}
+            title={add}
+            onClick={onAdd}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+          >
+            <Plus className="size-4" />
+          </button>
+        ) : null}
       </div>
       <ul>
         {shown.map((item) => (

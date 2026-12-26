@@ -1,4 +1,12 @@
-import { Building2, ExternalLink, FileText, FolderOpen, House, X } from "lucide-react";
+import {
+  Building2,
+  ExternalLink,
+  FileText,
+  FolderOpen,
+  House,
+  MessageCircle,
+  X,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { intl, t } from "@/app/i18n";
 import type { useOutside } from "@/app/outside";
@@ -98,7 +106,9 @@ function RemoteShares({ place, reload }: { place: Place; reload: Outside["reload
       {place.items.length ? (
         <ul className="mt-1 overflow-hidden rounded-lg border border-line bg-surface">
           {place.items.map((item) => {
-            const Icon = item.kind === "portfolio" ? FolderOpen : FileText;
+            const chat = item.kind === "chat";
+            const Icon = chat ? MessageCircle : item.kind === "portfolio" ? FolderOpen : FileText;
+            const title = chat ? t("Invitación a conversar") : item.title || t("Sin título");
             const query = new URLSearchParams({ instance: place.id, offer: item.id });
             return (
               <li key={item.id} className="flex items-center border-b border-line last:border-b-0">
@@ -113,7 +123,7 @@ function RemoteShares({ place, reload }: { place: Place; reload: Outside["reload
                     <span
                       className={`block truncate text-sm ${item.opened ? "" : "font-semibold"}`}
                     >
-                      {item.title || t("Sin título")}
+                      {title}
                     </span>
                     <span className="block text-xs text-muted">
                       {t("De {0}", { 0: item.by || place.name })} · {day(item.at)}
@@ -123,9 +133,7 @@ function RemoteShares({ place, reload }: { place: Place; reload: Outside["reload
                 </a>
                 <button
                   type="button"
-                  aria-label={t("Quitar «{0}» de la lista", {
-                    0: item.title || t("Sin título"),
-                  })}
+                  aria-label={t("Quitar «{0}» de la lista", { 0: title })}
                   title={t("Quitar de la lista")}
                   onClick={() =>
                     change(() => hideFromOutside({ data: { instance: place.id, offer: item.id } }))

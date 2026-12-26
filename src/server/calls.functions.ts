@@ -30,6 +30,7 @@ import {
 } from "@/server/calls";
 import { ChatError, type Actor } from "@/server/chat";
 import { extensionActive } from "@/server/extensions";
+import { isGuest } from "@/server/guests";
 import { requireLease } from "@/server/lease";
 import { MediaError, networkWarning, passFor } from "@/server/livekit";
 import { peopleAllowed, peopleNames } from "@/server/people";
@@ -96,7 +97,11 @@ export const callsList = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     try {
       const { sql } = await openCalls(context.userId);
-      return { ok: true as const, calls: await listCalls(sql, context.userId) };
+      const [calls, guest] = await Promise.all([
+        listCalls(sql, context.userId),
+        isGuest(sql, context.userId),
+      ]);
+      return { ok: true as const, calls, guest };
     } catch (error) {
       return callFailure(error);
     }

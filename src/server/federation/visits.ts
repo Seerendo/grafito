@@ -17,6 +17,7 @@ import { itemId } from "../../domain/federation/search.ts";
 import { recordFederationEvent } from "./events.ts";
 import type { Actor, Outcome, Ready } from "./hub.ts";
 import { keyIdOf } from "./instance-key.ts";
+import { openInvitation, takeInvitations } from "./invitations.ts";
 import { openOffer, sharedByInstance, takeOffers } from "./offers.ts";
 import {
   endVisits,
@@ -166,18 +167,29 @@ export async function homes(sql: Sql): Promise<{ id: string; name: string }[]> {
     .map(({ instance_id, name }) => ({ id: instance_id, name }));
 }
 
-/** To something offered, or to a document found by searching from their instance. */
-export type Going = { offer?: string; item?: { share: string; doc: string } };
-/** What opens: a share, and a document of it. */
-export type Opens = { share: string; doc?: string };
+/** To something offered, to a document found by searching from their instance, or to a conversation. */
+export type Going = {
+  offer?: string;
+  item?: { share: string; doc: string };
+  conversation?: string;
+};
+/** What opens: a share, and a document of it; or a conversation. */
+export type Opens = { share: string; doc?: string } | { conversation: string };
 
 /** What they were going to, if it is theirs. */
 export async function openGoing(
   sql: Sql,
   userId: string,
-  { offer, item }: Going,
+  { offer, item, conversation }: Going,
   effects: PeopleEffects,
 ): Promise<Opens | null> {
+  const talk =
+    conversation && (await effects.talks(sql, userId, conversation))
+      ? conversation
+      : offer && !item
+        ? await openInvitation(sql, userId, offer, effects)
+        : null;
+  if (talk) return { conversation: talk };
   const share = item
     ? await effects.reads(sql, userId, item)
     : offer
@@ -194,6 +206,7 @@ const journeySchema = z.object({
   /** What they were opening: only its ids, that are looked for among what is theirs. */
   offer: z.uuid().optional(),
   item: z.object({ share: itemId, doc: itemId }).optional(),
+  conversation: itemId.optional(),
 });
 
 /**
@@ -378,16 +391,13 @@ export async function arrive(
     resource: person.sub,
     outcome: "ok",
   });
-  await takeOffers(
-    sql,
-    { id: guest.id, userId, name, instanceId: person.iss },
-    person.offers,
-    rest.effects,
-  );
+  const arrived = { id: guest.id, userId, name, instanceId: person.iss };
+  await takeOffers(sql, arrived, person.offers, rest.effects);
+  await takeInvitations(sql, arrived, person.offers, rest.effects);
   return {
     state: "in",
     userId,
-    ...(journey.offer || journey.item
+    ...(journey.offer || journey.item || journey.conversation
       ? { open: await openGoing(sql, userId, journey, rest.effects) }
       : {}),
   };

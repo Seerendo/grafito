@@ -23,13 +23,18 @@ const FIELD = "h-11 w-full min-w-0 rounded-md border border-line bg-inset px-3 t
 /** Start one, enter one, and those of lately. */
 export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
   const [calls, setCalls] = useState<ListedCall[] | null>(null);
+  /** Of another instance: they call from a conversation. Null until it is known. */
+  const [guest, setGuest] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const answer = await callsList().catch(() => null);
-    if (answer?.ok) setCalls(answer.calls);
+    if (answer?.ok) {
+      setCalls(answer.calls);
+      setGuest(answer.guest);
+    } else setGuest((before) => before ?? false);
     setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
   }, []);
   useEffect(() => {
@@ -63,22 +68,27 @@ export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
       className="flex min-h-0 flex-1 flex-col overflow-y-auto @3xl:flex-row @3xl:overflow-hidden"
     >
       <aside className="grid shrink-0 content-start gap-6 border-line bg-surface p-5 @3xl:w-88 @3xl:overflow-y-auto @3xl:border-r">
-        <form onSubmit={(event) => void start(event)} className="grid gap-3">
-          <h2 className="text-base font-semibold">{t("Empezar una")}</h2>
-          <input
-            value={name}
-            maxLength={MAX_CALL_NAME}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t("Nombre (opcional)")}
-            aria-label={t("Nombre de la videollamada")}
-            className={FIELD}
-          />
-          <button type="submit" disabled={busy} className={PRIMARY}>
-            <Video className="size-4" />
-            {t("Nueva videollamada")}
-          </button>
-        </form>
-        <form onSubmit={follow} className="grid gap-3 border-t border-line pt-6">
+        {guest !== false ? null : (
+          <form onSubmit={(event) => void start(event)} className="grid gap-3">
+            <h2 className="text-base font-semibold">{t("Empezar una")}</h2>
+            <input
+              value={name}
+              maxLength={MAX_CALL_NAME}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={t("Nombre (opcional)")}
+              aria-label={t("Nombre de la videollamada")}
+              className={FIELD}
+            />
+            <button type="submit" disabled={busy} className={PRIMARY}>
+              <Video className="size-4" />
+              {t("Nueva videollamada")}
+            </button>
+          </form>
+        )}
+        <form
+          onSubmit={follow}
+          className={`grid gap-3 ${guest === false ? "border-t border-line pt-6" : ""}`}
+        >
           <h2 className="text-base font-semibold">{t("Entrar con un enlace")}</h2>
           <input
             value={link}

@@ -21,7 +21,9 @@ const { findable, isGuest, sightOf } =
   await load<typeof import("../../../src/server/guests.ts")>("guests");
 const { peopleAllowed } = await load<typeof import("../../../src/server/people.ts")>("people");
 const { searchSubjects } = await load<typeof import("../../../src/server/calendar.ts")>("calendar");
-const { openDirect } = await load<typeof import("../../../src/server/chat.ts")>("chat");
+const { createGroup, openDirect } =
+  await load<typeof import("../../../src/server/chat.ts")>("chat");
+const { createCall } = await load<typeof import("../../../src/server/calls.ts")>("calls");
 const { personChoices } =
   await load<typeof import("../../../src/server/table-refs.ts")>("table-refs");
 const { runWorkspaceOwner, shareCandidates, shareOrgCandidates } =
@@ -173,6 +175,16 @@ test("they find only who has something with them", async () => {
   // Everybody else goes on finding everybody.
   assert.equal((await shareCandidates(sql, "eva", "lópez")).length, 3);
   assert.equal((await peopleAllowed(sql, "chat.use", "lópez", "eva")).length >= 2, true);
+});
+
+test("they talk to whom they find, and make no groups nor calls of their own", async () => {
+  const { sql } = await place("groups");
+  await share(sql);
+  await sql`insert into share_grant (share_id, user_id, granted_at) values ('s', 'guest', 0)`;
+  const guest = { id: "guest", name: "Leo" };
+  assert.ok(await openDirect(sql, guest, "ana"));
+  await assert.rejects(createGroup(sql, guest, { name: "X", people: ["ana"] }), /no crean grupos/);
+  await assert.rejects(createCall(sql, guest, { name: "X" }), /desde una conversación/);
 });
 
 test("a token of theirs, if there were one, opens nothing", async () => {

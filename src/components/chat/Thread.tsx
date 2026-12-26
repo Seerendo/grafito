@@ -74,6 +74,7 @@ export function Thread({
   const { id } = conversation;
   const thread = useChatStore((state) => state.threads[id]);
   const me = useChatLive((state) => state.me);
+  const guest = useChatStore((state) => state.guest);
   const { focused } = useWindowInfo();
   const messages = thread?.messages;
   const pending = thread?.pending;
@@ -364,6 +365,11 @@ export function Thread({
           }}
           className="h-full overflow-y-auto pt-3 pb-4 outline-none [overflow-anchor:none]"
         >
+          {guest && messages && !thread?.more ? (
+            <p data-ui="chat-kept-here" className="px-5 py-3 text-center text-xs text-faint">
+              {t("Esta conversación se guarda en esta instancia, y no en la tuya.")}
+            </p>
+          ) : null}
           {messages && !messages.length && !pending?.length && !loading ? (
             <p className="py-6 text-center text-sm text-faint">{t("Escribe el primer mensaje.")}</p>
           ) : null}

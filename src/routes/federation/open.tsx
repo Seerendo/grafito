@@ -4,7 +4,8 @@ import { Opening } from "@/components/access/Journey";
 
 /**
  * Somebody of another instance comes to what was shared with them (server/federation/offers.ts),
- * or to a document they found searching from there (server/federation/search.ts).
+ * to a document they found searching from there (server/federation/search.ts), or to a
+ * conversation they heard of (server/federation/news-door.ts).
  */
 export const Route = createFileRoute("/federation/open")({
   validateSearch: z.object({
@@ -12,11 +13,14 @@ export const Route = createFileRoute("/federation/open")({
     offer: z.string().max(80).optional().catch(undefined),
     share: z.string().max(80).optional().catch(undefined),
     doc: z.string().max(80).optional().catch(undefined),
+    conversation: z.string().max(80).optional().catch(undefined),
   }),
   component: Open,
 });
 
 function Open() {
-  const { home, offer, share, doc } = Route.useSearch();
-  return <Opening home={home} going={share && doc ? { item: { share, doc } } : { offer }} />;
+  const { home, offer, share, doc, conversation } = Route.useSearch();
+  const going =
+    share && doc ? { item: { share, doc } } : conversation ? { conversation } : { offer };
+  return <Opening home={home} going={going} />;
 }
