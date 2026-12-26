@@ -44,7 +44,7 @@ const SUBJECTS: Subject[] = [
   },
   {
     file: "carpetas",
-    query: `select p.id, p.name, p.parent_id, p.deleted, c.level as classification
+    query: `select p.id, p.name, p.parent_id, p.color, p.deleted, c.level as classification
       from vault_portfolio p left join folder_class c on c.owner_id = p.user_id and c.portfolio_id = p.id
       where p.user_id = $1 order by p.name`,
   },

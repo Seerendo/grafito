@@ -1,3 +1,4 @@
+import type { FolderColor } from "./vault/folder-colors.ts";
 import type { ManualLink } from "./vault/types.ts";
 import type { ShareKind } from "./share.ts";
 
@@ -25,7 +26,12 @@ export type PublishedDoc = {
   wikiLinks?: string[];
 };
 
-export type PublishedPortfolio = { id: string; name: string; parentId: string | null };
+export type PublishedPortfolio = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  color?: FolderColor;
+};
 
 /** A shared item and the content visible to its reader. */
 export type SharedTree = {

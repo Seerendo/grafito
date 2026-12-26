@@ -19,7 +19,7 @@ after(() => db.close());
 await db.exec(`
   create table vault_state (user_id text primary key, revision bigint not null);
   create table vault_portfolio (user_id text not null, id text not null, name text not null,
-    parent_id text, rev bigint not null, deleted boolean not null default false,
+    parent_id text, color text not null default '', rev bigint not null, deleted boolean not null default false,
     primary key (user_id, id));
   create table vault_doc (user_id text not null, id text not null, title text not null,
     kind text not null default 'markdown', portfolio_id text, content text not null default '',

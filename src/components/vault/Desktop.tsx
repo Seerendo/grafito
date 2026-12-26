@@ -81,6 +81,7 @@ import {
   writeShared,
 } from "./drag-keys";
 import { DocumentDetails, FolderDetails, IconList, ViewTools } from "./DesktopExplorer";
+import { folderLook } from "./folder-look";
 import {
   backgroundItems,
   ICONS,
@@ -121,6 +122,7 @@ function iconOf(entry: DesktopEntry): DesktopIcon {
     key: entry.key,
     name: entry.name,
     kind: entry.kind,
+    color: "color" in entry ? entry.color : undefined,
     drop: entry.kind === "folder",
     facts: {
       createdAt: entry.createdAt,
@@ -621,6 +623,7 @@ export function SharedFolderDesktop({
           dropIntoShare(data, tree.share.id, here, refresh);
           return true;
         }}
+        closed={!canEditSharedPortfolio(tree, here)}
         selected={selected}
         onSelect={(keys) => setSelected(keys)}
         onOpen={(key) => {
@@ -800,6 +803,8 @@ export function IconGrid({
   acceptsDrop,
   onDropOn,
   onDropBackground,
+  closed = false,
+  into,
   layout = null,
   onArrange,
   label,
@@ -821,6 +826,10 @@ export function IconGrid({
   onDropOn?: (data: DataTransfer, key: string) => void;
   /** A drop on the background; return false to let it reach the workspace. */
   onDropBackground?: (data: DataTransfer) => boolean;
+  /** Files dropped on the background are refused. */
+  closed?: boolean;
+  /** Where files dropped on the background go, when it is not what the label says. */
+  into?: string;
   /** The saved cells of these icons; none: row by row in the given order. */
   layout?: Layout | null;
   /** An icon dragged to another cell: the whole layout to keep. Without it icons do not move. */
@@ -1022,6 +1031,8 @@ export function IconGrid({
       aria-multiselectable
       tabIndex={0}
       data-ui="desktop-grid"
+      data-drop-into={onDropBackground ? (into ?? label) : undefined}
+      data-drop-closed={closed || undefined}
       {...finger.handlers}
       onKeyDown={keyDown}
       onPointerDown={startMarquee}
@@ -1078,6 +1089,7 @@ export function IconGrid({
             aria-selected={on}
             title={icon.note ? `${icon.name}\n${icon.note}` : icon.name}
             data-desktop-icon={icon.key}
+            data-drop-into={icon.drop ? icon.name : undefined}
             data-cell={`${cell.col},${cell.row}`}
             style={{ gridColumn: cell.col + 1, gridRow: cell.row + 1 }}
             draggable={!coarse && Boolean(onDragStart || onArrange)}
@@ -1146,7 +1158,7 @@ export function IconGrid({
                 className={`size-16 shrink-0 drop-shadow-sm ${
                   // Folders filled, as a file explorer draws them; places keep their own drawing.
                   icon.kind === "folder" && !icon.icon
-                    ? "fill-amber-400/90 text-amber-500"
+                    ? folderLook(icon.color).icon
                     : (TINT[icon.kind] ?? "text-muted")
                 }`}
               />

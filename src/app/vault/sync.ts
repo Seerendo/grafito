@@ -51,7 +51,7 @@ function docSignature(doc: Document): string {
 }
 
 function portfolioSignature(portfolio: Portfolio): string {
-  return `${portfolio.name}|${portfolio.parentId ?? ""}|${JSON.stringify(portfolio.links ?? [])}`;
+  return `${portfolio.name}|${portfolio.parentId ?? ""}|${JSON.stringify(portfolio.links ?? [])}${portfolio.color ? `|${portfolio.color}` : ""}`;
 }
 
 /** One live copy per user: every writer changes it in place, so none overwrites another. */

@@ -3,7 +3,13 @@ import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
 import { fetchSharedTree } from "@/app/shared-open";
 import { useShareTrees } from "@/app/share-trees";
-import { addSharedFile, createSharedNote, createSharedPortfolio } from "@/server/space.functions";
+import {
+  addSharedFile,
+  colorSharedPortfolio,
+  createSharedNote,
+  createSharedPortfolio,
+} from "@/server/space.functions";
+import type { FolderColor } from "@/domain/vault/folder-colors";
 import { deleteSharedDoc, deleteSharedPortfolio } from "@/server/workspace-trash.functions";
 import { moveShared } from "@/server/shared-move.functions";
 import { t } from "@/app/i18n";
@@ -165,6 +171,19 @@ export async function uploadFolderToShared(
 export async function deleteFromShared(shareId: string, docId: string): Promise<string | null> {
   const result = await deleteSharedDoc({ data: { shareId, docId } }).catch(() => null);
   if (!result?.ok) return result?.error ?? t("No se pudo eliminar.");
+  await refresh(shareId, null);
+  return null;
+}
+
+export async function colorShared(
+  shareId: string,
+  portfolioId: string,
+  color: FolderColor,
+): Promise<string | null> {
+  const result = await colorSharedPortfolio({ data: { shareId, portfolioId, color } }).catch(
+    () => null,
+  );
+  if (!result?.ok) return t(result?.error ?? "No se pudo guardar.");
   await refresh(shareId, null);
   return null;
 }

@@ -12,6 +12,7 @@ import { PERMISSION, deletePermission, exportPermission } from "@/domain/permiss
 import type { Document } from "@/domain/vault/types";
 import { useOfficeEnabled } from "@/app/office";
 import { MenuItems, type MenuItem } from "@/components/ui/MenuItems";
+import { folderColorItem } from "./folder-look";
 import {
   createDrawing,
   createLatex,
@@ -191,6 +192,21 @@ export function RowContextMenu({
           },
         ]
       : [];
+  /** The colour of folders: none when there is not one among them. */
+  const color = (ids: string[]): MenuItem[] => {
+    if (ids.length === 0 || !can(PERMISSION.portfoliosManage)) return [];
+    const chosen = new Set(ids);
+    const now = new Set(
+      vault()
+        .portfolios.filter((portfolio) => chosen.has(portfolio.id))
+        .map((portfolio) => portfolio.color ?? ""),
+    );
+    return [
+      folderColorItem(now.size === 1 ? [...now][0]! : null, (next) =>
+        act(() => vault().colorPortfolios(ids, next))(),
+      ),
+    ];
+  };
   if ((menu.kind === "document" || menu.kind === "portfolio") && !menu.background)
     items.push(...copy([`${menu.kind === "document" ? "doc" : "port"}:${menu.id}`]));
   // Into the folder, or beside the document.
@@ -293,6 +309,7 @@ export function RowContextMenu({
         label: t("Renombrar"),
         onClick: act(() => vault().setDialog({ type: "rename-portfolio", id })),
       });
+      items.push(...color([id]));
       items.push({
         label: t("Eliminar"),
         danger: true,
@@ -307,11 +324,19 @@ export function RowContextMenu({
   // For a multi-selection, expose actions applicable to all selected rows.
   if (menu.many && menu.many.length > 1) {
     const keys = menu.many;
-    items.splice(0, items.length, ...copy(keys), ...toWorkspace(keys), ...give(keys), {
-      label: t("Eliminar {n} elementos", { n: keys.length }),
-      danger: true,
-      onClick: act(() => vault().setDialog({ type: "delete-many", keys })),
-    });
+    items.splice(
+      0,
+      items.length,
+      ...copy(keys),
+      ...toWorkspace(keys),
+      ...give(keys),
+      ...color(keys.filter((key) => key.startsWith("port:")).map((key) => key.slice(5))),
+      {
+        label: t("Eliminar {n} elementos", { n: keys.length }),
+        danger: true,
+        onClick: act(() => vault().setDialog({ type: "delete-many", keys })),
+      },
+    );
   }
   // The background's own actions: refresh, arrange.
   if (menu.background)

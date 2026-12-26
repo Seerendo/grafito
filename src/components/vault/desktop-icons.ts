@@ -40,6 +40,7 @@ import {
   type EntryFacts,
   type IconKind,
 } from "@/domain/vault/desktop";
+import type { FolderColor } from "@/domain/vault/folder-colors";
 import type { Layout } from "@/domain/vault/desktop-layout";
 
 /**
@@ -88,6 +89,8 @@ export type DesktopIcon = {
   icon?: LucideIcon;
   /** A second line under the name, such as who shared it. */
   note?: string;
+  /** Of a folder. */
+  color?: FolderColor;
   /** Folders take drops: documents and folders moved, or files from the computer. */
   drop?: boolean;
   /** Dates, size and file name, for the list and the details. */

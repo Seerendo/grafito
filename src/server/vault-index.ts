@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { extractWikiLinks } from "../domain/vault/links.ts";
+import { type FolderColor, folderColor } from "../domain/vault/folder-colors.ts";
 import type { ManualLink } from "@/domain/vault/types";
 import { nextMark, type IndexMark } from "./index/mark.ts";
 
@@ -12,7 +13,12 @@ import { nextMark, type IndexMark } from "./index/mark.ts";
  * there yet. For a minute after a change (index/mark.ts) every read looks again a little behind.
  */
 
-export type IndexPortfolio = { id: string; name: string; parentId: string | null };
+export type IndexPortfolio = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  color?: FolderColor;
+};
 
 export type IndexDoc = {
   id: string;
@@ -117,17 +123,24 @@ async function apply(sql: Sql, ownerId: string, entry: Entry): Promise<void> {
     id: string;
     name: string;
     parent_id: string | null;
+    color: string;
     rev: unknown;
     deleted: unknown;
   }>`
-    select id, name, parent_id, rev, deleted from vault_portfolio
+    select id, name, parent_id, color, rev, deleted from vault_portfolio
     where user_id = ${ownerId} and rev > ${since}
   `;
   for (const row of portfolios) {
     if (!newer(entry.portfolioRevs, row.id, row.rev)) continue;
     entry.lists = undefined;
     if (flag(row.deleted)) entry.portfolios.delete(row.id);
-    else entry.portfolios.set(row.id, { id: row.id, name: row.name, parentId: row.parent_id });
+    else
+      entry.portfolios.set(row.id, {
+        id: row.id,
+        name: row.name,
+        parentId: row.parent_id,
+        ...(row.color ? { color: folderColor(row.color) } : {}),
+      });
   }
   // What is looked at again was mostly read already: its text is not asked for twice.
   let wanted = "";

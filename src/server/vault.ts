@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
+import { folderColor } from "@/domain/vault/folder-colors";
 import { replaceWikiTitle } from "@/domain/vault/links";
 import { withManualLink } from "@/domain/vault/manual-link";
 import { linkKey } from "@/domain/vault/anchor";
@@ -328,14 +329,15 @@ export async function pushChanges(
           and exists (select 1 from folder_class where owner_id = ${userId})
       `
     ).length;
-    // Update links only when supplied; API and Git callers omit them.
+    // Update links and the colour only when supplied; API and Git callers omit them.
     const links = portfolio.links ? JSON.stringify(portfolio.links) : null;
     await sql`
-      insert into vault_portfolio (user_id, id, name, parent_id, rev, deleted, links_json)
-      values (${userId}, ${portfolio.id}, ${storableText(portfolio.name)}, ${portfolio.parentId}, ${rev}, false, ${links ?? "[]"})
+      insert into vault_portfolio (user_id, id, name, parent_id, rev, deleted, links_json, color)
+      values (${userId}, ${portfolio.id}, ${storableText(portfolio.name)}, ${portfolio.parentId}, ${rev}, false, ${links ?? "[]"}, ${portfolio.color ?? ""})
       on conflict (user_id, id) do update set
         name = excluded.name, parent_id = excluded.parent_id, rev = excluded.rev, deleted = false, deleted_at = null,
-        links_json = coalesce(${links}, vault_portfolio.links_json)
+        links_json = coalesce(${links}, vault_portfolio.links_json),
+        color = coalesce(${portfolio.color ?? null}, vault_portfolio.color)
     `;
   }
   for (const id of changes.deletedPortfolios) {
@@ -422,8 +424,9 @@ export async function pullChanges(
     parent_id: string | null;
     deleted: unknown;
     links_json: string | null;
+    color: string;
   }>`
-    select id, name, parent_id, deleted, links_json from vault_portfolio where user_id = ${userId} and rev > ${since}
+    select id, name, parent_id, deleted, links_json, color from vault_portfolio where user_id = ${userId} and rev > ${since}
   `;
   return {
     revision,
@@ -436,6 +439,7 @@ export async function pullChanges(
         name: row.name,
         parentId: row.parent_id,
         links: parseLinks(row.links_json ?? "[]"),
+        color: folderColor(row.color),
       })),
     deletedPortfolios: portfolios.filter((row) => flag(row.deleted)).map((row) => row.id),
   };
@@ -928,9 +932,10 @@ export async function ensureImportFolder(
     name: string;
     parent_id: string | null;
     links_json: string;
+    color: string;
     deleted: unknown;
   }>`
-    select id, name, parent_id, links_json, deleted from vault_portfolio
+    select id, name, parent_id, links_json, color, deleted from vault_portfolio
     where user_id = ${userId}
       and (id = ${stable} or (not deleted and name = ${name}
         and coalesce(parent_id, '') = coalesce(${input.parentId}, '')))
@@ -945,6 +950,7 @@ export async function ensureImportFolder(
         name: row.name,
         parentId: row.parent_id,
         links: parseLinks(row.links_json ?? "[]"),
+        color: folderColor(row.color),
       },
       created: false,
       revision: await currentRevision(sql, userId),

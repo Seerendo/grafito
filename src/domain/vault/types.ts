@@ -1,3 +1,4 @@
+import type { FolderColor } from "./folder-colors.ts";
 import type { TextAnchor } from "./anchor";
 
 export type ViewMode = "edit" | "split" | "read";
@@ -24,6 +25,8 @@ export type Portfolio = {
   parentId: string | null;
   /** Portfolio links, like note links. */
   links?: ManualLink[];
+  /** Left out: the usual one, or not said (the server keeps what it has). */
+  color?: FolderColor;
 };
 
 /**

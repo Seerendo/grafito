@@ -38,8 +38,14 @@ export async function copyItems(
 ): Promise<{ documents: number; portfolios: number }> {
   const { ownerId, items, to, actor } = input;
   const folders = (
-    await sql<{ id: string; name: string; parent_id: string | null; links_json: string }>`
-      select id, name, parent_id, links_json from vault_portfolio
+    await sql<{
+      id: string;
+      name: string;
+      parent_id: string | null;
+      links_json: string;
+      color: string;
+    }>`
+      select id, name, parent_id, links_json, color from vault_portfolio
       where user_id = ${ownerId} and not deleted
     `
   ).map((row) => ({ ...row, parentId: row.parent_id }));
@@ -113,9 +119,9 @@ export async function copyItems(
         const top = tops.has(id);
         const name = top ? copyName(folder.name, names) : folder.name;
         await tx`
-          insert into vault_portfolio (user_id, id, name, parent_id, rev, deleted, links_json)
+          insert into vault_portfolio (user_id, id, name, parent_id, rev, deleted, links_json, color)
           values (${ownerId}, ${next}, ${name}, ${top ? to : folderIds.get(folder.parentId!)!},
-            ${rev}, false, ${linksOf(folder.links_json)})
+            ${rev}, false, ${linksOf(folder.links_json)}, ${folder.color})
         `;
         await tx`
           insert into folder_class (owner_id, portfolio_id, level, set_by)

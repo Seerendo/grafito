@@ -76,6 +76,21 @@ test("con el texto incluido no queda pendiente de pedir", () => {
   assert.equal(tree.documents[0]?.lazy, undefined);
 });
 
+test("el color de una carpeta viaja con ella, y uno que no se conoce es el habitual", () => {
+  const folder = { id: "a", name: "Obra", parentId: null };
+  const body = packBody(
+    [
+      { ...folder, color: "blue" },
+      { ...folder, id: "b" },
+    ],
+    [],
+  );
+  const [painted, plain] = unpackTree({ share, body }).portfolios;
+  assert.deepEqual([painted?.color, plain], ["blue", { ...folder, id: "b" }]);
+  const odd = unpackTree({ share, body: body.replace("blue", "plaid") });
+  assert.equal(odd.portfolios[0]?.color, "");
+});
+
 test("los descendientes se encuentran aunque haya muchos niveles y estén desordenados", () => {
   // A 5,000-level chain, ordered from deepest to shallowest.
   const chain = Array.from({ length: 5000 }, (_, index) => ({

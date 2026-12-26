@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import type { Document } from "@/domain/vault/types";
+import { FOLDER_COLORS } from "@/domain/vault/folder-colors";
 import { MAX_FILE_NAME, MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import type { Sql } from "@/lib/db";
 import { notice } from "@/server/notices";
@@ -45,7 +46,14 @@ import {
   workspaceByOwner,
   workspaceReach,
 } from "@/server/workspace";
-import { createNote, createPortfolio, getDoc, pushChanges, VaultError } from "@/server/vault";
+import {
+  createNote,
+  createPortfolio,
+  getDoc,
+  nextRevision,
+  pushChanges,
+  VaultError,
+} from "@/server/vault";
 
 /**
  * Portfolio owners/admins and space.manage administrators allocate member storage and
@@ -758,4 +766,26 @@ export const createSharedPortfolio = createServerFn({ method: "POST" })
         error: error instanceof VaultError ? error.message : "No se pudo crear el portafolio.",
       };
     }
+  });
+
+/** The colour of a folder of a workspace, for whoever may write in it; all see the same one. */
+export const colorSharedPortfolio = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ shareId: id, portfolioId: id, color: z.enum(FOLDER_COLORS) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await writer(context.userId, data.shareId, data.portfolioId);
+    if (
+      !ctx ||
+      !allows(ctx.profile, PERMISSION.portfoliosManage) ||
+      !(await workspaceByOwner(ctx.sql, ctx.target.ownerId))
+    )
+      return { ok: false as const, error: "No puedes cambiar esa carpeta." };
+    const { sql, target } = ctx;
+    await sql`
+      update vault_portfolio set color = ${data.color}, rev = ${await nextRevision(sql, target.ownerId)}
+      where user_id = ${target.ownerId} and id = ${target.portfolioId} and not deleted
+    `;
+    return { ok: true as const };
   });

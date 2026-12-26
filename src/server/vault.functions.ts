@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { FOLDER_COLORS } from "@/domain/vault/folder-colors";
 import { PERMISSION } from "@/domain/permissions";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
@@ -75,6 +76,7 @@ const portfolioSchema = z.object({
   name: z.string().max(120),
   parentId: id.nullable(),
   links: z.array(linkSchema).max(500).optional(),
+  color: z.enum(FOLDER_COLORS).optional(),
 });
 
 /** Without write capabilities, browser changes cannot mutate the server vault. */

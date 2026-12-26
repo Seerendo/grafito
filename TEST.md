@@ -3616,6 +3616,19 @@ A search that matches 40 documents of 900,000 characters takes 0.55 s, and other
 are written took 4 s, with 1.7 million different words among them, more than real texts have. Grafeno used some 3 MB of memory
 for each MB of text.
 
+## Round 181: folders
+
+`tests/server/folder-color.test.ts` (3) and `tests/e2e/folders.e2e.mjs` (6) are new, with a test more in `share-pack` and in
+`workspace-move`; also `npm test`. In Chrome, with files dragged as the browser itself hands them over.
+
+| Check                                                                                                                                | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Files dragged over the desktop, a folder's window, its bar, its list or an icon: a dashed area says where they go, and they go there | ✅     |
+| A folder takes a colour from its menu, with the pointer or the keyboard, and another session sees it                                 | ✅     |
+| An older browser that does not send the colour does not erase it; a copy keeps it                                                    | ✅     |
+| In a workspace, only whoever may edit the folder gives it a colour, and all see it                                                   | ✅     |
+| A name of 150 characters without spaces does not widen the share dialog, on a phone either                                           | ✅     |
+
 ## Useful commands
 
 ```bash

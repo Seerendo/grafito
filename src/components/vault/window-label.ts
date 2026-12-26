@@ -22,6 +22,7 @@ import { useVault } from "@/app/vault/store";
 import { iconKind } from "@/domain/vault/desktop";
 import type { DesktopWindow, WindowView } from "@/domain/vault/windows";
 import { ICONS, TINT } from "./desktop-icons";
+import { folderLook } from "./folder-look";
 
 /** Close a window, letting go of the document it was editing or showing. */
 export function closeWindow(window: DesktopWindow) {
@@ -71,20 +72,20 @@ export function useWindowLabel(view: WindowView): {
       return {
         title: folder?.name ?? t("Carpeta Personal"),
         icon: Folder,
-        tint: TINT.folder ?? "",
+        tint: folderLook(folder?.color).tint,
       };
     case "shares":
       return view.workspaces
         ? { title: t("Espacios de trabajo"), icon: Briefcase, tint: TINT.folder ?? "" }
         : { title: t("Compartidos conmigo"), icon: Users, tint: TINT.folder ?? "" };
     case "share": {
-      const name = view.portfolioId
-        ? shared?.portfolios.find((item) => item.id === view.portfolioId)?.name
+      const inside = view.portfolioId
+        ? shared?.portfolios.find((item) => item.id === view.portfolioId)
         : undefined;
       return {
-        title: name ?? shared?.share.title ?? t("Cargando…"),
+        title: inside?.name ?? shared?.share.title ?? t("Cargando…"),
         icon: Folder,
-        tint: TINT.folder ?? "",
+        tint: folderLook(inside?.color).tint,
       };
     }
     case "document": {

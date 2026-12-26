@@ -1,3 +1,4 @@
+import type { FolderColor } from "./folder-colors.ts";
 import { extensionOf } from "../file-extensions.ts";
 import { isAppName } from "./app.ts";
 import { isDrawingName } from "./drawing.ts";
@@ -82,7 +83,7 @@ export type EntryFacts = {
 /** One icon of a folder: its selection key (`port:` or `doc:`), as the directory uses them. */
 export type DesktopEntry = EntryFacts &
   (
-    | { key: `port:${string}`; kind: "folder"; id: string; name: string }
+    | { key: `port:${string}`; kind: "folder"; id: string; name: string; color?: FolderColor }
     | { key: `doc:${string}`; kind: IconKind; id: string; name: string }
   );
 
@@ -108,7 +109,7 @@ function millis(value: number | string | undefined): number | undefined {
 
 /** What a folder holds as icons: folders first, then documents, each by name. */
 export function folderEntries(
-  portfolios: readonly { id: string; name: string; parentId: string | null }[],
+  portfolios: readonly { id: string; name: string; parentId: string | null; color?: FolderColor }[],
   documents: readonly EntryDocument[],
   parentId: string | null,
   locale = "es",
@@ -120,6 +121,7 @@ export function folderEntries(
       kind: "folder",
       id: portfolio.id,
       name: portfolio.name,
+      ...(portfolio.color ? { color: portfolio.color } : {}),
     }));
   const files = documents
     .filter((document) => document.portfolioId === parentId)

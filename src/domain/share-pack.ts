@@ -1,3 +1,4 @@
+import { type FolderColor, folderColor } from "./vault/folder-colors.ts";
 import type { PublishedDoc, PublishedPortfolio, SharedTree } from "./shared-tree.ts";
 
 /**
@@ -23,7 +24,7 @@ type DocTuple = [
   /** Only for a note that may not be printed. */
   kept?: 1,
 ];
-type PortfolioTuple = [id: string, name: string, parentId: string | null];
+type PortfolioTuple = [id: string, name: string, parentId: string | null, color?: FolderColor];
 
 /** Packed document text cached by the server until the document changes. */
 export function packDoc(document: PublishedDoc): string {
@@ -51,6 +52,7 @@ export function packBodyFrom(portfolios: PublishedPortfolio[], packedDocs: strin
     portfolio.id,
     portfolio.name,
     portfolio.parentId,
+    ...(portfolio.color ? ([portfolio.color] as const) : ([] as const)),
   ]);
   return `[${JSON.stringify(folders)},[${packedDocs.join(",")}]]`;
 }
@@ -86,7 +88,12 @@ export function unpackTree(packed: PackedTree): SharedTree {
         ? { documentAccess: Object.fromEntries(docAccess) }
         : {}),
     },
-    portfolios: folders.map(([id, name, parentId]) => ({ id, name, parentId })),
+    portfolios: folders.map(([id, name, parentId, color]) => ({
+      id,
+      name,
+      parentId,
+      ...(color ? { color: folderColor(color) } : {}),
+    })),
     documents: docs.map(
       ([
         id,

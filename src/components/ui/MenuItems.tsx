@@ -13,6 +13,8 @@ export type MenuItem = {
   danger?: boolean;
   /** One of several to choose from: whether it is the chosen one. */
   checked?: boolean;
+  /** Colours to choose from, as dots in one row. */
+  dots?: { label: string; className: string; checked: boolean; onClick: () => void }[];
   /** A submenu, such as «Nuevo». */
   items?: MenuItem[];
 };
@@ -25,11 +27,13 @@ export function MenuItems({ items }: { items: MenuItem[] }) {
   const [open, setOpen] = useState<string | null>(null);
 
   const move = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const dot = event.currentTarget.dataset.dot !== undefined;
+    const next = event.key === "ArrowDown" || (dot && event.key === "ArrowRight");
+    if (!next && event.key !== "ArrowUp" && !(dot && event.key === "ArrowLeft")) return;
     const menu = event.currentTarget.closest('[role="menu"]');
     const all = [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
     const at = all.indexOf(event.currentTarget);
-    const step = event.key === "ArrowDown" ? 1 : -1;
+    const step = next ? 1 : -1;
     event.preventDefault();
     event.stopPropagation();
     all[(at + step + all.length) % all.length]?.focus();
@@ -44,6 +48,35 @@ export function MenuItems({ items }: { items: MenuItem[] }) {
         onOpen={(on) => setOpen(on ? item.label : null)}
         onMove={move}
       />
+    ) : item.dots ? (
+      <div
+        key={item.label}
+        role="group"
+        aria-label={item.label}
+        onPointerEnter={() => setOpen(null)}
+        className="flex h-11 shrink-0 items-center px-1.5 md:h-9"
+      >
+        {item.dots.map((dot) => (
+          <button
+            key={dot.label}
+            type="button"
+            role="menuitemradio"
+            aria-checked={dot.checked}
+            aria-label={dot.label}
+            title={dot.label}
+            data-dot=""
+            onClick={dot.onClick}
+            onKeyDown={move}
+            className="group/dot grid h-full min-w-0 flex-1 place-items-center outline-none"
+          >
+            <span
+              className={`grid size-4 place-items-center rounded-full transition-transform group-hover/dot:scale-125 group-focus-visible/dot:scale-125 ${dot.className} ${
+                dot.checked ? "ring-2 ring-fg/70 ring-offset-2 ring-offset-surface" : ""
+              }`}
+            />
+          </button>
+        ))}
+      </div>
     ) : (
       <button
         key={item.label + (item.danger ? "-danger" : "")}

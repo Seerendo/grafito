@@ -6,6 +6,7 @@ import { isTextAnchor, linkKey, type TextAnchor } from "@/domain/vault/anchor";
 import type { SearchPlace } from "@/domain/search-text";
 import { migrateLegacyVault, nestSamplePortfolios } from "@/domain/vault/migrate";
 import { PERMISSION, deletePermission } from "@/domain/permissions";
+import type { FolderColor } from "@/domain/vault/folder-colors";
 import { cascadeDeletes, descendantIds } from "@/domain/vault/portfolios";
 import { climb, expandTo, landingAfterDelete } from "@/domain/vault/nav";
 import {
@@ -356,6 +357,7 @@ type VaultState = Persisted & {
     target: string | null,
   ) => string[];
   renamePortfolio: (id: string, name: string) => boolean;
+  colorPortfolios: (ids: readonly string[], color: FolderColor) => void;
   resolveMove: (action: "replace" | "rename") => void;
   /** An anchor makes the link originate from a file phrase; multiple phrases may link to one target. */
   /**
@@ -942,6 +944,16 @@ export const useVault = create<VaultState>((set, get) => ({
       dialog: null,
     });
     return true;
+  },
+
+  colorPortfolios: (ids, color) => {
+    if (!can(PERMISSION.portfoliosManage)) return;
+    const chosen = new Set(ids);
+    set({
+      portfolios: get().portfolios.map((portfolio) =>
+        chosen.has(portfolio.id) ? { ...portfolio, color } : portfolio,
+      ),
+    });
   },
 
   resolveMove: (action) => {

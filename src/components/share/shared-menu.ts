@@ -1,6 +1,10 @@
 import { t } from "@/app/i18n";
 import { downloadShared } from "@/app/export";
+import { can } from "@/app/permissions";
+import { PERMISSION } from "@/domain/permissions";
+import { folderColorItem } from "@/components/vault/folder-look";
 import {
+  colorShared,
   deleteFromShared,
   newSharedNote,
   newSharedApp,
@@ -162,6 +166,18 @@ export function sharedMenu(
             onClick: () => dialog({ type: "space", portfolioId: here, shareId }),
           },
           ...(tree.share.workspace && here !== rootId ? [shareItem(tree, "portfolio", here)] : []),
+        ]
+      : []),
+    ...(writable &&
+    here &&
+    here !== rootId &&
+    tree.share.workspace &&
+    can(PERMISSION.portfoliosManage)
+      ? [
+          folderColorItem(
+            tree.portfolios.find((portfolio) => portfolio.id === here)?.color ?? "",
+            (color) => void colorShared(shareId, here, color).then(done),
+          ),
         ]
       : []),
     ...(writable && here && here !== rootId

@@ -29,6 +29,7 @@ import {
 import { vaultVersion } from "@/app/graph";
 import { isExternalFileDrag } from "./ingest-files";
 import { GraphView } from "./GraphView";
+import { folderLook } from "./folder-look";
 import { ICONS, TINT, formatWhen, typeLabel, type DesktopIcon } from "./desktop-icons";
 
 /**
@@ -200,6 +201,7 @@ export function IconList({
   onRename,
   onDragStart,
   acceptsDrop,
+  closed = false,
   onDropOn,
   onDropBackground,
   label,
@@ -216,6 +218,8 @@ export function IconList({
   onRename?: (key: string) => void;
   onDragStart?: (event: DragEvent, key: string) => void;
   acceptsDrop?: (data: DataTransfer) => boolean;
+  /** Files dropped on the background are refused. */
+  closed?: boolean;
   onDropOn?: (data: DataTransfer, key: string) => void;
   onDropBackground?: (data: DataTransfer) => boolean;
   label: string;
@@ -343,6 +347,8 @@ export function IconList({
       aria-multiselectable
       tabIndex={0}
       data-ui="desktop-list"
+      data-drop-into={onDropBackground ? label : undefined}
+      data-drop-closed={closed || undefined}
       {...finger.handlers}
       onKeyDown={keyDown}
       onClick={() => onSelect([], null)}
@@ -386,6 +392,7 @@ export function IconList({
             aria-selected={on}
             tabIndex={icon.key === current || (!current && icon.key === order[0]) ? 0 : -1}
             data-desktop-icon={icon.key}
+            data-drop-into={icon.drop ? icon.name : undefined}
             title={icon.name}
             draggable={!coarse && Boolean(onDragStart)}
             onClick={(event) => click(event, icon.key)}
@@ -427,7 +434,7 @@ export function IconList({
                 strokeWidth={1.6}
                 className={`size-4 shrink-0 ${
                   icon.kind === "folder" && !icon.icon
-                    ? "fill-amber-400/90 text-amber-500"
+                    ? folderLook(icon.color).icon
                     : (TINT[icon.kind] ?? "text-muted")
                 }`}
               />
@@ -509,6 +516,9 @@ export function FolderDetails({
       ? (state.portfolios.find((portfolio) => portfolio.id === folderId)?.name ?? "")
       : t("Carpeta Personal"),
   );
+  const color = useVault(
+    (state) => state.portfolios.find((portfolio) => portfolio.id === folderId)?.color,
+  );
   const documents = useVault((state) => state.documents);
   const portfolios = useVault((state) => state.portfolios);
   const totals = useFolderTotals(folderId);
@@ -538,7 +548,7 @@ export function FolderDetails({
           <ICONS.folder
             aria-hidden
             strokeWidth={1.4}
-            className="size-10 shrink-0 fill-amber-400/90 text-amber-500"
+            className={`size-10 shrink-0 ${folderLook(color).icon}`}
           />
           <h2 className="min-w-0 truncate font-serif text-lg" data-ui="details-title">
             {name}

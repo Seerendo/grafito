@@ -3015,6 +3015,9 @@ export const en: Record<string, string> = {
   "Filtra toda la página, también las otras tablas con una columna igual.":
     "It filters the whole page, and the other tables with a column like it.",
   Color: "Color",
+  Ámbar: "Amber",
+  Turquesa: "Teal",
+  "No puedes cambiar esa carpeta.": "You cannot change that folder.",
   Botones: "Buttons",
   "Texto (opcional)": "Text (optional)",
   Aspecto: "Look",

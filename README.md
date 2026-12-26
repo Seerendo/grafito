@@ -693,6 +693,9 @@ The vault is a desktop, on a computer and on a phone.
 - **Details panel:** beside a document, its outline, manual links, links
   written in the text, mentions (backlinks), related documents and comments.
   Collapse it with the » arrow.
+- **Files dragged from the computer:** the window or the desktop under the
+  pointer gets a dashed border that says which folder they go to. A folder
+  under the pointer takes them itself.
 - **Full screen:** the ⤢ button of a note or file hides the taskbar and the
   details, and asks the browser for full screen. Esc closes an open dialog
   first, then leaves full screen (in Chrome and Edge; elsewhere the browser
@@ -728,7 +731,9 @@ The vault is a desktop, on a computer and on a phone.
 ### Portfolios and files
 
 - Portfolios are folders and can be nested. Right-click to create, rename or
-  delete them, or drag notes and portfolios onto them.
+  delete them, or drag notes and portfolios onto them. The row of dots in the
+  same menu gives the folder one of eight colours, seen in every browser and by
+  whoever it is shared with. In a workspace, by whoever may edit the folder.
 - Inside a portfolio, its subportfolios come first, then its notes and files
   together, by name.
 - **Moving several at once:** Ctrl+click (⌘ on a Mac) adds or removes a note,

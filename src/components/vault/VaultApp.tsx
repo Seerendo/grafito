@@ -432,6 +432,7 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const nodeRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
+  const zoneRef = useRef<HTMLDivElement>(null);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
 
@@ -444,7 +445,30 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
     if (!node || !root) return;
     let hideTimer = 0;
 
+    // A folder's window, or the desktop: a dashed border around it, and where the files go.
+    const outline = (hit: Element | null) => {
+      const frame = zoneRef.current;
+      if (!frame) return;
+      const zone = dropZone(hit);
+      frame.hidden = !zone;
+      if (!zone) return;
+      const box = (zone.parentElement ?? zone).getBoundingClientRect();
+      Object.assign(frame.style, {
+        left: `${box.left + 4}px`,
+        top: `${box.top + 4}px`,
+        width: `${box.width - 8}px`,
+        height: `${box.height - 8}px`,
+      });
+      const into = hit?.closest<HTMLElement>("[data-drop-into]") ?? zone;
+      const elsewhere = dropDestination();
+      const refused = into.dataset.dropInto ? into.dataset.dropClosed !== undefined : !elsewhere.ok;
+      frame.firstElementChild!.textContent = refused
+        ? t("No puedes añadir nada a ese portafolio.")
+        : `${t("Soltar para agregar a")} ${into.dataset.dropInto ?? elsewhere.name}`;
+    };
+
     const show = (visible: boolean) => {
+      if (!visible) outline(null);
       if (visible) {
         node.classList.remove("hidden", "invisible");
         node.classList.add("grid");
@@ -476,17 +500,19 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) {
         node.style.pointerEvents = "none";
         node.classList.add("invisible");
+        outline(null);
         return true;
       }
       node.style.pointerEvents = "none";
       const hit = document.elementFromPoint(x, y);
+      outline(hit);
       // The directory, and the desktop's icons (a folder window, the desktop itself), take
       // their own drops: on a folder icon, into that folder; on the background, where it is.
       const tree =
         hit instanceof Element &&
         Boolean(
           hit.closest("[data-ui='sidebar']") ||
-          hit.closest(OWN_DROPS) ||
+          takesDrops(hit) ||
           (hit.closest("[data-ui='rail']") && !hit.closest("[data-ui='context-slot']")),
         );
       if (tree) {
@@ -537,8 +563,9 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
       show(false);
     };
 
+    let handing = false;
     const onDrop = (event: globalThis.DragEvent) => {
-      if (!external(event) || !event.dataTransfer) return;
+      if (handing || !external(event) || !event.dataTransfer) return;
       window.clearTimeout(hideTimer);
       const aside = node.style.pointerEvents === "none";
       show(false);
@@ -546,7 +573,20 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
         event.preventDefault();
         return;
       }
-      if (aside) return;
+      if (aside) {
+        // On the bar or the edges of a folder's window: to its icons, as if dropped on them.
+        const hit = event.target instanceof Element ? event.target : null;
+        const zone = dropZone(hit);
+        if (!zone || zone.contains(hit)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const drop = new DragEvent("drop", { bubbles: true, cancelable: true });
+        Object.defineProperty(drop, "dataTransfer", { value: event.dataTransfer });
+        handing = true;
+        zone.dispatchEvent(drop);
+        handing = false;
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       ingestAt(event.dataTransfer);
@@ -618,21 +658,43 @@ function FileDropShield({ enabled }: { enabled: boolean }) {
 
   if (!root) return null;
   return createPortal(
-    <div
-      ref={nodeRef}
-      data-ui="drop-shield"
-      className="pointer-events-none fixed inset-0 z-[45] hidden place-items-center bg-bg/80 p-6 text-center text-sm text-fg"
-    >
-      <div className="pointer-events-none max-w-md rounded-lg border-2 border-dashed border-accent bg-bg px-4 py-3">
-        <span ref={labelRef} />
+    <>
+      <div
+        ref={nodeRef}
+        data-ui="drop-shield"
+        className="pointer-events-none fixed inset-0 z-[45] hidden place-items-center bg-bg/80 p-6 text-center text-sm text-fg"
+      >
+        <div className="pointer-events-none max-w-md rounded-lg border-2 border-dashed border-accent bg-bg px-4 py-3">
+          <span ref={labelRef} />
+        </div>
       </div>
-    </div>,
+      <div
+        ref={zoneRef}
+        hidden
+        data-ui="drop-zone"
+        className="pointer-events-none fixed z-[45] rounded-lg border-2 border-dashed border-accent bg-accent/10 text-sm text-fg"
+      >
+        <span className="absolute bottom-3 left-1/2 line-clamp-2 w-max max-w-[90%] -translate-x-1/2 rounded-md bg-surface px-3 py-1.5 text-center break-words shadow-lg" />
+      </div>
+    </>,
     root,
   );
 }
 
-/** Folders, the desktop and a message being written show where files land themselves. */
-const OWN_DROPS = "[data-ui='desktop-grid'], [data-ui='desktop-list'], [data-ui='mail-compose']";
+const FOLDER_DROPS = "[data-ui='desktop-grid'], [data-ui='desktop-list']";
+
+/** The icons that take what is dropped here: all of a folder's window is that folder. */
+function dropZone(hit: Element | null): HTMLElement | null {
+  return (
+    hit?.closest<HTMLElement>(FOLDER_DROPS) ??
+    hit?.closest("[data-ui='window-content']")?.querySelector<HTMLElement>(FOLDER_DROPS) ??
+    null
+  );
+}
+
+/** Folders, the desktop and a message being written take their own drops. */
+const takesDrops = (hit: Element) =>
+  Boolean(hit.closest("[data-ui='mail-compose']") || dropZone(hit));
 
 function FileDrop({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [over, setOver] = useState(false);
@@ -661,7 +723,7 @@ function FileDrop({ enabled, children }: { enabled: boolean; children: ReactNode
     };
   }, [over]);
 
-  const own = (event: React.DragEvent) => Boolean((event.target as HTMLElement).closest(OWN_DROPS));
+  const own = (event: React.DragEvent) => takesDrops(event.target as HTMLElement);
 
   return (
     <div

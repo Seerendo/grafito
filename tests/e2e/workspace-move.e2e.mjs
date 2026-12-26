@@ -155,6 +155,23 @@ for (const engine of engines) {
       await browser?.close();
     });
 
+    test("a folder takes a colour from its menu, where it may be edited", async () => {
+      await enter("Obras");
+      await icon("port", "Planos").click({ button: "right" });
+      await page.getByRole("menuitemradio", { name: "Verde" }).click();
+      await icon("port", "Planos").locator("svg.fill-green-500\\/90").waitFor();
+      const [row] = await query(
+        `select color from vault_portfolio where user_id = $1 and id = $2`,
+        [owner, id("Planos")],
+      );
+      assert.equal(row.color, "green");
+      await step("Raiz").click();
+      await icon("port", "Normas").click({ button: "right" });
+      await page.getByRole("menuitem").first().waitFor();
+      assert.equal(await page.getByRole("menuitemradio").count(), 0, "Normas is only read");
+      await page.keyboard.press("Escape");
+    });
+
     test("one document, and several together, go into the folder they are dropped on", async () => {
       await enter("Obras");
       await icon("doc", "uno").dragTo(icon("port", "Planos"));

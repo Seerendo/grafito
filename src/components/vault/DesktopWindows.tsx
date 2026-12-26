@@ -287,6 +287,7 @@ export function WindowDesktop({
             onSelect={(keys) => setSelected(keys)}
             onOpen={openPlace}
             label={t("Escritorio")}
+            into={t("Carpeta Personal")}
             vertical
             // Files dropped on the desktop itself land in the Carpeta Personal.
             acceptsDrop={(data) => canUpload && isExternalFileDrag(data)}
