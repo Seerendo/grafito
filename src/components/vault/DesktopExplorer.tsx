@@ -26,7 +26,10 @@ import {
   type Sort,
   type SortKey,
 } from "@/domain/vault/desktop";
-import { vaultVersion } from "@/app/graph";
+import { useGraphAvailable, vaultVersion } from "@/app/graph";
+import { usePermissions } from "@/app/permissions";
+import { PERMISSION } from "@/domain/permissions";
+import { FileConnections } from "./FileConnections";
 import { isExternalFileDrag } from "./ingest-files";
 import { GraphView } from "./GraphView";
 import { folderLook } from "./folder-look";
@@ -760,6 +763,8 @@ export function DocumentDetails({
   onCollapse?: () => void;
 }) {
   const document = useVault((state) => state.documents.find((item) => item.id === id));
+  const graphOn = useGraphAvailable();
+  const can = usePermissions();
   if (!document) return null;
   const kind = iconKind(document);
   const Icon = ICONS[kind];
@@ -788,6 +793,11 @@ export function DocumentDetails({
       >
         {t("Abrir")}
       </button>
+      {graphOn && can(PERMISSION.notesRead) ? (
+        <div className="mt-3 border-t border-line py-3">
+          <FileConnections key={id} id={id} onOpen={onOpen} />
+        </div>
+      ) : null}
     </aside>
   );
 }

@@ -1268,6 +1268,18 @@ ones that join groups most. **Relacionadas**, under **Menciones** in the
 details panel, suggests up to five documents worth linking to the open one:
 they share neighbours with it and are not linked yet.
 
+Select a document in a personal folder with **Detalles** visible, or use the
+network button next to a personal **Ctrl+K** result. **Red de relaciones**
+shows six neighbours at a time. Click a node to centre the network on it.
+The arrow opens the file. **Atrás** retraces your steps and **Volver a los
+resultados** restores your search.
+
+Solid lines are links. Dashed lines are suggestions from Grafeno (shared
+neighbours) or matching words in titles and original filenames. For the
+latter the list explains which words matched and shows up to twelve
+suggestions. Turn off **Incluir sugerencias** for explicit links only.
+Exploring changes no links and includes only documents in your personal vault.
+
 **3D** shows the graph in three dimensions, each community in its own region
 of space: drag to turn it, right-drag to move it, the wheel to zoom.
 

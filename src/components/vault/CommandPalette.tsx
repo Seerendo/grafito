@@ -1,3 +1,5 @@
+import { Modal } from "@/components/ui/Modal";
+import { FileConnections } from "./FileConnections";
 import { Command } from "cmdk";
 import { FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -48,6 +50,7 @@ export function CommandPalette({
   const selectedPortfolioId = useVault((state) => state.selectedPortfolioId);
   const activeId = useVault((state) => state.activeId);
   const tableText = useTableIndex((state) => state.text);
+  const [network, setNetwork] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const places = useSearchPlaces(open);
@@ -79,6 +82,7 @@ export function CommandPalette({
   useEffect(() => {
     const { tag, setTag: keepTag } = useVault.getState();
     setTab(HERE);
+    setNetwork(null);
     setLimit(PAGE_SIZE);
     forget();
     setQuery(open && tag ? `#${tag.replace(/^#/, "")}` : "");
@@ -99,6 +103,43 @@ export function CommandPalette({
     close();
   };
   const { index, matches, names } = local;
+  const showNetwork = graphOn && can(PERMISSION.notesRead);
+  if (showNetwork && network && index?.byId.has(network)) {
+    const back = () => setNetwork(null);
+    return (
+      <Modal title={t("Explorar relaciones")} onClose={close}>
+        <button
+          type="button"
+          autoFocus
+          className="mb-3 min-h-9 text-sm text-accent hover:underline"
+          onClick={back}
+        >
+          {t("Volver a los resultados")}
+        </button>
+        <FileConnections key={network} id={network} onOpen={go} />
+      </Modal>
+    );
+  }
+  const connections = (id: string, title: string) => {
+    if (!showNetwork) return null;
+    const label = t("Ver relaciones de {0}", { 0: title });
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        data-ui="search-connections"
+        className="ml-auto inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        onKeyDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          setNetwork(id);
+        }}
+      >
+        <Network className="size-4" />
+      </button>
+    );
+  };
   const ids = new Set(names?.ids);
   for (const id of matches?.passages.keys() ?? []) ids.add(id);
   const server = new Map(
@@ -298,14 +339,13 @@ export function CommandPalette({
                               {path}
                             </span>
                           </span>
+                          {connections(id, document.title)}
                         </span>
                         {found ? (
                           <PassageLines
                             passages={found.items}
                             more={found.more}
-                            moreLabel={t("y {n} coincidencias más", {
-                              n: found.more,
-                            })}
+                            moreLabel={t("y {n} coincidencias más", { n: found.more })}
                             onPick={(passage) => go(document.id, passage)}
                           />
                         ) : null}
@@ -328,13 +368,12 @@ export function CommandPalette({
                           <span className="truncate">
                             <Marked text={hit.title} query={query} />
                           </span>
+                          {connections(hit.id, hit.title)}
                         </span>
                         <PassageLines
                           passages={hit.passages}
                           more={hit.more}
-                          moreLabel={t("y {n} coincidencias más", {
-                            n: hit.more,
-                          })}
+                          moreLabel={t("y {n} coincidencias más", { n: hit.more })}
                           onPick={(passage) => go(hit.id, passage)}
                         />
                       </span>
@@ -361,9 +400,7 @@ export function CommandPalette({
                         <PassageLines
                           passages={hit.passages}
                           more={hit.more}
-                          moreLabel={t("y {n} coincidencias más", {
-                            n: hit.more,
-                          })}
+                          moreLabel={t("y {n} coincidencias más", { n: hit.more })}
                           onPick={(passage) => openShared(hit.shareId!, hit.id, passage)}
                         />
                       </span>
