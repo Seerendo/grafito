@@ -1209,6 +1209,19 @@ without touching the tables:
   `remove_app_card` for one component, its place included; `publish_app` gives or
   takes away its public link.
 
+### Quick preview
+
+Select one document in the personal folder, in either list or grid view,
+and press **Space**. Use **Space** again or **Escape** to dismiss it.
+In **Ctrl+K**, use the eye next to a personal result. Spaces still work
+in the search box. Previewing does not open an editor or change the active note.
+
+The [Rust probe](rust/README.md) runs in a WebAssembly worker. It inspects
+up to 64 KiB from the authorized file link. Text and Markdown are displayed
+as plain text, limited to 400 lines. Images, audio, video and the first PDF
+page use the original file and may load additional bytes. Playback is manual.
+Unsupported binaries, including Office documents, stay closed.
+
 ### Search
 
 The header search and **Ctrl+K** match titles, original filenames and folder

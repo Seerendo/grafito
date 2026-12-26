@@ -1,8 +1,9 @@
 import { Modal } from "@/components/ui/Modal";
+import { QuickPreview } from "./QuickPreview";
 import { FileConnections } from "./FileConnections";
 import { Command } from "cmdk";
-import { FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Eye, FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { exactPhraseFilter, type Passage } from "@/domain/search-text";
 import { withExtension } from "@/domain/vault/quick-search";
 import { useLocalSearch } from "./use-local-search";
@@ -50,6 +51,8 @@ export function CommandPalette({
   const selectedPortfolioId = useVault((state) => state.selectedPortfolioId);
   const activeId = useVault((state) => state.activeId);
   const tableText = useTableIndex((state) => state.text);
+  const [preview, setPreview] = useState<string | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
   const [network, setNetwork] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -83,6 +86,7 @@ export function CommandPalette({
     const { tag, setTag: keepTag } = useVault.getState();
     setTab(HERE);
     setNetwork(null);
+    setPreview(null);
     setLimit(PAGE_SIZE);
     forget();
     setQuery(open && tag ? `#${tag.replace(/^#/, "")}` : "");
@@ -103,6 +107,9 @@ export function CommandPalette({
     close();
   };
   const { index, matches, names } = local;
+  if (preview && index?.byId.has(preview) && can(PERMISSION.notesRead)) {
+    return <QuickPreview id={preview} onClose={closePreview} />;
+  }
   const showNetwork = graphOn && can(PERMISSION.notesRead);
   if (showNetwork && network && index?.byId.has(network)) {
     const back = () => setNetwork(null);
@@ -120,24 +127,43 @@ export function CommandPalette({
       </Modal>
     );
   }
-  const connections = (id: string, title: string) => {
-    if (!showNetwork) return null;
-    const label = t("Ver relaciones de {0}", { 0: title });
+  const tools = (id: string, title: string) => {
+    if (!can(PERMISSION.notesRead)) return null;
+    const look = t("Vista previa de {0}", { 0: title });
+    const links = t("Ver relaciones de {0}", { 0: title });
+    const style =
+      "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-elevated hover:text-fg";
     return (
-      <button
-        type="button"
-        aria-label={label}
-        title={label}
-        data-ui="search-connections"
-        className="ml-auto inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-elevated hover:text-fg"
-        onKeyDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          setNetwork(id);
-        }}
-      >
-        <Network className="size-4" />
-      </button>
+      <span className="ml-auto inline-flex shrink-0" onKeyDown={(event) => event.stopPropagation()}>
+        <button
+          type="button"
+          aria-label={look}
+          title={look}
+          data-ui="search-preview"
+          className={style}
+          onClick={(event) => {
+            event.stopPropagation();
+            setPreview(id);
+          }}
+        >
+          <Eye className="size-4" />
+        </button>
+        {showNetwork ? (
+          <button
+            type="button"
+            aria-label={links}
+            title={links}
+            data-ui="search-connections"
+            className={style}
+            onClick={(event) => {
+              event.stopPropagation();
+              setNetwork(id);
+            }}
+          >
+            <Network className="size-4" />
+          </button>
+        ) : null}
+      </span>
     );
   };
   const ids = new Set(names?.ids);
@@ -339,7 +365,7 @@ export function CommandPalette({
                               {path}
                             </span>
                           </span>
-                          {connections(id, document.title)}
+                          {tools(id, document.title)}
                         </span>
                         {found ? (
                           <PassageLines
@@ -368,7 +394,7 @@ export function CommandPalette({
                           <span className="truncate">
                             <Marked text={hit.title} query={query} />
                           </span>
-                          {connections(hit.id, hit.title)}
+                          {tools(hit.id, hit.title)}
                         </span>
                         <PassageLines
                           passages={hit.passages}

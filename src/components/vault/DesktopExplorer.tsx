@@ -1,3 +1,4 @@
+import { previewKey } from "@/domain/vault/quick-preview";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, LayoutGrid, List, PanelRight } from "lucide-react";
 import {
   useEffect,
@@ -198,6 +199,7 @@ export function IconList({
   anchor = null,
   onSelect,
   onOpen,
+  onPreview,
   onMenu,
   onDelete,
   onClipboard,
@@ -214,6 +216,7 @@ export function IconList({
   anchor?: string | null;
   onSelect: (keys: string[], anchor: string | null) => void;
   onOpen: (key: string) => void;
+  onPreview?: (docId: string) => void;
   onMenu?: (event: MenuEvent, key: string | null) => void;
   onDelete?: (keys: string[]) => void;
   /** Ctrl+C with something selected, and Ctrl+V. */
@@ -269,8 +272,16 @@ export function IconList({
   };
 
   const keyDown = (event: KeyboardEvent) => {
-    if ((event.target as HTMLElement).closest("input, textarea, select")) return;
+    if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]"))
+      return;
     if (useVault.getState().dialog) return;
+    const preview = onPreview && previewKey(event.nativeEvent, selected);
+    if (preview && onPreview) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) onPreview(preview);
+      return;
+    }
     const key = event.key;
     if (["ArrowUp", "ArrowDown", "Home", "End"].includes(key)) {
       event.preventDefault();
