@@ -1315,5 +1315,6 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 10:** MCP between instances, for reading. Phase 9, [search between instances](FEDERATION-SEARCH-DESIGN.md), is built.
+**Phase 10:** MCP between instances, for reading. Its design is in [FEDERATION-MCP-DESIGN.md](FEDERATION-MCP-DESIGN.md) and nothing of
+it is built. Phase 9, [search between instances](FEDERATION-SEARCH-DESIGN.md), is.
 Nothing after the administrative MVP is needed to use what is there.
