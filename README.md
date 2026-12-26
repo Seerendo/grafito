@@ -1630,6 +1630,16 @@ it as a draft.
 The **Calendario** icon of the desktop opens your own calendar, your
 organizations' and those shared with you, by day, week, month or list.
 
+- **Agenda lateral** (taskbar): a seven-day list beside the desktop, starting
+  today. Use the arrows to move a week, **Hoy** to come back, and **Solo
+  recordatorios pendientes** to hide everything except unfinished reminders.
+  Open a reminder to mark it done. The full calendar and the panel share changes.
+- **External events:** connect a CalDAV account under mail, then turn on its
+  calendars in **Calendarios** in the panel. **Evento CalDAV** writes directly
+  to a visible, writable calendar of that account. Read-only calendars can be
+  displayed. The panel checks for changes every two minutes while visible, on
+  focus or with **Sincronizar ahora**. Grafito reminders and their alerts stay
+  in Grafito. Importing an .ics file is a one-time copy.
 - **Events and reminders:** only the subject is needed; days and hours, place,
   description, repetition (also «every two weeks, on Tuesday and Thursday, six
   times») and an alert, on screen or also by email, are optional. A reminder is

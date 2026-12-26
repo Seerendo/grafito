@@ -164,6 +164,32 @@ for (const engine of engines) {
       await win.locator("[data-now]").first().waitFor();
     });
 
+    test("the side agenda creates a timed reminder and marks it done", async () => {
+      const { page } = ana;
+      await page.goto(`${base}/`);
+      const toggle = page.locator('[data-ui="agenda-toggle"]');
+      await toggle.click();
+      const panel = page.locator('[data-ui="agenda-dock"]');
+      await panel.getByRole("button", { name: "Nuevo recordatorio" }).click();
+      const title = `Agenda ${stamp}`;
+      await form(page).getByLabel("Asunto").fill(title);
+      await form(page).getByLabel("Hora de inicio").fill("17:30");
+      await form(page).getByLabel("Aviso", { exact: true }).selectOption("15");
+      await form(page).getByRole("button", { name: "Guardar" }).click();
+      await closed(page);
+      await panel.getByLabel("Solo recordatorios pendientes").check();
+      const item = panel.locator(`[data-event="${title}"]`);
+      await item.click();
+      await card(page).getByRole("button", { name: "Marcar como hecho" }).click();
+      await item.waitFor({ state: "detached" });
+      await until(async () => (await rows(title))[0]?.done_at, "done in the calendar");
+      await panel.getByLabel("Solo recordatorios pendientes").uncheck();
+      await item.getByLabel("Hecho").waitFor();
+      await panel.getByRole("button", { name: "Abrir calendario completo" }).click();
+      await panel.waitFor({ state: "detached" });
+      await page.locator('[data-ui="calendar"] [data-mode="day"]').waitFor();
+    });
+
     test("an event needs only its subject", async () => {
       const { page } = ana;
       await open(page);
@@ -841,6 +867,7 @@ for (const engine of engines) {
       await page.goto(`${base}/`);
       await page.locator('[data-desktop-icon="place:trash"]').waitFor();
       assert.equal(await page.locator('[data-desktop-icon="place:calendar"]').count(), 0);
+      assert.equal(await page.locator('[data-ui="agenda-toggle"]').count(), 0);
       await page.goto(`${base}/calendar`);
       await page.waitForTimeout(1500);
       assert.equal(await page.locator('[data-ui="calendar-list"] [data-calendar]').count(), 0);

@@ -23,6 +23,11 @@ updates:
       - /docker/call-recorder
     schedule:
       interval: weekly
+    ignore:
+      # grafito-backup checks a restore using its own PostgreSQL server.
+      # Upgrade it together with PostgreSQL in both Compose files.
+      - dependency-name: library/postgres
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: gomod
     directory: /docker/call-recorder
     schedule:

@@ -390,7 +390,7 @@ export function EventDialog({
   slot?: Slot;
   /** A meeting started from a message: its subject, people and text. */
   prefill?: { title: string; attendees: string[]; description: string };
-  calendars: Calendar[];
+  calendars: Pick<Calendar, "id" | "name" | "accountEmail">[];
   calendarName: string;
   editable: boolean;
   onClose: () => void;

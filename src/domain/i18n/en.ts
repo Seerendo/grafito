@@ -2385,6 +2385,13 @@ export const en: Record<string, string> = {
   "Recordatorio: {0}": "Reminder: {0}",
   "No se envió": "Not sent",
   "Correo programado": "Scheduled email",
+  "Agenda lateral": "Agenda",
+  "Abrir calendario completo": "Open full calendar",
+  "Calendarios CalDAV": "CalDAV calendars",
+  "Evento CalDAV": "CalDAV event",
+  "Solo recordatorios pendientes": "Pending reminders only",
+  "No hay recordatorios pendientes.": "No pending reminders.",
+  "No se pudo sincronizar CalDAV.": "Could not sync CalDAV.",
   Calendarios: "Calendars",
   "Buscar eventos": "Search events",
   "Hay demasiados eventos para mostrarlos todos: oculta algún calendario.":
