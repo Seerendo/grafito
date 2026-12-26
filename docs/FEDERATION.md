@@ -4,7 +4,8 @@ One Grafito, the **Hub**, governs others, the **nodes**, that keep their own ser
 users and backups. The Hub sees how each one is, can ask a node for its people, roles, organizations and
 workspaces and change them, and can write policies for them, **only as far as the node's administrator
 delegates**. The people of one can also [sign in to another](#people-of-other-instances), if both want it.
-They can also [share documents](#sharing-with-another-instance) with each other.
+They can also [share documents](#sharing-with-another-instance) with each other, and
+[search](#searching-at-another-instance) in them from home.
 It is new, and tested with 100 simulated nodes but not yet in a real federation. The design and what comes next are in
 [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md).
 
@@ -257,6 +258,23 @@ asks again. Ana may take something out of her list, or **Dejar de recibir** from
 An instance that has not updated since before this says so in **Compartir**, and people go on signing in. A light Hub
 receives, in **Cuenta**, and shares nothing. Whoever administers A could take what is sent to its people: accepting A
 is trusting them.
+
+## Searching at another instance
+
+Whoever has been at another instance finds there, from the search box of their own (Ctrl+K), what is shared with them. The
+box gets a tab for each instance, and **Todas** when there are two or more. There is nothing to turn on: it comes with
+[people of other instances](#people-of-other-instances).
+
+- In the tab of another instance nothing is sent until Enter is pressed. The words go straight from the browser to that
+  instance: neither the server of home nor the Hub gets them, and nobody writes them down. The records only say that
+  somebody searched.
+- Only what they may read there at that moment is found, by the same rules as [when it is opened](#sharing-with-another-instance).
+  A result opens there, in its document.
+- What each one finds is not mixed. If one does not answer in 8 seconds, it says so and the others stay.
+
+The browser has to reach that instance. When home is on the internet and the other one on a local network, Chrome asks once
+for permission; without it, the tab offers to open the instance and search there. An instance that has not updated since
+before this has no tab, and neither has a light Hub, that has no documents.
 
 ## Who may do what
 

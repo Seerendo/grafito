@@ -653,7 +653,7 @@ test("what is shared from outside is only for whoever may go, and goes in their 
   );
   // Somebody of here is told that it is not for this account.
   const there = await visits.openOffered!({ as: "mate", data: { offer } });
-  assert.deepEqual(there, { share: null, guest: false, as: "mate" });
+  assert.deepEqual(there, { open: null, guest: false, as: "mate" });
   process.env.FEDERATION_MODE = "standalone";
   assert.deepEqual(await seen("mate"), []);
   assert.equal(

@@ -1,6 +1,29 @@
 /** English for the federation (components/admin/federation). Merged in domain/i18n.ts. */
 export const enFederation: Record<string, string> = {
   Federación: "Federation",
+  "Alguien buscó en otra instancia": "Somebody searched at another instance",
+  "Alguien de otra instancia buscó aquí": "Somebody of another instance searched here",
+  "Desde aquí no se puede buscar en esa instancia.": "That instance cannot be searched from here.",
+  "Nada en esta instancia.": "Nothing in this instance.",
+  "Dónde buscar": "Where to search",
+  "Lo que busques aquí lo recibe {0}.": "What you search here is received by {0}.",
+  "Buscar en {0}": "Search in {0}",
+  "Buscar en todas": "Search in all",
+  "Buscando…": "Searching…",
+  "Sin resultados entre lo que puedes leer allí.": "No results among what you may read there.",
+  "Puede faltar algo: no todo respondió a tiempo.":
+    "Something may be missing: not everything answered in time.",
+  "No se pudo preguntar desde este navegador. Puede que esa instancia no responda o que el navegador no la deje usar: si pide permiso para la red local, acéptalo y busca otra vez.":
+    "It could not be asked from this browser. That instance may not answer, or the browser may not allow it: if it asks for permission for the local network, accept it and search again.",
+  "No respondió a tiempo. Si el navegador pide permiso para la red local, acéptalo y busca otra vez.":
+    "It did not answer in time. If the browser asks for permission for the local network, accept it and search again.",
+  "Esa instancia no te deja buscar ahora. Entra en ella para ver por qué.":
+    "That instance does not let you search now. Go into it to see why.",
+  "La búsqueda de esa instancia no está disponible ahora.":
+    "The search of that instance is not available now.",
+  "Demasiadas búsquedas. Espera un momento.": "Too many searches. Wait a moment.",
+  "Respondió algo que no se entiende. Puede que haya que actualizar Grafito.":
+    "It answered something that is not understood. Grafito may have to be updated.",
   "Esta instancia": "This instance",
   "Sin abrir": "Not opened",
   "Nombre que ven las demás": "Name the others see",

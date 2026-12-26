@@ -12,6 +12,7 @@ import {
 import {
   arrive,
   depart,
+  type Going,
   type MakeAccount,
   peopleState,
   setOut,
@@ -117,9 +118,9 @@ export async function journey(
   host: Place,
   who: Who,
   now = Date.now(),
-  offer?: string,
+  going: Going = {},
 ) {
-  const left = await setOut(host.at.sql, { instanceId: host.id }, home.id, now, offer);
+  const left = await setOut(host.at.sql, { instanceId: host.id }, home.id, now, going);
   assert.ok(left.ok, JSON.stringify(left));
   const asked = new URL(left.url);
   assert.equal(asked.origin + asked.pathname, `${home.url}/federation/go`);

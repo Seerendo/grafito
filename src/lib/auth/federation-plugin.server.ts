@@ -6,6 +6,7 @@ import { GUEST_SOURCE } from "@/domain/federation/guests";
 import { isLightHub } from "@/domain/federation/light";
 import { federationMode } from "@/domain/federation/mode";
 import { ARRIVAL_ERRORS, JOURNEY_SECONDS, randomValue } from "@/domain/federation/people";
+import { itemId } from "@/domain/federation/search";
 import type { MakeAccount } from "@/server/federation/visits";
 import type { Sql } from "../db";
 import { getSql } from "../db";
@@ -61,11 +62,19 @@ export function federationPlugin(): BetterAuthPlugin {
     endpoints: {
       federationStart: createAuthEndpoint(
         "/federation/start",
-        { method: "POST", body: z.object({ home: z.uuid(), offer: z.uuid().optional() }) },
+        {
+          method: "POST",
+          body: z.object({
+            home: z.uuid(),
+            offer: z.uuid().optional(),
+            item: z.object({ share: itemId, doc: itemId }).optional(),
+          }),
+        },
         async (ctx) => {
           const sql = await getSql();
           const { self, visits } = await door(sql, ctx.request);
-          const left = await visits.setOut(sql, self, ctx.body.home, undefined, ctx.body.offer);
+          const { home, ...going } = ctx.body;
+          const left = await visits.setOut(sql, self, home, undefined, going);
           if (!left.ok) throw new APIError("FORBIDDEN", { message: left.error });
           ctx.setCookie(JOURNEY_COOKIE, left.cookie, {
             ...cookieOptions,

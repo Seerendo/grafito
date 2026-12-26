@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
 import { LEVELS } from "../../src/domain/classification.ts";
+import { guestRole } from "../../src/domain/federation/guests.ts";
 import { closeDatabase, loadFunctions, person, sql } from "./server-functions.ts";
 
 /**
@@ -10,6 +11,7 @@ import { closeDatabase, loadFunctions, person, sql } from "./server-functions.ts
  * gives the best `limit` documents of a vault, as Grafeno does, and knows nothing of rights.
  */
 
+process.env.FEDERATION_MODE = "node";
 process.env.BETTER_AUTH_SECRET ||= "a-secret-only-for-these-tests-0123456789";
 
 type Engine = { asked: { owner: string; limit: number }[]; down: Set<string>; slow: Set<string> };
@@ -49,7 +51,20 @@ after(closeDatabase);
 const { searchShared } = (await loadFunctions(
   "index/shared-search.ts",
 )) as unknown as typeof import("../../src/server/index/shared-search.ts");
+const { peopleEffects, searchForGuest } = (await loadFunctions(
+  "visits.ts",
+)) as unknown as typeof import("../../src/server/visits.ts");
+const { forgetRoleGrants } = (await loadFunctions(
+  "profile.ts",
+)) as unknown as typeof import("../../src/server/profile.ts");
+const { guestRoleOf } = (await loadFunctions(
+  "federation/peers.ts",
+)) as unknown as typeof import("../../src/server/federation/peers.ts");
+const { addPermissions } = (await loadFunctions(
+  "federation/access.ts",
+)) as unknown as typeof import("../../src/server/federation/access.ts");
 
+const origin = crypto.randomUUID();
 let made = 0;
 async function doc(owner: string, id: string, folder: string | null) {
   await sql`
@@ -75,7 +90,10 @@ async function share(owner: string, target: string, users: string[], kind = "por
 }
 
 before(async () => {
+  await addPermissions(sql, "node");
+  await guestRoleOf(sql, { instance_id: origin, name: "Sede A" });
   for (const id of ["owner", "far", "mate"]) await person(id, "miembro");
+  await person("guest", guestRole(origin), { source: "federation" });
   for (const owner of ["owner", "far"])
     await sql`insert into vault_state (user_id, revision) values (${owner}, 1)
       on conflict (user_id) do update set revision = vault_state.revision + 1`;
@@ -88,9 +106,9 @@ before(async () => {
       values ('owner', ${`f-${level}`}, ${level})`;
     await doc("owner", `d-${level}`, `f-${level}`);
   }
-  await share("owner", "work", ["mate"]);
+  await share("owner", "work", ["mate", "guest"]);
   await doc("far", "alone", null);
-  await share("far", "alone", ["mate"], "document");
+  await share("far", "alone", ["mate", "guest"], "document");
 });
 beforeEach(() => {
   engine.asked = [];
@@ -111,6 +129,29 @@ test("lo compartido se encuentra aunque haya muchos otros antes", async () => {
   );
 });
 
+test("a otra instancia solo sale lo que deja cada nivel", async () => {
+  const found = await searchForGuest(sql, "guest", "plano");
+  assert.ok(typeof found === "object");
+  assert.deepEqual(found.hits.map((hit) => hit.id).sort(), ["alone", "d-internal", "d-public"]);
+  const reads = (share: string, doc: string) => peopleEffects.reads(sql, "guest", { share, doc });
+  assert.equal(await reads("s-work", "d-public"), "s-work");
+  assert.equal(await reads("s-work", "d-restricted"), null);
+  assert.equal(await reads("s-work", "private-1"), null);
+  assert.equal(await reads("s-other", "d-public"), null);
+});
+
+test("lo retirado o cerrado después ya no se encuentra", async () => {
+  await sql`delete from share_grant where user_id = 'guest' and share_id = 's-alone'`;
+  await sql`update folder_class set level = 'restricted' where portfolio_id = 'f-public'`;
+  await sql`update vault_state set revision = revision + 1`;
+  const found = await searchForGuest(sql, "guest", "plano");
+  assert.ok(typeof found === "object");
+  assert.deepEqual(
+    found.hits.map((hit) => hit.id),
+    ["d-internal"],
+  );
+});
+
 test("si una bóveda no responde o tarda, se dice, y las demás llegan", async () => {
   engine.down.add("far");
   const without = await searchShared(sql, "mate", "plano");
@@ -121,5 +162,12 @@ test("si una bóveda no responde o tarda, se dice, y las demás llegan", async (
   assert.deepEqual([quick.partial, ids(quick)], [true, ["alone"]]);
   engine.slow.clear();
   engine.down.add("far").add("owner");
-  assert.equal((await searchShared(sql, "mate", "plano")).down, true);
+  assert.equal(await searchForGuest(sql, "guest", "plano"), "unavailable");
+});
+
+test("sin permiso de lectura no se busca", async () => {
+  await sql`delete from app_role_permission
+    where role_id = ${guestRole(origin)} and permission_key = 'notes.read'`;
+  forgetRoleGrants();
+  assert.equal(await searchForGuest(sql, "guest", "plano"), "refused");
 });

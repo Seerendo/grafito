@@ -3528,6 +3528,27 @@ After an update, a tab from before asked for a file that the server no longer ha
 The file dialog of the system is stood in for: the browser is told that the person cancelled it. Not checked: Firefox and
 Safari. The welcome of Calc keeps a sentence in English: the Spanish of Collabora 26.04.6.2 does not have it.
 
+## Round 177: federation, phase 9: search between instances
+
+A Hub and instances A, B and C, each with its own search engine, in Chrome (`tests/federation/search.e2e.mjs`, 11). With C
+of before this phase, 10. Also the benches of sharing (11), people (9) and the light Hub (8), and `npm test`.
+
+| Check                                                                                                     | Result |
+| --------------------------------------------------------------------------------------------------------- | ------ |
+| Somebody of A finds at B what is shared with them, behind 60 better matches that are not                  | ✅     |
+| Of a folder with the four levels, only Público and Interno are found                                      | ✅     |
+| Typing sends nothing to B; the button and Enter do, with the words in the body                            | ✅     |
+| A result opens in its document at B, with a session there and without one                                 | ✅     |
+| **Todas**: B answers with the engine of C stopped, with C stopped, and without the Hub                    | ✅     |
+| An answer in HTML, of more than 64 KB, of another shape, or that never comes, is told and does no harm    | ✅     |
+| Classified or withdrawn at B, the next search does not find it, with the same pass                        | ✅     |
+| The page still cannot call another address; another site gets no permission to read                       | ✅     |
+| The words are not in the database of the Hub nor of A, in the logs of any of them, nor in the record of B | ✅     |
+| An instance of before has no tab, and the rest goes on                                                    | ✅     |
+| Eleven kinds of bad pass get the same refusal, and a pass does not sign in (PGLite)                       | ✅     |
+
+Not checked: two machines with home on the internet and the other on a local network, Firefox and Safari.
+
 ## Useful commands
 
 ```bash

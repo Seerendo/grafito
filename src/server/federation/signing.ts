@@ -208,6 +208,7 @@ const STATEMENTS = {
   policy: "grafito-policy+jws",
   card: "grafito-federation-card+jws",
   person: "grafito-federation-person+jwt",
+  search: "grafito-federation-search+jwt",
   ending: "grafito-federation-ending+jws",
   ended: "grafito-federation-ended+jws",
   offer: "grafito-federation-offer+jws",

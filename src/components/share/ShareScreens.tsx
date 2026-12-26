@@ -82,7 +82,7 @@ export function SharedWithMeScreen() {
 }
 
 /** /shared/$shareId displays a shared item. */
-export function SharedItemScreen({ shareId }: { shareId: string }) {
+export function SharedItemScreen({ shareId, docId }: { shareId: string; docId?: string }) {
   const [tree, setTree] = useTree(() => fetchSharedTree(shareId), shareId);
   // Tables read here what their links and relations point to.
   useEffect(() => {
@@ -93,6 +93,7 @@ export function SharedItemScreen({ shareId }: { shareId: string }) {
     <AppFrame>
       <TreeState
         tree={tree}
+        docId={docId}
         missing={t("No existe o ya no está compartido contigo.")}
         onChange={setTree}
       />
@@ -158,10 +159,12 @@ function useTree(
 
 function TreeState({
   tree,
+  docId,
   missing,
   onChange,
 }: {
   tree: TreeLoad;
+  docId?: string;
   missing: string;
   /** With a session: what the person may edit here is edited here. */
   onChange?: (tree: SharedTree) => void;
@@ -171,7 +174,7 @@ function TreeState({
   if (!tree) return <Centered>{missing}</Centered>;
   return (
     <>
-      <SharedViewer tree={tree} onChange={onChange} />
+      <SharedViewer tree={tree} startId={docId} onChange={onChange} />
       <NotePdfHost />
       <PrintNotice />
     </>

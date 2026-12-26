@@ -71,6 +71,15 @@ export async function redisDropAllLeases(): Promise<void> {
   }
 }
 
+/** How many times a name was counted in these seconds, among all the copies of the app. */
+export async function redisCount(name: string, seconds: number): Promise<number | null> {
+  const redis = await client();
+  if (!redis) return null;
+  const key = `grafito:count:${name}:${Math.floor(Date.now() / (seconds * 1000))}`;
+  const [count] = await redis.multi().incr(key).expire(key, seconds).exec();
+  return Number(count);
+}
+
 export async function redisMemoryBytes(): Promise<number | null> {
   const space = await redisSpace();
   return space?.used ?? null;

@@ -2,6 +2,7 @@ import type { Sql } from "@/lib/db";
 import type { NoticeTarget } from "../../domain/notices.ts";
 import type { ShareKind } from "../../domain/share.ts";
 import { GUEST_START, guestRole } from "../../domain/federation/guests.ts";
+import { isLightHub } from "../../domain/federation/light.ts";
 import { offerSchema, withdrawalSchema } from "../../domain/federation/offers.ts";
 import {
   type Card,
@@ -43,6 +44,8 @@ export type PeopleEffects = {
     sql: Sql,
     items: readonly { ownerId: string; kind: ShareKind; targetId: string }[],
   ): Promise<boolean[]>;
+  /** The share that lets that person read a document now, or null (server/share.ts). */
+  reads(sql: Sql, userId: string, item: { share: string; doc: string }): Promise<string | null>;
   /** Something for the bell (server/notices.ts). */
   tell(
     sql: Sql,
@@ -79,6 +82,7 @@ export type PeerRow = {
   second_factor: boolean;
   ended_at: number | string;
   seal_key: string | null;
+  search: boolean;
 };
 
 export const peopleOn = async (sql: Sql): Promise<boolean> =>
@@ -104,6 +108,8 @@ async function ownCard(sql: Sql, self: Ready): Promise<PeopleTold["card"]> {
     url,
     publicKey: self.key.publicKey,
     sealKey: sealKeyOf(self.key),
+    // A light Hub has no documents.
+    ...(isLightHub(process.env) ? {} : { search: true as const }),
     at: Math.floor(nowSeconds() / DAY) * DAY,
   };
   const rows = await sql<{ certificate: string }>`
@@ -260,11 +266,13 @@ async function takeCard(
         )
       : false;
   await sql`
-    insert into federation_peer (instance_id, name, url, card_key, card_at, seal_key)
+    insert into federation_peer (instance_id, name, url, card_key, card_at, seal_key,
+      search)
     values (${id}, ${card.name}, ${card.url}, ${card.publicKey}, ${card.at},
-      ${card.sealKey ?? null})
+      ${card.sealKey ?? null}, ${card.search === true})
     on conflict (instance_id) do update set name = excluded.name, url = excluded.url,
       card_key = excluded.card_key, card_at = excluded.card_at, seal_key = excluded.seal_key,
+      search = excluded.search,
       introduced = true, renewed_at = now(),
       public_key = case when ${follows} then excluded.card_key else federation_peer.public_key end
   `;

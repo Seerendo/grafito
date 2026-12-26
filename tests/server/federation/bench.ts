@@ -117,11 +117,15 @@ export const enter = (at: Site, code: string, transport = direct) =>
 /** What the bell was told, and what no level lets out (server/visits.ts has the real ones). */
 export const rung: { kind: string; userId: string; actor: string; title: string }[] = [];
 export const closedOut = new Set<string>();
+export const readable = new Set<string>();
 
 /** What ends with a visit, without what is not in these databases (server/lease.ts). */
 export const effects = {
   opened: async (_: Sql, items: readonly { targetId: string }[]) =>
     items.map((item) => !closedOut.has(item.targetId)),
+  /** What the tests say that somebody reads: `user/share/doc`. */
+  reads: async (_: Sql, userId: string, { share, doc }: { share: string; doc: string }) =>
+    readable.has(`${userId}/${share}/${doc}`) ? share : null,
   tell: async (_: Sql, notice: (typeof rung)[number]) => {
     rung.push(notice);
   },

@@ -55,6 +55,8 @@ export const cardSchema = z.object({
   publicKey: randomValue,
   /** What is only for it is encrypted with this one. An instance of before has none. */
   sealKey: randomValue.optional(),
+  /** It answers a search of the people it takes (search.ts). An instance of before does not. */
+  search: z.literal(true).optional(),
   at: seconds,
 });
 export type Card = z.infer<typeof cardSchema>;

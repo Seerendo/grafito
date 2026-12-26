@@ -4,17 +4,26 @@ import { z } from "zod";
 import { randomValue } from "@/domain/federation/people";
 import { federationMode } from "@/domain/federation/mode";
 import { isLightHub } from "@/domain/federation/light";
+import type { Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getAuth } from "@/lib/auth/server";
 import { ensureIdentity } from "@/server/federation/identity";
-import { openOffer } from "@/server/federation/offers";
+import { itemId } from "@/domain/federation/search";
+import { giveSearchPass, searchPlaces } from "@/server/federation/search";
 import {
   hideReference,
   openReference,
   remoteShares,
   stopReferences,
 } from "@/server/federation/references";
-import { depart, destination, homes, stopTravel, travelsOf } from "@/server/federation/visits";
+import {
+  depart,
+  destination,
+  homes,
+  openGoing,
+  stopTravel,
+  travelsOf,
+} from "@/server/federation/visits";
 import { isGuest } from "@/server/guests";
 import { peopleEffects } from "@/server/visits";
 import { requireLease } from "@/server/lease";
@@ -57,6 +66,13 @@ export const travelTo = createServerFn({ method: "GET" })
     return there ? { ok: true as const, ...there, as: who.profile.displayName } : NOWHERE;
   });
 
+const secondFactorOf = async (sql: Sql, userId: string) =>
+  (
+    await sql<{ on: boolean | null }>`
+      select "twoFactorEnabled" as on from "user" where id = ${userId}
+    `
+  )[0]?.on === true;
+
 /** The person agreed. Gives the address to go to, with who they are for that instance. */
 export const travel = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -72,9 +88,6 @@ export const travel = createServerFn({ method: "POST" })
       getAuth().then((auth) => auth.api.getSession({ headers: getRequest().headers })),
     ]);
     if (self.state !== "ready" || open?.user.id !== context.userId) return NOWHERE;
-    const [row] = await sql<{ second_factor: boolean | null }>`
-      select "twoFactorEnabled" as second_factor from "user" where id = ${context.userId}
-    `;
     return depart(
       sql,
       self,
@@ -83,9 +96,41 @@ export const travel = createServerFn({ method: "POST" })
         name: profile.displayName,
         login: profile.loginName || profile.displayName,
         signedInAt: +new Date(open.session.createdAt),
-        secondFactor: row?.second_factor === true,
+        secondFactor: await secondFactorOf(sql, context.userId),
       },
       data,
+    );
+  });
+
+/** The instances where this person may search, besides this one. */
+export const placesToSearch = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const who = await traveller(context.userId);
+    const places = who ? await searchPlaces(who.sql, context.userId) : [];
+    if (!places.length) return [];
+    const { instanceId } = await ensureIdentity(who!.sql);
+    return places.map((place) => ({ ...place, home: instanceId }));
+  });
+
+/** To search at one of them, from the browser. What is searched is not said here. */
+export const searchPass = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ to: z.uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const who = await traveller(context.userId);
+    const self = who && (await ensureIdentity(who.sql));
+    if (self?.state !== "ready") return NOWHERE;
+    const { sql, profile } = who!;
+    return giveSearchPass(
+      sql,
+      self,
+      {
+        id: context.userId,
+        login: profile.loginName || profile.displayName,
+        secondFactor: await secondFactorOf(sql, context.userId),
+      },
+      data.to,
     );
   });
 
@@ -129,17 +174,25 @@ export const stopFromOutside = createServerFn({ method: "POST" })
   });
 
 /**
- * Somebody with a session here comes to open what was offered to them: the share, if they have it
- * already. `guest`: their account is of another instance, and not one of here.
+ * Somebody with a session here comes to open what was offered to them, or what they found from
+ * their instance: the share, if they have it already. `guest`: their account is of another
+ * instance, and not one of here.
  */
 export const openOffered = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ offer: z.uuid() }).parse(input))
+  .validator((input: unknown) =>
+    z
+      .object({
+        offer: z.uuid().optional(),
+        item: z.object({ share: itemId, doc: itemId }).optional(),
+      })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const takes = federated() && !isLightHub(process.env);
     return {
-      share: takes ? await openOffer(sql, context.userId, data.offer, peopleEffects) : null,
+      open: takes ? await openGoing(sql, context.userId, data, peopleEffects) : null,
       // Where nobody of another instance comes in there is no other account to sign in with.
       guest: !takes || (await isGuest(sql, context.userId)),
       as: (await readUserProfile(sql, context.userId)).displayName,

@@ -90,6 +90,7 @@ const SHARED_TEXT =
 export function SharedViewer({
   tree,
   docId,
+  startId,
   portfolioId = null,
   onOpenDoc,
   onOpenPortfolio,
@@ -99,6 +100,8 @@ export function SharedViewer({
 }: {
   tree: SharedTree;
   docId?: string | null;
+  /** The first one shown, when it chooses by itself. */
+  startId?: string;
   portfolioId?: string | null;
   onOpenDoc?: (id: string) => void;
   onOpenPortfolio?: (id: string | null) => void;
@@ -109,7 +112,7 @@ export function SharedViewer({
 }) {
   const ordered = useMemo(() => orderDocuments(tree), [tree]);
   const canLink = useCan(PERMISSION.linksManage);
-  const [ownId, setOwnId] = useState<string | null>(ordered[0]?.id ?? null);
+  const [ownId, setOwnId] = useState<string | null>(startId ?? ordered[0]?.id ?? null);
   const activeId = docId ?? ownId;
   const setActiveId = onOpenDoc ?? setOwnId;
   const board = Boolean(onOpenPortfolio) && !docId && tree.share.kind === "portfolio";

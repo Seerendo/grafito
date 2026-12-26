@@ -1,0 +1,28 @@
+# TEST ONLY, over compose.yml and people.yml: each instance with a search engine of its own
+# (search.e2e.mjs).
+x-grafeno: &grafeno
+  build: ../../docker/grafeno
+  image: grafito-grafeno:0.10.1
+  environment: { GRAFENO_TOKEN: test }
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7810/health || exit 1"]
+    interval: 2s
+    timeout: 3s
+    retries: 20
+services:
+  a-grafeno:
+    <<: *grafeno
+    networks: [a]
+  b-grafeno:
+    <<: *grafeno
+    networks: [b]
+  c-grafeno:
+    <<: *grafeno
+    networks: [c]
+  a-app:
+    environment: { GRAFENO_URL: "http://a-grafeno:7810", GRAFENO_TOKEN: test }
+  b-app:
+    environment: { GRAFENO_URL: "http://b-grafeno:7810", GRAFENO_TOKEN: test }
+  c-app:
+    image: ${FEDERATION_TEST_OLD_IMAGE:-grafito-federation-test}
+    environment: { GRAFENO_URL: "http://c-grafeno:7810", GRAFENO_TOKEN: test }

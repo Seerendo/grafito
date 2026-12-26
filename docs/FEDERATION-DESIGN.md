@@ -483,28 +483,28 @@ needs `admin.access` too, to open the administration.
 All are off until the local administrator chooses them. "Approval" is the default for each; the local
 administrator can require it always, and can remove it only where the table says "optional".
 
-| Capability                        | Backed by                                                                              | State  | Approval                                | Phase |
-| --------------------------------- | -------------------------------------------------------------------------------------- | ------ | --------------------------------------- | ----- |
-| `federation.monitoring.read`      | `measureReport` in `src/server/measure.ts`                                             | Done   | No                                      | 3     |
-| `federation.storage.read`         | The same                                                                               | Done   | No                                      | 3     |
-| `federation.services.read`        | The same, from `readExtensions`                                                        | Done   | No                                      | 3     |
-| `federation.backups.read`         | The same, from what `docker/backup/grafito-backup` writes                              | Done   | No                                      | 3     |
-| `federation.security.read`        | The same: counts, never who                                                            | Done   | No                                      | 3     |
-| `federation.audit.read`           | `federation_event`: the federation's own, without names                                | Done   | No                                      | 4     |
-| `federation.users.read`           | `src/server/people.ts`                                                                 | Done   | No                                      | 4     |
-| `federation.users.manage`         | `src/server/accounts.ts`, shared with the local administration                         | Done   | Optional; creating and deleting, always | 4     |
-| `federation.roles.read`           | `app_role`, `app_role_permission`                                                      | Done   | No                                      | 4     |
-| `federation.roles.manage`         | `src/server/accounts.ts`, shared with the local administration                         | Done   | Always                                  | 4     |
-| `federation.organizations.read`   | `src/server/orgs.ts`                                                                   | Done   | No                                      | 4     |
-| `federation.organizations.manage` | `src/server/orgs.ts`                                                                   | Done   | Optional; deleting, always              | 4     |
-| `federation.workspaces.read`      | `workspaces` in `src/server/workspace.ts`: names, people and space, not documents      | Done   | No                                      | 4     |
-| `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                     | Done   | Optional                                | 4     |
-| `federation.policies.read`        | Settings of 9.4                                                                        | Done   | No                                      | 5     |
-| `federation.policies.manage`      | Settings of 9.4                                                                        | Done   | Optional: it can only be stricter       | 5     |
-| `federation.documents.*`          | None: Phase 8 gives the Hub no capability                                              | New    | —                                       | 8     |
-| `federation.graph.query`          | None: the [design of Phase 9](FEDERATION-SEARCH-DESIGN.md) gives the Hub no capability | New    | —                                       | 9     |
-| `federation.mcp.invoke`           | `src/server/mcp/tools.ts`                                                              | Modify | —                                       | 10    |
-| `federation.updates.request`      | —                                                                                      | New    | Always                                  | 12    |
+| Capability                        | Backed by                                                                         | State  | Approval                                | Phase |
+| --------------------------------- | --------------------------------------------------------------------------------- | ------ | --------------------------------------- | ----- |
+| `federation.monitoring.read`      | `measureReport` in `src/server/measure.ts`                                        | Done   | No                                      | 3     |
+| `federation.storage.read`         | The same                                                                          | Done   | No                                      | 3     |
+| `federation.services.read`        | The same, from `readExtensions`                                                   | Done   | No                                      | 3     |
+| `federation.backups.read`         | The same, from what `docker/backup/grafito-backup` writes                         | Done   | No                                      | 3     |
+| `federation.security.read`        | The same: counts, never who                                                       | Done   | No                                      | 3     |
+| `federation.audit.read`           | `federation_event`: the federation's own, without names                           | Done   | No                                      | 4     |
+| `federation.users.read`           | `src/server/people.ts`                                                            | Done   | No                                      | 4     |
+| `federation.users.manage`         | `src/server/accounts.ts`, shared with the local administration                    | Done   | Optional; creating and deleting, always | 4     |
+| `federation.roles.read`           | `app_role`, `app_role_permission`                                                 | Done   | No                                      | 4     |
+| `federation.roles.manage`         | `src/server/accounts.ts`, shared with the local administration                    | Done   | Always                                  | 4     |
+| `federation.organizations.read`   | `src/server/orgs.ts`                                                              | Done   | No                                      | 4     |
+| `federation.organizations.manage` | `src/server/orgs.ts`                                                              | Done   | Optional; deleting, always              | 4     |
+| `federation.workspaces.read`      | `workspaces` in `src/server/workspace.ts`: names, people and space, not documents | Done   | No                                      | 4     |
+| `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                | Done   | Optional                                | 4     |
+| `federation.policies.read`        | Settings of 9.4                                                                   | Done   | No                                      | 5     |
+| `federation.policies.manage`      | Settings of 9.4                                                                   | Done   | Optional: it can only be stricter       | 5     |
+| `federation.documents.*`          | None: Phase 8 gives the Hub no capability                                         | New    | —                                       | 8     |
+| `federation.graph.query`          | None: [Phase 9](FEDERATION-SEARCH-DESIGN.md) gives the Hub no capability          | —      | —                                       | 9     |
+| `federation.mcp.invoke`           | `src/server/mcp/tools.ts`                                                         | Modify | —                                       | 10    |
+| `federation.updates.request`      | —                                                                                 | New    | Always                                  | 12    |
 
 Reading documents is never part of administration. It arrived in Phase 8 through a share that someone
 with rights over the document makes on purpose, between two instances and out of reach of the Hub
@@ -1099,23 +1099,23 @@ The brief's phases and numbers are kept. What moves, and why:
 - **Phase 3 includes the backup report**, or the panel would have nothing to show.
 - **The common ceiling of finding 2 is a condition of Phase 4**, and comes as a change of its own.
 
-| Phase | Delivers                                                                                                                                                                                                      | Main files touched                                                 |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| 0     | This document                                                                                                                                                                                                 | —                                                                  |
-| 1     | Modes, instance identity, message signing and checking, registry of capabilities, states, audit table. **No connection is opened yet**                                                                        | New folders; `src/server/background.ts`                            |
-| 2     | Invitations, registration, delegation, minimal heartbeat, rotation, revocation, clones; bench; minimal light Hub                                                                                              | `src/server/mail/web.ts`, `src/start.ts`                           |
-| 3     | Reports, metrics, alerts, retention, Hub panel                                                                                                                                                                | `src/server/admin.functions.ts`, `docker/backup/grafito-backup`    |
-| 4     | Queries, commands, approval; users, roles, organizations, spaces                                                                                                                                              | `src/server/admin.functions.ts`, `src/server/orgs.ts`              |
-| 5     | Policies, compliance, exceptions, going back                                                                                                                                                                  | The settings of 9.4                                                |
-| 6     | Light profile, load test, limits, recovery of the Hub                                                                                                                                                         | `src/server/background.ts`, `src/components/admin/AdminScreen.tsx` |
-| —     | **Administrative MVP: the brief's 20 criteria**                                                                                                                                                               |                                                                    |
-| 7     | Federated people: `(instance, id)` as identity, never the email; OIDC between instances; no shared passwords, cookies or silent impersonation                                                                 | `src/lib/auth/server.ts`, which today knows a single OIDC provider |
-| 8     | Shares between instances. The owner decides on each read. Straight from the node, and never through the Hub, as [its design](FEDERATION-SHARING-DESIGN.md) explains                                           | `src/server/share.ts`, `src/server/file-links.ts`                  |
-| 9     | Search asked by the browser to each instance where the person has been, partial answers, a part for each one and no common order. No change to Grafeno. [Its design](FEDERATION-SEARCH-DESIGN.md) is proposed | `src/server/index/query.ts`, `src/server/share.ts`                 |
-| 10    | Read-only MCP tools, off by default, with a token surface of their own                                                                                                                                        | `src/domain/token-scope.ts`, `src/server/mcp/tools.ts`             |
-| 11    | Chat (evaluate Matrix and MLS before anything of our own), calendar (iCalendar and iTIP, whose `.ics` base exists), calls hosted by one node, with guests' passes signed by it                                | `src/server/chat.ts`, `src/server/livekit.ts`                      |
-| 12    | Ask for updates and schedule them. An agent that applies them is a separate project, only if justified                                                                                                        | `src/server/version.ts`                                            |
-| 13    | Evaluate regional Hubs. No transitive trust                                                                                                                                                                   | —                                                                  |
+| Phase | Delivers                                                                                                                                                                                     | Main files touched                                                 |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 0     | This document                                                                                                                                                                                | —                                                                  |
+| 1     | Modes, instance identity, message signing and checking, registry of capabilities, states, audit table. **No connection is opened yet**                                                       | New folders; `src/server/background.ts`                            |
+| 2     | Invitations, registration, delegation, minimal heartbeat, rotation, revocation, clones; bench; minimal light Hub                                                                             | `src/server/mail/web.ts`, `src/start.ts`                           |
+| 3     | Reports, metrics, alerts, retention, Hub panel                                                                                                                                               | `src/server/admin.functions.ts`, `docker/backup/grafito-backup`    |
+| 4     | Queries, commands, approval; users, roles, organizations, spaces                                                                                                                             | `src/server/admin.functions.ts`, `src/server/orgs.ts`              |
+| 5     | Policies, compliance, exceptions, going back                                                                                                                                                 | The settings of 9.4                                                |
+| 6     | Light profile, load test, limits, recovery of the Hub                                                                                                                                        | `src/server/background.ts`, `src/components/admin/AdminScreen.tsx` |
+| —     | **Administrative MVP: the brief's 20 criteria**                                                                                                                                              |                                                                    |
+| 7     | Federated people: `(instance, id)` as identity, never the email; OIDC between instances; no shared passwords, cookies or silent impersonation                                                | `src/lib/auth/server.ts`, which today knows a single OIDC provider |
+| 8     | Shares between instances. The owner decides on each read. Straight from the node, and never through the Hub, as [its design](FEDERATION-SHARING-DESIGN.md) explains                          | `src/server/share.ts`, `src/server/file-links.ts`                  |
+| 9     | Search asked by the browser to each instance where the person has been, partial answers, a part for each one and no common order. No change to Grafeno. [Built](FEDERATION-SEARCH-DESIGN.md) | `src/server/index/query.ts`, `src/server/share.ts`                 |
+| 10    | Read-only MCP tools, off by default, with a token surface of their own                                                                                                                       | `src/domain/token-scope.ts`, `src/server/mcp/tools.ts`             |
+| 11    | Chat (evaluate Matrix and MLS before anything of our own), calendar (iCalendar and iTIP, whose `.ics` base exists), calls hosted by one node, with guests' passes signed by it               | `src/server/chat.ts`, `src/server/livekit.ts`                      |
+| 12    | Ask for updates and schedule them. An agent that applies them is a separate project, only if justified                                                                                       | `src/server/version.ts`                                            |
+| 13    | Evaluate regional Hubs. No transitive trust                                                                                                                                                  | —                                                                  |
 
 Phases 7 to 13 are directions, not finished designs: each one starts with its own design and threat
 model. Each phase ends with the delivery of the brief's section 43 and a separate approval.
@@ -1315,5 +1315,5 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 9:** search between instances. [Its design and threat model](FEDERATION-SEARCH-DESIGN.md) are written, and wait for
-decisions H1 to H7. Nothing after the administrative MVP is needed to use what is there.
+**Phase 10:** MCP between instances, for reading. Phase 9, [search between instances](FEDERATION-SEARCH-DESIGN.md), is built.
+Nothing after the administrative MVP is needed to use what is there.

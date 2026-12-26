@@ -13,6 +13,7 @@ import {
   VISIT_SECONDS,
   WAITING,
 } from "../../domain/federation/people.ts";
+import { itemId } from "../../domain/federation/search.ts";
 import { recordFederationEvent } from "./events.ts";
 import type { Actor, Outcome, Ready } from "./hub.ts";
 import { keyIdOf } from "./instance-key.ts";
@@ -165,13 +166,34 @@ export async function homes(sql: Sql): Promise<{ id: string; name: string }[]> {
     .map(({ instance_id, name }) => ({ id: instance_id, name }));
 }
 
+/** To something offered, or to a document found by searching from their instance. */
+export type Going = { offer?: string; item?: { share: string; doc: string } };
+/** What opens: a share, and a document of it. */
+export type Opens = { share: string; doc?: string };
+
+/** What they were going to, if it is theirs. */
+export async function openGoing(
+  sql: Sql,
+  userId: string,
+  { offer, item }: Going,
+  effects: PeopleEffects,
+): Promise<Opens | null> {
+  const share = item
+    ? await effects.reads(sql, userId, item)
+    : offer
+      ? await openOffer(sql, userId, offer, effects)
+      : null;
+  return share ? { share, ...(item ? { doc: item.doc } : {}) } : null;
+}
+
 const journeySchema = z.object({
   home: z.uuid(),
   state: randomValue,
   nonce: randomValue,
   until: z.number(),
-  /** The offer they were opening: only its id, that is looked for among what is theirs. */
+  /** What they were opening: only its ids, that are looked for among what is theirs. */
   offer: z.uuid().optional(),
+  item: z.object({ share: itemId, doc: itemId }).optional(),
 });
 
 /**
@@ -183,7 +205,7 @@ export async function setOut(
   self: { instanceId: string },
   home: string,
   now = Date.now(),
-  offer?: string,
+  going: Going = {},
 ): Promise<Outcome<{ url: string; cookie: string }>> {
   const peer = await receivesFrom(sql, home);
   if (!peer) return { ok: false, error: "Esta instancia no recibe ahora a personas de esa otra." };
@@ -193,7 +215,7 @@ export async function setOut(
     state: hash(state),
     nonce: hash(nonce),
     until: now + JOURNEY_SECONDS * 1000,
-    ...(offer ? { offer } : {}),
+    ...going,
   };
   const query = new URLSearchParams({ to: self.instanceId, state, nonce });
   return {
@@ -223,8 +245,8 @@ export type MakeAccount = (guest: {
 }) => Promise<string>;
 
 export type Arrival =
-  /** `open`: the share they were opening; null when it is not theirs, or no more. */
-  | { state: "in"; userId: string; open?: string | null }
+  /** `open`: what they were opening; null when it is not theirs, or no more. */
+  | { state: "in"; userId: string; open?: Opens | null }
   | { state: "waiting"; instance: string }
   | { state: "refused"; error: ArrivalError };
 
@@ -364,7 +386,9 @@ export async function arrive(
   return {
     state: "in",
     userId,
-    ...(journey.offer ? { open: await openOffer(sql, userId, journey.offer, rest.effects) } : {}),
+    ...(journey.offer || journey.item
+      ? { open: await openGoing(sql, userId, journey, rest.effects) }
+      : {}),
   };
 }
 

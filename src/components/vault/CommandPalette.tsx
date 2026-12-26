@@ -11,6 +11,9 @@ import { PERMISSION } from "@/domain/permissions";
 import { t } from "@/app/i18n";
 import { Marked, PassageLines } from "./SearchPhrase";
 import { useContentSearch } from "./use-content-search";
+import { useSearchElsewhere, useSearchPlaces } from "@/app/search-elsewhere";
+import { TOGETHER } from "@/domain/federation/search";
+import { ALL, HERE, PlaceTabs, ResultsElsewhere } from "./SearchElsewhere";
 import { useGraphAvailable } from "@/app/graph";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { toggleGraphWindow } from "./window-label";
@@ -39,14 +42,24 @@ export function CommandPalette({
   const activeId = useVault((state) => state.activeId);
   const tableText = useTableIndex((state) => state.text);
   const [query, setQuery] = useState("");
-  const { hits: indexed, unavailable } = useContentSearch(open ? query : "");
+  const places = useSearchPlaces(open);
+  const elsewhere = useSearchElsewhere();
+  const { forget } = elsewhere;
+  const [tab, setTab] = useState(HERE);
+  // Another instance is asked when the person says so, and never while they type.
+  const chosen =
+    tab === ALL ? places.slice(0, TOGETHER) : places.filter((place) => place.id === tab);
+  const here = tab === HERE || tab === ALL || !chosen.length;
+  const { hits: indexed, unavailable } = useContentSearch(open && here ? query : "");
 
   // A tag picked in a note opens the search with it.
   useEffect(() => {
     const { tag, setTag: keepTag } = useVault.getState();
+    setTab(HERE);
+    forget();
     setQuery(open && tag ? `#${tag.replace(/^#/, "")}` : "");
     if (!open && tag) keepTag(null);
-  }, [open]);
+  }, [open, forget]);
 
   if (!open) return null;
 
@@ -100,6 +113,12 @@ export function CommandPalette({
         vimBindings={false}
         filter={exactPhraseFilter}
         onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          if (!elsewhere.waits(chosen, query)) return;
+          event.preventDefault();
+          elsewhere.ask(chosen, query);
+        }}
         data-ui="dialog"
         className="w-full max-w-lg overflow-hidden rounded-lg border border-line bg-surface shadow-2xl"
       >
@@ -113,187 +132,211 @@ export function CommandPalette({
             className="h-12 w-full bg-transparent text-sm text-fg outline-none placeholder:text-faint"
           />
         </div>
+        <PlaceTabs places={places} chosen={here && tab !== ALL ? HERE : tab} onChoose={setTab} />
         <Command.List className="max-h-80 overflow-y-auto p-2">
-          {unavailable ? (
+          {here && unavailable ? (
             <p className="px-3 py-2 text-xs text-muted">
               {t(
                 "La búsqueda en el contenido de los archivos no está disponible: Grafeno no responde.",
               )}
             </p>
           ) : null}
-          <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
-            {t("Sin resultados")}
-          </Command.Empty>
-          <Command.Group heading={t("Acciones")}>
-            {can(PERMISSION.notesCreate) ? (
-              <Command.Item
-                value="crear nota nueva"
-                onSelect={() => {
-                  const id = createDocument(selectedPortfolioId);
-                  onOpenNote(id);
-                  close();
-                }}
-              >
-                <Row icon={<FilePlus className="size-4" />} label={t("Nueva nota")} hint="Ctrl N" />
-              </Command.Item>
-            ) : null}
-            {can(PERMISSION.linksManage) ? (
-              <Command.Item
-                value="vincular documento a mano"
-                onSelect={() => {
-                  if (!activeId) return;
-                  setDialog({ type: "link", sourceId: activeId });
-                  close();
-                }}
-              >
-                <Row icon={<Link2 className="size-4" />} label={t("Vincular")} />
-              </Command.Item>
-            ) : null}
-            {graphOn ? (
-              <Command.Item
-                value="abrir grafo"
-                onSelect={() => {
-                  toggleGraphWindow();
-                  close();
-                }}
-              >
-                <Row
-                  icon={<Network className="size-4" />}
-                  label={t("Mostrar u ocultar grafo")}
-                  hint="Ctrl G"
-                />
-              </Command.Item>
-            ) : null}
-            {can(PERMISSION.notesEdit) ? (
-              <Command.Item
-                value="cambiar modo lectura edicion"
-                onSelect={() => {
-                  setMode(mode === "read" ? "edit" : mode === "edit" ? "split" : "read");
-                  close();
-                }}
-              >
-                <Row
-                  icon={<Search className="size-4" />}
-                  label={t("Cambiar modo de la nota")}
-                  hint="Ctrl E"
-                />
-              </Command.Item>
-            ) : null}
-            {can(PERMISSION.notesCreate) && can(PERMISSION.notesDelete) ? (
-              <Command.Item value="restaurar ejemplo" onSelect={() => setDialog({ type: "reset" })}>
-                <Row
-                  icon={<RotateCcw className="size-4" />}
-                  label={t("Restaurar notas de ejemplo")}
-                />
-              </Command.Item>
-            ) : null}
-          </Command.Group>
-          <Command.Group heading={t("Documentos")}>
-            {documents.map((document) => {
-              const found = localPassages.get(document.id);
-              const around =
-                found?.items.map((item) => `${item.before}${item.match}${item.after}`).join(" ") ??
-                "";
-              return (
-                <Command.Item
-                  key={document.id}
-                  value={`${document.title} ${portfolioName(document.portfolioId)} ${document.kind} ${tableText[document.id] ?? ""} ${around}`}
-                  keywords={[
-                    portfolioName(document.portfolioId),
-                    document.kind,
-                    tableText[document.id] ?? "",
-                  ]}
-                  onSelect={() => go(document.id, found?.items[0])}
-                >
-                  <span className="flex flex-col px-2 py-1.5 text-sm">
-                    <span className="flex h-8 items-center gap-2">
-                      <span className="size-4" />
-                      <span className="truncate">
-                        <Marked text={document.title} query={query} />
-                      </span>
-                      <span className="ml-auto max-w-[50%] shrink-0 truncate text-xs text-faint">
-                        {document.kind === "file"
-                          ? t("archivo")
-                          : portfolioName(document.portfolioId)}
-                      </span>
-                    </span>
-                    {found ? (
-                      <PassageLines
-                        passages={found.items}
-                        more={found.more}
-                        moreLabel={t("y {n} coincidencias más", { n: found.more })}
-                        onPick={(passage) => go(document.id, passage)}
+          {tab === ALL ? (
+            <Command.Empty className="px-3 py-2 text-xs text-muted">
+              {t("Nada en esta instancia.")}
+            </Command.Empty>
+          ) : chosen.length ? null : (
+            <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
+              {t("Sin resultados")}
+            </Command.Empty>
+          )}
+          {here ? (
+            <>
+              {tab === ALL ? null : (
+                <Command.Group heading={t("Acciones")}>
+                  {can(PERMISSION.notesCreate) ? (
+                    <Command.Item
+                      value="crear nota nueva"
+                      onSelect={() => {
+                        const id = createDocument(selectedPortfolioId);
+                        onOpenNote(id);
+                        close();
+                      }}
+                    >
+                      <Row
+                        icon={<FilePlus className="size-4" />}
+                        label={t("Nueva nota")}
+                        hint="Ctrl N"
                       />
-                    ) : null}
-                  </span>
-                </Command.Item>
-              );
-            })}
-          </Command.Group>
-          {beyond.length > 0 ? (
-            <Command.Group heading={t("En el contenido")}>
-              {beyond.map((hit) => (
-                <Command.Item
-                  key={`content-${hit.id}`}
-                  value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")}`}
-                  onSelect={() => go(hit.id, hit.passages[0])}
-                >
-                  <span className="flex flex-col px-2 py-1.5 text-sm">
-                    <span className="flex h-8 items-center gap-2">
-                      <FileText className="size-4 shrink-0 text-muted" />
-                      <span className="truncate">
-                        <Marked text={hit.title} query={query} />
+                    </Command.Item>
+                  ) : null}
+                  {can(PERMISSION.linksManage) ? (
+                    <Command.Item
+                      value="vincular documento a mano"
+                      onSelect={() => {
+                        if (!activeId) return;
+                        setDialog({ type: "link", sourceId: activeId });
+                        close();
+                      }}
+                    >
+                      <Row icon={<Link2 className="size-4" />} label={t("Vincular")} />
+                    </Command.Item>
+                  ) : null}
+                  {graphOn ? (
+                    <Command.Item
+                      value="abrir grafo"
+                      onSelect={() => {
+                        toggleGraphWindow();
+                        close();
+                      }}
+                    >
+                      <Row
+                        icon={<Network className="size-4" />}
+                        label={t("Mostrar u ocultar grafo")}
+                        hint="Ctrl G"
+                      />
+                    </Command.Item>
+                  ) : null}
+                  {can(PERMISSION.notesEdit) ? (
+                    <Command.Item
+                      value="cambiar modo lectura edicion"
+                      onSelect={() => {
+                        setMode(mode === "read" ? "edit" : mode === "edit" ? "split" : "read");
+                        close();
+                      }}
+                    >
+                      <Row
+                        icon={<Search className="size-4" />}
+                        label={t("Cambiar modo de la nota")}
+                        hint="Ctrl E"
+                      />
+                    </Command.Item>
+                  ) : null}
+                  {can(PERMISSION.notesCreate) && can(PERMISSION.notesDelete) ? (
+                    <Command.Item
+                      value="restaurar ejemplo"
+                      onSelect={() => setDialog({ type: "reset" })}
+                    >
+                      <Row
+                        icon={<RotateCcw className="size-4" />}
+                        label={t("Restaurar notas de ejemplo")}
+                      />
+                    </Command.Item>
+                  ) : null}
+                </Command.Group>
+              )}
+              <Command.Group heading={tab === ALL ? t("Esta instancia") : t("Documentos")}>
+                {documents.map((document) => {
+                  const found = localPassages.get(document.id);
+                  const around =
+                    found?.items
+                      .map((item) => `${item.before}${item.match}${item.after}`)
+                      .join(" ") ?? "";
+                  return (
+                    <Command.Item
+                      key={document.id}
+                      value={`${document.title} ${portfolioName(document.portfolioId)} ${document.kind} ${tableText[document.id] ?? ""} ${around}`}
+                      keywords={[
+                        portfolioName(document.portfolioId),
+                        document.kind,
+                        tableText[document.id] ?? "",
+                      ]}
+                      onSelect={() => go(document.id, found?.items[0])}
+                    >
+                      <span className="flex flex-col px-2 py-1.5 text-sm">
+                        <span className="flex h-8 items-center gap-2">
+                          <span className="size-4" />
+                          <span className="truncate">
+                            <Marked text={document.title} query={query} />
+                          </span>
+                          <span className="ml-auto max-w-[50%] shrink-0 truncate text-xs text-faint">
+                            {document.kind === "file"
+                              ? t("archivo")
+                              : portfolioName(document.portfolioId)}
+                          </span>
+                        </span>
+                        {found ? (
+                          <PassageLines
+                            passages={found.items}
+                            more={found.more}
+                            moreLabel={t("y {n} coincidencias más", { n: found.more })}
+                            onPick={(passage) => go(document.id, passage)}
+                          />
+                        ) : null}
                       </span>
-                    </span>
-                    <PassageLines
-                      passages={hit.passages}
-                      more={hit.more}
-                      moreLabel={t("y {n} coincidencias más", { n: hit.more })}
-                      onPick={(passage) => go(hit.id, passage)}
-                    />
-                  </span>
-                </Command.Item>
-              ))}
-            </Command.Group>
-          ) : null}
-          {sharedHits.length > 0 ? (
-            <Command.Group heading={t("En espacios de trabajo y compartidos")}>
-              {sharedHits.map((hit) => (
-                <Command.Item
-                  key={`shared-${hit.shareId}-${hit.id}`}
-                  data-ui="search-shared-hit"
-                  value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")} ${query}`}
-                  onSelect={() => openShared(hit.shareId!, hit.id, hit.passages[0])}
-                >
-                  <span className="flex flex-col px-2 py-1.5 text-sm">
-                    <span className="flex h-8 items-center gap-2">
-                      <Users className="size-4 shrink-0 text-muted" />
-                      <span className="truncate">
-                        <Marked text={hit.title} query={query} />
+                    </Command.Item>
+                  );
+                })}
+              </Command.Group>
+              {beyond.length > 0 ? (
+                <Command.Group heading={t("En el contenido")}>
+                  {beyond.map((hit) => (
+                    <Command.Item
+                      key={`content-${hit.id}`}
+                      value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")}`}
+                      onSelect={() => go(hit.id, hit.passages[0])}
+                    >
+                      <span className="flex flex-col px-2 py-1.5 text-sm">
+                        <span className="flex h-8 items-center gap-2">
+                          <FileText className="size-4 shrink-0 text-muted" />
+                          <span className="truncate">
+                            <Marked text={hit.title} query={query} />
+                          </span>
+                        </span>
+                        <PassageLines
+                          passages={hit.passages}
+                          more={hit.more}
+                          moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                          onPick={(passage) => go(hit.id, passage)}
+                        />
                       </span>
-                    </span>
-                    <PassageLines
-                      passages={hit.passages}
-                      more={hit.more}
-                      moreLabel={t("y {n} coincidencias más", { n: hit.more })}
-                      onPick={(passage) => openShared(hit.shareId!, hit.id, passage)}
-                    />
-                  </span>
-                </Command.Item>
-              ))}
-            </Command.Group>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              ) : null}
+              {sharedHits.length > 0 ? (
+                <Command.Group heading={t("En espacios de trabajo y compartidos")}>
+                  {sharedHits.map((hit) => (
+                    <Command.Item
+                      key={`shared-${hit.shareId}-${hit.id}`}
+                      data-ui="search-shared-hit"
+                      value={`${hit.title} ${hit.passages.map((item) => `${item.before}${item.match}${item.after}`).join(" ")} ${query}`}
+                      onSelect={() => openShared(hit.shareId!, hit.id, hit.passages[0])}
+                    >
+                      <span className="flex flex-col px-2 py-1.5 text-sm">
+                        <span className="flex h-8 items-center gap-2">
+                          <Users className="size-4 shrink-0 text-muted" />
+                          <span className="truncate">
+                            <Marked text={hit.title} query={query} />
+                          </span>
+                        </span>
+                        <PassageLines
+                          passages={hit.passages}
+                          more={hit.more}
+                          moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                          onPick={(passage) => openShared(hit.shareId!, hit.id, passage)}
+                        />
+                      </span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              ) : null}
+              {tab === ALL ? null : (
+                <Command.Group heading={t("Etiquetas")}>
+                  {[...tags.values()].map((tag) => (
+                    <Command.Item
+                      key={tag}
+                      value={`etiqueta ${tag}`}
+                      onSelect={() => setQuery(`#${tag.replace(/^#/, "")}`)}
+                    >
+                      <Row icon={<span className="text-xs text-accent">#</span>} label={tag} />
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
+            </>
           ) : null}
-          <Command.Group heading={t("Etiquetas")}>
-            {[...tags.values()].map((tag) => (
-              <Command.Item
-                key={tag}
-                value={`etiqueta ${tag}`}
-                onSelect={() => setQuery(`#${tag.replace(/^#/, "")}`)}
-              >
-                <Row icon={<span className="text-xs text-accent">#</span>} label={tag} />
-              </Command.Item>
-            ))}
-          </Command.Group>
+          <ResultsElsewhere places={chosen} query={query} search={elsewhere} onOpen={close} />
         </Command.List>
       </Command>
     </div>

@@ -1,9 +1,9 @@
 # Search between instances: design of Phase 9
 
-> **Status: proposed (2026-12-25). Nothing of it is built.** It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and
-> stands on [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md) and
-> [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md), and uses their marks, which describe commit `4161fb2`:
-> **New** does not exist, **Modify** exists and changes. It waits for the decisions of [section 12](#12-decisions-for-the-owner).
+> **Status: built (2026-12-25), with the recommendations H1 to H7.** What was found on the way, and what was done
+> otherwise, is in [section 13](#13-what-was-built). It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
+> [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md) and [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md).
+> Its marks describe commit `4161fb2`, before this phase: **New** did not exist, **Modify** existed and changed.
 
 Somebody of one instance (their **home**) looks for words in what they may already read at another one (the **host**),
 without leaving the search of their home. The host answers their browser. Neither the home nor the Hub gets the
@@ -267,3 +267,35 @@ that a page of Grafito talks to another address, and only to those that an admin
 | H5  | Does the host keep the words?                        | No, on any side. The record says who searched and from where, once for each pass                                                  |
 | H6  | Can the administrators of the Hub search the nodes?  | No, not even by delegating it                                                                                                     |
 | H7  | Correct what is lost today now, without waiting?     | Yes. It affects whoever searches what others share, with federation or without it                                                 |
+
+## 13. What was built
+
+| Part                     | Where                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| What is lost, corrected  | `searchShared` in `src/server/index/shared-search.ts`, and `src/server/index/query.ts` |
+| Shapes and limits        | `src/domain/federation/search.ts`                                                      |
+| The pass, given and read | `src/server/federation/search.ts`                                                      |
+| The door                 | `src/server/federation/search-door.ts`, `src/routes/api/federation/search.ts`          |
+| Who asks, in the browser | `src/app/search-elsewhere.ts`, `src/routes/api/federation/search-worker.ts`            |
+| The tabs                 | `src/components/vault/SearchElsewhere.tsx`                                             |
+| Opening what was found   | `openGoing` in `src/server/federation/visits.ts`, `/federation/open`                   |
+| The column               | `migrations/0096_federation_search.sql`                                                |
+
+Done otherwise:
+
+- **The rules of the page do not change.** `connect-src` is still `'self'`. A worker asks, one for each question, and the
+  response that brings its code has rules of its own: it may talk to the address of that instance and to nothing else. So
+  code injected in a page still cannot send anything elsewhere by itself, and signing in, that does not load the page again,
+  needs nothing. In Chrome 159 the permission for the local network works from a worker as from the page.
+- It opens by `/federation/open`, that already did so for an offer, and not by `/federation/to`.
+- **What the person has of their own at the host is not searched**, only what is shared with them there.
+- The limit of a person is counted in Redis when there is one. The 4 at once of an instance are for each copy of the app.
+- An instance of before has no tab. There is no state for "has to update", but one for an answer that is not understood.
+- Without federation the box asks its own server once whether there are tabs, and shows none.
+- In **Todas**, the tabs after the twentieth are not asked. The line that says who gets the words names those that are.
+
+Tests: `tests/server/shared-search.test.ts` and `tests/server/federation/search.test.ts` on PGLite, and
+`tests/federation/search.e2e.mjs` on the bench, with a search engine for each instance.
+
+**Not tried yet:** a home on the internet and a host on a local network with two machines (only the permission, from a page on
+the internet to `localhost`), Firefox and Safari.

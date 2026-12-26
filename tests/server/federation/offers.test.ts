@@ -156,9 +156,9 @@ test("somebody who was never there gets it, opens it and is known by name", asyn
   );
   assert.ok(there.ok);
   assert.equal(there.url, `${host.url}/federation/open?home=${home.id}&offer=${item!.id}`);
-  const arrival = await comes(host, await journey(home, host, ana, undefined, item!.id));
+  const arrival = await comes(host, await journey(home, host, ana, undefined, { offer: item!.id }));
   assert.equal(arrival.state, "in");
-  assert.equal((arrival as { open?: string }).open, shareId);
+  assert.deepEqual((arrival as { open?: unknown }).open, { share: shareId });
   const { userId } = arrival as { userId: string };
   assert.ok(await reads(host, userId, shareId));
   assert.equal(await openOffer(host.at.sql, userId, item!.id, effects), shareId);
@@ -237,14 +237,14 @@ test("only whom it was for takes it, and only once", async () => {
   const [item] = await listOf(home, ana.id);
 
   // Another one of the same instance, whose token does not have it, with its number.
-  const byLuis = await comes(host, await journey(home, host, luis, undefined, item!.id));
+  const byLuis = await comes(host, await journey(home, host, luis, undefined, { offer: item!.id }));
   assert.deepEqual((byLuis as { open: unknown }).open, null);
   // Somebody of a third instance, that puts it in its token.
   await other.at.sql`
     insert into federation_remote_reference (instance_id, offer_id, user_id, kind)
     values (${host.id}, ${item!.id}, ${eve.id}, 'document')
   `;
-  const byEve = await comes(host, await journey(other, host, eve, undefined, item!.id));
+  const byEve = await comes(host, await journey(other, host, eve, undefined, { offer: item!.id }));
   assert.equal(byEve.state, "in");
   assert.deepEqual((byEve as { open: unknown }).open, null);
   assert.equal((await host.at.sql`select 1 from share_grant`).length, 0);
@@ -342,7 +342,10 @@ test("one that nobody took is of no use once it is withdrawn, or its reason is g
     assert.ok(item, way);
     await end(who, shareId);
     // At once, without waiting for a letter.
-    const arrival = await comes(host, await journey(home, host, ana, undefined, item.id));
+    const arrival = await comes(
+      host,
+      await journey(home, host, ana, undefined, { offer: item.id }),
+    );
     assert.equal((arrival as { open?: unknown }).open, null, way);
     assert.equal((await sql`select 1 from share_grant`).length, 0, way);
     await crosses(host, home);
@@ -601,8 +604,8 @@ test("without the Hub what was given goes on, and what is taken away stops", asy
     item!.id,
   );
   assert.equal(there.ok, true);
-  const arrival = await comes(host, await journey(home, host, ana, undefined, item!.id));
-  assert.equal((arrival as { open?: unknown }).open, shareId);
+  const arrival = await comes(host, await journey(home, host, ana, undefined, { offer: item!.id }));
+  assert.deepEqual((arrival as { open?: unknown }).open, { share: shareId });
   await host.at.sql`delete from share_grant`;
   const { userId } = arrival as { userId: string };
   assert.equal(await openOffer(host.at.sql, userId, item!.id, effects), null);

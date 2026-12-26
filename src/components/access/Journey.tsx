@@ -3,6 +3,7 @@ import { t } from "@/app/i18n";
 import { comeIn, signInFromHome } from "@/lib/auth/external";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { openFromOutside, openOffered, travel, travelTo } from "@/server/visits.functions";
+import type { Going, Opens } from "@/server/federation/visits";
 import { AuthShell } from "./AuthShell";
 
 /** Going to another instance with the account of here, and coming in with that of another one. */
@@ -96,7 +97,8 @@ export function Departure({ to, state, nonce }: { to: string; state: string; non
 }
 
 const GONE = "Eso ya no está compartido contigo.";
-const sharePath = (shareId: string) => `/shared/${encodeURIComponent(shareId)}`;
+const sharePath = ({ share, doc }: Opens) =>
+  `/shared/${encodeURIComponent(share)}${doc ? `?${new URLSearchParams({ doc })}` : ""}`;
 
 /** What is going on, or why it stopped. */
 function Progress({ title, error, back = "/" }: { title: string; error: string; back?: string }) {
@@ -139,7 +141,7 @@ export function Leaving({ instance, offer }: { instance: string; offer: string }
  * Somebody comes from their instance to what was shared with them. Whoever is in already and has
  * it goes straight to it; the rest sign in with their instance and come back to it.
  */
-export function Opening({ home, offer }: { home: string; offer: string }) {
+export function Opening({ home, going }: { home: string; going: Going }) {
   const { user, isPending } = useCurrentUserState();
   const [error, setError] = useState("");
   /** Who is in, with an account of here that would be left. */
@@ -147,7 +149,7 @@ export function Opening({ home, offer }: { home: string; offer: string }) {
   const asked = useRef(false);
   const go = async () => {
     setAs(null);
-    const failed = await signInFromHome(home, offer).catch(() => "No se pudo abrir.");
+    const failed = await signInFromHome(home, going).catch(() => "No se pudo abrir.");
     if (failed) setError(failed);
   };
   const userId = user?.id;
@@ -155,9 +157,9 @@ export function Opening({ home, offer }: { home: string; offer: string }) {
     if (isPending || asked.current) return;
     asked.current = true;
     if (!userId) return void go();
-    void openOffered({ data: { offer } })
+    void openOffered({ data: going })
       .then((found) => {
-        if (found.share) window.location.replace(sharePath(found.share));
+        if (found.open) window.location.replace(sharePath(found.open));
         else if (found.guest) void go();
         else setAs(found.as);
       })
