@@ -6,6 +6,7 @@ import { Eye, FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } fro
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { exactPhraseFilter, type Passage } from "@/domain/search-text";
 import { withExtension } from "@/domain/vault/quick-search";
+import { topicReason, topicStatus } from "./use-topics";
 import { useLocalSearch } from "./use-local-search";
 import { useTableIndex } from "@/app/table-index";
 import { useVault } from "@/app/vault/store";
@@ -64,6 +65,8 @@ export function CommandPalette({
   const chosen =
     tab === ALL ? places.slice(0, TOGETHER) : places.filter((place) => place.id === tab);
   const here = tab === HERE || tab === ALL || !chosen.length;
+  const [topicMode, setTopicMode] = useState(false);
+  const byTopic = topicMode && tab === HERE && can(PERMISSION.notesRead);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const local = useLocalSearch(
     documents,
@@ -72,6 +75,7 @@ export function CommandPalette({
     tableText,
     open && here ? query : null,
     limit,
+    byTopic,
   );
   const { hits: indexed, unavailable } = useContentSearch(
     open && here && !local.metadataOnly ? query : "",
@@ -85,6 +89,7 @@ export function CommandPalette({
   useEffect(() => {
     const { tag, setTag: keepTag } = useVault.getState();
     setTab(HERE);
+    setTopicMode(false);
     setNetwork(null);
     setPreview(null);
     setLimit(PAGE_SIZE);
@@ -166,6 +171,11 @@ export function CommandPalette({
       </span>
     );
   };
+  const topicMessage = byTopic
+    ? local.validTopic
+      ? topicStatus(local.result)
+      : t("Introduce un tema de 3 a 160 caracteres.")
+    : "";
   const ids = new Set(names?.ids);
   for (const id of matches?.passages.keys() ?? []) ids.add(id);
   const server = new Map(
@@ -207,7 +217,11 @@ export function CommandPalette({
           <Command.Input
             ref={input}
             autoFocus
-            placeholder={t("Buscar por título, contenido o comandos")}
+            placeholder={
+              byTopic
+                ? t("Buscar temas en la bóveda personal")
+                : t("Buscar por título, contenido o comandos")
+            }
             value={query}
             onValueChange={changeQuery}
             className="h-12 w-full bg-transparent text-sm text-fg outline-none placeholder:text-faint"
@@ -237,6 +251,22 @@ export function CommandPalette({
                 </option>
               ))}
             </select>
+            {tab === HERE && can(PERMISSION.notesRead) ? (
+              <button
+                type="button"
+                data-ui="search-topic"
+                aria-pressed={byTopic}
+                onKeyDown={(event) => event.stopPropagation()}
+                onClick={() => {
+                  setTopicMode(!byTopic);
+                  setLimit(PAGE_SIZE);
+                  input.current?.focus();
+                }}
+                className={`h-8 rounded-md border px-2 ${byTopic ? "border-accent bg-accent/15 text-fg" : "border-line hover:bg-elevated"}`}
+              >
+                {t("Por tema")}
+              </button>
+            ) : null}
             <code className="rounded bg-elevated px-1">ext:pdf,docx</code>
             <code className="rounded bg-elevated px-1">in:Loja</code>
           </div>
@@ -249,7 +279,12 @@ export function CommandPalette({
               )}
             </p>
           ) : null}
-          {local.pending ? (
+          {topicMessage ? (
+            <p role="status" className="px-3 py-2 text-xs text-muted">
+              {topicMessage}
+            </p>
+          ) : null}
+          {byTopic && (!local.validTopic || local.result?.state !== "ok") ? null : local.pending ? (
             <p role="status" className="px-3 py-1 text-xs text-muted">
               {t("Buscando en el contenido…")}
             </p>
@@ -264,7 +299,7 @@ export function CommandPalette({
           )}
           {here ? (
             <>
-              {tab === ALL ? null : (
+              {byTopic || tab === ALL ? null : (
                 <Command.Group heading={t("Acciones")}>
                   {can(PERMISSION.notesCreate) ? (
                     <Command.Item
@@ -341,6 +376,7 @@ export function CommandPalette({
                 {[...ids].map((id) => {
                   const document = index?.byId.get(id);
                   if (!index || !document) return null;
+                  const topic = local.topics.get(id);
                   const file = document.file?.name;
                   const path = index.pathFor(document.portfolioId).label;
                   const hit = server.get(id);
@@ -367,6 +403,14 @@ export function CommandPalette({
                           </span>
                           {tools(id, document.title)}
                         </span>
+                        {topic ? (
+                          <span
+                            className="block truncate pl-6 text-xs text-muted"
+                            data-ui="topic-evidence"
+                          >
+                            {topicReason(topic.indirect, topic.terms)}
+                          </span>
+                        ) : null}
                         {found ? (
                           <PassageLines
                             passages={found.items}
@@ -434,7 +478,7 @@ export function CommandPalette({
                   ))}
                 </Command.Group>
               ) : null}
-              {tab === ALL ? null : (
+              {byTopic || tab === ALL ? null : (
                 <Command.Group heading={t("Etiquetas")}>
                   {matches?.tags.map((tag) => (
                     <Command.Item

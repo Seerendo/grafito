@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Network } from "lucide-react";
 import { useMemo, useState } from "react";
+import { topicReason, topicStatus, useTopics } from "./use-topics";
 import { useIncomingLinks, vaultVersion } from "@/app/graph";
 import { t } from "@/app/i18n";
 import { useVault } from "@/app/vault/store";
@@ -11,7 +12,8 @@ import {
 } from "@/domain/vault/file-connections";
 
 const PAGE = 6;
-const direct = (node: Connection) => node.reason !== "neighbors" && node.reason !== "name";
+const direct = (node: Connection) =>
+  node.reason === "in" || node.reason === "out" || node.reason === "both";
 
 function reason(node: Connection) {
   switch (node.reason) {
@@ -21,6 +23,9 @@ function reason(node: Connection) {
       return t("Enlaza al archivo central");
     case "both":
       return t("Vínculos en ambos sentidos");
+    case "context":
+    case "content":
+      return topicReason(node.reason === "context", node.terms);
     case "neighbors":
       return t("Sugerencia por vínculos en común");
     case "name":
@@ -46,14 +51,17 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
   const index = useMemo(() => connectionIndex(documents), [documents]);
   const version = useMemo(() => vaultVersion(documents, portfolios), [documents, portfolios]);
   const [trail, setTrail] = useState<string[]>([]);
+  const [compare, setCompare] = useState(false);
   const [suggest, setSuggest] = useState(true);
   const [page, setPage] = useState(0);
   const active = trail.at(-1) ?? id;
   const focus = index.byId.get(active) ?? index.byId.get(id);
   const graph = useIncomingLinks(focus ? { id: focus.id } : null, {}, version, !!focus);
+  const topics = useTopics(suggest && compare && focus ? { source: focus.id } : null);
   if (!focus) return null;
+  const message = suggest && compare ? topicStatus(topics) : "";
 
-  const all = connectionsFor(index, focus.id, graph, suggest);
+  const all = connectionsFor(index, focus.id, graph, suggest, topics?.matches);
   const pages = Math.ceil(all.length / PAGE);
   const current = Math.min(page, Math.max(0, pages - 1));
   const nodes = all.slice(current * PAGE, (current + 1) * PAGE);
@@ -115,6 +123,25 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
         />
         {t("Incluir sugerencias")}
       </label>
+      {suggest ? (
+        <label className="mb-2 flex min-h-7 items-center gap-2 text-xs text-muted">
+          <input
+            type="checkbox"
+            data-ui="compare-content"
+            checked={compare}
+            onChange={(event) => {
+              setCompare(event.target.checked);
+              setPage(0);
+            }}
+          />
+          {t("Comparar contenido")}
+        </label>
+      ) : null}
+      {message ? (
+        <p role="status" className="mb-2 text-xs text-muted">
+          {message}
+        </p>
+      ) : null}
       {nodes.length ? (
         <>
           <div className="relative h-64 overflow-hidden rounded-lg border border-line bg-inset">

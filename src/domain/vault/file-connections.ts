@@ -1,3 +1,4 @@
+import type { TopicMatch } from "./topics";
 import { foldText } from "../search-text.ts";
 import { extractWikiLinks } from "./links.ts";
 import type { Document } from "./types";
@@ -5,7 +6,7 @@ import type { Document } from "./types";
 type Source = Pick<Document, "id" | "title" | "file" | "kind" | "content" | "links">;
 export type Connection = {
   id: string;
-  reason: "out" | "in" | "both" | "neighbors" | "name";
+  reason: "out" | "in" | "both" | "neighbors" | "name" | "content" | "context";
   terms: string[];
 };
 
@@ -104,7 +105,13 @@ function buildIndex(documents: readonly Source[]) {
 type Index = ReturnType<typeof connectionIndex>;
 type Graph = { items: readonly { source: string }[]; related: readonly string[] };
 
-export function connectionsFor(index: Index, id: string, graph: Graph | null, suggest = true) {
+export function connectionsFor(
+  index: Index,
+  id: string,
+  graph: Graph | null,
+  suggest = true,
+  topics: readonly TopicMatch[] = [],
+) {
   const source = index.byId.get(id);
   if (!source) return [];
   const out = index.outgoing(id);
@@ -119,6 +126,7 @@ export function connectionsFor(index: Index, id: string, graph: Graph | null, su
   for (const other of sources) add(other, "in");
   if (!suggest) return [...matches.values()];
 
+  for (const hit of topics) add(hit.id, hit.indirect ? "context" : "content", hit.terms);
   for (const other of graph?.related ?? []) add(other, "neighbors");
   // Rarer shared terms carry more weight. Ignore very common words and cap weak suggestions.
   const names = new Map<string, { score: number; words: string[] }>();

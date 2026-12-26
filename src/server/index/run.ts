@@ -20,8 +20,9 @@ import { getDoc } from "@/server/vault";
 
 /**
  * Background indexing into Grafeno, the search engine (server/index/grafeno-text.ts). The text
- * extracted from files is also kept in `doc_index`, read by id only. Extract text directly without
- * models. While Grafeno is missing or does not answer, nothing is indexed: documents wait. One replica runs at a time. Each pass works through a batch for a short time budget,
+ * extracted from files is also kept in `doc_index`, read by id only. Optional OCR runs during extraction.
+ * While Grafeno is missing or does not answer, documents wait. One replica runs at a time.
+ * Each pass works through a batch for a short time budget,
  * yielding to requests between documents: one document per pass made a 1000-file upload take
  * the better part of an hour, and the app stalled while large PDFs were parsed whole.
  */
@@ -53,7 +54,7 @@ function flag(value: unknown): boolean {
   return value === true || value === "t" || value === "true" || value === 1;
 }
 
-async function documentsEnabled(sql: Sql): Promise<boolean> {
+export async function documentsEnabled(sql: Sql): Promise<boolean> {
   const rows = await sql<{
     enabled: unknown;
   }>`select enabled from app_source where id = 'documents' limit 1`;
@@ -108,11 +109,11 @@ async function bodyOf(sql: Sql, row: Pending): Promise<string> {
   const cells = extra[0]?.search_text ?? "";
   if (row.kind === "markdown") return indexBody([row.content, cells]);
   const doc = await getDoc(sql, row.user_id, row.id);
-  // What the file holds, never its name alone: a photo, a scan, an old .doc or a damaged file
+  // What the file holds, never its name alone: an unreadable scan, an old .doc or a damaged file
   // gives no text, and is then left out of the index (skip, below), not marked as failed.
   let extracted = "";
   try {
-    extracted = doc ? ((await fileText(sql, doc, INDEX_CAP)) ?? "") : "";
+    extracted = doc ? ((await fileText(sql, doc, INDEX_CAP, true)) ?? "") : "";
   } catch {
     extracted = "";
   }

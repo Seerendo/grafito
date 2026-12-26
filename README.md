@@ -822,8 +822,9 @@ The vault is a desktop, on a computer and on a phone.
   app: the image carries the common collections (see docs/OPERATIONS.md).
   `.tex` text is searchable like any other file.
 - **Scans and photos:** a scanned PDF or a photo is stored, shown and
-  downloaded like any other file. Grafito does not read text from images
-  (there is no OCR), so search finds it by its name only.
+  downloaded like any other file. By default, search finds it by name.
+  [Optional local OCR](docs/DISCOVERY.md#optional-ocr-for-images-and-scanned-pdfs)
+  can also index words in PNGs, JPEGs and image-only PDFs.
 - **Drawings:** **Nuevo dibujo** (on a portfolio's page or in the right-click
   menu) creates an Excalidraw drawing.
   - It is a `.excalidraw` file, so it can be linked, shared and restored from
@@ -1231,7 +1232,7 @@ names and prefixes come first. **Ver más** shows the next 40 matches.
 Pick an extension in the menu to see its file count and filter the list,
 or type `.pdf`, `*.pdf` or `ext:pdf`. Use `ext:pdf,docx` for either format,
 `ext:md` for Markdown, and `in:"Salud pública"` for a folder and its descendants.
-Combine them, for example `dengue in:Loja ext:pdf,xlsx`. These filters only
+Combine them, for example `dengue in:Loja ext:pdf,xlsx`. In the default mode these filters
 search metadata in the personal vault. Clearing the extension keeps the other
 words. The index lives in memory and is rebuilt when documents or folders change.
 To compare title filtering on 50,000 generated names, run
@@ -1247,13 +1248,18 @@ yours or shared with you. Other files open at their beginning. Of each document,
 1,000,000 characters are searched, some 400 pages. Grafito indexes the
 text in the background into Grafeno, its search engine (docs/GRAPH.md); case
 and accents do not matter, and words match from their start. Only what is
-uploaded to the vault is indexed, as **Fuentes** and **Seguridad → Subir sin indexar** allow; a file with no text to read (a photo, a scan, the old binary
+uploaded to the vault is indexed, as **Fuentes** and **Seguridad → Subir sin indexar** allow; a file with no readable text (such as an old binary
 `.doc`) is skipped, without an error.
 **Administración → Monitorización y logs → Indexación** shows how far the
 pass has got, what was skipped, and whether Grafeno answers; **Reindexar**
 walks every document again. While Grafeno is down nothing is indexed and
 searching inside files is unavailable; notes open in the browser are still
 found.
+
+For words used together in personal documents, choose **Por tema** in
+**Ctrl+K**. Try `dengue in:Loja ext:pdf`. Direct matches come first. Each
+suggestion shows which words connect it to the search. This mode samples
+up to 500 recently updated documents. See [how suggestions work](docs/DISCOVERY.md).
 
 ### Graph
 
@@ -1290,7 +1296,8 @@ resultados** restores your search.
 Solid lines are links. Dashed lines are suggestions from Grafeno (shared
 neighbours) or matching words in titles and original filenames. For the
 latter the list explains which words matched and shows up to twelve
-suggestions. Turn off **Incluir sugerencias** for explicit links only.
+suggestions. **Comparar contenido** adds [suggestions from indexed text](docs/DISCOVERY.md).
+Turn off **Incluir sugerencias** for explicit links only.
 Exploring changes no links and includes only documents in your personal vault.
 
 **3D** shows the graph in three dimensions, each community in its own region

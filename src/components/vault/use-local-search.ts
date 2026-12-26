@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { exactPhraseFilter, passageFinder, type Passage } from "@/domain/search-text";
+import { useTopics } from "./use-topics";
 import { extractTags } from "@/domain/vault/links";
 import { fileIndex, parseFileQuery, searchFiles } from "@/domain/vault/quick-search";
 import type { Document, Portfolio } from "@/domain/vault/types";
@@ -45,25 +46,33 @@ export function useLocalSearch(
   tables: Record<string, string>,
   query: string | null,
   limit: number,
+  byTopic = false,
 ) {
   const index = query === null ? null : namesFor(documents, folders, root);
   const search = useMemo(() => {
     if (!index || query === null) return null;
     const parsed = parseFileQuery(query);
-    const names = searchFiles(index, parsed, limit);
+    const names = byTopic ? undefined : searchFiles(index, parsed, limit);
+    const topic = byTopic ? parsed.words.join(" ") : "";
+    const scope =
+      byTopic && parsed.metadataOnly
+        ? new Set(searchFiles(index, { ...parsed, words: [] }, index.rows.length).ids)
+        : null;
     return {
       query,
       tables,
       limit,
       names,
+      topic,
+      scope,
       formats: [...parsed.formats].join(","),
-      metadataOnly: parsed.metadataOnly,
+      metadataOnly: byTopic || parsed.metadataOnly,
     };
-  }, [index, query, tables, limit]);
+  }, [index, query, tables, limit, byTopic]);
   const [answer, setAnswer] = useState<{ search: typeof search; matches: Matches } | null>(null);
 
   useEffect(() => {
-    if (!search || search.metadataOnly) return;
+    if (!search?.names || search.metadataOnly) return;
     const { query, tables, limit, names } = search;
     const visible = new Set(names.ids);
     const tags = new Map<string, string>();
@@ -111,9 +120,23 @@ export function useLocalSearch(
   }, [search, documents]);
 
   const matches = answer?.search === search ? answer.matches : null;
+  const topic = search?.topic ?? "";
+  const validTopic = topic.length >= 3 && topic.length <= 160;
+  const result = useTopics(validTopic ? { query: topic } : null);
+  const topics = new Map(
+    result?.matches
+      .filter((hit) => index?.byId.has(hit.id) && (!search?.scope || search.scope.has(hit.id)))
+      .map((hit) => [hit.id, hit]),
+  );
+  const names = byTopic
+    ? { ids: [...topics.keys()].slice(0, limit), more: topics.size > limit }
+    : search?.names;
   return {
     index,
-    names: search?.names,
+    names,
+    topics,
+    result,
+    validTopic,
     formats: search?.formats ?? "",
     metadataOnly: search?.metadataOnly ?? false,
     pending: !!search && !search.metadataOnly && !matches && search.query.trim().length >= 2,
