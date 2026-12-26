@@ -1,3 +1,4 @@
+import { indexBody } from "@/domain/search-text";
 import { officeText } from "./office-text.ts";
 import { blockUnsafeBlob } from "./clamav";
 import type { Sql } from "@/lib/db";
@@ -178,6 +179,8 @@ export async function fileText(sql: Sql, doc: Document, max = 20_000): Promise<s
   else if (drawing) raw = drawingText(bytes);
   else raw = await pdfText(bytes, max);
   if (!raw) return null;
+  // Cleaned before it is cut, as the index has it: both count characters from the same place.
+  raw = indexBody([raw], Infinity);
   return raw.length > max ? `${raw.slice(0, max)}\n…(recortado)` : raw;
 }
 

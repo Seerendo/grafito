@@ -3597,6 +3597,25 @@ the internet, and had no way to write.
 
 Not checked: an assistant that connects from the cloud of its provider.
 
+## Round 180: a long file, whole
+
+Of each document only the first 24,000 characters were searched, and read by assistants: some ten pages of a PDF. Now
+1,000,000 are searched, and an assistant reads up to 5,000,000. `tests/server/whole-text.test.ts` (5),
+`tests/server/search-slow.test.ts` (1) and `tests/e2e/long-text.e2e.mjs` (3) are new; also `search-place`, `mcp`, `no-ocr` and
+the federation benches `search` and `agents`, in Chrome, and `npm test`.
+
+| Check                                                                                                            | Result |
+| ---------------------------------------------------------------------------------------------------------------- | ------ |
+| A phrase on page 200 of a PDF is found, and opens on that page                                                   | ✅     |
+| An assistant finds it and reads to the end; in a PDF of 500 pages it goes on past what is indexed, without a gap | ✅     |
+| The update indexes again only what had been cut, and what was found before is found meanwhile                    | ✅     |
+| A search that Grafeno does not answer in time says it is unavailable, and not that there is nothing              | ✅     |
+
+Measured on a PC, each document of 1,000,000 characters: 0.13 s to index, and 2 to 3 ms a page to take the text out of a PDF.
+A search that matches 40 documents of 900,000 characters takes 0.55 s, and others wait 76 ms at most. The first one after they
+are written took 4 s, with 1.7 million different words among them, more than real texts have. Grafeno used some 3 MB of memory
+for each MB of text.
+
 ## Useful commands
 
 ```bash

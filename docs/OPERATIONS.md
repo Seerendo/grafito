@@ -582,7 +582,10 @@ and search finds them by name. Upgrading from a version with OCR:
 
 The indexer works through up to 50 documents per pass, about three seconds
 at a time, and yields to requests between documents. A PDF is read page by
-page only until the 24,000 characters that are indexed. A folder of a
+page, up to the 1,000,000 characters that are indexed of each document (some
+400 pages). What comes after is not found by a search; an assistant can read
+up to 5,000,000. The text takes about its own size in Grafeno and again in
+Postgres, before compression, and each of the two reads it back on a search. A folder of a
 thousand files is indexed while it uploads. After deleting many documents,
 their index entries are removed in batches of 500.
 

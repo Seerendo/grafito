@@ -54,6 +54,9 @@ setx GRAFITO_TOKEN "gft_..."
 export GRAFITO_TOKEN="gft_..."   # add it to ~/.bashrc or ~/.zshrc
 ```
 
+A long file is read whole, slice by slice, up to 5,000,000 characters; a search looks in the
+first 1,000,000, some 400 pages.
+
 To read what somebody of **another instance** shared with you there, use the address and
 the key (`gfa_…`) that it gives you, in the same places as the ones below. It only reads:
 [FEDERATION.md](FEDERATION.md#reading-with-an-assistant).

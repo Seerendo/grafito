@@ -30,6 +30,46 @@ type IndexedRow = {
   body: string;
 };
 
+type Passages = ReturnType<typeof findPassages>;
+
+/** Documents whose text is read at once: each may have a million characters. */
+const BODIES = 8;
+
+/** The documents by id, with where each one has the phrase. Lets requests through between them. */
+async function readHits(
+  sql: Sql,
+  ownerId: string,
+  ids: readonly string[],
+  phrase: string,
+): Promise<Map<string, { row: Omit<IndexedRow, "body">; body: Passages; title: Passages }>> {
+  const read = new Map();
+  for (let at = 0; at < ids.length; at += BODIES) {
+    const rows = await sql<IndexedRow>`
+      select d.id as doc_id, d.title, d.kind, d.portfolio_id,
+        case
+          when d.kind = 'markdown' then coalesce(d.content, '')
+          when (d.file_name ilike '%.tabla' or d.file_name ilike '%.aplicacion') then coalesce(nullif(m.search_text, ''), i.body, '')
+          when coalesce(i.body, '') <> '' then i.body
+          else coalesce(m.search_text, '')
+        end as body
+      from vault_doc d
+      left join doc_index i on i.user_id = d.user_id and i.doc_id = d.id
+      left join data_meta m on m.owner_id = d.user_id and m.doc_id = d.id
+      where d.user_id = ${ownerId} and not d.deleted
+        and d.id = any(string_to_array(${ids.slice(at, at + BODIES).join("\n")}, E'\\n'))
+    `;
+    for (const { body, ...row } of rows) {
+      read.set(row.doc_id, {
+        row,
+        body: findPassages(body, phrase),
+        title: findPassages(row.title, phrase),
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  }
+  return read;
+}
+
 function plain(items: Passage[]): string {
   return items
     .slice(0, 4)
@@ -85,13 +125,11 @@ async function findWithin(
   limit: number,
   among: Among,
 ): Promise<TextHit[] | null> {
-  let order = await findDocs(sql, ownerId, phrase, limit, true);
+  let order = await findDocs(sql, ownerId, phrase, limit);
   if (order === null) return null;
   if (order.length >= limit) {
-    const fragments = new Map(order.map((hit) => [hit.id, hit.fragments]));
-    const all = await findDocs(sql, ownerId, phrase, SCOPED_LIMIT);
-    if (all === null) return null;
-    order = all.map((hit) => ({ id: hit.id, fragments: fragments.get(hit.id) ?? [] }));
+    order = await findDocs(sql, ownerId, phrase, SCOPED_LIMIT);
+    if (order === null) return null;
   }
   if (order.length === 0) return [];
   if (typeof among === "function") return order.filter((hit) => among(hit.id)).slice(0, limit);
@@ -124,39 +162,35 @@ export async function queryContent(
   if (q.length < 2) return [];
   const order = among
     ? await findWithin(sql, ownerId, q, limit, among)
-    : await findDocs(sql, ownerId, q, limit, true);
+    : await findDocs(sql, ownerId, q, limit);
   if (order === null) return null;
   if (order.length === 0) return [];
-  const rows = await sql<IndexedRow>`
-    select d.id as doc_id, d.title, d.kind, d.portfolio_id,
-      case
-        when d.kind = 'markdown' then coalesce(d.content, '')
-        when (d.file_name ilike '%.tabla' or d.file_name ilike '%.aplicacion') then coalesce(nullif(m.search_text, ''), i.body, '')
-        when coalesce(i.body, '') <> '' then i.body
-        else coalesce(m.search_text, '')
-      end as body
-    from vault_doc d
-    left join doc_index i on i.user_id = d.user_id and i.doc_id = d.id
-    left join data_meta m on m.owner_id = d.user_id and m.doc_id = d.id
-    where d.user_id = ${ownerId} and not d.deleted
-      and d.id = any(string_to_array(${order.map((hit) => hit.id).join("\n")}, E'\\n'))
-  `;
-  const byId = new Map(rows.map((row) => [row.doc_id, row]));
+  const read = await readHits(
+    sql,
+    ownerId,
+    order.map((hit) => hit.id),
+    q,
+  );
+  // Grafeno also finds words that are not next to each other in the text, while the last one is
+  // being typed. Its own fragments show where, and are only asked for then: it reads every text
+  // again to make them, almost two seconds for forty of a million characters.
+  const fragments = new Map<string, TextHit["fragments"]>();
+  if ([...read.values()].some((hit) => !hit.body.items.length && !hit.title.items.length))
+    for (const hit of (await findDocs(sql, ownerId, q, limit, true)) ?? [])
+      fragments.set(hit.id, hit.fragments);
   const hits: ContentHit[] = [];
-  for (const { id, fragments } of order) {
-    const row = byId.get(id);
-    if (!row) continue;
-    // The exact phrase where the text has it; Grafeno also matches without accents or case, and
-    // then its own fragments show where.
-    let body = findPassages(row.body, q);
-    if (body.items.length === 0) body = passagesFromFragments(fragments, "body");
-    let title = findPassages(row.title, q);
-    if (title.items.length === 0) title = passagesFromFragments(fragments, "title");
+  for (const { id } of order) {
+    const found = read.get(id);
+    if (!found) continue;
+    let { body, title } = found;
+    const pieces = fragments.get(id) ?? [];
+    if (body.items.length === 0) body = passagesFromFragments(pieces, "body");
+    if (title.items.length === 0) title = passagesFromFragments(pieces, "title");
     hits.push({
       id,
-      title: row.title,
-      kind: asKind(row.kind),
-      portfolioId: row.portfolio_id,
+      title: found.row.title,
+      kind: asKind(found.row.kind),
+      portfolioId: found.row.portfolio_id,
       snippet: plain(body.items.length > 0 ? body.items : title.items),
       passages: body.items,
       more: body.more,
@@ -166,8 +200,8 @@ export async function queryContent(
 }
 
 /**
- * Text already stored for search. Tables prefer their cell text. Empty when the document is not
- * indexed yet, so the caller can extract it once.
+ * The text of a document as it was indexed. Null when it is not indexed, or it changed since: the
+ * caller takes it from the file then.
  */
 export async function indexedBody(
   sql: Sql,
@@ -175,16 +209,12 @@ export async function indexedBody(
   docId: string,
 ): Promise<string | null> {
   const rows = await sql<{ body: string }>`
-    select case
-      when (d.file_name ilike '%.tabla' or d.file_name ilike '%.aplicacion') then coalesce(nullif(m.search_text, ''), nullif(i.body, ''), '')
-      else coalesce(nullif(i.body, ''), '')
-    end as body
+    select i.body
     from vault_doc d
-    left join doc_index i on i.user_id = d.user_id and i.doc_id = d.id
-    left join data_meta m on m.owner_id = d.user_id and m.doc_id = d.id
+    join doc_index i on i.user_id = d.user_id and i.doc_id = d.id
+    join content_index c on c.user_id = d.user_id and c.doc_id = d.id and c.ok and c.rev = d.rev
     where d.user_id = ${ownerId} and d.id = ${docId} and not d.deleted
     limit 1
   `;
-  const body = rows[0]?.body.trim() ?? "";
-  return body || null;
+  return rows[0]?.body || null;
 }

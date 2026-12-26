@@ -1212,7 +1212,8 @@ Word, Excel, PowerPoint and OpenDocument). Each time it appears, the search
 shows the surrounding words and marks the phrase in bold. A result opens at
 the first place it was found, and a click on one of the lines opens it at that
 one: a PDF with its search bar on that match, a note scrolled to the phrase,
-yours or shared with you. Other files open at their beginning. Grafito indexes the
+yours or shared with you. Other files open at their beginning. Of each document, the first
+1,000,000 characters are searched, some 400 pages. Grafito indexes the
 text in the background into Grafeno, its search engine (docs/GRAPH.md); case
 and accents do not matter, and words match from their start. Only what is
 uploaded to the vault is indexed, as **Fuentes** and **Seguridad → Subir sin indexar** allow; a file with no text to read (a photo, a scan, the old binary

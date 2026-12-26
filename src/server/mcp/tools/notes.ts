@@ -85,7 +85,7 @@ export const noteTools: Tool[] = [
     spec: {
       name: "read_note",
       description:
-        "Lee un tramo de una nota o un archivo que esta persona puede abrir, por id o por título. No devuelve el archivo entero: como mucho unos miles de caracteres. Si truncated es true, vuelve a llamarla con offset = next_offset. Los archivos salen del índice cuando ya está; si no, se extrae el texto y se recorta igual. Si index_capped es true, no hay más texto guardado. Para buscar una frase usa search_notes, que solo devuelve fragmentos. Una tabla se lee con query_table.",
+        "Lee un tramo de una nota o un archivo que esta persona puede abrir, por id o por título. No devuelve el archivo entero: como mucho unos miles de caracteres. Si truncated es true, vuelve a llamarla con offset = next_offset. Un archivo se puede leer entero así, tramo a tramo; en uno muy largo, length puede crecer al avanzar. Si index_capped es true, el archivo sigue pero no se puede leer más allá de length. Para buscar una frase usa search_notes, que solo devuelve fragmentos. Una tabla se lee con query_table.",
       parameters: {
         type: "object",
         properties: {

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import { readSlice } from "@/domain/read-slice";
+import { READ_SLICE, readSlice } from "@/domain/read-slice";
 import { findSection, sections } from "@/domain/vault/markdown";
-import { INDEX_CAP } from "@/domain/search-text";
+import { INDEX_CAP, indexBody, READ_CAP } from "@/domain/search-text";
 import { locatePhrase, MAX_EXACT, type PhraseLocation } from "@/domain/vault/anchor";
 import type { Document, ManualKind, ManualLink } from "@/domain/vault/types";
 import { unpackTree } from "@/domain/share-pack";
@@ -758,17 +758,18 @@ export function openCorpus(
       if (document.kind === "markdown") text = document.content;
       else {
         const indexed = await indexedBody(sql, opened.ownerId, document.id);
-        if (indexed) {
+        // What is indexed may end before the file does: from there on, the file itself is read.
+        const beyond = offset + READ_SLICE >= INDEX_CAP;
+        if (indexed && !(beyond && indexed.length >= INDEX_CAP)) {
           text = indexed;
           source = "índice";
-          indexCapped = indexed.length >= INDEX_CAP;
         } else {
+          const cap = beyond ? READ_CAP : INDEX_CAP;
           text =
-            (await fileText(sql, document, INDEX_CAP)) ??
+            indexBody([(await fileText(sql, document, cap)) ?? ""], cap) ||
             `(archivo ${document.file?.mime ?? ""} sin texto legible: una imagen, un PDF escaneado o un formato no soportado)`;
           source = "extracción";
-          // fileText appends a marker past the cap, so a longer string is a cut extract.
-          indexCapped = text.length > INDEX_CAP;
+          indexCapped = text.length >= READ_CAP;
         }
       }
       const { content, ...slice } = readSlice(text, offset);

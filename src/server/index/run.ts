@@ -1,5 +1,5 @@
 import { indexBlocked, type ExtensionRules } from "@/domain/file-extensions";
-import { indexBody } from "@/domain/search-text";
+import { INDEX_CAP, indexBody } from "@/domain/search-text";
 import type { Sql } from "@/lib/db";
 import { fileText } from "@/server/files";
 import { classesOf, type Classes } from "@/server/classification";
@@ -112,7 +112,7 @@ async function bodyOf(sql: Sql, row: Pending): Promise<string> {
   // gives no text, and is then left out of the index (skip, below), not marked as failed.
   let extracted = "";
   try {
-    extracted = doc ? ((await fileText(sql, doc, 24_000)) ?? "") : "";
+    extracted = doc ? ((await fileText(sql, doc, INDEX_CAP)) ?? "") : "";
   } catch {
     extracted = "";
   }

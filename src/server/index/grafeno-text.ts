@@ -181,7 +181,7 @@ export async function findTexts(
       limit,
       fragments: options.fragments ?? false,
     });
-  } catch {
+  } catch (failure) {
     // Grafeno answers 400 alike for a namespace and for an index it does not have: ask.
     const held = await db
       .indexes()
@@ -194,8 +194,10 @@ export async function findTexts(
     if (!held) {
       ready.delete(key(space));
       await options.missing?.().catch(() => undefined);
+      return [];
     }
-    return [];
+    // It took too long, or failed: that is not the same as finding nothing.
+    return code(failure) === "invalid" ? [] : null;
   }
   // Records whose id is not a UUID: their id is the node's `gid`.
   const odd = hits.filter((hit) => derived(hit.node)).map((hit) => hit.node);
