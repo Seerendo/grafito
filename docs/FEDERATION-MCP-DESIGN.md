@@ -255,5 +255,7 @@ Tests: `tests/server/federation/agents.test.ts` and `tests/server/mcp/visitor.te
 `tests/federation/agents.e2e.mjs` on the bench, where Claude Code connects as a client. What is lost was tested with 150
 documents before the shared ones, over the 100 that are asked for at first, and not with 5,000.
 
-**Not tried yet:** an assistant working with the tools for real (Claude Code connected and nothing else), one that connects from
-the cloud of its provider, and two instances on different machines.
+Tried between two instances on different machines, with the host on the internet: in a conversation, Claude Code listed,
+read and searched a PDF that was shared, found no way to write, and the host wrote down the three calls without the words.
+
+**Not tried yet:** an assistant that connects from the cloud of its provider.

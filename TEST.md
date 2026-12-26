@@ -3592,7 +3592,10 @@ Phase 10 of the federation. `tests/server/federation/agents.test.ts` (8), `tests
 | What is shared is found behind 150 better matches that are not, also with `/api/mcp`                                      | ✅     |
 | A table does not show rows of another that is closed to agents, also with `/api/mcp`                                      | ✅     |
 
-Not checked: a conversation in which an assistant uses the tools, one that connects from the cloud, and two machines.
+Also by hand, between two machines: Claude Code, in a conversation, listed, read and searched a shared PDF at an instance on
+the internet, and had no way to write.
+
+Not checked: an assistant that connects from the cloud of its provider.
 
 ## Useful commands
 
