@@ -110,7 +110,7 @@ export function searchFiles(
 ) {
   const { words, formats, folder } = query;
   const ext = formats.size === 1 ? formats.values().next().value : undefined;
-  const rows = ext ? index.extensions.get(ext) ?? [] : index.rows;
+  const rows = ext ? (index.extensions.get(ext) ?? []) : index.rows;
   const phrase = words.join(" ");
   const groups: string[][] = [[], [], [], []];
   let count = 0;

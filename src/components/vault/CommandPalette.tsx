@@ -1,7 +1,7 @@
 import { Command } from "cmdk";
 import { FilePlus, FileText, Link2, Network, RotateCcw, Search, Users } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { exactPhraseFilter, findPassages, type Passage } from "@/domain/search-text";
+import { exactPhraseFilter, type Passage } from "@/domain/search-text";
 import { withExtension } from "@/domain/vault/quick-search";
 import { useLocalSearch } from "./use-local-search";
 import { useTableIndex } from "@/app/table-index";
@@ -303,7 +303,9 @@ export function CommandPalette({
                           <PassageLines
                             passages={found.items}
                             more={found.more}
-                            moreLabel={t("y {n} coincidencias más", { n: found.more })}
+                            moreLabel={t("y {n} coincidencias más", {
+                              n: found.more,
+                            })}
                             onPick={(passage) => go(document.id, passage)}
                           />
                         ) : null}
@@ -330,7 +332,9 @@ export function CommandPalette({
                         <PassageLines
                           passages={hit.passages}
                           more={hit.more}
-                          moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                          moreLabel={t("y {n} coincidencias más", {
+                            n: hit.more,
+                          })}
                           onPick={(passage) => go(hit.id, passage)}
                         />
                       </span>
@@ -357,7 +361,9 @@ export function CommandPalette({
                         <PassageLines
                           passages={hit.passages}
                           more={hit.more}
-                          moreLabel={t("y {n} coincidencias más", { n: hit.more })}
+                          moreLabel={t("y {n} coincidencias más", {
+                            n: hit.more,
+                          })}
                           onPick={(passage) => openShared(hit.shareId!, hit.id, passage)}
                         />
                       </span>
