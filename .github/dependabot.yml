@@ -18,6 +18,7 @@ updates:
     directories:
       - /
       - /docker/grafeno
+      - /docker/embeddings
       - /docker/latex
       - /docker/backup
       - /docker/call-recorder
@@ -28,6 +29,10 @@ updates:
       # Upgrade it together with PostgreSQL in both Compose files.
       - dependency-name: library/postgres
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: pip
+    directory: /docker/embeddings
+    schedule:
+      interval: weekly
   - package-ecosystem: gomod
     directory: /docker/call-recorder
     schedule:

@@ -6,7 +6,7 @@ import type { Document } from "./types";
 type Source = Pick<Document, "id" | "title" | "file" | "kind" | "content" | "links">;
 export type Connection = {
   id: string;
-  reason: "out" | "in" | "both" | "neighbors" | "name" | "content" | "context";
+  reason: "out" | "in" | "both" | "neighbors" | "name" | "content" | "context" | "semantic";
   terms: string[];
 };
 
@@ -126,7 +126,8 @@ export function connectionsFor(
   for (const other of sources) add(other, "in");
   if (!suggest) return [...matches.values()];
 
-  for (const hit of topics) add(hit.id, hit.indirect ? "context" : "content", hit.terms);
+  for (const hit of topics)
+    add(hit.id, hit.semantic ? "semantic" : hit.indirect ? "context" : "content", hit.terms);
   for (const other of graph?.related ?? []) add(other, "neighbors");
   // Rarer shared terms carry more weight. Ignore very common words and cap weak suggestions.
   const names = new Map<string, { score: number; words: string[] }>();

@@ -23,6 +23,8 @@ function reason(node: Connection) {
       return t("Enlaza al archivo central");
     case "both":
       return t("Vínculos en ambos sentidos");
+    case "semantic":
+      return t("Similitud semántica local");
     case "context":
     case "content":
       return topicReason(node.reason === "context", node.terms);

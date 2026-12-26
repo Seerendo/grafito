@@ -3,6 +3,8 @@ import { after, beforeEach, test } from "node:test";
 import { DEFAULT_POLICY } from "../../src/domain/classification.ts";
 import { closeDatabase, loadFunctions, sql, person } from "./server-functions.ts";
 
+// These fixtures test word-based links in isolation. Model-on access tests live in embeddings.test.ts.
+delete process.env.GRAFITO_EMBEDDINGS;
 const { topicMatches } = (await loadFunctions(
   "index/topics.ts",
 )) as unknown as typeof import("../../src/server/index/topics.ts");

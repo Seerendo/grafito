@@ -923,6 +923,24 @@ export const en: Record<string, string> = {
   "Por tema": "By topic",
   "Comparar contenido": "Compare contents",
   "Buscar temas en la bóveda personal": "Search topics in the personal vault",
+  "Similitud semántica local": "Local semantic similarity",
+  "Comparación semántica local en {0} documentos.":
+    "Local semantic comparison across {0} documents.",
+  "Modelo local no disponible. Se usaron coincidencias por palabras.":
+    "Local model unavailable. Showing word matches.",
+  "Sugerir carpeta": "Suggest a folder",
+  "Buscar copias": "Find copies",
+  "Según archivos similares como {0}.": "Based on similar documents such as {0}.",
+  "Mover a esta carpeta": "Move to this folder",
+  "Sin sugerencia. Se necesitan al menos dos ejemplos indexados en una misma carpeta.":
+    "No suggestion. At least two indexed examples in the same folder are needed.",
+  "Se comparan archivos de hasta 32 MiB.": "Files up to 32 MiB can be compared.",
+  "No se pudo comparar este archivo.": "This file could not be compared.",
+  "Copias exactas · {0}": "Exact copies · {0}",
+  "No se hallaron copias entre los archivos comparados.":
+    "No copies were found among the files compared.",
+  "Comparación parcial. Quedaron archivos sin comprobar.":
+    "Partial comparison. Some files could not be checked.",
   "Comparando contenidos…": "Comparing contents…",
   "Este archivo aún no tiene texto indexado.": "This file has no indexed text yet.",
   "La búsqueda por tema no está disponible.": "Topic search is unavailable.",

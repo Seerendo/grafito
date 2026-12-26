@@ -43,7 +43,15 @@ export function topicStatus(result: TopicResult | null): string {
   if (!result) return t("Comparando contenidos…");
   if (result.state === "absent") return t("Este archivo aún no tiene texto indexado.");
   if (result.state !== "ok") return t("La búsqueda por tema no está disponible.");
-  return result.limited ? t("Se compararon hasta 500 documentos recientes.") : "";
+  const message =
+    result.embedded === 0
+      ? t("Modelo local no disponible. Se usaron coincidencias por palabras.")
+      : result.embedded
+        ? t("Comparación semántica local en {0} documentos.", { 0: String(result.embedded) })
+        : "";
+  return [message, result.limited ? t("Se compararon hasta 500 documentos recientes.") : ""]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function topicReason(indirect: boolean, terms: string[]) {

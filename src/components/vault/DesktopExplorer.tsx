@@ -30,6 +30,7 @@ import {
 import { useGraphAvailable, vaultVersion } from "@/app/graph";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
+import { Organize } from "./Organize";
 import { FileConnections } from "./FileConnections";
 import { isExternalFileDrag } from "./ingest-files";
 import { GraphView } from "./GraphView";
@@ -808,6 +809,7 @@ export function DocumentDetails({
       >
         {t("Abrir")}
       </button>
+      {can(PERMISSION.notesRead) ? <Organize key={id} item={document} onOpen={onOpen} /> : null}
       {graphOn && can(PERMISSION.notesRead) ? (
         <div className="mt-3 border-t border-line py-3">
           <FileConnections key={id} id={id} onOpen={onOpen} />

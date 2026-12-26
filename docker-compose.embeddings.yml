@@ -1,0 +1,19 @@
+# Opt in with -f docker-compose.yml -f docker-compose.embeddings.yml
+services:
+  app:
+    networks: [vectors]
+    environment:
+      GRAFITO_EMBEDDINGS: sidecar
+  embeddings:
+    build: ./docker/embeddings
+    networks: [vectors]
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 1g
+    cpus: 2
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+networks:
+  vectors:
+    internal: true

@@ -408,7 +408,9 @@ export function CommandPalette({
                             className="block truncate pl-6 text-xs text-muted"
                             data-ui="topic-evidence"
                           >
-                            {topicReason(topic.indirect, topic.terms)}
+                            {topic.semantic
+                              ? t("Similitud semántica local")
+                              : topicReason(topic.indirect, topic.terms)}
                           </span>
                         ) : null}
                         {found ? (

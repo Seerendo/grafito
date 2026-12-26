@@ -1259,7 +1259,13 @@ found.
 For words used together in personal documents, choose **Por tema** in
 **Ctrl+K**. Try `dengue in:Loja ext:pdf`. Direct matches come first. Each
 suggestion shows which words connect it to the search. This mode samples
-up to 500 recently updated documents. See [how suggestions work](docs/DISCOVERY.md).
+up to 500 recently updated documents. An [optional local multilingual encoder](docs/DISCOVERY.md#optional-semantic-matches)
+can also suggest documents that use different words.
+
+In **Detalles**, **Buscar copias** compares the selected file byte for byte
+with potential duplicates in your personal vault. **Sugerir carpeta** uses
+examples you have already filed. Review the destination and confirm a move
+yourself. See [how organization works and its limits](docs/DISCOVERY.md#organizing-one-document).
 
 ### Graph
 
