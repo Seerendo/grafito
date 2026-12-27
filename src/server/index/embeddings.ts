@@ -1,7 +1,7 @@
 import type { TopicMatch, TopicRequest } from "@/domain/vault/topics";
 
 /** Fixed destinations. Neither a browser request nor a custom URL can redirect vault content. */
-function endpoint() {
+export function endpoint() {
   switch (process.env.GRAFITO_EMBEDDINGS) {
     case "local":
       return "http://127.0.0.1:8765/embed";
@@ -13,16 +13,9 @@ function endpoint() {
 }
 
 const SAMPLE = 96;
-const CACHE_SIZE = 2500;
-const cache = new Map<string, Float32Array>();
-type Candidate = { id: string; key: string };
-
-export function vectorSample(docs: Candidate[]) {
+/** The cap limits new inference in one request. Previously indexed vectors do not use it. */
+export function vectorSample<T>(docs: T[]) {
   return endpoint() ? docs.slice(0, SAMPLE) : [];
-}
-
-export function needsVector(key: string) {
-  return !cache.has(key);
 }
 
 async function encode(url: string, texts: string[], signal: AbortSignal) {
@@ -70,54 +63,62 @@ export function nearest(
   return ranked.filter((hit) => hit.score >= cut).slice(0, 8);
 }
 
-/** Only eligible, revision-keyed samples from this owner. Never cache raw passages or queries. */
-export async function withEmbeddings(
+/** Request-local deadline shared by all batches. The server never persists query vectors. */
+export function encoder() {
+  const url = endpoint();
+  const deadline = AbortSignal.timeout(5500);
+  let failed = false;
+  return {
+    async vectors(texts: string[]) {
+      if (!url || failed || !texts.length) return [];
+      const vectors: Float32Array[] = [];
+      try {
+        for (let i = 0; i < texts.length; i += 16) {
+          vectors.push(...(await encode(url, texts.slice(i, i + 16), deadline)));
+        }
+        return vectors;
+      } catch {
+        failed = true;
+        return [];
+      }
+    },
+    failed: () => failed,
+  };
+}
+
+/** Fixed, disjoint projections for approximate retrieval. Only exact cosine decides a match. */
+export function bands(vector: Float32Array) {
+  const keys: string[] = [];
+  for (let band = 0; band < 16; band++) {
+    let code = 0;
+    for (let i = 0; i < 12; i++) {
+      const at = band * 24 + 2 * i;
+      code = (code << 1) | Number(vector[at]! > vector[at + 1]!);
+    }
+    keys.push("v" + band + "." + code);
+  }
+  return keys;
+}
+
+export function withEmbeddings(
   matches: TopicMatch[],
   request: TopicRequest,
-  docs: Candidate[],
-  samples: Map<string, string>,
-): Promise<{ matches: TopicMatch[]; embedded?: number }> {
-  const url = endpoint();
-  if (!url || !docs.length) return { matches };
-  const deadline = AbortSignal.timeout(5500);
-  try {
-    const vectors = new Map<string, Float32Array>();
-    const missing: Candidate[] = [];
-    for (const doc of docs) {
-      const known = cache.get(doc.key);
-      if (known) vectors.set(doc.id, known);
-      else if (samples.has(doc.key)) missing.push(doc);
-    }
-    for (let i = 0; i < missing.length; i += 16) {
-      const batch = missing.slice(i, i + 16);
-      const texts = batch.map((doc) => "passage: " + samples.get(doc.key));
-      const result = await encode(url, texts, deadline);
-      batch.forEach(({ id, key }, j) => {
-        vectors.set(id, result[j]!);
-        cache.set(key, result[j]!);
-        if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
-      });
-    }
-    const source = "source" in request ? request.source : undefined;
-    const reference =
-      "query" in request
-        ? (await encode(url, ["query: " + request.query], deadline))[0]
-        : vectors.get(request.source);
-    if (!reference) return { matches, embedded: 0 };
-    const known = new Set(matches.map((hit) => hit.id));
-    const added: TopicMatch[] = nearest(reference, vectors, source)
-      .filter(({ id }) => !known.has(id))
-      .map(({ id }) => ({ id, indirect: false, semantic: true, terms: [] }));
-    return {
-      matches: [
-        ...matches.filter((hit) => !hit.indirect),
-        ...added,
-        ...matches.filter((hit) => hit.indirect),
-      ],
-      embedded: vectors.size,
-    };
-  } catch {
-    // An optional worker must never take down the existing search.
-    return { matches, embedded: 0 };
-  }
+  vectors: Map<string, Float32Array>,
+  reference?: Float32Array,
+): { matches: TopicMatch[]; embedded?: number } {
+  if (!endpoint()) return { matches };
+  if (!reference || !vectors.size) return { matches, embedded: 0 };
+  const source = "source" in request ? request.source : undefined;
+  const known = new Set(matches.map((hit) => hit.id));
+  const added: TopicMatch[] = nearest(reference, vectors, source)
+    .filter(({ id }) => !known.has(id))
+    .map(({ id }) => ({ id, indirect: false, semantic: true, terms: [] }));
+  return {
+    matches: [
+      ...matches.filter((hit) => !hit.indirect),
+      ...added,
+      ...matches.filter((hit) => hit.indirect),
+    ],
+    embedded: vectors.size,
+  };
 }

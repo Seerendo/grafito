@@ -945,7 +945,8 @@ export const en: Record<string, string> = {
   "Comparando contenidos…": "Comparing contents…",
   "Este archivo aún no tiene texto indexado.": "This file has no indexed text yet.",
   "La búsqueda por tema no está disponible.": "Topic search is unavailable.",
-  "Se compararon hasta 500 documentos recientes.": "Compared up to 500 recent documents.",
+  "Se comparó una selección de documentos recientes y coincidencias del índice.":
+    "Compared a selection of recent documents and index matches.",
   "Introduce un tema de 3 a 160 caracteres.": "Enter a topic between 3 and 160 characters.",
   "Contexto relacionado · {0}": "Related context · {0}",
   "Contenido en común · {0}": "Shared content · {0}",

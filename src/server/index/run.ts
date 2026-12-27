@@ -15,6 +15,7 @@ import {
   grafenoSearchUp,
   putTexts,
 } from "@/server/index/grafeno-text";
+import { profileStep } from "./profiles";
 import { nextMark, type IndexMark } from "@/server/index/mark";
 import { getDoc } from "@/server/vault";
 
@@ -577,6 +578,34 @@ const globalRef = globalThis as typeof globalThis & {
   __grafitoIndexer__?: ReturnType<typeof setInterval>;
 };
 let busy = false;
+let profiling = false;
+let afterProfile: Awaited<ReturnType<typeof profileStep>>;
+let nextProfile = 0;
+
+// Different lock and timer budget: an offline encoder must not delay normal uploads or search.
+async function refreshProfiles(sql: Sql) {
+  if (profiling || Date.now() < nextProfile || !grafenoSearchConfigured()) return;
+  profiling = true;
+  try {
+    if (
+      !(await documentsEnabled(sql)) ||
+      !(await grafenoSearchUp()) ||
+      !(await claimJob(sql, "discovery-profile", 10000))
+    )
+      return;
+    try {
+      afterProfile = await profileStep(sql, afterProfile);
+      nextProfile = Date.now() + (afterProfile ? 1200 : 30000);
+    } finally {
+      await sql`update app_setting set value='0' where key='job:discovery-profile'`;
+    }
+  } catch {
+    nextProfile = Date.now() + 30000;
+    console.error("[index] Discovery profiles will be retried.");
+  } finally {
+    profiling = false;
+  }
+}
 
 /** Start the indexing loop once per process. */
 export function startContentIndex(): void {
@@ -592,6 +621,7 @@ export function startContentIndex(): void {
         try {
           await indexStep(sql);
           await dropOrphans(sql);
+          void refreshProfiles(sql);
         } finally {
           await release(sql);
         }

@@ -49,7 +49,12 @@ export function topicStatus(result: TopicResult | null): string {
       : result.embedded
         ? t("Comparación semántica local en {0} documentos.", { 0: String(result.embedded) })
         : "";
-  return [message, result.limited ? t("Se compararon hasta 500 documentos recientes.") : ""]
+  return [
+    message,
+    result.limited
+      ? t("Se comparó una selección de documentos recientes y coincidencias del índice.")
+      : "",
+  ]
     .filter(Boolean)
     .join(" ");
 }

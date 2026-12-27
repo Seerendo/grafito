@@ -171,3 +171,59 @@ test(
     );
   },
 );
+
+const { profileStep } = (await loadFunctions(
+  "index/profiles.ts",
+)) as unknown as typeof import("../../src/server/index/profiles.ts");
+
+test("el índice persistente recupera archivos antiguos y no codifica de nuevo los vectores vigentes", async (t) => {
+  process.env.GRAFITO_EMBEDDINGS = "local";
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const texts = JSON.parse(String(init.body)) as string[];
+    calls.push(...texts);
+    return response(texts.map((s) => (s.includes("relleno") ? vector(4) : vector(2))));
+  });
+  // Old items have no lexical overlap with the query.
+  await sql`insert into vault_doc(user_id,id,title,kind,content,created_at,updated_at,rev)
+ select 'anna','new-'||i,'Nota','markdown','relleno',2,2+i,1 from generate_series(1,505)i`;
+  await sql`insert into doc_index(user_id,doc_id,title,kind,body) select user_id,id,title,kind,content from vault_doc where kind='markdown'`;
+  await sql`insert into content_index(user_id,doc_id,rev,chars,ok,error,indexed_at)
+ select user_id,id,rev,7,true,'',1 from vault_doc where kind='markdown'`;
+  let cursor: Awaited<ReturnType<typeof profileStep>>;
+  for (let i = 0; i < 20; i++) {
+    cursor = await profileStep(sql, cursor);
+    if (!cursor) break;
+  }
+  assert.equal(cursor, undefined);
+  assert.ok(!calls.includes("passage: No indexar"));
+  const records = await sql<{
+    n: number;
+  }>`select count(*)::int as n from discovery_profile where user_id='anna' and embedding is not null`;
+  assert.equal(records[0]?.n, 507);
+  calls.length = 0;
+  const found = await topicMatches(sql, "anna", { query: "infancia" });
+  assert.ok(found.matches.some((p) => p.semantic && p.id === "copy"));
+  assert.ok(!found.matches.some((p) => p.id === "hidden" || p.id === "excluded"));
+  assert.ok(found.embedded! > 96);
+  assert.deepEqual(calls, ["query: infancia"]);
+  delete process.env.GRAFITO_EMBEDDINGS;
+  assert.ok((await topicMatches(sql, "anna", local)).matches.some((p) => p.id === "focus"));
+  assert.deepEqual((await topicMatches(sql, "anna", { query: "infancia" })).matches, []);
+  await sql`update content_index set indexed_at=999 where doc_id='focus'`;
+  await sql`delete from content_index where doc_id='copy'`;
+  assert.equal(
+    (await sql`select 1 from discovery_profile where doc_id in ('copy','focus')`).length,
+    0,
+  );
+});
+
+test("no se crean perfiles cuando la fuente está deshabilitada", async () => {
+  await sql`update app_source set enabled=false where id='documents'`;
+  try {
+    await profileStep(sql);
+    assert.equal((await sql`select 1 from discovery_profile`).length, 0);
+  } finally {
+    await sql`update app_source set enabled=true where id='documents'`;
+  }
+});
