@@ -8,23 +8,25 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # Before the import: it reads it then.
 
 import numpy as np
 import onnxruntime as ort
-from tokenizers import Tokenizer
+from tokenizers import Padding, Tokenizer, Truncation
 
 
 def load():
+    ort.disable_telemetry_events()
     tokenizer = Tokenizer.from_file("tokenizer.json")
-    tokenizer.enable_padding(pad_id=1, pad_token="<pad>")
-    tokenizer.enable_truncation(max_length=128)
+    tokenizer.padding = Padding(pad_id=1, pad_token="<pad>")
+    tokenizer.truncation = Truncation(max_length=128)
     options = ort.SessionOptions()
     options.intra_op_num_threads = 2
     options.inter_op_num_threads = 1
     model = ort.InferenceSession(
         "model_quantized.onnx", options, providers=["CPUExecutionProvider"]
     )
-    return tokenizer, model
+    return tokenizer.compile(), model
 
 
 def encode(texts):
@@ -71,5 +73,8 @@ class Encoder(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     tokenizer, model = load()
+    if sys.argv[1:] == ["--check"]:  # While the image is built: it loads, pads and truncates.
+        vectors = encode(["query: agua", "passage: " + "agua " * 150])
+        sys.exit([len(vector) for vector in vectors] != [384, 384])
     host = "0.0.0.0" if sys.argv[1:] == ["--container"] else "127.0.0.1"
     HTTPServer((host, 8765), Encoder).serve_forever()

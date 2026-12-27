@@ -3734,15 +3734,16 @@ The contribution of finding files (`docs/DISCOVERY.md`) over the current `main`:
 `folders` (6), `search-place` (4) and `no-ocr` (2). With the new MinIO and recorder libraries: `uploads` (4), `office-new` (7), `calls` (16),
 `webdav` (4) and, with encrypted backups, `encryption` (7).
 
-| Check                                                                                                                               | Result |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Space shows a text and the first page of a PDF, and closes them; also from Ctrl+K                                                   | ✅     |
-| Ctrl+K filters by extension; by topic it says which words are shared, and leaves out what shares none                               | ✅     |
-| The exact copy with another name is found; the suggested folder is the one with similar files, and the file moves there             | ✅     |
-| `quick-preview.wasm` built again from `rust/quick-preview.rs` with Rust 1.101.0: the same bytes                                     | ✅     |
-| The optional OCR in its image reads a PNG and a PDF without text                                                                    | ✅     |
-| The optional encoder, read-only and without a way out: a related text scores over another, and a text without its prefix is refused | ✅     |
-| Collabora 26.04.7.1.1: the form checkboxes of a spreadsheet do not answer to clicks (`office-reopen.e2e.mjs`); 26.04.6.2.1 stays    | ❌     |
+| Check                                                                                                                                         | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Space shows a text and the first page of a PDF, and closes them; also from Ctrl+K                                                             | ✅     |
+| Ctrl+K filters by extension; by topic it says which words are shared, and leaves out what shares none                                         | ✅     |
+| The exact copy with another name is found; the suggested folder is the one with similar files, and the file moves there                       | ✅     |
+| `quick-preview.wasm` built again from `rust/quick-preview.rs` with Rust 1.101.0: the same bytes                                               | ✅     |
+| The optional OCR in its image reads a PNG and a PDF without text                                                                              | ✅     |
+| The optional encoder, read-only and without a way out: a related text scores over another, and a text without its prefix is refused           | ✅     |
+| The encoder with ONNX Runtime 1.32, tokenizers 1.0 and Python 3.14: its tests with the real model (15), and not one connection to the outside | ✅     |
+| Collabora 26.04.7.1.1: the form checkboxes of a spreadsheet do not answer to clicks (`office-reopen.e2e.mjs`); 26.04.6.2.1 stays              | ❌     |
 
 ## Useful commands
 

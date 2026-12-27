@@ -29,6 +29,9 @@ updates:
       # Upgrade it together with PostgreSQL in both Compose files.
       - dependency-name: library/postgres
         update-types: ["version-update:semver-major"]
+      # The encoder: 3.15 when onnxruntime has a package for it.
+      - dependency-name: library/python
+        versions: [">=3.15"]
   - package-ecosystem: pip
     directory: /docker/embeddings
     schedule:
@@ -49,6 +52,10 @@ updates:
       - dependency-name: grafito-latex
       - dependency-name: grafito-backup
       - dependency-name: grafito-call-recorder
+      # The form checkboxes of a spreadsheet do not answer to clicks in it. Before
+      # taking another version: tests/e2e/office-reopen.e2e.mjs.
+      - dependency-name: collabora/code
+        versions: ["26.04.7.1.1"]
       # A new major version needs its data migrated (pg_upgrade), so
       # it is done on purpose, never as a plain version bump.
       - dependency-name: library/postgres

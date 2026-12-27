@@ -43,7 +43,7 @@ For **both** semantic matches and OCR, keep both overlays on subsequent deployme
 docker compose -f docker-compose.yml -f docker-compose.ocr.yml -f docker-compose.embeddings.yml up -d --build
 ```
 
-The optional image downloads the quantized [multilingual E5 small model and tokenizer](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78) during build, with a pinned revision and SHA-256 checks. No model files are stored in Git. At runtime the encoder has a read-only filesystem, a private internal network shared only with the app, no published port and no database credentials. Keep it private. Its HTTP endpoint is for the app alone.
+The optional image downloads the quantized [multilingual E5 small model and tokenizer](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78) during build, with a pinned revision and SHA-256 checks. No model files are stored in Git. At runtime the encoder has a read-only filesystem, a private internal network shared only with the app, no published port and no database credentials. ONNX Runtime can send usage data to its makers: the worker turns that off before loading it. Keep it private. Its HTTP endpoint is for the app alone.
 
 A semantic request sends the query and bounded prefixes of eligible indexed texts to that local process. This can include sensitive text, including OCR output. The worker processes at most 16 texts per batch. The app uses up to 96 documents from the current eligible sample, up to 768 characters and 128 tokens per passage. The server keeps up to 2,500 vectors in memory by owner, document and revision. It checks the eligible revisions again after inference. A cold request can take longer. No reindex is required to enable or disable embeddings.
 
@@ -57,7 +57,7 @@ From the project root, use a separate working directory for model files and depe
 root="$PWD"
 mkdir -p "$HOME/.cache/grafito-encoder"
 cd "$HOME/.cache/grafito-encoder"
-python3.12 -m venv venv
+python3.14 -m venv venv
 venv/bin/python -m pip install --only-binary=:all: -r "$root/docker/embeddings/requirements.txt"
 venv/bin/python -I "$root/docker/embeddings/weights.py"
 venv/bin/python -I -B "$root/docker/embeddings/worker.py"
