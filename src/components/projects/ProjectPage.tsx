@@ -14,6 +14,7 @@ import { LoadBoard } from "./load/LoadBoard";
 import { GanttTab } from "./plan/GanttTab";
 import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
+import { RulesTab } from "./rules/RulesTab";
 import { Tabs } from "./ProjectsScreen";
 import { SprintsTab } from "./sprints/SprintsTab";
 import { VersionsTab } from "./versions/VersionsTab";
@@ -83,6 +84,7 @@ export function ProjectPage({
     ...(manages ? [{ id: "carga", label: t("Carga") }] : []),
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
+    ...(manages ? [{ id: "reglas", label: t("Reglas") }] : []),
     ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
   ];
   const chosen = tabs.some((one) => one.id === tab) ? tab : "resumen";
@@ -175,6 +177,8 @@ export function ProjectPage({
           <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
         ) : chosen === "carga" ? (
           <LoadBoard scope={{ kind: "project", projectId: project.id }} onOpen={onWork} />
+        ) : chosen === "reglas" ? (
+          <RulesTab project={project} onOpen={onWork} />
         ) : chosen === "participantes" ? (
           <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
         ) : chosen === "historial" ? (
@@ -328,6 +332,11 @@ const SAYS: Record<string, string> = {
   "sprint-ended": "{0} terminó el sprint {1}",
   "sprint-removed": "{0} quitó el sprint {1}",
   "sprint-retro": "{0} escribió la retrospectiva de {1}",
+  "rule-saved": "{0} guardó la regla {1}",
+  "rule-on": "{0} encendió la regla {1}",
+  "rule-off": "{0} apagó la regla {1}",
+  "rule-paused": "{0} paró la regla {1}",
+  "rule-removed": "{0} eliminó la regla {1}",
   "baseline-made": "{0} guardó la línea base {1}",
   "baseline-removed": "{0} eliminó la línea base {1}",
 };
@@ -343,7 +352,7 @@ function varsOf(entry: ProjectChange): Record<string, string> {
     return { 1: shown("", subject?.to), 2: shown("", role?.to) };
   }
   if (entry.kind === "flow-moved") return { 1: of("typeId"), 2: of("flow") };
-  if (/^(version|baseline|view|sprint)-/.test(entry.kind)) return { 1: of("name") };
+  if (/^(version|baseline|view|sprint|rule)-/.test(entry.kind)) return { 1: of("name") };
   return {};
 }
 

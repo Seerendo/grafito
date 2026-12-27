@@ -18,6 +18,7 @@ const KIND = {
   comment: "comment",
   mention: "mention",
   approval: "work-approval",
+  rule: "work-rule",
 } as const satisfies Record<string, NoticeKind>;
 
 /**

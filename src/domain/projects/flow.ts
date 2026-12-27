@@ -64,6 +64,8 @@ const transition = z.strictObject({
     .strictObject({ votes: z.number().int().min(1).max(1000), roles, people })
     .nullable()
     .default(null),
+  /** Whether a rule may make it; not unless somebody said so. */
+  rules: z.boolean().optional(),
 });
 
 export const flowSchema = z.strictObject({

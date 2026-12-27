@@ -917,23 +917,33 @@ column **and** condition; until then the interface offers nothing that looks lik
 
 ### 6.4 Automation, phase 9
 
-Nothing is created now. What the phases before leave ready is that every change goes through one place.
+**Built**: the rules (`0115_rules.sql`, `src/domain/projects/rules.ts`, `src/server/projects/rules.ts`). Who manages a project has
+them in **Reglas**.
 
-- **Event**: with a rule on in that project, `applyChanges` also writes a row in `work_event` (new),
-  in the same transaction. A loop takes them with `for update skip locked`, as
-  `src/server/mail/queue.ts`, and deletes them when done.
-- **Condition**: the `where` of a `WorkQuery` over that package. No second language.
-- **Action**: closed list: transition, assign, priority, label, subtask, tell, ask for approval, and
-  a webhook to an address an administrator approved, checked against internal ones as
-  `src/server/internal-host.ts` does.
-- **Once**: `work_rule_run (rule_id, rule_version, event_id)` is a primary key, written in the
-  transaction of the action. A webhook carries that id for the other side.
-- **No loops**: each event carries the chain that caused it. A rule never runs twice in one chain, and a
-  chain ends at five. Besides, a limit per rule and hour that turns it off and tells its author.
-- **Whose permission**: a rule acts as «Regla: name», with a role of the project no higher than that of
-  who published it. A transition accepts rules only if it says so. If its author stops managing the
-  project, it is paused.
-- Simulation says what it would do with the last 50 events. Rules have versions like flows.
+- **Event.** While a project has a rule on, a trigger of the database writes a row in `work_event` for each entry of the history
+  of a package that creates, changes, moves or plans it, and for each comment, in the same transaction. No door has to remember it.
+  Every 5 s (`rules-loop.ts`) each server takes some with `for update skip locked` and a lease of two minutes.
+- **When**: created, a field changes, its state changes, somebody comments, so many days before or after its date, or a day of the
+  week. The dates are looked at every ten minutes, in the time zone of the project; from the day the rule was turned on, and three
+  days back at most if the server was off.
+- **Only if**: the `where` of a `WorkQuery` over that package, as it is when its turn comes. No second language. There is no «me».
+- **Then**: a closed list, ten at most: move to a state, assign, team, priority, label, deadline, comment, create another package,
+  tell somebody. They go through the same functions a person uses. No code, SQL or commands anywhere.
+- **All or nothing, and once.** What a rule does with an event is one transaction, and starts by writing `work_rule_run`, unique by
+  rule and event. What clashes with somebody else is tried again after 1, 4, 16 and 64 minutes; what is not allowed is written as
+  refused, with its reason. The bell rings after the transaction.
+- **No loops.** Each event carries the rules that led to it. A rule never acts twice in one chain, and a chain ends at five. Rules
+  look at an event in the order they were made, so one sees what the one before did. More than 200 runs of a rule in an hour stop it.
+- **Whose permission.** The access of who saved it last or turned it on, asked on each run and without what their role in the
+  installation adds. If they no longer manage the project, cannot use projects or are gone, the rule stops and who manages it is
+  told. In the history it is «Regla: name», with `via = 'rule'`.
+- **Workflows hold.** A rule takes a transition only if that transition says so (**También las reglas automáticas**), and has to
+  meet what it asks for. Where a vote is needed it asks for it; it never votes.
+- **Reserved packages.** What a rule creates out of one is reserved too.
+- **Trying it** does it for real on up to 20 packages of the last 50 changes and undoes each transaction. It uses the packages as
+  they are now, and says so.
+- **Versions.** Each time it is saved is a version that never changes. The log keeps 90 days, with the version that acted.
+- **Limits**: 50 rules in a project, and 200 packages for a date or a day of the week. Templates do not copy rules.
 
 ## 7. REST and MCP
 
@@ -1019,7 +1029,7 @@ become nine: filters of one list, not tools.
 | Two at once: number, last manager, vote, cycle             | Locks of §6.1 and unique indexes                                                          |                                                                                                                  |
 | Abuse: thousands of packages, heavy queries                | 200 at once, page limit, a counter per token, a number of filters                         | An authorised person can fill a project                                                                          |
 | Files with a virus or passwords                            | The same upload, antivirus and encryption as the rest; a warning                          | Detection is never complete                                                                                      |
-| Rules: loops, SSRF (phase 9)                               | §6.4                                                                                      |                                                                                                                  |
+| Rules: doing more than their author, loops                 | §6.4: access asked on each run, chains, a limit per hour                                  | Who manages a project can make many changes with one                                                             |
 | The extension off, but a door open                         | Every door asks `extensionActive`; one test goes through all of them                      | Up to 5 s in other replicas after switching it off (`CHOSEN_MS`)                                                 |
 
 Labour data: a person's tasks are visible to who shares projects with them, and no screen adds them up

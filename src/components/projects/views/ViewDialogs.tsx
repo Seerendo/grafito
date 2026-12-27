@@ -10,6 +10,7 @@ import {
   nameOfField,
   OP_SAYS,
   opsOf,
+  says,
   type View,
 } from "@/app/projects/views";
 import { failed, labelsOf } from "@/app/projects/work";
@@ -28,8 +29,86 @@ function startOf(field: string, options: WorkOptions): Condition {
   const value = { choice: [], date: "today", number: 0, text: "", flag: true }[kind];
   return { field, op, value };
 }
-const says = ({ op, value }: Condition) =>
-  op === "empty" || op === "filled" || (Array.isArray(value) ? value.length > 0 : value !== "");
+
+/** Conditions to be written, one in each line. */
+export function ConditionList({
+  list,
+  options,
+  one,
+  onChange,
+}: {
+  list: Condition[];
+  options: WorkOptions;
+  one: boolean;
+  onChange: (list: Condition[]) => void;
+}) {
+  const put = (index: number, next: Condition) =>
+    onChange(list.map((item, at) => (at === index ? next : item)));
+  return (
+    <>
+      <ul className="grid gap-3">
+        {list.map((condition, index) => (
+          <li
+            key={index}
+            className="grid items-start gap-2 rounded-lg border border-line p-3 sm:grid-cols-[1fr_10rem_1.5fr_auto]"
+          >
+            <Select
+              label={t("Campo")}
+              value={condition.field}
+              onChange={(field) => put(index, startOf(field, options))}
+              className="text-sm"
+            >
+              {filterFields(options, one).map((name) => (
+                <option key={name} value={name}>
+                  {nameOfField(name, options.fields)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label={t("Condición")}
+              value={condition.op}
+              onChange={(op) => put(index, { ...condition, op: op as Op })}
+              className="text-sm"
+            >
+              {opsOf(kindOf(condition.field, knownOf(options.fields)) ?? "text").map((op) => (
+                <option key={op} value={op}>
+                  {t(OP_SAYS[op])}
+                </option>
+              ))}
+            </Select>
+            {condition.op === "empty" || condition.op === "filled" ? (
+              <span />
+            ) : (
+              <ValueField
+                condition={condition}
+                options={options}
+                onChange={(value) => put(index, { ...condition, value })}
+              />
+            )}
+            <button
+              type="button"
+              aria-label={t("Quitar condición")}
+              title={t("Quitar condición")}
+              onClick={() => onChange(list.filter((_, at) => at !== index))}
+              className="grid size-11 place-items-center justify-self-end rounded-md text-muted hover:bg-elevated hover:text-fg"
+            >
+              <X className="size-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        disabled={list.length >= 15}
+        onClick={() => onChange([...list, startOf("assigneeId", options)])}
+        className={`${PLAIN} justify-self-start`}
+      >
+        <Plus className="size-4" />
+        {t("Añadir condición")}
+      </button>
+    </>
+  );
+}
 
 /** The conditions a package has to meet, all of them. */
 export function FilterDialog({
@@ -46,8 +125,6 @@ export function FilterDialog({
   onDone: (where: Condition[]) => void;
 }) {
   const [list, setList] = useState(() => (where.length ? where : [startOf("statusId", options)]));
-  const put = (index: number, next: Condition) =>
-    setList((before) => before.map((item, at) => (at === index ? next : item)));
   const save = (event: FormEvent) => {
     event.preventDefault();
     onDone(list.filter(says));
@@ -56,66 +133,7 @@ export function FilterDialog({
     <Modal title={t("Filtros")} onClose={onClose} wide keepOpen>
       <form onSubmit={save} data-ui="work-filters" className="grid gap-4">
         <p className="text-sm text-muted">{t("Se ven los paquetes que cumplen todos.")}</p>
-        <ul className="grid gap-3">
-          {list.map((condition, index) => (
-            <li
-              key={index}
-              className="grid items-start gap-2 rounded-lg border border-line p-3 sm:grid-cols-[1fr_10rem_1.5fr_auto]"
-            >
-              <Select
-                label={t("Campo")}
-                value={condition.field}
-                onChange={(field) => put(index, startOf(field, options))}
-                className="text-sm"
-              >
-                {filterFields(options, one).map((name) => (
-                  <option key={name} value={name}>
-                    {nameOfField(name, options.fields)}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                label={t("Condición")}
-                value={condition.op}
-                onChange={(op) => put(index, { ...condition, op: op as Op })}
-                className="text-sm"
-              >
-                {opsOf(kindOf(condition.field, knownOf(options.fields)) ?? "text").map((op) => (
-                  <option key={op} value={op}>
-                    {t(OP_SAYS[op])}
-                  </option>
-                ))}
-              </Select>
-              {condition.op === "empty" || condition.op === "filled" ? (
-                <span />
-              ) : (
-                <ValueField
-                  condition={condition}
-                  options={options}
-                  onChange={(value) => put(index, { ...condition, value })}
-                />
-              )}
-              <button
-                type="button"
-                aria-label={t("Quitar condición")}
-                title={t("Quitar condición")}
-                onClick={() => setList((before) => before.filter((_, at) => at !== index))}
-                className="grid size-11 place-items-center justify-self-end rounded-md text-muted hover:bg-elevated hover:text-fg"
-              >
-                <X className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          disabled={list.length >= 15}
-          onClick={() => setList((before) => [...before, startOf("assigneeId", options)])}
-          className={`${PLAIN} justify-self-start`}
-        >
-          <Plus className="size-4" />
-          {t("Añadir condición")}
-        </button>
+        <ConditionList list={list} options={options} one={one} onChange={setList} />
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} className={PLAIN}>
             {t("Cancelar")}

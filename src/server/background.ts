@@ -1,6 +1,6 @@
 /**
  * The encryption-key check and the web app's background loops: email notices and file retention, Git sync, the content index,
- * the graph copy to Grafeno, the video calls and the federation (off unless FEDERATION_MODE). Each one starts at most once per process and does its own
+ * the graph copy to Grafeno, the video calls, the rules of the projects and the federation (off unless FEDERATION_MODE). Each one starts at most once per process and does its own
  * locking across replicas.
  *
  * The global request middleware (src/start.ts) starts them on the first request of any kind.
@@ -32,6 +32,7 @@ export async function startBackgroundJobs(): Promise<void> {
     { startContentIndex },
     { startGraphSync },
     { startCalls },
+    { startRules },
     { startFederation },
   ] = await Promise.all([
     import("@/server/notify"),
@@ -39,6 +40,7 @@ export async function startBackgroundJobs(): Promise<void> {
     import("@/server/index/run"),
     import("@/server/graph/sync"),
     import("@/server/calls-loop"),
+    import("@/server/projects/rules-loop"),
     import("@/server/federation/start"),
   ]);
   startNotifier();
@@ -46,5 +48,6 @@ export async function startBackgroundJobs(): Promise<void> {
   startContentIndex();
   startGraphSync();
   startCalls();
+  startRules();
   await startFederation(sql);
 }

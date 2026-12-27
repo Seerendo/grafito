@@ -735,5 +735,79 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
       const taken = await rows("select 1 from work_package where sprint_id = $1", [other.id]);
       assert.equal(taken.length, 3 + entered.filter((answer) => answer.ok).length);
     });
+
+    test("rules while many edit, with three servers at the events: each one once, and none is lost", async () => {
+      const load = (await import("./server-functions.ts")).loadFunctions;
+      const rules = await load("rules.functions.ts");
+      const engine = (await load("projects/rules.ts")) as never as {
+        runEvents: (on: Sql) => Promise<number>;
+      };
+      const { sql } = (globalThis as unknown as { __serverFunctions: { sql: Sql } })
+        .__serverFunctions;
+      const project = (await create("ana")).id as string;
+      const saved = await rules.ruleSave!({
+        as: "ana",
+        data: {
+          projectId: project,
+          name: "Marca",
+          rule: {
+            trigger: { on: "changed", fields: ["title"] },
+            where: [],
+            actions: [
+              { do: "label", label: "visto" },
+              { do: "create", typeId: "task", title: "Repasar", inside: true },
+              { do: "comment", text: "Visto." },
+            ],
+          },
+        },
+      });
+      assert.ok(saved.ok, saved.error ?? "");
+      const on = await rules.ruleSwitch!({ as: "ana", data: { id: saved.id, on: true } });
+      assert.ok(on.ok, on.error ?? "");
+      const packages = await Promise.all(
+        Array.from({ length: 12 }, (_, at) => pack(project, `Paquete ${at}`)),
+      );
+      const edits = Promise.all(
+        packages.map((id) =>
+          work.packageUpdate!({ as: "ana", data: { id, version: 1, patch: { title: "Otro" } } }),
+        ),
+      );
+      const look = async () => {
+        for (let times = 0; times < 6; times += 1) {
+          await engine.runEvents(sql);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      };
+      const [answers] = await Promise.all([edits, look(), look(), look()]);
+      const edited = answers.filter((answer: any) => answer.ok).length;
+      assert.ok(edited > 0);
+      // What clashed with somebody waits a minute: here, no longer.
+      for (let times = 0; times < 5; times += 1) {
+        await rows("update work_event set run_after = 0 where project_id = $1", [project]);
+        await engine.runEvents(sql);
+      }
+      const count = async (text: string) => (await rows(text, [project])).length;
+      assert.equal(await count("select 1 from work_event where project_id = $1"), 0);
+      assert.equal(
+        await count(
+          `select 1 from work_rule_run o join work_rule r on r.id = o.rule_id
+           where r.project_id = $1 and o.state = 'done'`,
+        ),
+        edited,
+      );
+      assert.equal(
+        await count(
+          "select 1 from work_package where project_id = $1 and parent_id is not null and title = 'Repasar'",
+        ),
+        edited,
+      );
+      assert.equal(
+        await count(
+          `select 1 from work_comment m join work_package w on w.id = m.package_id
+           where w.project_id = $1`,
+        ),
+        edited,
+      );
+    });
   });
 });

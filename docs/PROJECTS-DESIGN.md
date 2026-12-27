@@ -1,6 +1,6 @@
 # Projects & Tracker: design
 
-> **Status: phases 1 to 5 are built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
+> **Status: phases 1 to 8 are built, and the rules of phase 9 (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
 > The owner asked to take the recommended option at each decision and to go on through the phases; every decision is below and may
 > be changed.
 
@@ -154,6 +154,12 @@ Decision 16 is about people's working life and may depend on the local law: it d
 | 7     | Who manages a project sees what each person has free, and not that they have other work                                                                                                                                                     | The least that lets them plan; the figure is for whoever has the key                                                         |
 | 7     | An administrator needs the key too to see the load                                                                                                                                                                                          | It is personal data about work, and giving it to oneself is written down                                                     |
 | 7     | The own progress of a package is shown only where the project weighs it                                                                                                                                                                     | Elsewhere it would be a figure that counts for nothing                                                                       |
+| 9     | The events of the rules are written by a trigger of the database, not by `applyChanges`                                                                                                                                                     | Planning, sprints and moves write the history in bulk through other doors, and one that forgot it would be silent            |
+| 9     | A rule acts with the access of who saved it last or turned it on, asked on each run, without a role of its own                                                                                                                              | A role of its own is one more thing to give by mistake                                                                       |
+| 9     | A comment written by a rule has no author, only the name of the rule                                                                                                                                                                        | Nobody signs what they did not write                                                                                         |
+| 9     | Trying a rule does it and undoes it, in the same code                                                                                                                                                                                       | A second version of the engine that only says would end up saying something else                                             |
+| 9     | An event waits 24 hours at most, and a date is looked at from the day the rule was turned on and three days back                                                                                                                            | After a long stop, hundreds of late notices are worse than none                                                              |
+| 9     | Templates do not copy the rules                                                                                                                                                                                                             | They name people and act with the access of somebody                                                                         |
 
 ## 4. Roadmap
 
@@ -169,7 +175,7 @@ Each phase is committed with its tests, documentation and a green CI before the 
 | **6. Gantt and timelines**     | `0108`, `0109`   | L    | The same dates as the table; every gesture has its key; measured with 100 to 10,000 rows                                  |
 | **7. People and hours**        | `0110` to `0112` | L    | Load adds up to the remaining effort; nobody without permission reads it at any door                                      |
 | **8. Agile**                   | `0113`, `0114`   | M    | Entering a sprint moves no date; a day without a photo is a gap; the target date of a version warns                       |
-| 9. Automation and integrations | —                | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
+| 9. Automation and integrations | `0115` on        | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
 | 10. Graph and assistants       | —                | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
 | 11. Federation                 | —                | M    | Figures by delegation; nothing copied to the Hub                                                                          |
 | 12. Service Desk               | —                | L    | Portal, queues, SLA, mail to ticket                                                                                       |

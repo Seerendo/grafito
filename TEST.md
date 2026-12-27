@@ -3926,6 +3926,22 @@ the built image: `tests/e2e/people-load.e2e.mjs`.
 | The draft of the notes leaves out what not every reader may see, and says how many                | ✅     |
 | Saving a version over somebody else's change is refused                                           | ✅     |
 
+## Round 197: projects, phase 9 (rules)
+
+`tests/domain/projects/rules.test.ts`, `tests/server/rules.test.ts`, one more race in `tests/server/projects-together.test.ts`. In
+Chrome, on the built image: `tests/e2e/rules.e2e.mjs`.
+
+| Case                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------- | ------ |
+| Only who manages the project sees, tries or changes its rules                                     | ✅     |
+| An event is done once, all of it or nothing, also with three servers looking while many edit      | ✅     |
+| A step of a workflow that does not let rules in is refused, and a vote is asked for and not given | ✅     |
+| Rules that set each other off end, and a chain stops at five                                      | ✅     |
+| Who answers for a rule stops managing the project: the rule stops and the others are told         | ✅     |
+| Trying a rule leaves the database as it was                                                       | ✅     |
+| A date is told once; those before the rule was on are not                                         | ✅     |
+| What comes out of a reserved package is reserved                                                  | ✅     |
+
 ## Useful commands
 
 ```bash

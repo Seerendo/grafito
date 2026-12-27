@@ -104,6 +104,12 @@ export function TransitionPanel({
             chosen={next.notBy}
             onChange={(chosen) => set("notBy", chosen)}
           />
+          <Check
+            label={t("También las reglas automáticas")}
+            hint={t("Con el acceso de quien responde de la regla y lo que pide la transición.")}
+            checked={next.rules === true}
+            onChange={(on) => set("rules", on || undefined)}
+          />
         </section>
         <section className="grid gap-2">
           <h3 className="text-sm font-semibold">{t("Qué pide")}</h3>

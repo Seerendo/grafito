@@ -577,6 +577,29 @@ export async function blockedIn(reader: Reader, projectId: string): Promise<Set<
   return new Set(rows.map((row) => row.id));
 }
 
+/** The ids that answer a question, the oldest first: for what goes over them one by one. */
+export async function idsOf(
+  reader: Reader,
+  query: WorkQuery,
+  ask: { id?: string; most?: number } = {},
+): Promise<string[]> {
+  const asked = await ready(reader, query);
+  const only = ask.id ? `and w.id = ${asked.add(ask.id)}` : "";
+  const rows = await reader.sql.query<{ id: string }>(
+    `${asked.reach} select w.id from work_package w join reach r on r.project_id = w.project_id
+     where ${asked.where} ${only} order by w.number, w.id limit ${ask.most ?? MOST}`,
+    asked.values,
+  );
+  return rows.map((row) => row.id);
+}
+
+/** What is wrong with some conditions, before they are kept to be asked later. */
+export const checkWhere = async (sql: Sql, where: Condition[]) =>
+  checkQuery(
+    querySchema.parse({ where }),
+    new Map((await readFields(sql)).map((field) => [field.id, field])),
+  );
+
 /** Of these packages, those that the reader reaches and whose classification is one of its levels. */
 export async function mayLeave(reader: Reader, ids: readonly string[]): Promise<string[]> {
   const rows = await reader.sql.query<{ id: string }>(

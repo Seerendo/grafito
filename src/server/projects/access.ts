@@ -22,6 +22,8 @@ export type Actor = {
   /** The load of the people of the organizations they run; and their calendars. */
   seesLoad: boolean;
   keepsCalendars: boolean;
+  /** A rule that acts with the access of who answers for it. */
+  via?: "rule";
 };
 
 export type ProjectFault = "missing" | "forbidden" | "invalid" | "conflict";
@@ -89,15 +91,16 @@ export type Change = { field: string; label?: string; from?: Value; to?: Value }
 export async function writeChange(
   tx: Sql,
   projectId: string,
-  actor: Pick<Actor, "id" | "name">,
+  actor: { id: string | null; name: string; via?: Actor["via"] },
   kind: string,
   changes: Change[] = [],
   /** `version` is the one this leaves the package in; without it, its version did not change. */
   of?: { packageId: string; version?: number },
 ): Promise<void> {
   await tx`
-    insert into work_change (project_id, at, actor_id, actor_name, kind, changes, package_id, version)
+    insert into work_change (project_id, at, actor_id, actor_name, kind, changes, package_id, version, via)
     values (${projectId}, ${Date.now()}::bigint, ${actor.id}, ${actor.name}, ${kind},
-      ${JSON.stringify(changes)}::jsonb, ${of?.packageId ?? null}, ${of?.version ?? null}::integer)
+      ${JSON.stringify(changes)}::jsonb, ${of?.packageId ?? null}, ${of?.version ?? null}::integer,
+      ${actor.via ?? "web"})
   `;
 }

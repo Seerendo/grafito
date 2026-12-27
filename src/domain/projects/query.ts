@@ -174,7 +174,7 @@ export function sorts(name: string, known: Known): boolean {
 
 const name = z.string().min(1).max(90);
 const single = z.string().max(200);
-const condition = z.strictObject({
+export const condition = z.strictObject({
   field: name,
   op: z.enum(OPS),
   value: z.union([single, z.number(), z.boolean(), z.array(single).max(100)]).default(""),

@@ -540,7 +540,7 @@ const CHOICES = {
 } as const;
 
 /** What a package points to has to be there and be reached; only what changes is asked. */
-async function checkPatch(
+export async function checkPatch(
   tx: Sql,
   projectId: string,
   patch: PackagePatch,

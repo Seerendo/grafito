@@ -156,7 +156,8 @@ export const CATEGORY: Record<string, string> = {
 export function choicesOf(name: string, options: WorkOptions): Choice[] | null {
   const named = (list: readonly Choice[]) => list.map((one) => ({ id: one.id, name: t(one.name) }));
   const people = [
-    { id: "me", name: t("Yo") },
+    // Where there is no reader, as in a rule, there is no «me».
+    ...(options.me ? [{ id: "me", name: t("Yo") }] : []),
     ...options.people.filter((one) => one.id !== options.me),
   ];
   if (name.startsWith("fields.")) {
@@ -203,6 +204,10 @@ export function choicesOf(name: string, options: WorkOptions): Choice[] | null {
       return null;
   }
 }
+
+/** Whether a condition that is being written says something already. */
+export const says = ({ op, value }: Condition) =>
+  op === "empty" || op === "filled" || (Array.isArray(value) ? value.length > 0 : value !== "");
 
 export const DAYS_SAID: Record<string, string> = {
   today: "Hoy",

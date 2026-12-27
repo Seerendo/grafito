@@ -67,6 +67,8 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   "work-state": ListTodo,
   "work-approval": ListTodo,
   "work-planned": ListTodo,
+  "work-rule": ListTodo,
+  "work-rule-paused": ListTodo,
 };
 
 const when = (at: number) => {
