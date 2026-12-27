@@ -32,6 +32,7 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 - [Calendar](#calendar)
 - [Chat](#chat)
 - [Video calls](#video-calls)
+- [Federation](#federation)
 - [Notifications](#notifications)
 - [MCP server](#mcp-server)
 - [REST API](#rest-api)
@@ -1595,6 +1596,7 @@ admin permissions. The section sidebar collapses to an icon rail.
 | **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), video calls (`livekit`), Mermaid, links and Git sync on or off (Git is off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                                                                                                                                                                                                                |
 | **Organizaciones**                           | Organizations and their members. Someone added to a sub-organization also joins every organization above it (removing them from one leaves the others). Right-click an organization for a sub-organization, renaming or deleting it, or the empty part of the tree for a new organization.                                                                                                                                                                                                                                                                                         |
 | **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and of personal space.                                                                                                                                                                                                                                                                                                                                                                                             |
+| **Federación**                               | Only with `FEDERATION_MODE`: the other installations this one governs or belongs to. See [Federation](#federation).                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Sesión**                                   | Session length. Changing it signs everyone out.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **Monitorización y logs**                    | System monitor, the short log, **Auditoría** (who did what, with CSV and JSON export and a retention of 7 to 3650 days), indexing, **Grafo** (whether Grafeno answers, how many vaults it holds and has analysed, and **Reconstruir**), storage usage and backend health checks. **Fuentes → Comprobar** also says whether ClamAV is off, answering, or down.                                                                                                                                                                                                                      |
 
@@ -1878,6 +1880,135 @@ Then, in Administración:
 Recordings need MinIO or S3. The limits of processor and memory, how much each size of call takes and
 what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 
+## Federation
+
+Several Grafitos can work together, each with its own server, documents, keys and people. One of them, the **Hub**, sees how the
+others are, the **nodes**, and can ask them for what their administrators delegate. With the permission of both sides, people of one
+can also sign in to another, share documents, search, chat, call and see calendars.
+
+It is **off by default**, and nothing of it shows until it is turned on. No release includes it yet (`0.1.1` does not): install
+`main`, with `--build`. This section goes from nothing to two linked instances; every detail is in
+[docs/FEDERATION.md](docs/FEDERATION.md).
+
+### What you need
+
+- **One Grafito for the Hub and one for each node**, installed as in [Installation on a server](#installation-on-a-server).
+- **An address with HTTPS for the Hub**, that the servers of the nodes reach. A certificate of your own authority works too.
+  Its proxy must let a request wait 30 seconds; the examples [above](#reaching-it-from-other-machines) do.
+- A node opens no port to the Hub: it calls it. Only for its people to go to other instances, or others to come, does it need its own
+  HTTPS address, that their browsers reach.
+- The clocks of all the servers right, within a minute.
+
+### 1. Prepare the Hub
+
+Choose one of the two:
+
+**A Hub that is also a full Grafito.** In its `.env`:
+
+```dotenv
+FEDERATION_MODE=hub
+BETTER_AUTH_URL=https://hub.example.com
+BACKUP_PASSWORD=
+```
+
+```bash
+docker compose up -d --build
+```
+
+**A Hub that only governs**, without documents: four containers, and a server of 2 processors and 4 GB is enough. It is another
+installation, with volumes of its own, and its file already sets the mode. In its `.env`:
+
+```dotenv
+BETTER_AUTH_URL=https://hub.example.com
+POSTGRES_PASSWORD=
+BACKUP_PASSWORD=
+```
+
+```bash
+docker compose -f docker-compose.hub.yml up -d --build
+docker compose -f docker-compose.hub.yml logs app
+```
+
+The second command shows the installation code, to create its administrator. Repeat `-f docker-compose.hub.yml` in every
+command of this Hub.
+
+`BACKUP_PASSWORD` has 16 characters or more. With it the copies include the key of the Hub; without it, a Hub that is lost has to link
+every node again.
+
+Then, as administrator, open **Administración → Federación**, and in **Recuperación del Hub** create the recovery code. Keep it on
+paper, outside the server.
+
+### 2. Prepare each node
+
+In the `.env` of the node, and start it again:
+
+```dotenv
+FEDERATION_MODE=node
+BETTER_AUTH_URL=https://notes.example.com
+```
+
+```bash
+docker compose up -d --build
+```
+
+### 3. Link them
+
+1. **On the Hub**, in **Administración → Federación → Invitar una instancia**: a name, the HTTPS address of the Hub and how long the
+   code is good for. **Crear código** shows it once. Send it to the other administrator by a means you trust.
+2. **On the node**, in **Administración → Federación → Vincular con un Hub**: paste the code and press **Continuar**.
+3. Compare the fingerprint of the Hub with its administrator, by telephone for example.
+4. Choose in **Lo que delego** what the Hub may see or ask for. It can start with nothing, and be changed at any time. If the Hub is in
+   your private network or has a certificate of your own, say so in **Red y certificado**. Press **Vincular**.
+5. **On the Hub**, in **Instancias**: compare the fingerprint of the node with its administrator, and press **Aprobar**.
+
+In a minute the node shows as connected on the Hub.
+
+### 4. Govern from the Hub
+
+The Hub only does what each node delegated, and the node checks it. In **Administración → Federación** of the Hub:
+
+| To                                     | Where                                                                  | The node delegates                                         |
+| -------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------- |
+| See its server, space, copies, alerts  | **Resumen**, and **Detalles** of the instance                          | Each of the **Ver…**                                       |
+| See or change people, roles and more   | **Administrar**, in the instance                                       | **Administrar usuarios**, **roles**, **organizaciones**…   |
+| Give it rules, such as a second factor | **Políticas**                                                          | **Ver políticas**, and **Aplicar políticas** to apply them |
+| Ask it to move to a version            | **Actualizaciones** ([steps](docs/FEDERATION.md#asking-for-an-update)) | **Pedir que se actualice**                                 |
+
+What needs the approval of the node waits in **Órdenes del Hub**, there. Nobody updates a node from the Hub: a person does it, at its
+server. The Hub can look on GitHub for new versions once a day: it is off until you mark it in **Actualizaciones**.
+
+### 5. Let people go from one to another
+
+Optional, and apart from governing. With two nodes, A and B, whose people of A will go to B:
+
+1. In A and in B: **Federación → Personas de otras instancias**, turn it on.
+2. On the Hub: **Presentaciones**, introduce A and B.
+3. In A and in B, after a minute: compare the fingerprints and accept. A marks **Los nuestros pueden entrar allí**, and B **Los suyos
+   pueden entrar aquí**. The other way round is decided apart.
+4. In A, in **Usuarios y permisos → Roles**: give **Entrar en otras instancias** to the roles that may go.
+5. The sign-in page of B now has a button with the name of A. Whoever is new waits for the approval of B.
+
+To share between them, give **Compartir con otras instancias** to the roles that may, in the instance that has the documents. Then, in
+**Compartir → Compartida → Alguien de otra instancia**. Only what the [level of the folder](#classifying-folders) lets out is shared, and
+the document never leaves its instance.
+
+Next: [searching](docs/FEDERATION.md#searching-at-another-instance), [chat](docs/FEDERATION.md#talking-with-another-instance),
+[calendars](docs/FEDERATION.md#seeing-the-calendars-of-another-instance), [calls](docs/FEDERATION.md#calls-with-another-instance) and
+[reading with an assistant](docs/FEDERATION.md#reading-with-an-assistant).
+
+### Ending it, and when something fails
+
+**Suspender** stops it from either side, and only whoever suspended it resumes it. **Desvincular** (node) and **Revocar** (Hub) are
+final: coming back takes a new code. No document or account is lost. Leave the Hub before taking `FEDERATION_MODE` away.
+
+| What happens                             | Look at                                                                                                                 |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Federación** does not show             | `FEDERATION_MODE` in `.env`, and `docker compose up -d` after it. Administrators see it, and roles with its permissions |
+| Grafito does not start                   | `docker compose logs app`: `FEDERATION_MODE` takes `hub`, `node`, `standalone` or nothing                               |
+| The node does not reach the Hub          | The address opens from the server of the node, and **Red y certificado** if it is private or your own authority         |
+| The Hub says that a node is disconnected | It is running, goes out to the Hub, and both clocks are right                                                           |
+| A server was restored from a copy        | [Restoring the Hub](docs/FEDERATION.md#restoring-the-hub), or [a node](docs/FEDERATION.md#backups-and-copies)           |
+
 ## Notifications
 
 The bell of the taskbar says how many you have not seen, and keeps the last 50:
@@ -2098,6 +2229,18 @@ processor and memory, in [docs/CALLS.md](docs/CALLS.md).
 | `CALLS_NODE_IP`                    | The address browsers reach the two ports at. On Linux, `docker-compose.calls-host.yml` finds it | `127.0.0.1`           |
 | `CALLS_UDP_PORT`, `CALLS_TCP_PORT` | The ports for pictures and sound                                                                | `7882`, `7881`        |
 | `CALLS_URL`                        | Empty turns the video calls off                                                                 | `http://livekit:7880` |
+
+### Federation variables
+
+The steps are in [Federation](#federation).
+
+| Variable                                | What it is                                                                                                      | Default    |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------- |
+| `FEDERATION_MODE`                       | `hub` governs others; `node` joins a Hub. Anything but these, `standalone` or empty stops Grafito from starting | Empty: off |
+| `FEDERATION_HUB_PROFILE`                | `light` leaves the documents out of a Hub. `docker-compose.hub.yml` already sets it                             | Empty      |
+| `FEDERATION_HEARTBEAT_INTERVAL_SECONDS` | On the Hub: how often its nodes call                                                                            | `60`       |
+| `FEDERATION_OFFLINE_TIMEOUT_SECONDS`    | On the Hub: how long without a call until a node counts as disconnected                                         | `180`      |
+| `HUB_APP_MEMORY`                        | Memory limit of the application in `docker-compose.hub.yml`                                                     | `1g`       |
 
 ### Graph, search and Git
 

@@ -1,4 +1,4 @@
-# A light Hub (docs/FEDERATION.md, in development): a Grafito that only governs other
+# A light Hub (docs/FEDERATION.md): a Grafito that only governs other
 # installations, so it runs without Redis, MinIO, Grafeno, Collabora, LaTeX, ClamAV or calls.
 #
 #   docker compose -f docker-compose.hub.yml up -d --build
