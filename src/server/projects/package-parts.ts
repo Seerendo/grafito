@@ -88,10 +88,11 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
       created_at: number;
       archived: boolean;
       project_name: string;
+      issue: boolean;
     }
   >`
     select w.*, c.code, p.level as project_level, p.name as project_name,
-      p.archived_at is not null as archived, s.category as status_category, t.planning,
+      p.archived_at is not null as archived, s.category as status_category, t.planning, t.issue,
       u.flow_id, u.flow_number, f.definition as flow
     from work_package w join project p on p.id = w.project_id
     join project_code c on c.project_id = p.id and c.current
@@ -166,6 +167,7 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     acceptance: row.acceptance,
     typeId: row.type_id,
     planning: row.planning,
+    issue: row.issue,
     status: near.get(id)?.status ?? null,
     // With their names: one that was put away since is no longer in the lists to choose from.
     priorityId: row.priority_id as string | null,

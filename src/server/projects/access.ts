@@ -23,7 +23,7 @@ export type Actor = {
   seesLoad: boolean;
   keepsCalendars: boolean;
   /** A rule, or a repository, that acts with the access of who answers for it. */
-  via?: "rule" | "git";
+  via?: "rule" | "git" | "api";
 };
 
 export type ProjectFault = "missing" | "forbidden" | "invalid" | "conflict";

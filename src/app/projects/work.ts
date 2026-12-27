@@ -12,6 +12,8 @@ import {
   ListChecks,
   Mountain,
   Package,
+  ServerCrash,
+  ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -58,6 +60,8 @@ const ICONS: Record<string, LucideIcon> = {
   risk: AlertTriangle,
   epic: Mountain,
   story: BookOpen,
+  vulnerability: ShieldAlert,
+  infrastructure: ServerCrash,
 };
 export { showMinutes };
 

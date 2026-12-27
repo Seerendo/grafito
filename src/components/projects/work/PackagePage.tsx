@@ -50,6 +50,7 @@ import { Duplicate } from "./Duplicate";
 import { MovePackage } from "./MovePackage";
 import { NewPackage } from "./NewPackage";
 import { PackageCode } from "./PackageCode";
+import { PackageFindings } from "./PackageFindings";
 import { PackageFiles } from "./PackageFiles";
 import { PackageHistory } from "./PackageHistory";
 import { OwnProgress } from "./PackageProgress";
@@ -143,7 +144,6 @@ export function PackagePage({
   const { pkg, me, pass } = found;
   const lists = { form, people };
   const fieldLists = { people, teams: form?.teams ?? [], me };
-  const type = form?.types.find((one) => one.id === pkg.typeId);
   const back = () => onProject(pkg.projectId, "trabajo");
   /** Saves on the version that is seen; null when it went well. */
   const change = async (patch: PackagePatch): Promise<Failure | null> => {
@@ -190,7 +190,7 @@ export function PackagePage({
     if (await tried(packageTrash({ data: { id: pkg.id, inside } }))) await load();
   };
   const actions = [
-    ...(type?.issue && pkg.steps.some((one) => one.closes)
+    ...(pkg.issue && pkg.steps.some((one) => one.closes)
       ? [{ label: t("Es un duplicado de…"), onClick: () => setDuplicating(true) }]
       : []),
     ...(pkg.may.change
@@ -425,6 +425,7 @@ export function PackagePage({
               remaining={pkg.remainingMinutes}
               onRemaining={(remainingMinutes) => void save({ remainingMinutes })}
             />
+            <PackageFindings packageId={pkg.id} stamp={stamp} />
             <PackageCode packageId={pkg.id} stamp={stamp} />
             <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
             <Documents pkg={pkg} onChange={() => void load()} />
@@ -704,7 +705,6 @@ function Facts({
   children: ReactNode;
 }) {
   const [moving, setMoving] = useState(false);
-  const type = lists.form?.types.find((one) => one.id === pkg.typeId);
   const person = (id: string | null, name: string): Option | undefined =>
     id
       ? { id, name: pkg.gone.includes(id) ? t("{0} · sin acceso", { 0: name }) : name }
@@ -714,7 +714,7 @@ function Facts({
   const facts: { field: string; label: string; own?: Option }[] = [
     { field: "typeId", label: "Tipo" },
     { field: "priorityId", label: "Prioridad", own: tag(pkg.priority) },
-    ...(type?.issue || pkg.severityId
+    ...(pkg.issue || pkg.severityId
       ? [{ field: "severityId", label: "Gravedad", own: tag(pkg.severity) }]
       : []),
     { field: "assigneeId", label: "Asignado", own: person(pkg.assigneeId, pkg.assigneeName) },
@@ -739,7 +739,7 @@ function Facts({
     ...(pkg.resolutionId
       ? [{ field: "resolutionId", label: "Resolución", own: tag(pkg.resolution) }]
       : []),
-    ...(type?.issue || pkg.foundVersion
+    ...(pkg.issue || pkg.foundVersion
       ? [
           {
             field: "foundVersionId",

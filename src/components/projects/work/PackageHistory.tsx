@@ -41,6 +41,8 @@ const SAYS: Record<string, string> = {
   "file-added": "{0} añadió el archivo {1}",
   "file-removed": "{0} quitó el archivo {1}",
   code: "{1}: {2}",
+  "finding-gone": "{0} ya no lo ve",
+  "finding-back": "{0} lo vuelve a ver",
 };
 
 const ROLE_ONE: Record<PersonRole, string> = {

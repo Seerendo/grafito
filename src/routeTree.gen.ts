@@ -67,6 +67,7 @@ import { Route as ApiMailAttachmentsIdRouteImport } from './routes/api/mail/atta
 import { Route as ApiMailOauthCallbackRouteImport } from './routes/api/mail/oauth/callback'
 import { Route as ApiPortfoliosIdDownloadRouteImport } from './routes/api/portfolios/$id.download'
 import { Route as ApiProjectsFilesIdRouteImport } from './routes/api/projects/files.$id'
+import { Route as ApiProjectsFindingsIdRouteImport } from './routes/api/projects/findings/$id'
 import { Route as ApiProjectsHookIdRouteImport } from './routes/api/projects/hook/$id'
 import { Route as ApiPublicTokenTreeRouteImport } from './routes/api/public/$token.tree'
 import { Route as ApiSharedIdDownloadRouteImport } from './routes/api/shared/$id.download'
@@ -382,6 +383,11 @@ const ApiProjectsFilesIdRoute = ApiProjectsFilesIdRouteImport.update({
   path: '/api/projects/files/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProjectsFindingsIdRoute = ApiProjectsFindingsIdRouteImport.update({
+  id: '/api/projects/findings/$id',
+  path: '/api/projects/findings/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiProjectsHookIdRoute = ApiProjectsHookIdRouteImport.update({
   id: '/api/projects/hook/$id',
   path: '/api/projects/hook/$id',
@@ -564,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
+  '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
@@ -646,6 +653,7 @@ export interface FileRoutesByTo {
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
+  '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
@@ -730,6 +738,7 @@ export interface FileRoutesById {
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
+  '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
@@ -815,6 +824,7 @@ export interface FileRouteTypes {
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
     | '/api/projects/files/$id'
+    | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
     | '/api/public/$token/tree'
     | '/api/shared/$id/download'
@@ -897,6 +907,7 @@ export interface FileRouteTypes {
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
     | '/api/projects/files/$id'
+    | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
     | '/api/public/$token/tree'
     | '/api/shared/$id/download'
@@ -980,6 +991,7 @@ export interface FileRouteTypes {
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
     | '/api/projects/files/$id'
+    | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
     | '/api/public/$token/tree'
     | '/api/shared/$id/download'
@@ -1060,6 +1072,7 @@ export interface RootRouteChildren {
   ApiMailOauthCallbackRoute: typeof ApiMailOauthCallbackRoute
   ApiPortfoliosIdDownloadRoute: typeof ApiPortfoliosIdDownloadRoute
   ApiProjectsFilesIdRoute: typeof ApiProjectsFilesIdRoute
+  ApiProjectsFindingsIdRoute: typeof ApiProjectsFindingsIdRoute
   ApiProjectsHookIdRoute: typeof ApiProjectsHookIdRoute
   ApiPublicTokenTreeRoute: typeof ApiPublicTokenTreeRoute
   ApiSharedIdDownloadRoute: typeof ApiSharedIdDownloadRoute
@@ -1477,6 +1490,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiProjectsFilesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/projects/findings/$id': {
+      id: '/api/projects/findings/$id'
+      path: '/api/projects/findings/$id'
+      fullPath: '/api/projects/findings/$id'
+      preLoaderRoute: typeof ApiProjectsFindingsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/projects/hook/$id': {
       id: '/api/projects/hook/$id'
       path: '/api/projects/hook/$id'
@@ -1863,6 +1883,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMailOauthCallbackRoute: ApiMailOauthCallbackRoute,
   ApiPortfoliosIdDownloadRoute: ApiPortfoliosIdDownloadRoute,
   ApiProjectsFilesIdRoute: ApiProjectsFilesIdRoute,
+  ApiProjectsFindingsIdRoute: ApiProjectsFindingsIdRoute,
   ApiProjectsHookIdRoute: ApiProjectsHookIdRoute,
   ApiPublicTokenTreeRoute: ApiPublicTokenTreeRoute,
   ApiSharedIdDownloadRoute: ApiSharedIdDownloadRoute,

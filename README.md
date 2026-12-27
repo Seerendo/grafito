@@ -1886,7 +1886,7 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 Projects of an organization, with the people, teams and organizations that take part in them. It is
 off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
 work packages with their own fields and workflows, the tracker, tables, boards, a REST API, the plan
-of dates, hours, the load of people, sprints, versions, rules, notices, webhooks and repositories. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+of dates, hours, the load of people, sprints, versions, rules, notices, webhooks, repositories and security findings. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1961,6 +1961,9 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **GitHub and GitLab.** Link a repository in **Ajustes** and every commit, branch, pull request, issue, pipeline, release or deployment
   that names a package (`ABC-0042`) appears in it. Events are signed, and a rule may act on them: a merge that moves the package, a
   failed pipeline that makes an incident. A release may give its version as released.
+- **Security findings.** In **Hallazgos**, a scanner gets a token to send its reports: Grype and Trivy (JSON), anything that writes SARIF,
+  and Alertmanager. The Dependabot and code scanning alerts of a linked repository come by its webhook. Each finding is listed once, what
+  is serious can create a reserved package, and nothing is closed because it stopped appearing.
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
   assistant reads projects and packages, and does not change them; what the policy of a classification
   closes to assistants does not exist for them, not even in a count.

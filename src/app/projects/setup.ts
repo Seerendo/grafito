@@ -49,6 +49,8 @@ export const ICONS: Record<string, string> = {
   risk: "Riesgo",
   epic: "Épica",
   story: "Historia de usuario",
+  vulnerability: "Vulnerabilidad",
+  infrastructure: "Problema de infraestructura",
 };
 
 export const PLANNING: Record<SetupType["planning"], string> = {

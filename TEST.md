@@ -3990,6 +3990,23 @@ linked.
 | A state does not change when the flow does not let rules do it                      | ✅     |
 | A release gives its version as released only if who asked still manages the project | ✅     |
 
+## Round 201: projects, phase 9 (security findings)
+
+`tests/domain/projects/findings.test.ts`, `tests/server/findings.test.ts`. In Chrome: `tests/e2e/findings.e2e.mjs`. The reports of
+Grype in SARIF were also read as this repository's CI wrote them, two scans of the same image: 13 findings, the same keys. The other
+formats have the shape of their documentation; no real Dependabot alert nor Alertmanager was used.
+
+| Case                                                                               | Result |
+| ---------------------------------------------------------------------------------- | ------ |
+| The same finding with another version, tag, digest or line is the same one         | ✅     |
+| Two reports at once make one finding and one package                               | ✅     |
+| Its package is reserved: who works in the project without being of it sees neither | ✅     |
+| No longer seen: it is said, and the package stays open                             | ✅     |
+| The report of another target, or another repository, changes nothing               | ✅     |
+| A token serves for its scanner only, and stops when it is changed or turned off    | ✅     |
+| An alert that arrives late does not open again what was fixed                      | ✅     |
+| Of a secret found by Trivy, its text is not kept                                   | ✅     |
+
 ## Useful commands
 
 ```bash

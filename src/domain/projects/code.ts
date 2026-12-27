@@ -101,13 +101,19 @@ const commits = (raw: unknown): CodeNews[] =>
       texts: [text(one.message)],
     }));
 
+/** Which repository a delivery of GitHub is of; null, when it does not say. */
+export function repoOf(raw: unknown): CodeRead["repo"] | null {
+  const repository = bag(bag(raw).repository);
+  const repo = { id: text(repository.id), name: text(repository.full_name) };
+  return repo.id && repo.name ? repo : null;
+}
+
 /** Null: it does not say which repository it is of. `event` is what GitHub calls it. */
 export function readGitHub(event: string, raw: unknown): CodeRead | null {
   const body = bag(raw);
-  const repository = bag(body.repository);
-  const repo = { id: text(repository.id), name: text(repository.full_name) };
-  if (!repo.id || !repo.name) return null;
-  return { repo, news: github(event, body, text(repository.html_url)) };
+  const repo = repoOf(raw);
+  if (!repo) return null;
+  return { repo, news: github(event, body, text(bag(body.repository).html_url)) };
 }
 
 function github(event: string, body: Bag, home: string): CodeNews[] {

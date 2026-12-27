@@ -4,12 +4,14 @@ import {
   readGitHub,
   readGitLab,
   readRepoUrl,
+  repoOf,
   sameVersion,
   type CodeEvent,
   type CodeKind,
   type CodeNews,
   type Provider,
 } from "@/domain/projects/code";
+import { readAlert, type Report } from "@/domain/projects/findings";
 import { MAX_REFS, refsIn } from "@/domain/projects/refs";
 import type { Sql } from "@/lib/db";
 import { decrypt, encrypt, encryptionReady } from "../crypto.ts";
@@ -22,6 +24,7 @@ import {
   writeChange,
   type Actor,
 } from "./access.ts";
+import { sourceOfRepo, takeReport } from "./findings.ts";
 import { requireSeen } from "./packages.ts";
 import { writeVersion } from "./versions.ts";
 
@@ -233,6 +236,57 @@ export function isGenuine(hook: Hook, headers: Headers, body: string, now = Date
     .some((one) => same(one, `v1,${signed}`));
 }
 
+type RepoRow = {
+  base_url: string;
+  repo: string;
+  remote_id: string | null;
+  releases: boolean;
+  created_by: string | null;
+};
+const noteOf = (tx: Sql, hook: Hook, now: number) => (problem: string) =>
+  tx`update work_repo set last_at = ${now}::bigint, problem = ${problem} where id = ${hook.id}`;
+
+/** The link, held, if what came is of its repository; the first one says which it is. */
+async function admit(
+  tx: Sql,
+  hook: Hook,
+  from: { id: string; name: string },
+  now: number,
+): Promise<RepoRow | null> {
+  // The project first, as everywhere: a release may change a version.
+  await holdOpenProject(tx, hook.projectId);
+  const [repo] = await tx<RepoRow>`
+    select base_url, repo, remote_id, releases, created_by from work_repo
+    where id = ${hook.id} and state = 'on' for update
+  `;
+  if (!repo) return null;
+  if (
+    repo.remote_id
+      ? repo.remote_id === from.id
+      : repo.repo.toLowerCase() === from.name.toLowerCase()
+  )
+    return repo;
+  await noteOf(tx, hook, now)("Llegó un aviso de otro repositorio, y no se tuvo en cuenta.");
+  return null;
+}
+
+/** An alert of the security of the repository. Told again, or late, it changes nothing. */
+async function takeAlert(sql: Sql, hook: Hook, raw: unknown, alert: Report): Promise<string[]> {
+  const from = repoOf(raw);
+  if (!from) return [];
+  const now = Date.now();
+  const ours = await sql.transaction(async (tx) => {
+    if (!(await admit(tx, hook, from, now))) return false;
+    await tx`
+      update work_repo set remote_id = ${from.id}, repo = ${from.name}, last_at = ${now}::bigint,
+        problem = '' where id = ${hook.id}
+    `;
+    return true;
+  });
+  const source = ours ? await sourceOfRepo(sql, hook.id) : null;
+  return source ? (await takeReport(sql, source, alert)).packages : [];
+}
+
 /** What was linked, to tell who is looking at it. */
 export async function takeDelivery(
   sql: Sql,
@@ -246,33 +300,15 @@ export async function takeDelivery(
   } catch {
     return [];
   }
+  const alert = hook.provider === "github" ? readAlert(event, raw) : null;
+  if (alert) return takeAlert(sql, hook, raw, alert);
   const read = hook.provider === "github" ? readGitHub(event, raw) : readGitLab(raw);
   if (!read) return [];
   const now = Date.now();
   return sql.transaction(async (tx) => {
-    // The project first, as everywhere: a release may change a version.
-    await holdOpenProject(tx, hook.projectId);
-    const [repo] = await tx<{
-      base_url: string;
-      repo: string;
-      remote_id: string | null;
-      releases: boolean;
-      created_by: string | null;
-    }>`
-      select base_url, repo, remote_id, releases, created_by from work_repo
-      where id = ${hook.id} and state = 'on' for update
-    `;
+    const repo = await admit(tx, hook, read.repo, now);
     if (!repo) return [];
-    const note = (problem: string) =>
-      tx`update work_repo set last_at = ${now}::bigint, problem = ${problem} where id = ${hook.id}`;
-    if (
-      repo.remote_id
-        ? repo.remote_id !== read.repo.id
-        : repo.repo.toLowerCase() !== read.repo.name.toLowerCase()
-    ) {
-      await note("Llegó un aviso de otro repositorio, y no se tuvo en cuenta.");
-      return [];
-    }
+    const note = noteOf(tx, hook, now);
     const [fresh] = await tx`
       insert into work_repo_delivery (repo_id, digest, at)
       values (${hook.id}, ${createHash("sha256").update(body).digest("hex")}, ${now}::bigint)

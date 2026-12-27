@@ -1023,6 +1023,40 @@ webhook of GitHub or GitLab. From then on `POST /api/projects/hook/:id` takes:
 
 Not here: looking for what was missed while the server was off, and writing anything in the repository.
 
+### 6.8 Security findings, phase 9
+
+**Built** (`0119_findings.sql`, `src/domain/projects/findings.ts`, `src/server/projects/findings.ts`,
+`src/routes/api/projects/findings/$id.ts`).
+
+Who manages a project adds a scanner in **Hallazgos** and gets a token, shown once. Its reports go to
+`POST /api/projects/findings/:id?target=…` with `Authorization: Bearer …`, up to 20 MB:
+
+| Format                                 | What is read                                                | What is missing                            |
+| -------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
+| Grype, `-o json`                       | Vulnerabilities, by their CVE when they have one            | No longer seen                             |
+| Trivy, `--format json`                 | Vulnerabilities, failed checks, and where there are secrets | No longer seen                             |
+| SARIF 2.1                              | Results that are not suppressed, by rule and file           | No longer seen                             |
+| Alertmanager, and Grafana in its shape | Alerts, by their fingerprint                                | Nothing: each one says when it is resolved |
+
+```sh
+grype my-image -o json | curl --fail --data-binary @- \
+  -H "Authorization: Bearer $GRAFITO_TOKEN" "https://grafito.example/api/projects/findings/ID?target=my-image"
+```
+
+It answers `{"found":…,"fresh":…,"gone":…,"back":…,"made":…}`. In Alertmanager it is a `webhook_configs` with the token in
+`http_config.authorization.credentials`. The scanner may also be a repository linked with GitHub (6.7): then it takes
+`dependabot_alert` and `code_scanning_alert`, already signed.
+
+- **One of each.** The key is the tool, the target, the vulnerability and the component. Write always the same `target` for the same
+  thing: without it, the name that the tool gives is taken, without tag nor digest.
+- **Packages.** From the severity that was chosen, each finding makes one package, reserved, with the access of who saved the scanner.
+  If they no longer manage the project it is said, and none is made. Up to 50 for each report, the gravest first; the rest, with the
+  next one or by hand. One that was deleted is not made again by itself.
+- **No longer seen, or seen again.** It goes to the history of its package. The package stays as it is: who works on it checks it.
+- **Who sees them.** The list, who manages the project. In a package, whoever sees that package.
+
+Not here: running a scanner, asking GitHub for the alerts from before, and SonarQube or Acunetix by their own API.
+
 ## 7. REST and MCP
 
 ### 7.1 REST

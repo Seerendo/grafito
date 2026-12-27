@@ -14,6 +14,7 @@ import { LoadBoard } from "./load/LoadBoard";
 import { GanttTab } from "./plan/GanttTab";
 import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
+import { FindingsTab } from "./findings/FindingsTab";
 import { RulesTab } from "./rules/RulesTab";
 import { Tabs } from "./ProjectsScreen";
 import { SprintsTab } from "./sprints/SprintsTab";
@@ -85,6 +86,7 @@ export function ProjectPage({
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
     ...(manages ? [{ id: "reglas", label: t("Reglas") }] : []),
+    ...(manages ? [{ id: "hallazgos", label: t("Hallazgos") }] : []),
     ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
   ];
   const chosen = tabs.some((one) => one.id === tab) ? tab : "resumen";
@@ -179,6 +181,8 @@ export function ProjectPage({
           <LoadBoard scope={{ kind: "project", projectId: project.id }} onOpen={onWork} />
         ) : chosen === "reglas" ? (
           <RulesTab project={project} onOpen={onWork} />
+        ) : chosen === "hallazgos" ? (
+          <FindingsTab project={project} onOpen={onWork} />
         ) : chosen === "participantes" ? (
           <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
         ) : chosen === "historial" ? (
@@ -340,6 +344,8 @@ const SAYS: Record<string, string> = {
   "repo-linked": "{0} enlazó el repositorio {1}",
   "repo-changed": "{0} cambió el repositorio {1}",
   "repo-unlinked": "{0} quitó el repositorio {1}",
+  "source-saved": "{0} guardó el analizador {1}",
+  "source-removed": "{0} quitó el analizador {1}",
   "baseline-made": "{0} guardó la línea base {1}",
   "baseline-removed": "{0} eliminó la línea base {1}",
 };
@@ -355,7 +361,8 @@ function varsOf(entry: ProjectChange): Record<string, string> {
     return { 1: shown("", subject?.to), 2: shown("", role?.to) };
   }
   if (entry.kind === "flow-moved") return { 1: of("typeId"), 2: of("flow") };
-  if (/^(version|baseline|view|sprint|rule|repo)-/.test(entry.kind)) return { 1: of("name") };
+  if (/^(version|baseline|view|sprint|rule|repo|source)-/.test(entry.kind))
+    return { 1: of("name") };
   return {};
 }
 
