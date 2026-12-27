@@ -20,6 +20,9 @@ export const PACKAGE_COLUMN = {
   endDate: "end_date",
   deadline: "deadline",
   labels: "labels",
+  foundVersionId: "found_version_id",
+  targetVersionId: "target_version_id",
+  reserved: "reserved",
 } as const;
 export type PackageField = keyof typeof PACKAGE_COLUMN;
 export const PACKAGE_FIELDS = Object.keys(PACKAGE_COLUMN) as PackageField[];

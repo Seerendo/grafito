@@ -65,6 +65,7 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   project: FolderKanban,
   "work-assigned": ListTodo,
   "work-state": ListTodo,
+  "work-approval": ListTodo,
 };
 
 const when = (at: number) => {

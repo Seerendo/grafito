@@ -1,18 +1,22 @@
-import { Archive, ArrowLeft, Bell, BellOff, Link2, MoreHorizontal, Plus } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Archive, ArrowLeft, Bell, BellOff, Link2, Lock, MoreHorizontal, Plus } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { AREA, FIELD, PLAIN, PRIMARY, showDay } from "@/app/projects/look";
 import {
   failed,
-  fieldLabel,
+  fieldName,
   fieldOf,
   FIELD_LABEL,
   iconOf,
+  isLocked,
+  labelOf,
   labelsOf,
   tried,
+  useSecretCheck,
   useWorkNews,
   type Failure,
 } from "@/app/projects/work";
+import { isEmpty, nameOf, type FieldValue } from "@/domain/projects/fields";
 import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
 import { Modal } from "@/components/ui/Modal";
@@ -34,9 +38,13 @@ import type { packageChoices, ReadPackage } from "@/server/projects/package-part
 import type { PackagePatch, Step } from "@/server/projects/packages";
 import { projectPeople } from "@/server/projects.functions";
 import { Dot, Labeled } from "../parts";
+import { Approval } from "./Approval";
 import { Comments } from "./Comments";
+import { FieldInput, Locked, PackageFields, type FieldLists } from "./CustomFields";
+import { Duplicate } from "./Duplicate";
 import { MovePackage } from "./MovePackage";
 import { NewPackage } from "./NewPackage";
+import { PackageFiles } from "./PackageFiles";
 import { PackageHistory } from "./PackageHistory";
 import { Documents, FindPackage, People, Prose, Relations, Section } from "./PackageParts";
 
@@ -59,9 +67,11 @@ const NONE: Record<string, string> = {
   responsibleId: "Nadie",
   teamId: "Ningún equipo",
   classification: "La del proyecto",
+  foundVersionId: "Ninguna",
+  targetVersionId: "Ninguna",
 };
 
-/** What a field can be chosen from; null, when it is written. */
+/** What a field can be chosen from; null, when it is written. A closed version is not offered. */
 function optionsOf(field: string, { form, people }: Lists): Option[] | null {
   const named = (list: Option[]) => list.map((one) => ({ id: one.id, name: t(one.name) }));
   if (field === "typeId") return named(form?.types ?? []);
@@ -71,13 +81,49 @@ function optionsOf(field: string, { form, people }: Lists): Option[] | null {
   if (field === "teamId") return form?.teams ?? [];
   if (field === "classification")
     return LEVELS.map((level) => ({ id: level, name: t(LEVEL_LABEL[level]) }));
+  if (field === "foundVersionId" || field === "targetVersionId")
+    return form?.versions.filter((one) => one.state !== "closed") ?? [];
   return null;
 }
 
 /** A field of the package as the form holds it: text. */
 function valueOf(pkg: ReadPackage, field: string): string {
+  if (field === "foundVersionId") return pkg.foundVersion?.id ?? "";
+  if (field === "targetVersionId") return pkg.targetVersion?.id ?? "";
   const value = (pkg as unknown as Record<string, unknown>)[field];
   return Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
+}
+
+/** The evidences a package has, files and documents. */
+const evidenceIn = (pkg: ReadPackage) =>
+  pkg.files.filter((file) => file.evidence).length +
+  pkg.documents.filter((document) => document.purpose === "evidence").length;
+
+/** What a step asks that is not there yet: columns, and custom fields of the form. */
+function lacking(pkg: ReadPackage, step: Step) {
+  const columns = [...new Set(step.fields.map(fieldOf))].filter(
+    (field) => field in FIELD_LABEL && field !== "resolutionId" && !valueOf(pkg, field),
+  );
+  const custom = pkg.form.filter(
+    (item) =>
+      step.fields.includes(nameOf(item.field.id)) &&
+      isEmpty(Object.hasOwn(pkg.fields, item.field.id) ? pkg.fields[item.field.id] : null),
+  );
+  return { columns, custom };
+}
+
+/** Whether a step needs its dialog, to ask or to warn of something, before it is taken. */
+function asks(pkg: ReadPackage, step: Step): boolean {
+  const { columns, custom } = lacking(pkg, step);
+  return (
+    step.comment ||
+    step.closes ||
+    step.approval ||
+    columns.length > 0 ||
+    custom.length > 0 ||
+    step.evidence > evidenceIn(pkg) ||
+    (step.childrenClosed && pkg.children.some((child) => !child.closed))
+  );
 }
 
 /** And back, as the server takes it. */
@@ -99,7 +145,7 @@ export function PackagePage({
   onOpen: (ref: string) => void;
   onProject: (projectId: string, tab?: string) => void;
 }) {
-  const [found, setFound] = useState<{ pkg: ReadPackage; me: string } | null>(null);
+  const [found, setFound] = useState<{ pkg: ReadPackage; me: string; pass: string } | null>(null);
   const [error, setError] = useState("");
   /** Goes up each time it is read, for what hangs from it. */
   const [stamp, setStamp] = useState(0);
@@ -111,11 +157,12 @@ export function PackagePage({
   const [trashing, setTrashing] = useState(false);
   const [purging, setPurging] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const menu = useContextMenu();
   const load = useCallback(async () => {
     const answer = await packageState({ data: { ref: workRef } }).catch(() => null);
     if (answer?.ok) {
-      setFound({ pkg: answer.package, me: answer.me });
+      setFound({ pkg: answer.package, me: answer.me, pass: answer.pass });
       setStamp((count) => count + 1);
     }
     // What is no longer theirs is not left on the screen.
@@ -168,25 +215,37 @@ export function PackagePage({
         ) : null}
       </div>
     );
-  const { pkg, me } = found;
+  const { pkg, me, pass } = found;
   const lists = { form, people };
+  const fieldLists = { people, teams: form?.teams ?? [], me };
+  const type = form?.types.find((one) => one.id === pkg.typeId);
   const back = () => onProject(pkg.projectId, "trabajo");
-  const save = async (patch: PackagePatch) => {
+  /** Saves on the version that is seen; null when it went well. */
+  const change = async (patch: PackagePatch): Promise<Failure | null> => {
     setTrouble(null);
     const answer = await packageUpdate({
       data: { id: pkg.id, version: pkg.version, patch },
     }).catch(() => null);
-    if (!answer?.ok) return setTrouble(failed(answer));
+    if (!answer?.ok) return failed(answer);
     await load();
+    return null;
+  };
+  const save = async (patch: PackagePatch) => {
+    const failure = await change(patch);
+    if (failure) setTrouble(failure);
+  };
+  const stepped = (waiting: boolean) => {
+    if (waiting) toast(t("Queda esperando a que lo aprueben."));
+    void load();
   };
   const step = async (one: Step) => {
-    if (one.comment || one.closes) return setStepping(one);
+    if (asks(pkg, one)) return setStepping(one);
     setTrouble(null);
     const answer = await packageStep({
       data: { id: pkg.id, version: pkg.version, transition: one.id },
     }).catch(() => null);
     if (!answer?.ok) return setTrouble(failed(answer));
-    await load();
+    stepped(answer.waiting);
   };
   const share = () => {
     const link = `${window.location.origin}/projects?work=${pkg.ref}`;
@@ -201,6 +260,9 @@ export function PackagePage({
     if (await tried(packageTrash({ data: { id: pkg.id, inside } }))) await load();
   };
   const actions = [
+    ...(type?.issue && pkg.steps.some((one) => one.closes)
+      ? [{ label: t("Es un duplicado de…"), onClick: () => setDuplicating(true) }]
+      : []),
     ...(pkg.may.change
       ? [{ label: t("Mover a otro proyecto"), onClick: () => setMoving(true) }]
       : []),
@@ -236,6 +298,15 @@ export function PackagePage({
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span className="font-mono text-xs">{pkg.ref}</span>
             {pkg.status ? <Dot tag={pkg.status} /> : null}
+            {pkg.reserved ? (
+              <span
+                title={t("Solo lo ven sus personas y quien dirige el proyecto.")}
+                className="flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-xs"
+              >
+                <Lock aria-hidden="true" className="size-3" />
+                {t("Reservado")}
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={back}
@@ -323,38 +394,49 @@ export function PackagePage({
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6">
-        {pkg.steps.length ? (
-          <div data-ui="work-steps" className="mb-4 flex flex-wrap gap-2">
-            {pkg.steps.map((one) => (
-              <button
-                key={one.id}
-                type="button"
-                onClick={() => void step(one)}
-                title={t("Pasa a {0}", { 0: t(one.to.name) })}
-                className={PLAIN}
-              >
-                {t(one.name)}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {trouble ? (
-          <Trouble
-            failure={trouble}
-            onSee={() => {
-              setTrouble(null);
-              void load();
-            }}
-          />
-        ) : null}
-        {error ? (
-          <p role="alert" className="mb-4 text-sm text-danger">
-            {t(error)}
-          </p>
-        ) : null}
+        <div className="mx-auto max-w-6xl">
+          <Approval pkg={pkg} onChange={() => void load()} />
+          {pkg.steps.length ? (
+            <div data-ui="work-steps" className="mb-4 flex flex-wrap gap-2">
+              {pkg.steps.map((one) => (
+                <button
+                  key={one.id}
+                  type="button"
+                  onClick={() => void step(one)}
+                  title={t("Pasa a {0}", { 0: t(one.to.name) })}
+                  className={PLAIN}
+                >
+                  {t(one.name)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {trouble ? (
+            <Trouble
+              failure={trouble}
+              pkg={pkg}
+              onSee={() => {
+                setTrouble(null);
+                void load();
+              }}
+            />
+          ) : null}
+          {error ? (
+            <p role="alert" className="mb-4 text-sm text-danger">
+              {t(error)}
+            </p>
+          ) : null}
+        </div>
         <div className="mx-auto grid max-w-6xl items-start gap-6 @4xl:grid-cols-[1fr_20rem]">
           <div className="grid min-w-0 gap-6">
             <Texts pkg={pkg} onReload={load} />
+            <PackageFields
+              pkg={pkg}
+              part="long"
+              lists={fieldLists}
+              onSave={(fields) => change({ fields })}
+              onTrouble={setTrouble}
+            />
             {pkg.children.length || pkg.may.change ? (
               <Section
                 title={t("Lo de dentro")}
@@ -401,10 +483,19 @@ export function PackagePage({
             ) : null}
             <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
             <Documents pkg={pkg} onChange={() => void load()} />
+            <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />
             <Comments pkg={pkg} me={me} people={people} onChange={() => void load()} />
             <PackageHistory id={pkg.id} manages={pkg.may.manage} stamp={stamp} />
           </div>
-          <Facts pkg={pkg} lists={lists} onSave={save} onOpen={onOpen} onChange={load} />
+          <Facts pkg={pkg} lists={lists} onSave={save} onOpen={onOpen} onChange={load}>
+            <PackageFields
+              pkg={pkg}
+              part="short"
+              lists={fieldLists}
+              onSave={(fields) => change({ fields })}
+              onTrouble={setTrouble}
+            />
+          </Facts>
         </div>
       </div>
       {menu.element}
@@ -413,17 +504,29 @@ export function PackagePage({
           pkg={pkg}
           step={stepping}
           lists={lists}
+          fieldLists={fieldLists}
           onReload={load}
           onClose={() => setStepping(null)}
-          onDone={() => {
+          onDone={(waiting) => {
             setStepping(null);
-            void load();
+            stepped(waiting);
+          }}
+        />
+      ) : null}
+      {duplicating ? (
+        <Duplicate
+          pkg={pkg}
+          onClose={() => setDuplicating(false)}
+          onDone={(waiting) => {
+            setDuplicating(false);
+            stepped(waiting);
           }}
         />
       ) : null}
       {adding ? (
         <NewPackage
           projectId={pkg.projectId}
+          me={me}
           parent={pkg}
           onClose={() => setAdding(false)}
           onMade={onOpen}
@@ -487,15 +590,29 @@ export function PackagePage({
 }
 
 /** Why something was refused, field by field; when somebody else was faster, a way to see it. */
-function Trouble({ failure, onSee }: { failure: Failure; onSee: () => void }) {
+function Trouble({
+  failure,
+  pkg,
+  beside = [],
+  onSee,
+}: {
+  failure: Failure;
+  pkg: ReadPackage;
+  /** Fields whose faults are already shown beside them. */
+  beside?: readonly string[];
+  onSee: () => void;
+}) {
+  const fields = failure.fields.filter(
+    (one) => !beside.includes(one.field) && !beside.includes(fieldOf(one.field)),
+  );
   return (
     <div role="alert" className="mb-4 grid gap-2 rounded-xl border border-danger/40 p-3 text-sm">
       <p className="text-danger">{t(failure.error)}</p>
-      {failure.fields.length ? (
+      {fields.length ? (
         <ul className="grid gap-0.5 text-muted">
-          {failure.fields.map((one) => (
+          {fields.map((one) => (
             <li key={one.field + one.message}>
-              {fieldLabel(one.field)}: {t(one.message, one.vars)}
+              {labelOf(one.field, pkg.form)}: {t(one.message, one.vars)}
             </li>
           ))}
         </ul>
@@ -534,6 +651,10 @@ function Texts({
   } | null>(null);
   const [trouble, setTrouble] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const secret = useSecretCheck();
+  const locked = (key: keyof Draft) => isLocked(pkg, key);
+  const editable =
+    pkg.may.change && !(["title", "description", "acceptance"] as const).every(locked);
   if (!editing) {
     const texts = [
       { title: t("Descripción"), text: pkg.description },
@@ -546,7 +667,7 @@ function Texts({
             key={part.title}
             title={part.title}
             action={
-              pkg.may.change && part === texts[0] ? (
+              editable && part === texts[0] ? (
                 <button
                   type="button"
                   onClick={() =>
@@ -582,6 +703,13 @@ function Texts({
     event.preventDefault();
     if (busy) return;
     if (!changed.length) return setEditing(null);
+    if (
+      !(await secret.check(
+        changed.map((key) => draft[key]),
+        "save",
+      ))
+    )
+      return;
     setBusy(true);
     const patch = Object.fromEntries(changed.map((key) => [key, draft[key]]));
     const answer = await packageUpdate({
@@ -607,15 +735,24 @@ function Texts({
       <Labeled label={t("Título")}>
         <input
           required
+          readOnly={locked("title")}
           maxLength={300}
           value={draft.title}
           onChange={set("title")}
           className={FIELD}
         />
+        {locked("title") ? <Locked /> : null}
       </Labeled>
       {(["description", "acceptance"] as const).map((key) => (
         <Labeled key={key} label={t(FIELD_LABEL[key])}>
-          <textarea value={draft[key]} maxLength={50_000} onChange={set(key)} className={AREA} />
+          <textarea
+            readOnly={locked(key)}
+            value={draft[key]}
+            maxLength={50_000}
+            onChange={set(key)}
+            className={AREA}
+          />
+          {locked(key) ? <Locked /> : null}
           {editing.seen && draft[key] !== pkg[key] ? (
             <details className="text-sm">
               <summary className="flex h-11 cursor-pointer items-center text-muted">
@@ -626,7 +763,7 @@ function Texts({
           ) : null}
         </Labeled>
       ))}
-      {trouble ? <Trouble failure={trouble} onSee={() => void see()} /> : null}
+      {trouble ? <Trouble failure={trouble} pkg={pkg} onSee={() => void see()} /> : null}
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy || !draft.title.trim()} className={PRIMARY}>
           {t("Guardar cambios")}
@@ -635,6 +772,7 @@ function Texts({
           {t("Cancelar")}
         </button>
       </div>
+      {secret.element}
     </form>
   );
 }
@@ -718,12 +856,15 @@ function Facts({
   onSave,
   onOpen,
   onChange,
+  children,
 }: {
   pkg: ReadPackage;
   lists: Lists;
   onSave: (patch: PackagePatch) => Promise<void>;
   onOpen: (ref: string) => void;
   onChange: () => Promise<unknown>;
+  /** The custom fields, after the rest of its data. */
+  children: ReactNode;
 }) {
   const [moving, setMoving] = useState(false);
   const type = lists.form?.types.find((one) => one.id === pkg.typeId);
@@ -761,6 +902,24 @@ function Facts({
     ...(pkg.resolutionId
       ? [{ field: "resolutionId", label: "Resolución", own: tag(pkg.resolution) }]
       : []),
+    ...(type?.issue || pkg.foundVersion
+      ? [
+          {
+            field: "foundVersionId",
+            label: "Encontrado en",
+            own: pkg.foundVersion ?? undefined,
+          },
+        ]
+      : []),
+    ...(lists.form?.versions.length || pkg.targetVersion
+      ? [
+          {
+            field: "targetVersionId",
+            label: "Previsto para",
+            own: pkg.targetVersion ?? undefined,
+          },
+        ]
+      : []),
   ];
   const named = (field: string, own?: Option) => {
     const value = valueOf(pkg, field);
@@ -771,11 +930,12 @@ function Facts({
       (own?.id === value ? own.name : "—")
     );
   };
+  const edits = (field: string) => pkg.may.change && !isLocked(pkg, field);
   return (
     <aside className="grid gap-4 rounded-xl border border-line bg-surface p-4">
-      {pkg.may.change ? (
-        <div className="grid gap-3">
-          {facts.map(({ field, label, own }) => (
+      <div className="grid gap-3 text-sm">
+        {facts.map(({ field, label, own }) =>
+          edits(field) ? (
             <Control
               key={field}
               field={field}
@@ -786,26 +946,54 @@ function Facts({
               lazy
               onChange={(value) => void onSave(patchOf(field, value))}
             />
-          ))}
-          <Control
-            field="labels"
-            label={t("Etiquetas, separadas por comas")}
-            value={valueOf(pkg, "labels")}
-            lists={lists}
-            lazy
-            onChange={(value) => void onSave(patchOf("labels", value))}
-          />
-        </div>
-      ) : (
-        <dl className="grid gap-3 text-sm">
-          {facts.map(({ field, label, own }) => (
-            <div key={field} className="flex items-baseline justify-between gap-4">
-              <dt className="shrink-0 text-muted">{t(label)}</dt>
-              <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{named(field, own)}</dd>
+          ) : (
+            <div key={field} className="grid gap-1">
+              <dl className="flex items-baseline justify-between gap-4">
+                <dt className="shrink-0 text-muted">{t(label)}</dt>
+                <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{named(field, own)}</dd>
+              </dl>
+              {pkg.may.change ? <Locked /> : null}
             </div>
-          ))}
-        </dl>
-      )}
+          ),
+        )}
+      </div>
+      {edits("labels") ? (
+        <Control
+          field="labels"
+          label={t("Etiquetas, separadas por comas")}
+          value={valueOf(pkg, "labels")}
+          lists={lists}
+          lazy
+          onChange={(value) => void onSave(patchOf("labels", value))}
+        />
+      ) : pkg.may.change ? (
+        <div className="grid gap-1 text-sm">
+          <span className="text-muted">{t("Etiquetas")}</span>
+          <span>{pkg.labels.join(", ") || "—"}</span>
+          <Locked />
+        </div>
+      ) : null}
+      {pkg.may.reserve ? (
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={pkg.reserved}
+            onChange={(event) => void onSave({ reserved: event.target.checked })}
+            className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]"
+          />
+          <span className="grid gap-0.5">
+            <span className="flex items-center gap-1.5">
+              <Lock aria-hidden="true" className="size-3.5" />
+              {t("Reservado")}
+            </span>
+            <span className="text-xs text-muted">
+              {t("Solo lo ven sus personas y quien dirige el proyecto.")}
+            </span>
+          </span>
+        </label>
+      ) : null}
+      {children}
       {!pkg.may.change && pkg.labels.length ? (
         <ul aria-label={t("Etiquetas")} className="flex flex-wrap gap-1.5">
           {pkg.labels.map((label) => (
@@ -872,6 +1060,7 @@ function StepDialog({
   pkg,
   step,
   lists,
+  fieldLists,
   onClose,
   onDone,
   onReload,
@@ -879,21 +1068,26 @@ function StepDialog({
   pkg: ReadPackage;
   step: Step;
   lists: Lists;
+  fieldLists: FieldLists;
   onClose: () => void;
-  onDone: () => void;
+  /** `waiting`: it was asked, and others have to approve it. */
+  onDone: (waiting: boolean) => void;
   /** Reads the package again; what is written here stays. */
   onReload: () => Promise<unknown>;
 }) {
-  const missing = [...new Set(step.fields.map(fieldOf))].filter(
-    (field) => field in FIELD_LABEL && field !== "resolutionId" && !valueOf(pkg, field),
-  );
+  const [{ columns: missing, custom }] = useState(() => lacking(pkg, step));
   const [comment, setComment] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
+  const [own, setOwn] = useState<Record<string, FieldValue | null>>({});
   const [trouble, setTrouble] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const secret = useSecretCheck();
+  const evidence = evidenceIn(pkg);
+  const open = step.childrenClosed && pkg.children.some((child) => !child.closed);
   const go = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
+    if (!(await secret.check([comment], "send"))) return;
     setBusy(true);
     const patch = Object.assign(
       {},
@@ -901,18 +1095,40 @@ function StepDialog({
         .filter(([, value]) => value)
         .map(([field, value]) => patchOf(field, value)),
     ) as PackagePatch;
+    const fields = Object.fromEntries(Object.entries(own).filter(([, value]) => !isEmpty(value)));
+    if (Object.keys(fields).length) patch.fields = fields;
     const answer = await packageStep({
       data: { id: pkg.id, version: pkg.version, transition: step.id, comment, patch },
     }).catch(() => null);
     setBusy(false);
-    if (answer?.ok) onDone();
+    if (answer?.ok) onDone(answer.waiting);
     else setTrouble(failed(answer));
   };
   const put = (field: string) => (value: string) =>
     setValues((before) => ({ ...before, [field]: value }));
+  /** What the server said of one field, beside it. */
+  const faultOf = (name: string) =>
+    trouble?.fields
+      .filter((one) => one.field === name || fieldOf(one.field) === name)
+      .map((one) => t(one.message, one.vars))
+      .join(" ") ?? "";
+  const beside = [...missing, ...custom.map((item) => nameOf(item.field.id))];
   return (
     <Modal title={t(step.name)} onClose={onClose} keepOpen>
       <form onSubmit={(event) => void go(event)} data-ui="work-step" className="grid gap-4">
+        {step.approval ? (
+          <p className="text-sm text-muted">{t("Otras personas tienen que aprobarlo.")}</p>
+        ) : null}
+        {step.evidence > evidence ? (
+          <p className="text-sm text-danger">
+            {t("Faltan evidencias: {have} de {need}.", { have: evidence, need: step.evidence })}
+          </p>
+        ) : null}
+        {open ? (
+          <p className="text-sm text-danger">
+            {t("Tiene paquetes dentro sin cerrar: hay que cerrarlos antes.")}
+          </p>
+        ) : null}
         <Labeled label={step.comment ? t("Comentario") : t("Comentario (opcional)")}>
           <textarea
             autoFocus
@@ -937,18 +1153,38 @@ function StepDialog({
           />
         ) : null}
         {missing.map((field) => (
-          <Control
-            key={field}
-            field={field}
-            label={fieldLabel(field)}
-            value={values[field] ?? ""}
-            lists={lists}
-            onChange={put(field)}
+          <div key={field} className="grid gap-1">
+            <Control
+              field={field}
+              label={labelOf(field)}
+              value={values[field] ?? ""}
+              lists={lists}
+              onChange={put(field)}
+            />
+            {faultOf(field) ? (
+              <span role="alert" className="text-xs text-danger">
+                {faultOf(field)}
+              </span>
+            ) : null}
+          </div>
+        ))}
+        {custom.map((item) => (
+          <FieldInput
+            key={item.field.id}
+            field={item.field}
+            label={fieldName(item)}
+            value={own[item.field.id] ?? null}
+            lists={fieldLists}
+            names={pkg.links}
+            error={faultOf(nameOf(item.field.id))}
+            onChange={(value) => setOwn((before) => ({ ...before, [item.field.id]: value }))}
           />
         ))}
         {trouble ? (
           <Trouble
             failure={trouble}
+            pkg={pkg}
+            beside={beside}
             onSee={() => {
               setTrouble(null);
               void onReload();
@@ -968,6 +1204,7 @@ function StepDialog({
           </button>
         </div>
       </form>
+      {secret.element}
     </Modal>
   );
 }

@@ -28,6 +28,7 @@ export const NOTICE_KINDS = [
   "project",
   "work-assigned",
   "work-state",
+  "work-approval",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -72,6 +73,7 @@ const SAYS: Record<NoticeKind, string> = {
   project: "{0} te añadió al proyecto «{1}»",
   "work-assigned": "{0} te asignó «{1}»",
   "work-state": "{0} cambió el estado de «{1}»",
+  "work-approval": "{0} pide tu aprobación en «{1}»",
 };
 
 /** The sentence of a notice, to be translated with its two values. */

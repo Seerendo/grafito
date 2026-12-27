@@ -16,9 +16,6 @@ import { holdPackage, missingPackage, type Held } from "./packages.ts";
 
 /** Taking packages to another project, to the trash and back, and starting them from a template. */
 
-/** What is in the trash goes for good after this. */
-const TRASH_MS = 30 * 86_400_000;
-
 /** A package and all inside it, the trash too: they have to stay in one project. */
 const treeOf = (tx: Sql, projectId: string, id: string) => tx<{ id: string }>`
   with recursive inside(id) as (
@@ -36,6 +33,8 @@ const PLACE = [
   ["teamId", "team_id"],
   ["assigneeId", "assignee_id"],
   ["responsibleId", "responsible_id"],
+  ["foundVersionId", "found_version_id"],
+  ["targetVersionId", "target_version_id"],
 ] as const;
 type Placed = { id: string; number: number; version: number } & Record<
   (typeof PLACE)[number][1],
@@ -81,9 +80,22 @@ export async function movePackage(
     if (root.project_id !== from.id)
       throw new ProjectError("Alguien lo está moviendo: prueba otra vez.", "conflict");
     const ids = (await treeOf(tx, from.id, id)).map((row) => row.id).join("\n");
-    await checkFits(tx, ids, to.id);
+    // Once started, taking it where the rules are others would be a way around its flow.
+    if ((await checkFits(tx, ids, to.id)) && root.mine < LEVEL.manage)
+      throw new ProjectError(
+        "Ya está en marcha y allí sigue otro flujo: solo lo mueve quien dirige el proyecto.",
+        "forbidden",
+      );
+    // Others manage the other project, and they would see it.
+    const secret = await tx`
+      select 1 from work_package where id = any(string_to_array(${ids}, E'\\n')) and reserved limit 1
+    `;
+    if (secret[0] && root.mine < LEVEL.manage)
+      throw new ProjectError("Solo quien dirige el proyecto se lleva algo reservado.", "forbidden");
     const moving = await tx<Placed>`
-      select id, number, version, parent_id, team_id, assignee_id, responsible_id from work_package where id = any(string_to_array(${ids}, E'\\n'))
+      select id, number, version, parent_id, team_id, assignee_id, responsible_id,
+        found_version_id, target_version_id
+      from work_package where id = any(string_to_array(${ids}, E'\\n'))
       order by number for update
     `;
     const now = Date.now();
@@ -95,7 +107,7 @@ export async function movePackage(
     await tx`
       update work_package w set project_id = ${to.id}, number = ${Number(to.last_number)}::bigint + n.place,
         position = ${Number(to.last_number)}::bigint + n.place, version = w.version + 1,
-        updated_at = ${now}::bigint,
+        updated_at = ${now}::bigint, found_version_id = null, target_version_id = null,
         parent_id = case when w.id = ${id} then null else w.parent_id end,
         team_id = case when exists (select 1 from project_member m
           where m.project_id = ${to.id} and m.team_id = w.team_id) then w.team_id end
@@ -118,7 +130,9 @@ export async function movePackage(
     `;
     const codeOf = (one: string) => codes.find((row) => row.project_id === one)?.code ?? "";
     const fresh = await tx<Placed>`
-      select id, number, version, parent_id, team_id, assignee_id, responsible_id from work_package where id = any(string_to_array(${ids}, E'\\n'))
+      select id, number, version, parent_id, team_id, assignee_id, responsible_id,
+        found_version_id, target_version_id
+      from work_package where id = any(string_to_array(${ids}, E'\\n'))
     `;
     const refs = new Map<string, string>();
     for (const row of fresh) {
@@ -145,12 +159,22 @@ export async function movePackage(
   });
 }
 
-/** Their types have to be used in the project they go to, and to have the states they are in. */
-async function checkFits(tx: Sql, ids: string, toId: string): Promise<void> {
-  const rows = await tx<{ type: string; status: string; status_id: string; flow: unknown }>`
-    select distinct on (w.type_id, w.status_id) t.name as type, s.name as status, w.status_id,
-      f.definition as flow
-    from work_package w join work_type t on t.id = w.type_id join work_choice s on s.id = w.status_id
+/**
+ * Their types have to be used in the project they go to, and to have the states they are in. True,
+ * if some that has left its start would follow another flow there.
+ */
+async function checkFits(tx: Sql, ids: string, toId: string): Promise<boolean> {
+  const rows = await tx<{
+    status_id: string;
+    flow: unknown;
+    was: unknown;
+    same: boolean;
+  }>`
+    select distinct on (w.type_id, w.status_id) w.status_id, f.definition as flow,
+      b.definition as was, (o.flow_id, o.flow_number) = (u.flow_id, u.flow_number) as same
+    from work_package w
+    join project_type o on o.project_id = w.project_id and o.type_id = w.type_id
+    join work_flow_version b on b.flow_id = o.flow_id and b.number = o.flow_number
     left join project_type u on u.project_id = ${toId} and u.type_id = w.type_id
     left join work_flow_version f on f.flow_id = u.flow_id and f.number = u.flow_number
     where w.id = any(string_to_array(${ids}, E'\\n'))
@@ -161,6 +185,7 @@ async function checkFits(tx: Sql, ids: string, toId: string): Promise<void> {
     if (!flow.statuses.includes(row.status_id))
       throw new ProjectError("En ese proyecto no existe el estado de alguno de los que se mueven.");
   }
+  return rows.some((row) => !row.same && readFlow(row.was)?.start !== row.status_id);
 }
 
 /** Who does not reach the new project is no longer in the package. Their names, to say it. */
@@ -307,27 +332,6 @@ export async function purgePackage(
   });
 }
 
-/** What has been in the trash long enough goes. It runs with the other cleanings of the server. */
-export async function sweepPackages(sql: Sql, now = Date.now()): Promise<number> {
-  const before = now - TRASH_MS;
-  // Asked again outside: one brought back while this waited for it stays.
-  const [done] = await sql<{ n: number }>`
-    with gone as (
-      delete from work_package where deleted_at < ${before}::bigint and id in (
-        select id from work_package where deleted_at < ${before}::bigint limit 1000
-      ) returning project_id, number
-    ), told as (
-      insert into work_change (project_id, at, kind, changes)
-      select g.project_id, ${now}::bigint, 'purged', jsonb_build_array(jsonb_build_object(
-        'field', 'ref', 'from',
-        c.code || '-' || lpad(g.number::text, greatest(4, length(g.number::text)), '0'), 'to', null))
-      from gone g join project_code c on c.project_id = g.project_id and c.current
-    )
-    select count(*)::int as n from gone
-  `;
-  return Number(done!.n);
-}
-
 // ── From a template ──────────────────────────────────────────────────────────
 
 /** The packages of a template in a project just made: neither their people nor their dates. */
@@ -341,14 +345,18 @@ export async function copyPackages(
   const rows = await tx<{ id: string }>`
     with old as (
       select w.id, gen_random_uuid()::text as made, row_number() over (order by w.number) as place
-      from work_package w where w.project_id = ${templateId} and w.deleted_at is null
+      from work_package w where w.project_id = ${templateId} and w.deleted_at is null and not w.reserved
     )
     insert into work_package (id, project_id, number, type_id, parent_id, title, description,
       acceptance, status_id, priority_id, severity_id, author_id, author_name, team_id, level,
-      labels, position, created_at, updated_at)
+      labels, position, created_at, updated_at, fields)
     select old.made, ${projectId}, old.place, w.type_id, up.made, w.title, w.description,
       w.acceptance, f.definition ->> 'start', w.priority_id, w.severity_id, ${actor.id},
-      ${actor.name}, w.team_id, w.level, w.labels, old.place, ${now}::bigint, ${now}::bigint
+      ${actor.name}, w.team_id, w.level, w.labels, old.place, ${now}::bigint, ${now}::bigint,
+      -- Those that name somebody, a day or something else of that project stay in it.
+      (select coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb) from jsonb_each(w.fields) k
+        join work_field d on d.id = k.key and d.type not in
+          ('user', 'team', 'project', 'package', 'document', 'date', 'datetime'))
     from old join work_package w on w.id = old.id left join old up on up.id = w.parent_id
     join project_type u on u.project_id = ${projectId} and u.type_id = w.type_id
     join work_flow_version f on f.flow_id = u.flow_id and f.number = u.flow_number

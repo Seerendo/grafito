@@ -89,6 +89,15 @@ export function neededFields(flow: Flow): Set<string> {
   return new Set(asked.filter((name) => name.startsWith("fields.")).map((name) => name.slice(7)));
 }
 
+/** Whether being that in a package lets do something in a flow, or stops it. */
+export const countsIn = (flow: Flow, person: Person): boolean =>
+  flow.transitions.some(
+    (item) =>
+      item.people.includes(person) ||
+      item.notBy.includes(person) ||
+      item.approval?.people.includes(person),
+  );
+
 // ---------------------------------------------------------------------------- Publishing
 
 export type Category = "open" | "active" | "done" | "cancelled";
@@ -214,10 +223,40 @@ export function checkFlow(
   return { stops, warns };
 }
 
+/** What is new, gone and different in a version, by the ids of its states and transitions. */
+export function flowDiff(old: Flow | null, next: Flow) {
+  const was = new Map((old?.transitions ?? []).map((item) => [item.id, item]));
+  const now = new Map(next.transitions.map((item) => [item.id, item]));
+  const states = old?.statuses ?? [];
+  return {
+    states: {
+      added: next.statuses.filter((status) => !states.includes(status)),
+      removed: states.filter((status) => !next.statuses.includes(status)),
+    },
+    transitions: {
+      added: next.transitions.filter((item) => !was.has(item.id)).map((item) => item.name),
+      removed: [...was.values()].filter((item) => !now.has(item.id)).map((item) => item.name),
+      changed: next.transitions
+        .filter((item) => {
+          const before = was.get(item.id);
+          return before && JSON.stringify(before) !== JSON.stringify(item);
+        })
+        .map((item) => item.name),
+    },
+    protects: JSON.stringify(old?.readOnly ?? {}) !== JSON.stringify(next.readOnly),
+  };
+}
+
 // ---------------------------------------------------------------------------- Transitions
 
 /** Somebody before a package: their level and roles in its project, and what they are in it. */
-export type Actor = { level: number; roles: readonly string[]; people: readonly Person[] };
+export type Actor = {
+  level: number;
+  roles: readonly string[];
+  people: readonly Person[];
+  /** What they were in it before: who did the work does not stop having done it by giving it away. */
+  been?: readonly Person[];
+};
 
 /** Managing the project does not skip this: who manages can take the role, and that is seen. */
 function may(
@@ -226,8 +265,8 @@ function may(
   notBy: readonly string[],
 ): boolean {
   if (actor.level < WORKS) return false;
-  if (notBy.some((name) => actor.roles.includes(name) || actor.people.includes(name as Person)))
-    return false;
+  const isOrWas: readonly string[] = [...actor.roles, ...actor.people, ...(actor.been ?? [])];
+  if (notBy.some((name) => isOrWas.includes(name))) return false;
   return (
     (!who.roles.length && !who.people.length) ||
     who.roles.some((role) => actor.roles.includes(role)) ||

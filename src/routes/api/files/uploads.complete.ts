@@ -6,8 +6,10 @@ import { apiCaller, apiError, failure, json, readJson, requirePermission } from 
 import { recordAudit, requestIp } from "@/server/audit";
 import { abortUpload, deleteBlob, finishUpload, maxUploadBytes } from "@/server/blobs";
 import { blockUnsafeBlob } from "@/server/clamav";
-import { requireConversation } from "@/server/chat-items";
+import { requireConversation } from "@/server/chat-door";
 import { isChatKey, keepFile } from "@/server/chat-files";
+import { keepFor, workFileDoor } from "@/server/projects/file-door";
+import { isWorkKey } from "@/server/projects/file-keys";
 import { checkSpace } from "@/server/space";
 import { importIdOf, logEvent, since } from "@/server/telemetry";
 import { mayUpload, uploadTarget } from "@/server/upload-target";
@@ -18,7 +20,8 @@ import { registerImportedDoc, VaultError } from "@/server/vault";
  * (personal destinations), the document that holds the file is stored in the same request once
  * the antivirus passed it: a 200 means the file is in storage and on the server, so it can be
  * opened right away. If storing the document fails, the object is removed and the error says so.
- * With `chat`, the file is written down for that conversation instead, to be sent in a message.
+ * With `chat`, the file is written down for that conversation instead, to be sent in a message; and
+ * with `work`, in a work package.
  */
 
 const id = z.string().min(1).max(80);
@@ -52,6 +55,14 @@ const finish = z.object({
       height: z.number().int().min(1).max(100_000).nullable(),
     })
     .optional(),
+  work: z
+    .object({
+      packageId: id,
+      name: z.string().min(1).max(MAX_FILE_NAME),
+      mime: z.string().max(120),
+      evidence: z.boolean().default(false),
+    })
+    .optional(),
 });
 
 function megabytes(bytes: number): string {
@@ -71,10 +82,18 @@ async function completeUpload(request: Request): Promise<Response> {
       return apiError(400, "Un archivo compartido se guarda con su propia llamada.");
     if (!(await mayUpload(sql, userId, body.data.key, body.data.shareId ?? null)))
       return apiError(403, "Esa subida no es tuya.");
-    const { chat } = body.data;
+    const { chat, work } = body.data;
     if (!body.data.abort) {
       if (Boolean(chat) !== isChatKey(body.data.key) || (chat && body.data.doc))
         return apiError(400, "Un archivo del chat se guarda en su conversación.");
+      if (Boolean(work) !== isWorkKey(body.data.key) || (work && body.data.doc))
+        return apiError(400, "Un archivo de un paquete se guarda en él.");
+      if (work)
+        await workFileDoor(userId, work.packageId).catch(async (error: unknown) => {
+          // What was sent is of nobody: it does not stay in the storage.
+          await abortUpload(sql, body.data.key, body.data.uploadId).catch(() => undefined);
+          throw error;
+        });
       if (chat) {
         requirePermission(profile, PERMISSION.chatUse, "No tienes permiso para usar el chat.");
         await requireConversation(sql, userId, chat.conversationId, true);
@@ -119,6 +138,20 @@ async function completeUpload(request: Request): Promise<Response> {
       }).catch((error) => console.error("No se pudo anotar el rechazo del antivirus.", error));
       logEvent("upload.refused", { importId, status: blocked.status, size, scanMs });
       return apiError(blocked.status, blocked.message);
+    }
+    if (work) {
+      stage = "register";
+      const file = await keepFor(userId, {
+        ...work,
+        key: body.data.key,
+        size,
+        mime: work.mime || "application/octet-stream",
+      }).catch(async (error: unknown) => {
+        await deleteBlob(sql, body.data.key);
+        throw error;
+      });
+      logEvent("upload.complete", { importId, size, scanMs, ms: since(started), work: true });
+      return json({ key: body.data.key, size, work: file });
     }
     if (chat) {
       stage = "register";

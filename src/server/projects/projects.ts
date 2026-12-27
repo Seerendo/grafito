@@ -394,6 +394,12 @@ export async function createProject(sql: Sql, actor: Actor, input: NewProject): 
       insert into project_type (project_id, type_id, flow_id, flow_number)
       select ${id}, type_id, flow_id, flow_number from project_type where project_id = ${input.templateId}
     `;
+    await tx`
+      insert into work_type_field (id, type_id, project_id, field_id, section, position, required,
+        hidden, shown_when)
+      select gen_random_uuid()::text, type_id, ${id}, field_id, section, position, required, hidden,
+        shown_when from work_type_field where project_id = ${input.templateId}
+    `;
     if (!input.templateId)
       await tx`
         insert into project_type (project_id, type_id, flow_id, flow_number)
@@ -646,6 +652,8 @@ const BY_ID = new Set([
   "teamId",
   "userId",
   "package",
+  "foundVersionId",
+  "targetVersionId",
 ]);
 
 /** Ids in the history as the names they have now; a project the person does not reach has none. */
@@ -674,6 +682,10 @@ export async function namesOf(
       from work_package w join project_access(${actor.id}) a on a.project_id = w.project_id
       join project_code c on c.project_id = w.project_id and c.current
       where w.id in (select id from asked)
+        and (not w.reserved or work_reserved_for(w.id, ${actor.id}))
+    union all select v.id, v.name from project_version v
+      join project_access(${actor.id}) a on a.project_id = v.project_id
+      where v.id in (select id from asked)
   `;
   const names = new Map(rows.map((row) => [row.id, row.name]));
   const named = (id: Value) => (typeof id === "string" ? (names.get(id) ?? "—") : id);

@@ -171,7 +171,7 @@ export function Relations({
               <h3 className="text-sm text-muted">{t(name)}</h3>
               <ul className={LIST}>
                 {relations.map(({ id, other }) => (
-                  <li key={id} className="flex flex-wrap items-center gap-x-3 pl-3 text-sm">
+                  <li key={id} className="flex flex-wrap items-center gap-x-3 pr-2 pl-3 text-sm">
                     <button
                       type="button"
                       onClick={() => onOpen(other.ref)}
@@ -304,6 +304,11 @@ export function Documents({ pkg, onChange }: { pkg: ReadPackage; onChange: () =>
                   >
                     <X className="size-4" />
                   </button>
+                ) : null}
+                {document.changed ? (
+                  <span className="basis-full pb-2 text-xs text-danger">
+                    {t("Ha cambiado desde que se dio como evidencia")}
+                  </span>
                 ) : null}
               </li>
             );

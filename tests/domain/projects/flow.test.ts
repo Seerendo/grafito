@@ -11,6 +11,7 @@ import {
   countVotes,
   type Facts,
   type Flow,
+  flowDiff,
   lockedIn,
   lostStatuses,
   mayVote,
@@ -435,4 +436,18 @@ test("moving to another version asks where the packages of each lost state go", 
   assert.equal(movedStatus("en-revision", next, map), "en-progreso");
   assert.equal(movedStatus("nuevo", next, { nuevo: "cerrado" }), "nuevo");
   assert.throws(() => movedStatus("en-pruebas", next, map));
+});
+
+test("what changed between two versions, for the audit", () => {
+  const flow = readFlow(EXAMPLE)!;
+  const was = flowDiff(null, flow);
+  assert.equal(was.states.added.length, flow.statuses.length);
+  const next = structuredClone(flow);
+  next.statuses = next.statuses.filter((status) => status !== "en-pruebas");
+  next.transitions[0]!.name = "Otro nombre";
+  const gone = next.transitions.pop()!;
+  const now = flowDiff(flow, next);
+  assert.deepEqual(now.states, { added: [], removed: ["en-pruebas"] });
+  assert.deepEqual(now.transitions, { added: [], removed: [gone.name], changed: ["Otro nombre"] });
+  assert.equal(now.protects, false);
 });

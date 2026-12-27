@@ -25,6 +25,7 @@ await db.exec(`
   create table vault_doc_version (file_key text);
   create table mail_attachment (storage_key text);
   create table chat_file (storage_key text);
+  create table work_file (storage_key text);
   create table blob_crypto (storage_key text, location text);
 `);
 after(() => db.close());
@@ -70,6 +71,16 @@ test("un archivo de un mensaje del chat tampoco", async () => {
   await eraseBlob(sql, "chat/a/1", down);
   await due();
   await db.exec("insert into chat_file values ('chat/a/1')");
+  assert.deepEqual(await retryDeletions(sql, () => assert.fail("no debía borrarse")), {
+    deleted: 0,
+    pending: 0,
+  });
+});
+
+test("un archivo de un paquete de trabajo tampoco", async () => {
+  await eraseBlob(sql, "work/a/1", down);
+  await due();
+  await db.exec("insert into work_file values ('work/a/1')");
   assert.deepEqual(await retryDeletions(sql, () => assert.fail("no debía borrarse")), {
     deleted: 0,
     pending: 0,

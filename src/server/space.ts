@@ -26,6 +26,7 @@ export async function userUsage(sql: Sql, userId: string): Promise<number> {
       + (select coalesce(sum(file_size), 0) from vault_doc
         where user_id = ${userId} and kind = 'file' and uploaded_by is null)
       + (select coalesce(sum(size), 0) from chat_file where uploader_id = ${userId})
+      + (select coalesce(sum(size), 0) from work_file where uploader_id = ${userId})
     )::bigint as bytes
   `;
   return Number(rows[0]?.bytes ?? 0);

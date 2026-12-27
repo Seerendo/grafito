@@ -1,7 +1,17 @@
 import { Pencil, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
-import { DOT, LEVELS } from "@/app/projects/look";
+import { DOT, FIELD, LEVELS, PLAIN, PRIMARY } from "@/app/projects/look";
+import {
+  asColor,
+  CATEGORIES,
+  categoryName,
+  QUIET,
+  SECTION,
+  useSender,
+  useSetup,
+  type Color,
+} from "@/app/projects/setup";
 import { toast } from "@/app/toast";
 import { useWindowRefresh } from "@/app/window-context";
 import { Sure } from "@/components/chat/Sure";
@@ -14,6 +24,11 @@ import {
   projectOrgsSave,
   projectRoleSave,
 } from "@/server/projects.functions";
+import { Tabs } from "./ProjectsScreen";
+import { ColorPick } from "./setup/Bits";
+import { Fields } from "./setup/Fields";
+import { Flows } from "./setup/Flows";
+import { Types } from "./setup/Types";
 
 type Catalog = Extract<Awaited<ReturnType<typeof projectChoices>>, { ok: true }>;
 type Role = Catalog["roles"][number];
@@ -21,75 +36,31 @@ type Choice = Catalog["choices"][number];
 type Kind = Choice["kind"];
 type Org = Catalog["orgs"][number];
 
-const COLORS = ["slate", "blue", "green", "amber", "red", "violet"] as const;
-const CATEGORIES = ["open", "active", "done", "cancelled"] as const;
-
-const FIELD = "h-11 w-full min-w-0 rounded-md border border-line bg-inset px-3 text-sm text-fg";
-const PRIMARY =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50";
-const PLAIN =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-line px-3 text-sm text-fg hover:bg-elevated disabled:opacity-50";
-const QUIET =
-  "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:text-fg disabled:opacity-50";
-const SECTION = "grid gap-3 rounded-lg border border-line bg-surface p-4";
-
 const FAILED = { ok: false as const, error: "No se pudo completar." };
-type Answer = { ok: true } | { ok: false; error: string };
 
 const levelName = (level: number) => t(LEVELS[level] ?? "");
 
-function categoryName(category: string | null): string {
-  if (category === "active") return t("En marcha");
-  if (category === "done") return t("Terminado");
-  if (category === "cancelled") return t("Cancelado");
-  return t("Por empezar o en espera");
-}
-
-function colorName(color: string): string {
-  if (color === "blue") return t("Azul");
-  if (color === "green") return t("Verde");
-  if (color === "amber") return t("Ámbar");
-  if (color === "red") return t("Rojo");
-  if (color === "violet") return t("Violeta");
-  return t("Gris");
-}
-
 const inProjects = (n: number) => (n === 1 ? t("En 1 proyecto") : t("En {0} proyectos", { 0: n }));
 
-/** One save at a time; the answer is told, and the catalogue read again when it went well. */
-function useSender(reload: () => Promise<void>) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const sending = useRef(false);
-  const send = useCallback(
-    async (what: string, call: () => Promise<Answer>): Promise<boolean> => {
-      if (sending.current) return false;
-      sending.current = true;
-      setBusy(what);
-      const answer = await call().catch(() => FAILED);
-      if (answer.ok) await reload();
-      else toast(t(answer.error), "danger");
-      sending.current = false;
-      setBusy(null);
-      return answer.ok;
-    },
-    [reload],
-  );
-  return { busy, send };
-}
-
-/** What is common to every project: roles, lists and the organizations that have them. */
+/** What is common to every project: roles, lists, organizations, and how packages are set up. */
 export function ConfigBoard() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState("");
+  const [part, setPart] = useState("general");
+  const { setup, error: setupError, load: loadSetup } = useSetup(null);
   const load = useCallback(async () => {
     const answer = await projectChoices({ data: {} }).catch(() => FAILED);
     if (answer.ok) setCatalog(answer);
     setError(answer.ok ? "" : answer.error);
   }, []);
+  // A state of the packages is in the lists and in the flows: both are read again.
+  const loadAll = useCallback(async () => {
+    await Promise.all([load(), loadSetup()]);
+  }, [load, loadSetup]);
   useEffect(() => {
     void load();
   }, [load]);
-  useWindowRefresh(() => void load());
+  useWindowRefresh(() => void loadAll());
 
   if (!catalog)
     return error ? (
@@ -97,17 +68,54 @@ export function ConfigBoard() {
     ) : (
       <p className="text-sm text-muted">{t("Cargando…")}</p>
     );
+  const parts = [
+    { id: "general", label: t("General") },
+    { id: "types", label: t("Tipos y campos") },
+    { id: "flows", label: t("Flujos") },
+  ];
+  const lists = (kind: Kind) => <Choices kind={kind} choices={catalog.choices} reload={loadAll} />;
+  const waiting = setup ? null : setupError ? (
+    <p className="text-sm text-danger">{t(setupError)}</p>
+  ) : (
+    <p className="text-sm text-muted">{t("Cargando…")}</p>
+  );
   return (
-    <div data-ui="project-config" className="grid max-w-3xl gap-4">
-      <Roles roles={catalog.roles} reload={load} />
-      <Choices kind="project_state" choices={catalog.choices} reload={load} />
-      <Choices kind="priority" choices={catalog.choices} reload={load} />
-      <Orgs
-        key={catalog.orgIds.join("\n")}
-        orgIds={catalog.orgIds}
-        orgs={catalog.orgs}
-        reload={load}
-      />
+    <div data-ui="project-config" className="grid max-w-5xl gap-4">
+      <Tabs label={t("Configuración")} tabs={parts} chosen={part} onChoose={setPart} />
+      {part === "general" ? (
+        <div className="grid max-w-3xl gap-4">
+          <Roles roles={catalog.roles} reload={load} />
+          {lists("project_state")}
+          {lists("priority")}
+          {lists("severity")}
+          {lists("resolution")}
+          <Orgs
+            key={catalog.orgIds.join("\n")}
+            orgIds={catalog.orgIds}
+            orgs={catalog.orgs}
+            reload={load}
+          />
+        </div>
+      ) : part === "types" ? (
+        (waiting ?? (
+          <div className="grid gap-4">
+            <Types setup={setup!} reload={loadSetup} />
+            <Fields setup={setup!} reload={loadSetup} />
+          </div>
+        ))
+      ) : (
+        (waiting ?? (
+          <div className="grid gap-4">
+            <Flows
+              setup={setup!}
+              reload={loadSetup}
+              statuses={catalog.choices.filter((choice) => choice.kind === "status")}
+              roles={catalog.roles}
+            />
+            {lists("status")}
+          </div>
+        ))
+      )}
     </div>
   );
 }
@@ -263,16 +271,29 @@ function RoleDialog({
 
 // ── Lists ────────────────────────────────────────────────────────────────────
 
+/** The words of each list; those with a category are states. */
+const WORDS: Record<Kind, { title: string; add: string; edit: string }> = {
+  project_state: {
+    title: "Estados de los proyectos",
+    add: "Nuevo estado",
+    edit: "Editar estado",
+  },
+  status: { title: "Estados de los paquetes", add: "Nuevo estado", edit: "Editar estado" },
+  priority: { title: "Prioridades", add: "Nueva prioridad", edit: "Editar prioridad" },
+  severity: { title: "Gravedades", add: "Nueva gravedad", edit: "Editar gravedad" },
+  resolution: { title: "Resoluciones", add: "Nueva resolución", edit: "Editar resolución" },
+};
+const grouped = (kind: Kind) => kind === "project_state" || kind === "status";
+
 type ChoiceDraft = {
   id?: string;
   kind: Kind;
   name: string;
-  color: (typeof COLORS)[number];
+  color: Color;
   category: (typeof CATEGORIES)[number] | null;
   archived: boolean;
 };
 
-const asColor = (color: string) => COLORS.find((one) => one === color) ?? "slate";
 const asCategory = (category: string | null) =>
   CATEGORIES.find((one) => one === category) ?? "open";
 
@@ -282,7 +303,7 @@ function draftOf(choice: Choice): ChoiceDraft {
     kind: choice.kind,
     name: choice.name,
     color: asColor(choice.color),
-    category: choice.kind === "project_state" ? asCategory(choice.category) : null,
+    category: grouped(choice.kind) ? asCategory(choice.category) : null,
     archived: choice.archived,
   };
 }
@@ -298,16 +319,15 @@ function Choices({
 }) {
   const { busy, send } = useSender(reload);
   const [editing, setEditing] = useState<ChoiceDraft | null>(null);
-  const states = kind === "project_state";
+  const states = grouped(kind);
+  const words = WORDS[kind];
   const mine = choices.filter((choice) => choice.kind === kind);
   const save = (draft: ChoiceDraft, what: string) =>
     send(what, () => projectChoiceSave({ data: draft }));
   return (
-    <section className={SECTION}>
+    <section className={SECTION} data-list={kind}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex-1 text-base font-semibold">
-          {states ? t("Estados de los proyectos") : t("Prioridades")}
-        </h2>
+        <h2 className="flex-1 text-base font-semibold">{t(words.title)}</h2>
         <button
           type="button"
           onClick={() =>
@@ -322,7 +342,7 @@ function Choices({
           className={PLAIN}
         >
           <Plus className="size-4" />
-          {states ? t("Nuevo estado") : t("Nueva prioridad")}
+          {t(words.add)}
         </button>
       </div>
       {mine.length === 0 ? (
@@ -401,16 +421,9 @@ function ChoiceDialog({
   onSave: (draft: ChoiceDraft) => Promise<void>;
 }) {
   const [next, setNext] = useState(draft);
-  const states = draft.kind === "project_state";
-  const title = states
-    ? draft.id
-      ? t("Editar estado")
-      : t("Nuevo estado")
-    : draft.id
-      ? t("Editar prioridad")
-      : t("Nueva prioridad");
+  const words = WORDS[draft.kind];
   return (
-    <Modal title={title} onClose={onClose} keepOpen>
+    <Modal title={t(draft.id ? words.edit : words.add)} onClose={onClose} keepOpen>
       <form
         className="grid gap-3"
         onSubmit={(event) => {
@@ -428,7 +441,7 @@ function ChoiceDialog({
             className={FIELD}
           />
         </label>
-        {states ? (
+        {grouped(draft.kind) ? (
           <label className="grid gap-1 text-sm">
             <span className="text-muted">{t("Qué significa")}</span>
             <Select
@@ -443,31 +456,7 @@ function ChoiceDialog({
             </Select>
           </label>
         ) : null}
-        <fieldset className="grid gap-1 text-sm">
-          <legend className="mb-1 text-muted">{t("Color")}</legend>
-          <div className="flex flex-wrap gap-1">
-            {COLORS.map((color) => (
-              <label
-                key={color}
-                title={colorName(color)}
-                className={`grid size-10 cursor-pointer place-items-center rounded-md border has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
-                  next.color === color ? "border-fg" : "border-transparent"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="color"
-                  value={color}
-                  checked={next.color === color}
-                  onChange={() => setNext({ ...next, color })}
-                  aria-label={colorName(color)}
-                  className="sr-only"
-                />
-                <span aria-hidden="true" className={`size-5 rounded-full ${DOT[color]}`} />
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <ColorPick value={next.color} onChange={(color) => setNext({ ...next, color })} />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={QUIET}>
             {t("Cancelar")}
@@ -539,7 +528,7 @@ function Orgs({
         ) : null}
         {shown.map((org) => (
           <li key={org.id}>
-            <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-elevated">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-elevated">
               <input
                 type="checkbox"
                 checked={chosen.has(org.id)}

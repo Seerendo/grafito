@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "@/app/i18n";
 import { AREA, PLAIN, PRIMARY, showTime } from "@/app/projects/look";
-import { tried } from "@/app/projects/work";
+import { tried, useSecretCheck } from "@/app/projects/work";
 import { Sure } from "@/components/chat/Sure";
 import { packageComment, packageCommentSet } from "@/server/packages.functions";
 import type { PackageComment, ReadPackage } from "@/server/projects/package-parts";
@@ -24,17 +24,20 @@ export function Comments({
   const [replying, setReplying] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<PackageComment | null>(null);
+  const secret = useSecretCheck();
   const here = new Set(pkg.comments.map((comment) => comment.id));
   // An answer whose first comment is no longer read goes as a first one.
   const firsts = pkg.comments.filter((one) => !one.replyTo || !here.has(one.replyTo));
   const answers = (id: string) => pkg.comments.filter((one) => one.replyTo === id);
 
   const send = async (body: string, mentions: string[], replyTo: string | null) => {
+    if (!(await secret.check([body], "send"))) return false;
     const done = await tried(packageComment({ data: { id: pkg.id, body, replyTo, mentions } }));
     if (done) onChange();
     return done;
   };
   const set = async (partId: string, body: string | null) => {
+    if (body !== null && !(await secret.check([body], "send"))) return false;
     const done = await tried(packageCommentSet({ data: { id: pkg.id, partId, body } }));
     if (done) onChange();
     return done;
@@ -156,6 +159,7 @@ export function Comments({
           }}
         />
       ) : null}
+      {secret.element}
     </Section>
   );
 }

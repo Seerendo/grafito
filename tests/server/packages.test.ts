@@ -106,6 +106,10 @@ test("off, or for whoever is not in the project, every door answers the same as 
     packageDocument: { id: one.id, pick: { kind: "document", id: "x", shareId: null } },
     packageDocumentRemove: { id: one.id, partId: "x" },
     packageRedact: { id: one.id, changeId: 1 },
+    packageVote: { id: one.id, approvalId: "x", approves: true },
+    packageWithdraw: { id: one.id, partId: "x" },
+    packageDuplicate: { id: one.id, otherId: other.id, transition: "cancel", version: 1 },
+    packageFileRemove: { id: one.id, partId: "x" },
   };
   const doors = [
     ...readFileSync("src/server/packages.functions.ts", "utf8").matchAll(
@@ -418,7 +422,7 @@ test("the trash: with all inside or without it, back with its number, and for go
   assert.equal((await fn.packagePurge!({ as: "ana", data: { id: top.id } })).ok, false);
   assert.equal((await fn.packagePurge!({ as: "blas", data: { id: mid.id } })).code, "forbidden");
   assert.equal((await fn.packagePurge!({ as: "ana", data: { id: mid.id } })).ok, true);
-  const { sweepPackages } = (await loadFunctions("projects/package-moves.ts")) as never as {
+  const { sweepPackages } = (await loadFunctions("projects/sweeps.ts")) as never as {
     sweepPackages: (on: typeof sql, now: number) => Promise<number>;
   };
   await trash("ana", low.id);

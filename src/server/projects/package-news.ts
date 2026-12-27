@@ -17,6 +17,7 @@ const KIND = {
   state: "work-state",
   comment: "comment",
   mention: "mention",
+  approval: "work-approval",
 } as const satisfies Record<string, NoticeKind>;
 
 /**
@@ -38,9 +39,10 @@ export async function tellPeople(
     number: number;
     level: ClassLevel | null;
     project_level: ClassLevel;
+    reserved: boolean;
     user_id: string;
   }>`
-    select w.title, c.code, w.number, w.level, p.level as project_level, u.id as user_id
+    select w.title, w.reserved, c.code, w.number, w.level, p.level as project_level, u.id as user_id
     from work_package w join project p on p.id = w.project_id
     join project_code c on c.project_id = p.id and c.current
     join "user" u on case when ${asked === null}::boolean
@@ -49,11 +51,13 @@ export async function tellPeople(
       else u.id = any(string_to_array(${(asked ?? []).join("\n")}, E'\\n')) end
     where w.id = ${packageId} and w.deleted_at is null
       and exists (select 1 from project_access(u.id) a where a.project_id = w.project_id)
+      and (not w.reserved or work_reserved_for(w.id, u.id))
   `;
   const row = rows[0];
   if (!row) return;
   const ref = formatRef(row.code, Number(row.number));
-  const hidden = stricter(row.level ?? row.project_level, row.project_level) === "restricted";
+  const hidden =
+    row.reserved || stricter(row.level ?? row.project_level, row.project_level) === "restricted";
   await notice(sql, {
     kind: KIND[why],
     actorId: actor.id,

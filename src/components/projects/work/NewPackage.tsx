@@ -1,30 +1,55 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Lock } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { AREA, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
+import {
+  failed,
+  fieldName,
+  fieldOf,
+  labelOf,
+  localDay,
+  useSecretCheck,
+  type Failure,
+} from "@/app/projects/work";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
+import {
+  isEmpty,
+  nameOf,
+  shownFields,
+  withDefaults,
+  type FieldValue,
+  type FieldValues,
+  type FormField,
+} from "@/domain/projects/fields";
 import { packageCreate, packageForm } from "@/server/packages.functions";
-import type { PackageType } from "@/server/projects/packages";
+import type { packageChoices } from "@/server/projects/package-parts";
 import { projectPeople } from "@/server/projects.functions";
 import { Labeled } from "../parts";
+import { FieldInput } from "./CustomFields";
 
-type Choice = { id: string; kind: string; name: string };
+type Form = Awaited<ReturnType<typeof packageChoices>>;
+type Values = Record<string, FieldValue | null>;
 
 /** Making a work package: its type and title are enough, the rest can wait. */
 export function NewPackage({
   projectId,
+  me,
   parent,
+  issues = false,
   onClose,
   onMade,
 }: {
   projectId: string;
+  me: string;
   /** Made inside this one. */
   parent?: { id: string; ref: string; title: string } | null;
+  /** Only the types of the tracker. */
+  issues?: boolean;
   onClose: () => void;
   onMade: (ref: string) => void;
 }) {
-  const [types, setTypes] = useState<PackageType[]>([]);
-  const [choices, setChoices] = useState<Choice[]>([]);
+  const [form, setForm] = useState<Form | null>(null);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [typeId, setTypeId] = useState("");
   const [title, setTitle] = useState("");
@@ -34,56 +59,165 @@ export function NewPackage({
   const [assigneeId, setAssigneeId] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [error, setError] = useState("");
+  const [foundVersionId, setFoundVersionId] = useState("");
+  const [targetVersionId, setTargetVersionId] = useState("");
+  const [reserved, setReserved] = useState(false);
+  const [values, setValues] = useState<Values>({});
+  const [trouble, setTrouble] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
+  const secret = useSecretCheck();
+  const types = (form?.types ?? []).filter((one) => !issues || one.issue);
+  const type = types.find((one) => one.id === typeId);
+  const milestone = type?.planning === "milestone";
+
+  /** Another type: its template, if what is written is empty or another one's; its defaults. */
+  const choose = (id: string, all = types) => {
+    const next = all.find((one) => one.id === id);
+    setTypeId(id);
+    if (!next) return;
+    setDescription((now) =>
+      !now.trim() || all.some((one) => one.template && one.template === now) ? next.template : now,
+    );
+    const now = { today: localDay(), now: new Date().toISOString(), me };
+    const defaults = withDefaults(next.form, { fields: {} }, now).fields as Values;
+    // What was written in a field that this type also has, stays.
+    setValues((before) => ({
+      ...defaults,
+      ...Object.fromEntries(
+        next.form.flatMap(({ field }) =>
+          isEmpty(before[field.id]) ? [] : [[field.id, before[field.id]!]],
+        ),
+      ),
+    }));
+  };
   useEffect(() => {
     void packageForm({ data: { projectId } })
       .catch(() => null)
       .then((answer) => {
-        if (!answer?.ok) return setError(answer?.error ?? "No se pudo completar.");
-        setTypes(answer.types);
-        setChoices(answer.choices);
-        setTypeId((before) => before || (answer.types[0]?.id ?? ""));
+        if (!answer?.ok) return setTrouble(failed(answer));
+        setForm(answer);
+        const usable = answer.types.filter((one) => !issues || one.issue);
+        if (usable[0]) choose(usable[0].id, usable);
       });
     void projectPeople({ data: { id: projectId } })
       .catch(() => null)
       .then((answer) => answer?.ok && setPeople(answer.people));
-  }, [projectId]);
-  const type = types.find((one) => one.id === typeId);
-  const milestone = type?.planning === "milestone";
+    // Read once per project; `choose` only sets state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, issues]);
+
+  const orNull = (value: string) => value || null;
+  const columns = {
+    title,
+    description,
+    priority_id: orNull(priorityId),
+    severity_id: type?.issue ? orNull(severityId) : null,
+    assignee_id: orNull(assigneeId),
+    start_date: milestone ? orNull(endDate) : orNull(startDate),
+    end_date: orNull(endDate),
+    found_version_id: type?.issue ? orNull(foundVersionId) : null,
+    target_version_id: orNull(targetVersionId),
+    parent_id: parent?.id ?? null,
+  };
+  const filled = Object.fromEntries(
+    Object.entries(values).flatMap(([id, value]) => (isEmpty(value) ? [] : [[id, value!]])),
+  ) as FieldValues;
+  const shown = type ? shownFields(type.form, { columns, fields: filled }) : [];
+  const errorOf = (name: string) =>
+    trouble?.fields
+      .filter((one) => one.field === name || fieldOf(one.field) === name)
+      .map((one) => t(one.message, one.vars))
+      .join(" ") ?? "";
+  const said = (name: string): ReactNode =>
+    errorOf(name) ? (
+      <span role="alert" className="text-xs text-danger">
+        {errorOf(name)}
+      </span>
+    ) : null;
+  /** Those not shown beside a field, with its name. */
+  const elsewhere =
+    trouble?.fields.filter(
+      (one) =>
+        !["title", "description", "severityId", "priorityId", "assigneeId"].includes(
+          fieldOf(one.field),
+        ) && !shown.some((item) => nameOf(item.field.id) === one.field),
+    ) ?? [];
 
   const make = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !type) return;
+    if (!(await secret.check([title, description], "save"))) return;
     setBusy(true);
-    setError("");
-    const orNull = (value: string) => value || null;
+    setTrouble(null);
+    const fields = Object.fromEntries(
+      shown.flatMap(({ field }) =>
+        Object.hasOwn(filled, field.id) ? [[field.id, filled[field.id]]] : [],
+      ),
+    );
     const answer = await packageCreate({
       data: {
         projectId,
         typeId,
         title,
         description,
+        today: localDay(),
         parentId: parent?.id ?? null,
-        priorityId: orNull(priorityId),
-        severityId: type?.issue ? orNull(severityId) : null,
-        assigneeId: orNull(assigneeId),
-        startDate: milestone ? orNull(endDate) : orNull(startDate),
-        endDate: orNull(endDate),
+        priorityId: columns.priority_id,
+        severityId: columns.severity_id,
+        assigneeId: columns.assignee_id,
+        startDate: columns.start_date,
+        endDate: columns.end_date,
+        foundVersionId: columns.found_version_id,
+        targetVersionId: columns.target_version_id,
+        reserved,
+        fields,
       },
     }).catch(() => null);
     setBusy(false);
-    if (answer?.ok) onMade(answer.ref);
-    else setError(answer?.error ?? "No se pudo completar.");
+    if (answer?.ok) return onMade(answer.ref);
+    const failure = failed(answer);
+    setTrouble(failure);
+    // What is wrong in a field folded under «Más datos» is shown.
+    const outside = new Set([
+      "title",
+      ...shown.filter((item) => item.required).map((item) => nameOf(item.field.id)),
+    ]);
+    if (failure.fields.some((one) => !outside.has(one.field))) setMore(true);
   };
   const options = (kind: string) =>
-    choices
+    form?.choices
       .filter((one) => one.kind === kind)
       .map((one) => (
         <option key={one.id} value={one.id}>
           {t(one.name)}
         </option>
       ));
+  const versions = form?.versions.filter((one) => one.state !== "closed") ?? [];
+  const lists = { people, teams: form?.teams ?? [], me };
+  const input = (item: FormField) => (
+    <FieldInput
+      key={item.field.id}
+      field={item.field}
+      label={fieldName(item)}
+      value={values[item.field.id] ?? null}
+      lists={lists}
+      error={errorOf(nameOf(item.field.id))}
+      onChange={(value) => setValues((before) => ({ ...before, [item.field.id]: value }))}
+    />
+  );
+  const version = (label: string, value: string, set: (value: string) => void) => (
+    <Labeled label={label}>
+      <Select value={value} onChange={set}>
+        <option value="">{t("Ninguna")}</option>
+        {versions.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.name}
+          </option>
+        ))}
+      </Select>
+    </Labeled>
+  );
   return (
     <Modal
       title={parent ? t("Nuevo paquete en {0}", { 0: parent.ref }) : t("Nuevo paquete")}
@@ -92,7 +226,7 @@ export function NewPackage({
     >
       <form onSubmit={(event) => void make(event)} data-ui="work-new" className="grid gap-4">
         <Labeled label={t("Tipo")}>
-          <Select value={typeId} onChange={setTypeId}>
+          <Select value={typeId} onChange={(id) => choose(id)}>
             {types.map((one) => (
               <option key={one.id} value={one.id}>
                 {t(one.name)}
@@ -109,8 +243,10 @@ export function NewPackage({
             onChange={(event) => setTitle(event.target.value)}
             className={FIELD}
           />
+          {said("title")}
         </Labeled>
-        <details>
+        {shown.filter((item) => item.required).map(input)}
+        <details open={more} onToggle={(event) => setMore(event.currentTarget.open)}>
           <summary className="flex h-11 cursor-pointer items-center text-sm text-muted hover:text-fg">
             {t("Más datos")}
           </summary>
@@ -122,6 +258,7 @@ export function NewPackage({
                 onChange={(event) => setDescription(event.target.value)}
                 className={AREA}
               />
+              {said("description")}
             </Labeled>
             <div className="grid gap-4 @md:grid-cols-2">
               <Labeled label={t("Prioridad")}>
@@ -129,6 +266,7 @@ export function NewPackage({
                   <option value="">{t("Sin prioridad")}</option>
                   {options("priority")}
                 </Select>
+                {said("priorityId")}
               </Labeled>
               {type?.issue ? (
                 <Labeled label={t("Gravedad")}>
@@ -136,6 +274,7 @@ export function NewPackage({
                     <option value="">{t("Sin gravedad")}</option>
                     {options("severity")}
                   </Select>
+                  {said("severityId")}
                 </Labeled>
               ) : null}
               <Labeled label={t("Asignado")}>
@@ -147,6 +286,7 @@ export function NewPackage({
                     </option>
                   ))}
                 </Select>
+                {said("assigneeId")}
               </Labeled>
               {milestone ? (
                 <Labeled label={t("Fecha")}>
@@ -179,13 +319,42 @@ export function NewPackage({
                   </Labeled>
                 </>
               )}
+              {versions.length && type?.issue
+                ? version(t("Encontrado en"), foundVersionId, setFoundVersionId)
+                : null}
+              {versions.length
+                ? version(t("Previsto para"), targetVersionId, setTargetVersionId)
+                : null}
             </div>
+            {shown.filter((item) => !item.required).map(input)}
+            <label className="flex min-h-11 items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={reserved}
+                onChange={(event) => setReserved(event.target.checked)}
+                className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]"
+              />
+              <span className="grid gap-0.5">
+                <span className="flex items-center gap-1.5">
+                  <Lock aria-hidden="true" className="size-3.5" />
+                  {t("Reservado")}
+                </span>
+                <span className="text-xs text-muted">
+                  {t("Solo lo ven sus personas y quien dirige el proyecto.")}
+                </span>
+              </span>
+            </label>
           </div>
         </details>
-        {error ? (
-          <p role="alert" className="text-sm text-danger">
-            {t(error)}
-          </p>
+        {trouble ? (
+          <div role="alert" className="grid gap-1 text-sm">
+            <p className="text-danger">{t(trouble.error)}</p>
+            {elsewhere.map((one) => (
+              <p key={one.field + one.message} className="text-muted">
+                {labelOf(one.field, type?.form)}: {t(one.message, one.vars)}
+              </p>
+            ))}
+          </div>
         ) : null}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} className={PLAIN}>
@@ -196,6 +365,7 @@ export function NewPackage({
           </button>
         </div>
       </form>
+      {secret.element}
     </Modal>
   );
 }

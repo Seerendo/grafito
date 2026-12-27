@@ -418,4 +418,109 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
         from work_change c where c.package_id = w.id and c.version is not null)`);
     assert.equal(Number(stray!.n), 0);
   });
+
+  test("the two last votes at once: both count, and the step is made once", async () => {
+    const id = await shared();
+    await rows(`insert into work_flow (id, name) values ('votes', 'Votes')`);
+    await rows(
+      `insert into work_flow_version (flow_id, number, state, definition, created_at)
+       values ('votes', 1, 'published', $1::jsonb, 1)`,
+      [
+        JSON.stringify({
+          start: "status-new",
+          statuses: ["status-new", "status-done"],
+          transitions: [
+            {
+              id: "end",
+              name: "Acabar",
+              from: ["status-new"],
+              to: "status-done",
+              approval: { votes: 2, roles: ["direccion"], people: [] },
+            },
+          ],
+        }),
+      ],
+    );
+    await rows("update project_type set flow_id = 'votes' where project_id = $1", [id]);
+    const added = await fn.projectMemberAdd!({
+      as: "ana",
+      data: { id, kind: "user", subjectId: "root", roleId: "direccion" },
+    });
+    assert.equal(added.ok, true, added.error ?? "");
+    for (let round = 0; round < 5; round += 1) {
+      const made = await work.packageCreate!({
+        as: "root",
+        data: { projectId: id, typeId: "task", title: "x" },
+      });
+      const asked = await work.packageStep!({
+        as: "root",
+        data: { id: made.id, version: 1, transition: "end" },
+      });
+      assert.equal(asked.waiting, true, asked.error ?? "");
+      const [waiting] = await rows<{ id: string }>(
+        "select id from work_approval where package_id = $1",
+        [made.id],
+      );
+      const vote = (as: string) =>
+        work.packageVote!({ as, data: { id: made.id, approvalId: waiting!.id, approves: true } });
+      const votes = await Promise.all([vote("ana"), vote("bea"), vote("ana")]);
+      assert.equal(votes.filter((one) => one.ok).length, 2);
+      assert.equal(votes.filter((one) => one.ended === "approved").length, 1);
+      const moves = await rows(
+        "select 1 from work_change where package_id = $1 and kind = 'moved-state'",
+        [made.id],
+      );
+      assert.equal(moves.length, 1);
+    }
+  });
+
+  test("a flow changes while many make packages and move them: none in a state it has not", async () => {
+    const id = await shared();
+    const made = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        work.packageCreate!({ as: "ana", data: { projectId: id, typeId: "bug", title: "x" } }),
+      ),
+    );
+    await rows(`insert into work_flow (id, name) values ('short', 'Short')`);
+    await rows(
+      `insert into work_flow_version (flow_id, number, state, definition, created_at)
+       values ('short', 1, 'published', $1::jsonb, 1)`,
+      [
+        JSON.stringify({
+          start: "status-review",
+          statuses: ["status-review", "status-done"],
+          transitions: [
+            { id: "finish", name: "Acabar", from: ["status-review"], to: "status-done" },
+          ],
+        }),
+      ],
+    );
+    await rows("update work_type set flow_id = 'short' where id = 'bug'");
+    const setup = await (
+      await import("./server-functions.ts")
+    ).loadFunctions("work-setup.functions.ts");
+    const map = { "status-new": "status-review", "status-doing": "status-review" };
+    const answers = await Promise.all([
+      ...made.map((one, index) =>
+        work.packageStep!({
+          as: index % 2 ? "ana" : "bea",
+          data: { id: one.id, version: 1, transition: "start" },
+        }),
+      ),
+      setup.flowMove!({
+        as: "ana",
+        data: { projectId: id, typeId: "bug", flowId: "short", number: 1, map },
+      }),
+      ...Array.from({ length: 8 }, () =>
+        work.packageCreate!({ as: "bea", data: { projectId: id, typeId: "bug", title: "y" } }),
+      ),
+    ]);
+    assert.ok(answers.every((one) => one.code !== "failed"));
+    assert.equal(answers[12]!.ok, true, answers[12]!.error ?? "");
+    const states = await rows<{ status_id: string; n: number }>(
+      "select status_id, count(*) as n from work_package where project_id = $1 group by 1",
+      [id],
+    );
+    assert.deepEqual(states, [{ status_id: "status-review", n: 20 }]);
+  });
 });

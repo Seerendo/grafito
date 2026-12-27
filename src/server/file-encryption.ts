@@ -31,7 +31,8 @@ export const namedFiles = `
   select file_key as key from vault_doc where file_key is not null
   union select file_key from vault_doc_version where file_key is not null
   union select storage_key from mail_attachment where storage_key is not null
-  union select storage_key from chat_file`;
+  union select storage_key from chat_file
+  union select storage_key from work_file`;
 
 function keyFile(): string {
   return join(secretsDir(), "files-master-key");

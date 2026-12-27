@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSION } from "@/domain/permissions";
 import { apiError, failure, requireVisit } from "@/server/api";
 import { fileOf } from "@/server/chat-files";
-import { requireConversation } from "@/server/chat-items";
+import { requireConversation } from "@/server/chat-door";
 import { noteDownload } from "@/server/download-audit";
 import { readToken } from "@/server/file-links";
 import { fileResponse } from "@/server/files";

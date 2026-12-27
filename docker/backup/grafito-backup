@@ -172,7 +172,8 @@ drop_deleted() {
         not exists (select 1 from vault_doc where file_key = b.key)
         and not exists (select 1 from vault_doc_version where file_key = b.key)
         and not exists (select 1 from mail_attachment where storage_key = b.key)
-        and not exists (select 1 from chat_file where storage_key = b.key))" >"$list" &&
+        and not exists (select 1 from chat_file where storage_key = b.key)
+        and not exists (select 1 from work_file where storage_key = b.key))" >"$list" &&
     [ -s "$list" ] && rclone lsf "$FILES" --max-depth 1 >/dev/null 2>&1; then
     rclone delete "$FILES" --files-from-raw "$list" || fail "deleted files could not be dropped from the copy"
   fi
@@ -231,13 +232,17 @@ check() {
     "select (select count(*) from \"user\") || ' people, ' || (select count(*) from vault_doc where not deleted) || ' documents'")"
   status=0
 
-  # A dump from before migration 0061 has no encrypted files.
-  run psql -qc "create table if not exists blob_crypto (storage_key text, location text, sealed_key text)" 2>/dev/null
+  # A dump may be from before encrypted files (0061), those of the chat (0077) or of a package (0105).
+  run psql -qc "create table if not exists blob_crypto (storage_key text, location text, sealed_key text);
+    create table if not exists chat_file (storage_key text);
+    create table if not exists work_file (storage_key text)" 2>/dev/null
   run psql -Atc "
     select coalesce(c.location, f.key) from (
       select file_key as key from vault_doc where file_key is not null and not deleted
       union select file_key from vault_doc_version where file_key is not null
       union select storage_key from mail_attachment where storage_key is not null
+      union select storage_key from chat_file
+      union select storage_key from work_file
     ) f left join blob_crypto c on c.storage_key = f.key" |
     LC_ALL=C sort -u >"$work/wanted"
   # Without MinIO the bytes are in the database itself.

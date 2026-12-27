@@ -2,6 +2,7 @@ import type { Sql } from "@/lib/db";
 import { getBlob } from "./blobs";
 import { classesOf } from "./classification";
 import { ALL, planExport } from "./export";
+import { fileToOpen } from "./projects/files";
 import { VaultError } from "./vault";
 import { safeName, uniqueName, ZIP_LIMIT, ZIP_MAX_ENTRIES, type ZipEntry } from "./zip";
 
@@ -154,9 +155,10 @@ const SUBJECTS: Subject[] = [
       where x.user_id = $1 order by t.name`,
   },
   {
-    // What they did, without what others are called in it.
+    // What they did, without what there was before, which others may have written.
     file: "proyectos/cambios",
-    query: `select c.code, w.at, w.kind, w.changes from work_change w
+    query: `select c.code, w.at, w.kind, (select coalesce(jsonb_agg(x.value - 'from'), '[]'::jsonb)
+        from jsonb_array_elements(w.changes) x) as changes from work_change w
       join project_code c on c.project_id = w.project_id and c.current
       where w.actor_id = $1 order by w.id`,
   },
@@ -174,6 +176,13 @@ const SUBJECTS: Subject[] = [
       join work_package w on w.id = k.package_id
       join project_code c on c.project_id = w.project_id and c.current
       where k.author_id = $1 and k.deleted_at is null order by k.created_at`,
+  },
+  {
+    file: "proyectos/votos",
+    query: `select c.code, w.number, v.approves, v.note, v.at from work_approval_vote v
+      join work_approval a on a.id = v.approval_id join work_package w on w.id = a.package_id
+      join project_code c on c.project_id = w.project_id and c.current
+      where v.user_id = $1 order by v.at`,
   },
   {
     file: "otras-instancias",
@@ -363,6 +372,20 @@ export async function planPersonalData(
     total += Number(item.size ?? 0);
     entries.push({
       path: uniqueName(`datos/chat/adjuntos/${safeName(item.name, "adjunto")}`, names),
+      modified: now,
+      read: async () => (await getBlob(sql, item.storage_key))?.body ?? null,
+    });
+  }
+  const put = await sql<{ id: string; name: string; storage_key: string; size: unknown }>`
+    select id, name, storage_key, size from work_file
+    where uploader_id = ${userId} and package_id is not null order by id
+  `;
+  for (const item of put) {
+    // As when it is opened: they still see its package, and its classification lets it out.
+    if (!(await fileToOpen(sql, userId, item.id))?.download) continue;
+    total += Number(item.size ?? 0);
+    entries.push({
+      path: uniqueName(`datos/proyectos/archivos/${safeName(item.name, "archivo")}`, names),
       modified: now,
       read: async () => (await getBlob(sql, item.storage_key))?.body ?? null,
     });

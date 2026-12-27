@@ -78,8 +78,9 @@ export async function holdOpenProject(tx: Sql, projectId: string): Promise<void>
 }
 
 /** What a field was and what it is. */
-type Value = string | string[] | null;
-export type Change = { field: string; from?: Value; to?: Value };
+type Value = string | string[] | number | boolean | null;
+/** `label`: only when it is read, the name of a custom field. */
+export type Change = { field: string; label?: string; from?: Value; to?: Value };
 
 /** Write in the history, in the transaction of what is told: of the project, or of a package of it. */
 export async function writeChange(

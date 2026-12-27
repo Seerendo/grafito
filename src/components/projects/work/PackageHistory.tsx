@@ -26,6 +26,13 @@ const SAYS: Record<string, string> = {
   "document-removed": "{0} quitó un documento ({1})",
   redacted: "Esta entrada se vació",
   redaction: "{0} vació una entrada del historial",
+  "approval-asked": "{0} pidió aprobar «{1}»",
+  "approval-yes": "{0} aprobó «{1}»",
+  "approval-no": "{0} rechazó «{1}»",
+  "approval-withdrawn": "{0} retiró la petición de aprobación",
+  "evidence-added": "{0} añadió una evidencia: {1}",
+  "file-added": "{0} añadió el archivo {1}",
+  "file-removed": "{0} quitó el archivo {1}",
 };
 
 const ROLE_ONE: Record<PersonRole, string> = {
@@ -38,15 +45,23 @@ const ROLE_ONE: Record<PersonRole, string> = {
 /** Long texts say that they changed, and show what they said before; the rest, from what to what. */
 const LONG = new Set(["description", "acceptance", "comment"]);
 /** What may hold something that should not have been written, such as a password. */
-const TEXTS = new Set([...LONG, "title"]);
+const holdsText = (field: string) =>
+  LONG.has(field) || field === "title" || field === "note" || field.startsWith("fields.");
 
 type Value = ProjectChange["changes"][number]["to"];
+
+/** What whoever voted said. */
+const noteOf = (entry: ProjectChange): string => {
+  const note = entry.changes.find((one) => one.field === "note")?.to;
+  return typeof note === "string" ? note : "";
+};
 
 function shown(field: string, value: Value): string {
   if (value === null || value === undefined || value === "") {
     return field === "classification" ? t("La del proyecto") : "—";
   }
   if (Array.isArray(value)) return value.join(", ") || "—";
+  if (typeof value === "boolean") return value ? t("Sí") : t("No");
   if (field === "classification") return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL] ?? value);
   if (field === "startDate" || field === "endDate" || field === "deadline")
     return showDay(String(value));
@@ -100,6 +115,11 @@ export function PackageHistory({
     if (entry.kind.startsWith("relation-"))
       Object.assign(vars, { 1: value("relation"), 2: value("package") });
     if (entry.kind.startsWith("document-")) vars[1] = value("purpose");
+    if (entry.kind.startsWith("approval-")) vars[1] = value("transition");
+    if (entry.kind.startsWith("file-") || entry.kind === "evidence-added") {
+      const file = entry.changes.find((one) => one.field === "file");
+      vars[1] = String(file?.to ?? file?.from ?? "—");
+    }
     return t(SAYS[entry.kind] ?? "{0} hizo un cambio", vars);
   };
   const listed = (entry: ProjectChange) =>
@@ -108,6 +128,14 @@ export function PackageHistory({
       : entry.kind === "comment-changed"
         ? entry.changes
         : [];
+  const line = (change: ProjectChange["changes"][number]) => {
+    if (change.field === "approval") return t("La aprobación que esperaba dejó de valer");
+    const label =
+      change.field === "comment" ? t("Comentario") : (change.label ?? t(fieldLabel(change.field)));
+    return LONG.has(change.field)
+      ? label
+      : `${label}: ${shown(change.field, change.from)} → ${shown(change.field, change.to)}`;
+  };
   return (
     <details
       data-ui="work-history"
@@ -138,10 +166,7 @@ export function PackageHistory({
                   <ul className="mt-1 grid gap-0.5 text-muted">
                     {listed(entry).map((change) => (
                       <li key={change.field} className="[overflow-wrap:anywhere]">
-                        {change.field === "comment" ? t("Comentario") : fieldLabel(change.field)}
-                        {LONG.has(change.field)
-                          ? null
-                          : `: ${shown(change.field, change.from)} → ${shown(change.field, change.to)}`}
+                        {line(change)}
                         {LONG.has(change.field) && change.from ? (
                           <details className="mt-1">
                             <summary className="flex h-11 cursor-pointer items-center text-xs">
@@ -156,7 +181,12 @@ export function PackageHistory({
                     ))}
                   </ul>
                 ) : null}
-                {manages && entry.changes.some((one) => TEXTS.has(one.field)) ? (
+                {noteOf(entry) ? (
+                  <p className="mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+                    {noteOf(entry)}
+                  </p>
+                ) : null}
+                {manages && entry.changes.some((one) => holdsText(one.field)) ? (
                   <button
                     type="button"
                     onClick={() => setEmptying(entry.id)}

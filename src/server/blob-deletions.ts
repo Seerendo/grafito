@@ -53,6 +53,7 @@ export async function retryDeletions(
         or exists (select 1 from vault_doc_version v where v.file_key = b.key)
         or exists (select 1 from mail_attachment m where m.storage_key = b.key)
         or exists (select 1 from chat_file f where f.storage_key = b.key)
+        or exists (select 1 from work_file f where f.storage_key = b.key)
       )
     )
   `;

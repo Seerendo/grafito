@@ -97,6 +97,8 @@ export async function uploadVaultFile(
     name?: string;
     /** A file sent in the chat: its conversation, and its measures when it is a picture. */
     chat?: { conversationId: string; width: number | null; height: number | null };
+    /** A file put in a work package. */
+    work?: { packageId: string; evidence: boolean };
     onSent?: (bytes: number) => void;
     /** Stopped by signal, the parts sent stay here and the next call goes on after them. */
     held?: HeldUpload;
@@ -125,6 +127,7 @@ export async function uploadVaultFile(
         size: file.size,
         ...target,
         ...(chat ? { chat: chat.conversationId } : {}),
+        ...(options.work ? { work: options.work.packageId } : {}),
       }),
       signal,
     });
@@ -205,6 +208,7 @@ export async function uploadVaultFile(
           ...target,
           ...(options.doc ? { doc: options.doc } : {}),
           ...(chat ? { chat: { ...chat, name, mime } } : {}),
+          ...(options.work ? { work: { ...options.work, name, mime } } : {}),
         }),
         // Not cut by a pause or a cancel: once the parts are sent, the server finishes the file
         // (scan, document) either way, and the answer says which, so nothing stored goes

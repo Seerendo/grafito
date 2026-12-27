@@ -7,6 +7,8 @@ import {
   type Purpose,
   type RelationKind,
 } from "@/domain/projects/package";
+import { formOf, isLink, linkedIds, nameOf } from "@/domain/projects/fields";
+import { countsIn, neededFields, readFlow } from "@/domain/projects/flow";
 import type { Sql } from "@/lib/db";
 import { viewItems, type ItemPick } from "../chat-items.ts";
 import { shareForUser } from "../share.ts";
@@ -20,16 +22,23 @@ import {
   type Change,
 } from "./access.ts";
 import {
+  flowOf,
   holdPackage,
   longText,
   missingPackage,
   packageId,
   packagesById,
   requirePerson,
+  requireSeen,
   stepsFor,
+  transition,
+  voidApproval,
   type Held,
   type ListedPackage,
 } from "./packages.ts";
+import { approvalOf } from "./approvals.ts";
+import { filesOf } from "./files.ts";
+import { formFor, namesOfLinks, readFields, readFormRows } from "./forms.ts";
 import { namesOf, type ProjectChange } from "./projects.ts";
 
 /** One package whole, and what hangs from it: people, relations, comments, documents, history. */
@@ -55,6 +64,8 @@ export type PackageDocument = {
   kind: "document" | "portfolio";
   purpose: Purpose;
   addedBy: string;
+  /** Given as evidence, and changed since. */
+  changed: boolean;
   /** How whoever asks sees it; null when they may not open it, and then it is not named. */
   view: ItemView | null;
 };
@@ -68,6 +79,9 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
       description: string;
       acceptance: string;
       resolution_id: string | null;
+      found_version_id: string | null;
+      target_version_id: string | null;
+      reserved: boolean;
       author_name: string;
       created_at: number;
       archived: boolean;
@@ -76,7 +90,7 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
   >`
     select w.*, c.code, p.level as project_level, p.name as project_name,
       p.archived_at is not null as archived, s.category as status_category, t.planning,
-      f.definition as flow
+      u.flow_id, u.flow_number, f.definition as flow
     from work_package w join project p on p.id = w.project_id
     join project_code c on c.project_id = p.id and c.current
     join work_choice s on s.id = w.status_id join work_type t on t.id = w.type_id
@@ -87,15 +101,20 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
   const mine = row ? await levelIn(sql, actor.id, row.project_id) : 0;
   // In the trash, only for who could bring it back.
   if (!row || !mine || (row.deleted_at !== null && mine < LEVEL.work)) throw missingPackage();
+  await requireSeen(sql, actor, { id, reserved: row.reserved });
   row.mine = mine;
   const [basic] = await sql<{
     responsible: string | null;
     team: string | null;
     resolution: string | null;
+    found: string | null;
+    target: string | null;
   }>`
     select (select name from "user" where id = ${row.responsible_id}) as responsible,
       (select name from work_team where id = ${row.team_id}) as team,
-      (select name from work_choice where id = ${row.resolution_id}) as resolution
+      (select name from work_choice where id = ${row.resolution_id}) as resolution,
+      (select name from project_version where id = ${row.found_version_id}) as found,
+      (select name from project_version where id = ${row.target_version_id}) as target
   `;
   const [people, comments, relations, documents, children] = await Promise.all([
     sql<{ userId: string; name: string; role: PersonRole; reaches: boolean }>`
@@ -118,6 +137,13 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     id,
   );
   const changes = mine >= LEVEL.work && !row.archived;
+  const form = await formFor(sql, row.type_id, row.project_id, row.flow);
+  const flow = readFlow(row.flow);
+  const [links, files, approval] = await Promise.all([
+    namesOfLinks(sql, actor.id, linkedIds(form, row.fields)),
+    filesOf(sql, id),
+    row.deleted_at === null ? approvalOf(sql, actor, row) : null,
+  ]);
   // Whoever is no longer in the project keeps their name in it, and it says so.
   const gone = await withoutAccess(sql, row.project_id, [row.assignee_id, row.responsible_id]);
   return {
@@ -153,6 +179,26 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     endDate: row.end_date,
     deadline: row.deadline as string | null,
     labels: row.labels as string[],
+    foundVersion: row.found_version_id
+      ? { id: row.found_version_id, name: basic?.found ?? "" }
+      : null,
+    targetVersion: row.target_version_id
+      ? { id: row.target_version_id, name: basic?.target ?? "" }
+      : null,
+    reserved: row.reserved,
+    form,
+    // Of another type or put away since, they stay in it but say nothing here.
+    fields: Object.fromEntries(
+      form.flatMap(({ field }) =>
+        Object.hasOwn(row.fields, field.id) ? [[field.id, row.fields[field.id]!]] : [],
+      ),
+    ),
+    /** What the fields name, by its id; without a name, out of reach. */
+    links: Object.fromEntries(links),
+    /** Columns and custom fields that are not edited in this state. */
+    locked: flow && Object.hasOwn(flow.readOnly, row.status_id) ? flow.readOnly[row.status_id] : [],
+    files,
+    approval,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
     closedAt: row.closed_at === null ? null : Number(row.closed_at),
@@ -165,10 +211,11 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     relations,
     documents,
     watching: people.some((one) => one.userId === actor.id && one.role === "watcher"),
-    steps: changes && row.deleted_at === null ? await stepsFor(sql, actor, row) : [],
+    steps: changes && row.deleted_at === null && !approval ? await stepsFor(sql, actor, row) : [],
     may: {
       change: changes && row.deleted_at === null,
       manage: mine >= LEVEL.manage && !row.archived,
+      reserve: changes && (mine >= LEVEL.manage || row.author_id === actor.id),
       remove: changes && (mine >= LEVEL.manage || (row.author_id === actor.id && !children.length)),
     },
   };
@@ -197,6 +244,12 @@ export async function setPerson(
   const own = ask.role === "watcher" && ask.userId === actor.id;
   await sql.transaction(async (tx) => {
     const row = await holdPackage(tx, actor, id, own ? LEVEL.read : LEVEL.work);
+    // Where the flow asks for it, giving it to oneself would be a way around the flow.
+    if (ask.role !== "watcher" && row.mine < LEVEL.manage && countsIn(flowOf(row.flow), ask.role))
+      throw new ProjectError(
+        "El flujo cuenta con ese papel: solo lo da quien dirige el proyecto.",
+        "forbidden",
+      );
     if (ask.on) await requirePerson(tx, row.project_id, ask.userId);
     const done = ask.on
       ? await tx`
@@ -278,6 +331,25 @@ export async function addRelation(
       on conflict (from_id, to_id, kind) do nothing returning id
     `;
     if (made[0]) await tellRelation(tx, actor, "relation-added", row, other, ask);
+  });
+}
+
+/** It is the same as another one: the relation and the step that closes it, both or none. */
+export function markDuplicate(
+  sql: Sql,
+  actor: Actor,
+  id: string,
+  ask: { otherId: string; transition: string; version: number; comment: string },
+) {
+  return sql.transaction(async (tx) => {
+    await addRelation(tx, actor, id, { kind: "duplicates", back: false, otherId: ask.otherId });
+    const [result] = await tx<{ id: string }>`
+      select id from work_choice where id = 'resolution-duplicate' and not archived
+    `;
+    return transition(tx, actor, id, {
+      ...ask,
+      patch: result ? { resolutionId: result.id } : {},
+    });
   });
 }
 
@@ -474,8 +546,11 @@ async function documentsOf(sql: Sql, actor: Actor, id: string): Promise<PackageD
     doc_id: string;
     purpose: Purpose;
     name: string | null;
+    changed: boolean;
   }>`
-    select d.id, d.kind, d.owner_id, d.doc_id, d.purpose, u.name from work_document d
+    select d.id, d.kind, d.owner_id, d.doc_id, d.purpose, u.name,
+      d.stamp <> '' and d.stamp is distinct from work_stamp(d.owner_id, d.doc_id) as changed
+    from work_document d
     left join "user" u on u.id = d.added_by where d.package_id = ${id} order by d.added_at, d.id
     limit 200
   `;
@@ -490,6 +565,7 @@ async function documentsOf(sql: Sql, actor: Actor, id: string): Promise<PackageD
     kind: row.kind,
     purpose: row.purpose,
     addedBy: row.name ?? "",
+    changed: Boolean(row.changed && views[index]),
     view: views[index] ?? null,
   }));
 }
@@ -511,12 +587,15 @@ export async function addDocument(
     const row = await holdPackage(tx, actor, id);
     const made = await tx`
       insert into work_document (id, project_id, package_id, owner_id, kind, doc_id, purpose,
-        added_by, added_at)
+        added_by, added_at, stamp)
       values (${randomUUID()}, ${row.project_id}, ${id}, ${item.ownerId}, ${item.kind}, ${item.id},
-        ${purpose}, ${actor.id}, ${Date.now()}::bigint)
+        ${purpose}, ${actor.id}, ${Date.now()}::bigint,
+        case when ${purpose} = 'evidence' then coalesce(work_stamp(${item.ownerId}, ${item.id}), '')
+          else '' end)
       on conflict do nothing returning id
     `;
     // Its title is not written: who reads the history may not be allowed to know it.
+    if (made[0] && purpose === "evidence") await voidApproval(tx, id);
     if (made[0])
       await writeChange(
         tx,
@@ -541,6 +620,7 @@ export async function removeDocument(
       delete from work_document where id = ${linkId} and package_id = ${id} returning purpose
     `;
     if (!gone) throw new ProjectError("Ese documento ya no está, o no puedes abrirlo.", "missing");
+    if (gone.purpose === "evidence") await voidApproval(tx, id);
     await writeChange(
       tx,
       row.project_id,
@@ -560,11 +640,12 @@ export async function packageHistory(
   id: string,
   before?: number,
 ): Promise<{ changes: ProjectChange[]; more: boolean; projectId: string }> {
-  const [at] = await sql<{ project_id: string; deleted: boolean }>`
-    select project_id, deleted_at is not null as deleted from work_package where id = ${id}
+  const [at] = await sql<{ project_id: string; deleted: boolean; reserved: boolean }>`
+    select project_id, reserved, deleted_at is not null as deleted from work_package where id = ${id}
   `;
   const mine = at ? await levelIn(sql, actor.id, at.project_id) : 0;
   if (!at || !mine || (at.deleted && mine < LEVEL.work)) throw missingPackage();
+  await requireSeen(sql, actor, { id, reserved: at.reserved });
   const rows = await sql<{
     id: number;
     at: number;
@@ -583,7 +664,7 @@ export async function packageHistory(
     kind: row.kind,
     changes: row.changes.filter((change) => change.field !== "commentId"),
   }));
-  const named = await namesOf(sql, actor, shown);
+  const named = await fieldNames(sql, actor, await namesOf(sql, actor, shown));
   return {
     // A relation with one out of reach is not shown here either.
     changes: named.filter(
@@ -594,6 +675,50 @@ export async function packageHistory(
     more: rows.length > 50,
     projectId: at.project_id,
   };
+}
+
+/** The custom fields in the history, by the name they have now and with what they say in words. */
+async function fieldNames(
+  sql: Sql,
+  actor: Actor,
+  changes: ProjectChange[],
+): Promise<ProjectChange[]> {
+  if (!changes.some((entry) => entry.changes.some(({ field }) => field.startsWith("fields."))))
+    return changes;
+  const fields = new Map((await readFields(sql)).map((field) => [nameOf(field.id), field]));
+  const links = changes.flatMap((entry) =>
+    entry.changes.flatMap(({ field, from, to }) => {
+      const type = fields.get(field)?.type;
+      if (!type || !isLink(type)) return [];
+      return [from, to].flat().flatMap((id) => (typeof id === "string" ? [{ type, id }] : []));
+    }),
+  );
+  const names = await namesOfLinks(sql, actor.id, links);
+  return changes.map((entry) => ({
+    ...entry,
+    changes: entry.changes.map((change) => {
+      const field = fields.get(change.field);
+      if (!field) return change;
+      const said = (value: Change["to"]): Change["to"] => {
+        if (value === null || value === undefined) return null;
+        if (field.type === "select" || isLink(field.type))
+          return [value]
+            .flat()
+            .map((one) =>
+              field.type === "select"
+                ? (field.options.choices?.find((choice) => choice.id === one)?.name ?? "—")
+                : (names.get(String(one)) ?? "—"),
+            );
+        return value;
+      };
+      return {
+        field: change.field,
+        label: field.name,
+        from: said(change.from),
+        to: said(change.to),
+      };
+    }),
+  }));
 }
 
 /** Empty an entry of the history: for a password that somebody pasted. It leaves its mark. */
@@ -617,10 +742,12 @@ export async function redactChange(
 /** What the forms of a project choose from. */
 export async function packageChoices(sql: Sql, actor: Actor, projectId: string) {
   await requireLevel(sql, actor.id, projectId, LEVEL.read);
-  const [types, choices, teams] = await Promise.all([
-    sql<ListedPackage["type"]>`
-      select t.id, t.name, t.icon, t.color, t.planning, t.issue from project_type u
-      join work_type t on t.id = u.type_id where u.project_id = ${projectId} and not t.archived
+  const [types, choices, teams, versions, fields, rows] = await Promise.all([
+    sql<ListedPackage["type"] & { template: string; flow: unknown }>`
+      select t.id, t.name, t.icon, t.color, t.planning, t.issue, t.template, f.definition as flow
+      from project_type u join work_type t on t.id = u.type_id
+      join work_flow_version f on f.flow_id = u.flow_id and f.number = u.flow_number
+      where u.project_id = ${projectId} and not t.archived
       order by t.position, t.id
     `,
     sql<{ id: string; kind: string; name: string; color: string; category: string | null }>`
@@ -632,6 +759,21 @@ export async function packageChoices(sql: Sql, actor: Actor, projectId: string) 
       join work_team t on t.id = m.team_id and t.archived_at is null
       where m.project_id = ${projectId} order by t.name
     `,
+    sql<{ id: string; name: string; state: string }>`
+      select id, name, state from project_version where project_id = ${projectId}
+      order by state <> 'open', created_at desc limit 500
+    `,
+    readFields(sql),
+    readFormRows(sql, projectId),
   ]);
-  return { types, choices, teams };
+  return {
+    choices,
+    teams,
+    versions,
+    types: types.map(({ flow, ...type }) => {
+      const read = readFlow(flow);
+      const needed = read ? neededFields(read) : undefined;
+      return { ...type, form: formOf(fields, rows, { typeId: type.id, projectId, needed }) };
+    }),
+  };
 }

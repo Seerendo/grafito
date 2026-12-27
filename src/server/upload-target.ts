@@ -1,6 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { isChatKey, mayUploadChat } from "./chat-files";
 import { holdsKey, ownsKey } from "./files";
+import { isWorkKey, mayUploadWork } from "./projects/file-keys";
 import { mayWriteInPortfolio, shareForUser } from "./share";
 import { subtree } from "./space";
 import { workspaceByOwner } from "./workspace";
@@ -67,6 +68,7 @@ export async function mayUpload(
   portfolioId?: string | null,
 ): Promise<boolean> {
   if (isChatKey(key)) return mayUploadChat(sql, userId, key);
+  if (isWorkKey(key)) return mayUploadWork(sql, userId, key);
   if (ownsKey(userId, key)) return holdsKey(sql, userId, key);
   if (!shareId) return false;
   const share = await shareForUser(sql, userId, shareId);

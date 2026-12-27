@@ -9,6 +9,12 @@ import {
 } from "@/domain/projects/package";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { vaultChoices } from "@/server/vault-choices";
+import { deleteBlob } from "@/server/blobs";
+import { signToken } from "@/server/file-links";
+import { vote, votersOf, withdraw } from "@/server/projects/approvals";
+import { removeWorkFile } from "@/server/projects/files";
+import { sweepWorkFiles } from "@/server/projects/sweeps";
+import type { Moved as Stepped } from "@/server/projects/packages";
 import { audit, door, noteReading, type Context } from "@/server/projects/door";
 import {
   movePackage,
@@ -21,6 +27,7 @@ import {
   addComment,
   addDocument,
   addRelation,
+  markDuplicate,
   packageChoices,
   packageHistory,
   readPackage,
@@ -47,6 +54,7 @@ const text = z.string().max(50_000);
 const listShape = z.object({
   projectId: id,
   show: z.enum(["open", "all", "trash"]).default("open"),
+  only: z.enum(["all", "issues", "triage"]).default("all"),
   query: z.string().max(200).default(""),
 });
 export const packagesList = createServerFn({ method: "GET" })
@@ -89,6 +97,7 @@ export const packageDocuments = createServerFn({ method: "GET" })
   .validator((input: unknown) => documentsShape.parse(input))
   .handler(door(documentsShape, ({ sql, actor }, { query }) => vaultChoices(sql, actor.id, query)));
 
+const PASS_SECONDS = 60 * 60;
 const refShape = z.object({ ref: id });
 export const packageState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -97,7 +106,9 @@ export const packageState = createServerFn({ method: "GET" })
     door(refShape, async (context, { ref }) => {
       const found = await readPackage(context.sql, context.actor, ref);
       await noteReading(context, found.projectId);
-      return { package: found, me: context.actor.id };
+      // Opens the files of the packages they see: pictures cannot carry the session.
+      const { token } = signToken({ work: context.actor.id }, PASS_SECONDS);
+      return { package: found, me: context.actor.id, pass: token };
     }),
   );
 
@@ -136,12 +147,18 @@ const fields = {
   endDate: day.nullable(),
   deadline: day.nullable(),
   labels: z.array(z.string().max(80)).max(50),
+  foundVersionId: id.nullable(),
+  targetVersionId: id.nullable(),
+  reserved: z.boolean(),
+  /** Custom fields: what each one takes is checked with its form. */
+  fields: z.record(id, z.unknown()),
 };
 const { title, ...others } = fields;
 const newShape = z.strictObject({
   projectId: id,
   typeId: id,
   title,
+  today: day.optional(),
   ...z.strictObject(others).partial().shape,
 });
 export const packageCreate = createServerFn({ method: "POST" })
@@ -176,6 +193,13 @@ export const packageUpdate = createServerFn({ method: "POST" })
       );
       if (done.changes.some(({ field }) => field === "classification"))
         await audit(context, data.id, "Cambia la clasificación de un paquete");
+      const reserved = done.changes.find(({ field }) => field === "reserved");
+      if (reserved)
+        await audit(
+          context,
+          data.id,
+          reserved.to ? "Reserva un paquete" : "Abre un paquete reservado",
+        );
       return { version: done.version };
     }),
   );
@@ -193,9 +217,61 @@ export const packageStep = createServerFn({ method: "POST" })
   .handler(
     door(stepShape, async (context, data) => {
       const done = await transition(context.sql, context.actor, data.id, data);
-      tellWork(done.projectId, done.id, done.version);
-      await tellPeople(context, done.id, "state");
-      return { version: done.version };
+      await stepped(context, done);
+      return { version: done.version, waiting: done.waiting };
+    }),
+  );
+
+/** Of a step that was made; or, if it waits, those who can approve it. */
+async function stepped(context: Context, done: Stepped): Promise<void> {
+  tellWork(done.projectId, done.id, done.version);
+  if (done.waiting)
+    await tellPeople(context, done.id, "approval", await votersOf(context.sql, done.id));
+  else await tellPeople(context, done.id, "state");
+}
+
+const voteShape = z.object({ id, approvalId: id, approves: z.boolean(), note: text.default("") });
+export const packageVote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => voteShape.parse(input))
+  .handler(
+    door(voteShape, async (context, data) => {
+      const done = await vote(context.sql, context.actor, data.id, data);
+      tellWork(done.projectId, data.id, done.version);
+      // Rejected, those in it have something to do as well.
+      if (done.ended) await tellPeople(context, data.id, "state");
+      return { ended: done.ended };
+    }),
+  );
+
+const withdrawShape = z.object({ id, partId: id });
+export const packageWithdraw = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => withdrawShape.parse(input))
+  .handler(
+    door(withdrawShape, async ({ sql, actor }, data) => {
+      const { projectId } = await withdraw(sql, actor, data.id, data.partId);
+      tellWork(projectId, data.id);
+      return {};
+    }),
+  );
+
+const duplicateShape = z.object({
+  id,
+  otherId: id,
+  transition: id,
+  version: z.number().int().positive(),
+  comment: text.default(""),
+});
+export const packageDuplicate = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => duplicateShape.parse(input))
+  .handler(
+    door(duplicateShape, async (context, data) => {
+      const done = await markDuplicate(context.sql, context.actor, data.id, data);
+      await touched(context, data.otherId);
+      await stepped(context, done);
+      return { waiting: done.waiting };
     }),
   );
 
@@ -359,6 +435,20 @@ export const packageDocumentRemove = createServerFn({ method: "POST" })
     door(partShape, async (context, data) => {
       await removeDocument(context.sql, context.actor, data.id, data.partId);
       await touched(context, data.id);
+      return {};
+    }),
+  );
+
+export const packageFileRemove = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => partShape.parse(input))
+  .handler(
+    door(partShape, async (context, data) => {
+      const { sql, actor } = context;
+      const { projectId } = await removeWorkFile(sql, actor, data.id, data.partId);
+      tellWork(projectId, data.id);
+      // If its bytes cannot go now, they go with the other cleanings.
+      await sweepWorkFiles(sql, deleteBlob).catch((error) => console.error("[projects]", error));
       return {};
     }),
   );

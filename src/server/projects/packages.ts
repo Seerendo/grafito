@@ -2,14 +2,25 @@ import { randomUUID } from "node:crypto";
 import { stricter, type Level as ClassLevel } from "@/domain/classification";
 import { storableText } from "@/domain/storable";
 import {
+  checkFields,
+  linkedIds,
+  nameOf,
+  withDefaults,
+  type Draft,
+  type FieldValues,
+  type FormField,
+} from "@/domain/projects/fields";
+import {
   checkTransition,
   isClosed,
   lockedIn,
+  neededFields,
   readFlow,
   transitionsFor,
   type Actor as FlowActor,
   type Category,
   type Flow,
+  type Outcome,
 } from "@/domain/projects/flow";
 import {
   clashes,
@@ -33,6 +44,7 @@ import {
   type Change,
   type ProjectLevel,
 } from "./access.ts";
+import { formFor, requireLinks } from "./forms.ts";
 import type { Tag } from "./projects.ts";
 
 /**
@@ -73,6 +85,7 @@ export type ListedPackage = {
   updatedAt: number;
   closed: boolean;
   deleted: boolean;
+  reserved: boolean;
   version: number;
 };
 
@@ -98,6 +111,7 @@ type Row = {
   updated_at: number;
   closed_at: number | null;
   deleted_at: number | null;
+  reserved: boolean;
   version: number;
 };
 
@@ -109,7 +123,7 @@ const tag = (from: string) =>
 const SHOWS = `
   w.id, w.project_id, c.code, w.number, w.title, w.parent_id, w.assignee_id, who.name as assignee_name,
   w.start_date, w.end_date, w.deadline, w.labels, w.level, p.level as project_level, w.updated_at,
-  w.closed_at, w.deleted_at, w.version,
+  w.closed_at, w.deleted_at, w.reserved, w.version,
   jsonb_build_object('id', t.id, 'name', t.name, 'icon', t.icon, 'color', t.color,
     'planning', t.planning, 'issue', t.issue) as type,
   ${tag("s")} as status, ${tag("y")} as priority, ${tag("v")} as severity
@@ -117,7 +131,31 @@ const SHOWS = `
   join project_code c on c.project_id = w.project_id and c.current join work_type t on t.id = w.type_id
   join work_choice s on s.id = w.status_id left join work_choice y on y.id = w.priority_id
   left join work_choice v on v.id = w.severity_id left join "user" who on who.id = w.assignee_id`;
-const REACH = "with reach as materialized (select project_id, level from project_access($1))";
+/** What the person reaches; and of what is reserved in it, what is theirs, asked once for all the rows. */
+const REACH = `with reach as materialized (select project_id, level from project_access($1)),
+  theirs as materialized (
+    select w.id from work_package w join reach r on r.project_id = w.project_id
+    where w.reserved and (r.level = 3 or $1 in (w.author_id, w.assignee_id, w.responsible_id)
+      or exists (select 1 from work_person x
+        where x.package_id = w.id and x.user_id = $1 and x.role <> 'watcher')
+      or exists (select 1 from work_team_member t join work_team g on g.id = t.team_id
+        where t.team_id = w.team_id and t.user_id = $1 and g.archived_at is null)))`;
+
+/** Of a reserved one, only for its people and who manages: goes wherever packages are read. The same as work_reserved_for(). */
+const SEEN = "(not w.reserved or w.id in (select id from theirs))";
+
+/** The same for one that was read already. */
+export async function requireSeen(
+  sql: Sql,
+  actor: Pick<Actor, "id">,
+  row: { id: string; reserved: unknown },
+): Promise<void> {
+  if (!row.reserved) return;
+  const [seen] = await sql<{ yes: boolean }>`
+    select work_reserved_for(${row.id}, ${actor.id}) as yes
+  `;
+  if (!seen?.yes) throw missingPackage();
+}
 
 const listed = (row: Row): ListedPackage => ({
   id: row.id,
@@ -139,6 +177,7 @@ const listed = (row: Row): ListedPackage => ({
   updatedAt: Number(row.updated_at),
   closed: row.closed_at !== null,
   deleted: row.deleted_at !== null,
+  reserved: row.reserved,
   version: row.version,
 });
 
@@ -149,6 +188,8 @@ export const missingPackage = () =>
 export type PackagesAsk = {
   projectId: string;
   show: "open" | "all" | "trash";
+  /** All, those of the tracker, or of them the ones nobody took or without a priority. */
+  only: "all" | "issues" | "triage";
   query: string;
 };
 
@@ -158,15 +199,20 @@ export async function listPackages(
   ask: PackagesAsk,
 ): Promise<{ packages: ListedPackage[]; more: boolean }> {
   await requireLevel(sql, actor.id, ask.projectId, ask.show === "trash" ? LEVEL.work : LEVEL.read);
+  // What waits to be looked at, the oldest first.
+  const order = ask.only === "triage" ? "w.created_at, w.number" : "w.position, w.number";
   const ref = parseRef(ask.query) ?? { number: /^\d{1,15}$/.exec(ask.query.trim())?.[0] };
   const rows = await sql.query<Row>(
     // Which ones first, and then all of theirs: sorting them whole takes five times as long.
     `${REACH}, picked as (
        select w.id from work_package w
        where w.project_id = $2 and (w.deleted_at is not null) = $3 and ($4 or w.closed_at is null)
+         and ${SEEN}
+         and ($8 = 'all' or exists (select 1 from work_type t where t.id = w.type_id and t.issue))
+         and ($8 <> 'triage' or w.assignee_id is null or w.priority_id is null)
          and ($5 = '' or lower(w.title) like $6 or w.number = $7::bigint)
-       order by w.position, w.number limit ${LISTED + 1})
-     select ${SHOWS} where w.id = any(array(select id from picked)) order by w.position, w.number`,
+       order by ${order} limit ${LISTED + 1})
+     select ${SHOWS} where w.id = any(array(select id from picked)) order by ${order}`,
     [
       actor.id,
       ask.projectId,
@@ -175,6 +221,7 @@ export async function listPackages(
       ask.query.trim(),
       containing(ask.query),
       ref.number ?? null,
+      ask.only,
     ],
   );
   return { packages: rows.slice(0, LISTED).map(listed), more: rows.length > LISTED };
@@ -191,7 +238,7 @@ export async function packagesById(
   if (!ids.length) return new Map();
   const rows = await sql.query<Row>(
     `${REACH} select ${SHOWS}
-     where w.id = any(string_to_array($2, E'\\n')) and (w.deleted_at is null or w.id = $3)`,
+     where w.id = any(string_to_array($2, E'\\n')) and ${SEEN} and (w.deleted_at is null or w.id = $3)`,
     [personId, ids.join("\n"), even],
   );
   return new Map(rows.map((row) => [row.id, listed(row)]));
@@ -209,7 +256,7 @@ export async function findPackages(
   const rows = await sql.query<Row>(
     `${REACH}, picked as (
        select w.id from work_package w join reach r on r.project_id = w.project_id
-       where w.deleted_at is null and ($2::text is null or w.project_id = $2) and w.id <> $3
+       where w.deleted_at is null and ${SEEN} and ($2::text is null or w.project_id = $2) and w.id <> $3
          and (lower(w.title) like $4 or (w.number = $5::bigint and exists (
            select 1 from project_code o where o.project_id = w.project_id and o.code = $6)))
        order by w.closed_at is not null, w.updated_at desc, w.id limit 30)
@@ -269,6 +316,9 @@ export type Held = {
   closed_at: number | null;
   deleted_at: number | null;
   version: number;
+  fields: FieldValues;
+  flow_id: string;
+  flow_number: number;
   flow: unknown;
   /** How far who asks gets in its project. */
   mine: number;
@@ -307,6 +357,7 @@ export async function holdPackage(
     if (!project || !row || row.project_id !== at.project_id) continue;
     const mine = await levelIn(tx, actor.id, at.project_id);
     if (!mine) throw missingPackage();
+    await requireSeen(tx, actor, { id, reserved: row.reserved });
     if (mine < level) throw new ProjectError("Tu papel en el proyecto no lo permite.", "forbidden");
     if (project.archived_at !== null)
       throw new ProjectError("El proyecto está archivado: recupéralo para cambiarlo.");
@@ -319,10 +370,12 @@ export async function holdPackage(
       project_level: ClassLevel;
       status_category: Category;
       planning: PackageType["planning"];
+      flow_id: string;
+      flow_number: number;
       flow: unknown;
     }>`
       select c.code, p.level as project_level, s.category as status_category, t.planning,
-        f.definition as flow
+        u.flow_id, u.flow_number, f.definition as flow
       from project p join project_code c on c.project_id = p.id and c.current
       join work_choice s on s.id = ${row.status_id} join work_type t on t.id = ${row.type_id}
       join project_type u on u.project_id = p.id and u.type_id = t.id
@@ -334,7 +387,7 @@ export async function holdPackage(
   throw new ProjectError("Alguien lo está moviendo: prueba otra vez.", "conflict");
 }
 
-function flowOf(raw: unknown): Flow {
+export function flowOf(raw: unknown): Flow {
   const flow = readFlow(raw);
   if (!flow) throw new ProjectError("El flujo de este tipo no se puede leer.");
   return flow;
@@ -348,15 +401,21 @@ const placed = (row: Held, people: { userId: string; role: PersonRole }[]) => ({
 });
 
 /** Who asks, as the flows see them: their level and roles in the project, and what they are in it. */
-async function flowActor(sql: Sql, actor: Pick<Actor, "id">, row: Held): Promise<FlowActor> {
+export async function flowActor(sql: Sql, actor: Pick<Actor, "id">, row: Held): Promise<FlowActor> {
   const people = await sql<{ userId: string; role: PersonRole }>`
     select user_id as "userId", role from work_person
     where package_id = ${row.id} and user_id = ${actor.id}
+  `;
+  const been = await sql<{ field: string }>`
+    select distinct c.value ->> 'field' as field from work_change e, jsonb_array_elements(e.changes) c
+    where e.package_id = ${row.id} and c.value ->> 'field' in ('assigneeId', 'responsibleId')
+      and ${actor.id} in (c.value ->> 'from', c.value ->> 'to')
   `;
   return {
     level: row.mine,
     roles: await rolesIn(sql, actor.id, row.project_id),
     people: roleIn(placed(row, people), actor.id),
+    been: been.map(({ field }) => (field === "assigneeId" ? "assignee" : "responsible")),
   };
 }
 
@@ -397,6 +456,12 @@ export type PackagePatch = Partial<{
   endDate: string | null;
   deadline: string | null;
   labels: string[];
+  foundVersionId: string | null;
+  targetVersionId: string | null;
+  /** Only its own people and who manages the project see it. */
+  reserved: boolean;
+  /** Custom fields, by their id; null takes the value away. */
+  fields: Record<string, unknown>;
 }>;
 
 const line = (text: string, max: number) =>
@@ -461,6 +526,14 @@ async function checkPatch(
     `;
     if (!rows[0]) throw new ProjectError("Ese equipo no participa en el proyecto.");
   }
+  for (const field of ["foundVersionId", "targetVersionId"] as const) {
+    if (!changed.has(field) || !patch[field]) continue;
+    const rows = await tx`
+      select 1 from project_version where id = ${patch[field]} and project_id = ${projectId}
+        and state <> 'closed' for key share
+    `;
+    if (!rows[0]) throw new ProjectError("Esa versión no existe en el proyecto o está cerrada.");
+  }
   if (changed.has("parentId") && patch.parentId)
     await requireParent(tx, projectId, patch.parentId, id);
 }
@@ -493,9 +566,39 @@ async function requireParent(
     throw new ProjectError("Un paquete no puede estar dentro de sí mismo.");
 }
 
+/** The custom fields of a change, checked against the form and with what they name in reach. */
+async function checkCustom(
+  tx: Sql,
+  actor: Pick<Actor, "id">,
+  projectId: string,
+  form: readonly FormField[],
+  stored: Draft | null,
+  change: { columns: Record<string, unknown>; fields?: Record<string, unknown> },
+) {
+  const checked = checkFields(form, stored, change);
+  if (checked.problems.length)
+    throw new ProjectError("Revisa los campos marcados.", "invalid", checked.problems);
+  await requireLinks(tx, actor, projectId, linkedIds(form, checked.set));
+  return checked;
+}
+
+const columnsOf = (patch: PackagePatch, row?: Held): Record<string, unknown> =>
+  Object.fromEntries(
+    PACKAGE_FIELDS.flatMap((field) => {
+      const value = patch[field] === undefined ? row?.[PACKAGE_COLUMN[field]] : patch[field];
+      return value === undefined ? [] : [[PACKAGE_COLUMN[field], value]];
+    }),
+  );
+
 // ── Making ───────────────────────────────────────────────────────────────────
 
-export type NewPackage = PackagePatch & { projectId: string; typeId: string; title: string };
+export type NewPackage = PackagePatch & {
+  projectId: string;
+  typeId: string;
+  title: string;
+  /** The day it is for who makes it, for the fields that start with it. */
+  today?: string;
+};
 
 export async function createPackage(
   sql: Sql,
@@ -525,32 +628,53 @@ export async function createPackage(
     `;
     if (!type) throw new ProjectError("Ese tipo no se usa en este proyecto.");
     const next = cleanPatch(input, type.planning);
-    const given = PACKAGE_FIELDS.filter((field) => next[field] != null && next[field] !== "");
+    const given = PACKAGE_FIELDS.filter(
+      (field) => next[field] != null && next[field] !== "" && next[field] !== false,
+    );
     await checkPatch(tx, projectId, next, new Set(given));
     if (next.startDate && next.endDate && next.endDate < next.startDate)
       throw new ProjectError("La fecha de fin es anterior a la de inicio.");
+    const flow = flowOf(type.flow);
+    const form = await formFor(tx, input.typeId, projectId, type.flow);
+    const at = new Date(now).toISOString();
+    const custom = await checkCustom(
+      tx,
+      actor,
+      projectId,
+      form,
+      null,
+      withDefaults(
+        form,
+        { columns: columnsOf(next), fields: input.fields },
+        { today: input.today ?? at.slice(0, 10), now: at, me: actor.id },
+      ) as { columns: Record<string, unknown>; fields: Record<string, unknown> },
+    );
     const number = Number(project.last_number);
     const labels = JSON.stringify(next.labels ?? []);
     await tx`
       insert into work_package (id, project_id, number, type_id, parent_id, title, description,
         acceptance, status_id, priority_id, severity_id, author_id, author_name, assignee_id,
         responsible_id, team_id, level, start_date, end_date, deadline, labels, position,
-        created_at, updated_at)
+        created_at, updated_at, found_version_id, target_version_id, reserved, fields)
       values (${id}, ${projectId}, ${number}::bigint, ${input.typeId}, ${next.parentId ?? null},
         ${next.title}, ${next.description ?? ""}, ${next.acceptance ?? ""},
-        ${flowOf(type.flow).start}, ${next.priorityId ?? null}, ${next.severityId ?? null},
+        ${flow.start}, ${next.priorityId ?? null}, ${next.severityId ?? null},
         ${actor.id}, ${actor.name}, ${next.assigneeId ?? null}, ${next.responsibleId ?? null},
         ${next.teamId ?? null}, ${next.classification ?? null}, ${next.startDate ?? null}::date,
         ${next.endDate ?? null}::date, ${next.deadline ?? null}::date,
         array(select jsonb_array_elements_text(${labels}::jsonb)), ${number}, ${now}::bigint,
-        ${now}::bigint)
+        ${now}::bigint, ${next.foundVersionId ?? null}, ${next.targetVersionId ?? null},
+        ${next.reserved ?? false}, ${JSON.stringify(custom.set)}::jsonb)
     `;
     await writeChange(
       tx,
       projectId,
       actor,
       "created",
-      given.map((field) => ({ field, to: next[field] as Change["to"] })),
+      [
+        ...given.map((field) => ({ field, to: next[field] as Change["to"] })),
+        ...Object.entries(custom.set).map(([field, to]) => ({ field: nameOf(field), to })),
+      ],
       { packageId: id, version: 1 },
     );
     return { id, ref: formatRef(type.code, number) };
@@ -567,14 +691,17 @@ export type Changed = { id: string; projectId: string; version: number; changes:
  * Write some fields of a package that is held, made on `version`. If others changed something else
  * since, both stand; if it was the same field, it is refused and says who.
  */
-async function applyChange(
+export async function applyChange(
   tx: Sql,
   actor: Actor,
   row: Held,
   version: number,
   patch: PackagePatch,
-  /** What a transition writes besides, and what its history is called. */
-  move?: { statusId: string; closedAt: number | null; flow: Flow; id: string },
+  /** The transition it is made with, which may write what it asks for; `to`, where it leaves it. */
+  move?: {
+    id: string;
+    to?: { statusId: string; closedAt: number | null; approved?: boolean };
+  },
 ): Promise<Changed> {
   const next = cleanPatch(patch, row.planning);
   const changes: Change[] = [];
@@ -592,6 +719,26 @@ async function applyChange(
         : `${column} = $${values.push(next[field])}`,
     );
   }
+  if (patch.fields || changes.length) {
+    const flow = next.typeId && next.typeId !== row.type_id ? null : row.flow;
+    const form = await formFor(tx, next.typeId ?? row.type_id, row.project_id, flow);
+    const stored = { columns: columnsOf({}, row), fields: row.fields };
+    const columns = columnsOf(next);
+    const custom = await checkCustom(tx, actor, row.project_id, form, stored, {
+      columns,
+      fields: patch.fields ?? {},
+    });
+    const was = (id: string) => row.fields[id] ?? null;
+    for (const [id, to] of Object.entries(custom.set))
+      changes.push({ field: nameOf(id), from: was(id), to });
+    for (const id of custom.removed) changes.push({ field: nameOf(id), from: was(id), to: null });
+    if (custom.removed.length || Object.keys(custom.set).length)
+      // Only what was touched: somebody else may be writing another one.
+      sets.push(
+        `fields = (fields - array(select jsonb_array_elements_text($${values.push(JSON.stringify(custom.removed))}::jsonb)))
+           || $${values.push(JSON.stringify(custom.set))}::jsonb`,
+      );
+  }
   const changed = new Set(changes.map((change) => change.field));
   if (version < row.version && changes.length) {
     const since = await tx<{ version: number; actorName: string; changes: Change[] }>`
@@ -606,11 +753,14 @@ async function applyChange(
         clash.map(({ field, by }) => ({ field, message: "Lo cambió {who}.", vars: { who: by } })),
       );
   }
-  const flow = move?.flow ?? flowOf(row.flow);
+  const flow = flowOf(row.flow);
   const locked = lockedIn(
     flow,
     row.status_id,
-    [...changed].map((field) => PACKAGE_COLUMN[field as PackageField]),
+    // The result goes away by itself when it is opened again.
+    [...changed]
+      .filter((field) => !(move?.to && field === "resolutionId" && next.resolutionId === null))
+      .map((field) => PACKAGE_COLUMN[field as PackageField] ?? field),
     move && flow.transitions.find((item) => item.id === move.id),
   );
   if (locked.length)
@@ -627,17 +777,24 @@ async function applyChange(
     if (was !== will && stricter(was, will) === was && row.mine < LEVEL.manage)
       throw new ProjectError("Solo quien dirige el proyecto baja una clasificación.", "forbidden");
   }
+  if (changed.has("reserved") && row.mine < LEVEL.manage && row.author_id !== actor.id)
+    throw new ProjectError(
+      "Solo quien lo creó o dirige el proyecto decide si es reservado.",
+      "forbidden",
+    );
   const start = next.startDate === undefined ? row.start_date : next.startDate;
   const end = next.endDate === undefined ? row.end_date : next.endDate;
   if (start && end && end < start)
     throw new ProjectError("La fecha de fin es anterior a la de inicio.");
-  if (move) {
-    changes.push({ field: "statusId", from: row.status_id, to: move.statusId });
-    sets.push(`status_id = $${values.push(move.statusId)}`);
-    sets.push(`closed_at = $${values.push(move.closedAt)}`);
+  if (move?.to) {
+    changes.push({ field: "statusId", from: row.status_id, to: move.to.statusId });
+    sets.push(`status_id = $${values.push(move.to.statusId)}`);
+    sets.push(`closed_at = $${values.push(move.to.closedAt)}`);
   }
   const done = { id: row.id, projectId: row.project_id, version: row.version, changes };
   if (!changes.length) return done;
+  // What is being approved is what it said when it was asked.
+  if (await voidApproval(tx, row.id)) changes.push({ field: "approval", to: "void" });
   values.push(Date.now(), row.id);
   await tx.query(
     `update work_package set ${sets.join(", ")}, version = version + 1,
@@ -645,23 +802,51 @@ async function applyChange(
     values,
   );
   done.version += 1;
-  await writeChange(tx, row.project_id, actor, move ? "moved-state" : "updated", changes, {
+  await writeChange(tx, row.project_id, actor, move?.to ? "moved-state" : "updated", changes, {
     packageId: row.id,
     version: done.version,
   });
   return done;
 }
 
-/** Another type has to be used in the project, and to have the state the package is in. */
+/** An approval that waits is of no use once the package changes: it has to be asked again. */
+export async function voidApproval(tx: Sql, packageId: string): Promise<boolean> {
+  const rows = await tx`
+    update work_approval set state = 'void', ended_at = ${Date.now()}::bigint
+    where package_id = ${packageId} and state = 'waiting' returning id
+  `;
+  return rows.length > 0;
+}
+
+/**
+ * Another type has to be used in the project, and to have the state the package is in. And it is no
+ * way around a flow: once it has left its start, one with other rules is for who runs the project.
+ */
 async function checkType(tx: Sql, row: Held, typeId: string): Promise<void> {
-  const [type] = await tx<{ flow: unknown }>`
-    select f.definition as flow from project_type u join work_type t on t.id = u.type_id
+  const [type] = await tx<{ flow_id: string; flow_number: number; flow: unknown }>`
+    select u.flow_id, u.flow_number, f.definition as flow
+    from project_type u join work_type t on t.id = u.type_id
     join work_flow_version f on f.flow_id = u.flow_id and f.number = u.flow_number
     where u.project_id = ${row.project_id} and u.type_id = ${typeId} and not t.archived
   `;
   if (!type) throw new ProjectError("Ese tipo no se usa en este proyecto.");
-  if (!flowOf(type.flow).statuses.includes(row.status_id))
+  const [was, next] = [flowOf(row.flow), flowOf(type.flow)];
+  if (!next.statuses.includes(row.status_id))
     throw new ProjectError("Ese tipo no tiene el estado en que está el paquete: cámbialo antes.");
+  if (row.mine >= LEVEL.manage || row.status_id === was.start) return;
+  const asked = async (type: string, flow: unknown) => {
+    const here = new Set((await formFor(tx, type, row.project_id, flow)).map((x) => x.field.id));
+    return [...neededFields(was)]
+      .filter((field) => here.has(field))
+      .sort()
+      .join();
+  };
+  const sameRules = type.flow_id === row.flow_id && type.flow_number === row.flow_number;
+  if (!sameRules || (await asked(row.type_id, row.flow)) !== (await asked(typeId, type.flow)))
+    throw new ProjectError(
+      "Ya está en marcha y ese tipo sigue otro flujo: solo lo cambia quien dirige el proyecto.",
+      "forbidden",
+    );
 }
 
 export function changePackage(
@@ -684,75 +869,112 @@ export function changePackage(
 
 // ── Transitions ──────────────────────────────────────────────────────────────
 
-const draftOf = (row: Held, patch: PackagePatch) => ({
-  columns: Object.fromEntries(
-    PACKAGE_FIELDS.map((field) => [
-      PACKAGE_COLUMN[field],
-      patch[field] === undefined ? row[PACKAGE_COLUMN[field]] : patch[field],
-    ]),
-  ),
-  fields: {},
-});
+/** The package as it would be with a patch, and what is around it, as the flows ask for it. */
+export async function factsFor(tx: Sql, row: Held, patch: PackagePatch, comment: string) {
+  const [around] = await tx<{ evidence: number; open: number }>`
+    select (select count(*)::int from work_document
+        where package_id = ${row.id} and purpose = 'evidence')
+      + (select count(*)::int from work_file where package_id = ${row.id} and evidence) as evidence,
+      (select count(*)::int from work_package where project_id = ${row.project_id}
+        and parent_id = ${row.id} and closed_at is null and deleted_at is null) as open
+  `;
+  const fields = { ...row.fields, ...patch.fields } as FieldValues;
+  return {
+    form: await formFor(tx, row.type_id, row.project_id, row.flow),
+    draft: { columns: columnsOf(patch, row), fields },
+    comment,
+    evidence: Number(around!.evidence),
+    openChildren: Number(around!.open),
+  };
+}
 
-/** The only thing that writes the state of a package. */
+/** Refuse a transition that cannot be made, saying all that it lacks; else, where it goes. */
+export function requireTransition(outcome: Outcome): Extract<Outcome, { kind: "ready" }> {
+  if (outcome.kind === "refused")
+    throw new ProjectError(outcome.message, outcome.reason === "person" ? "forbidden" : "conflict");
+  if (outcome.kind === "missing")
+    throw new ProjectError("Falta algo para dar este paso.", "invalid", outcome.missing);
+  return outcome;
+}
+
+/** What goes with arriving at a state: when it was closed, and no result while it is open. */
+export async function arrival(tx: Sql, row: Held, statusId: string, patch: PackagePatch) {
+  const [to] = await tx<{ category: Category }>`
+    select category from work_choice where id = ${statusId} and kind = 'status'
+  `;
+  if (!to) throw new ProjectError("Ese estado no existe.");
+  const closes = isClosed(to.category);
+  return {
+    to: { statusId, closedAt: closes ? (row.closed_at ?? Date.now()) : null },
+    patch: closes ? patch : { ...patch, resolutionId: null },
+  };
+}
+
+export type Moved = Changed & {
+  commented: boolean;
+  /** It waits in its state for others to approve it. */
+  waiting: boolean;
+};
+
+/** The only thing that writes the state of a package, besides the last vote of an approval. */
 export function transition(
   sql: Sql,
   actor: Actor,
   id: string,
   ask: { transition: string; version: number; comment: string; patch: PackagePatch },
-): Promise<Changed & { commented: boolean }> {
+): Promise<Moved> {
   return sql.transaction(async (tx) => {
     const tree = ask.patch.parentId !== undefined;
     const row = await holdPackage(tx, actor, id, LEVEL.work, { tree });
+    // One asked before it was moved or came back from the trash waits for nothing.
+    await tx`
+      update work_approval set state = 'void', ended_at = ${Date.now()}::bigint
+      where package_id = ${id} and state = 'waiting' and package_version <> ${row.version}::integer
+    `;
+    const waits = await tx`
+      select 1 from work_approval where package_id = ${id} and state = 'waiting'
+    `;
+    if (waits[0])
+      throw new ProjectError("Está esperando una aprobación: retírala o espera.", "conflict");
     const flow = flowOf(row.flow);
-    const [around] = await tx<{ evidence: number; open: number }>`
-      select (select count(*)::int from work_document
-          where package_id = ${id} and purpose = 'evidence') as evidence,
-        (select count(*)::int from work_package
-          where project_id = ${row.project_id} and parent_id = ${id} and closed_at is null and deleted_at is null) as open
-    `;
-    const outcome = checkTransition(
-      flow,
-      ask.transition,
-      row.status_id,
-      await flowActor(tx, actor, row),
-      {
-        form: [],
-        draft: draftOf(row, ask.patch),
-        comment: ask.comment,
-        evidence: Number(around!.evidence),
-        openChildren: Number(around!.open),
-      },
+    const outcome = requireTransition(
+      checkTransition(
+        flow,
+        ask.transition,
+        row.status_id,
+        await flowActor(tx, actor, row),
+        await factsFor(tx, row, ask.patch, ask.comment),
+      ),
     );
-    if (outcome.kind === "refused")
-      throw new ProjectError(
-        outcome.message,
-        outcome.reason === "person" ? "forbidden" : "conflict",
+    let done: Changed;
+    if (outcome.approval) {
+      done = await applyChange(tx, actor, row, ask.version, ask.patch, { id: ask.transition });
+      await tx`
+        insert into work_approval (id, package_id, transition_id, flow_id, flow_number,
+          package_version, asked_by, asked_name, asked_at)
+        values (${randomUUID()}, ${id}, ${ask.transition}, ${row.flow_id}, ${row.flow_number},
+          ${done.version}, ${actor.id}, ${actor.name}, ${Date.now()}::bigint)
+      `;
+      const name = flow.transitions.find((item) => item.id === ask.transition)!.name;
+      await writeChange(
+        tx,
+        row.project_id,
+        actor,
+        "approval-asked",
+        [{ field: "transition", to: name }],
+        { packageId: id },
       );
-    if (outcome.kind === "missing")
-      throw new ProjectError("Falta algo para dar este paso.", "invalid", outcome.missing);
-    if (outcome.approval) throw new ProjectError("Las aprobaciones todavía no están disponibles.");
-    const [to] = await tx<{ category: Category }>`
-      select category from work_choice where id = ${outcome.to} and kind = 'status'
-    `;
-    if (!to) throw new ProjectError("Ese estado no existe.");
-    const closes = isClosed(to.category);
-    const patch = { ...ask.patch };
-    // What is open again has no result yet.
-    if (!closes) patch.resolutionId = null;
-    const done = await applyChange(tx, actor, row, ask.version, patch, {
-      statusId: outcome.to,
-      closedAt: closes ? (row.closed_at ?? Date.now()) : null,
-      flow,
-      id: ask.transition,
-    });
+    } else {
+      const { to, patch } = await arrival(tx, row, outcome.to, ask.patch);
+      done = await applyChange(tx, actor, row, ask.version, patch, { id: ask.transition, to });
+    }
     const body = longText(ask.comment);
     if (body)
       await tx`
         insert into work_comment (id, package_id, author_id, author_name, body, created_at)
         values (${randomUUID()}, ${id}, ${actor.id}, ${actor.name}, ${body}, ${Date.now()}::bigint)
       `;
-    return { ...done, commented: body !== "" };
+    return { ...done, commented: body !== "", waiting: outcome.approval !== null };
   });
 }
 
@@ -761,8 +983,12 @@ export type Step = {
   name: string;
   to: Tag;
   comment: boolean;
-  /** Columns that have to be filled in. */
+  /** Columns, and custom fields as `fields.<id>`, that have to be filled in. */
   fields: string[];
+  evidence: number;
+  childrenClosed: boolean;
+  /** Others have to approve it before it is done. */
+  approval: boolean;
   closes: boolean;
 };
 
@@ -784,6 +1010,9 @@ export async function stepsFor(sql: Sql, actor: Actor, row: Held): Promise<Step[
             to,
             comment: step.require.comment,
             fields: step.require.fields,
+            evidence: step.require.evidence,
+            childrenClosed: step.require.childrenClosed,
+            approval: step.approval !== null,
             closes: isClosed(to.category as Category),
           },
         ]

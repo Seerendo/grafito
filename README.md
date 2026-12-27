@@ -1884,13 +1884,13 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 ## Projects
 
 Projects of an organization, with the people, teams and organizations that take part in them. It is
-off until it is turned on, and **it is being built**: today it has the projects, who is in them and
-their work packages. There are no custom fields or workflows, dates that move others, boards or charts
-yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
+work packages with their own fields and workflows, and the tracker. There are no dates that move
+others, boards or charts yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
-   projects (**Crear**) and who sets up what is common (**Configurar**).
+   projects (**Crear**) and who sets up what is common (**Configuración**).
 3. The **Proyectos** icon of the desktop opens the window.
 
 - **A project** belongs to one organization and has a code, as `RED`, which is never used again for
@@ -1906,6 +1906,19 @@ yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
   comments, relations and documents. Moved to another project it takes a new number, and every one it
   had goes on leading to it. Two people may change different things of one at once; of the same one, the
   second is told who changed it.
+- **Types, fields and workflows** (**Configuración**). Each type of package has its form and its workflow,
+  made without code: which states there are, who may take it from one to another and what that asks for
+  (fields, a comment, evidence, its subtasks closed), and the votes of those who approve it. A workflow
+  is written as a draft and published as a version; each project goes to it when whoever manages it
+  says so, choosing where the packages of a state that is gone go. Managing a project does not skip a
+  workflow. A project may ask for more fields than the type, never for fewer.
+- **Approvals.** The package waits in its state. Whoever asked for it does not vote, and if anything
+  changes meanwhile it has to be asked again. Evidence proves nothing by itself: somebody approves.
+- **Tracker.** Bugs, incidents, requests and risks, what nobody has looked at yet, duplicates closed in
+  one step, and the versions something was found in and is meant for. The level of a risk is an estimate.
+- **Files** (screenshots, logs) go with the package: whoever sees it opens them. There is a warning when
+  one looks like it carries a password; it does not catch them all.
+- **Reserved packages** are seen only by their own people and by who manages the project.
 - **Assigning gives no access**: only who is in the project can be chosen. A document cited in a package
   opens only for who could already open it, and nobody else is told what it is called.
 - **Trash.** What is taken out comes back with its number for 30 days.

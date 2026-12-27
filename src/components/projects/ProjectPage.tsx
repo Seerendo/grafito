@@ -66,6 +66,7 @@ export function ProjectPage({
   const tabs = [
     { id: "resumen", label: t("Resumen") },
     { id: "trabajo", label: t("Trabajo") },
+    { id: "tracker", label: t("Tracker") },
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
     ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
@@ -139,7 +140,9 @@ export function ProjectPage({
           </p>
         ) : null}
         {chosen === "trabajo" ? (
-          <WorkList project={project} onOpen={onWork} />
+          <WorkList key="trabajo" project={project} me={me} onOpen={onWork} />
+        ) : chosen === "tracker" ? (
+          <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
         ) : chosen === "participantes" ? (
           <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
         ) : chosen === "historial" ? (
@@ -273,7 +276,25 @@ const SAYS: Record<string, string> = {
   "member-added": "{0} añadió a {1} como {2}",
   "member-changed": "{0} cambió el papel de {1} a {2}",
   "member-removed": "{0} sacó a {1} del proyecto",
+  "flow-moved": "{0} pasó los paquetes de tipo {1} a la versión {2} de su flujo",
+  "version-saved": "{0} guardó la versión {1}",
+  "version-removed": "{0} quitó la versión {1}",
 };
+
+/** What fills the sentence of each kind: by the field of the change, or the subject and role. */
+function varsOf(entry: ProjectChange): Record<string, string> {
+  const of = (field: string) => {
+    const change = entry.changes.find((one) => one.field === field);
+    return shown(field, change?.to ?? change?.from);
+  };
+  if (entry.kind.startsWith("member-")) {
+    const [subject, role] = entry.changes;
+    return { 1: shown("", subject?.to), 2: shown("", role?.to) };
+  }
+  if (entry.kind === "flow-moved") return { 1: of("typeId"), 2: of("flow") };
+  if (entry.kind.startsWith("version-")) return { 1: of("name") };
+  return {};
+}
 
 const FIELDS: Record<string, string> = {
   name: "Nombre",
@@ -299,13 +320,14 @@ const LONG = new Set(["description", "goals", "scope"]);
 
 function shown(field: string, value: ProjectChange["changes"][number]["to"]): string {
   if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) return value.join(", ") || "—";
   if (field === "kind") return t(KINDS[value as keyof typeof KINDS] ?? value);
   if (field === "classification") return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL] ?? value);
   if (field === "visibility")
     return value === "org" ? t("Toda la organización") : t("Solo quien participa");
   if (field === "startDate" || field === "endDate") return showDay(value);
-  return field === "stateId" || field === "priorityId" ? t(value) : value;
+  return ["stateId", "priorityId", "typeId"].includes(field) ? t(value) : value;
 }
 
 function History({ id }: { id: string }) {
@@ -333,34 +355,29 @@ function History({ id }: { id: string }) {
   return (
     <div className="mx-auto grid max-w-3xl gap-4">
       <ol data-ui="project-history" className="grid gap-4">
-        {changes.map((entry) => {
-          const about = entry.kind.startsWith("member-");
-          const [subject, role] = entry.changes;
-          return (
-            <li key={entry.id} className="border-l-2 border-line pl-4 text-sm">
-              <p>
-                {t(SAYS[entry.kind] ?? "{0} hizo un cambio", {
-                  0: entry.actorName || t("Alguien"),
-                  1: about ? shown("", subject?.to) : "",
-                  2: about ? shown("", role?.to) : "",
-                })}
-              </p>
-              <time className="text-xs text-faint">{showTime(entry.at)}</time>
-              {entry.kind === "updated" ? (
-                <ul className="mt-1 grid gap-0.5 text-muted">
-                  {entry.changes.map((change) => (
-                    <li key={change.field} className="[overflow-wrap:anywhere]">
-                      {t(FIELDS[change.field] ?? change.field)}
-                      {LONG.has(change.field)
-                        ? null
-                        : `: ${shown(change.field, change.from)} → ${shown(change.field, change.to)}`}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          );
-        })}
+        {changes.map((entry) => (
+          <li key={entry.id} className="border-l-2 border-line pl-4 text-sm">
+            <p>
+              {t(SAYS[entry.kind] ?? "{0} hizo un cambio", {
+                0: entry.actorName || t("Alguien"),
+                ...varsOf(entry),
+              })}
+            </p>
+            <time className="text-xs text-faint">{showTime(entry.at)}</time>
+            {entry.kind === "updated" ? (
+              <ul className="mt-1 grid gap-0.5 text-muted">
+                {entry.changes.map((change) => (
+                  <li key={change.field} className="[overflow-wrap:anywhere]">
+                    {t(FIELDS[change.field] ?? change.field)}
+                    {LONG.has(change.field)
+                      ? null
+                      : `: ${shown(change.field, change.from)} → ${shown(change.field, change.to)}`}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ))}
       </ol>
       {more ? (
         <button type="button" onClick={() => void load(changes.at(-1)?.id)} className={PLAIN}>

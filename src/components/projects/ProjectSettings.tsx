@@ -18,6 +18,9 @@ import {
 import type { CatalogChoice } from "@/server/projects/catalog";
 import type { ProjectKind, ReadProject } from "@/server/projects/projects";
 import { Labeled } from "./parts";
+import { FlowMoves } from "./setup/FlowMoves";
+import { ProjectTypes } from "./setup/ProjectTypes";
+import { Versions } from "./setup/Versions";
 
 type Draft = {
   name: string;
@@ -308,6 +311,13 @@ export function ProjectSettings({
           </button>
         </fieldset>
       </form>
+      <ProjectTypes projectId={project.id} locked={project.archived} />
+      <Versions projectId={project.id} locked={project.archived} />
+      <FlowMoves
+        projectId={project.id}
+        locked={project.archived}
+        statusName={(id) => t(choices.find((one) => one.id === id)?.name ?? id)}
+      />
       <section className="grid gap-3 border-t border-line pt-6">
         <h2 className="text-base font-semibold">
           {project.archived ? t("Está archivado") : t("Archivar")}

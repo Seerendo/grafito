@@ -34,7 +34,8 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 /** Those whose value is the id of something else in Grafito. */
 const LINKS = ["user", "team", "project", "package", "document"] as const;
 export type LinkType = (typeof LINKS)[number];
-const isLink = (type: FieldType): type is LinkType => (LINKS as readonly string[]).includes(type);
+export const isLink = (type: FieldType): type is LinkType =>
+  (LINKS as readonly string[]).includes(type);
 
 export const allowsMany = (type: FieldType): boolean => type === "select" || isLink(type);
 
@@ -204,7 +205,8 @@ function checkOne(field: Field, value: unknown, kept: readonly unknown[]): Field
         : fault("Escribe un correo válido.");
     }
     default:
-      return typeof value === "string" && /^[\w.:-]{1,64}$/.test(value)
+      // A document is `<owner>:<document>`: two ids.
+      return typeof value === "string" && /^[\w.:-]{1,160}$/.test(value)
         ? value
         : fault("Elige un elemento de la lista.");
   }
