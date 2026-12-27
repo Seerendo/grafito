@@ -3892,6 +3892,23 @@ built image: `tests/e2e/gantt.e2e.mjs`. Measured with up to 10,000 packages by `
 | On paper, in an SVG and in a CSV goes only what its classification lets out, and it is written in the activity                | ✅     |
 | On a phone it is a list by date, and the drawing can be opened                                                                | ✅     |
 
+## Round 195: projects, phase 7 (hours, absences, load and progress)
+
+`tests/domain/projects/load-progress.test.ts`, `tests/app/time.test.ts`, `tests/server/{time,load,progress}.test.ts`. In Chrome, on
+the built image: `tests/e2e/people-load.e2e.mjs`.
+
+| Case                                                                                                           | Result |
+| -------------------------------------------------------------------------------------------------------------- | ------ |
+| Hours: sent twice are written once; more than 24 h in a day are refused; the remaining effort is only proposed | ✅     |
+| Who works in a project sees their hours and the total of a package, and never those of another person          | ✅     |
+| The load adds up to what is left, and what has no day (late, without dates, room or estimate) is said apart    | ✅     |
+| Work the reader does not reach comes without a name; who manages a project is told only what is free           | ✅     |
+| Load and calendars of others: only with their key, and of the people of the organizations one runs             | ✅     |
+| Trying another person writes nothing, and does not move what is not seen                                       | ✅     |
+| A package with hours is not deleted for good, and the emptying of the trash goes on with the rest              | ✅     |
+| Absences go a year after they end                                                                              | ✅     |
+| Progress by the four methods as in the worked example; with nothing to count it is not available               | ✅     |
+
 ## Useful commands
 
 ```bash

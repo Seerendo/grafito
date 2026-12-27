@@ -1,3 +1,4 @@
+import type { Method } from "@/server/projects/progress";
 import { intl } from "@/app/i18n";
 import type { ListedProject, ProjectKind } from "@/server/projects/projects";
 
@@ -7,6 +8,24 @@ export const KINDS: Record<ProjectKind, string> = {
   project: "Proyecto",
   program: "Programa",
   portfolio: "Portafolio",
+};
+
+/** The name of each method, as it goes after the figure. */
+export const METHOD_NAME: Record<Method, string> = {
+  packages: "por paquetes",
+  weighted: "ponderado",
+  effort: "por esfuerzo",
+  deliverables: "por entregables",
+  manual: "escrito a mano",
+};
+
+/** What each one does, in one line, for whoever chooses it. */
+export const METHOD_HINT: Record<Method, string> = {
+  packages: "Terminados entre todos. No necesita datos: es el de siempre.",
+  weighted: "El avance de cada paquete por su peso, acordado de antemano.",
+  effort: "Lo hecho del esfuerzo estimado. Deja fuera lo que no tiene estimación, y lo dice.",
+  deliverables: "Entregables terminados y aprobados entre todos los entregables.",
+  manual: "La cifra que escribe quien dirige el proyecto, con su nombre y la fecha.",
 };
 
 /** What each level of a role allows. */

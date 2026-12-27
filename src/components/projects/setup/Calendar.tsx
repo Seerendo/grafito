@@ -59,6 +59,7 @@ const proposal = (): CalendarDraft => ({
   week: PROPOSED_WEEK.map(spansOf),
   timeZone: browserZone(),
   exceptions: [],
+  reserved: "0",
 });
 
 /**
@@ -153,7 +154,22 @@ export function WorkCalendarEditor({
           faultAt={(day) => faultAt("day", day)}
           onChange={(week) => change({ ...draft, week })}
         />
-        {person ? null : (
+        {person ? (
+          <Labeled
+            label={t("Reservado cada día para otras cosas, como soporte o reuniones (en %)")}
+          >
+            <input
+              type="number"
+              min={0}
+              max={90}
+              step={5}
+              value={draft.reserved}
+              aria-invalid={fault !== null && "reserved" in fault.at ? true : undefined}
+              onChange={(event) => change({ ...draft, reserved: event.target.value })}
+              className={`${FIELD} max-w-32`}
+            />
+          </Labeled>
+        ) : (
           <ZonePart
             scope={scope}
             value={draft.timeZone}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
-import { AREA, FIELD, KINDS, PLAIN, PRIMARY } from "@/app/projects/look";
+import { AREA, FIELD, KINDS, METHOD_HINT, PLAIN, PRIMARY } from "@/app/projects/look";
 import { SECTION } from "@/app/projects/setup";
 import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
@@ -41,6 +41,8 @@ type Draft = {
   startDate: string;
   endDate: string;
   labels: string;
+  progressMethod: ReadProject["progressMethod"];
+  approvesTime: boolean;
 };
 
 const draftOf = (project: ReadProject): Draft => ({
@@ -60,6 +62,8 @@ const draftOf = (project: ReadProject): Draft => ({
   startDate: project.startDate ?? "",
   endDate: project.endDate ?? "",
   labels: project.labels.join(", "),
+  progressMethod: project.progressMethod,
+  approvesTime: project.approvesTime,
 });
 
 /** Only what was changed goes: two people on different things do not write over each other. */
@@ -79,6 +83,15 @@ function patchOf(before: Draft, now: Draft) {
 }
 
 type Option = { id: string; name: string };
+
+const METHODS = ["packages", "weighted", "effort", "deliverables", "manual"] as const;
+const METHOD_LABEL: Record<Draft["progressMethod"], string> = {
+  packages: "Por paquetes",
+  weighted: "Ponderado",
+  effort: "Por esfuerzo",
+  deliverables: "Por entregables",
+  manual: "Manual",
+};
 
 export function ProjectSettings({
   project,
@@ -284,6 +297,42 @@ export function ProjectSettings({
               <input maxLength={900} {...text("labels")} />
             </Labeled>
           </div>
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-sm text-muted">{t("Cómo se mide el avance")}</legend>
+            {METHODS.map((method) => (
+              <label
+                key={method}
+                className="flex min-h-11 items-start gap-3 rounded-md px-1 py-1.5 text-sm"
+              >
+                <input
+                  type="radio"
+                  name="progress-method"
+                  value={method}
+                  checked={draft.progressMethod === method}
+                  onChange={() => set("progressMethod")(method)}
+                  className="mt-0.5 size-4 shrink-0"
+                />
+                <span className="grid gap-0.5">
+                  <span>{t(METHOD_LABEL[method])}</span>
+                  <span className="text-xs text-muted">{t(METHOD_HINT[method])}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <label className="flex min-h-11 items-start gap-3 px-1 py-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={draft.approvesTime}
+              onChange={(event) => set("approvesTime")(event.target.checked)}
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <span className="grid gap-0.5">
+              <span>{t("Aprobar las horas apuntadas")}</span>
+              <span className="text-xs text-muted">
+                {t("Quien dirige el proyecto aprueba o rechaza las horas de cada persona.")}
+              </span>
+            </span>
+          </label>
           {error ? (
             <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
               <span className="min-w-48 flex-1">{t(error)}</span>

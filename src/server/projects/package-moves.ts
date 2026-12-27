@@ -334,6 +334,13 @@ export async function purgePackage(
     const row = await holdPackage(tx, actor, id, LEVEL.manage, { deleted: true, tree: true });
     const ref = formatRef(row.code, row.number);
     const ids = (await treeOf(tx, row.project_id, id)).map((one) => one.id).join("\n");
+    const [logged] = await tx`
+      select 1 from work_time_entry where package_id = any(string_to_array(${ids}, E'\\n')) limit 1
+    `;
+    if (logged)
+      throw new ProjectError(
+        "Tiene horas apuntadas: no se elimina para siempre mientras exista el proyecto.",
+      );
     const gone = await tx<{ number: number }>`
       delete from work_package where id = any(string_to_array(${ids}, E'\\n'))
         and deleted_at = ${row.deleted_at}::bigint returning number
@@ -367,11 +374,11 @@ export async function copyPackages(
     insert into work_package (id, project_id, number, type_id, parent_id, title, description,
       acceptance, status_id, priority_id, severity_id, author_id, author_name, team_id, level,
       labels, position, created_at, updated_at, schedule_mode, duration_days, duration_from,
-      estimated_minutes, allocation_percent, fields)
+      estimated_minutes, allocation_percent, weight, fields)
     select old.made, ${projectId}, old.place, w.type_id, up.made, w.title, w.description,
       w.acceptance, f.definition ->> 'start', w.priority_id, w.severity_id, ${actor.id},
       ${actor.name}, w.team_id, w.level, w.labels, old.place, ${now}::bigint, ${now}::bigint,
-      w.schedule_mode, w.duration_days, w.duration_from, w.estimated_minutes, w.allocation_percent,
+      w.schedule_mode, w.duration_days, w.duration_from, w.estimated_minutes, w.allocation_percent, w.weight,
       -- Those that name somebody, a day or something else of that project stay in it.
       (select coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb) from jsonb_each(w.fields) k
         join work_field d on d.id = k.key and d.type not in

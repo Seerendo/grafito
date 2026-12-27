@@ -136,6 +136,7 @@ const saveShape = z.object({
       }),
     )
     .max(1000),
+  reservedPercent: z.number().int().min(0).max(90).default(0),
 });
 export const workCalendarSave = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -146,6 +147,8 @@ export const workCalendarSave = createServerFn({ method: "POST" })
       if (data.scope === "project")
         await audit(context, data.ownerId!, "Cambia el calendario laboral del proyecto");
       else if (data.scope !== "person") await configured(context, "Calendario laboral");
+      else if (data.ownerId !== context.actor.id)
+        await audit(context, data.ownerId!, "Cambia el calendario laboral de una persona");
       return done;
     }),
   );

@@ -150,27 +150,31 @@ Decision 16 is about people's working life and may depend on the local law: it d
 | 6     | A simulation is not stored: it lives in the window until it is applied or thrown away                                                                                                                                                       | A stored scenario grows old with the plan it was made from                                                                   |
 | 6     | A baseline says that something is hidden, never how much                                                                                                                                                                                    | A count would tell that it is there                                                                                          |
 | 6     | What is printed or taken to a file goes through the classification, as the table does                                                                                                                                                       | Otherwise the drawing would be a way around it                                                                               |
+| 7     | What an hour entry was before is kept apart from the history of the package                                                                                                                                                                 | Everybody in the project reads that history, and would read the hours of each person                                         |
+| 7     | Who manages a project sees what each person has free, and not that they have other work                                                                                                                                                     | The least that lets them plan; the figure is for whoever has the key                                                         |
+| 7     | An administrator needs the key too to see the load                                                                                                                                                                                          | It is personal data about work, and giving it to oneself is written down                                                     |
+| 7     | The own progress of a package is shown only where the project weighs it                                                                                                                                                                     | Elsewhere it would be a figure that counts for nothing                                                                       |
 
 ## 4. Roadmap
 
 Each phase is committed with its tests, documentation and a green CI before the next one. The extension stays off by default in all.
 
-| Phase                          | Migration       | Size | Accepted when                                                                                                             |
-| ------------------------------ | --------------- | ---- | ------------------------------------------------------------------------------------------------------------------------- |
-| **1. Projects**                | `0103_projects` | M    | Projects and subprojects with people, teams and organizations. Off, nothing changes. An outsider gets nothing at any door |
-| **2. Work packages**           | `0104`          | L    | Identifiers that survive a move; two people do not undo each other; the history says who, when, before and after          |
-| **3. Tracker and workflows**   | `0105`          | L    | Types, states and flows without code; «only QA approves» holds at every door                                              |
-| **4. People and views**        | `0106`          | L    | Mis tareas, person, team, table, Kanban; REST and reading MCP; each count opens the list that makes it                    |
-| **5. Planning**                | `0107`          | L    | The worked cases pass; a cycle is refused with its path; nothing moves without a preview                                  |
-| **6. Gantt and timelines**     | `0108`, `0109`  | L    | The same dates as the table; every gesture has its key; measured with 100 to 10,000 rows                                  |
-| **7. People and hours**        | `0109`          | L    | Load adds up to the remaining effort; nobody without permission reads it at any door                                      |
-| 8. Agile                       | —               | M    | Backlog, sprints, versions, burndown                                                                                      |
-| 9. Automation and integrations | —               | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
-| 10. Graph and assistants       | —               | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
-| 11. Federation                 | —               | M    | Figures by delegation; nothing copied to the Hub                                                                          |
-| 12. Service Desk               | —               | L    | Portal, queues, SLA, mail to ticket                                                                                       |
-| 13. Imports and exports        | —               | L    | Simulation, repeatable import, report of what was lost                                                                    |
-| 14. Consolidation              | —               | M    | Load, security, accessibility, restore                                                                                    |
+| Phase                          | Migration        | Size | Accepted when                                                                                                             |
+| ------------------------------ | ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------- |
+| **1. Projects**                | `0103_projects`  | M    | Projects and subprojects with people, teams and organizations. Off, nothing changes. An outsider gets nothing at any door |
+| **2. Work packages**           | `0104`           | L    | Identifiers that survive a move; two people do not undo each other; the history says who, when, before and after          |
+| **3. Tracker and workflows**   | `0105`           | L    | Types, states and flows without code; «only QA approves» holds at every door                                              |
+| **4. People and views**        | `0106`           | L    | Mis tareas, person, team, table, Kanban; REST and reading MCP; each count opens the list that makes it                    |
+| **5. Planning**                | `0107`           | L    | The worked cases pass; a cycle is refused with its path; nothing moves without a preview                                  |
+| **6. Gantt and timelines**     | `0108`, `0109`   | L    | The same dates as the table; every gesture has its key; measured with 100 to 10,000 rows                                  |
+| **7. People and hours**        | `0110` to `0112` | L    | Load adds up to the remaining effort; nobody without permission reads it at any door                                      |
+| 8. Agile                       | —                | M    | Backlog, sprints, versions, burndown                                                                                      |
+| 9. Automation and integrations | —                | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
+| 10. Graph and assistants       | —                | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
+| 11. Federation                 | —                | M    | Figures by delegation; nothing copied to the Hub                                                                          |
+| 12. Service Desk               | —                | L    | Portal, queues, SLA, mail to ticket                                                                                       |
+| 13. Imports and exports        | —                | L    | Simulation, repeatable import, report of what was lost                                                                    |
+| 14. Consolidation              | —                | M    | Load, security, accessibility, restore                                                                                    |
 
 **The MVP is phases 1 to 7.** Numbers of migrations shift if another change takes one first.
 

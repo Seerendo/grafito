@@ -1885,8 +1885,8 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 
 Projects of an organization, with the people, teams and organizations that take part in them. It is
 off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
-work packages with their own fields and workflows, the tracker, tables, boards, a REST API and the plan
-of dates. There is no load of people yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+work packages with their own fields and workflows, the tracker, tables, boards, a REST API, the plan
+of dates, hours and the load of people. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1937,6 +1937,12 @@ of dates. There is no load of people yet; [the design](docs/PROJECTS-DESIGN.md) 
   wait for the other; or press F2 on a row and write it. **¿Y si…?** tries changes without saving them. **Líneas base** keeps a copy of
   the plan, draws it under the current one and compares them. **Imprimir y exportar** gives landscape sheets, an SVG or a CSV. On a phone
   it is a list by date. In **Tabla y tablero**, **Cronología** draws the packages of any view by person, team, project or another field.
+- **Hours.** Each one logs theirs on a package (**Horas**) and sees them in **Mi tiempo**, with their working hours, absences and
+  load. Logging never changes the remaining effort: it is proposed. In **Ajustes**, a project may ask for hours to be approved.
+- **Load** (**Carga**). Who manages a project sees the work of its people against the time they have, by days, weeks or months, and
+  tries giving a package to somebody else before saving it. To see that of all the people of the organizations somebody runs, give
+  their role **Ver la carga** or **Llevar calendarios**: nobody has them at first, administrators included.
+- **Progress** (**Resumen**), always with how it is measured: by packages, weights, effort, deliverables or written by hand.
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
   assistant reads projects and packages, and does not change them; what the policy of a classification
   closes to assistants does not exist for them, not even in a count.

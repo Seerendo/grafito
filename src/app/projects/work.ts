@@ -1,3 +1,4 @@
+import { showMinutes } from "@/app/projects/time";
 import {
   AlertTriangle,
   Bug,
@@ -54,6 +55,8 @@ const ICONS: Record<string, LucideIcon> = {
   request: Inbox,
   risk: AlertTriangle,
 };
+export { showMinutes };
+
 export const iconOf = (icon: string): LucideIcon => ICONS[icon] ?? CircleDot;
 
 export const SHOWS = { open: "Abiertos", all: "Todos", trash: "Papelera" } as const;
@@ -72,7 +75,10 @@ export const PURPOSE_LABEL: Record<Purpose, string> = {
   deliverable: "Entregable",
 };
 
-export const FIELD_LABEL: Record<PackageField | "statusId" | "ref" | "path", string> = {
+export const FIELD_LABEL: Record<
+  PackageField | "statusId" | "ref" | "path" | "progress" | "weight",
+  string
+> = {
   title: "Título",
   description: "Descripción",
   acceptance: "Criterios de aceptación",
@@ -101,6 +107,8 @@ export const FIELD_LABEL: Record<PackageField | "statusId" | "ref" | "path", str
   estimatedMinutes: "Esfuerzo estimado",
   remainingMinutes: "Esfuerzo restante",
   allocationPercent: "Dedicación (%)",
+  progress: "Avance (%)",
+  weight: "Peso",
   statusId: "Estado",
   ref: "Referencia",
   path: "Camino",
@@ -225,12 +233,6 @@ export function utcInstant(local: string): string | null {
   return local && !Number.isNaN(at.getTime()) ? at.toISOString() : null;
 }
 
-/** Minutes as «1h 30m». */
-export function showMinutes(total: number): string {
-  const hours = Math.floor(total / 60);
-  const minutes = total % 60;
-  return hours && minutes ? `${hours}h ${minutes}m` : hours ? `${hours}h` : `${minutes}m`;
-}
 /** «1h 30m», «90», «1:30», «2h», «45m» or «1,5h» as minutes; NaN when it is none of them. */
 export function readMinutes(text: string): number | null {
   const clean = text.trim().toLowerCase();

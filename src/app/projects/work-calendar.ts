@@ -24,6 +24,8 @@ export type CalendarDraft = {
   /** Null: the one above. */
   timeZone: string | null;
   exceptions: ExceptionDraft[];
+  /** Of a person: how much of each day goes to other things, as it is written. */
+  reserved: string;
 };
 type Saved = {
   week: readonly (readonly Interval[])[] | null;
@@ -34,11 +36,13 @@ type Saved = {
     hours: readonly Interval[] | null;
     label: string;
   }[];
+  reservedPercent?: number;
 };
 export type CalendarInput = {
   week: Interval[][] | null;
   timeZone: string | null;
   exceptions: { from: string; to: string; hours: Interval[] | null; label: string }[];
+  reservedPercent: number;
 };
 /** What is wrong, as a text to translate and its values. */
 export type Fault = { text: string; vars?: Record<string, string | number> };
@@ -112,6 +116,7 @@ export function draftOf(saved: Saved): CalendarDraft {
       hours: item.hours ? spansOf(item.hours) : null,
       label: item.label,
     })),
+    reserved: String(saved.reservedPercent ?? 0),
   };
 }
 
@@ -151,7 +156,7 @@ export type Checked =
       ok: false;
       fault: Fault;
       /** Where: a weekday (0 is Monday), an exception by its key, or the time zone. */
-      at: { day: number } | { exception: string } | { zone: true };
+      at: { day: number } | { exception: string } | { zone: true } | { reserved: true };
     };
 
 /** What is sent to the server, or the first thing it would refuse. */
@@ -200,7 +205,14 @@ export function check(draft: CalendarDraft, scope: string): Checked {
     const label = person ? "" : item.label.replace(/\s+/g, " ").trim().slice(0, 80);
     exceptions.push({ from: item.from, to: item.to, hours, label });
   }
-  return { ok: true, input: { week, timeZone: draft.timeZone, exceptions } };
+  const reservedPercent = person ? Number(draft.reserved.trim() || "0") : 0;
+  if (!Number.isInteger(reservedPercent) || reservedPercent < 0 || reservedPercent > 90)
+    return {
+      ok: false,
+      fault: { text: "Lo reservado va de 0 a 90 %, sin decimales." },
+      at: { reserved: true },
+    };
+  return { ok: true, input: { week, timeZone: draft.timeZone, exceptions, reservedPercent } };
 }
 
 /** The zones to choose from, with those already chosen even if this browser does not list them. */

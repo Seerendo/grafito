@@ -5,10 +5,25 @@ import type { Sql } from "@/lib/db";
 import { logActivity, noteAccess, recordAudit } from "@/server/audit";
 import { extensionActive } from "@/server/extensions";
 import { requireLease } from "@/server/lease";
-import { allows, readUserProfile } from "@/server/profile";
+import { allows, readUserProfile, type UserProfile } from "@/server/profile";
 import { ProjectError, type Actor, type ProjectFault } from "./access.ts";
 
 /** The way in of every server function of the projects, and what each one leaves written. */
+
+export function actorOf(userId: string, profile: UserProfile): Actor {
+  const name = profile.displayName || profile.loginName || "Alguien";
+  const manages = allows(profile, PERMISSION.resourcesManage);
+  return {
+    id: userId,
+    name,
+    loginName: profile.loginName || name,
+    passes: profile.roleId === "admin",
+    creates: allows(profile, PERMISSION.projectsCreate),
+    configures: allows(profile, PERMISSION.projectsAdmin),
+    seesLoad: manages || allows(profile, PERMISSION.resourcesView),
+    keepsCalendars: manages,
+  };
+}
 
 export type Context = { sql: Sql; actor: Actor };
 
@@ -21,18 +36,7 @@ export async function openProjects(userId: string): Promise<Context> {
   if (!active) throw new ProjectError("Los proyectos no están activados.", "forbidden");
   if (!allows(profile, PERMISSION.projectsUse))
     throw new ProjectError("No tienes permiso para usar los proyectos.", "forbidden");
-  const name = profile.displayName || profile.loginName || "Alguien";
-  return {
-    sql,
-    actor: {
-      id: userId,
-      name,
-      loginName: profile.loginName || name,
-      passes: profile.roleId === "admin",
-      creates: allows(profile, PERMISSION.projectsCreate),
-      configures: allows(profile, PERMISSION.projectsAdmin),
-    },
-  };
+  return { sql, actor: actorOf(userId, profile) };
 }
 
 type Failed = { ok: false; error: string; code: ProjectFault | "failed"; fields: Problem[] };

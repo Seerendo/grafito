@@ -185,6 +185,24 @@ const SUBJECTS: Subject[] = [
       where v.user_id = $1 order by v.at`,
   },
   {
+    file: "proyectos/horas",
+    query: `select c.code, w.number, e.spent_on, e.minutes, e.kind, e.note, e.state, e.created_at,
+        (select coalesce(jsonb_agg(jsonb_build_object('at', h.at, 'by', h.actor_name, 'kind', h.kind,
+          'before', h.before) order by h.at, h.id), '[]'::jsonb)
+          from work_time_change h where h.entry_id = e.id) as corrections
+      from work_time_entry e join work_package w on w.id = e.package_id
+      join project_code c on c.project_id = w.project_id and c.current
+      where e.user_id = $1 order by e.spent_on, e.id`,
+  },
+  {
+    file: "proyectos/calendario",
+    query: `select c.week, c.reserved_percent, c.updated_at,
+        (select coalesce(jsonb_agg(jsonb_build_object('from', x.from_date, 'to', x.to_date,
+          'hours', x.hours) order by x.from_date, x.id), '[]'::jsonb)
+          from work_calendar_exception x where x.calendar_id = c.id) as periods
+      from work_calendar c where c.user_id = $1`,
+  },
+  {
     file: "otras-instancias",
     query: `select 'went to' as visit, coalesce(p.name, s.instance_id::text) as instance, s.sub::text as id,
         s.agreed_at as since, s.last_at, s.ended_at is not null as ended

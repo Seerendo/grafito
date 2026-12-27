@@ -4,6 +4,8 @@ import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { projectsList } from "@/server/projects.functions";
 import { ConfigBoard } from "./ConfigBoard";
+import { LoadBoard } from "./load/LoadBoard";
+import { MyTime } from "./load/MyTime";
 import { ProjectList } from "./ProjectList";
 import { ProjectPage } from "./ProjectPage";
 import { TeamsBoard } from "./TeamsBoard";
@@ -11,7 +13,16 @@ import { MyWork } from "./views/MyWork";
 import { WorkViews } from "./views/WorkViews";
 import { PackagePage } from "./work/PackagePage";
 
-type Reach = { create: boolean; configure: boolean; all: boolean; teams: boolean };
+type Reach = {
+  create: boolean;
+  configure: boolean;
+  all: boolean;
+  load: boolean;
+  teams: boolean;
+  me: string;
+};
+
+const PEOPLE = { kind: "people", query: "" } as const;
 
 /** The window of the projects: their list, one of them, and what is common to all. */
 export function ProjectsScreen() {
@@ -21,7 +32,7 @@ export function ProjectsScreen() {
   const [seen, setSeen] = useState(0);
   const load = useCallback(async () => {
     const answer = await projectsList({ data: {} }).catch(() => null);
-    if (answer?.ok) setReach({ ...answer.may, teams: answer.teams });
+    if (answer?.ok) setReach({ ...answer.may, teams: answer.teams, me: answer.me });
     setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
   }, []);
   useEffect(() => void load(), [load]);
@@ -65,6 +76,8 @@ export function ProjectsScreen() {
     { id: "proyectos", label: t("Proyectos") },
     { id: "tareas", label: t("Mis tareas") },
     { id: "vistas", label: t("Todo el trabajo") },
+    { id: "tiempo", label: t("Mi tiempo") },
+    ...(reach?.load ? [{ id: "carga", label: t("Carga") }] : []),
     { id: "plantillas", label: t("Plantillas") },
     ...(reach?.teams ? [{ id: "equipos", label: t("Equipos") }] : []),
     ...(reach?.configure ? [{ id: "configuracion", label: t("Configuración") }] : []),
@@ -84,6 +97,10 @@ export function ProjectsScreen() {
           <MyWork onOpen={openWork} />
         ) : tab === "vistas" ? (
           <WorkViews place="all" projectId={null} title={t("Todo el trabajo")} onOpen={openWork} />
+        ) : tab === "tiempo" ? (
+          <MyTime me={reach.me} onOpen={openWork} />
+        ) : tab === "carga" ? (
+          <LoadBoard scope={PEOPLE} onOpen={openWork} />
         ) : tab === "equipos" ? (
           <TeamsBoard />
         ) : tab === "configuracion" ? (

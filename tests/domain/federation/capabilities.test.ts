@@ -22,6 +22,8 @@ const OUT_OF_REACH = [
   "orgs.manage",
   "plugins.manage",
   "projects.admin",
+  "resources.manage",
+  "resources.view",
   "roles.manage",
   "security.manage",
   "session.manage",

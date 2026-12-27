@@ -15,7 +15,7 @@ import {
   type CalendarDraft,
 } from "../../src/app/projects/work-calendar.ts";
 
-const empty = (): CalendarDraft => ({ week: null, timeZone: null, exceptions: [] });
+const empty = (): CalendarDraft => ({ week: null, timeZone: null, exceptions: [], reserved: "0" });
 
 test("minutes and the clock, with midnight as the end of the day", () => {
   assert.equal(clockOf(480), "08:00");
@@ -93,6 +93,7 @@ test("a saved calendar round trips, and keys do not make it different", () => {
     week: PROPOSED_WEEK,
     timeZone: "Europe/Madrid",
     exceptions: [{ from: "2027-01-06", to: "2027-01-06", hours: null, label: "Reyes" }],
+    reservedPercent: 0,
   };
   const a = draftOf(saved);
   const b = draftOf(saved);

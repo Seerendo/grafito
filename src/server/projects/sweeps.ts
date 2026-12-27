@@ -18,8 +18,11 @@ export async function sweepPackages(sql: Sql, now = Date.now()): Promise<number>
   const [done] = await sql<{ n: number }>`
     with gone as (
       delete from work_package where deleted_at < ${before}::bigint and id in (
-        select id from work_package where deleted_at < ${before}::bigint limit 1000
-      ) returning project_id, number
+        select w.id from work_package w where w.deleted_at < ${before}::bigint
+          -- With hours it stays in the trash: they are somebody's, and go with the project.
+          and not exists (select 1 from work_time_entry t where t.package_id = w.id) limit 1000
+      ) and not exists (select 1 from work_time_entry t where t.package_id = work_package.id)
+      returning project_id, number
     ), told as (
       insert into work_change (project_id, at, kind, changes)
       select g.project_id, ${now}::bigint, 'purged', jsonb_build_array(jsonb_build_object(
@@ -30,6 +33,15 @@ export async function sweepPackages(sql: Sql, now = Date.now()): Promise<number>
     select count(*)::int as n from gone
   `;
   return Number(done!.n);
+}
+
+/** Absences are kept a year after they end: nothing is planned with them any more. */
+export async function sweepAbsences(sql: Sql, now = Date.now()): Promise<void> {
+  const before = new Date(now - 366 * 86_400_000).toISOString().slice(0, 10);
+  await sql`
+    delete from work_calendar_exception x using work_calendar c
+    where c.id = x.calendar_id and c.scope = 'person' and x.to_date < ${before}::date
+  `;
 }
 
 /** The ones left without a package: taken out, or of one that is gone for good. */

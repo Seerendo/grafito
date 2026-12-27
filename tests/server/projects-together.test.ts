@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
@@ -640,6 +641,32 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
         [id],
       );
       assert.equal(wrong.length, 0);
+    });
+
+    test("hours logged at once: one sent twice is written once, and a day has 24 h", async () => {
+      const times = await (
+        await import("./server-functions.ts")
+      ).loadFunctions("time.functions.ts");
+      const project = (await create("ana")).id as string;
+      const two = [await pack(project, "Una"), await pack(project, "Otra")];
+      const day = new Date().toISOString().slice(0, 10);
+      const add = (id: string, at: number) =>
+        times.timeAdd!({ as: "ana", data: { id, packageId: two[at % 2], day, minutes: 300 } });
+      const once = randomUUID();
+      const same = await Promise.all(Array.from({ length: 5 }, () => add(once, 0)));
+      assert.ok(
+        same.every((answer) => answer.ok),
+        same.find((answer) => !answer.ok)?.error ?? "",
+      );
+      const more = await Promise.all(Array.from({ length: 8 }, (_, at) => add(randomUUID(), at)));
+      // 1,440 minutes are four of 300 and what is left does not fit another: one was there already.
+      assert.equal(more.filter((answer) => answer.ok).length, 3);
+      const [sum] = await rows<{ n: number; minutes: number }>(
+        `select count(*)::int as n, sum(minutes)::int as minutes from work_time_entry t
+         join work_package w on w.id = t.package_id where w.project_id = $1`,
+        [project],
+      );
+      assert.deepEqual(sum, { n: 4, minutes: 1200 });
     });
   });
 });

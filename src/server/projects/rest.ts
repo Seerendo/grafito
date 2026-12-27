@@ -6,9 +6,8 @@ import type { Sql } from "@/lib/db";
 import { apiCaller, failure, json, readJson, requirePermission } from "@/server/api";
 import { extensionActive } from "@/server/extensions";
 import { limiter } from "@/server/federation/limiter";
-import { allows, type UserProfile } from "@/server/profile";
-import { ProjectError, type Actor } from "./access.ts";
-import type { Context } from "./door.ts";
+import { ProjectError } from "./access.ts";
+import { actorOf, type Context } from "./door.ts";
 import { tellWork } from "./package-news.ts";
 import { projectId } from "./projects.ts";
 
@@ -19,18 +18,6 @@ import { projectId } from "./projects.ts";
 
 export const PER_MINUTE = 300;
 const counted = limiter(PER_MINUTE);
-
-export function actorOf(userId: string, profile: UserProfile): Actor {
-  const name = profile.displayName || profile.loginName || "Alguien";
-  return {
-    id: userId,
-    name,
-    loginName: profile.loginName || name,
-    passes: profile.roleId === "admin",
-    creates: allows(profile, PERMISSION.projectsCreate),
-    configures: allows(profile, PERMISSION.projectsAdmin),
-  };
-}
 
 const refused = (status: number, error: string, code: string, fields: Problem[] = []) =>
   json({ error, code, fields }, status);

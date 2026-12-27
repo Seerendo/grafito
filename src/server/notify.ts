@@ -394,8 +394,9 @@ async function sweepChat(sql: Sql): Promise<void> {
   if (!(await claimJob(sql, "chat-files", 10 * 60_000))) return;
   const { sweepNotices } = await import("./notices");
   await sweepNotices(sql);
-  const { sweepPackages, sweepWorkFiles } = await import("./projects/sweeps");
+  const { sweepAbsences, sweepPackages, sweepWorkFiles } = await import("./projects/sweeps");
   await sweepPackages(sql);
+  await sweepAbsences(sql);
   const { sweepFiles } = await import("./chat-files");
   const { deleteBlob } = await import("./blobs");
   await sweepFiles(sql, deleteBlob);

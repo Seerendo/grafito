@@ -51,6 +51,8 @@ import { MovePackage } from "./MovePackage";
 import { NewPackage } from "./NewPackage";
 import { PackageFiles } from "./PackageFiles";
 import { PackageHistory } from "./PackageHistory";
+import { OwnProgress } from "./PackageProgress";
+import { PackageTime } from "./PackageTime";
 import { Control, StepDialog, Trouble } from "./StepDialog";
 import { Documents, FindPackage, People, Prose, Relations, Section } from "./PackageParts";
 
@@ -413,6 +415,14 @@ export function PackagePage({
               onOpen={onOpen}
               onChange={() => void load()}
               onTrouble={setTrouble}
+            />
+            <OwnProgress packageId={pkg.id} stamp={pkg.version} onSave={save} />
+            <PackageTime
+              packageId={pkg.id}
+              projectId={pkg.projectId}
+              may={{ work: pkg.may.change, manage: pkg.may.manage }}
+              remaining={pkg.remainingMinutes}
+              onRemaining={(remainingMinutes) => void save({ remainingMinutes })}
             />
             <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
             <Documents pkg={pkg} onChange={() => void load()} />

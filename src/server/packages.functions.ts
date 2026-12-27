@@ -138,7 +138,12 @@ export const packageCreate = createServerFn({ method: "POST" })
     }),
   );
 
-const patchShape = z.object({ id, version: z.number().int().positive(), patch });
+/** And its own progress and weight (server/projects/progress.ts), only from the interface. */
+const ownPatch = patch.extend({
+  progress: z.number().int().min(0).max(100).optional(),
+  weight: z.number().int().min(0).max(10_000).optional(),
+});
+const patchShape = z.object({ id, version: z.number().int().positive(), patch: ownPatch });
 export const packageUpdate = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => patchShape.parse(input))
@@ -154,7 +159,7 @@ const stepShape = z.object({
   version: z.number().int().positive(),
   transition: id,
   comment: text.default(""),
-  patch: patch.default({}),
+  patch: ownPatch.default({}),
 });
 export const packageStep = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

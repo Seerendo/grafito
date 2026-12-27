@@ -53,8 +53,8 @@ and `src/server/planning.functions.ts`; the tab **Planificación** of a project,
 
 | Built                                                                                                                                 | Not built                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Working calendars of the instance, organizations and projects, with their screens                                                     | The screen of a person's calendar, and absences: phase 7            |
-| `schedule()`: dependencies FS, SS, FF, SF with lags, milestones, parents, deadlines, «not before», manual and automatic, actual dates | Progress, weights, load and logged hours: phase 7                   |
+| Working calendars of the instance, organizations and projects, with their screens                                                     | The screen of a person's calendar, and absences: built in phase 7   |
+| `schedule()`: dependencies FS, SS, FF, SF with lags, milestones, parents, deadlines, «not before», manual and automatic, actual dates | Progress, weights, load and logged hours: built in phase 7          |
 | Fixed duration, or by effort over the calendar of the assignee and their dedication                                                   | The Gantt, the simulation on screen and baselines: built in phase 6 |
 | Dependencies within a project and from another one; cycles refused, also across projects                                              | Undo of a planning, and an operation id in the history              |
 | Preview, accept with a fingerprint, plan again, move what is left from a day; one notice per person in the bell                       | Package dates in Grafito's calendar, and daily reminders            |
@@ -615,7 +615,16 @@ error. The figures say nothing about whether the Gantt supports that many.
 
 ## 5. Progress, baselines and logged hours
 
-**Not built** yet: progress and logged hours, phase 7. Baselines are built (5.3); the estimated and remaining effort is stored since phase 5.
+**Built** in phases 5 to 7: progress in `src/domain/projects/progress.ts` and `src/server/projects/progress.ts`, hours in
+`src/server/projects/time.ts`. Where they differ from what follows:
+
+- A **deliverable** is a package of a type with the deliverable icon. It is approved when it is finished and, if a step of its flow into that state
+  asks for an approval, that approval was what finished it.
+- A package's own progress is typed, from 0 to 99 while it is open, and shown only where the project weighs its packages. It is **not** taken from
+  the remaining effort. Opened again with 100, it goes to 99.
+- The figure says when there is a subproject that the reader does not reach, not how much is missing. It does not say how many archived ones are out.
+- Nobody approves their own hours unless they are the only one who manages the project. Rejected ones do not count.
+- A package with hours cannot be deleted for good while its project exists.
 
 ### 5.1 Methods
 
@@ -687,7 +696,15 @@ A package deleted for good is shown as it was only to who manages the project, a
 
 ## 6. Capacity and load
 
-**Not built**: phase 7. Today a person's calendar is read and changed only by that person, through the server functions.
+**Built** in phase 7: `src/domain/projects/load.ts`, `src/server/projects/load.ts` and `src/components/projects/load/`. It is in **Carga**
+of a project, in **Carga** of the window for who has `resources.view`, and in **Mi tiempo** for oneself. Where it differs from what follows:
+
+- Without a remaining effort, the estimated one counts. A package with others inside does not count, as in 5.2.
+- Weeks and months warn of too much; days only shade.
+- Whoever manages a project is told what each person has **free** for it, not that there is other work. That figure is only for `resources.view`.
+- What if somebody else did it changes the load and not the dates: one planned by effort may get others once it is saved.
+- The view of one person lists their open packages, with those that are late. It does not mark the blocked nor the critical ones.
+- Absences are deleted a year after they end. It is not configurable.
 
 ### 6.1 Calculation
 
@@ -841,9 +858,9 @@ The protocol was:
 Note 3 plans up to `0106`; these would follow, one per phase. The statements below run on PGLite over stand-in tables; indexes still have to be measured.
 
 **Built**: `migrations/0107_planning.sql` has `work_calendar`, `work_calendar_exception`, `work_dependency` and the columns of
-8.1. It differs from what was proposed here: the dependencies are in `work_dependency`; `work_calendar` has no
-`reserved_percent`; and a period of a calendar keeps neither who wrote it nor when, as the calendar is saved whole. The tables
-below are not built.
+8.1. It differs from what was proposed here: the dependencies are in `work_dependency`; and a period of a calendar keeps neither who wrote it nor when, as the calendar is saved whole. `reserved_percent`
+came with `0112_resources.sql`. Baselines are in `0108_baselines.sql` and hours in `0110_time.sql`, which adds
+`work_time_change` with what an entry was before each correction, and lets a whole project be deleted with its hours.
 
 ```sql
 create table if not exists project_baseline (
@@ -910,7 +927,7 @@ Note 3 gives `start_date`, `end_date`, `deadline`, `parent_id`, `assignee_id`, `
 | `actual_start`, `actual_end`             | date    | Written by the workflow on starting and finishing (**built**: not proposed) |
 | `estimated_minutes`, `remaining_minutes` | integer | ≥ 0 or null: null is «not known», not zero                                  |
 | `allocation_percent`                     | integer | 1 to 100, 100 by default                                                    |
-| `progress`, `weight`                     | integer | 0 to 100; weight ≥ 0, 1 by default. **Not built**: phase 7                  |
+| `progress`, `weight`                     | integer | 0 to 100; weight ≥ 0, 1 by default. Built in `0111_progress.sql`            |
 
 And the project: `progress_method` and `planned_at` (last planning, to know whether a calendar is newer). Its `end_date` acts as its deadline. Packages in the trash are out of the
 plan, like cancelled ones. **Built**: `planned_at`, and `planned_from`, the day what is left was last planned from; `progress_method`

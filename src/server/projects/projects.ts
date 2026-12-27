@@ -170,11 +170,13 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
       created_at: number;
       created_by_name: string;
       given: boolean;
+      progress_method: NonNullable<ProjectPatch["progressMethod"]>;
+      approves_time: boolean;
     }
   >(
     `with reach as materialized (select project_id, level from project_access($1))
      select p.description, p.goals, p.scope, p.visibility, p.labels, p.template, p.version,
-       p.created_at, p.created_by_name,
+       p.created_at, p.created_by_name, p.progress_method, p.approves_time,
        exists (select 1 from project_access($1, false) g where g.project_id = p.id) as given, ${SHOWS}
      where p.id = $2`,
     [actor.id, id],
@@ -196,6 +198,8 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
     visibility: row.visibility,
     labels: row.labels,
     template: row.template,
+    progressMethod: row.progress_method,
+    approvesTime: row.approves_time,
     version: row.version,
     createdAt: Number(row.created_at),
     createdBy: row.created_by_name,
@@ -415,7 +419,8 @@ export async function createProject(sql: Sql, actor: Actor, input: NewProject): 
         labels: string[];
       }>`
         update project p set description = m.description, goals = m.goals, scope = m.scope,
-          labels = m.labels, level = m.level, visibility = m.visibility, priority_id = m.priority_id
+          labels = m.labels, level = m.level, visibility = m.visibility, priority_id = m.priority_id,
+          progress_method = m.progress_method, approves_time = m.approves_time
         from project m where p.id = ${id} and m.id = ${input.templateId} and m.template
         returning p.level, p.visibility, p.priority_id, p.labels
       `;
@@ -453,6 +458,10 @@ export type ProjectPatch = Partial<{
   startDate: string | null;
   endDate: string | null;
   labels: string[];
+  /** How its progress is worked out (progress.ts). */
+  progressMethod: "packages" | "weighted" | "effort" | "deliverables" | "manual";
+  /** The hours logged in it wait for somebody to approve them (time.ts). */
+  approvesTime: boolean;
 }>;
 
 /** What each field is in the table. The code has its own. */
@@ -472,6 +481,8 @@ const COLUMN = {
   startDate: "start_date",
   endDate: "end_date",
   labels: "labels",
+  progressMethod: "progress_method",
+  approvesTime: "approves_time",
 } as const satisfies Record<Exclude<keyof ProjectPatch, "code">, string>;
 
 type Value = Change["to"];

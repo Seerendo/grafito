@@ -10,7 +10,8 @@ import { packageHistory, readPackage, type ReadPackage } from "@/server/projects
 import { missingPackage, type ListedPackage } from "@/server/projects/packages";
 import { listProjects, readProject, type ListedProject } from "@/server/projects/projects";
 import { countWork, findWork, type FoundPackage } from "@/server/projects/query";
-import { actorOf, listAsk, type ListParam } from "@/server/projects/rest";
+import { actorOf } from "@/server/projects/door";
+import { listAsk, type ListParam } from "@/server/projects/rest";
 import type { ToolResult } from "../corpus.ts";
 import { text, yesNo } from "./args.ts";
 import type { Tool, ToolContext } from "./tool.ts";

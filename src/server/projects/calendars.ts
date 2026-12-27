@@ -12,6 +12,7 @@ import {
   type WorkCalendar,
 } from "@/domain/projects/calendar";
 import type { Sql } from "@/lib/db";
+import { administeredOrgs } from "../share-admin.ts";
 import { holdOpenProject, LEVEL, ProjectError, requireLevel, type Actor } from "./access.ts";
 import { requireConfigures } from "./catalog.ts";
 
@@ -33,6 +34,8 @@ export type SavedCalendar = {
   week: Interval[][] | null;
   timeZone: string | null;
   exceptions: Exception[];
+  /** Of a person: how much of each day goes to other things. */
+  reservedPercent: number;
   version: number;
   updatedAt: number;
 };
@@ -47,12 +50,13 @@ async function readWhere(sql: Sql, where: string, values: unknown[]): Promise<Ke
     base_org_id: string | null;
     week: Interval[][] | null;
     time_zone: string | null;
+    reserved_percent: number;
     version: number;
     updated_at: number;
     exceptions: Exception[];
   }>(
     `select c.scope, coalesce(c.org_id, c.project_id, c.user_id) as owner, c.base_org_id, c.week,
-       c.time_zone, c.version, c.updated_at,
+       c.time_zone, c.reserved_percent, c.version, c.updated_at,
        coalesce((select jsonb_agg(jsonb_build_object('from', x.from_date::text, 'to', x.to_date::text,
          'hours', x.hours, 'label', x.label) order by x.from_date, x.id)
          from work_calendar_exception x where x.calendar_id = c.id), '[]'::jsonb) as exceptions
@@ -66,16 +70,39 @@ async function readWhere(sql: Sql, where: string, values: unknown[]): Promise<Ke
     week: row.week,
     timeZone: row.time_zone,
     exceptions: row.exceptions,
+    reservedPercent: Number(row.reserved_percent),
     version: row.version,
     updatedAt: Number(row.updated_at),
   }));
 }
 
+const keeps = async (sql: Sql, actor: Actor, userId: string) =>
+  actor.keepsCalendars && (await peopleRun(sql, actor, [userId])).length > 0;
+
+/** Of these people, or of all, those of the organizations that one runs and the ones below. */
+export async function peopleRun(
+  sql: Sql,
+  actor: Actor,
+  only: readonly string[] | null = null,
+): Promise<string[]> {
+  const ids = await administeredOrgs(sql, actor.id, actor.passes);
+  if (!ids.length) return [];
+  const rows = await sql<{ id: string }>`
+    with recursive tree(id) as (
+      select id from app_org where id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+      union select o.id from app_org o join tree on o.parent_id = tree.id
+    )
+    select distinct m.user_id as id from app_org_member m join tree on tree.id = m.org_id
+    where ${only === null}::boolean or m.user_id = any(string_to_array(${(only ?? []).join("\n")}, E'\\n'))
+  `;
+  return rows.map((row) => row.id);
+}
+
 async function requireMay(sql: Sql, actor: Actor, scope: CalendarScope, ownerId: string | null) {
   if (scope === "project") await requireLevel(sql, actor.id, ownerId!, LEVEL.manage);
   else if (scope !== "person") requireConfigures(actor);
-  // Hours and absences are about people: each one's own, until phase 7 says who else.
-  else if (ownerId !== actor.id)
+  // Hours and absences are about people: one's own, or of those of the organizations one runs.
+  else if (ownerId !== actor.id && !(await keeps(sql, actor, ownerId!)))
     throw new ProjectError("Cada persona cambia su propio calendario.", "forbidden");
 }
 
@@ -83,6 +110,7 @@ const EMPTY: SavedCalendar = {
   week: null,
   timeZone: null,
   exceptions: [],
+  reservedPercent: 0,
   version: 0,
   updatedAt: 0,
 };
@@ -100,9 +128,9 @@ export async function readCalendar(
   const own = levels.find((item) => item.scope === scope && item.ownerId === ownerId) as
     Kept | undefined;
   const above = levels.filter((item) => item !== own);
-  const { week, timeZone, exceptions, version, updatedAt } = own ?? EMPTY;
+  const { week, timeZone, exceptions, reservedPercent, version, updatedAt } = own ?? EMPTY;
   return {
-    own: { week, timeZone, exceptions, version, updatedAt },
+    own: { week, timeZone, exceptions, reservedPercent, version, updatedAt },
     above: {
       week: (above.find((item) => item.week)?.week ?? null) as Interval[][] | null,
       timeZone: zoneOf(above),
@@ -138,7 +166,9 @@ const baseOf = (sql: Sql, ids: readonly string[]) => sql<{ id: string; org: stri
   from "user" u where u.id = any(string_to_array(${ids.join("\n")}, E'\\n'))
 `;
 
-export type CalendarInput = Pick<SavedCalendar, "week" | "timeZone" | "exceptions">;
+export type CalendarInput = Pick<SavedCalendar, "week" | "timeZone" | "exceptions"> & {
+  reservedPercent?: number;
+};
 
 function clean(input: CalendarInput, scope: CalendarScope): CalendarInput {
   const { week, timeZone } = input;
@@ -162,7 +192,8 @@ function clean(input: CalendarInput, scope: CalendarScope): CalendarInput {
     const label = item.label.replaceAll("\0", "").replace(/\s+/g, " ").trim().slice(0, 80);
     return { ...item, label: scope === "person" ? "" : label };
   });
-  return { week, timeZone, exceptions };
+  const reservedPercent = scope === "person" ? (input.reservedPercent ?? 0) : 0;
+  return { week, timeZone, exceptions, reservedPercent };
 }
 
 /** Write one whole, over the version that was read. */
@@ -194,11 +225,13 @@ export async function saveCalendar(
     const id = found?.id ?? randomUUID();
     const week = next.week && JSON.stringify(next.week);
     await tx`
-      insert into work_calendar (id, scope, org_id, project_id, user_id, week, time_zone, updated_at)
+      insert into work_calendar (id, scope, org_id, project_id, user_id, week, time_zone,
+        reserved_percent, updated_at)
       values (${id}, ${scope}, ${scope === "org" ? ownerId : null},
         ${scope === "project" ? ownerId : null}, ${scope === "person" ? ownerId : null},
-        ${week}::jsonb, ${next.timeZone}, ${Date.now()}::bigint)
+        ${week}::jsonb, ${next.timeZone}, ${next.reservedPercent}::integer, ${Date.now()}::bigint)
       on conflict (id) do update set week = excluded.week, time_zone = excluded.time_zone,
+        reserved_percent = excluded.reserved_percent,
         updated_at = excluded.updated_at, version = work_calendar.version + 1
     `;
     await tx`delete from work_calendar_exception where calendar_id = ${id}`;
@@ -262,3 +295,33 @@ export async function daysOfPeople(
   return out;
 }
 export const personKey = (userId: string, percent: number) => `${percent} ${userId}`;
+
+/** The hours of some people whatever the project, and how much of them is kept for other things. */
+export async function daysOfEach(
+  sql: Sql,
+  ids: readonly string[],
+  range: { from: string; to: string },
+): Promise<Map<string, { days: CompiledCalendar; reserved: number }>> {
+  const always = compileCalendar([{ week: Array(7).fill(1440), exceptions: [] }], range)!;
+  const asked = ids.map((userId) => ({ userId, percent: 100 }));
+  const found = await daysOfPeople(sql, asked, range, always);
+  const kept = await sql<{ id: string; reserved: number }>`
+    select user_id as id, reserved_percent as reserved from work_calendar
+    where user_id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+  `;
+  const reserved = new Map(kept.map((row) => [row.id, Number(row.reserved)]));
+  return new Map(
+    ids.flatMap((id) => {
+      const days = found.get(personKey(id, 100));
+      return days ? [[id, { days, reserved: reserved.get(id) ?? 0 }] as const] : [];
+    }),
+  );
+}
+
+/** Which day it is for the installation. */
+export async function instanceToday(sql: Sql): Promise<string> {
+  const [row] = await sql<{ zone: string | null }>`
+    select time_zone as zone from work_calendar where scope = 'instance'
+  `;
+  return local(Date.now(), row?.zone ?? "UTC").date;
+}

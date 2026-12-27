@@ -19,6 +19,9 @@ export type Actor = {
   creates: boolean;
   /** Their role lets them set the roles, the lists and the teams up. */
   configures: boolean;
+  /** The load of the people of the organizations they run; and their calendars. */
+  seesLoad: boolean;
+  keepsCalendars: boolean;
 };
 
 export type ProjectFault = "missing" | "forbidden" | "invalid" | "conflict";

@@ -493,6 +493,9 @@ export type PackagePatch = Partial<{
   estimatedMinutes: number | null;
   remainingMinutes: number | null;
   allocationPercent: number;
+  /** Its own progress, 0 to 99 while open (progress.ts); and its weight, 0 to 10,000. */
+  progress: number;
+  weight: number;
   /** Custom fields, by their id; null takes the value away. */
   fields: Record<string, unknown>;
 }>;
@@ -803,6 +806,17 @@ export async function applyChange(
         : `${column} = $${values.push(next[field])}`,
     );
   }
+  for (const [field, most, message] of [
+    ["progress", 100, "El avance va de 0 a 100."],
+    ["weight", 10_000, "El peso va de 0 a 10 000."],
+  ] as const) {
+    const value = next[field];
+    if (value === undefined || same(value, row[field])) continue;
+    if (!Number.isInteger(value) || value < 0 || value > most)
+      throw new ProjectError(message, "invalid", [{ field, message }]);
+    changes.push({ field, from: row[field] as number, to: value });
+    sets.push(`${field} = $${values.push(value)}`);
+  }
   if (patch.fields || changes.length) {
     const flow = next.typeId && next.typeId !== row.type_id ? null : row.flow;
     const form = await formFor(tx, next.typeId ?? row.type_id, row.project_id, flow);
@@ -871,6 +885,15 @@ export async function applyChange(
   if (start && end && end < start)
     throw new ProjectError("La fecha de fin es anterior a la de inicio.");
   await checkDates(tx, row, next, changed);
+  // Finished, it counts as 100 and keeps what was written; open, it is never 100.
+  if (changed.has("progress") && !move?.to?.own.includes("progress" as PackageField)) {
+    if ((move?.to ? move.to.closedAt : row.closed_at) !== null)
+      throw new ProjectError("Está cerrado: su avance ya no se escribe.", "conflict");
+    if (next.progress === 100)
+      throw new ProjectError("El 100 % es de lo terminado: déjalo en 99 o termínalo.", "invalid", [
+        { field: "progress", message: "El 100 % es de lo terminado: déjalo en 99 o termínalo." },
+      ]);
+  }
   if (move?.to) {
     changes.push({ field: "statusId", from: row.status_id, to: move.to.statusId });
     sets.push(`status_id = $${values.push(move.to.statusId)}`);
@@ -1064,6 +1087,8 @@ export async function arrival(tx: Sql, row: Held, statusId: string, patch: Packa
   // Whoever takes the step may have said other days.
   const own: PackagePatch = closes ? {} : { resolutionId: null };
   if (!closes && row.actual_end) own.actualEnd = null;
+  // Open again, it is not all done: whoever reopens it may say how far it is.
+  if (!closes && Number(row.progress) === 100) own.progress = 99;
   if (to.category === "active" || to.category === "done") {
     const { today } = await daysOfProject(tx, row.project_id);
     if (!row.actual_start) own.actualStart = patch.actualEnd ?? today;

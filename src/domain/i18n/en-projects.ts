@@ -1306,4 +1306,190 @@ export const enProjects: Record<string, string> = {
   "1 no sale por su clasificación.": "1 does not leave because of its classification.",
   "{0} no salen por su clasificación.": "{0} do not leave because of their classification.",
   "Espera a que termine lo anterior.": "Wait until the previous one ends.",
+  "Ese día llevas {0}, más que tu jornada ({1}).":
+    "That day you have {0}, more than your working hours ({1}).",
+  "Ese día no es laborable en tu calendario, y llevas {0}.":
+    "That day is not a working day in your calendar, and you have {0}.",
+  "Horas aprobadas.": "Hours approved.",
+  "Horas rechazadas.": "Hours rejected.",
+  "Apuntado en el paquete": "Logged on the package",
+  Estimado: "Estimated",
+  Restante: "Remaining",
+  Tuyas: "Yours",
+  "Apuntar horas": "Log hours",
+  Cuánto: "How long",
+  "2 h 30": "2 h 30",
+  "Clase de trabajo (opcional)": "Kind of work (optional)",
+  Desarrollo: "Development",
+  Revisión: "Review",
+  Pruebas: "Testing",
+  Documentación: "Documentation",
+  Soporte: "Support",
+  "Por ejemplo: 2 h 30, 1,5 h, 90 min o 2:30. Un número solo son horas.":
+    "For example: 2 h 30, 1.5 h, 90 min or 2:30. A number alone is hours.",
+  "Nota (opcional)": "Note (optional)",
+  Apuntar: "Log",
+  "¿Quedan {0}?": "Is {0} left?",
+  "Lo apuntado no cambia el esfuerzo restante: confírmalo tú.":
+    "Logging does not change the remaining effort: confirm it yourself.",
+  "Sí, quedan {0}": "Yes, {0} left",
+  "Horas apuntadas en el paquete": "Hours logged on the package",
+  "Tus horas en el paquete": "Your hours on the package",
+  "Nadie ha apuntado horas.": "Nobody has logged hours.",
+  "No has apuntado horas aquí.": "You have not logged hours here.",
+  "{0} elegidas": "{0} selected",
+  "Quitar estas horas": "Remove these hours",
+  "Se quitan {0} del {1}.": "{0} of {1} will be removed.",
+  "Sin aprobar": "Not approved",
+  Aprobada: "Approved",
+  "Corregida por {0}: antes {1} del {2}": "Corrected by {0}: before, {1} on {2}",
+  "Corregir {0}": "Correct {0}",
+  Corregir: "Correct",
+  "Corregir horas": "Correct hours",
+  "Está aprobada: lo que tenía antes queda en su historial.":
+    "It is approved: what it had before stays in its history.",
+  "Elige el día.": "Choose the day.",
+  "Escribe cuánto tiempo.": "Write how long.",
+  "No se entiende: escribe, por ejemplo, 2 h 30, 1,5 h, 90 min o 2:30.":
+    "That cannot be read: write, for example, 2 h 30, 1.5 h, 90 min or 2:30.",
+  "Apunta al menos un minuto.": "Log at least one minute.",
+  "En un día caben como mucho 24 h.": "A day holds 24 h at most.",
+  "Esa entrada de horas no existe o no puedes verla.":
+    "That time entry does not exist or you cannot see it.",
+  "Alguien la cambió mientras tanto: mira cómo está ahora.":
+    "Somebody changed it meanwhile: look at how it is now.",
+  "No se apuntan horas de un día que no ha llegado.":
+    "Hours cannot be logged for a day that has not come.",
+  "Está cancelado: solo se apuntan días hasta que se canceló.":
+    "It is cancelled: only days until it was cancelled can be logged.",
+  "Con esto pasarías de 24 h ese día, sumando todos tus paquetes.":
+    "With this you would go over 24 h that day, adding up all your packages.",
+  "Esa entrada no es tuya.": "That entry is not yours.",
+  "Tus propias horas aprobadas las corrige otra persona que dirija el proyecto.":
+    "Your own approved hours are corrected by somebody else who manages the project.",
+  "Ya está aprobada: solo la corrige quien dirige el proyecto.":
+    "It is already approved: only whoever manages the project corrects it.",
+  "Ya está aprobada: no se puede quitar.": "It is already approved: it cannot be removed.",
+  "Este proyecto no aprueba horas.": "This project does not approve hours.",
+  "Alguien cambió alguna de estas entradas: mira cómo están ahora.":
+    "Somebody changed one of these entries: look at how they are now.",
+  "Tus propias horas las aprueba otra persona que dirija el proyecto.":
+    "Your own hours are approved by somebody else who manages the project.",
+  "El último día es anterior al primero.": "The last day is before the first.",
+  "Pide como mucho un año.": "Ask for a year at most.",
+  "El avance va de 0 a 100.": "Progress goes from 0 to 100.",
+  "El peso va de 0 a 10 000.": "The weight goes from 0 to 10,000.",
+  "Está cerrado: su avance ya no se escribe.": "It is closed: its progress is no longer written.",
+  "El 100 % es de lo terminado: déjalo en 99 o termínalo.":
+    "100% is for what is finished: leave it at 99 or finish it.",
+  "El avance se escribe a mano solo con el método manual.":
+    "Progress is typed by hand only with the manual method.",
+  "por paquetes": "by packages",
+  ponderado: "weighted",
+  "por esfuerzo": "by effort",
+  "por entregables": "by deliverables",
+  "escrito a mano": "typed by hand",
+  "Terminados entre todos. No necesita datos: es el de siempre.":
+    "Finished ones out of all. Needs no data: it is the default.",
+  "El avance de cada paquete por su peso, acordado de antemano.":
+    "The progress of each package times its weight, agreed beforehand.",
+  "Lo hecho del esfuerzo estimado. Deja fuera lo que no tiene estimación, y lo dice.":
+    "What is done of the estimated effort. It leaves out what has no estimate, and says so.",
+  "Entregables terminados y aprobados entre todos los entregables.":
+    "Finished and approved deliverables out of all deliverables.",
+  "La cifra que escribe quien dirige el proyecto, con su nombre y la fecha.":
+    "The figure whoever runs the project types, with their name and the date.",
+  "nadie lo ha escrito todavía": "nobody has typed it yet",
+  "lo escribió {0} el {1}": "typed by {0} on {1}",
+  "{0} de {1} paquetes tienen estimación": "{0} of {1} packages have an estimate",
+  "{0} entregable": "{0} deliverable",
+  "{0} entregables": "{0} deliverables",
+  "{0} paquete con peso": "{0} package with weight",
+  "{0} paquetes con peso": "{0} packages with weight",
+  "{0} paquete, sin hitos ni cancelados": "{0} package, without milestones or cancelled ones",
+  "{0} paquetes, sin hitos ni cancelados": "{0} packages, without milestones or cancelled ones",
+  "No disponible": "Not available",
+  "Falta algo: hay trabajo dentro que no puedes ver, y aquí no cuenta.":
+    "Something is missing: there is work inside that you cannot see, and it does not count here.",
+  "Avance (%), vacío si no se sabe": "Progress (%), empty if not known",
+  "Cómo se mide el avance": "How progress is measured",
+  "Por paquetes": "By packages",
+  Ponderado: "Weighted",
+  "Por esfuerzo": "By effort",
+  "Por entregables": "By deliverables",
+  "Aprobar las horas apuntadas": "Approve logged hours",
+  "Quien dirige el proyecto aprueba o rechaza las horas de cada persona.":
+    "Whoever runs the project approves or rejects each person's hours.",
+  "Avance escrito a mano": "Progress typed by hand",
+  "Avance (%)": "Progress (%)",
+  Peso: "Weight",
+  "Mientras no esté terminado, de 0 a 99.": "While it is not finished, from 0 to 99.",
+  "Cerrado: terminado cuenta como 100 %; cancelado, no cuenta.":
+    "Closed: finished counts as 100%; cancelled, it does not count.",
+  "Se había escrito {0} %.": "{0}% had been written.",
+  "peso {0}": "weight {0}",
+  "El proyecto pondera el avance de cada paquete por su peso.":
+    "The project weighs each package's progress by its weight.",
+  "El proyecto mide el avance {0}: esta cifra no cuenta en él.":
+    "The project measures progress {0}: this figure does not count in it.",
+  "Mi tiempo": "My time",
+  "Todo lo que tiene abierto": "All their open work",
+  "Sin estimar": "Not estimated",
+  "¿Y si {0} lo hace…?": "What if {0} is done by…?",
+  "¿Y si lo hace…?": "What if it is done by…?",
+  "No hay ningún paquete que puedas ver aquí.": "There is no package here that you can see.",
+  "Y {0} de otro trabajo, que no se muestra.": "And {0} of other work, which is not shown.",
+  "Sem. del {0}": "Week of {0}",
+  "Buscar a alguien": "Search for someone",
+  "Ver por": "View by",
+  Antes: "Earlier",
+  Después: "Later",
+  "Guardar los cambios": "Save the changes",
+  "No hay nadie.": "There is nobody.",
+  Anteriores: "Previous",
+  Siguientes: "Next",
+  "Sin nadie que lo haga": "With nobody to do it",
+  "Lo que queda por hacer se reparte entre hoy y el fin de cada paquete según las horas de cada día: es una suposición, y por eso el exceso se avisa por semanas o meses, no por días. Solo cuenta para quien lo tiene asignado.":
+    "What is left to do is spread between today and the finish of each package by the hours of each day: it is an assumption, and so too much work is flagged by weeks or months, not by days. It only counts for whoever it is assigned to.",
+  "Calendario de {0}": "Calendar of {0}",
+  "Carga de cada persona": "Load of each person",
+  Aparte: "Apart",
+  "Sin calendario": "No calendar",
+  "1 día no disponible": "1 day not available",
+  "{0} días no disponible": "{0} days not available",
+  "{0} apuntadas": "{0} logged",
+  "Más de lo que cabe": "More than fits",
+  "{0} de otro trabajo": "{0} of other work",
+  "Atrasado: {0}": "Overdue: {0}",
+  "Sin hueco: {0}": "No room: {0}",
+  "Sin fechas: {0}": "No dates: {0}",
+  "Sin estimar: {0}": "Not estimated: {0}",
+  "Nadie tiene trabajo abierto que veas.": "Nobody has open work that you can see.",
+  "Trabajo de cada persona en cada proyecto": "Work of each person in each project",
+  "Esto es tuyo. Quien dirige un proyecto ve tu carga y tus horas en ese proyecto, cuánto tienes libre y qué días no estás; y quien lleva la carga de tu organización, la de todos tus proyectos, sin los nombres de los que no alcanza.":
+    "This is yours. Whoever manages a project sees your load and your hours in that project, how much time you have free and which days you are away; and whoever looks after the load of your organization, that of all your projects, without the names of those they do not reach.",
+  "Lo que tienes por delante": "What is ahead of you",
+  "Tus horas de trabajo y tus ausencias": "Your working hours and your absences",
+  "Tus horas apuntadas": "Your logged hours",
+  "Semana anterior": "Previous week",
+  "Semana siguiente": "Next week",
+  "Esa semana no has apuntado horas. Se apuntan en cada paquete.":
+    "You logged no hours that week. They are logged in each package.",
+  "En la semana: {0}": "In the week: {0}",
+  "Reservado cada día para otras cosas, como soporte o reuniones (en %)":
+    "Kept each day for other things, such as support or meetings (in %)",
+  "No tienes permiso para ver la carga.": "You are not allowed to see the load.",
+  "No llevas la carga de esa persona.": "You do not look after the load of that person.",
+  "Tiene horas apuntadas: no se elimina para siempre mientras exista el proyecto.":
+    "It has logged hours: it is not deleted for good while the project exists.",
+  "Lo reservado va de 0 a 90 %, sin decimales.":
+    "What is kept goes from 0 to 90%, without decimals.",
+  "Ver la carga": "See the load",
+  "La carga de trabajo de las personas de las organizaciones que administra":
+    "The workload of the people of the organizations they run",
+  "Llevar calendarios": "Keep calendars",
+  "Lo mismo, y cambiar los horarios y las ausencias de esas personas":
+    "The same, and change the hours and absences of those people",
+  "La segunda cifra es lo que cada persona tiene libre para este proyecto.":
+    "The second figure is what each person has free for this project.",
 };

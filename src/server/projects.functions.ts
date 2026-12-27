@@ -59,7 +59,13 @@ export const projectsList = createServerFn({ method: "GET" })
   .handler(
     door(listShape, async ({ sql, actor }, ask) => ({
       ...(await listProjects(sql, actor, ask)),
-      may: { create: actor.creates, configure: actor.configures, all: actor.passes },
+      may: {
+        create: actor.creates,
+        configure: actor.configures,
+        all: actor.passes,
+        load: actor.seesLoad,
+      },
+      me: actor.id,
       teams: (await teamOrgs(sql, actor)).length > 0,
     })),
   );
@@ -148,6 +154,8 @@ const patchShape = z.object({
       startDate: day.nullable(),
       endDate: day.nullable(),
       labels: z.array(z.string().max(80)).max(50),
+      progressMethod: z.enum(["packages", "weighted", "effort", "deliverables", "manual"]),
+      approvesTime: z.boolean(),
     })
     .partial(),
 });

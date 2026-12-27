@@ -1,7 +1,7 @@
 import { Archive, ArrowLeft, Link2, Plus } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { t } from "@/app/i18n";
-import { KINDS, PLAIN, showDay, showTime } from "@/app/projects/look";
+import { KINDS, METHOD_NAME, PLAIN, showDay, showTime } from "@/app/projects/look";
 import { toast } from "@/app/toast";
 import { copyText } from "@/lib/clipboard";
 import { LEVEL_LABEL } from "@/domain/classification";
@@ -9,6 +9,8 @@ import { projectChanges, projectState } from "@/server/projects.functions";
 import type { ProjectChange, ReadProject } from "@/server/projects/projects";
 import { NewProject } from "./NewProject";
 import { ProjectMembers } from "./ProjectMembers";
+import { ProjectProgress } from "./ProjectProgress";
+import { LoadBoard } from "./load/LoadBoard";
 import { GanttTab } from "./plan/GanttTab";
 import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
@@ -74,6 +76,7 @@ export function ProjectPage({
     { id: "plan", label: t("Planificación") },
     { id: "gantt", label: t("Gantt") },
     { id: "tracker", label: t("Tracker") },
+    ...(manages ? [{ id: "carga", label: t("Carga") }] : []),
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
     ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
@@ -162,6 +165,8 @@ export function ProjectPage({
           <GanttTab project={project} onOpen={onWork} />
         ) : chosen === "tracker" ? (
           <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
+        ) : chosen === "carga" ? (
+          <LoadBoard scope={{ kind: "project", projectId: project.id }} onOpen={onWork} />
         ) : chosen === "participantes" ? (
           <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
         ) : chosen === "historial" ? (
@@ -208,6 +213,7 @@ function Summary({
   return (
     <div className="mx-auto grid max-w-6xl items-start gap-6 @4xl:grid-cols-[1fr_20rem]">
       <div className="grid min-w-0 gap-6">
+        <ProjectProgress projectId={project.id} />
         <Counts projectId={project.id} onOpen={onViews} />
         {texts.length ? (
           texts.map((part) => (
@@ -345,6 +351,9 @@ const FIELDS: Record<string, string> = {
   startDate: "Empieza",
   endDate: "Termina",
   labels: "Etiquetas",
+  progressMethod: "Cómo se mide el avance",
+  approvesTime: "Aprobar las horas apuntadas",
+  progressManual: "Avance escrito a mano",
 };
 
 /** Long texts say that they changed; the rest, from what to what. */
@@ -352,7 +361,9 @@ const LONG = new Set(["description", "goals", "scope"]);
 
 function shown(field: string, value: ProjectChange["changes"][number]["to"]): string {
   if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "boolean") return value ? t("Sí") : t("No");
+  if (typeof value === "number") return String(value);
+  if (field === "progressMethod") return t(METHOD_NAME[value as keyof typeof METHOD_NAME] ?? value);
   if (Array.isArray(value)) return value.join(", ") || "—";
   if (field === "kind") return t(KINDS[value as keyof typeof KINDS] ?? value);
   if (field === "classification") return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL] ?? value);
