@@ -13,10 +13,6 @@ export function endpoint() {
 }
 
 const SAMPLE = 96;
-/** The cap limits new inference in one request. Previously indexed vectors do not use it. */
-export function vectorSample<T>(docs: T[]) {
-  return endpoint() ? docs.slice(0, SAMPLE) : [];
-}
 
 async function encode(url: string, texts: string[], signal: AbortSignal) {
   const response = await fetch(url, {
@@ -68,7 +64,14 @@ export function encoder() {
   const url = endpoint();
   const deadline = AbortSignal.timeout(5500);
   let failed = false;
+  let remaining = url ? SAMPLE : 0;
   return {
+    // Recent and older candidates share one inference budget. Cached vectors cost nothing.
+    sample<T>(docs: T[]) {
+      const batch = failed ? [] : docs.slice(0, remaining);
+      remaining -= batch.length;
+      return batch;
+    },
     async vectors(texts: string[]) {
       if (!url || failed || !texts.length) return [];
       const vectors: Float32Array[] = [];

@@ -71,7 +71,7 @@ export function fileIndex<T extends Source>(
       else extensions.set(ext, [row]);
     }
     if (rows.length !== documents.length) return false;
-    if (!formats.length) formats.push(...[...extensions.keys()].sort());
+    if (!formats.length) for (const ext of [...extensions.keys()].sort()) formats.push(ext);
     return true;
   }
   if (!defer) append(documents.length);

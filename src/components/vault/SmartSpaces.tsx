@@ -13,10 +13,12 @@ export function SmartSpaces({
   topic,
   close,
   open,
+  removed,
 }: {
   query: string;
   topic: boolean;
   close: () => void;
+  removed: (id: string) => void;
   open: (rule: SmartSpace) => void;
 }) {
   const [list, setList] = useState<SmartSpace[] | null>(null);
@@ -31,6 +33,9 @@ export function SmartSpaces({
   const valid =
     name.trim() &&
     criteria.trim() &&
+    criteria.length <= 512 &&
+    parsed.formats.size <= 32 &&
+    [...parsed.formats].every((x) => x.length <= 64) &&
     (byTopic
       ? parsed.phrase.length >= 3 && parsed.phrase.length <= 160
       : parsed.phrase.length <= 80);
@@ -62,6 +67,7 @@ export function SmartSpaces({
       const next = await smartSpaces({ data });
       setList(next);
       form(null);
+      if (data.action === "remove") removed(data.id);
       if ("name" in data) {
         const updated = next.find((item) => item.name === data.name.trim());
         if (updated) open(updated);

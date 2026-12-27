@@ -3,7 +3,7 @@ import { indexBlocked } from "@/domain/file-extensions";
 import { termsOf, type Terms } from "@/domain/vault/topics";
 import { classesOf } from "@/server/classification";
 import { readExtensionRules } from "@/server/file-rules";
-import { bands, encoder, endpoint, vectorSample } from "./embeddings";
+import { bands, encoder, endpoint } from "./embeddings";
 
 // Bump after changing the extractor, model weights, pooling or projection layout.
 const MODEL = "words1-e5-small-761b726d-bands1";
@@ -129,7 +129,7 @@ export async function profiles(sql: Sql, owner: string, rows: Candidate[], model
       vector: p.embedding ? Float32Array.from(p.embedding) : undefined,
     });
   const infer = new Set(
-    vectorSample(rows.filter((row) => !ready.get(row.id)?.vector)).map((r) => r.id),
+    model.sample(rows.filter((row) => !ready.get(row.id)?.vector)).map((r) => r.id),
   );
   const missing = rows.filter((r) => !ready.has(r.id) || infer.has(r.id));
   for (let start = 0; start < missing.length; start += 48) {

@@ -1,6 +1,6 @@
 /**
  * Finding files (docs/DISCOVERY.md) against the local test stack (project grafito-e2e): the quick
- * preview with Space and from Ctrl+K, the search by extension and by topic, the exact copies, the
+ * preview with Space and from Ctrl+K, search by extension and topic, saved rules, lineage, copies, the
  * suggested folder with its move, and the network of a document. Not part of `npm test`.
  *
  *   E2E_BASE_URL=http://127.0.0.1:18080 \
@@ -112,6 +112,22 @@ for (const engine of engines) {
       await page.keyboard.press("Escape");
     });
 
+    test("a saved rule filters matching passages by folder and extension", async () => {
+      await palette("larvicida in:Vectores ext:txt");
+      const results = page.locator("[cmdk-item]");
+      await results.filter({ hasText: "campo-dos" }).first().waitFor();
+      assert.equal(await results.filter({ hasText: "suelto" }).count(), 0);
+      await page.locator('[data-ui="open-spaces"]').click();
+      const spaces = page.locator('[data-ui="smart-spaces"]');
+      await spaces.locator('[data-ui="space-name"]').fill("Inspecciones");
+      await spaces.locator('button[type="submit"]').click();
+      await page.locator('[data-ui="open-spaces"]').filter({ hasText: "Inspecciones" }).waitFor();
+      await results.filter({ hasText: "campo-uno" }).first().waitFor();
+      await shot("space");
+      await page.keyboard.press("Escape");
+      await page.locator("[cmdk-input]").waitFor({ state: "detached" });
+    });
+
     test("the details find the exact copy, and suggest a folder and move there", async () => {
       const win = await showFolder(page, who.dest);
       await win.locator(`[data-desktop-icon="doc:${id["recibo.pdf"]}"]`).click();
@@ -124,6 +140,10 @@ for (const engine of engines) {
       const network = win.locator('[data-ui="file-connections"]');
       await network.locator('[data-ui="compare-content"]').check();
       await network.locator('[data-ui="connection-node"]').first().waitFor();
+      await network.locator('[data-ui="connection-depth"]').click();
+      await network.locator('[data-ui="connection-tree"]').waitFor();
+      await network.getByRole("button", { name: "Acercar la red" }).click();
+      await network.getByText("125%", { exact: true }).waitFor();
       await shot("details");
       await organize.locator('[data-ui="suggest-folder"]').click();
       await organize.getByText(/Vectores/).waitFor();
@@ -136,6 +156,52 @@ for (const engine of engines) {
         );
         return row?.name === "Vectores";
       }, "the file in the suggested folder");
+    });
+
+    test("reopening the space includes the file moved into scope", async () => {
+      await page.reload();
+      await page.locator('[data-ui="taskbar"]').waitFor();
+      await palette("ext:pdf");
+      await page.locator('[data-ui="open-spaces"]').click();
+      await page.locator('[data-ui="space-open"]').filter({ hasText: "Inspecciones" }).click();
+      assert.equal(
+        await page.locator("[cmdk-input]").inputValue(),
+        "larvicida in:Vectores ext:txt",
+      );
+      await page.locator("[cmdk-item]").filter({ hasText: "suelto" }).first().waitFor();
+      const manager = page.locator('[data-ui="open-spaces"]');
+      await manager.click();
+      const spaces = page.locator('[data-ui="smart-spaces"]');
+      await spaces.getByRole("button", { name: "Editar Inspecciones" }).click();
+      await spaces.locator('[data-ui="space-name"]').fill("Patios");
+      await spaces.locator('button[type="submit"]').click();
+      await manager.filter({ hasText: "Patios" }).click();
+      await spaces.getByRole("button", { name: "Quitar Patios" }).click();
+      await spaces.getByRole("button", { name: "Quitar", exact: true }).click();
+      await spaces.locator('[data-ui="space-open"]').waitFor({ state: "detached" });
+      await spaces.getByRole("button", { name: "Cerrar", exact: true }).click();
+      await manager.waitFor();
+      assert.equal((await manager.innerText()).trim(), "Espacios inteligentes");
+      await page.locator("[cmdk-item]").filter({ hasText: "suelto" }).first().waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("[cmdk-input]").waitFor({ state: "detached" });
+    });
+
+    test("creating a note from a PDF records the source after synchronization", async () => {
+      const win = await showFolder(page, who.dest);
+      const icon = win.locator(`[data-desktop-icon="doc:${id["recibo.pdf"]}"]`);
+      await icon.click();
+      const timeline = win.locator('[data-ui="document-timeline"]');
+      await timeline.locator('button[aria-expanded="false"]').click();
+      await timeline.locator('[data-ui="derive-note"]').click();
+      await until(async () => {
+        const rows = await query(
+          `select d.title from vault_derivation l join vault_doc d on d.user_id=l.user_id and d.id=l.child
+             where l.user_id=$1 and l.parent=$2 and d.kind='markdown'`,
+          [who.userId, id["recibo.pdf"]],
+        );
+        return rows.length === 1;
+      }, "the note derived from the receipt");
     });
   });
 }

@@ -59,7 +59,7 @@ export function CommandPalette({
   const input = useRef<HTMLInputElement>(null);
   const owner = useVault((state) => state.owner);
   const [spaces, setSpaces] = useState(false);
-  const [space, setSpace] = useState("");
+  const [space, setSpace] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState("");
   const places = useSearchPlaces(open);
   const elsewhere = useSearchElsewhere();
@@ -88,14 +88,14 @@ export function CommandPalette({
   );
   const changeQuery = (value: string) => {
     setLimit(PAGE_SIZE);
-    setSpace("");
+    setSpace(null);
     setQuery(value);
   };
 
   // A tag picked in a note opens the search with it.
   useEffect(() => {
     const { tag, setTag: keepTag } = useVault.getState();
-    setSpace("");
+    setSpace(null);
     setSpaces(false);
     setTab(HERE);
     setTopicMode(false);
@@ -115,11 +115,12 @@ export function CommandPalette({
         query={query}
         topic={byTopic}
         close={() => setSpaces(false)}
+        removed={(id) => setSpace((active) => (active?.id === id ? null : active))}
         open={(rule) => {
           setLimit(PAGE_SIZE);
           setTopicMode(rule.topic);
           setQuery(rule.query);
-          setSpace(rule.name);
+          setSpace({ id: rule.id, name: rule.name });
           setSpaces(false);
         }}
       />
@@ -256,7 +257,7 @@ export function CommandPalette({
           places={places}
           chosen={here && tab !== ALL ? HERE : tab}
           onChoose={(value) => {
-            setSpace("");
+            setSpace(null);
             setTab(value);
           }}
         />
@@ -290,7 +291,7 @@ export function CommandPalette({
                 aria-pressed={byTopic}
                 onKeyDown={(event) => event.stopPropagation()}
                 onClick={() => {
-                  setSpace("");
+                  setSpace(null);
                   setTopicMode(!byTopic);
                   setLimit(PAGE_SIZE);
                   input.current?.focus();
@@ -308,7 +309,7 @@ export function CommandPalette({
                 aria-label={t("Espacios inteligentes")}
                 onClick={() => setSpaces(true)}
               >
-                {space ? "★ " + space : t("Espacios inteligentes")}
+                {space ? "★ " + space.name : t("Espacios inteligentes")}
               </button>
             ) : null}
             <code className="rounded bg-elevated px-1">ext:pdf,docx</code>

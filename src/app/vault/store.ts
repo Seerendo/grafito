@@ -135,6 +135,12 @@ function normalize(document: Document): Document {
     createdBy: authorOf(document.createdBy),
     updatedBy: authorOf(document.updatedBy),
     pinned: Boolean(document.pinned),
+    // The initial push may still be pending when the browser restores a draft.
+    ...(typeof document.derivedFrom === "string" &&
+    document.derivedFrom.length > 0 &&
+    document.derivedFrom.length <= 80
+      ? { derivedFrom: document.derivedFrom }
+      : {}),
     ...(document.base && typeof document.base.content === "string" ? { base: document.base } : {}),
   };
 }
@@ -686,6 +692,15 @@ export const useVault = create<VaultState>((set, get) => ({
     // Without supplied content, a new note starts as a blank Draft.
     const blank = content === undefined;
     const open = options?.open !== false;
+    const created = born();
+    if (options?.derivedFrom) {
+      const parent = get().documents.find((doc) => doc.id === options.derivedFrom);
+      if (parent && parent.createdAt === created.createdAt) {
+        // Break a same-millisecond tie without relying on the order of two random IDs.
+        created.createdAt++;
+        created.updatedAt++;
+      }
+    }
     const document: Document = {
       id: uuid(),
       title: name,
@@ -695,7 +710,7 @@ export const useVault = create<VaultState>((set, get) => ({
       content: content ?? "",
       file: null,
       links: [],
-      ...born(),
+      ...created,
       pinned: false,
     };
     set({

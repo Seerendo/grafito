@@ -5,7 +5,7 @@ import { closeDatabase, loadFunctions, person, sql } from "./server-functions.ts
 const { topicMatches } = (await loadFunctions(
   "index/topics.ts",
 )) as unknown as typeof import("../../src/server/index/topics.ts");
-const { vectorSample, nearest } = (await loadFunctions(
+const { encoder, nearest } = (await loadFunctions(
   "index/embeddings.ts",
 )) as unknown as typeof import("../../src/server/index/embeddings.ts");
 after(closeDatabase);
@@ -56,7 +56,11 @@ test("ningún destino personalizado, ni cargas o consultas en el modo predetermi
   }
   assert.equal(calls, 0);
   process.env.GRAFITO_EMBEDDINGS = "local";
-  assert.equal(vectorSample(Array(105).fill({ id: "", key: "" })).length, 96);
+  const iteration = encoder();
+  assert.equal(iteration.sample(Array(70).fill("recent")).length, 70);
+  assert.equal(iteration.sample(Array(70).fill("older")).length, 26);
+  assert.equal(iteration.sample(["more"]).length, 0);
+  assert.equal(encoder().sample(Array(105).fill("new request")).length, 96);
 });
 
 test("solo codifica texto propio permitido y vuelve a verificar revisiones al reutilizar vectores", async (t) => {
@@ -210,6 +214,13 @@ test("el índice persistente recupera archivos antiguos y no codifica de nuevo l
   delete process.env.GRAFITO_EMBEDDINGS;
   assert.ok((await topicMatches(sql, "anna", local)).matches.some((p) => p.id === "focus"));
   assert.deepEqual((await topicMatches(sql, "anna", { query: "infancia" })).matches, []);
+  // A cold encoder must not get a second budget for the same query's older documents.
+  await sql`update discovery_profile set embedding=null where user_id='anna'`;
+  process.env.GRAFITO_EMBEDDINGS = "local";
+  calls.length = 0;
+  const cold = await topicMatches(sql, "anna", local);
+  assert.ok(cold.matches.some((p) => p.id === "focus"));
+  assert.equal(calls.filter((t) => t.startsWith("passage: ")).length, 96);
   await sql`update content_index set indexed_at=999 where doc_id='focus'`;
   await sql`delete from content_index where doc_id='copy'`;
   assert.equal(
