@@ -47,7 +47,7 @@ import { vaultChoices } from "@/server/vault-choices";
 const id = z.string().min(1).max(80);
 const people = z.array(id).max(MAX_INVITED);
 
-export async function openCalls(
+async function openCalls(
   userId: string,
   ...also: PermissionKey[]
 ): Promise<{ sql: Sql; actor: Actor }> {
@@ -65,7 +65,7 @@ export async function openCalls(
   return { sql, actor: { id: userId, name: rows[0]?.name?.trim() || "Alguien" } };
 }
 
-export function callFailure(error: unknown): { ok: false; error: string } {
+function callFailure(error: unknown): { ok: false; error: string } {
   if (error instanceof CallError || error instanceof ChatError)
     return { ok: false, error: error.message };
   console.error("[calls]", error);

@@ -6,6 +6,11 @@ import type { Document } from "@/domain/vault/types";
 import { FOLDER_COLORS } from "@/domain/vault/folder-colors";
 import { MAX_FILE_NAME, MAX_FOLDER_NAME } from "@/domain/vault/upload-names";
 import type { Sql } from "@/lib/db";
+import {
+  portfolioContext,
+  SPACE_MANAGE,
+  type PortfolioContext as Context,
+} from "@/server/portfolio-context";
 import { notice } from "@/server/notices";
 import { outsideRule } from "@/server/classification";
 import { requireLease } from "@/server/lease";
@@ -13,13 +18,7 @@ import { outsideRefusal } from "@/server/share-access";
 import { downloadRules, setDownload } from "@/server/workspace-download";
 import { allows, isSystemAdmin, readUserProfile, systemAdminIds } from "@/server/profile";
 import { blobSize } from "@/server/blobs";
-import {
-  portfolioAccess,
-  portfolioMembers,
-  setGrantAccess,
-  shareForUser,
-  type ShareAccess,
-} from "@/server/share";
+import { portfolioMembers, setGrantAccess, shareForUser, type ShareAccess } from "@/server/share";
 import {
   checkShares,
   checkSpace,
@@ -62,50 +61,10 @@ import {
  * portfolios.
  */
 
-const SPACE_MANAGE = "space.manage";
 const id = z.string().min(1).max(80);
 const bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable();
 /** Owned portfolio or shareId-scoped shared portfolio. */
 const where = z.object({ portfolioId: id, shareId: id.optional() });
-
-type Context = {
-  sql: Sql;
-  ownerId: string;
-  portfolioId: string;
-  /** May allocate member storage and change access. */
-  canManage: boolean;
-  /** May set any limit, of portfolios and of people. */
-  sysadmin: boolean;
-};
-
-export async function portfolioContext(
-  userId: string,
-  input: { portfolioId: string; shareId?: string },
-): Promise<Context | null> {
-  const sql = await requireLease(userId);
-  const profile = await readUserProfile(sql, userId);
-  const sysadmin = allows(profile, SPACE_MANAGE);
-  if (!input.shareId) {
-    const rows = await sql<{ id: string }>`
-      select id from vault_portfolio where user_id = ${userId} and id = ${input.portfolioId} and not deleted limit 1
-    `;
-    return rows[0]
-      ? { sql, ownerId: userId, portfolioId: input.portfolioId, canManage: true, sysadmin }
-      : null;
-  }
-  const share = await shareForUser(sql, userId, input.shareId);
-  if (!share || share.kind !== "portfolio") return null;
-  if (!(await subtree(sql, share.ownerId, share.targetId)).includes(input.portfolioId)) return null;
-  const access = await portfolioAccess(sql, share.ownerId, input.portfolioId, userId);
-  if (!access) return null;
-  return {
-    sql,
-    ownerId: share.ownerId,
-    portfolioId: input.portfolioId,
-    canManage: access === "admin" || sysadmin,
-    sysadmin,
-  };
-}
 
 /**
  * Who sets the limit of a portfolio: a system administrator and, inside a workspace, whoever

@@ -6,7 +6,7 @@ import { requireLease } from "@/server/lease";
 import { shareForUser } from "@/server/share";
 import { outsideRefusal } from "@/server/share-access";
 import { withSigningCopies } from "@/server/signature-copy";
-import { portfolioContext } from "@/server/space.functions";
+import { portfolioContext } from "@/server/portfolio-context";
 import { getDoc } from "@/server/vault";
 import {
   clearDocumentAccess,
@@ -43,8 +43,6 @@ async function documentContext(userId: string, input: { shareId: string; docId: 
   return workspace ? { sql, ownerId: folder.ownerId, doc, folder, workspace } : null;
 }
 
-type Context = NonNullable<Awaited<ReturnType<typeof documentContext>>>;
-
 export type DocumentMember = {
   userId: string;
   name: string;
@@ -58,7 +56,7 @@ export type DocumentMember = {
   inherited: FolderLevel | null;
 };
 
-async function describe(context: Context) {
+async function describe(context: NonNullable<Awaited<ReturnType<typeof documentContext>>>) {
   const { sql, ownerId, doc, folder, workspace } = context;
   const [names, orgAccess, folderOrgAccess, people] = await Promise.all([
     sql<{ name: string }>`

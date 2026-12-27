@@ -18,7 +18,7 @@ import { mapCells } from "@/domain/federation/policies";
 import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
-import { portfolioContext } from "@/server/space.functions";
+import { portfolioContext } from "@/server/portfolio-context";
 
 const id = z.string().min(1).max(80);
 const where = z.object({ portfolioId: id, shareId: id.optional() });
