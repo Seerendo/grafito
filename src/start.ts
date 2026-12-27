@@ -36,6 +36,32 @@ function startBackground(): void {
     });
 }
 
+let database: "unknown" | "ready" | "newer" = "unknown";
+
+/**
+ * Nothing goes on before the database is ready, sign-in and the background loops included: they
+ * have connections of their own, and nothing may be written in the data of a newer version
+ * (scripts/migration-plan.mjs). False when it is of one: that does not change by waiting.
+ */
+async function databaseUsable(): Promise<boolean> {
+  if (database === "unknown") {
+    const { ensureDbReady } = await import("@/lib/db");
+    await ensureDbReady().then(
+      () => (database = "ready"),
+      (error: unknown) => {
+        if (!(error instanceof Error && error.name === "NewerData")) throw error;
+        database = "newer";
+      },
+    );
+  }
+  return database === "ready";
+}
+
+/** The reason is in the log: it is not for whoever passes by. */
+const STOPPED =
+  "Grafito está detenido por su seguridad. Quien lo administra encontrará el motivo en el registro del servidor.\n\n" +
+  "Grafito is stopped for its safety. Whoever runs it will find the reason in the log of the server.\n";
+
 let defaultsChecked = false;
 
 /**
@@ -76,6 +102,11 @@ function noteStart(): void {
 const withSecurityHeaders = createMiddleware().server(async ({ next, request }) => {
   const { ensureInstallSecrets } = await import("@/server/install-secrets");
   ensureInstallSecrets();
+  if (!(await databaseUsable()))
+    return new Response(STOPPED, {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
   if (!backgroundStarted) (await import("@/server/livekit")).ensureCallKeys();
   noteStart();
   startBackground();

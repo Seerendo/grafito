@@ -1,4 +1,4 @@
-import { pendingMigrations } from "../../scripts/migration-plan.mjs";
+import { NewerData, pendingMigrations, refuseNewerData } from "../../scripts/migration-plan.mjs";
 
 /** Which database backend is active. */
 export type DbSource = "neon" | "pglite";
@@ -120,7 +120,10 @@ function createNeonSql(): Promise<Sql> {
       connectionTimeoutMillis: 8000,
       max: Number.isInteger(poolSize) && poolSize > 0 ? poolSize : 15,
     });
-    await applyPostgresMigrations(pool);
+    await applyPostgresMigrations(pool).catch(async (error: unknown) => {
+      await pool.end().catch(() => undefined);
+      throw error;
+    });
     // Named prepared statements reuse plans per connection for fixed SQL templates. GRAFITO_DB_PREPARE=0 disables them for older transaction-mode poolers.
     const prepare = process.env.GRAFITO_DB_PREPARE !== "0";
     const { createHash } = await import("node:crypto");
@@ -177,6 +180,7 @@ async function applyPostgresMigrations(pool: import("pg").Pool): Promise<void> {
     const doneRows = await client.query<{ name: string }>("select name from _migrations");
     const done = doneRows.rows.map((row) => row.name);
     const migrations = migrationSources();
+    refuseNewerData(Object.keys(migrations), done);
     for (const { name, path } of pendingMigrations(Object.keys(migrations), done)) {
       try {
         await client.query("BEGIN");
@@ -247,6 +251,7 @@ async function createPgliteSql(): Promise<Sql> {
     const migrations = migrationSources();
     const doneRows = await pg.query<{ name: string }>("select name from _migrations");
     const done = doneRows.rows.map((r) => r.name);
+    refuseNewerData(Object.keys(migrations), done);
     for (const { name, path } of pendingMigrations(Object.keys(migrations), done)) {
       // Apply + record atomically (parity with scripts/migrate.mjs) so a failed
       // statement can't leave a file half-applied but untracked.
@@ -330,7 +335,10 @@ const globalBoot = globalThis as typeof globalThis & {
 if (typeof window === "undefined") {
   globalBoot.__pgBootstrapPromise__ ??= ensureDbReady().catch((err) => {
     globalBoot.__pgBootstrapPromise__ = undefined;
-    console.error("[db] no se pudo preparar la base:", err);
+    console.error(
+      "[db] no se pudo preparar la base:",
+      err instanceof NewerData ? err.message : err,
+    );
     throw err;
   });
 }

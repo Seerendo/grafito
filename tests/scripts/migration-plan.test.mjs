@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   isMigrationFile,
   migrationName,
+  NewerData,
   pendingMigrations,
+  refuseNewerData,
 } from "../../scripts/migration-plan.mjs";
 
 const migrationsDir = join(dirname(dirname(dirname(fileURLToPath(import.meta.url)))), "migrations");
@@ -42,4 +44,23 @@ test("non-.sql entries are dropped", () => {
 test("every migration in migrations/ is pending on an empty database", () => {
   const files = readdirSync(migrationsDir).filter(isMigrationFile);
   assert.equal(pendingMigrations(files, []).length, files.length);
+});
+
+test("a database that a newer version changed is refused, and says which one", () => {
+  const paths = ["/migrations/0001_a.sql", "/migrations/0002_b.sql", "/migrations/auth/README.md"];
+  assert.doesNotThrow(() => refuseNewerData(paths, []));
+  assert.doesNotThrow(() => refuseNewerData(paths, ["0001_a.sql"]));
+  assert.doesNotThrow(() => refuseNewerData(paths, ["0002_b.sql", "0001_a.sql"]));
+  assert.throws(
+    () => refuseNewerData(paths, ["0001_a.sql", "0002_b.sql", "0004_d.sql", "0003_c.sql"]),
+    (error) =>
+      error instanceof NewerData &&
+      /tiene 0004_d\.sql y esta llega a 0002_b\.sql/.test(error.message),
+  );
+});
+
+test("no migration was renamed or deleted: the data of whoever has it would be refused", () => {
+  const here = new Set(readdirSync(migrationsDir));
+  const given = readFileSync(join(migrationsDir, "..", "tests/scripts/migrations.txt"), "utf8");
+  for (const name of given.split(/\r?\n/).filter(Boolean)) assert.ok(here.has(name), name);
 });

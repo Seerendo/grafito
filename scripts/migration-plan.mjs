@@ -44,3 +44,34 @@ export function pendingMigrations(paths, applied) {
     .sort((a, b) => a.name.localeCompare(b.name))
     .filter(({ name }) => !done.has(name));
 }
+
+/**
+ * Refuses a database that a newer Grafito already changed: this one does not know what is in it,
+ * and writing there could damage it. No migration is ever renamed or deleted, so a name that is
+ * not here belongs to a later version.
+ * @param {Iterable<string>} paths
+ * @param {Iterable<string>} applied
+ * @returns {void}
+ */
+export function refuseNewerData(paths, applied) {
+  const known = [...paths].filter(isMigrationFile).map(migrationName).sort();
+  const newer = [...applied].filter((name) => !known.includes(name)).sort();
+  if (!newer.length) return;
+  throw new NewerData(newer.at(-1) ?? "", known.at(-1) ?? "");
+}
+
+export class NewerData extends Error {
+  /**
+   * @param {string} theirs
+   * @param {string} ours
+   */
+  constructor(theirs, ours) {
+    super(
+      `La base de datos es de una versión más nueva de Grafito: tiene ${theirs} y esta llega a ` +
+        `${ours}. Para no dañarla, esta versión no arranca y no ha cambiado nada. Vuelve a poner ` +
+        "la versión más nueva, o restaura la copia hecha antes de actualizar: " +
+        "https://github.com/Seerendo/grafito#updating-and-migrating",
+    );
+    this.name = "NewerData";
+  }
+}

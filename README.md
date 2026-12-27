@@ -255,7 +255,17 @@ Set `GRAFITO_VERSION=0.1.1` in `.env` (without the `v`). Empty means the latest
 release, which would change on its own the next time you start it. Images exist
 from 0.1.0 on.
 
-To avoid repeating the two `-f`, add this to `.env` (on Windows the separator is
+A name can be given to another image later; a digest cannot. From the first
+release after 0.1.1 on, each one has a file, `grafito-<version>.images.yml`, with
+the digest of each image. Download it from
+[the release](https://github.com/Seerendo/grafito/releases) into the folder and
+add it at the end:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.images.yml -f grafito-0.2.0.images.yml up -d --no-build
+```
+
+To avoid repeating the `-f`, add this to `.env` (on Windows the separator is
 `;` instead of `:`):
 
 ```dotenv
@@ -518,7 +528,9 @@ Don't delete anything. Read `docker compose logs app` first; most problems are i
 [docs/OPERATIONS.md](docs/OPERATIONS.md#when-something-is-down).
 
 To go back to the version you had, its data must go back with it: an older
-version doesn't understand a database that a newer one has changed. **What was
+version doesn't understand a database that a newer one has changed. Versions
+after 0.1.1 stop instead: every page says so, `docker compose logs app` says why,
+and nothing is touched. **What was
 written after the copy is lost.** With `v0.1.0` as the version of step 1:
 
 ```bash
