@@ -1,5 +1,8 @@
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Network } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { Passage } from "@/domain/search-text";
+import type { PassageAnchor } from "@/domain/vault/topics";
+import { PassageEvidence, SourceQuote, type Step } from "./PassageEvidence";
 import { topicReason, topicStatus, useTopics } from "./use-topics";
 import { useIncomingLinks, vaultVersion } from "@/app/graph";
 import { t } from "@/app/i18n";
@@ -48,32 +51,50 @@ const small =
   "inline-flex min-h-8 items-center justify-center gap-1 rounded-md px-2 text-xs hover:bg-elevated hover:text-fg disabled:opacity-40";
 
 /** Mounted only for a personal file while Grafeno and the graph permission are available. */
-export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: string) => void }) {
+export function FileConnections({
+  id,
+  onOpen,
+}: {
+  id: string;
+  onOpen: (id: string, passage?: Passage) => void;
+}) {
   const documents = useVault((state) => state.documents);
   const portfolios = useVault((state) => state.portfolios);
   const index = useMemo(() => connectionIndex(documents), [documents]);
   const version = useMemo(() => vaultVersion(documents, portfolios), [documents, portfolios]);
   const [zoom, setZoom] = useState(100);
   const [tree, setTree] = useState(false);
-  const [trail, setTrail] = useState<string[]>([]);
+  const [trail, setTrail] = useState<Step[]>([]);
+  const start = useRef<HTMLElement>(null);
   const [compare, setCompare] = useState(false);
   const [suggest, setSuggest] = useState(true);
   const [page, setPage] = useState(0);
-  const active = trail.at(-1) ?? id;
+  const step = trail.at(-1);
+  const active = step?.id ?? id;
   const focus = index.byId.get(active) ?? index.byId.get(id);
   const graph = useIncomingLinks(focus ? { id: focus.id } : null, {}, version, !!focus);
-  const topics = useTopics(suggest && compare && focus ? { source: focus.id } : null);
+  const anchor = suggest && compare && step?.id === focus?.id ? step?.anchor : undefined;
+  const topics = useTopics(suggest && compare && focus ? { source: focus.id, anchor } : null);
   if (!focus) return null;
-  const message = suggest && compare ? topicStatus(topics) : "";
+  const message =
+    anchor && topics?.state === "absent"
+      ? t("Este fragmento ya no está disponible.")
+      : suggest && compare
+        ? topicStatus(topics)
+        : "";
+  const evidence = new Map(topics?.matches.filter((hit) => hit.pair).map((hit) => [hit.id, hit]));
 
-  const all = connectionsFor(index, focus.id, graph, suggest, topics?.matches);
+  const related = connectionsFor(index, focus.id, graph, suggest, topics?.matches);
+  const all = anchor ? related.filter((node) => evidence.has(node.id)) : related;
   const pages = Math.ceil(all.length / PAGE);
   const current = Math.min(page, Math.max(0, pages - 1));
   const nodes = all.slice(current * PAGE, (current + 1) * PAGE);
   const points = positions(nodes.length);
+  const lines = crossLinks(index, nodes);
   const groups = tree ? branchesFor(index, focus.id, nodes) : [];
-  const visit = (other: string) => {
-    setTrail((previous) => [...previous.slice(-29), other]);
+  const visit = (other: string, anchor?: PassageAnchor) => {
+    setTrail((previous) => [...previous.slice(-29), { id: other, anchor }]);
+    start.current?.scrollIntoView({ block: "start" });
     setPage(0);
   };
   const reset = () => {
@@ -84,6 +105,7 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
 
   return (
     <section
+      ref={start}
       data-ui="file-connections"
       aria-label={t("Red de relaciones")}
       className="min-w-0 text-sm text-fg"
@@ -126,7 +148,7 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
                 setPage(0);
               }}
             >
-              › {index.byId.get(key)?.title}
+              › {index.byId.get(key.id)?.title}
             </button>
           ))}
         </nav>
@@ -140,7 +162,7 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
           title={open}
           aria-label={open}
           className={small}
-          onClick={() => onOpen(focus.id)}
+          onClick={() => onOpen(focus.id, topics?.focus)}
         >
           {t("Abrir")}
           <ArrowUpRight className="size-3.5" />
@@ -170,6 +192,24 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
           />
           {t("Comparar contenido")}
         </label>
+      ) : null}
+      {anchor ? (
+        <div
+          data-ui="connection-focus"
+          className="mb-2 rounded-md border border-accent/40 bg-accent/5 p-2"
+        >
+          <div className="mb-1 text-xs font-semibold text-accent">
+            {t("Fragmento seleccionado")}
+          </div>
+          {topics?.focus ? <SourceQuote passage={topics.focus} /> : null}
+          <button
+            type="button"
+            className={small + " mt-1 text-accent"}
+            onClick={() => visit(focus.id)}
+          >
+            {t("Comparar todo el documento")}
+          </button>
+        </div>
       ) : null}
       {message ? (
         <p role="status" className="mb-2 text-xs text-muted">
@@ -229,7 +269,7 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
               >
                 <button
                   type="button"
-                  onClick={() => onOpen(focus.id)}
+                  onClick={() => onOpen(focus.id, topics?.focus)}
                   className="max-w-full truncate rounded-md bg-accent px-3 py-2 font-semibold text-accent-fg"
                 >
                   {focus.title}
@@ -317,7 +357,7 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
                     strokeWidth="1"
                     vectorEffect="non-scaling-stroke"
                   />
-                  {crossLinks(index, nodes).map(([a, b]) => (
+                  {lines.map(([a, b]) => (
                     <line
                       key={`${a}-${b}`}
                       x1={points[a]!.x}
@@ -339,7 +379,9 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
                       y2={points[i]!.y}
                       stroke="currentColor"
                       strokeWidth="1.7"
-                      className={direct(node) ? "text-accent" : "text-muted"}
+                      className={
+                        direct(node) || evidence.has(node.id) ? "text-accent" : "text-muted"
+                      }
                       vectorEffect="non-scaling-stroke"
                       strokeDasharray={direct(node) ? undefined : "4 4"}
                     />
@@ -347,16 +389,22 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
                 </svg>
                 <button
                   type="button"
-                  onClick={() => onOpen(focus.id)}
+                  onClick={() => onOpen(focus.id, topics?.focus)}
                   aria-label={open}
                   title={open}
                   className="absolute top-1/2 left-1/2 h-[17%] w-[31%] -translate-x-1/2 -translate-y-1/2 truncate rounded-lg bg-accent px-1 font-semibold text-accent-fg shadow-sm"
                 >
+                  {topics?.focus?.page ? (
+                    <span className="block text-[10px] font-semibold">
+                      {t("Pág. {n}", { n: topics.focus.page })}
+                    </span>
+                  ) : null}
                   {focus.title}
                 </button>
                 {nodes.map((node, i) => {
                   const title = index.byId.get(node.id)!.title;
                   const label = t("Centrar en {0}", { 0: title });
+                  const sheet = evidence.get(node.id)?.pair?.to.quote.page;
                   return (
                     <button
                       key={node.id}
@@ -368,7 +416,10 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
                       className={`absolute h-[17%] w-[27%] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-surface px-1 shadow-sm hover:bg-elevated ${direct(node) ? "border-accent" : "border-dashed border-muted"}`}
                       style={{ left: `${points[i]!.x}%`, top: `${points[i]!.y}%` }}
                     >
-                      <span className="block text-[10px] font-semibold text-muted">{i + 1}</span>
+                      <span className="block truncate text-[10px] font-semibold text-muted">
+                        {i + 1}
+                        {sheet ? " · " + t("Pág. {n}", { n: sheet }) : null}
+                      </span>
                       <span className="block truncate">{title}</span>
                     </button>
                   );
@@ -377,11 +428,19 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
             )}
           </div>
           <div className="my-2 flex flex-wrap items-center gap-3 text-xs text-muted">
-            <span className="flex items-center gap-1">
-              <span className="w-4 border-t-2 border-accent" />
-              {t("Vínculos")}
-            </span>
-            {suggest ? (
+            {nodes.some(direct) || lines.length > 0 ? (
+              <span className="flex items-center gap-1">
+                <span className="w-4 border-t-2 border-accent" />
+                {t("Vínculos")}
+              </span>
+            ) : null}
+            {nodes.some((node) => !direct(node) && evidence.has(node.id)) ? (
+              <span className="flex items-center gap-1">
+                <span className="w-4 border-t-2 border-dashed border-accent" />
+                {t("Fragmentos relacionados")}
+              </span>
+            ) : null}
+            {suggest && nodes.some((node) => !direct(node) && !evidence.has(node.id)) ? (
               <span className="flex items-center gap-1">
                 <span className="w-4 border-t-2 border-dashed border-muted" />
                 {t("Sugerencias")}
@@ -391,29 +450,43 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
           <ol className="divide-y divide-line">
             {nodes.map((node, i) => {
               const title = index.byId.get(node.id)!.title;
+              const hit = evidence.get(node.id);
               return (
-                <li key={node.id} className="flex min-w-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => visit(node.id)}
-                    title={t("Centrar en {0}", { 0: title })}
-                    className="flex min-w-0 flex-1 items-start gap-2 rounded-md p-1.5 text-left hover:bg-elevated"
-                  >
-                    <span className="text-xs text-muted">{i + 1}</span>
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                      <span className="line-clamp-2">{title}</span>
-                      <span className="block text-xs text-muted">{reason(node)}</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    title={t("Abrir {0}", { 0: title })}
-                    aria-label={t("Abrir {0}", { 0: title })}
-                    className={small}
-                    onClick={() => onOpen(node.id)}
-                  >
-                    <ArrowUpRight className="size-4" />
-                  </button>
+                <li key={focus.id + "-" + node.id} className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => visit(node.id)}
+                      title={t("Centrar en {0}", { 0: title })}
+                      className="flex min-w-0 flex-1 items-start gap-2 rounded-md p-1.5 text-left hover:bg-elevated"
+                    >
+                      <span className="text-xs text-muted">{i + 1}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        <span className="line-clamp-2">{title}</span>
+                        <span className="block text-xs text-muted">{reason(node)}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      title={t("Abrir {0}", { 0: title })}
+                      aria-label={t("Abrir {0}", { 0: title })}
+                      className={small}
+                      onClick={() => onOpen(node.id)}
+                    >
+                      <ArrowUpRight className="size-4" />
+                    </button>
+                  </div>
+                  {hit?.pair ? (
+                    <PassageEvidence
+                      from={focus}
+                      to={{ id: node.id, title }}
+                      pair={hit.pair}
+                      pinned={!!anchor}
+                      semantic={!!hit.semantic}
+                      onOpen={onOpen}
+                      visit={visit}
+                    />
+                  ) : null}
                 </li>
               );
             })}
@@ -446,7 +519,13 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
         </>
       ) : (
         <p className="py-3 text-xs text-muted">
-          {graph ? t("Sin vínculos.") : t("Consultando vínculos…")}
+          {anchor
+            ? topics?.state === "ok"
+              ? t("Sin coincidencias para este fragmento.")
+              : null
+            : graph
+              ? t("Sin vínculos.")
+              : t("Consultando vínculos…")}
         </p>
       )}
     </section>

@@ -9,7 +9,7 @@ For example, one note says “dengue, Aedes y criaderos”. Another only says �
 - **Contenido en común** shows words shared with the query or selected document.
 - **Contexto relacionado** shows terms such as `aedes` and `criaderos` that connect the second document through a direct match. It does not mean the second document mentions dengue.
 
-Open the network button on a result or select a personal document with **Detalles** visible. Leave **Incluir sugerencias** checked and turn on **Comparar contenido**. A dotted line is a suggestion. Explicit links take priority. Moving through the network never writes a link. Turn comparison off to return to filename and graph suggestions.
+Open the network button on a result or select a personal document with **Detalles** visible. Leave **Incluir sugerencias** checked and turn on **Comparar contenido**. A dashed line is a suggestion. The accent colour on a dashed line indicates that both passages are available. Explicit links take priority. Moving through the network never writes a link. Turn comparison off to return to filename and graph suggestions.
 
 ### Opening a passage
 
@@ -18,6 +18,14 @@ In **Ctrl+K → Por tema**, try `notificacion centinela ext:pdf` with a PDF that
 A citation quotes indexed text with condensed whitespace. For word matches it highlights the closest group of matching terms. For indirect results it quotes the supporting terms when available. A semantic result can show the beginning of a passage that uses different words. Check the surrounding text in the original. When Grafito knows the page, the initial highlight searches that page. Editing the find field searches the whole PDF. An **OCR** label indicates recognized text. The viewer opens the scanned page without a text highlight.
 
 Older extracts still work. Without a page map, Grafito omits the page number and tries to locate the excerpt in the viewer. To add page numbers to previously indexed PDFs, rebuild the content index once using **Administración → Monitorización y logs → Indexación → Reindexar**. The app never guesses a page for notes, appended data or other unpaginated text.
+
+### Following connections between passages
+
+With **Comparar contenido** on, expand **Comparar fragmentos** under a neighbour. The two cards show the source and destination excerpts, physical PDF pages when available and any OCR labels. On a narrow screen the cards stack. Use **Abrir** on either card to open its passage. A connection inferred from meaning is labelled **Similitud semántica local**. Review both excerpts before treating a suggestion as a real link.
+
+For example, a bulletin on page 4 and a field manual on page 3 both mention “notificación centinela”. The manual also covers the annual budget on page 1. Select **Seguir fragmento** on the manual card to centre the network on its surveillance passage. The first level now shows only documents with a matching passage. **Comparar todo el documento** includes the budget topic again. **Atrás** returns to the previous focus. Selecting a document node explores that document as a whole. The second level continues to show explicit links.
+
+The browser identifies a passage with its document, indexed revision, indexing timestamp and window number. For a short unpaginated document the entire text is the window. The server resolves these identifiers in the signed-in owner's index and checks access again before returning citations. If a document was edited or reindexed, restart from the current document. Following a passage never stores an edge, changes a file or modifies folder recommendations.
 
 ### Combining filters and saving a space
 
@@ -58,10 +66,18 @@ Use the commands above to measure your own machine. A common word can still matc
 The server calculates TF-IDF cosine similarity in memory. It looks for at least two supporting words from a single strong direct match before suggesting an indirect one. Direct matches appear first. This is the default word-based heuristic. It may miss synonyms, short abbreviations, unusual terms and content past the sample. For an exact passage, use the default search.
 
 - Enter 3 to 160 characters after removing filters. Punctuation, numbers alone, common filler words and words shorter than three characters are ignored. Case and accents are folded.
-- The server starts with 500 recent indexed documents and adds the selected one when eligible. For larger vaults it also retrieves up to 1,024 document profiles by their word and vector buckets. Profiles use the first 12,000 characters and up to 96 frequent terms per document. The network continues to compare whole profiles and returns up to 12 matches.
+- The server starts with 500 recent indexed documents and adds the selected one when eligible. For larger vaults it also retrieves up to 1,024 document profiles by their word and vector buckets. Profiles use the first 12,000 characters and up to 96 frequent terms per document. The network returns up to 12 comparison results. Pairs of passages come first. Whole-document suggestions can fill the remaining slots unless a particular passage is selected.
 - Topic queries also consider up to 1,024 candidate passages, including those from older indexed documents. Terms in common take priority over vector bucket matches. With the local encoder, an additional sample of up to 513 embedded passages joins the same candidate pool before the limit. Word overlap selects one passage for lexical ranking and cosine similarity selects one for semantic ranking. A document appears once. The UI flags sampling and ongoing indexing. The server returns up to 500 hits before local filters.
 - Grafeno and document indexing must be available. Network comparisons also require the graph extension and graph access. Only the signed-in owner's current indexed revisions are eligible. The server checks file exclusions, classification and trash status on each request. Incoming shares, workspaces owned by others and federated instances are outside the comparison.
-- Results contain document IDs and up to three matching terms per item. Topic queries can also return one short source excerpt per hit. Network comparisons omit these citations. The server rechecks ownership, classification, extension rules and indexed revisions after ranking. It does not call an external language model.
+- Results contain document IDs and up to three matching terms per item. Topic queries can also return one short source excerpt per hit. Network comparisons can include a pair of citations. A suggestion without **Comparar fragmentos** has no verified passage pair. The server rechecks ownership, classification, extension rules and indexed revisions after ranking. It does not call an external language model.
+
+### How passage pairs are chosen
+
+The network samples up to 32 source windows evenly in reading order, including the first and last. Following a passage uses only the selected window. It probes the existing index with up to 768 distinct terms across these windows and the available vector buckets. Up to 1,024 candidate windows and eligible short documents enter the comparison. These limits and partial indexing can omit relevant matches.
+
+A word-based pair needs at least two distinct shared terms within the same two windows. The app favours more distinctive terms and higher overlap. With the optional local encoder, a pair can also qualify by cosine similarity without shared words. The model compares full vectors, skips single-word headings and uses a minimum similarity of 0.91 with a higher threshold for a tightly clustered set. It adds at most eight such neighbours. The score is a ranking heuristic. Generic boilerplate can still be misleading.
+
+The feature reuses migration `0106_discovery_passages.sql`, the same indexing job and its existing inference budget. It adds no new table or external service.
 
 ## Organizing one document
 
@@ -162,4 +178,4 @@ GRAFENO_BIN=/usr/local/bin/grafeno GRAFITO_TEST_OCR=1 node --test tests/server/o
 
 The test starts an in-memory engine on loopback, generates PNG and JPEG images, a mixed PDF and a four-page image-only PDF, checks search and comparison, then disables OCR, reindexes and verifies the original bytes.
 
-The Chromium suite in `tests/e2e/discovery.e2e.mjs` includes a four-page PDF with a partial match on the cover, an empty page and a full match on the final page. It verifies the citation, opens it and checks the destination and find field. Follow the test file header to run it against an isolated stack.
+The Chromium suite in `tests/e2e/discovery.e2e.mjs` includes a four-page PDF with a partial match on the cover, an empty page and a full match on the final page. It verifies the citation, opens it and checks the destination and find field. It also follows a passage to another PDF, switches between a single topic and the full document, returns along the path and opens the cited page. Follow the test file header to run it against an isolated stack. Set `GRAFITO_TEST_EMBEDDINGS=1` in the test runner with the local model active on the app server to exercise a pair of paraphrases from the details pane.

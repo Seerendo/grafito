@@ -26,6 +26,7 @@ import {
   until,
 } from "./vault-harness.mjs";
 
+const localModel = process.env.GRAFITO_TEST_EMBEDDINGS === "1";
 const text = (value) => ({ file: [0, Buffer.from(value).toString("base64"), "text/plain"] });
 
 for (const engine of engines) {
@@ -48,16 +49,41 @@ for (const engine of engines) {
       who = await member("e2edis");
       ({ page } = await signIn(browser, who));
       const paper = (await pdf("Recibo del agua de marzo")).toString("base64");
-      const doc = await PDFDocument.create();
-      const font = await doc.embedFont(StandardFonts.Helvetica);
-      for (const line of ["Portada centinela", "Anexos", "", "Notificación centinela de Loja"]) {
-        const sheet = doc.addPage([550, 760]);
-        if (line) sheet.drawText(line, { x: 48, y: 620, size: 21, font });
-      }
+      const booklet = async (lines) => {
+        const doc = await PDFDocument.create();
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        for (const line of lines) {
+          const sheet = doc.addPage([550, 760]);
+          if (line) sheet.drawText(line, { x: 48, y: 620, size: 21, font });
+        }
+        return { file: [0, Buffer.from(await doc.save()).toString("base64"), "application/pdf"] };
+      };
       await dropTree(page, who.dest, {
-        "boletin.pdf": {
-          file: [0, Buffer.from(await doc.save()).toString("base64"), "application/pdf"],
-        },
+        "boletin.pdf": await booklet([
+          "Portada centinela",
+          "Anexos",
+          "",
+          "Notificación centinela de Loja",
+        ]),
+        "manual.pdf": await booklet([
+          "Ejecución presupuestaria anual",
+          "",
+          "Notificación centinela fronteriza",
+        ]),
+        "costos.txt": text("Control de ejecución presupuestaria anual"),
+        ...(localModel
+          ? {
+              "cartilla.pdf": await booklet([
+                "La receta del pan de banana.",
+                "",
+                "Consulta pediátrica y control del recién nacido.",
+              ]),
+              "guia.pdf": await booklet([
+                "Superficies de una figura geométrica.",
+                "Atención médica a niños y bebés.",
+              ]),
+            }
+          : {}),
         Vectores: {
           folder: {
             "campo-uno.txt": text("Inspección de criaderos de Aedes con larvicida en patios"),
@@ -77,8 +103,8 @@ for (const engine of engines) {
           [who.userId],
         );
         for (const row of rows) id[row.file_name] = row.id;
-        return rows.length === 6 && rows.every((row) => row.ok);
-      }, "the six files indexed");
+        return rows.length === (localModel ? 10 : 8) && rows.every((row) => row.ok);
+      }, "all sample files indexed");
       await page.reload();
     });
 
@@ -214,6 +240,85 @@ for (const engine of engines) {
       }, "the note derived from the receipt");
     });
 
+    test("compare two PDF excerpts, follow only the selected passage and open the target page", async () => {
+      await page.reload();
+      await page.locator('[data-ui="taskbar"]').waitFor();
+      await palette("boletin ext:pdf");
+      await page
+        .locator("[cmdk-item]")
+        .filter({ hasText: "boletin" })
+        .locator('[data-ui="search-connections"]')
+        .click();
+      const network = page.locator('[data-ui="dialog"] [data-ui="file-connections"]');
+      await network.locator('[data-ui="compare-content"]').check();
+      const pair = network.locator('[data-ui="passage-pair"]').filter({ hasText: "manual" });
+      await pair.locator("summary").click();
+      const from = pair.locator('[data-ui="pair-source"]');
+      const to = pair.locator('[data-ui="pair-target"]');
+      assert.match(await from.innerText(), /Pág. 4/);
+      assert.match(await to.innerText(), /Pág. 3/);
+      assert.match(await from.innerText(), /Notificación centinela de Loja/);
+      assert.match(await to.innerText(), /Notificación centinela fronteriza/);
+      await to.scrollIntoViewIfNeeded();
+      await shot("paired");
+      await to.locator('[data-ui="follow-passage"]').click();
+      await network
+        .locator('[data-ui="connection-focus"]')
+        .filter({ hasText: "centinela fronteriza" })
+        .waitFor();
+      await network.locator('[data-ui="connection-node"]').filter({ hasText: "boletin" }).waitFor();
+      assert.equal(
+        await network.locator('[data-ui="connection-node"]').filter({ hasText: "costos" }).count(),
+        0,
+      );
+      await shot("pinned");
+      await network.getByRole("button", { name: "Comparar todo el documento" }).click();
+      await network.locator('[data-ui="connection-node"]').filter({ hasText: "costos" }).waitFor();
+      await network.getByRole("button", { name: "Atrás", exact: true }).click();
+      await network
+        .locator('[data-ui="connection-focus"]')
+        .filter({ hasText: "centinela fronteriza" })
+        .waitFor();
+      await network.getByRole("button", { name: "Atrás", exact: true }).click();
+      await pair.locator("summary").click();
+      await to.locator('[data-ui="open-passage"]').click();
+      const current = page.locator('[data-ui="pdf-page"]').filter({ hasText: "3 / 3" });
+      await current.waitFor();
+      const search = page.locator('[data-ui="pdf-find"]').last();
+      await until(
+        async () => (await search.innerText()).includes("1 de 1"),
+        "the matched phrase in manual.pdf",
+      );
+      assert.equal(await search.locator("input").inputValue(), "Notificación centinela");
+      await shot("pair-open");
+    });
+
+    if (localModel)
+      test("the local model connects paraphrases on distinct pages in the details pane", async () => {
+        await page.reload();
+        await page.locator('[data-ui="taskbar"]').waitFor();
+        const win = await showFolder(page, who.dest);
+        await win.locator(`[data-desktop-icon="doc:${id["cartilla.pdf"]}"]`).click();
+        const network = win.locator('[data-ui="file-connections"]');
+        await network.locator('[data-ui="compare-content"]').check();
+        const pair = network.locator('[data-ui="passage-pair"]').filter({ hasText: "guia" });
+        await pair.locator("summary").click();
+        assert.match(await pair.innerText(), /El modelo local sugiere/);
+        const source = pair.locator('[data-ui="pair-source"]');
+        const target = pair.locator('[data-ui="pair-target"]');
+        assert.match(await source.innerText(), /Pág. 3/);
+        assert.match(await target.innerText(), /Pág. 2/);
+        assert.match(await target.innerText(), /Atención médica a niños y bebés/);
+        await target.scrollIntoViewIfNeeded();
+        await shot("local-meaning");
+        await source.locator('[data-ui="open-passage"]').click();
+        const search = page.locator('[data-ui="pdf-find"]').last();
+        await until(
+          async () => (await search.innerText()).includes("1 de 1"),
+          "the source citation",
+        );
+        assert.match(await search.locator("input").inputValue(), /Consulta pediátrica/);
+      });
     test("a citation opens the correct PDF page across an empty sheet", async () => {
       await page.reload();
       await page.locator('[data-ui="taskbar"]').waitFor();

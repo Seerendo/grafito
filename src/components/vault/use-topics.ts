@@ -10,9 +10,10 @@ export function useTopics(input: TopicRequest | null) {
   const documents = useVault((state) => state.documents);
   const query = input && "query" in input ? input.query : "";
   const source = input && "source" in input ? input.source : "";
+  const anchor = input && "source" in input ? input.anchor : undefined;
   const key = useMemo(
-    () => ({ owner, documents, query, source }),
-    [owner, documents, query, source],
+    () => ({ owner, documents, query, source, anchor }),
+    [owner, documents, query, source, anchor],
   );
   const [answer, setAnswer] = useState<{ key: typeof key; result: TopicResult } | null>(null);
   useEffect(() => {
@@ -20,7 +21,11 @@ export function useTopics(input: TopicRequest | null) {
     let cancelled = false;
     const timer = window.setTimeout(
       () => {
-        void searchTopics({ data: key.source ? { source: key.source } : { query: key.query } })
+        void searchTopics({
+          data: key.source
+            ? { source: key.source, ...(key.anchor ? { anchor: key.anchor } : {}) }
+            : { query: key.query },
+        })
           .then((result) => {
             if (!cancelled) setAnswer({ key, result });
           })

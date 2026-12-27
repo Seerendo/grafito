@@ -132,7 +132,7 @@ export function CommandPalette({
     useVault
       .getState()
       .setSearchPlace(
-        passage && { docId: id, query: byTopic ? passage.match : local.phrase, passage },
+        passage && { docId: id, query: byTopic || network ? passage.match : local.phrase, passage },
       );
     if (holdGraph) onInspect(id);
     else {
