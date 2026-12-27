@@ -102,3 +102,4 @@
 0102_federation_update.sql
 0103_discovery_profile.sql
 0104_document_lineage.sql
+0105_smart_spaces.sql

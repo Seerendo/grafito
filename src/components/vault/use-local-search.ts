@@ -47,6 +47,7 @@ export function useLocalSearch(
   query: string | null,
   limit: number,
   byTopic = false,
+  personalOnly = false,
 ) {
   const building = query === null ? null : namesFor(documents, folders, root);
   const [, refresh] = useState(0);
@@ -86,9 +87,10 @@ export function useLocalSearch(
     const parsed = parseFileQuery(query);
     const names = byTopic ? undefined : searchFiles(index, parsed, limit);
     const topic = byTopic ? parsed.words.join(" ") : "";
-    const scope = parsed.filtered
-      ? { formats: [...parsed.formats], folder: parsed.folder, root }
-      : undefined;
+    const scope =
+      parsed.filtered || personalOnly
+        ? { formats: [...parsed.formats], folder: parsed.folder, root }
+        : undefined;
     const accepts = (id: string) => {
       const doc = index.byId.get(id);
       return (
@@ -107,7 +109,7 @@ export function useLocalSearch(
       formats: [...parsed.formats].join(","),
       metadataOnly: byTopic || parsed.metadataOnly,
     };
-  }, [index, query, tables, limit, byTopic, root]);
+  }, [index, query, tables, limit, byTopic, root, personalOnly]);
   const [answer, setAnswer] = useState<{ search: typeof search; matches: Matches } | null>(null);
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { SmartSpaces } from "./SmartSpaces";
 import { Modal } from "@/components/ui/Modal";
 import { QuickPreview } from "./QuickPreview";
 import { FileConnections } from "./FileConnections";
@@ -56,6 +57,9 @@ export function CommandPalette({
   const closePreview = useCallback(() => setPreview(null), []);
   const [network, setNetwork] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const owner = useVault((state) => state.owner);
+  const [spaces, setSpaces] = useState(false);
+  const [space, setSpace] = useState("");
   const [query, setQuery] = useState("");
   const places = useSearchPlaces(open);
   const elsewhere = useSearchElsewhere();
@@ -76,6 +80,7 @@ export function CommandPalette({
     open && here ? query : null,
     limit,
     byTopic,
+    !!space,
   );
   const { hits: indexed, unavailable } = useContentSearch(
     open && here && !local.metadataOnly ? local.phrase : "",
@@ -83,12 +88,15 @@ export function CommandPalette({
   );
   const changeQuery = (value: string) => {
     setLimit(PAGE_SIZE);
+    setSpace("");
     setQuery(value);
   };
 
   // A tag picked in a note opens the search with it.
   useEffect(() => {
     const { tag, setTag: keepTag } = useVault.getState();
+    setSpace("");
+    setSpaces(false);
     setTab(HERE);
     setTopicMode(false);
     setNetwork(null);
@@ -97,9 +105,25 @@ export function CommandPalette({
     forget();
     setQuery(open && tag ? `#${tag.replace(/^#/, "")}` : "");
     if (!open && tag) keepTag(null);
-  }, [open, forget]);
+  }, [open, forget, owner]);
 
   if (!open) return null;
+  if (spaces && tab === HERE && can(PERMISSION.notesRead))
+    return (
+      <SmartSpaces
+        key={owner}
+        query={query}
+        topic={byTopic}
+        close={() => setSpaces(false)}
+        open={(rule) => {
+          setLimit(PAGE_SIZE);
+          setTopicMode(rule.topic);
+          setQuery(rule.query);
+          setSpace(rule.name);
+          setSpaces(false);
+        }}
+      />
+    );
 
   const close = () => setPalette(false);
   /** `passage`: the document opens at it; null, by its name alone. */
@@ -228,7 +252,14 @@ export function CommandPalette({
             className="h-12 w-full bg-transparent text-sm text-fg outline-none placeholder:text-faint"
           />
         </div>
-        <PlaceTabs places={places} chosen={here && tab !== ALL ? HERE : tab} onChoose={setTab} />
+        <PlaceTabs
+          places={places}
+          chosen={here && tab !== ALL ? HERE : tab}
+          onChoose={(value) => {
+            setSpace("");
+            setTab(value);
+          }}
+        />
         {index ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs text-muted">
             <select
@@ -259,6 +290,7 @@ export function CommandPalette({
                 aria-pressed={byTopic}
                 onKeyDown={(event) => event.stopPropagation()}
                 onClick={() => {
+                  setSpace("");
                   setTopicMode(!byTopic);
                   setLimit(PAGE_SIZE);
                   input.current?.focus();
@@ -266,6 +298,17 @@ export function CommandPalette({
                 className={`h-8 rounded-md border px-2 ${byTopic ? "border-accent bg-accent/15 text-fg" : "border-line hover:bg-elevated"}`}
               >
                 {t("Por tema")}
+              </button>
+            ) : null}
+            {tab === HERE && can(PERMISSION.notesRead) ? (
+              <button
+                type="button"
+                data-ui="open-spaces"
+                className="h-8 max-w-48 truncate rounded-md border border-line px-2 hover:bg-elevated"
+                aria-label={t("Espacios inteligentes")}
+                onClick={() => setSpaces(true)}
+              >
+                {space ? "★ " + space : t("Espacios inteligentes")}
               </button>
             ) : null}
             <code className="rounded bg-elevated px-1">ext:pdf,docx</code>
@@ -305,7 +348,7 @@ export function CommandPalette({
           )}
           {here ? (
             <>
-              {byTopic || tab === ALL ? null : (
+              {byTopic || space || tab === ALL ? null : (
                 <Command.Group heading={t("Acciones")}>
                   {can(PERMISSION.notesCreate) ? (
                     <Command.Item
@@ -486,7 +529,7 @@ export function CommandPalette({
                   ))}
                 </Command.Group>
               ) : null}
-              {byTopic || tab === ALL ? null : (
+              {byTopic || space || tab === ALL ? null : (
                 <Command.Group heading={t("Etiquetas")}>
                   {matches?.tags.map((tag) => (
                     <Command.Item

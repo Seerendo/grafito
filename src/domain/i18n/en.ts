@@ -20,6 +20,19 @@ export const en: Record<string, string> = {
   "Crear nota derivada": "Create derived note",
   "Notas sobre {0}": "Notes on {0}",
   "Se muestran las 200 derivaciones más recientes.": "Showing the 200 most recent derivations.",
+  "Espacios inteligentes": "Smart spaces",
+  "No se pudieron cargar los espacios.": "Could not load spaces.",
+  "No se guardó el cambio. Revisa el nombre y los criterios o vuelve a abrir los espacios.":
+    "Could not save. Check the name and criteria or reopen spaces.",
+  "Guarda una búsqueda personal. Los resultados cambian con tus documentos.":
+    "Save a personal search. Results change with your documents.",
+  "¿Quitar solo la búsqueda guardada?": "Remove only the saved search?",
+  "Editar espacio": "Edit space",
+  "Nuevo espacio": "New space",
+  "Criterios de búsqueda": "Search criteria",
+  "Usa hasta 80 caracteres de texto, sin contar filtros.":
+    "Use up to 80 characters of text, excluding filters.",
+  "Guardar y abrir": "Save and open",
   // --- General
   "Cargando…": "Loading…",
   Guardar: "Save",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import type { Document } from "../../src/domain/vault/types.ts";
-import { chronology } from "../../src/domain/vault/chronology.ts";
+import { chronology, type Timeline } from "../../src/domain/vault/chronology.ts";
 import { closeDatabase, loadFunctions, person, sql } from "./server-functions.ts";
 
 after(closeDatabase);
@@ -36,7 +36,7 @@ test("un derivado sincronizado antes del origen se resuelve por ID y se oculta a
   const linked = note("enlace", 3);
   linked.links = [{ targetId: source.id, kind: "referencia" }];
   await write("ana", [child, source, linked]);
-  const data = await read(source.id);
+  const data = (await read(source.id)) as unknown as Timeline;
   assert.deepEqual(data.family, [{ child: child.id, parent: source.id, at: "2" }]);
   assert.equal(data.versions.length, 1);
   assert.equal((await read(child.id)).family[0].parent, source.id);
