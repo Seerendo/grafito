@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Link2, MessagesSquare, Plus } from "lucide-react";
+import { Archive, ArrowLeft, Link2, MessagesSquare, Plus, Waypoints } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { t } from "@/app/i18n";
 import { KINDS, METHOD_NAME, PLAIN, showDay, showTime } from "@/app/projects/look";
@@ -38,6 +38,7 @@ export function ProjectPage({
   onTab,
   onOpen,
   onWork,
+  onAround,
   onBack,
 }: {
   projectRef: string;
@@ -46,6 +47,7 @@ export function ProjectPage({
   onTab: (tab: string) => void;
   onOpen: (id: string) => void;
   onWork: (ref: string) => void;
+  onAround: (center: string) => void;
   onBack: () => void;
 }) {
   const [found, setFound] = useState<{ project: ReadProject; me: string } | null>(null);
@@ -150,6 +152,15 @@ export function ProjectPage({
             <MessagesSquare className="size-4" />
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={() => onAround(`project:${project.id}`)}
+          aria-label={t("Ver sus relaciones")}
+          title={t("Ver sus relaciones")}
+          className="grid size-10 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        >
+          <Waypoints className="size-4" />
+        </button>
         <button
           type="button"
           onClick={share}
@@ -372,6 +383,7 @@ const SAYS: Record<string, string> = {
   "repo-unlinked": "{0} quitó el repositorio {1}",
   "chat-linked": "{0} enlazó un chat",
   "chat-unlinked": "{0} quitó el chat enlazado",
+  "proposal-applied": "{0} aplicó la propuesta {1}",
   "source-saved": "{0} guardó el analizador {1}",
   "source-removed": "{0} quitó el analizador {1}",
   "baseline-made": "{0} guardó la línea base {1}",

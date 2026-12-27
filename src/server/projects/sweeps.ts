@@ -60,3 +60,9 @@ export async function sweepWorkFiles(sql: Sql, gone: Erase): Promise<number> {
     if (rows.length < BATCH) return swept;
   }
 }
+
+/** What was proposed, decided or not, is kept this long. */
+const PROPOSED_MS = 90 * 86_400_000;
+export async function sweepProposals(sql: Sql, now = Date.now()): Promise<void> {
+  await sql`delete from work_proposal where created_at < ${now - PROPOSED_MS}::bigint`;
+}

@@ -24,7 +24,7 @@ import {
   updateVaultUser,
 } from "@/server/admin.functions";
 import { indexStatus, reindexContent } from "@/server/index.functions";
-import { graphStatus, rebuildGraph } from "@/server/graph.functions";
+import { graphCheckProjects, graphStatus, rebuildGraph } from "@/server/graph.functions";
 import { intl, t } from "@/app/i18n";
 import {
   GUEST_LIMIT,
@@ -1187,7 +1187,64 @@ export function GraphBoard() {
           </div>
         ))}
       </div>
+      {status.projects ? <ProjectsCopy projects={status.projects} /> : null}
     </div>
+  );
+}
+
+/** The projects in the graph: how far their copy is, and whether it holds what the database says. */
+function ProjectsCopy({
+  projects,
+}: {
+  projects: NonNullable<Extract<Awaited<ReturnType<typeof graphStatus>>, { ok: true }>["projects"]>;
+}) {
+  const [checked, setChecked] = useState<Awaited<ReturnType<typeof graphCheckProjects>> | null>(
+    null,
+  );
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    setChecked(await graphCheckProjects().catch(() => ({ ok: false as const })));
+    setBusy(false);
+  };
+  return (
+    <section data-ui="graph-projects" className="space-y-2 border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="text-sm font-semibold">{t("Proyectos en el grafo")}</h3>
+        <button
+          type="button"
+          onClick={() => void check()}
+          disabled={busy}
+          className="ml-auto h-11 rounded-md border border-line px-4 text-sm hover:bg-elevated disabled:opacity-60"
+        >
+          {t("Comprobar")}
+        </button>
+      </div>
+      <p className="text-sm text-muted">
+        {!projects.copied
+          ? t("Copiando los proyectos…")
+          : projects.waiting
+            ? t("{0} cambios por copiar", { 0: projects.waiting })
+            : t("Al día")}
+      </p>
+      {projects.lastError ? <p className="text-sm text-danger">{projects.lastError}</p> : null}
+      {checked ? (
+        <p role="status" className={`text-sm ${checked.ok && checked.right ? "" : "text-danger"}`}>
+          {!checked.ok
+            ? t("No se pudo comprobar.")
+            : checked.right
+              ? t("El grafo dice lo mismo que la base de datos: {0} relaciones.", {
+                  0: checked.kinds.reduce((sum, one) => sum + one.is, 0),
+                })
+              : t("No coincide: {0}. Si no hay nada por copiar, reconstruye el grafo.", {
+                  0: checked.kinds
+                    .filter((one) => one.should !== one.is)
+                    .map((one) => `${one.label} ${one.is}/${one.should}`)
+                    .join(", "),
+                })}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

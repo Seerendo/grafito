@@ -86,6 +86,9 @@ why, with the SDK version in this build; the rest of Grafito keeps working.
   missing namespaces within five minutes and copies those vaults again.
   Namespaces of deleted accounts are dropped.
 
+The projects of **Proyectos** go in one namespace of their own (`grafito-.projects`), with ids and edges
+only and no text. See [PROJECTS-ENGINE.md](PROJECTS-ENGINE.md), 6.10.
+
 Grafeno's data can always be rebuilt from Postgres, so it is not part of the
 backups. **Administración → Monitorización y logs → Grafo** shows how many
 vaults are up to date, whether the engine answers and its version, and

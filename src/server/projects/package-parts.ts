@@ -501,11 +501,12 @@ export async function addComment(
         `
       : [];
     if (ask.replyTo && !first) throw new ProjectError("Ese comentario ya no existe.", "missing");
+    // Not of who answers for a rule: they did not write it. Through an assistant, it is the person's.
+    const own = !actor.via || actor.via === "mcp";
     await tx`
       insert into work_comment (id, package_id, reply_to, author_id, author_name, body, created_at)
-      values (${randomUUID()}, ${id}, ${first?.id ?? null},
-        ${/* Not of who answers for the rule: they did not write it. */ actor.via ? null : actor.id},
-        ${actor.name}, ${body},
+      values (${randomUUID()}, ${id}, ${first?.id ?? null}, ${own ? actor.id : null},
+        ${actor.via === "mcp" ? `${actor.name} (MCP)` : actor.name}, ${body},
         ${Date.now()}::bigint)
     `;
     return { projectId: row.project_id };

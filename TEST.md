@@ -4020,6 +4020,20 @@ formats have the shape of their documentation; no real Dependabot alert nor Aler
 | Being in the chat gives nothing of the project, and its name is not told to who is not in it  | ✅     |
 | A rule writes its name and the reference, and stops when who answers for it leaves the chat   | ✅     |
 
+## Round 203: projects, phase 10 (graph and assistants)
+
+Server tests: `work-graph.test.ts` (against a real Grafeno) and `mcp-projects-write.test.ts`. In Chrome: `work-graph.e2e.mjs`.
+
+| Test                                                                                          | Result |
+| --------------------------------------------------------------------------------------------- | ------ |
+| What changes in a project reaches Grafeno by itself, and it can be copied whole again         | ✅     |
+| The check finds an edge that is missing or left over                                          | ✅     |
+| What is around a person, project or package, without what who looks may not see               | ✅     |
+| With the keyboard, as a list, and on a phone                                                  | ✅     |
+| A level kept from assistants does not exist for them, to read or to write                     | ✅     |
+| A simulation, and looking at a proposal, write nothing                                        | ✅     |
+| A proposal is applied whole by a person, or not at all if something changed since they saw it | ✅     |
+
 ## Useful commands
 
 ```bash

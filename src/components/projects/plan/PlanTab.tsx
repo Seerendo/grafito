@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/Select";
 import type { PlannedRow } from "@/server/projects/planning";
 import { Labeled } from "../parts";
 import { Warnings } from "./Preview";
+import { Proposals } from "./Proposals";
 import { usePlan } from "./use-plan";
 import { usePlanChange } from "./use-plan-change";
 
@@ -75,6 +76,7 @@ export function PlanTab({
           {plan.problem.path ? <p className="font-mono text-xs">{plan.problem.path}</p> : null}
         </div>
       ) : null}
+      <Proposals projectId={projectId} onDone={() => void load()} />
       <dl className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
         {facts.map(([label, value]) => (
           <div key={label} className="rounded-xl border border-line bg-surface p-3">

@@ -886,4 +886,131 @@ export const enMcp: Record<string, string> = {
   "Esa página no es de esta consulta.": "That page is not of this question.",
   "Ese id ya está usado.": "That id is already used.",
   "El id debe ser un UUID.": "The id has to be a UUID.",
+  // Projects: writing (tools/projects-write.ts).
+  "Falta.": "Missing.",
+  "Es demasiado largo.": "It is too long.",
+  "No es válido.": "It is not valid.",
+  "Indica la versión que leíste (version de read_work_package).":
+    "Give the version you read (version from read_work_package).",
+  "Esto mueve otros paquetes del plan: no se ha escrito nada. Una persona tiene que verlo y aceptarlo en Grafito.":
+    "This moves other packages of the plan: nothing was written. A person has to look at it and accept it in Grafito.",
+  "Espera una aprobación: la deciden otras personas en Grafito.":
+    "It waits for an approval: other people decide it in Grafito.",
+  "Usa project, program o portfolio.": "Use project, program or portfolio.",
+  "Elige la organización: puedes usar varias.": "Choose the organization: you may use several.",
+  "Usa depends_on o un tipo de relación: blocks, relates, duplicates, implements, fixes, verifies, replaces, causes, affects, requires o delivers.":
+    "Use depends_on or a kind of relation: blocks, relates, duplicates, implements, fixes, verifies, replaces, causes, affects, requires or delivers.",
+  "Usa reference, deliverable o evidence.": "Use reference, deliverable or evidence.",
+  "Indica las horas o los minutos.": "Give the hours or the minutes.",
+  "Propuso un cambio del plan": "Proposed a change of the plan",
+  "Creó un proyecto": "Created a project",
+  "No creó el proyecto": "Did not create the project",
+  "Creó un paquete": "Created a package",
+  "No creó el paquete": "Did not create the package",
+  "Cambió un paquete": "Changed a package",
+  "No cambió el paquete": "Did not change the package",
+  "Dio un paso en un paquete": "Moved a package to another state",
+  "No dio el paso": "Did not take the step",
+  "Comentó un paquete": "Commented on a package",
+  "No comentó el paquete": "Did not comment on the package",
+  "Relacionó dos paquetes": "Linked two packages",
+  "No relacionó los paquetes": "Did not link the packages",
+  "Citó un documento": "Cited a document",
+  "No citó el documento": "Did not cite the document",
+  "Apuntó horas": "Logged time",
+  "No apuntó las horas": "Did not log the time",
+  "version que dio read_work_package: si otro cambió lo mismo, se rechaza":
+    "version given by read_work_package: if somebody else changed the same, it is refused",
+  "Paquete de encima (id o referencia)": "Package above (id or reference)",
+  "Asignado a (id de persona o me)": "Assigned to (id of a person or me)",
+  "Responsable (id de persona o me)": "Responsible (id of a person or me)",
+  "Id del equipo": "Id of the team",
+  "Id de la prioridad": "Id of the priority",
+  "Inicio (AAAA-MM-DD)": "Start (YYYY-MM-DD)",
+  "Fin (AAAA-MM-DD)": "End (YYYY-MM-DD)",
+  "Fecha límite (AAAA-MM-DD)": "Deadline (YYYY-MM-DD)",
+  "Etiquetas separadas por comas": "Labels separated by commas",
+  "Horas estimadas": "Estimated hours",
+  "Crea un proyecto, programa o portafolio de Grafito; quien lo crea lo dirige. Solo si su rol permite crear proyectos.":
+    "Creates a Grafito project, program or portfolio; whoever creates it manages it. Only if their role allows creating projects.",
+  "Código: de 2 a 10 mayúsculas o cifras, empieza por letra":
+    "Code: 2 to 10 capital letters or digits, starting with a letter",
+  "project (por defecto), program o portfolio": "project (default), program or portfolio",
+  "Id de la organización; si solo puede usar una, no hace falta":
+    "Id of the organization; not needed if they can use only one",
+  "Id o código del proyecto de encima": "Id or code of the project above",
+  "Crea un paquete de trabajo (tarea, incidencia, hito…) en un proyecto de Grafito. Con id (un UUID), mandarlo dos veces crea uno solo.":
+    "Creates a work package (task, issue, milestone…) in a Grafito project. With id (a UUID), sending it twice creates only one.",
+  "Id del tipo: task por defecto; milestone, un hito":
+    "Id of the type: task by default; milestone, a milestone",
+  "UUID nuevo, para que repetirlo no cree otro":
+    "A new UUID, so that repeating it creates no other",
+  "Cambia campos de un paquete de trabajo de Grafito; «none» vacía uno. Si sus fechas las pone el plan y el cambio mueve otros paquetes, no escribe nada: devuelve lo que se movería para que una persona lo acepte en Grafito.":
+    "Changes fields of a Grafito work package; “none” empties one. If the plan sets its dates and the change moves other packages, it writes nothing: it returns what would move, for a person to accept it in Grafito.",
+  "Lleva un paquete de trabajo de Grafito a otro estado con una de las transiciones que da read_work_package. Si el paso pide una aprobación, se queda esperando (waiting).":
+    "Takes a Grafito work package to another state with one of the transitions read_work_package gives. If the step asks for an approval, it stays waiting (waiting).",
+  "Id de la transición (de read_work_package)": "Id of the transition (from read_work_package)",
+  "Comentario del paso": "Comment of the step",
+  "Id de la resolución, al cerrarlo": "Id of the resolution, when closing it",
+  "Comenta un paquete de trabajo de Grafito en nombre de la persona; se ve que fue por MCP.":
+    "Comments on a Grafito work package on behalf of the person; it shows it was through MCP.",
+  "Texto del comentario": "Text of the comment",
+  "Id del comentario al que responde": "Id of the comment it answers",
+  "Relaciona dos paquetes de trabajo de Grafito (blocks, relates, duplicates, implements, fixes, verifies, replaces, causes, affects, requires, delivers) o hace que uno dependa de otro en el plan (depends_on: empieza cuando el otro termina). Si la dependencia mueve otros paquetes, no escribe nada y devuelve lo que se movería.":
+    "Links two Grafito work packages (blocks, relates, duplicates, implements, fixes, verifies, replaces, causes, affects, requires, delivers) or makes one depend on another in the plan (depends_on: it starts when the other finishes). If the dependency moves other packages, it writes nothing and returns what would move.",
+  "Id o referencia del otro paquete": "Id or reference of the other package",
+  "Tipo de relación, o depends_on": "Kind of relation, or depends_on",
+  "Al revés: el otro bloquea, duplica… a este; o depende de este":
+    "The other way: the other one blocks, duplicates… this one; or depends on this one",
+  "Con depends_on: días laborables de espera": "With depends_on: working days of lag",
+  "Cita un documento de Grafito en un paquete de trabajo, como referencia, entregable o evidencia. No abre el documento a nadie.":
+    "Cites a Grafito document in a work package, as reference, deliverable or evidence. It opens the document to nobody.",
+  "Id del documento": "Id of the document",
+  "Id de la compartición, si es de otra persona": "Id of the share, if it is somebody else's",
+  "reference (por defecto), deliverable o evidence": "reference (default), deliverable or evidence",
+  "Apunta horas de la persona en un paquete de trabajo de Grafito: solo las suyas, de hoy o de antes. Con id (un UUID), mandarlo dos veces apunta una sola vez.":
+    "Logs the person's time on a Grafito work package: only their own, of today or before. With id (a UUID), sending it twice logs it once.",
+  "Día trabajado (AAAA-MM-DD)": "Day worked (YYYY-MM-DD)",
+  "Horas, p. ej. 1.5": "Hours, e.g. 1.5",
+  "O minutos, en lugar de horas": "Or minutes, instead of hours",
+  "Tipo de trabajo": "Kind of work",
+  "UUID nuevo, para que repetirlo no apunte dos veces":
+    "A new UUID, so that repeating it does not log twice",
+  // Projects: the plan and the load (tools/projects-plan.ts).
+  "Son cifras del trabajo planificado y de la capacidad de cada persona: no miden el rendimiento de nadie.":
+    "These are figures of the planned work and of each person's capacity: they measure nobody's performance.",
+  "Indica una fecha o una duración.": "Give a date or a duration.",
+  "No leyó el plan": "Did not read the plan",
+  "Leyó el plan de un proyecto": "Read the plan of a project",
+  "No leyó la carga": "Did not read the load",
+  "Leyó la carga de trabajo": "Read the workload",
+  "No simuló el cambio": "Did not simulate the change",
+  "Simuló un cambio del plan": "Simulated a change of the plan",
+  "El plan de un proyecto de Grafito: paquetes con fechas, holgura y si son críticos, hitos, dependencias, fecha de fin, avisos y avance del proyecto. Solo lee.":
+    "The plan of a Grafito project: packages with dates, float and whether they are critical, milestones, dependencies, finish date, warnings and progress of the project. It only reads.",
+  "Carga de trabajo por semanas en Grafito: la de la persona (por defecto), la de alguien de las organizaciones que dirige o la de la gente de un proyecto que dirige. Solo cifras, en minutos.":
+    "Workload by weeks in Grafito: the person's (by default), that of somebody in the organizations they run, or that of the people of a project they manage. Figures only, in minutes.",
+  "Id de la persona, o me (por defecto)": "Id of the person, or me (default)",
+  "Id o código de un proyecto, en lugar de persona": "Id or code of a project, instead of a person",
+  "Desde (AAAA-MM-DD); por defecto, hoy": "From (YYYY-MM-DD); today by default",
+  "Cuántas semanas: 8, como mucho 12": "How many weeks: 8, at most 12",
+  "Simula en el plan de un proyecto de Grafito un cambio de fechas o de duración de un paquete y dice qué se movería, la fecha de fin antes y después y qué pasa a ser crítico. No escribe nada.":
+    "Simulates in the plan of a Grafito project a change of the dates or duration of a package and says what would move, the finish before and after and what becomes critical. It writes nothing.",
+  "Nuevo inicio (AAAA-MM-DD)": "New start (YYYY-MM-DD)",
+  "Nuevo fin (AAAA-MM-DD)": "New end (YYYY-MM-DD)",
+  "Nueva duración en días laborables": "New duration in working days",
+  "Deja propuesto un plan en un proyecto de Grafito: paquetes nuevos, cambios de fechas, personas o jerarquía y qué espera a qué. No cambia nada: una persona ve en Grafito, en Planificación, lo que haría y lo aplica o lo descarta. Úsalo para planificar o reorganizar varias cosas a la vez.":
+    "Leaves a plan proposed in a Grafito project: new packages, changes of dates, people or hierarchy and what waits for what. It changes nothing: a person sees in Grafito, under Planning, what it would do and applies or discards it. Use it to plan or reorganise several things at once.",
+  "Qué se propone, en una frase": "What is proposed, in one sentence",
+  "Por qué, para quien decide": "Why, for whoever decides",
+  'Lista JSON, en orden, de hasta 100: {"do":"create","key":"a","title":"…","type":"task","description":"…","parent":"…"}, {"do":"change","package":"REF"} o {"do":"link","from":"el que va antes","to":"el que espera","lag":0}. create y change admiten además assignee y responsible (id de persona), start, end y deadline (AAAA-MM-DD), days (días laborables: las fechas las pone el plan) y hours. parent, package, from y to: referencia de un paquete, o la key de uno creado más arriba.':
+    'JSON list, in order, of up to 100: {"do":"create","key":"a","title":"…","type":"task","description":"…","parent":"…"}, {"do":"change","package":"REF"} or {"do":"link","from":"the one that goes first","to":"the one that waits","lag":0}. create and change also take assignee and responsible (person id), start, end and deadline (YYYY-MM-DD), days (working days: the plan sets the dates) and hours. parent, package, from and to: the reference of a package, or the key of one created above.',
+  "Queda propuesto. No se ha cambiado nada: una persona tiene que verlo y aplicarlo en Grafito, en Planificación.":
+    "It is proposed. Nothing has changed: a person has to see it and apply it in Grafito, under Planning.",
+  "No dejó la propuesta": "Did not leave the proposal",
+  "Propuso un plan": "Proposed a plan",
+  "No es una lista JSON.": "It is not a JSON list.",
+  "Esa key ya está más arriba.": "That key is already used above.",
+  "Con duración, las fechas las pone el plan.": "With a duration, the plan sets the dates.",
+  "No cambia nada.": "It changes nothing.",
 };

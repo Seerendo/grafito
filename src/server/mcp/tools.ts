@@ -14,6 +14,8 @@ import { calendarTools } from "./tools/calendar.ts";
 import { sharingTools } from "./tools/sharing.ts";
 import { mailMoreTools, mailTools } from "./tools/mail.ts";
 import { projectTools } from "./tools/projects.ts";
+import { projectPlanTools } from "./tools/projects-plan.ts";
+import { projectWriteTools } from "./tools/projects-write.ts";
 import { extensionActive } from "@/server/extensions";
 import type { Tool } from "./tools/tool.ts";
 import type { ToolCall, ToolSpec } from "./types.ts";
@@ -37,6 +39,8 @@ export const ALL_TOOLS: Tool[] = [
   ...calendarTools,
   ...sharingTools,
   ...projectTools,
+  ...projectWriteTools,
+  ...projectPlanTools,
 ];
 
 /** The extensions some tools need that are on now: give it to `vaultTools` as `extensions`. */

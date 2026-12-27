@@ -1078,6 +1078,26 @@ Not here: running a scanner, asking GitHub for the alerts from before, and Sonar
 Not here: the dates of an approval (it has none), a copy for other calendars (ICS), and tasks out of a meeting. The meetings of a project
 are the calls of its chat.
 
+### 6.10 Graph and assistants, phase 10
+
+**Built** (`0121_work_graph.sql`, `0122_work_proposal.sql`, `src/server/graph/work-model.ts`, `work-sync.ts`,
+`src/server/projects/around.ts`, `src/server/projects/proposals.ts`, `src/server/mcp/tools/projects-write.ts`, `projects-plan.ts`).
+
+- **One namespace for all the projects** (`grafito-.projects`), with ids and kinds of edge only: no title, name nor text goes to
+  Grafeno. Triggers write what changed in a queue, a pass copies it some seconds later, and a queue entry only goes when it was
+  copied. If Grafeno loses its data, `heal()` notices and it is copied whole again. GrafenoDB itself needed no change.
+- **Grafeno says what is next to what; PostgreSQL, who may see it.** Each node found is asked for again with the access of who looks,
+  and what they may not see is left out with its edges. No permission is read from the graph, and with Grafeno off only this view stops.
+- **«Relaciones»** starts from oneself, and from any package or project: people, teams, organizations, versions, repositories,
+  documents. The same as the drawing is in a list. **«Qué destaca»** names what is blocked, what nobody has, teams that wait for each other
+  and projects tied together. It says nothing of how anybody works.
+- **Checked**: **Administración → Monitorización y logs → Grafo → Comprobar** works out the edges again from the tables and compares how many there are.
+- **An assistant writes as its person**, `via: mcp` in the history: make and change packages, take a step, comment, relate, cite a
+  document, log their own time. What would move other packages of the plan is answered as a preview and not written.
+- **A plan is proposed, not applied** (`propose_work_plan`): up to 100 packages, changes and dependencies. In **Planificación → Propuestas** a person
+  sees what it would do: it is the change itself, made with their access and undone. They apply all of it, if it still says the same, or discard it.
+  A proposal cannot delete, close, approve, reserve nor give access. It is kept 90 days.
+
 ## 7. REST and MCP
 
 ### 7.1 REST
@@ -1115,16 +1135,19 @@ What there is: `src/server/mcp/tools/*.ts`, each tool with **one** permission an
 `untrusted_content`; `noteAccess` on every call.
 
 There are some 80 tools already, and every client loads all their descriptions. The 32 of the assignment
-become nine: filters of one list, not tools.
+become sixteen: filters of one list, not tools.
 
-| Tool (new)                                   | Phase | Covers, from the assignment                            |
-| -------------------------------------------- | ----- | ------------------------------------------------------ |
-| `list_projects`, `read_project`              | 4     | list_projects, read_project, members, dashboard        |
-| `list_work_packages`                         | 4     | my tasks, a person's, late, blocked, risks, milestones |
-| `read_work_package`                          | 4     | With history, relations and possible transitions       |
-| `create_work_package`, `update_work_package` | 10    | create, subtask, milestone, assign                     |
-| `transition_work_package`                    | 10    |                                                        |
-| `comment_work_package`, `link_work_package`  | 10    | comment, relate, link a document                       |
+| Tool (new)                                                            | Phase | Covers, from the assignment                            |
+| --------------------------------------------------------------------- | ----- | ------------------------------------------------------ |
+| `list_projects`, `read_project`                                       | 4     | list_projects, read_project, members, dashboard        |
+| `list_work_packages`                                                  | 4     | my tasks, a person's, late, blocked, risks, milestones |
+| `read_work_package`                                                   | 4     | With history, relations and possible transitions       |
+| `create_project`, `create_work_package`, `update_work_package`        | 10    | create, subtask, milestone, assign                     |
+| `transition_work_package`                                             | 10    |                                                        |
+| `comment_work_package`, `link_work_packages`, `link_project_document` | 10    | comment, relate, link a document                       |
+| `log_work_time`                                                       | 10    | One's own time                                         |
+| `read_project_schedule`, `read_workload`, `simulate_schedule_change`  | 10    | schedule, critical path, load                          |
+| `propose_work_plan`                                                   | 10    | Plans that a person applies                            |
 
 - Schedule, critical path, workload and proposals belong to [scheduling](PROJECTS-SCHEDULING.md). A proposal is saved
   apart and only a person applies it, in the interface.

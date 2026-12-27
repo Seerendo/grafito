@@ -340,8 +340,22 @@ curl -X POST -H "Authorization: Bearer $GRAFITO_TOKEN" -H "Content-Type: applica
 
 ## MCP
 
-The MCP server (`/api/mcp`) has four tools to read: `list_projects`, `read_project`,
-`list_work_packages` and `read_work_package`. They need `projects.use` and the extension on.
+The MCP server (`/api/mcp`) has these tools:
+
+- **To read**: `list_projects`, `read_project`, `list_work_packages`, `read_work_package`,
+  `read_project_schedule`, `read_workload` (figures of the plan, not of how anybody works) and
+  `simulate_schedule_change`, which writes nothing.
+- **To write**, as the person and with `via: mcp` in the history: `create_project`,
+  `create_work_package`, `update_work_package`, `transition_work_package`, `comment_work_package`,
+  `link_work_packages`, `link_project_document` and `log_work_time`. A read-only key does not get
+  them. A change that would move other packages of the plan is answered as a preview, with
+  `written: false`: a person makes it in Grafito.
+- **To propose**: `propose_work_plan` leaves a list of packages, changes and dependencies. A person
+  sees in **Planificación** what it would do, and applies all of it or discards it.
+
+None deletes, approves, gives access or changes a level.
+
+They need `projects.use` and the extension on.
 Assistants of other instances do not get them. What the classification keeps from assistants is not
 listed, counted or shown: not as a project, a parent, a child or a relation. Text written by people
 comes under `untrusted_content`.

@@ -16,6 +16,8 @@ import {
 import { chunkOps, docOps, portfolioOps, removeOps } from "./model";
 import { onGraphNudge } from "./nudge";
 import { analysisPass, clearAnalyses } from "./analysis";
+import { workNamespace } from "./work-model";
+import { lostWorkGraph, resetWorkGraph, workGraphPass } from "./work-sync";
 
 /**
  * Copies vaults from Postgres into Grafeno. Postgres stays the source of truth; Grafeno holds
@@ -217,6 +219,9 @@ async function heal(sql: Sql): Promise<void> {
   }
   const owners = await sql<{ user_id: string }>`select user_id from vault_state`;
   for (const owner of owners) known.add(ownerNamespace(owner.user_id));
+  // The projects have theirs: if the engine lost it, it is copied again.
+  known.add(workNamespace());
+  if (!held.has(workNamespace())) await lostWorkGraph(sql);
   const prefix = namespacePrefix();
   for (const name of held) {
     if (name.startsWith(prefix) && !known.has(name)) {
@@ -269,6 +274,9 @@ export async function graphPass(sql: Sql): Promise<void> {
           }
         }
       }
+      await workGraphPass(sql).catch((error: unknown) => {
+        if (!(error instanceof Error && "status" in error)) markGrafenoDown();
+      });
       // Communities and importance follow, at their own slower pace.
       await analysisPass(sql);
     } finally {
@@ -307,6 +315,7 @@ export function startGraphSync(): void {
 /** Copy every vault again (Administración → Monitorización → Grafo). */
 export async function requestGraphRebuild(sql: Sql): Promise<void> {
   await sql`delete from graph_sync`;
+  await resetWorkGraph(sql);
   await clearAnalyses(sql);
   lastHeal = 0;
 }

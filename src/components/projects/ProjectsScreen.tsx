@@ -3,6 +3,7 @@ import { t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { projectsList } from "@/server/projects.functions";
+import { AroundBoard } from "./around/AroundBoard";
 import { ConfigBoard } from "./ConfigBoard";
 import { LoadBoard } from "./load/LoadBoard";
 import { MyTime } from "./load/MyTime";
@@ -46,6 +47,7 @@ export function ProjectsScreen() {
   const open = (project: string, tab?: string) =>
     setPlace({ kind: "projects", project, ...(tab ? { tab } : {}) });
   const openWork = (work: string) => setPlace({ kind: "projects", work });
+  const around = (graph: string) => setPlace({ kind: "projects", graph });
   if (place?.work)
     return (
       <WindowScreen>
@@ -55,6 +57,7 @@ export function ProjectsScreen() {
           refreshed={seen}
           onOpen={openWork}
           onProject={open}
+          onAround={around}
         />
       </WindowScreen>
     );
@@ -69,8 +72,29 @@ export function ProjectsScreen() {
           onTab={(tab) => open(place.project!, tab)}
           onOpen={open}
           onWork={openWork}
+          onAround={around}
           onBack={() => go()}
         />
+      </WindowScreen>
+    );
+  if (place?.graph)
+    return (
+      <WindowScreen>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
+          <AroundBoard
+            key={`${place.graph}-${seen}`}
+            center={place.graph}
+            onCenter={around}
+            onOpen={openWork}
+            onProject={open}
+            onBack={() => {
+              const [kind, id] = [place.graph!.split(":")[0], place.graph!.replace(/^\w+:/, "")];
+              if (kind === "project") open(id);
+              else if (kind === "package") openWork(id);
+              else go();
+            }}
+          />
+        </div>
       </WindowScreen>
     );
   const tabs = [
@@ -78,6 +102,7 @@ export function ProjectsScreen() {
     { id: "tareas", label: t("Mis tareas") },
     { id: "vistas", label: t("Todo el trabajo") },
     { id: "tiempo", label: t("Mi tiempo") },
+    { id: "relaciones", label: t("Relaciones") },
     { id: "avisos", label: t("Avisos") },
     ...(reach?.load ? [{ id: "carga", label: t("Carga") }] : []),
     { id: "plantillas", label: t("Plantillas") },
@@ -101,6 +126,13 @@ export function ProjectsScreen() {
           <WorkViews place="all" projectId={null} title={t("Todo el trabajo")} onOpen={openWork} />
         ) : tab === "tiempo" ? (
           <MyTime me={reach.me} onOpen={openWork} />
+        ) : tab === "relaciones" ? (
+          <AroundBoard
+            center={`person:${reach.me}`}
+            onCenter={around}
+            onOpen={openWork}
+            onProject={open}
+          />
         ) : tab === "avisos" ? (
           <NoticesTab />
         ) : tab === "carga" ? (

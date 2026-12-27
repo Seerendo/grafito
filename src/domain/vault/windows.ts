@@ -43,8 +43,14 @@ export type ChatPlace = { conversation?: string };
 /** What the video calls show: one of them, or their list. */
 export type CallsPlace = { call?: string };
 
-/** What the projects show: a work package, a project and its tab, or a part of the list. */
-export type ProjectsPlace = { project?: string; tab?: string; work?: string };
+/** What the projects show: a work package, a project and its tab, what is around one, or a part of the list. */
+export type ProjectsPlace = {
+  project?: string;
+  tab?: string;
+  work?: string;
+  /** `person:…`, `team:…`, `project:…` or `package:…`. */
+  graph?: string;
+};
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
@@ -267,6 +273,10 @@ export function parseProjectsPlace(raw: Record<string, unknown>): ProjectsPlace 
   for (const key of ["project", "tab", "work"] as const) {
     const value = raw[key];
     if (typeof value === "string" && id.test(value)) place[key] = value;
+  }
+  const { graph } = raw;
+  if (typeof graph === "string" && /^(person|team|project|package):/.test(graph)) {
+    if (id.test(graph.slice(graph.indexOf(":") + 1))) place.graph = graph;
   }
   return place;
 }

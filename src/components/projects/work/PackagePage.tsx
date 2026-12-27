@@ -1,4 +1,14 @@
-import { Archive, ArrowLeft, Bell, BellOff, Link2, Lock, MoreHorizontal, Plus } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  Bell,
+  BellOff,
+  Link2,
+  Lock,
+  MoreHorizontal,
+  Plus,
+  Waypoints,
+} from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { AREA, FIELD, PLAIN, PRIMARY, showDay } from "@/app/projects/look";
@@ -64,11 +74,13 @@ export function PackagePage({
   refreshed,
   onOpen,
   onProject,
+  onAround,
 }: {
   workRef: string;
   refreshed: number;
   onOpen: (ref: string) => void;
   onProject: (projectId: string, tab?: string) => void;
+  onAround: (center: string) => void;
 }) {
   const [found, setFound] = useState<{ pkg: ReadPackage; me: string; pass: string } | null>(null);
   const [error, setError] = useState("");
@@ -255,6 +267,15 @@ export function PackagePage({
           className={round}
         >
           {pkg.watching ? <BellOff className="size-4" /> : <Bell className="size-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => onAround(`package:${pkg.id}`)}
+          aria-label={t("Ver sus relaciones")}
+          title={t("Ver sus relaciones")}
+          className={round}
+        >
+          <Waypoints className="size-4" />
         </button>
         <button
           type="button"

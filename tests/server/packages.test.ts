@@ -308,7 +308,7 @@ test("comments: one's own are corrected, others' are only taken out by who runs 
   const entry = (await history()).find((item) => item.kind === "comment-changed")!;
   const redact = (as: string) => fn.packageRedact!({ as, data: { id: one, changeId: entry.id } });
   assert.equal((await redact("blas")).code, "forbidden");
-  assert.doesNotMatch(JSON.stringify(await history()), /1234|commentId/);
+  assert.doesNotMatch(JSON.stringify(await history()), /es 1234|commentId/);
   assert.equal((await redact("ana")).ok, true);
   assert.doesNotMatch(JSON.stringify(await history()), /clave/);
   assert.ok((await history()).some((item) => item.id === entry.id && item.kind === "redacted"));

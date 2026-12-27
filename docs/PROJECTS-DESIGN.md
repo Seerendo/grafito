@@ -1,6 +1,6 @@
 # Projects & Tracker: design
 
-> **Status: phases 1 to 8 are built, and the rules of phase 9 (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
+> **Status: phases 1 to 10 are built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
 > The owner asked to take the recommended option at each decision and to go on through the phases; every decision is below and may
 > be changed.
 

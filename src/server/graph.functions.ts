@@ -16,7 +16,9 @@ import { readGraphStatus, requestGraphRebuild, startGraphSync } from "@/server/g
 import { requireLease } from "@/server/lease";
 import { allows, readUserProfile } from "@/server/profile";
 import { packAnalysis, packEdges, type PackedEdges } from "@/domain/graph-pack";
+import { extensionActive } from "@/server/extensions";
 import { readAnalysis } from "@/server/graph/analysis";
+import { checkWorkGraph, workGraphStatus } from "@/server/graph/work-sync";
 import type { IncomingLink } from "@/server/graph/read";
 import { publicTokenOwner, publicTreeFor, sharedTreeForUser, shareForUser } from "@/server/share";
 
@@ -175,7 +177,22 @@ export const graphStatus = createServerFn({ method: "POST" })
     const { sql, profile } = await caller(context.userId);
     if (!allows(profile, "monitor.view")) return { ok: false as const };
     startGraphSync();
-    return { ok: true as const, ...(await readGraphStatus(sql)) };
+    const projects = (await extensionActive(sql, "proyectos")) ? await workGraphStatus(sql) : null;
+    return { ok: true as const, ...(await readGraphStatus(sql)), projects };
+  });
+
+/** Whether the graph holds what the database says of the projects: only numbers, no names. */
+export const graphCheckProjects = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { sql, profile } = await caller(context.userId);
+    if (!allows(profile, "monitor.view") || !(await extensionActive(sql, "proyectos")))
+      return { ok: false as const };
+    try {
+      return { ok: true as const, ...(await checkWorkGraph(sql)) };
+    } catch {
+      return { ok: false as const };
+    }
   });
 
 /** Copy every vault into Grafeno again. */

@@ -28,7 +28,7 @@ export function Preview({
   onAccept: () => void;
   onClose: () => void;
 }) {
-  const { changes, total, finish, warnings, may } = preview;
+  const { total, may } = preview;
   const nothing = !total && !preview.hidden;
   return (
     <Modal title={nothing ? t("No se mueve nada") : t("Esto mueve fechas")} onClose={onClose} wide>
@@ -43,50 +43,7 @@ export function Preview({
             ? t("Todas las fechas están donde las deja el plan.")
             : t("Todavía no se ha cambiado nada.")}
         </p>
-        {finish.before !== finish.after ? (
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="text-muted">{t("El proyecto termina")}</span>
-            <span>{showDay(finish.before) || t("sin fechas")}</span>
-            <ArrowRight aria-label={t("pasa a")} className="size-4 text-muted" />
-            <strong className="font-semibold">{showDay(finish.after) || t("sin fechas")}</strong>
-          </p>
-        ) : null}
-        {total ? (
-          <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-xl border border-line">
-            {changes.map((one) => (
-              <li
-                key={one.id}
-                data-moves={one.ref}
-                className="grid gap-x-4 gap-y-0.5 px-3 py-2 sm:grid-cols-[1fr_auto] sm:items-center"
-              >
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="mr-2 font-mono text-xs text-muted">{one.ref}</span>
-                  {one.title}
-                </span>
-                <span className="flex flex-wrap items-center gap-x-2 text-muted">
-                  {dates(one.before)}
-                  <ArrowRight aria-label={t("pasa a")} className="size-3.5" />
-                  <span className="text-fg">{dates(one.after)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {total > changes.length ? (
-          <p className="text-muted">{t("Y {0} más.", { 0: total - changes.length })}</p>
-        ) : null}
-        {preview.hidden ? (
-          <p className="text-muted">{t("También mueve algo que no puedes ver.")}</p>
-        ) : null}
-        {preview.becomeCritical.length ? (
-          <p>{t("Pasan a ser críticos: {0}", { 0: named(preview.becomeCritical) })}</p>
-        ) : null}
-        {preview.noLongerCritical.length ? (
-          <p className="text-muted">
-            {t("Dejan de ser críticos: {0}", { 0: named(preview.noLongerCritical) })}
-          </p>
-        ) : null}
-        <Warnings warnings={warnings} />
+        <Moves preview={preview} />
         {error ? (
           <p role="alert" className="text-danger">
             {t(error)}
@@ -109,6 +66,59 @@ export function Preview({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** What moves, when it ends then and what to look out for. */
+export function Moves({ preview }: { preview: PlanPreview }) {
+  const { changes, total, finish, warnings } = preview;
+  return (
+    <>
+      {finish.before !== finish.after ? (
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="text-muted">{t("El proyecto termina")}</span>
+          <span>{showDay(finish.before) || t("sin fechas")}</span>
+          <ArrowRight aria-label={t("pasa a")} className="size-4 text-muted" />
+          <strong className="font-semibold">{showDay(finish.after) || t("sin fechas")}</strong>
+        </p>
+      ) : null}
+      {total ? (
+        <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+          {changes.map((one) => (
+            <li
+              key={one.id}
+              data-moves={one.ref}
+              className="grid gap-x-4 gap-y-0.5 px-3 py-2 sm:grid-cols-[1fr_auto] sm:items-center"
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="mr-2 font-mono text-xs text-muted">{one.ref}</span>
+                {one.title}
+              </span>
+              <span className="flex flex-wrap items-center gap-x-2 text-muted">
+                {dates(one.before)}
+                <ArrowRight aria-label={t("pasa a")} className="size-3.5" />
+                <span className="text-fg">{dates(one.after)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {total > changes.length ? (
+        <p className="text-muted">{t("Y {0} más.", { 0: total - changes.length })}</p>
+      ) : null}
+      {preview.hidden ? (
+        <p className="text-muted">{t("También mueve algo que no puedes ver.")}</p>
+      ) : null}
+      {preview.becomeCritical.length ? (
+        <p>{t("Pasan a ser críticos: {0}", { 0: named(preview.becomeCritical) })}</p>
+      ) : null}
+      {preview.noLongerCritical.length ? (
+        <p className="text-muted">
+          {t("Dejan de ser críticos: {0}", { 0: named(preview.noLongerCritical) })}
+        </p>
+      ) : null}
+      <Warnings warnings={warnings} />
+    </>
   );
 }
 

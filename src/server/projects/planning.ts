@@ -460,7 +460,8 @@ async function holdForPlan(tx: Sql, projectId: string, ask: PlanAsk): Promise<vo
   if (held.some((row) => row.archived && linked.has(row.id)))
     throw new ProjectError("El proyecto está archivado: recupéralo para cambiarlo.");
   // Two people could close a circle that neither of them sees.
-  if (ask.link.length) await holdLinks(tx);
+  if (ask.link.length || ask.items.some((one) => one.patch.parentId !== undefined))
+    await holdLinks(tx);
   await holdTree(tx, projectId);
 }
 
@@ -607,9 +608,9 @@ async function writeDates(
       update work_package w set start_date = given.start::date, end_date = given.finish::date,
         version = w.version + 1, updated_at = ${now}::bigint
       from given where w.id = given.id returning w.id, w.version)
-    insert into work_change (project_id, at, actor_id, actor_name, kind, changes, package_id, version)
+    insert into work_change (project_id, at, actor_id, actor_name, kind, changes, package_id, version, via)
     select ${projectId}, ${now}::bigint, ${actor.id}, ${actor.name}, 'planned', given.changes, done.id,
-      done.version from done join given on given.id = done.id
+      done.version, ${actor.via ?? "web"} from done join given on given.id = done.id
   `;
 }
 

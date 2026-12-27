@@ -566,6 +566,22 @@ export async function findWork(
 }
 
 /** Those of a project that something open keeps waiting, as far as the reader may know. */
+export async function blockedAmong(
+  sql: Sql,
+  actor: Pick<Actor, "id">,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await sql.query<{ id: string }>(
+    `${reachOf("select project_id, level from project_access($1)")},
+     open_levels(level) as (values ${LEVELS.map((level) => `('${level}')`).join(", ")})
+     select w.id from work_package w where w.id = any(string_to_array($2, E'\\n')) and ${BLOCKED}`,
+    [actor.id, ids.join("\n")],
+  );
+  return new Set(rows.map((row) => row.id));
+}
+
+/** The same, of a whole project. */
 export async function blockedIn(reader: Reader, projectId: string): Promise<Set<string>> {
   const query = querySchema.parse({ projects: [projectId], where: MOMENTS.blocked });
   const asked = await ready(reader, query);
