@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before } from "node:test";
+import { after, afterEach, before } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { Sql } from "../../../src/lib/db.ts";
@@ -81,6 +81,12 @@ before(async () => {
   await db.close();
   central = await site("hub");
   await ensureIdentity(central.sql, central.dir);
+});
+/** Those of a test end with it: each one takes some 100 MB, and a file opens dozens. */
+afterEach(async () => {
+  const ended = open.filter((db) => db !== central.db);
+  open.splice(0, open.length, central.db);
+  await Promise.all(ended.map((db) => db.close()));
 });
 after(async () => {
   await Promise.all(open.map((db) => db.close()));
