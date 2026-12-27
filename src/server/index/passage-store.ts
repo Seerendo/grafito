@@ -24,7 +24,7 @@ export async function preparePassages(
     join doc_index i on i.user_id=p.user_id and i.doc_id=p.doc_id
     where p.user_id=${owner} and (c.chars>${WINDOW} or i.page_map is not null)
       and not exists (select 1 from discovery_passage s where s.user_id=p.user_id and s.doc_id=p.doc_id)
-    order by p.doc_id limit 9
+    order by (p.doc_id=${rows[0]!.id}) desc,p.doc_id limit 9
   `;
   let pending = todo.length > 8;
   const byId = new Map(rows.map((r) => [r.id, r]));

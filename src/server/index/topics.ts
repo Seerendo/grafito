@@ -11,6 +11,7 @@ import { bucketKeys, profiles, recentIds, targetedIds } from "./profiles";
 import { eligible, unchanged } from "./eligibility";
 import { preparePassages } from "./passage-store";
 import { citePassages, passageMatches, selectPassages } from "./passage-search";
+import { connectPassages, connectionCandidates } from "./passage-connections";
 import { documentsEnabled } from "./run";
 
 export const noTopics = (state: TopicResult["state"]): TopicResult => ({
@@ -25,6 +26,7 @@ export async function topicMatches(
   sql: Sql,
   owner: string,
   request: TopicRequest,
+  mode: "explore" | "filing" = "explore",
 ): Promise<TopicResult> {
   if (!(await documentsEnabled(sql))) return noTopics("off");
   const source = "source" in request ? request.source : "";
@@ -42,15 +44,31 @@ export async function topicMatches(
         ? (await model.vectors(["query: " + request.query]))[0]
         : undefined
       : ready.get(source)?.vector;
-  const pending = !source && (await preparePassages(sql, owner, rows, model));
+  const anchor = "source" in request ? request.anchor : undefined;
+  const pending = mode === "explore" && (await preparePassages(sql, owner, rows, model));
+  const probe =
+    source && mode === "explore"
+      ? await connectionCandidates(
+          sql,
+          owner,
+          rows[0]!,
+          ready.get(source)!,
+          !!endpoint() && !model.failed(),
+          anchor,
+        )
+      : undefined;
+  if (anchor && !probe?.parts.length) return noTopics("absent");
   const hits = source ? [] : await passageMatches(sql, owner, query, reference);
   if (recent.limited) {
-    const targets = await targetedIds(sql, owner, bucketKeys(query, reference));
+    const keys = new Set([...(anchor ? [] : bucketKeys(query, reference)), ...(probe?.keys ?? [])]);
+    const targets = await targetedIds(sql, owner, [...keys]);
     const seen = new Set(ids);
     const extra = await eligible(
       sql,
       owner,
-      [...new Set([...targets, ...hits.map((h) => h.id)])].filter((id) => !seen.has(id)),
+      [...new Set([...targets, ...(probe?.hits ?? hits).map((h) => h.id)])].filter(
+        (id) => !seen.has(id),
+      ),
     );
     for (const [id, p] of await profiles(sql, owner, extra, model)) ready.set(id, p);
     rows.push(...extra);
@@ -65,20 +83,38 @@ export async function topicMatches(
   }
   const choices = selectPassages(hits, rows, query, corpus, vectors, reference);
   const { matches, embedded } = withEmbeddings(
-    rankTopics(corpus, request),
+    anchor ? [] : rankTopics(corpus, request),
     request,
     vectors,
-    model.failed() ? undefined : reference,
+    anchor || model.failed() ? undefined : reference,
   );
-  const visible = matches.slice(0, source ? 12 : 500);
+  const connected = probe
+    ? await connectPassages(
+        sql,
+        owner,
+        probe,
+        rows,
+        ready,
+        !!endpoint() && !model.failed(),
+        !!anchor,
+      )
+    : undefined;
+  if (anchor && !connected?.focus) return noTopics("absent");
+  const paired = connected?.matches ?? [];
+  const pairedIds = new Set(paired.map((hit) => hit.id));
+  const visible = [...paired, ...matches.filter((hit) => !pairedIds.has(hit.id))].slice(
+    0,
+    source ? 12 : 500,
+  );
   if (!source) await citePassages(sql, owner, rows, visible, choices);
   if (!(await documentsEnabled(sql)) || !(await unchanged(sql, owner, rows)))
     return noTopics("failed");
   return {
     state: "ok",
     matches: visible,
-    limited: recent.limited || choices.limited,
+    limited: recent.limited || choices.limited || !!probe?.limited,
+    ...(connected?.focus ? { focus: connected.focus } : {}),
     ...(pending ? { indexing: true } : {}),
-    ...(embedded === undefined ? {} : { embedded }),
+    ...(embedded === undefined ? {} : { embedded: Math.max(embedded, connected?.compared ?? 0) }),
   };
 }

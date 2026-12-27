@@ -4,7 +4,7 @@ import type { Terms, TopicMatch } from "@/domain/vault/topics";
 import type { Candidate } from "./eligibility";
 import { bucketKeys } from "./profiles";
 
-type Hit = {
+export type Hit = {
   id: string;
   rev: string;
   stamp: string;
@@ -13,7 +13,7 @@ type Hit = {
   buckets: string[];
   vector: number[] | null;
 };
-const LIMIT = 1024;
+export const LIMIT = 1024;
 
 /** Seek by word or projection. A small exact sample also covers misses from the projections.
  * Resolve access and revision before scoring. The candidate query never retrieves source text. */
@@ -23,7 +23,16 @@ export async function passageMatches(
   query: Terms,
   reference?: Float32Array,
 ) {
-  const keys = bucketKeys(query, reference);
+  return passageCandidates(sql, owner, bucketKeys(query, reference), !!reference);
+}
+
+export async function passageCandidates(
+  sql: Sql,
+  owner: string,
+  keys: string[],
+  semantic: boolean,
+  exclude?: string,
+) {
   if (!keys.length) return [];
   return sql<Hit>`
     with probe as (select array(select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb)) as keys),
@@ -32,11 +41,11 @@ export async function passageMatches(
         (select sum(case when k like 'w.%' then 20 else 1 end) from unnest(s.buckets) k
          where k=any(probe.keys)) as weight
       from discovery_passage s cross join probe
-      where s.user_id=${owner} and s.buckets && probe.keys
+      where s.user_id=${owner} and s.buckets && probe.keys and s.doc_id is distinct from ${exclude ?? null}
       order by weight desc,s.seq,s.doc_id limit ${LIMIT + 1}
     ), sample as (
       select doc_id,seq,0 as weight from discovery_passage
-      where ${!!reference} and user_id=${owner} and embedding is not null
+      where ${semantic} and user_id=${owner} and embedding is not null and doc_id is distinct from ${exclude ?? null}
       order by doc_id,seq limit 513
     ), picked as (
       select doc_id,seq,max(weight) as weight from
@@ -45,7 +54,7 @@ export async function passageMatches(
     )
     select s.doc_id as id,s.seq,s.buckets,p.revision::text as rev,p.stamp::text as stamp,
       exists(select 1 from sample offset 512) as sampled,
-      case when ${!!reference} then s.embedding end as vector
+      case when ${semantic} then s.embedding end as vector
     from picked t join discovery_passage s using(doc_id,seq)
     join discovery_profile p on p.user_id=s.user_id and p.doc_id=s.doc_id
     where s.user_id=${owner}

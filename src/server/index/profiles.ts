@@ -10,7 +10,7 @@ const MODEL = "words1-e5-small-761b726d-bands1";
 const RECENT = 500;
 const TARGETED = 1024;
 
-type Profile = { id: string; terms: Terms; vector?: Float32Array };
+export type Profile = { id: string; terms: Terms; vector?: Float32Array };
 type Inference = ReturnType<typeof encoder>;
 
 export function bucketKeys(terms: Terms, vector?: Float32Array) {

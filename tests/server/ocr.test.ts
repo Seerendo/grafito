@@ -140,6 +140,8 @@ test(
     assert.equal(scan.matches[0]?.passage?.ocr, true);
     const related = await searchTopics!({ as: "owner", data: { source: "imagen.png" } });
     assert.equal(related.matches[0]?.id, "escaneo.pdf");
+    assert.equal(related.matches[0]?.pair?.to.quote.page, 1);
+    assert.equal(related.matches[0]?.pair?.to.quote.ocr, true);
     delete process.env.GRAFITO_OCR;
     await rebuild();
     assert.deepEqual(await find("epidemiologica"), []);

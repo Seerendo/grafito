@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { MAX_SPANS } from "@/domain/vault/passages";
 import { PERMISSION } from "@/domain/permissions";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { requireLease } from "@/server/lease";
@@ -15,7 +16,24 @@ export const searchTopics = createServerFn({ method: "POST" })
     z
       .union([
         z.object({ query: z.string().trim().min(3).max(160) }).strict(),
-        z.object({ source: z.string().min(1).max(200) }).strict(),
+        z
+          .object({
+            source: z.string().min(1).max(200),
+            anchor: z
+              .object({
+                seq: z
+                  .number()
+                  .int()
+                  .min(0)
+                  .max(MAX_SPANS - 1)
+                  .nullable(),
+                rev: z.string().regex(/^\d{1,20}$/),
+                stamp: z.string().regex(/^\d{1,20}$/),
+              })
+              .strict()
+              .optional(),
+          })
+          .strict(),
       ])
       .parse(input),
   )
@@ -27,5 +45,15 @@ export const searchTopics = createServerFn({ method: "POST" })
       if (!allows(profile, PERMISSION.graphView) || !(await graphOnline(sql)))
         return noTopics("off");
     } else if (!(await grafenoSearchUp())) return noTopics("off");
-    return topicMatches(sql, context.userId, data);
+    const result = await topicMatches(sql, context.userId, data);
+    if ("source" in data) {
+      const current = await readUserProfile(sql, context.userId);
+      if (
+        !allows(current, PERMISSION.notesRead) ||
+        !allows(current, PERMISSION.graphView) ||
+        !(await graphOnline(sql))
+      )
+        return noTopics("off");
+    }
+    return result;
   });

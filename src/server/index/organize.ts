@@ -109,7 +109,7 @@ export async function suggestFolder(
   owner: string,
   source: string,
 ): Promise<Suggestion | null> {
-  const result = await topicMatches(sql, owner, { source });
+  const result = await topicMatches(sql, owner, { source }, "filing");
   const neighbours = result.matches
     .filter((hit) => hit.semantic || (!hit.indirect && hit.terms.length >= 2))
     .slice(0, 5);
