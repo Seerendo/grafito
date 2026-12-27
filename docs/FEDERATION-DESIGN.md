@@ -1315,6 +1315,9 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
+**Phase 12:** [updates between instances](FEDERATION-UPDATES-DESIGN.md). Designed, not built: it waits for its decisions
+(L1 to L8).
+
 **Phase 11:** [chat, calendar and calls between instances](FEDERATION-TOGETHER-DESIGN.md). It goes in parts that
 are approved one by one, and the four are built: hearing at home, chat, calendar and calls. Phase 10,
 [MCP between instances, for reading](FEDERATION-MCP-DESIGN.md), is built.
