@@ -60,7 +60,7 @@ services:
     # digest (here and in minio-init and backup-files); Dependabot proposes
     # the next one (.github/dependabot.yml). Pin the multi-platform index
     # (amd64 and arm64), never one platform's manifest.
-    image: cgr.dev/chainguard/minio:latest@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
+    image: cgr.dev/chainguard/minio:latest@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     restart: unless-stopped
     networks: [data]
     security_opt:
@@ -84,7 +84,7 @@ services:
       start_period: 5s
 
   minio-init:
-    image: cgr.dev/chainguard/minio:latest@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
+    image: cgr.dev/chainguard/minio:latest@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     networks: [data]
     environment:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-grafito-secret}
