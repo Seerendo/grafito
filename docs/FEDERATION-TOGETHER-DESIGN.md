@@ -1,6 +1,6 @@
 # Chat, calendar and calls between instances: design of Phase 11
 
-> **Status: the four parts are built (2026-12-26): hearing at home, chat, calendar and calls.** The number of K5 is not. It is used as [FEDERATION.md](FEDERATION.md#talking-with-another-instance) says. It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
+> **Status: the four parts are built (2026-12-26): hearing at home, chat, calendar and calls.** The number of K5 too. It is used as [FEDERATION.md](FEDERATION.md#talking-with-another-instance) says. It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on
 > [FEDERATION-PEOPLE-DESIGN.md](FEDERATION-PEOPLE-DESIGN.md) (Phase 7), [FEDERATION-SHARING-DESIGN.md](FEDERATION-SHARING-DESIGN.md)
 > (Phase 8) and [FEDERATION-SEARCH-DESIGN.md](FEDERATION-SEARCH-DESIGN.md) (Phase 9). Its marks describe commit `c82b136`,
 > before building it: **New** did not exist, **Modify** existed and would change.
@@ -148,8 +148,10 @@ leaves. The channels of an organization are not encrypted end to end, for guests
 - What it protects from: whoever reads the database or the backups of the host. **What it does not**: the host gives out the
   public keys and the page that encrypts, so whoever controls that server could put themselves in between. It is the same
   inside an instance. Between institutions it matters more, because the server is the other one's.
-- It would be reduced by comparing keys by another means, with a **number of the conversation** that both sides see. Today
-  there is none. It is useful without federation too, and is proposed as a commit of its own (K5).
+- It is reduced by comparing the **number of the conversation** by another means (K5, built apart, for every installation). It is made
+  of the public keys and of the key in use (`conversationNumber` in `src/domain/chat-crypto.ts`). For it to mean something, each copy of
+  a key now says who gave it, in a way that only one of the two could have written: one that nobody in the conversation vouches
+  for is changed before the number is shown. What remains is the page: whoever changes it can show any number.
 
 ### 5.3 What stays where
 

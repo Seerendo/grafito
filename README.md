@@ -1691,10 +1691,17 @@ to anyone else who has it.
     everyone has, or before with **Cifrar ya**. The padlock next to the name says how it is.
   - Whoever joins a group is given its keys by somebody in it who is online. When somebody leaves,
     the key changes. When somebody makes a new key, the conversation says so.
+  - **The number of the conversation**, in the padlock: 60 figures made of the keys of everybody in it
+    and of the one it is encrypted with. Compare it in person or over the telephone: if all see the
+    same, nobody was put in between. With **Es el mismo** this browser remembers it. If in a direct
+    conversation a key is later another, the padlock turns red and nothing is sent until you look at
+    it; in a group, where people come and go, it only turns red.
   - **Not encrypted end to end:** the channels of workspaces, files (the antivirus checks them),
     what was written before, and who writes to whom, when, their reactions and mentions.
   - It needs https (or localhost). It protects from whoever reads the database or a backup, and from
-    administrators in Grafito; not from somebody who changes the code that the server sends.
+    administrators in Grafito. Whoever controls the server could give out keys of their own: comparing
+    the number shows it. It does not protect from somebody who changes the code that the server sends,
+    that could show any number.
 - **Copies:** **Guardar una copia**, in the options of a conversation, writes it as notes in the
   folder _Copias del chat_ of the Carpeta Personal: every message, with what that browser can
   decrypt, and the names of the files. Those notes are not end-to-end encrypted. Of a direct

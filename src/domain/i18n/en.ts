@@ -3542,4 +3542,21 @@ export const en: Record<string, string> = {
     "Your network does not reach the video of this instance. Its network or its VPN may be needed: ask whoever administers it.",
   "Ya hay muchas personas de tu instancia en videollamadas de aquí. Inténtalo dentro de un rato.":
     "There are many people of your instance in video calls here already. Try again in a while.",
+  "Número de la conversación": "Number of the conversation",
+  "Cambió desde que lo comparaste: una de las dos claves es otra. Suele ser que alguien hizo una clave nueva. Pregúntale por otro medio antes de seguir.":
+    "It changed since you compared it: one of the two keys is another. Usually somebody made a new key. Ask them by another means before you go on.",
+  "Cambió desde que lo comparaste: entró alguien o alguien hizo una clave nueva. Vuelve a compararlo.":
+    "It changed since you compared it: somebody came in or made a new key. Compare it again.",
+  "Seguir con la clave nueva": "Go on with the new key",
+  "Todavía no hay número: hace falta que las dos partes tengan su clave.":
+    "There is no number yet: both sides need to have their key.",
+  "Compáralo en persona o por teléfono, no por este chat, con: {0}. Si todos ven el mismo, nadie más tiene la clave.":
+    "Compare it in person or over the telephone, not in this chat, with: {0}. If everybody sees the same one, nobody else has the key.",
+  "Comparado en este navegador": "Compared in this browser",
+  "Quitar la marca": "Take the mark away",
+  "Es el mismo": "It is the same",
+  "El número de la conversación cambió": "The number of the conversation changed",
+  "Cifrada de punto a punto y comparada": "End-to-end encrypted and compared",
+  "El número de esta conversación cambió. Míralo en el candado antes de escribir.":
+    "The number of this conversation changed. Look at it in the padlock before you write.",
 };

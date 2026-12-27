@@ -1,4 +1,4 @@
-import type { SealedKey, KeyState, NewKey } from "@/domain/chat-crypto";
+import { isUnsigned, type SealedKey, type KeyState, type NewKey } from "../domain/chat-crypto.ts";
 import type { Sql } from "@/lib/db";
 import { ChatError, conversationFor, note, type Actor } from "./chat.ts";
 
@@ -131,7 +131,7 @@ export async function keysOf(sql: Sql, userId: string, id: string): Promise<KeyS
       wrapped: row.wrapped,
     })),
     people: people.flatMap((row) =>
-      row.public_key ? [{ userId: row.user_id, publicKey: row.public_key }] : [],
+      row.public_key ? [{ userId: row.user_id, name: row.name, publicKey: row.public_key }] : [],
     ),
     waiting: people.filter((row) => !row.public_key).map((row) => row.name),
     missing: missing.map((row) => ({
@@ -161,7 +161,15 @@ export async function putKeys(
     `;
     const epoch = Number(now[0]?.epoch ?? 0);
     if (fresh !== null) {
-      if (fresh !== epoch + 1 || (epoch > 0 && !now[0]!.stale)) return [];
+      if (fresh !== epoch + 1) return [];
+      if (epoch > 0 && !now[0]!.stale) {
+        // Theirs does not say who gave it: with it there is no number to compare.
+        const [mine] = await tx<{ wrapped: string }>`
+          select wrapped from chat_key
+          where conversation_id = ${id} and epoch = ${epoch} and user_id = ${userId}
+        `;
+        if (!mine || !isUnsigned(mine.wrapped)) return [];
+      }
       if (!keys.some((key) => key.userId === userId && key.epoch === fresh)) return [];
       await tx`update chat_conversation set epoch = ${fresh}, stale = false where id = ${id}`;
     }

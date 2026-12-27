@@ -3711,6 +3711,22 @@ The recording was written by hand in the database: the bench has no recorder.
 The later version is this build with another number. The job that adds the digests to a release runs only with the next one: its
 script was tested with the real compose file.
 
+## Round 186: the number of a conversation
+
+`tests/e2e/chat-encryption.e2e.mjs` (10, three new) and `tests/domain/chat-crypto.test.ts` (5, two new); also `npm test` (1070). In
+Chrome, with two people in browsers of their own. `chat.e2e.mjs` (18), `chat-backup.e2e.mjs` (2) and `talk.e2e.mjs` of the federation (12)
+were run again.
+
+| Check                                                                                                                                       | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Both see the same 60 figures, and it is remembered after reloading; at 375 px it fits                                                       | ✅     |
+| Every copy of the key changed in the database for one that was not made by them: the conversation gets another key before giving the number | ✅     |
+| The public key of one of them changed in the database: whoever compared cannot write, and nothing is given to the other key                 | ✅     |
+| Put back as it was, it is right again without asking                                                                                        | ✅     |
+| Somebody makes a new key: the other has to accept it, and both see another number, the same one                                             | ✅     |
+| A copy that says who gave it cannot be made without one of the two private keys                                                             | ✅     |
+| Conversations encrypted before are read as always                                                                                           | ✅     |
+
 ## Useful commands
 
 ```bash

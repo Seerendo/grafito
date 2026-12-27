@@ -685,6 +685,11 @@ test("cifrado: el servidor solo guarda lo cerrado y reparte las claves a quien t
     { userId: "luis", publicKey: "nueva", epoch: 3 },
   ]);
 
+  // Una copia que dice quién la dio no se cambia sin motivo; una de las de antes, sí.
+  const signed = { ...key("ana", 4), wrapped: "w".repeat(256) };
+  assert.deepEqual(await putKeys(sql, "ana", id, { fresh: 4, keys: [signed] }), ["ana"]);
+  assert.deepEqual(await putKeys(sql, "ana", id, { fresh: 5, keys: [key("ana", 5)] }), []);
+
   // El canal de una organización no se cifra.
   const main = await channel("ana", "Dirección");
   await refuses(putKeys(sql, "ana", main.id, { fresh: 1, keys: [key("ana", 1)] }));

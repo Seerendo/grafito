@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import {
   backUp,
+  conversationNumber,
   makeCode,
   makeKey,
   makePair,
@@ -43,12 +44,16 @@ export type KeyStatus =
   | "ready";
 
 /** How each conversation is encrypted, for the ones looked at. */
-type State = { status: KeyStatus; ways: Record<string, Pick<KeyState, "epoch" | "waiting">> };
+type Way = Pick<KeyState, "epoch" | "waiting" | "people"> & {
+  /** Compared here: with these same people, or with somebody whose key is another. */
+  check: "none" | "same" | "changed";
+};
+type State = { status: KeyStatus; ways: Record<string, Way> };
 export const useKeys = create<State>(() => ({ status: "loading", ways: {} }));
 
 type Ring = Map<
   number,
-  { sealed: SealedKey; raw?: Promise<Uint8Array<ArrayBuffer>>; key?: Promise<CryptoKey> }
+  { sealed: SealedKey; opened?: ReturnType<typeof unwrap>; key?: Promise<CryptoKey> }
 >;
 
 const FAILED = "No se pudo completar.";
@@ -88,6 +93,30 @@ const inStore = async <T>(
     return undefined;
   }
 };
+
+/**
+ * What this browser remembers of a conversation, whatever the server says later: whom it gave the
+ * key in use, and the public keys there were when the person compared the number.
+ */
+type Memory = { epoch: number; to: string[]; checked: string[] | null; strict: boolean };
+const memories = new Map<string, Memory>();
+const memoryOf = async (conversationId: string): Promise<Memory> => {
+  const name = `${owner}|${conversationId}`;
+  const saved = await inStore<Memory>("readonly", (store) => store.get(name));
+  return saved ?? memories.get(name) ?? { epoch: 0, to: [], checked: null, strict: false };
+};
+async function remember(conversationId: string, change: Partial<Memory>): Promise<void> {
+  const name = `${owner}|${conversationId}`;
+  const next = { ...(await memoryOf(conversationId)), ...change };
+  memories.set(name, next);
+  await inStore("readwrite", (store) => store.put(next, name));
+}
+/** Before it is given: a key that went to somebody counts for the number, though it is hidden. */
+async function rememberGiven(conversationId: string, epoch: number, to: string[]): Promise<void> {
+  const old = await memoryOf(conversationId);
+  const before = old.epoch === epoch ? old.to : [];
+  await remember(conversationId, { epoch, to: [...new Set([...before, ...to])] });
+}
 
 /** The other tabs of this browser are told that the key is here, or is not. */
 const channel =
@@ -211,6 +240,16 @@ export async function forgetKey(): Promise<void> {
 
 export const forget = (conversationId: string) => void known.delete(conversationId);
 
+/** Whoever left takes nothing from what was compared; whoever came, or has another key, does. */
+const checkOf = (people: KeyState["people"], checked: string[] | null): Way["check"] =>
+  !checked ? "none" : people.every((one) => checked.includes(one.publicKey)) ? "same" : "changed";
+
+/** Compared, of two, and one of the keys is another: nothing goes to it until it is looked at. */
+async function onHold(conversationId: string, way: KeyState): Promise<boolean> {
+  const { checked, strict } = await memoryOf(conversationId);
+  return strict && checkOf(way.people, checked) === "changed";
+}
+
 /** How a conversation is encrypted. On the way, whoever lacks a key that is here is given it. */
 export function wayOf(conversationId: string): Promise<KeyState | null> {
   const old = known.get(conversationId);
@@ -223,41 +262,58 @@ export function wayOf(conversationId: string): Promise<KeyState | null> {
       return null;
     }
     addKeys(answer.keys);
-    const { epoch, waiting } = answer;
+    const { epoch, waiting, people } = answer;
+    const check = checkOf(people, (await memoryOf(conversationId)).checked);
     useKeys.setState((state) => ({
-      ways: { ...state.ways, [conversationId]: { epoch, waiting } },
+      ways: { ...state.ways, [conversationId]: { epoch, waiting, people, check } },
     }));
-    if (pair && answer.missing.length) void give(conversationId, answer.missing);
+    if (pair && answer.missing.length) void give(conversationId, answer);
     return answer;
   })();
   known.set(conversationId, asked);
   return asked;
 }
 
-const rawOf = (conversationId: string, epoch: number) => {
+const openedOf = (conversationId: string, epoch: number) => {
   const item = rings.get(conversationId)?.get(epoch);
   if (!item || !pair) return null;
-  return (item.raw ??= unwrap(item.sealed, pair));
+  return (item.opened ??= unwrap(item.sealed, pair));
 };
 
 function keyOf(conversationId: string, epoch: number): Promise<CryptoKey> | null {
   const item = rings.get(conversationId)?.get(epoch);
-  const raw = rawOf(conversationId, epoch);
-  return item && raw ? (item.key ??= raw.then(cipherOf)) : null;
+  const opened = openedOf(conversationId, epoch);
+  return item && opened ? (item.key ??= opened.then(({ raw }) => cipherOf(raw))) : null;
 }
 
-async function give(conversationId: string, missing: KeyState["missing"]): Promise<void> {
+/** A key as it is here, and whether it is sure that somebody of the conversation gave it. */
+async function sureKey(conversationId: string, epoch: number, people: KeyState["people"]) {
+  const opened = await openedOf(conversationId, epoch)?.catch(() => null);
+  if (!opened) return null;
+  const sure = opened.from !== null && people.some((one) => one.publicKey === opened.from);
+  return { raw: opened.raw, sure };
+}
+
+async function give(conversationId: string, way: KeyState): Promise<void> {
+  // Only to those who count for the number, and in a compared conversation of two, not to a new one.
+  if (await onHold(conversationId, way)) return;
+  const missing = way.missing.filter((one) =>
+    way.people.some((who) => who.userId === one.userId && who.publicKey === one.publicKey),
+  );
   const keys: NewKey[] = [];
   for (const { userId, publicKey: theirs, epoch } of missing) {
-    const raw = await rawOf(conversationId, epoch)?.catch(() => null);
-    if (raw)
+    const mine = await sureKey(conversationId, epoch, way.people);
+    // What nobody vouches for is given as it came: signing it would.
+    if (mine)
       keys.push({
         userId,
         publicKey: theirs,
         epoch,
-        wrapped: await wrap(raw, theirs, conversationId, epoch),
+        wrapped: await wrap(mine.raw, theirs, conversationId, epoch, mine.sure ? pair : null),
       });
   }
+  const now = keys.filter((key) => key.epoch === way.epoch).map((key) => key.publicKey);
+  if (now.length) await rememberGiven(conversationId, way.epoch, now);
   if (keys.length)
     await chatPutKeys({ data: { conversationId, fresh: null, keys } }).catch(() => undefined);
 }
@@ -266,12 +322,14 @@ async function give(conversationId: string, missing: KeyState["missing"]): Promi
 async function renew(conversationId: string, way: KeyState): Promise<void> {
   const raw = makeKey();
   const fresh = way.epoch + 1;
+  const to = way.people.map((one) => one.publicKey);
+  await rememberGiven(conversationId, fresh, to);
   const keys = await Promise.all(
     way.people.map(async ({ userId, publicKey: theirs }) => ({
       userId,
       publicKey: theirs,
       epoch: fresh,
-      wrapped: await wrap(raw, theirs, conversationId, fresh),
+      wrapped: await wrap(raw, theirs, conversationId, fresh, pair),
     })),
   );
   await chatPutKeys({ data: { conversationId, fresh, keys } }).catch(() => undefined);
@@ -287,6 +345,49 @@ export async function encryptNow(conversationId: string): Promise<void> {
   await wayOf(conversationId);
 }
 
+/**
+ * The number to compare, or null when there is none yet. A key that nobody vouches for, or that has
+ * to change, is changed first: with it, the number would say more than what is known.
+ */
+export async function numberOf(
+  conversationId: string,
+): Promise<{ number: string; people: KeyState["people"] } | null> {
+  for (const again of [true, false]) {
+    const way = await wayOf(conversationId);
+    if (!way?.epoch || !pair || way.people.length < 2) return null;
+    const mine = way.people.find((one) => one.userId === owner);
+    if (mine?.publicKey !== pair.publicKey || (await onHold(conversationId, way))) return null;
+    const key = await sureKey(conversationId, way.epoch, way.people);
+    if (key?.sure && !way.stale) {
+      const { epoch, to } = await memoryOf(conversationId);
+      const keys = way.people.map((one) => one.publicKey);
+      const given = epoch === way.epoch ? to : [];
+      const number = await conversationNumber(conversationId, [...keys, ...given], key.raw);
+      return { number, people: way.people };
+    }
+    if (!again) return null;
+    await renew(conversationId, way);
+  }
+  return null;
+}
+
+/**
+ * The person says that the number is the same, or takes it back (null). In a conversation of two,
+ * `strict`, nothing is written to another key until they look at it again.
+ */
+export async function setChecked(
+  conversationId: string,
+  compared: { keys: string[]; strict: boolean } | null,
+): Promise<void> {
+  await remember(conversationId, {
+    checked: compared?.keys ?? null,
+    strict: compared?.strict ?? false,
+  });
+  channel?.postMessage(1);
+  forget(conversationId);
+  await wayOf(conversationId);
+}
+
 /** The text of a message as it has to be sent: closed, when the conversation is encrypted. */
 export async function seal(
   conversationId: string,
@@ -296,11 +397,21 @@ export async function seal(
   if (!text) return { text };
   let way = await wayOf(conversationId);
   if (!way) return { error: "No se pudo enviar el mensaje." };
+  const { checked } = await memoryOf(conversationId);
+  /** Of what was compared, each answer of the server is looked at: the one after a new key too. */
+  const sure = async (now: KeyState) =>
+    Boolean((await sureKey(conversationId, now.epoch, now.people))?.sure);
+  const changed = {
+    error: "El número de esta conversación cambió. Míralo en el candado antes de escribir.",
+  };
+  if (checked && (!way.epoch || (await onHold(conversationId, way)))) return changed;
   const mine = way.people.some((one) => one.userId === owner);
-  if (pair && mine && (way.epoch ? way.stale : !way.waiting.length)) {
+  const old = way.stale || (checked && !(await sure(way)));
+  if (pair && mine && (way.epoch ? old : !way.waiting.length)) {
     await renew(conversationId, way);
     way = await wayOf(conversationId);
     if (!way) return { error: "No se pudo enviar el mensaje." };
+    if (checked && ((await onHold(conversationId, way)) || !(await sure(way)))) return changed;
   }
   if (!way.epoch) return { text };
   const key = await keyOf(conversationId, way.epoch)?.catch(() => null);
@@ -352,7 +463,11 @@ export async function heard({
   asked.delete(conversationId);
   await ready();
   if (!pair) return;
-  if (!lack) return reopen();
+  if (!lack) {
+    // An open padlock shows the number of the new one.
+    await wayOf(conversationId);
+    return reopen();
+  }
   // Several are told: the first one is enough, and the rest find nothing missing.
   await new Promise((resolve) => setTimeout(resolve, Math.random() * 1000));
   await wayOf(conversationId);

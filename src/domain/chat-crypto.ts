@@ -16,7 +16,7 @@ export type KeyState = {
   /** The reader's own. */
   keys: SealedKey[];
   /** Those who have a key. */
-  people: { userId: string; publicKey: string }[];
+  people: { userId: string; name: string; publicKey: string }[];
   /** The names of those who do not have one yet. */
   waiting: string[];
   /** Keys that somebody should have and does not. */
@@ -150,33 +150,85 @@ export const makeKey = (): Bytes => random(32);
 const place = (conversationId: string, epoch: number, publicKey: string) =>
   `key:${conversationId}:${epoch}:${publicKey}`;
 
-async function agree(mine: CryptoKey, theirs: string, salt: Bytes): Promise<CryptoKey> {
+async function shared(mine: CryptoKey, theirs: string): Promise<Bytes> {
   const point = await crypto.subtle.importKey("raw", fromBase64(theirs), CURVE, false, []);
-  const secret = await crypto.subtle.deriveBits({ name: "ECDH", public: point }, mine, 256);
-  return derive(new Uint8Array(secret), salt, "key");
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: point }, mine, 256));
 }
 
-/** The key of a conversation closed for whoever has the private half of `publicKey`. */
+/**
+ * A copy without who gave it: a point, and the key closed. Whoever has the public keys can make one,
+ * the server too. They are still read, and given of a key that came like that.
+ */
+const UNSIGNED = POINT + IV + 32 + 16;
+export const isUnsigned = (wrapped: string) => wrapped.length <= Math.ceil(UNSIGNED / 3) * 4;
+
+/**
+ * The key of a conversation closed for whoever has the private half of `publicKey`. With `from`
+ * nobody else could have made it: it takes the private half of one of the two.
+ */
 export async function wrap(
   raw: Bytes,
   publicKey: string,
   conversationId: string,
   epoch: number,
+  from: Pair | null,
 ): Promise<string> {
   const once = await makePair();
   const point = fromBase64(once.publicKey);
-  const key = await agree(once.privateKey, publicKey, point);
-  return toBase64(join(point, await close(key, raw, place(conversationId, epoch, publicKey))));
+  const secret = await shared(once.privateKey, publicKey);
+  const about = place(conversationId, epoch, publicKey);
+  if (!from)
+    return toBase64(join(point, await close(await derive(secret, point, "key"), raw, about)));
+  const both = join(secret, await shared(from.privateKey, publicKey));
+  const key = await derive(both, point, "key-from");
+  return toBase64(
+    join(
+      point,
+      fromBase64(from.publicKey),
+      await close(key, raw, `${about}:from:${from.publicKey}`),
+    ),
+  );
 }
 
+/** `from`: the public key of whoever closed it, or null when anybody could have. */
 export async function unwrap(
   { conversationId, epoch, wrapped }: SealedKey,
   pair: Pair,
-): Promise<Bytes> {
+): Promise<{ raw: Bytes; from: string | null }> {
   const all = fromBase64(wrapped);
   const point = all.slice(0, POINT);
-  const key = await agree(pair.privateKey, toBase64(point), point);
-  return open(key, all.slice(POINT), place(conversationId, epoch, pair.publicKey));
+  const secret = await shared(pair.privateKey, toBase64(point));
+  const about = place(conversationId, epoch, pair.publicKey);
+  if (isUnsigned(wrapped))
+    return {
+      raw: await open(await derive(secret, point, "key"), all.slice(POINT), about),
+      from: null,
+    };
+  const from = toBase64(all.slice(POINT, 2 * POINT));
+  const key = await derive(join(secret, await shared(pair.privateKey, from)), point, "key-from");
+  return { raw: await open(key, all.slice(2 * POINT), `${about}:from:${from}`), from };
+}
+
+/**
+ * The number of a conversation, to be compared by another means: of the public keys it was given to
+ * and of the key itself. 60 figures: two different sets that give the same one are out of reach.
+ */
+export async function conversationNumber(
+  conversationId: string,
+  keys: Iterable<string>,
+  raw: Bytes,
+): Promise<string> {
+  const people = [...new Set(keys)].sort();
+  const all = text.encode(
+    `grafito-chat:number:${conversationId}:${people.join(",")}:${toBase64(raw)}`,
+  );
+  let value = 0n;
+  for (const byte of new Uint8Array(await crypto.subtle.digest("SHA-256", all)))
+    value = (value << 8n) | BigInt(byte);
+  return (value % 10n ** 60n)
+    .toString()
+    .padStart(60, "0")
+    .replace(/(.{5})(?=.)/g, "$1 ");
 }
 
 // ── A message ────────────────────────────────────────────────────────────────

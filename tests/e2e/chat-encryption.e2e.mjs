@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { makeKey, makePair, wrap } from "../../src/domain/chat-crypto.ts";
 import { engines, member, openPlace, playwright, query, signIn, until } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
@@ -255,6 +256,133 @@ for (const engine of engines) {
       await other.context().close();
     });
 
+    const digits = async (page) => {
+      const shown = page.locator('[data-ui="chat-number-digits"]');
+      await shown.waitFor();
+      return (await shown.innerText()).replace(/\D/g, "");
+    };
+    const openLock = async (page) => {
+      await page.locator('[data-ui="chat-padlock"]').click();
+      await page.locator('[data-ui="chat-number"]').waitFor();
+    };
+    const closeLock = async (page) => {
+      await page.keyboard.press("Escape");
+      await page.locator('[data-ui="chat-number"]').waitFor({ state: "detached" });
+    };
+    const direct = async () =>
+      (
+        await query(
+          `select c.id, c.epoch from chat_conversation c
+           join chat_member a on a.conversation_id = c.id and a.user_id = $1
+           join chat_member l on l.conversation_id = c.id and l.user_id = $2
+           where c.kind = 'direct'`,
+          [people.ana.userId, people.luis.userId],
+        )
+      )[0];
+    const publicKey = async (who) =>
+      (await query(`select public_key from chat_identity where user_id = $1`, [who.userId]))[0]
+        .public_key;
+
+    test("los dos ven el mismo número, y compararlo se recuerda", async () => {
+      const [ana, luis] = [people.ana.page, people.luis.page];
+      await entry(ana, people.luis.name).click();
+      await entry(luis, people.ana.name).click();
+      await openLock(ana);
+      await openLock(luis);
+      const number = await digits(ana);
+      assert.equal(number.length, 60);
+      assert.equal(await digits(luis), number);
+      await shot(ana, "e-numero");
+      await ana.setViewportSize({ width: 375, height: 740 });
+      assert.ok(
+        await ana.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      );
+      await shot(ana, "e-numero-movil");
+      await ana.setViewportSize({ width: 1280, height: 800 });
+      await ana.getByRole("button", { name: "Es el mismo" }).click();
+      await ana.getByText("Comparado en este navegador").waitFor();
+      await closeLock(ana);
+      await closeLock(luis);
+      await ana.reload();
+      await entry(ana, people.luis.name).click();
+      await ana.locator('[data-ui="chat-padlock"][data-check="same"]').waitFor();
+      await write(ana, `comparado-${stamp}`);
+      await messages(luis).getByText(`comparado-${stamp}`).waitFor();
+    });
+
+    test("una clave que no dio nadie de la conversación se cambia antes de dar el número", async () => {
+      // What whoever controls the server could do with the public keys: give everybody one of its own.
+      const { id, epoch } = await direct();
+      const forged = makeKey();
+      for (const who of [people.ana, people.luis])
+        await query(
+          `update chat_key set wrapped = $1 where conversation_id = $2 and epoch = $3 and user_id = $4`,
+          [await wrap(forged, await publicKey(who), id, epoch, null), id, epoch, who.userId],
+        );
+      const [ana, luis] = [people.ana.page, people.luis.page];
+      await luis.reload();
+      await entry(luis, people.ana.name).click();
+      await openLock(luis);
+      const number = await digits(luis);
+      assert.ok((await direct()).epoch > epoch, "la conversación tiene otra clave");
+      await ana.reload();
+      await entry(ana, people.luis.name).click();
+      await openLock(ana);
+      assert.equal(await digits(ana), number);
+      await closeLock(ana);
+      await closeLock(luis);
+      await write(ana, `clave-nuestra-${stamp}`);
+      await messages(luis).getByText(`clave-nuestra-${stamp}`).waitFor();
+    });
+
+    test("con una clave cambiada en el servidor, quien comparó no escribe ni la entrega", async () => {
+      const { id } = await direct();
+      const [ana, real] = [people.ana.page, await publicKey(people.luis)];
+      const fake = (await makePair()).publicKey;
+      const swap = (value) =>
+        query(`update chat_identity set public_key = $1 where user_id = $2`, [
+          value,
+          people.luis.userId,
+        ]);
+      const mine = await query(`select * from chat_key where conversation_id = $1`, [id]);
+      await swap(fake);
+      await query(`delete from chat_key where conversation_id = $1 and user_id = $2`, [
+        id,
+        people.luis.userId,
+      ]);
+      await query(`update chat_conversation set stale = true where id = $1`, [id]);
+      await ana.reload();
+      await entry(ana, people.luis.name).click();
+      await ana.locator('[data-ui="chat-padlock"][data-check="changed"]').waitFor();
+      await field(ana).fill(`no-sale-${stamp}`);
+      await ana.keyboard.press("Enter");
+      await ana.getByText("El número de esta conversación cambió.").first().waitFor();
+      await openLock(ana);
+      await ana.getByRole("button", { name: "Seguir con la clave nueva" }).waitFor();
+      assert.equal(await ana.locator('[data-ui="chat-number-digits"]').count(), 0);
+      await shot(ana, "e-numero-cambio");
+      assert.equal(
+        (
+          await query(`select 1 from chat_key where conversation_id = $1 and user_id = $2`, [
+            id,
+            people.luis.userId,
+          ])
+        ).length,
+        0,
+        "nada se entregó a la otra clave",
+      );
+      await closeLock(ana);
+      await swap(real);
+      for (const row of mine.filter((one) => one.user_id === people.luis.userId))
+        await query(
+          `insert into chat_key (conversation_id, epoch, user_id, wrapped) values ($1, $2, $3, $4)`,
+          [id, row.epoch, row.user_id, row.wrapped],
+        );
+      await ana.reload();
+      await entry(ana, people.luis.name).click();
+      await ana.locator('[data-ui="chat-padlock"][data-check="same"]').waitFor();
+    });
+
     test("sin código ni navegador, una clave nueva: lo de antes no se lee, lo nuevo sí, y se dice", async () => {
       const other = await enter("luis");
       const bar = other.locator('[data-ui="chat-unlock"]');
@@ -264,11 +392,19 @@ for (const engine of engines) {
       const ana = people.ana.page;
       await entry(ana, people.luis.name).click();
       await messages(ana).getByText(`${people.luis.name} cambió su clave de cifrado.`).waitFor();
+      // Ana had compared the number: she looks before she goes on, and there is another to compare.
+      await openLock(ana);
+      await ana.getByRole("button", { name: "Seguir con la clave nueva" }).click();
+      const number = await digits(ana);
+      await closeLock(ana);
       await write(ana, `nuevo-${stamp}`);
       await entry(other, people.ana.name).click();
       await messages(other).getByText(`nuevo-${stamp}`).waitFor();
       assert.equal(await messages(other).getByText(`corregido-${stamp}`).count(), 0);
       assert.ok((await other.locator('[data-ui="chat-locked"]').count()) > 0);
+      await openLock(other);
+      assert.equal(await digits(other), number);
+      await closeLock(other);
       // The browser that had the old key has to be given the new one.
       await people.luis.page.reload();
       await people.luis.page.locator('[data-ui="chat-unlock"]').waitFor();

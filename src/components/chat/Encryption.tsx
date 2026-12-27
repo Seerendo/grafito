@@ -1,15 +1,18 @@
-import { Copy, Download, Lock, LockOpen } from "lucide-react";
+import { Copy, Download, Lock, LockKeyhole, LockOpen, ShieldAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   draftKey,
   encryptNow,
   forgetKey,
+  numberOf,
   saveCode,
+  setChecked,
   takeKey,
   unlock,
   useKeys,
   wayOf,
 } from "@/app/chat/keys";
+import { useChatLive } from "@/app/chat/live";
 import { useChatStore } from "@/app/chat/store";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
@@ -271,8 +274,100 @@ export function EncryptionDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/**
+ * The number of the conversation: the same on the screens of everybody in it when nobody else was
+ * given its key. Saying so is remembered here, and the padlock tells when a key is another.
+ */
+function ConversationNumber({ conversation: { id, kind } }: { conversation: Conversation }) {
+  const way = useKeys((state) => state.ways[id]);
+  const me = useChatLive((state) => state.me);
+  const [found, setFound] = useState<Awaited<ReturnType<typeof numberOf>> | undefined>();
+  const check = way?.check ?? "none";
+  const hold = check === "changed" && kind === "direct";
+  useEffect(() => {
+    let gone = false;
+    if (!hold) void numberOf(id).then((now) => gone || setFound(now));
+    return () => {
+      gone = true;
+    };
+  }, [id, way, hold]);
+  const known = way?.people.filter((one) => one.userId !== me).map((one) => one.name) ?? [];
+  const names = known.slice(0, 8).join(", ") + (known.length > 8 ? ` (+${known.length - 8})` : "");
+  return (
+    <section data-ui="chat-number" data-check={check} className="mt-4 border-t border-line pt-4">
+      <h3 className="text-sm font-medium">{t("Número de la conversación")}</h3>
+      {check === "changed" ? (
+        <p role="alert" className="mt-2 flex gap-2 rounded-md border border-danger/50 p-3 text-sm">
+          <ShieldAlert className="size-5 shrink-0 text-danger" aria-hidden="true" />
+          {hold
+            ? t(
+                "Cambió desde que lo comparaste: una de las dos claves es otra. Suele ser que alguien hizo una clave nueva. Pregúntale por otro medio antes de seguir.",
+              )
+            : t(
+                "Cambió desde que lo comparaste: entró alguien o alguien hizo una clave nueva. Vuelve a compararlo.",
+              )}
+        </p>
+      ) : null}
+      {hold ? (
+        <div className="mt-4 flex justify-end">
+          <button type="button" onClick={() => void setChecked(id, null)} className={MAIN}>
+            {t("Seguir con la clave nueva")}
+          </button>
+        </div>
+      ) : found === undefined ? (
+        <p className="mt-2 text-sm text-muted">{t("Cargando…")}</p>
+      ) : found === null ? (
+        <p className="mt-2 text-sm text-muted">
+          {t("Todavía no hay número: hace falta que las dos partes tengan su clave.")}
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-muted">
+            {t(
+              "Compáralo en persona o por teléfono, no por este chat, con: {0}. Si todos ven el mismo, nadie más tiene la clave.",
+              { 0: names },
+            )}
+          </p>
+          <p
+            data-ui="chat-number-digits"
+            className="mt-3 grid grid-cols-4 gap-y-1 rounded-lg border border-line bg-inset p-4 text-center font-mono text-base"
+          >
+            {found.number.split(" ").map((group, index) => (
+              <span key={index}>{group} </span>
+            ))}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+            {check === "same" ? (
+              <>
+                <p className="mr-auto text-sm text-accent">{t("Comparado en este navegador")}</p>
+                <button type="button" onClick={() => void setChecked(id, null)} className={PLAIN}>
+                  {t("Quitar la marca")}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  void setChecked(id, {
+                    keys: found.people.map((one) => one.publicKey),
+                    strict: kind === "direct",
+                  })
+                }
+                className={MAIN}
+              >
+                {t("Es el mismo")}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** The padlock next to the name of a conversation, and why it is open. */
-export function Padlock({ conversation: { id, kind } }: { conversation: Conversation }) {
+export function Padlock({ conversation }: { conversation: Conversation }) {
+  const { id, kind } = conversation;
   const status = useKeys((state) => state.status);
   const way = useKeys((state) => state.ways[id]);
   const [open, setOpen] = useState(false);
@@ -281,7 +376,17 @@ export function Padlock({ conversation: { id, kind } }: { conversation: Conversa
   }, [id, kind, status]);
   if (kind !== "space" && !way) return null;
   const closed = Boolean(way?.epoch);
-  const label = closed ? t("Cifrada de punto a punto") : t("Sin cifrar de punto a punto");
+  const check = way?.check ?? "none";
+  const label =
+    check === "changed"
+      ? t("El número de la conversación cambió")
+      : !closed
+        ? t("Sin cifrar de punto a punto")
+        : check === "same"
+          ? t("Cifrada de punto a punto y comparada")
+          : t("Cifrada de punto a punto");
+  const Icon =
+    check === "changed" ? ShieldAlert : !closed ? LockOpen : check === "same" ? LockKeyhole : Lock;
   const waiting = way?.waiting ?? [];
   return (
     <>
@@ -289,12 +394,13 @@ export function Padlock({ conversation: { id, kind } }: { conversation: Conversa
         type="button"
         data-ui="chat-padlock"
         data-closed={closed}
+        data-check={check}
         aria-label={label}
         title={label}
         onClick={() => setOpen(true)}
-        className={`grid size-7 shrink-0 place-items-center rounded-md hover:bg-elevated ${closed ? "text-accent" : "text-faint"}`}
+        className={`grid size-7 shrink-0 place-items-center rounded-md hover:bg-elevated ${check === "changed" ? "text-danger" : closed ? "text-accent" : "text-faint"}`}
       >
-        {closed ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
+        <Icon className="size-4" />
       </button>
       {open ? (
         <Modal title={label} onClose={() => setOpen(false)}>
@@ -315,6 +421,9 @@ export function Padlock({ conversation: { id, kind } }: { conversation: Conversa
                     })
                   : t("Se cifra desde el próximo mensaje.")}
           </p>
+          {kind !== "space" && status === "ready" && (closed || check !== "none") ? (
+            <ConversationNumber conversation={conversation} />
+          ) : null}
           {kind === "group" && !closed && waiting.length && status === "ready" ? (
             <div className="mt-4 flex flex-col items-end gap-2">
               <p className="self-stretch text-sm text-muted">
