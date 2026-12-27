@@ -120,7 +120,7 @@ export function CommandPalette({
   if (showNetwork && network && index?.byId.has(network)) {
     const back = () => setNetwork(null);
     return (
-      <Modal title={t("Explorar relaciones")} onClose={close}>
+      <Modal wide title={t("Explorar relaciones")} onClose={close}>
         <button
           type="button"
           autoFocus

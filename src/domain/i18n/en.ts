@@ -4,6 +4,13 @@
  */
 export const en: Record<string, string> = {
   "Preparando el índice de archivos…": "Preparing file index…",
+  "Ruta de exploración": "Exploration path",
+  "Dos niveles": "Two levels",
+  "Alejar la red": "Zoom out of network",
+  "Acercar la red": "Zoom in on network",
+  "Restablecer escala": "Reset zoom",
+  "Otros vínculos": "Other connections",
+  "Ver {0} más": "See {0} more",
   // --- General
   "Cargando…": "Loading…",
   Guardar: "Save",

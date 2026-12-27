@@ -161,3 +161,27 @@ export function crossLinks(index: Index, nodes: readonly Connection[]) {
   });
   return [...lines.values()];
 }
+
+/** A second hop follows explicit local edges only. Keep separate paths to a common descendant.
+ * Resolve the topic by evidence, then by recurring words in titles. */
+export function branchesFor(index: Index, center: string, nodes: readonly Connection[]) {
+  const words = nodes.map((node) => {
+    const file = index.byId.get(node.id);
+    return [...new Set([...node.terms, ...(file ? termsOf(file) : [])])];
+  });
+  const counts = new Map<string, number>();
+  for (const keys of words) for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const groups = new Map<string, { node: Connection; children: Connection[]; more: number }[]>();
+  nodes.forEach((node, i) => {
+    if (node.id === center || !index.byId.has(node.id)) return;
+    const common = words[i]!.filter((term) => counts.get(term)! > 1).sort(
+      (a, b) => counts.get(b)! - counts.get(a)!,
+    );
+    const group = node.terms[0] ?? common[0] ?? "";
+    const children = connectionsFor(index, node.id, null, false).filter((hit) => hit.id !== center);
+    const list = groups.get(group) ?? [];
+    list.push({ node, children: children.slice(0, 4), more: Math.max(0, children.length - 4) });
+    groups.set(group, list);
+  });
+  return [...groups].map(([topic, items]) => ({ topic, items }));
+}

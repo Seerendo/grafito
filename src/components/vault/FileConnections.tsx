@@ -5,6 +5,7 @@ import { useIncomingLinks, vaultVersion } from "@/app/graph";
 import { t } from "@/app/i18n";
 import { useVault } from "@/app/vault/store";
 import {
+  branchesFor,
   connectionIndex,
   connectionsFor,
   crossLinks,
@@ -52,6 +53,8 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
   const portfolios = useVault((state) => state.portfolios);
   const index = useMemo(() => connectionIndex(documents), [documents]);
   const version = useMemo(() => vaultVersion(documents, portfolios), [documents, portfolios]);
+  const [zoom, setZoom] = useState(100);
+  const [tree, setTree] = useState(false);
   const [trail, setTrail] = useState<string[]>([]);
   const [compare, setCompare] = useState(false);
   const [suggest, setSuggest] = useState(true);
@@ -68,8 +71,13 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
   const current = Math.min(page, Math.max(0, pages - 1));
   const nodes = all.slice(current * PAGE, (current + 1) * PAGE);
   const points = positions(nodes.length);
+  const groups = tree ? branchesFor(index, focus.id, nodes) : [];
   const visit = (other: string) => {
     setTrail((previous) => [...previous.slice(-29), other]);
+    setPage(0);
+  };
+  const reset = () => {
+    setTrail([]);
     setPage(0);
   };
   const open = t("Abrir {0}", { 0: focus.title });
@@ -99,6 +107,30 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
           </button>
         ) : null}
       </div>
+      {trail.length > 0 ? (
+        <nav
+          className="mb-2 flex flex-wrap items-center gap-1 text-xs text-muted"
+          aria-label={t("Ruta de exploración")}
+        >
+          <button type="button" onClick={reset} className="max-w-32 truncate underline">
+            {index.byId.get(id)?.title}
+          </button>
+          {trail.length > 4 ? <span>…</span> : null}
+          {trail.slice(-4, -1).map((key, i) => (
+            <button
+              type="button"
+              key={i}
+              className="max-w-28 truncate underline"
+              onClick={() => {
+                setTrail(trail.slice(0, Math.max(0, trail.length - 4) + i + 1));
+                setPage(0);
+              }}
+            >
+              › {index.byId.get(key)?.title}
+            </button>
+          ))}
+        </nav>
+      ) : null}
       <div className="flex items-center gap-2 py-1">
         <strong aria-live="polite" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           {focus.title}
@@ -146,80 +178,203 @@ export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: strin
       ) : null}
       {nodes.length ? (
         <>
-          <div className="relative h-64 overflow-hidden rounded-lg border border-line bg-inset">
-            <svg
-              aria-hidden="true"
-              className="absolute inset-0 size-full"
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-            >
-              <ellipse
-                cx="50"
-                cy="50"
-                rx="35"
-                ry="38"
-                fill="none"
-                stroke="currentColor"
-                className="text-line"
-                strokeWidth="1"
-                vectorEffect="non-scaling-stroke"
-              />
-              {crossLinks(index, nodes).map(([a, b]) => (
-                <line
-                  key={`${a}-${b}`}
-                  x1={points[a]!.x}
-                  y1={points[a]!.y}
-                  x2={points[b]!.x}
-                  y2={points[b]!.y}
-                  stroke="currentColor"
-                  className="text-muted"
-                  opacity=".65"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-              {nodes.map((node, i) => (
-                <line
-                  key={node.id}
-                  x1="50"
-                  y1="50"
-                  x2={points[i]!.x}
-                  y2={points[i]!.y}
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  className={direct(node) ? "text-accent" : "text-muted"}
-                  vectorEffect="non-scaling-stroke"
-                  strokeDasharray={direct(node) ? undefined : "4 4"}
-                />
-              ))}
-            </svg>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
             <button
               type="button"
-              onClick={() => onOpen(focus.id)}
-              aria-label={open}
-              title={open}
-              className="absolute top-1/2 left-1/2 h-11 w-[31%] -translate-x-1/2 -translate-y-1/2 truncate rounded-lg bg-accent px-1 text-xs font-semibold text-accent-fg shadow-sm"
+              data-ui="connection-depth"
+              aria-pressed={tree}
+              onClick={() => setTree(!tree)}
+              className={small + " border " + (tree ? "border-accent text-accent" : "border-line")}
             >
-              {focus.title}
+              {t("Dos niveles")}
             </button>
-            {nodes.map((node, i) => {
-              const title = index.byId.get(node.id)!.title;
-              const label = t("Centrar en {0}", { 0: title });
-              return (
+            <div className="flex items-center rounded-md border border-line">
+              <button
+                type="button"
+                className={small}
+                aria-label={t("Alejar la red")}
+                disabled={zoom <= 100}
+                onClick={() => setZoom(zoom - 25)}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className={small}
+                aria-label={t("Restablecer escala")}
+                onClick={() => setZoom(100)}
+              >
+                {zoom}%
+              </button>
+              <button
+                type="button"
+                className={small}
+                aria-label={t("Acercar la red")}
+                disabled={zoom >= 200}
+                onClick={() => setZoom(zoom + 25)}
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div
+            className="max-h-96 overflow-auto rounded-lg border border-line bg-inset"
+            key={focus.id + String(tree) + current}
+          >
+            {tree ? (
+              <div
+                data-ui="connection-tree"
+                className="p-3 text-xs"
+                style={{ width: zoom + "%", fontSize: zoom * 0.12 + "px" }}
+              >
                 <button
-                  key={node.id}
                   type="button"
-                  aria-label={label}
-                  title={`${title} · ${reason(node)}`}
-                  data-ui="connection-node"
-                  onClick={() => visit(node.id)}
-                  className={`absolute h-11 w-[27%] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-surface px-1 text-xs shadow-sm hover:bg-elevated ${direct(node) ? "border-accent" : "border-dashed border-muted"}`}
-                  style={{ left: `${points[i]!.x}%`, top: `${points[i]!.y}%` }}
+                  onClick={() => onOpen(focus.id)}
+                  className="max-w-full truncate rounded-md bg-accent px-3 py-2 font-semibold text-accent-fg"
                 >
-                  <span className="block text-[10px] font-semibold text-muted">{i + 1}</span>
-                  <span className="block truncate">{title}</span>
+                  {focus.title}
                 </button>
-              );
-            })}
+                {groups.map((group) => (
+                  <div key={group.topic} className="ml-2 border-l border-line pl-3 pt-3">
+                    <h4 className="mb-1 font-semibold text-muted">
+                      {group.topic || t("Otros vínculos")}
+                    </h4>
+                    {group.items.map(({ node, children, more }) => (
+                      <div key={node.id} className="relative mb-2">
+                        <button
+                          type="button"
+                          title={reason(node)}
+                          onClick={() => visit(node.id)}
+                          className={`max-w-full truncate rounded-md border bg-surface px-2 py-1.5 hover:text-accent ${direct(node) ? "border-accent" : "border-dashed border-muted"}`}
+                        >
+                          {index.byId.get(node.id)?.title}
+                        </button>
+                        {children.length ? (
+                          <ul className="ml-3 border-l border-line">
+                            {children.map((child) => (
+                              <li key={child.id} className="flex items-center">
+                                <span className="w-3 shrink-0 border-t border-line" />
+                                <button
+                                  type="button"
+                                  data-ui="connection-child"
+                                  onClick={() => visit(child.id)}
+                                  className="flex min-w-0 items-center gap-1 truncate px-1 py-1.5 hover:text-accent"
+                                >
+                                  <span aria-hidden="true" className="text-accent">
+                                    {child.reason === "both"
+                                      ? "↔"
+                                      : child.reason === "in"
+                                        ? "←"
+                                        : "→"}
+                                  </span>
+                                  <span className="truncate">
+                                    {index.byId.get(child.id)?.title}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                            {more ? (
+                              <li>
+                                <button
+                                  type="button"
+                                  className={small}
+                                  onClick={() => visit(node.id)}
+                                >
+                                  {t("Ver {0} más", { 0: String(more) })}
+                                </button>
+                              </li>
+                            ) : null}
+                          </ul>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div
+                className="relative"
+                style={{
+                  width: zoom + "%",
+                  height: zoom * 2.56 + "px",
+                  fontSize: zoom * 0.12 + "px",
+                }}
+              >
+                <svg
+                  aria-hidden="true"
+                  className="absolute inset-0 size-full"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                >
+                  <ellipse
+                    cx="50"
+                    cy="50"
+                    rx="35"
+                    ry="38"
+                    fill="none"
+                    stroke="currentColor"
+                    className="text-line"
+                    strokeWidth="1"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  {crossLinks(index, nodes).map(([a, b]) => (
+                    <line
+                      key={`${a}-${b}`}
+                      x1={points[a]!.x}
+                      y1={points[a]!.y}
+                      x2={points[b]!.x}
+                      y2={points[b]!.y}
+                      stroke="currentColor"
+                      className="text-muted"
+                      opacity=".65"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                  {nodes.map((node, i) => (
+                    <line
+                      key={node.id}
+                      x1="50"
+                      y1="50"
+                      x2={points[i]!.x}
+                      y2={points[i]!.y}
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      className={direct(node) ? "text-accent" : "text-muted"}
+                      vectorEffect="non-scaling-stroke"
+                      strokeDasharray={direct(node) ? undefined : "4 4"}
+                    />
+                  ))}
+                </svg>
+                <button
+                  type="button"
+                  onClick={() => onOpen(focus.id)}
+                  aria-label={open}
+                  title={open}
+                  className="absolute top-1/2 left-1/2 h-[17%] w-[31%] -translate-x-1/2 -translate-y-1/2 truncate rounded-lg bg-accent px-1 font-semibold text-accent-fg shadow-sm"
+                >
+                  {focus.title}
+                </button>
+                {nodes.map((node, i) => {
+                  const title = index.byId.get(node.id)!.title;
+                  const label = t("Centrar en {0}", { 0: title });
+                  return (
+                    <button
+                      key={node.id}
+                      type="button"
+                      aria-label={label}
+                      title={`${title} · ${reason(node)}`}
+                      data-ui="connection-node"
+                      onClick={() => visit(node.id)}
+                      className={`absolute h-[17%] w-[27%] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-surface px-1 shadow-sm hover:bg-elevated ${direct(node) ? "border-accent" : "border-dashed border-muted"}`}
+                      style={{ left: `${points[i]!.x}%`, top: `${points[i]!.y}%` }}
+                    >
+                      <span className="block text-[10px] font-semibold text-muted">{i + 1}</span>
+                      <span className="block truncate">{title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <div className="my-2 flex flex-wrap items-center gap-3 text-xs text-muted">
             <span className="flex items-center gap-1">
