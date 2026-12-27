@@ -36,6 +36,9 @@ export const packageFields = {
   estimatedMinutes: z.number().int().min(0).max(6_000_000).nullable(),
   remainingMinutes: z.number().int().min(0).max(6_000_000).nullable(),
   allocationPercent: z.number().int().min(1).max(100),
+  sprintId: id.nullable(),
+  /** Of the team and never of a person; they are not hours. */
+  storyPoints: z.number().int().min(0).max(1000).nullable(),
   /** Custom fields: what each one takes is checked with its form. */
   fields: z.record(id, z.unknown()),
 };

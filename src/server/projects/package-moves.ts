@@ -37,6 +37,7 @@ const PLACE = [
   ["responsibleId", "responsible_id"],
   ["foundVersionId", "found_version_id"],
   ["targetVersionId", "target_version_id"],
+  ["sprintId", "sprint_id"],
 ] as const;
 type Placed = { id: string; number: number; version: number } & Record<
   (typeof PLACE)[number][1],
@@ -96,7 +97,7 @@ export async function movePackage(
       throw new ProjectError("Solo quien dirige el proyecto se lleva algo reservado.", "forbidden");
     const moving = await tx<Placed>`
       select id, number, version, parent_id, team_id, assignee_id, responsible_id,
-        found_version_id, target_version_id
+        found_version_id, target_version_id, sprint_id
       from work_package where id = any(string_to_array(${ids}, E'\\n'))
       order by number for update
     `;
@@ -110,6 +111,7 @@ export async function movePackage(
       update work_package w set project_id = ${to.id}, number = ${Number(to.last_number)}::bigint + n.place,
         position = ${Number(to.last_number)}::bigint + n.place, version = w.version + 1,
         updated_at = ${now}::bigint, found_version_id = null, target_version_id = null,
+        sprint_id = null,
         parent_id = case when w.id = ${id} then null else w.parent_id end,
         team_id = case when exists (select 1 from project_member m
           where m.project_id = ${to.id} and m.team_id = w.team_id) then w.team_id end
@@ -133,7 +135,7 @@ export async function movePackage(
     const codeOf = (one: string) => codes.find((row) => row.project_id === one)?.code ?? "";
     const fresh = await tx<Placed>`
       select id, number, version, parent_id, team_id, assignee_id, responsible_id,
-        found_version_id, target_version_id
+        found_version_id, target_version_id, sprint_id
       from work_package where id = any(string_to_array(${ids}, E'\\n'))
     `;
     const refs = new Map<string, string>();
@@ -374,11 +376,12 @@ export async function copyPackages(
     insert into work_package (id, project_id, number, type_id, parent_id, title, description,
       acceptance, status_id, priority_id, severity_id, author_id, author_name, team_id, level,
       labels, position, created_at, updated_at, schedule_mode, duration_days, duration_from,
-      estimated_minutes, allocation_percent, weight, fields)
+      estimated_minutes, allocation_percent, weight, story_points, fields)
     select old.made, ${projectId}, old.place, w.type_id, up.made, w.title, w.description,
       w.acceptance, f.definition ->> 'start', w.priority_id, w.severity_id, ${actor.id},
       ${actor.name}, w.team_id, w.level, w.labels, old.place, ${now}::bigint, ${now}::bigint,
       w.schedule_mode, w.duration_days, w.duration_from, w.estimated_minutes, w.allocation_percent, w.weight,
+      w.story_points,
       -- Those that name somebody, a day or something else of that project stay in it.
       (select coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb) from jsonb_each(w.fields) k
         join work_field d on d.id = k.key and d.type not in

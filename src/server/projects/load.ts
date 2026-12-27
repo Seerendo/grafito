@@ -90,6 +90,8 @@ type Item = LoadItem & {
   title: string;
   version: number;
   seen: boolean;
+  /** Without dates of its own: it is spread over those of its sprint. */
+  bySprint: boolean;
 };
 
 /** Whose load it is, for whoever may ask for it. */
@@ -147,17 +149,22 @@ async function itemsOf(
     end_date: string | null;
     left: number | null;
     seen: boolean;
+    sprint_from: string | null;
+    sprint_to: string | null;
   }>(
     `${reachOf("select project_id, level from project_access($1)")}
      select w.id, w.assignee_id as person, w.project_id, p.name as project_name, c.code, w.number,
        w.title, w.version, w.start_date, w.end_date,
        coalesce(w.remaining_minutes, w.estimated_minutes) as left,
-       (w.project_id in (select project_id from reach) and ${SEEN}) as seen
+       (w.project_id in (select project_id from reach) and ${SEEN}) as seen,
+       s.start_date as sprint_from, s.end_date as sprint_to
      from work_package w join project p on p.id = w.project_id
      join project_code c on c.project_id = p.id and c.current
+     left join project_sprint s on s.id = w.sprint_id and s.state <> 'done'
+       and w.start_date is null and w.end_date is null
      where ${OPEN} and (w.assignee_id = any(string_to_array($2, ${TEXT_LIST}))
        or w.id = any(string_to_array($3, ${TEXT_LIST})))
-     order by w.end_date nulls last, w.project_id, w.number`,
+     order by coalesce(w.end_date, s.end_date) nulls last, w.project_id, w.number`,
     [actor.id, list(people), list(moves.map((move) => move.packageId))],
   );
   const to = new Map(moves.map((move) => [move.packageId, move.to]));
@@ -165,6 +172,7 @@ async function itemsOf(
     // One that is not seen is not moved: that would tell that it is there.
     const person = (row.seen ? to.get(row.id) : null) ?? row.person;
     if (!person) return [];
+    const [start, end] = [row.start_date ?? row.sprint_from, row.end_date ?? row.sprint_to];
     return {
       id: row.id,
       person,
@@ -173,8 +181,9 @@ async function itemsOf(
       ref: formatRef(row.code, Number(row.number)),
       title: row.title,
       version: Number(row.version),
-      start: row.start_date ? dayNumber(row.start_date) : null,
-      finish: row.end_date ? dayNumber(row.end_date) : null,
+      start: start ? dayNumber(start) : null,
+      finish: end ? dayNumber(end) : null,
+      bySprint: row.sprint_to !== null,
       remaining: row.left === null ? null : Number(row.left),
       seen: row.seen,
     };
@@ -338,6 +347,7 @@ export type LoadBehind = {
     /** Of the period; without one, all that is left. Null: without an estimate. */
     minutes: number | null;
     late: boolean;
+    bySprint: boolean;
   }[];
   other: number;
 };
@@ -405,6 +415,7 @@ export async function readBehind(
         finish: item.finish === null ? null : dateOf(item.finish),
         minutes,
         late: item.finish !== null && item.finish < now,
+        bySprint: item.bySprint,
       });
   }
   return out;

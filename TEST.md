@@ -3909,6 +3909,23 @@ the built image: `tests/e2e/people-load.e2e.mjs`.
 | Absences go a year after they end                                                                              | ✅     |
 | Progress by the four methods as in the worked example; with nothing to count it is not available               | ✅     |
 
+## Round 196: projects, phase 8 (sprints and versions)
+
+`tests/domain/projects/{sprint,releases}.test.ts`, `tests/server/{sprints,versions}.test.ts`. In Chrome, on the built image:
+`tests/e2e/sprints.e2e.mjs`.
+
+| Case                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------- | ------ |
+| One sprint under way in a project; who works in it neither starts nor ends it                     | ✅     |
+| Entering a sprint moves no date, and it says which packages finish after it                       | ✅     |
+| A day without a photo is a gap, in the drawing and in its table                                   | ✅     |
+| On ending, what is open goes to the backlog or to the next one, and the figures stay as they were | ✅     |
+| Reserved packages count in the figures and are not listed to who may not see them                 | ✅     |
+| A package without dates spreads its load over the days of its sprint, and it is said              | ✅     |
+| A version warns when its target date is gone or something finishes after it, and moves nothing    | ✅     |
+| The draft of the notes leaves out what not every reader may see, and says how many                | ✅     |
+| Saving a version over somebody else's change is refused                                           | ✅     |
+
 ## Useful commands
 
 ```bash

@@ -1022,6 +1022,23 @@ Reminders («due soon», «overdue») come from a daily job, claimed with `claim
 - A version has a target date. It works like a deadline for a group: it warns and does not move.
 - Kanban does not use the engine. A move that starts or finishes a package proposes its actual date.
 
+**Built** in phase 8: `src/domain/projects/sprint.ts`, `src/server/projects/{sprints,sprint-days,versions}.ts`, `src/domain/projects/releases.ts` and the tabs
+**Sprints** and **Versiones** of a project (`src/components/projects/{sprints,versions}/`). What was decided, and why:
+
+- **One sprint under way in each project**, kept by an index of the database. Several at once would make «this sprint» ambiguous, and a team that needs it can use a subproject.
+- **The daily photo is the last figures of each day**, rewritten about every ten minutes while the sprint is under way, and not only at the end of the day: a server that is off at midnight would lose the day.
+  The table is `project_sprint_day`, and it counts packages, points and minutes.
+- **The figures count reserved packages; the lists do not show them** to who may not see them. A figure that changed with the reader would not be the team's.
+- **Points are whole numbers of the package**, 0 to 1,000. No screen adds them up by person.
+- **Velocity is the mean of the last three sprints that ended**, and is not shown before there is one.
+- **Ending a sprint asks where what is open goes**: the backlog or a planned sprint. What leaves then is not a change of scope. The figures of a sprint that ended are those of that moment.
+- **The capacity in hours** is seen only by who manages the project, as one sum, and says how many people have no calendar.
+- **Who manages the project** makes, starts and ends sprints; who works in it moves packages between them and writes the retrospective.
+- **The boards are those of phase 4**: the backlog is the one by sprint, whose column **Sin sprint** is the backlog itself, and each sprint has the one by state.
+- **The progress of a version** uses the project's method; a manual project counts packages, as its figure is of the whole project.
+- **The draft of the release notes leaves out** reserved packages and those classified above the project, and says how many: everyone who sees the project reads the notes.
+- **«Épica» and «Historia de usuario»** are two more types, only for projects made from now on: those that exist turn them on in their settings.
+
 ---
 
 ## 11. Roadmap for phases 5 to 8
@@ -1071,6 +1088,8 @@ close packages, are tested on PostgreSQL 16 in `tests/server/projects-together.t
 | 8.1 Backlog, sprints, capacity    | M    | Entering a sprint moves no date         |
 | 8.2 Versions and roadmap          | S    | The target date warns                   |
 | 8.3 Daily photo, burndown, burnup | S    | A day without a photo is drawn as a gap |
+
+**Built** (2026-12-27), with what changed in section 10. Not built: sprints over several projects, and routes of REST for sprints and versions.
 
 If the MVP has to shrink, leave for later in this order: approval of hours, timelines by organization, SF, dedication, baselines of dependencies. Not the preview nor the random comparison.
 

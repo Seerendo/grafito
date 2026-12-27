@@ -20,6 +20,8 @@ const valueOf = (item: FoundPackage, column: string): string => {
     responsibleId: item.responsibleId,
     teamId: item.teamId,
     targetVersionId: item.targetVersion?.id,
+    sprintId: item.sprint?.id,
+    storyPoints: textOf("storyPoints", item.storyPoints),
     startDate: item.startDate,
     endDate: item.endDate,
     deadline: item.deadline,
@@ -170,6 +172,7 @@ function withOwn(list: Choice[], was: string, item: FoundPackage, column: string
     priorityId: item.priority?.name,
     severityId: item.severity?.name,
     targetVersionId: item.targetVersion?.name,
+    sprintId: item.sprint?.name,
   };
   return [{ id: was, name: names[column] ?? "—" }, ...list];
 }

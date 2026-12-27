@@ -15,6 +15,8 @@ import { GanttTab } from "./plan/GanttTab";
 import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
 import { Tabs } from "./ProjectsScreen";
+import { SprintsTab } from "./sprints/SprintsTab";
+import { VersionsTab } from "./versions/VersionsTab";
 import { Dot } from "./parts";
 import { Counts } from "./views/Counts";
 import { WorkViews } from "./views/WorkViews";
@@ -75,6 +77,8 @@ export function ProjectPage({
     { id: "vistas", label: t("Tabla y tablero") },
     { id: "plan", label: t("Planificación") },
     { id: "gantt", label: t("Gantt") },
+    { id: "sprints", label: t("Sprints") },
+    { id: "versiones", label: t("Versiones") },
     { id: "tracker", label: t("Tracker") },
     ...(manages ? [{ id: "carga", label: t("Carga") }] : []),
     { id: "participantes", label: t("Participantes") },
@@ -163,6 +167,10 @@ export function ProjectPage({
           <PlanTab projectId={project.id} onOpen={onWork} />
         ) : chosen === "gantt" ? (
           <GanttTab project={project} onOpen={onWork} />
+        ) : chosen === "sprints" ? (
+          <SprintsTab project={project} onOpen={onWork} />
+        ) : chosen === "versiones" ? (
+          <VersionsTab project={project} onOpen={onWork} />
         ) : chosen === "tracker" ? (
           <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
         ) : chosen === "carga" ? (
@@ -315,6 +323,11 @@ const SAYS: Record<string, string> = {
   "view-saved": "{0} guardó la vista {1}",
   "view-removed": "{0} quitó la vista {1}",
   "version-removed": "{0} quitó la versión {1}",
+  "sprint-saved": "{0} guardó el sprint {1}",
+  "sprint-started": "{0} empezó el sprint {1}",
+  "sprint-ended": "{0} terminó el sprint {1}",
+  "sprint-removed": "{0} quitó el sprint {1}",
+  "sprint-retro": "{0} escribió la retrospectiva de {1}",
   "baseline-made": "{0} guardó la línea base {1}",
   "baseline-removed": "{0} eliminó la línea base {1}",
 };
@@ -330,7 +343,7 @@ function varsOf(entry: ProjectChange): Record<string, string> {
     return { 1: shown("", subject?.to), 2: shown("", role?.to) };
   }
   if (entry.kind === "flow-moved") return { 1: of("typeId"), 2: of("flow") };
-  if (/^(version|baseline|view)-/.test(entry.kind)) return { 1: of("name") };
+  if (/^(version|baseline|view|sprint)-/.test(entry.kind)) return { 1: of("name") };
   return {};
 }
 

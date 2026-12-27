@@ -118,6 +118,8 @@ const FILTERS: QueryField[] = [
   "triage",
   "issue",
   "milestone",
+  "sprintId",
+  "storyPoints",
   "targetVersionId",
   "foundVersionId",
   "resolutionId",
@@ -187,6 +189,8 @@ export function choicesOf(name: string, options: WorkOptions): Choice[] | null {
     case "targetVersionId":
     case "foundVersionId":
       return options.versions;
+    case "sprintId":
+      return options.sprints;
     case "assigneeId":
     case "responsibleId":
     case "authorId":
@@ -268,7 +272,7 @@ export const groupFields = (options: WorkOptions, one: boolean): string[] => {
     "priorityId",
     "severityId",
     "typeId",
-    ...(one ? ["targetVersionId"] : ["projectId"]),
+    ...(one ? ["targetVersionId", "sprintId"] : ["projectId"]),
     ...options.fields.map((field) => `fields.${field.id}`),
   ].filter((name) => groups(name, known));
 };
@@ -279,6 +283,7 @@ const NOBODY: Record<string, string> = {
   priorityId: "Sin prioridad",
   severityId: "Sin gravedad",
   targetVersionId: "Sin versión",
+  sprintId: "Sin sprint",
 };
 /** What a group is called; a person who is no longer offered is named by their packages. */
 export function groupName(
@@ -299,6 +304,7 @@ export function namesIn(packages: readonly FoundPackage[]): Record<string, strin
     if (item.responsibleId) names[item.responsibleId] = item.responsibleName;
     if (item.teamId) names[item.teamId] = item.teamName;
     if (item.targetVersion) names[item.targetVersion.id] = item.targetVersion.name;
+    if (item.sprint) names[item.sprint.id] = item.sprint.name;
     names[item.projectId] = item.projectName;
     for (const tag of [item.status, item.type, item.priority, item.severity])
       if (tag) names[tag.id] = t(tag.name);
@@ -318,6 +324,7 @@ export function keyOf(item: FoundPackage, group: string): string {
     severityId: item.severity?.id,
     typeId: item.type.id,
     targetVersionId: item.targetVersion?.id,
+    sprintId: item.sprint?.id,
     projectId: item.projectId,
   };
   return keys[group] ?? "";
@@ -343,6 +350,7 @@ export const COLUMN_SORT: Record<string, string> = {
   actualEnd: "actualEnd",
   estimatedMinutes: "estimatedMinutes",
   remainingMinutes: "remainingMinutes",
+  storyPoints: "storyPoints",
   createdAt: "createdAt",
   updatedAt: "updatedAt",
 };
@@ -369,6 +377,8 @@ export const columnFields = (options: WorkOptions, one: boolean): string[] => [
   "estimatedMinutes",
   "remainingMinutes",
   "labels",
+  "sprintId",
+  "storyPoints",
   "targetVersionId",
   "classification",
   "createdAt",
@@ -400,6 +410,8 @@ export const EDITS = new Set([
   "remainingMinutes",
   "labels",
   "targetVersionId",
+  "sprintId",
+  "storyPoints",
 ]);
 
 const effort = (minutes: number | null) => (minutes === null ? "" : showMinutes(minutes));
@@ -440,6 +452,8 @@ export function cellText(
     remainingMinutes: () => effort(item.remainingMinutes),
     labels: () => item.labels.join(", "),
     targetVersionId: () => item.targetVersion?.name ?? "",
+    sprintId: () => item.sprint?.name ?? "",
+    storyPoints: () => (item.storyPoints === null ? "" : String(item.storyPoints)),
     classification: () => t(LEVEL_LABEL[item.classification]),
     createdAt: () => showTime(item.createdAt),
     updatedAt: () => showTime(item.updatedAt),
@@ -541,6 +555,8 @@ export function boardColumns(
   const colors = new Map(options.choices.map((choice) => [choice.id, choice]));
   // Those that what is asked leaves out would always be empty.
   const fits = (key: string) => {
+    if (group === "sprintId")
+      return closed !== "open" || !options.sprints.some((one) => one.id === key && one.done);
     if (group !== "statusId" && group !== "category") return true;
     const category = group === "category" ? key : colors.get(key)?.category;
     const isClosed = category === "done" || category === "cancelled";

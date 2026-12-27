@@ -1886,7 +1886,7 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 Projects of an organization, with the people, teams and organizations that take part in them. It is
 off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
 work packages with their own fields and workflows, the tracker, tables, boards, a REST API, the plan
-of dates, hours and the load of people. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+of dates, hours, the load of people, sprints and versions. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1943,6 +1943,12 @@ of dates, hours and the load of people. [The design](docs/PROJECTS-DESIGN.md) sa
   tries giving a package to somebody else before saving it. To see that of all the people of the organizations somebody runs, give
   their role **Ver la carga** or **Llevar calendarios**: nobody has them at first, administrators included.
 - **Progress** (**Resumen**), always with how it is measured: by packages, weights, effort, deliverables or written by hand.
+- **Sprints.** The packages without a sprint are the backlog, and a board takes them to one. One sprint is under way at a time, with
+  its goal, its board, what is left day by day against an even pace, what came in or went out since it started and its retrospective. On
+  ending it, what is open goes to the backlog or to the next one. Story points belong to the team: they are not hours and are never
+  added up by person. A sprint moves no date; it says which packages finish after it.
+- **Versions** (**Versiones**). What comes out together and by when, along time, with its progress, the packages in it by kind, the
+  documents cited in them, and its notes, which may start from what is finished. A target date warns and moves nothing.
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
   assistant reads projects and packages, and does not change them; what the policy of a classification
   closes to assistants does not exist for them, not even in a count.

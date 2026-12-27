@@ -82,6 +82,7 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
       resolution_id: string | null;
       found_version_id: string | null;
       target_version_id: string | null;
+      sprint_id: string | null;
       reserved: boolean;
       author_name: string;
       created_at: number;
@@ -110,6 +111,7 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     resolution: string | null;
     found: string | null;
     target: string | null;
+    sprint: string | null;
     rolled: boolean;
   }>`
     select (select name from "user" where id = ${row.responsible_id}) as responsible,
@@ -117,6 +119,7 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
       (select name from work_choice where id = ${row.resolution_id}) as resolution,
       (select name from project_version where id = ${row.found_version_id}) as found,
       (select name from project_version where id = ${row.target_version_id}) as target,
+      (select name from project_sprint where id = ${row.sprint_id}) as sprint,
       exists (select 1 from work_package x join project p on p.id = x.project_id
         where x.parent_id = ${id} and x.project_id = ${row.project_id} and x.deleted_at is null
           and x.end_date is not null and p.planned_at is not null) as rolled
@@ -203,6 +206,8 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     targetVersion: row.target_version_id
       ? { id: row.target_version_id, name: basic?.target ?? "" }
       : null,
+    sprint: row.sprint_id ? { id: row.sprint_id, name: basic?.sprint ?? "" } : null,
+    storyPoints: row.story_points as number | null,
     reserved: row.reserved,
     form,
     // Of another type or put away since, they stay in it but say nothing here.
@@ -762,7 +767,7 @@ export async function redactChange(
 /** What the forms of a project choose from. */
 export async function packageChoices(sql: Sql, actor: Actor, projectId: string) {
   await requireLevel(sql, actor.id, projectId, LEVEL.read);
-  const [types, choices, teams, versions, fields, rows] = await Promise.all([
+  const [types, choices, teams, versions, sprints, fields, rows] = await Promise.all([
     sql<ListedPackage["type"] & { template: string; flow: unknown }>`
       select t.id, t.name, t.icon, t.color, t.planning, t.issue, t.template, f.definition as flow
       from project_type u join work_type t on t.id = u.type_id
@@ -783,6 +788,10 @@ export async function packageChoices(sql: Sql, actor: Actor, projectId: string) 
       select id, name, state from project_version where project_id = ${projectId}
       order by state <> 'open', created_at desc limit 500
     `,
+    sql<{ id: string; name: string }>`
+      select id, name from project_sprint where project_id = ${projectId} and state <> 'done'
+      order by state = 'active' desc, start_date nulls last, created_at limit 500
+    `,
     readFields(sql),
     readFormRows(sql, projectId),
   ]);
@@ -790,6 +799,8 @@ export async function packageChoices(sql: Sql, actor: Actor, projectId: string) 
     choices,
     teams,
     versions,
+    /** Those that take work: one that ended does not. */
+    sprints,
     types: types.map(({ flow, ...type }) => {
       const read = readFlow(flow);
       const needed = read ? neededFields(read) : undefined;

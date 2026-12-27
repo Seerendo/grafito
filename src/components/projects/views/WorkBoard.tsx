@@ -1,6 +1,7 @@
 import { Gauge, Lock, MoveRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { pointsText } from "@/app/projects/sprints";
 import { DOT, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
 import { patchOf } from "@/app/projects/package-form";
 import {
@@ -465,7 +466,7 @@ function Card({
               <dd
                 className={`truncate ${late && (name === "due" || name === "deadline") ? "text-danger" : ""}`}
               >
-                {text}
+                {name === "storyPoints" ? pointsText(Number(text)) : text}
               </dd>
             </div>
           );

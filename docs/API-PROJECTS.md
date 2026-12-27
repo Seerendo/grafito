@@ -231,7 +231,9 @@ curl -H "Authorization: Bearer $GRAFITO_TOKEN" https://grafito.example/api/v1/wo
 Changes some fields. The body may have `title`, `description`, `acceptance`, `typeId`, `parentId`,
 `priorityId`, `severityId`, `resolutionId`, `assigneeId`, `responsibleId`, `teamId`,
 `classification`, `startDate`, `endDate`, `deadline`, `labels`, `foundVersionId`,
-`targetVersionId`, `reserved`, `fields` (custom fields by their id) and `version`.
+`targetVersionId`, `reserved`, `fields` (custom fields by their id), `sprintId` (a sprint of the
+project that has not ended, or `null`), `storyPoints` (0 to 1000, or `null`) and `version`. There are
+no routes for sprints or versions yet: the id of a sprint comes in `sprint` of its packages.
 
 And the planning fields:
 

@@ -493,6 +493,8 @@ export type PackagePatch = Partial<{
   estimatedMinutes: number | null;
   remainingMinutes: number | null;
   allocationPercent: number;
+  sprintId: string | null;
+  storyPoints: number | null;
   /** Its own progress, 0 to 99 while open (progress.ts); and its weight, 0 to 10,000. */
   progress: number;
   weight: number;
@@ -569,6 +571,13 @@ async function checkPatch(
         and state <> 'closed' for key share
     `;
     if (!rows[0]) throw new ProjectError("Esa versión no existe en el proyecto o está cerrada.");
+  }
+  if (changed.has("sprintId") && patch.sprintId) {
+    const rows = await tx`
+      select 1 from project_sprint where id = ${patch.sprintId} and project_id = ${projectId}
+        and state <> 'done' for key share
+    `;
+    if (!rows[0]) throw new ProjectError("Ese sprint no existe en el proyecto o ya terminó.");
   }
   if (changed.has("parentId") && patch.parentId)
     await requireParent(tx, projectId, patch.parentId, id);
@@ -736,7 +745,7 @@ export async function createPackage(
         responsible_id, team_id, level, start_date, end_date, deadline, labels, position,
         created_at, updated_at, found_version_id, target_version_id, reserved, fields,
         schedule_mode, duration_days, duration_from, not_before, actual_start, actual_end,
-        estimated_minutes, remaining_minutes, allocation_percent)
+        estimated_minutes, remaining_minutes, allocation_percent, sprint_id, story_points)
       values (${id}, ${projectId}, ${number}::bigint, ${input.typeId}, ${next.parentId ?? null},
         ${next.title}, ${next.description ?? ""}, ${next.acceptance ?? ""},
         ${flow.start}, ${next.priorityId ?? null}, ${next.severityId ?? null},
@@ -750,7 +759,8 @@ export async function createPackage(
         ${next.durationFrom ?? "fixed"}, ${next.notBefore ?? null}::date,
         ${next.actualStart ?? null}::date, ${next.actualEnd ?? null}::date,
         ${next.estimatedMinutes ?? null}::integer, ${next.remainingMinutes ?? null}::integer,
-        ${next.allocationPercent ?? 100}::integer)
+        ${next.allocationPercent ?? 100}::integer, ${next.sprintId ?? null},
+        ${next.storyPoints ?? null}::integer)
     `;
     if (next.parentId) await requireParentLinks(tx, projectId, [next.parentId]);
     await writeChange(

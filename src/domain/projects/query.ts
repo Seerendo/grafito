@@ -39,6 +39,7 @@ export const QUERY_FIELDS = {
   labels: "choice",
   foundVersionId: "choice",
   targetVersionId: "choice",
+  sprintId: "choice",
   assigneeId: "choice",
   responsibleId: "choice",
   authorId: "choice",
@@ -63,6 +64,7 @@ export const QUERY_FIELDS = {
   actualEnd: "date",
   estimatedMinutes: "number",
   remainingMinutes: "number",
+  storyPoints: "number",
   createdAt: "date",
   updatedAt: "date",
   closedAt: "date",
@@ -132,6 +134,7 @@ export const SORTS = [
   "actualEnd",
   "estimatedMinutes",
   "remainingMinutes",
+  "storyPoints",
   "createdAt",
   "updatedAt",
   "closedAt",
@@ -149,6 +152,7 @@ export const GROUPS = [
   "severityId",
   "typeId",
   "targetVersionId",
+  "sprintId",
   "projectId",
 ] as const;
 export type Group = (typeof GROUPS)[number];

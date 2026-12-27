@@ -32,6 +32,8 @@ export const PACKAGE_COLUMN = {
   estimatedMinutes: "estimated_minutes",
   remainingMinutes: "remaining_minutes",
   allocationPercent: "allocation_percent",
+  sprintId: "sprint_id",
+  storyPoints: "story_points",
 } as const;
 export type PackageField = keyof typeof PACKAGE_COLUMN;
 export const PACKAGE_FIELDS = Object.keys(PACKAGE_COLUMN) as PackageField[];

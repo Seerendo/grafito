@@ -20,7 +20,7 @@ export const DAYS = new Set([
   "actualEnd",
 ]);
 const MINUTES = new Set(["estimatedMinutes", "remainingMinutes"]);
-const NUMBERS = new Set(["durationDays", "allocationPercent"]);
+const NUMBERS = new Set(["durationDays", "allocationPercent", "storyPoints"]);
 /** Who says the dates of a package, and what its duration comes from. */
 export const PLAN_CHOICES: Record<string, Record<string, string>> = {
   scheduleMode: { manual: "Manual", auto: "Automática" },
@@ -42,6 +42,7 @@ export const NONE: Record<string, string> = {
   classification: "La del proyecto",
   foundVersionId: "Ninguna",
   targetVersionId: "Ninguna",
+  sprintId: "Ninguno",
 };
 
 /** What a field can be chosen from; null, when it is written. A closed version is not offered. */
@@ -58,6 +59,7 @@ export function optionsOf(field: string, { form, people }: Lists): Option[] | nu
     return LEVELS.map((level) => ({ id: level, name: t(LEVEL_LABEL[level]) }));
   if (field === "foundVersionId" || field === "targetVersionId")
     return form?.versions.filter((one) => one.state !== "closed") ?? [];
+  if (field === "sprintId") return form?.sprints ?? [];
   return null;
 }
 
@@ -65,6 +67,7 @@ export function optionsOf(field: string, { form, people }: Lists): Option[] | nu
 export function valueOf(pkg: ReadPackage, field: string): string {
   if (field === "foundVersionId") return pkg.foundVersion?.id ?? "";
   if (field === "targetVersionId") return pkg.targetVersion?.id ?? "";
+  if (field === "sprintId") return pkg.sprint?.id ?? "";
   const value = (pkg as unknown as Record<string, unknown>)[field];
   return Array.isArray(value) ? value.join(", ") : textOf(field, value);
 }

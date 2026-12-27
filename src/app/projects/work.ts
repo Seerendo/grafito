@@ -1,6 +1,7 @@
 import { showMinutes } from "@/app/projects/time";
 import {
   AlertTriangle,
+  BookOpen,
   Bug,
   CircleDot,
   Diamond,
@@ -9,6 +10,7 @@ import {
   Inbox,
   Layers,
   ListChecks,
+  Mountain,
   Package,
   type LucideIcon,
 } from "lucide-react";
@@ -54,6 +56,8 @@ const ICONS: Record<string, LucideIcon> = {
   incident: Flame,
   request: Inbox,
   risk: AlertTriangle,
+  epic: Mountain,
+  story: BookOpen,
 };
 export { showMinutes };
 
@@ -107,6 +111,8 @@ export const FIELD_LABEL: Record<
   estimatedMinutes: "Esfuerzo estimado",
   remainingMinutes: "Esfuerzo restante",
   allocationPercent: "Dedicación (%)",
+  sprintId: "Sprint",
+  storyPoints: "Puntos de historia",
   progress: "Avance (%)",
   weight: "Peso",
   statusId: "Estado",
@@ -208,6 +214,7 @@ export function packageDraft(pkg: ReadPackage): Draft {
   columns.parent_id = pkg.parent?.id ?? null;
   columns.found_version_id = pkg.foundVersion?.id ?? null;
   columns.target_version_id = pkg.targetVersion?.id ?? null;
+  columns.sprint_id = pkg.sprint?.id ?? null;
   return { columns, fields: pkg.fields };
 }
 

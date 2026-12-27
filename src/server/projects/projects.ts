@@ -665,6 +665,7 @@ const BY_ID = new Set([
   "package",
   "foundVersionId",
   "targetVersionId",
+  "sprintId",
 ]);
 
 /** Ids in the history as the names they have now; a project the person does not reach has none. */
@@ -697,6 +698,9 @@ export async function namesOf(
     union all select v.id, v.name from project_version v
       join project_access(${actor.id}) a on a.project_id = v.project_id
       where v.id in (select id from asked)
+    union all select s.id, s.name from project_sprint s
+      join project_access(${actor.id}) a on a.project_id = s.project_id
+      where s.id in (select id from asked)
   `;
   const names = new Map(rows.map((row) => [row.id, row.name]));
   const named = (id: Value) => (typeof id === "string" ? (names.get(id) ?? "—") : id);

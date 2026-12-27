@@ -755,6 +755,12 @@ function Facts({
           },
         ]
       : []),
+    ...(lists.form?.sprints.length || pkg.sprint
+      ? [{ field: "sprintId", label: "Sprint", own: pkg.sprint ?? undefined }]
+      : []),
+    ...(lists.form?.sprints.length || pkg.storyPoints !== null
+      ? [{ field: "storyPoints", label: "Puntos de historia" }]
+      : []),
   ];
   const named = (field: string, own?: Option) => {
     const value = valueOf(pkg, field);

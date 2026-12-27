@@ -397,6 +397,7 @@ async function sweepChat(sql: Sql): Promise<void> {
   const { sweepAbsences, sweepPackages, sweepWorkFiles } = await import("./projects/sweeps");
   await sweepPackages(sql);
   await sweepAbsences(sql);
+  await (await import("./projects/sprint-days")).keepSprintDays(sql);
   const { sweepFiles } = await import("./chat-files");
   const { deleteBlob } = await import("./blobs");
   await sweepFiles(sql, deleteBlob);

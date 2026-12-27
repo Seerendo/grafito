@@ -384,6 +384,8 @@ export const projectTools: Tool[] = [
             end_date: found.endDate ?? undefined,
             deadline: found.deadline ?? undefined,
             target_version: found.targetVersion?.name,
+            sprint: found.sprint?.name,
+            story_points: found.storyPoints,
             created_at: iso(found.createdAt),
             updated_at: iso(found.updatedAt),
             closed_at: iso(found.closedAt),

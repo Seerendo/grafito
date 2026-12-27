@@ -668,5 +668,72 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
       );
       assert.deepEqual(sum, { n: 4, minutes: 1200 });
     });
+
+    test("sprints at once: one is under way, and none keeps what is open when it ends", async () => {
+      const sprints = await (
+        await import("./server-functions.ts")
+      ).loadFunctions("sprints.functions.ts");
+      const project = (await create("ana")).id as string;
+      const day = (more: number) =>
+        new Date(Date.now() + more * 86_400_000).toISOString().slice(0, 10);
+      const sprint = async (name: string) => {
+        const answer = await sprints.sprintSave!({
+          as: "ana",
+          data: {
+            projectId: project,
+            name,
+            goal: "",
+            startDate: day(0),
+            endDate: day(9),
+            capacityPoints: null,
+          },
+        });
+        assert.ok(answer.ok, answer.error ?? "");
+      };
+      await sprint("Uno");
+      await sprint("Dos");
+      const both = await rows<{ id: string; version: number }>(
+        "select id, version from project_sprint where project_id = $1 order by name",
+        [project],
+      );
+      const started = await Promise.all(
+        both.map(({ id, version }) =>
+          sprints.sprintStart!({ as: "ana", data: { id, version: Number(version) } }),
+        ),
+      );
+      assert.equal(started.filter((answer) => answer.ok).length, 1);
+      const [active] = await rows<{ id: string; version: number }>(
+        "select id, version from project_sprint where project_id = $1 and state = 'active'",
+        [project],
+      );
+      const other = both.find((one) => one.id !== active!.id)!;
+      const packages = await Promise.all(
+        Array.from({ length: 6 }, (_, at) => pack(project, `Paquete ${at}`)),
+      );
+      await rows("update work_package set sprint_id = $1 where id = any($2)", [
+        active!.id,
+        packages.slice(0, 3),
+      ]);
+      // Three more go in while it ends: in time and taken along with the rest, or refused.
+      const [ended, ...entered] = (await Promise.all([
+        sprints.sprintEnd!({
+          as: "ana",
+          data: { id: active!.id, version: Number(active!.version), to: other.id },
+        }),
+        ...packages.slice(3).map((id) =>
+          work.packageUpdate!({
+            as: "ana",
+            data: { id, version: 1, patch: { sprintId: active!.id } },
+          }),
+        ),
+      ])) as any[];
+      assert.ok(ended.ok, ended.error ?? "");
+      for (const answer of entered)
+        if (!answer.ok) assert.match(answer.error, /ya terminó|mientras lo editabas/);
+      const kept = await rows("select 1 from work_package where sprint_id = $1", [active!.id]);
+      assert.equal(kept.length, 0);
+      const taken = await rows("select 1 from work_package where sprint_id = $1", [other.id]);
+      assert.equal(taken.length, 3 + entered.filter((answer) => answer.ok).length);
+    });
   });
 });

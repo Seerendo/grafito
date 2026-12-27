@@ -60,6 +60,8 @@ export type FoundPackage = ListedPackage & {
   teamId: string | null;
   teamName: string;
   targetVersion: { id: string; name: string } | null;
+  sprint: { id: string; name: string } | null;
+  storyPoints: number | null;
   resolution: string | null;
   createdAt: number;
   position: number;
@@ -102,6 +104,7 @@ const COLUMN: Record<string, string> = {
   classification: LEVEL_OF,
   foundVersionId: "w.found_version_id",
   targetVersionId: "w.target_version_id",
+  sprintId: "w.sprint_id",
   assigneeId: "w.assignee_id",
   responsibleId: "w.responsible_id",
   authorId: "w.author_id",
@@ -118,6 +121,7 @@ const COLUMN: Record<string, string> = {
   actualEnd: "w.actual_end",
   estimatedMinutes: "w.estimated_minutes",
   remainingMinutes: "w.remaining_minutes",
+  storyPoints: "w.story_points",
 };
 /** A moment, not a day: compared by the day it was in universal time. */
 const MOMENT: Record<string, string> = {
@@ -158,6 +162,7 @@ const SORT: Record<string, [string, string]> = {
   actualEnd: ["w.actual_end", "date"],
   estimatedMinutes: ["w.estimated_minutes", "integer"],
   remainingMinutes: ["w.remaining_minutes", "integer"],
+  storyPoints: ["w.story_points", "integer"],
   createdAt: ["w.created_at", "bigint"],
   updatedAt: ["w.updated_at", "bigint"],
   closedAt: ["w.closed_at", "bigint"],
@@ -179,6 +184,7 @@ const GROUP_ORDER: Record<string, [string, string]> = {
     "(select x.created_at from project_version x where x.id = w.target_version_id)",
     "bigint",
   ],
+  sprintId: ["(select x.created_at from project_sprint x where x.id = w.sprint_id)", "bigint"],
   projectId: SORT.project!,
 };
 
@@ -450,12 +456,13 @@ function past(orders: Order[], keys: (string | null)[], add: Ready["add"]): stri
 }
 
 const MORE = `, p.name as project_name, w.responsible_id, res.name as responsible_name, w.team_id,
-  team.name as team_name, w.target_version_id, ver.name as version_name, rx.name as resolution,
+  team.name as team_name, w.target_version_id, ver.name as version_name, w.sprint_id, spr.name as sprint_name, w.story_points, rx.name as resolution,
   w.created_at, w.position, w.fields, w.schedule_mode, w.duration_days, w.not_before, w.actual_start,
   w.actual_end, w.estimated_minutes, w.remaining_minutes, ${BLOCKED} as blocked,
   (a.level >= 2 and p.archived_at is null) as works`;
 const MORE_FROM = `left join "user" res on res.id = w.responsible_id left join work_team team on team.id = w.team_id
   left join project_version ver on ver.id = w.target_version_id
+  left join project_sprint spr on spr.id = w.sprint_id
   left join work_choice rx on rx.id = w.resolution_id`;
 type MoreRow = Row & {
   project_name: string;
@@ -465,6 +472,9 @@ type MoreRow = Row & {
   team_name: string | null;
   target_version_id: string | null;
   version_name: string | null;
+  sprint_id: string | null;
+  sprint_name: string | null;
+  story_points: number | null;
   resolution: string | null;
   created_at: number;
   position: number;
@@ -489,6 +499,8 @@ const found = (row: MoreRow, fields: ReadonlySet<string>): FoundPackage => ({
   targetVersion: row.target_version_id
     ? { id: row.target_version_id, name: row.version_name ?? "" }
     : null,
+  sprint: row.sprint_id ? { id: row.sprint_id, name: row.sprint_name ?? "" } : null,
+  storyPoints: row.story_points,
   resolution: row.resolution,
   createdAt: Number(row.created_at),
   position: Number(row.position),
@@ -683,7 +695,7 @@ export async function optionsFor(sql: Sql, actor: Actor, projectId: string | nul
         order by lower(p.name), p.id limit 500`;
   const projects = await reach;
   const ids = projects.map((project) => project.id).join("\n");
-  const [types, choices, teams, versions, people, fields] = await Promise.all([
+  const [types, choices, teams, versions, sprints, people, fields] = await Promise.all([
     sql<PackageType>`
       select t.id, t.name, t.icon, t.color, t.planning, t.issue from work_type t
       where t.id in (select type_id from project_type
@@ -701,6 +713,10 @@ export async function optionsFor(sql: Sql, actor: Actor, projectId: string | nul
       select id, name, project_id as "projectId" from project_version
       where project_id = any(string_to_array(${ids}, E'\\n'))
       order by created_at desc, id limit 500`,
+    sql<{ id: string; name: string; projectId: string; done: boolean }>`
+      select id, name, project_id as "projectId", state = 'done' as done from project_sprint
+      where project_id = any(string_to_array(${ids}, E'\\n'))
+      order by state = 'done', state = 'planned', start_date nulls last, created_at, id limit 500`,
     // Of one project, whoever takes part; of all, those who already have something there.
     projectId
       ? peopleIn(sql, actor, projectId)
@@ -711,6 +727,6 @@ export async function optionsFor(sql: Sql, actor: Actor, projectId: string | nul
           order by lower(u.name), u.id limit 500`,
     readFields(sql),
   ]);
-  return { projects, types, choices, teams, versions, people, fields, me: actor.id };
+  return { projects, types, choices, teams, versions, sprints, people, fields, me: actor.id };
 }
 export type WorkOptions = Awaited<ReturnType<typeof optionsFor>>;

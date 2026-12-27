@@ -168,7 +168,7 @@ Each phase is committed with its tests, documentation and a green CI before the 
 | **5. Planning**                | `0107`           | L    | The worked cases pass; a cycle is refused with its path; nothing moves without a preview                                  |
 | **6. Gantt and timelines**     | `0108`, `0109`   | L    | The same dates as the table; every gesture has its key; measured with 100 to 10,000 rows                                  |
 | **7. People and hours**        | `0110` to `0112` | L    | Load adds up to the remaining effort; nobody without permission reads it at any door                                      |
-| 8. Agile                       | —                | M    | Backlog, sprints, versions, burndown                                                                                      |
+| **8. Agile**                   | `0113`, `0114`   | M    | Entering a sprint moves no date; a day without a photo is a gap; the target date of a version warns                       |
 | 9. Automation and integrations | —                | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
 | 10. Graph and assistants       | —                | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
 | 11. Federation                 | —                | M    | Figures by delegation; nothing copied to the Hub                                                                          |

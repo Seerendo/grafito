@@ -30,7 +30,7 @@ export function colorName(color: string): string {
 
 export const CATEGORIES = ["open", "active", "done", "cancelled"] as const;
 export function categoryName(category: string | null): string {
-  if (category === "active") return t("En marcha");
+  if (category === "active") return t("En curso");
   if (category === "done") return t("Terminado");
   if (category === "cancelled") return t("Cancelado");
   return t("Por empezar o en espera");
@@ -47,6 +47,8 @@ export const ICONS: Record<string, string> = {
   incident: "Incidente",
   request: "Solicitud",
   risk: "Riesgo",
+  epic: "Épica",
+  story: "Historia de usuario",
 };
 
 export const PLANNING: Record<SetupType["planning"], string> = {

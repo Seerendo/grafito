@@ -93,6 +93,7 @@ export function Behind({
                       <span className="block text-xs text-muted">
                         {item.projectName}
                         {item.finish ? ` · ${t("hasta el {0}", { 0: showDay(item.finish) })}` : ""}
+                        {item.bySprint ? ` · ${t("fechas de su sprint")}` : ""}
                       </span>
                     </button>
                     {item.late ? (
