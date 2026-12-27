@@ -1316,8 +1316,8 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 12:** [updates between instances](FEDERATION-UPDATES-DESIGN.md). Its parts 12.1 and 12.2 are built. 12.3,
-the Hub looking for new versions, waits for its own approval.
+**Phase 12:** [updates between instances](FEDERATION-UPDATES-DESIGN.md). Its three parts are
+built.
 
 **Phase 11:** [chat, calendar and calls between instances](FEDERATION-TOGETHER-DESIGN.md). It goes in parts that
 are approved one by one, and the four are built: hearing at home, chat, calendar and calls. Phase 10,

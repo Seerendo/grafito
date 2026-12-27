@@ -8,6 +8,7 @@ import {
   DAY_MS,
   planState,
   toTell,
+  newestRelease,
 } from "../../../src/domain/federation/updates.ts";
 
 const NOW = Date.UTC(2027, 0, 10, 12);
@@ -82,6 +83,29 @@ test("what is not known before an update is not taken for good", () => {
     NOW,
   );
   assert.ok(bad.every((item) => item.ok === false));
+});
+
+test("of what GitHub answers, only a number and a date of a release that is out", () => {
+  const good = {
+    tag_name: "v0.2.0",
+    published_at: "2027-01-12T10:00:00Z",
+    draft: false,
+    prerelease: false,
+    body: "<script>",
+  };
+  assert.deepEqual(newestRelease(good), { version: "0.2.0", at: Date.UTC(2027, 0, 12, 10) });
+  for (const wrong of [
+    { tag_name: "0.2.0" },
+    { tag_name: "v0.2.0-rc1" },
+    { tag_name: "v0.2.0; reboot" },
+    { tag_name: undefined },
+    { published_at: "soon" },
+    { published_at: null },
+    { draft: true },
+    { prerelease: true },
+  ])
+    assert.equal(newestRelease({ ...good, ...wrong }), null, JSON.stringify(wrong));
+  for (const other of [null, "v0.2.0", [good], {}]) assert.equal(newestRelease(other), null);
 });
 
 test("a heartbeat with a plan that is not understood goes on without it", () => {

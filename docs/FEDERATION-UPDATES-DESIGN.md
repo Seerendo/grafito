@@ -1,6 +1,6 @@
 # Updates between instances: design of Phase 12
 
-> **Status: 12.1 and 12.2 built (2026-12-26); 12.3, the Hub looking at GitHub, is not.** It follows
+> **Status: built. 12.1 and 12.2 on 2026-12-26; 12.3, the Hub looking at GitHub, on 2026-12-27.** It follows
 > [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on its operations (Phase 4) and policies (Phase 5). What was built, and where it
 > differs, is in [section 12](#12-what-was-built). The marks **New** and **Modify** describe commit `932ebd5`, before it.
 
@@ -236,6 +236,16 @@ L1 to L8 were taken as recommended.
 - The strip shows from 24 hours before until one after. It can be closed, and moving the day shows it again.
 - The Hub says of an instance whether its build is older or newer than its own, when both tell their last migration.
 
-**What remains.** Versions of before this one do not have the guard. "Done" is the word of the instance. The Hub is not told by Grafito
-of new versions: somebody writes the number. The file with the digests is made by the next release: its script is tested, and the job
+**12.3**
+
+- `src/server/federation/releases.ts` asks `https://api.github.com/repos/Seerendo/grafito/releases/latest`, once a day and in one replica.
+  It sends no key, no version and no name of the installation, follows no redirect, waits 10 seconds and reads up to 1 MB.
+- Of the answer only `v` with three numbers, and its date, of a release that is not a draft nor a trial. Anything else counts as no
+  answer: what was known stays, and the screen says that GitHub did not answer.
+- It is off until who manages the federation turns it on, which is written in the record; then it asks at once. Turned off, it forgets.
+- The bell rings once for each version above the Hub's own, for who manages the federation. In **Actualizaciones** the version is
+  already written, the instances that lack it say so, and it links to its page in GitHub.
+- It asks no instance for anything: that is still a person's click. It keeps the last answer in `app_setting`, without a migration.
+
+**What remains.** Versions of before this one do not have the guard. "Done" is the word of the instance. The file with the digests is made by the next release: its script is tested, and the job
 has not run yet.

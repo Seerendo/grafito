@@ -15,6 +15,7 @@ const asking = await import("../../../src/server/federation/asking.ts");
 const inbox = await import("../../../src/server/federation/inbox.ts");
 const node = await import("../../../src/server/federation/node.ts");
 const { poll, workNow } = await import("../../../src/server/federation/poll.ts");
+const releases = await import("../../../src/server/federation/releases.ts");
 const updates = await import("../../../src/server/federation/updates.ts");
 const { remoteEffects } = await import("../../../src/server/remote.ts");
 const { APP_VERSION } = await import("../../../src/server/version.ts");
@@ -222,9 +223,109 @@ test("before it: copies and calls, and what is not known", async () => {
   });
 });
 
+test("the Hub asks GitHub only when it is turned on, once a day, and tells once", async () => {
+  const { at } = await joined("releases");
+  const { sql } = at;
+  const asked: { url: string; init: RequestInit }[] = [];
+  let answer = (): Response | Promise<Response> => new Response("", { status: 500 });
+  const ask = async (url: string, init: RequestInit) => {
+    asked.push({ url, init });
+    return answer();
+  };
+  const release = (version: string) => () =>
+    Response.json({
+      tag_name: `v${version}`,
+      published_at: "2027-01-12T10:00:00Z",
+      draft: false,
+      prerelease: false,
+    });
+  const look = (now = false) => releases.lookForReleases(sql, "0.2.0", { now, ask });
+  const known = async () => (await releases.readReleases(sql))?.newest?.version;
+  const tomorrow = () =>
+    sql`update app_setting set value = '0' where key = 'job:federation_releases'`;
+  const bells = async () =>
+    (await sql<{ title: string }>`select title from notice where kind = 'update-new'`).map(
+      (row) => row.title,
+    );
+  await sql`
+    insert into "user" (id, name, email, "emailVerified") values ('u9', 'Eva', 'e@x.test', true)
+    on conflict do nothing
+  `;
+  await sql`insert into app_role (id, name) values ('r9', 'Federación') on conflict do nothing`;
+  await sql`
+    insert into app_permission (key, label, description, area)
+    values ('federation.manage', 'x', 'x', 'x') on conflict do nothing
+  `;
+  await sql`insert into app_role_permission (role_id, permission_key) values ('r9', 'federation.manage')`;
+  await sql`insert into app_user_role (login_name, user_id, role_id) values ('eva', 'u9', 'r9')`;
+
+  await look();
+  await look(true);
+  assert.equal(asked.length, 0);
+  assert.equal(await releases.readReleases(sql), null);
+
+  // Turned on, it asks at once: one fixed address, with nothing of the installation.
+  await releases.turnReleases(sql, true);
+  await look(true);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0]!.url, "https://api.github.com/repos/Seerendo/grafito/releases/latest");
+  assert.deepEqual(asked[0]!.init.headers, {
+    accept: "application/vnd.github+json",
+    "user-agent": "Grafito",
+  });
+  assert.equal(asked[0]!.init.body, undefined);
+  assert.equal(asked[0]!.init.redirect, "error");
+  const first = await releases.readReleases(sql);
+  assert.ok(first!.lookedAt);
+  assert.deepEqual([first!.answered, first!.newest], [false, null]);
+
+  // Not again until tomorrow.
+  answer = release("0.3.0");
+  await look();
+  assert.equal(asked.length, 1);
+  await tomorrow();
+  await look();
+  assert.equal(await known(), "0.3.0");
+  await tomorrow();
+  await look();
+  assert.deepEqual(await bells(), ["0.3.0"]);
+
+  // Whatever it answers, what was known stays.
+  for (const strange of [
+    () => new Response("<html>"),
+    () => new Response("x".repeat(1_100_000)),
+    () => Response.json({ tag_name: "v9.9.9; reboot" }),
+    () => new Response("{}", { status: 403 }),
+    () => Promise.reject(new Error("no way out")),
+  ]) {
+    answer = strange;
+    await tomorrow();
+    await look();
+    const now = await releases.readReleases(sql);
+    assert.deepEqual([now!.answered, now!.newest?.version], [false, "0.3.0"]);
+  }
+
+  // Turned off while it was asking: it stays off, and nothing is kept.
+  answer = async () => {
+    await releases.turnReleases(sql, false);
+    return release("0.4.0")();
+  };
+  await look(true);
+  assert.equal(await releases.readReleases(sql), null);
+  assert.deepEqual(await bells(), ["0.3.0"]);
+
+  // One that is not above the Hub's own rings nothing.
+  await releases.turnReleases(sql, true);
+  answer = release("0.2.0");
+  await look(true);
+  assert.equal(await known(), "0.2.0");
+  assert.deepEqual(await bells(), ["0.3.0"]);
+});
+
 test("nothing of this starts a process nor speaks to Docker", () => {
   for (const file of [
     "src/server/federation/updates.ts",
+    "src/server/federation/releases.ts",
     "src/domain/federation/updates.ts",
     "src/components/admin/federation/Updates.tsx",
   ])

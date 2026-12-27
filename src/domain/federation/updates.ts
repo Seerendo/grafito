@@ -28,6 +28,22 @@ export function compareVersions(one: string, other: string): number {
   return 0;
 }
 
+export type Release = { version: string; at: number };
+const releaseSchema = z.object({
+  tag_name: z.string().regex(/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/),
+  published_at: z.iso.datetime(),
+  draft: z.literal(false),
+  prerelease: z.literal(false),
+});
+
+/** The number and the date of what GitHub answers, or null: the rest of it is not looked at. */
+export function newestRelease(answer: unknown): Release | null {
+  const read = releaseSchema.safeParse(answer);
+  return read.success
+    ? { version: read.data.tag_name.slice(1), at: Date.parse(read.data.published_at) }
+    : null;
+}
+
 /** All that the Hub says. No text, address nor digest: it would be shown beside a terminal. */
 export const updateRequestSchema = z.strictObject({
   version: versionSchema,

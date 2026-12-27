@@ -108,6 +108,46 @@ test("A delegates being asked; an instance that does not is not chosen", async (
   if (old) await onHub("C").getByText("anterior al de este Hub").waitFor({ state: "detached" });
 });
 
+test("the Hub looks for new versions only when it is told to, and offers the newest one", async () => {
+  const kept = () =>
+    query("hub", `select value from app_setting where key = 'federation_releases'`);
+  const newest = pages.hub.locator('[data-ui="newest"]');
+  const box = newest.locator('[name="look-releases"]');
+  const field = pages.hub.locator('[name="update-version"]');
+  assert.equal((await kept()).length, 0);
+  assert.equal(await box.isChecked(), false);
+  await newest.getByText("GitHub verá la dirección").waitFor();
+  assert.equal(await field.inputValue(), "");
+  await box.click();
+  // It asks at once. With a way out or without it, it says what happened and nothing breaks.
+  await until(async () => JSON.parse((await kept())[0]?.value ?? "{}").lookedAt, "it looked");
+  await newest.getByText(/Mirado el|GitHub no contestó/).waitFor();
+  await shot(pages.hub, "hub-looked");
+  await query("hub", `update app_setting set value = $1 where key = 'federation_releases'`, [
+    JSON.stringify({
+      lookedAt: Date.now(),
+      answered: true,
+      newest: { version: "99.0.0", at: Date.now() - 48 * HOUR },
+    }),
+  ]);
+  await again("hub");
+  await newest.getByText("Última versión publicada: 99.0.0").waitFor();
+  await newest.getByText("actualízalo también").waitFor();
+  await onHub("A").getByText("Hay una más nueva").waitFor();
+  assert.equal(await field.inputValue(), "99.0.0");
+  await box.scrollIntoViewIfNeeded();
+  await shot(pages.hub, "hub-newest");
+  await pages.hub.setViewportSize({ width: 375, height: 800 });
+  assert.ok(await fits(pages.hub));
+  await box.scrollIntoViewIfNeeded();
+  await shot(pages.hub, "hub-newest-375");
+  await pages.hub.setViewportSize({ width: 1280, height: 900 });
+  await box.click();
+  await until(async () => (await kept()).length === 0, "nothing is kept");
+  await onHub("A").getByText("Hay una más nueva").waitFor({ state: "detached" });
+  assert.equal(await field.inputValue(), "");
+});
+
 test("the Hub asks and A sees exactly what; without its approval nothing is planned", async () => {
   await onHub("A").getByRole("checkbox").check();
   await pages.hub.locator('[name="update-version"]').fill("99.0.0");

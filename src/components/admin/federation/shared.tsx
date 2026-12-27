@@ -162,6 +162,7 @@ const OPERATION: Record<string, string> = {
   "policy.unask": "Excepción quitada",
   "policy.apply": "Ajustes según las políticas",
   "policy.keep": "Las políticas quedan como ajustes propios",
+  "update.look": "Búsqueda de versiones nuevas",
   "update.move": "Cambio del día de la actualización",
   "update.drop": "Actualización quitada del plan",
   "update.done": "Actualización hecha",

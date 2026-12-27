@@ -16,7 +16,7 @@ import { withPaths } from "@/domain/orgs";
 import { heartbeatSeconds, offlineSeconds } from "@/server/federation/config";
 import * as hub from "@/server/federation/hub";
 import * as asking from "@/server/federation/asking";
-import { listFederationEvents } from "@/server/federation/events";
+import { listFederationEvents, recordFederationEvent } from "@/server/federation/events";
 import { ensureIdentity, renameSelf } from "@/server/federation/identity";
 import { keyIdOf } from "@/server/federation/instance-key";
 import * as node from "@/server/federation/node";
@@ -39,6 +39,7 @@ import { remoteEffects } from "@/server/remote";
 import * as status from "@/server/federation/status";
 import { APP_VERSION, dataVersion } from "@/server/version";
 import { measureBefore } from "@/server/measure";
+import { lookForReleases, readReleases, turnReleases } from "@/server/federation/releases";
 import * as updates from "@/server/federation/updates";
 
 /**
@@ -196,6 +197,7 @@ export const hubState = createServerFn({ method: "GET" })
       recovery: kept,
       introduced,
       people,
+      releases: await readReleases(sql),
       // For the roles of the nodes: those the ceiling lets give.
       permissions: await sql<{ key: string; label: string }>`
         select key, label from app_permission
@@ -305,6 +307,24 @@ export const saveKeptDays = createServerFn({ method: "POST" })
     if (!admin) return DENIED;
     if (!(await status.setKeptDays(admin.sql, data.days)))
       return { ok: false as const, error: "Entre 7 y 3650 días." };
+    return { ok: true as const };
+  });
+
+/** Whether the Hub asks GitHub once a day for the newest version. Turned on, it asks now. */
+export const saveReleases = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ on: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "manage");
+    if (!admin) return DENIED;
+    await turnReleases(admin.sql, data.on);
+    await recordFederationEvent(admin.sql, {
+      actor: admin.actor.name,
+      operation: "update.look",
+      resource: data.on ? "on" : "off",
+      outcome: "ok",
+    });
+    if (data.on) await lookForReleases(admin.sql, APP_VERSION, { now: true });
     return { ok: true as const };
   });
 

@@ -1,6 +1,6 @@
 import { Check as Tick, CircleHelp, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { t } from "@/app/i18n";
+import { intl, t } from "@/app/i18n";
 import {
   type Check,
   compareVersions,
@@ -8,7 +8,12 @@ import {
   versionSchema,
 } from "@/domain/federation/updates";
 import type { ShownPlan } from "@/server/federation/updates";
-import { changePlan, commandNode, type hubState } from "@/server/federation.functions";
+import {
+  changePlan,
+  commandNode,
+  type hubState,
+  saveReleases,
+} from "@/server/federation.functions";
 import {
   besideHub,
   DANGER,
@@ -216,15 +221,81 @@ const TOLD: Record<PlanState, string> = {
   dropped: "{0} quitada del plan por la instancia",
 };
 
+/** What GitHub says is the newest one, and whether the Hub asks (server/federation/releases.ts). */
+function Newest({ state, busy, run }: { state: State; busy: boolean; run: Run }) {
+  const { releases, may } = state;
+  if (!releases && !may.manage) return null;
+  const newest = releases?.newest;
+  const says = !releases
+    ? null
+    : releases.lookedAt === null
+      ? t("Todavía no se ha mirado.")
+      : releases.answered
+        ? t("Mirado el {0}", { 0: when(releases.lookedAt) })
+        : t("GitHub no contestó el {0}. Se volverá a mirar mañana.", {
+            0: when(releases.lookedAt),
+          });
+  return (
+    <div data-ui="newest" className="space-y-1 text-sm">
+      {newest ? (
+        <p className="flex flex-wrap items-center gap-x-4">
+          <span>
+            {t("Última versión publicada: {0}, del {1}", {
+              0: newest.version,
+              1: new Date(newest.at).toLocaleDateString(intl(), { dateStyle: "medium" }),
+            })}
+          </span>
+          <a
+            href={release(newest.version)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center underline"
+          >
+            {t("Qué trae la versión {0}", { 0: newest.version })}
+          </a>
+        </p>
+      ) : null}
+      {newest && compareVersions(state.version, newest.version) < 0 ? (
+        <p>{t("Este Hub usa la {0}: actualízalo también.", { 0: state.version })}</p>
+      ) : null}
+      {may.manage ? (
+        <label className="flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            name="look-releases"
+            checked={releases !== null}
+            disabled={busy}
+            onChange={(event) => {
+              const on = event.target.checked;
+              void run(() => saveReleases({ data: { on } }));
+            }}
+            className="size-4 shrink-0"
+          />
+          {t("Mirar una vez al día en GitHub si hay una versión nueva")}
+        </label>
+      ) : null}
+      <p className="text-xs text-muted">
+        {says ??
+          t("GitHub verá la dirección de internet de este Hub y nada más de la instalación.")}
+      </p>
+    </div>
+  );
+}
+
 const OPEN = ["pending", "dispatched", "acknowledged", "awaiting_approval", "running"];
 
 export function UpdatesCard({ state, busy, run }: { state: State; busy: boolean; run: Run }) {
   const active = state.nodes.filter((node) => node.trust === "active");
-  const [version, setVersion] = useState("");
+  const [typed, setVersion] = useState<string | null>(null);
   const [before, setBefore] = useState("");
   const [urgent, setUrgent] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   if (!active.length) return null;
+  const newest = state.releases?.newest?.version;
+  const behind = (node: Node) =>
+    !!newest && !!node.software && compareVersions(node.software, newest) < 0;
+  // The newest one is where the choice starts, while somebody lacks it.
+  const version = typed ?? (newest && active.some(behind) ? newest : "");
   const valid = versionSchema.safeParse(version).success;
   const may = (node: Node) => node.askable.includes("federation.updates.request");
   /** Going back is never asked for. */
@@ -255,6 +326,7 @@ export function UpdatesCard({ state, busy, run }: { state: State; busy: boolean;
   const tomorrow = localDay(Date.now() + 86_400_000);
   return (
     <Card title={t("Actualizaciones")}>
+      <Newest state={state} busy={busy} run={run} />
       <ul data-ui="updates" className="divide-y divide-line text-sm">
         {active.map((node) => {
           const beside = besideHub(node.data, state.data);
@@ -287,6 +359,7 @@ export function UpdatesCard({ state, busy, run }: { state: State; busy: boolean;
                   <span className="block text-xs text-muted">
                     Grafito {node.software || "—"}
                     {beside ? `, ${t(beside)}` : ""}
+                    {behind(node) ? ` · ${t("Hay una más nueva")}` : ""}
                   </span>
                 </span>
               </label>

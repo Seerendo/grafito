@@ -55,6 +55,7 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   "recording-cut": Video,
   "recording-lost": VideoOff,
   federation: Handshake,
+  "update-new": CircleArrowUp,
   "update-soon": CircleArrowUp,
   "update-now": CircleArrowUp,
   invite: MessageCircle,

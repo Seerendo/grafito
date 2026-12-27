@@ -3745,6 +3745,21 @@ The contribution of finding files (`docs/DISCOVERY.md`) over the current `main`:
 | The encoder with ONNX Runtime 1.32, tokenizers 1.0 and Python 3.14: its tests with the real model (15), and not one connection to the outside | ✅     |
 | Collabora 26.04.7.1.1: the form checkboxes of a spreadsheet do not answer to clicks (`office-reopen.e2e.mjs`); 26.04.6.2.1 stays              | ❌     |
 
+## Round 188: the Hub looks for new versions
+
+`tests/server/federation/updates.test.ts` (7, one new), `tests/domain/federation/updates.test.ts` (6, one new) and, in Chrome,
+`tests/federation/updates.e2e.mjs` (9, one new). Also `npm test` (1115).
+
+| Check                                                                                                                               | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Off, GitHub is not asked. On, it is asked at once, then once a day, with nothing of the installation                                | ✅     |
+| No answer, an error, a page, 1.1 MB or a number that is not one: what was known stays, and the screen says it did not answer        | ✅     |
+| Turned off while it asks: it stays off and nothing is kept                                                                          | ✅     |
+| The bell rings once for each version above the Hub's own, for who manages the federation                                            | ✅     |
+| The Hub offers the version, says which instances lack it, and fits at 375 px                                                        | ✅     |
+| One real question to GitHub: it answered `0.1.1`, the last one published                                                            | ✅     |
+| The tests of the federation close their databases: `people.test.ts` went from 5.3 GB to 1.7 GB, and CI no longer runs out of memory | ✅     |
+
 ## Useful commands
 
 ```bash

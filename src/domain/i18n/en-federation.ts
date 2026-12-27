@@ -671,6 +671,19 @@ export const enFederation: Record<string, string> = {
   "Pedir la actualización": "Ask for the update",
   "Pedir que se actualice": "Ask it to update",
   "Petición de actualizar": "Request to update",
+  "Hay una versión nueva de Grafito: {1}": "There is a new version of Grafito: {1}",
+  "Búsqueda de versiones nuevas": "Look for new versions",
+  "Todavía no se ha mirado.": "Not looked at yet.",
+  "Mirado el {0}": "Looked at on {0}",
+  "GitHub no contestó el {0}. Se volverá a mirar mañana.":
+    "GitHub did not answer on {0}. It will be looked at again tomorrow.",
+  "Última versión publicada: {0}, del {1}": "Newest version published: {0}, of {1}",
+  "Este Hub usa la {0}: actualízalo también.": "This Hub runs {0}: update it too.",
+  "Mirar una vez al día en GitHub si hay una versión nueva":
+    "Look on GitHub once a day for a new version",
+  "GitHub verá la dirección de internet de este Hub y nada más de la instalación.":
+    "GitHub will see the internet address of this Hub and nothing else of the installation.",
+  "Hay una más nueva": "There is a newer one",
   "Cambio del día de la actualización": "Day of the update changed",
   "Actualización quitada del plan": "Update taken out of the plan",
   "Actualización hecha": "Update done",

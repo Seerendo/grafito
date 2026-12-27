@@ -139,6 +139,9 @@ export function startHubLoop(): void {
     await watchNodes(sql, { upSince });
     await tendOwnPeople(sql, peopleEffects);
     if (!sweep) return;
+    await (
+      await import("./releases.ts")
+    ).lookForReleases(sql, (await import("@/server/version")).APP_VERSION);
     await sweepPeople(sql);
     await (await import("./introductions.ts")).sweepPost(sql);
     await sweepStatus(sql);

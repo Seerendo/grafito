@@ -174,6 +174,10 @@ Whoever holds the Hub can do all that was delegated without approval. Delegate w
 
 **Nobody updates an instance from the Hub.** It asks, and a person does it at the server of the instance.
 
+To know of new versions, turn on **Mirar una vez al día en GitHub si hay una versión nueva** in **Actualizaciones**, on the Hub. It is
+off at first. The Hub asks GitHub for the last release of Grafito, needs outbound HTTPS to `api.github.com`, and sends nothing of the
+installation; GitHub sees its address. Who manages the federation gets the bell, and the version is already written for the request.
+
 1. The instance delegates **Pedir que se actualice**. Its approval is always asked for.
 2. On the Hub, **Actualizaciones**: mark the instances, write the version (`0.2.0`), the last day, and whether it corrects a security
    problem.
