@@ -16,6 +16,7 @@ import {
   Video,
   VideoOff,
   X,
+  ListTodo,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -62,6 +63,8 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   invite: MessageCircle,
   joined: UserCheck,
   project: FolderKanban,
+  "work-assigned": ListTodo,
+  "work-state": ListTodo,
 };
 
 const when = (at: number) => {

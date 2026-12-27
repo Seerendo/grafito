@@ -347,6 +347,7 @@ The `vault/` pieces:
 | `0086_workspace_download.sql` | `workspace_download`: whether what is in a folder of a workspace may be downloaded, for everyone or per person                                                                                                                                                                                                |
 | `0087_chat_posting.sql`       | `chat_posting`: who may only read, write, or also attach in the channel of a workspace, for everybody or per person                                                                                                                                                                                           |
 | `0103_projects.sql`           | The extension `proyectos`, off, and its three permissions; `project`, `project_member`, `project_role`, `project_code`, `project_org_enabled`, `work_team`, `work_team_member`, `work_choice`, `work_change`; `project_access()` and `project_managed()`                                                      |
+| `0104_work.sql`               | `work_package` and what hangs from it: `work_alias`, `work_person`, `work_relation`, `work_comment`, `work_document`; `work_flow`, `work_flow_version`, `work_type`, `project_type`; the states, severities, resolutions, types and the flow there are at first                                               |
 
 ## Access flow
 
@@ -1732,7 +1733,14 @@ An extension (`proyectos`), off at first. [docs/PROJECTS-DESIGN.md](docs/PROJECT
   know when to audit it. `project_managed(project, without)` says whether somebody is left who manages it.
 - **A write** (`server/projects/*.ts`) runs in a transaction: it holds the row of the project, **then** asks for the level, changes
   it and adds a row to `work_change`, which a trigger keeps from being edited. `project.version` refuses who comes late.
-- **Doors** (`projects.functions.ts`): each one goes through `door()`, which asks for the extension, the session and the permission.
+- **Doors** (`projects.functions.ts`, `packages.functions.ts`): each one goes through `door()` (`projects/door.ts`), which asks for
+  the extension, the session and the permission.
+- **A work package** is held by `holdPackage` (its project shared, its row, then the level). `changePackage` is the only code that
+  writes its fields and `transition` the only one that writes its state, by the rules of `domain/projects/flow.ts`. Each raises
+  `version` and leaves one row of `work_change` with it; a change made on an older version stands unless somebody changed the same
+  field since. Moving (`projects/package-moves.ts`) keeps the old numbers in `work_alias`.
+- **Live**: `tellWork` sends `{type: "work", projectId, packageId, version}` by the connection of the chat to who reaches the
+  project now. It carries no title: the window reads it again.
 - `tests/server/projects-together.test.ts` runs several people at once on the PostgreSQL of `GRAFITO_TEST_DATABASE_URL` (CI has
   one), in a database of its own; without it, it is skipped.
 

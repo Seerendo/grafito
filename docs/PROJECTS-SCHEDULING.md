@@ -21,8 +21,8 @@ Everything marked **new** does not exist yet. Names of projects and packages (`p
 - **Dates are stored; floats and the critical path are not.** They are calculated when the schedule is opened,
   so they can never be out of date.
 - **Resource levelling is out.** The engine shows over-assignment; it never moves work to solve it.
-- Checked with a throwaway prototype: 35 cases calculated by hand, and about 7,600 random networks against
-  a second, naive program. That second program found an error the hand-made cases had missed (section 4.3).
+- Checked with a throwaway prototype: 35 cases calculated by hand, and random networks against
+  a second, naive program (60,000 different ones when the engine was written). That second program found an error the hand-made cases had missed (section 4.3).
 
 What the repository already gives, and is reused:
 
@@ -485,8 +485,10 @@ The expected dates were written first, by hand, and then compared with a throwaw
 
 - **All 35 cases above and the four of load match.**
 - A second program solves random networks in another way: it walks day by day, expands parents into their children, repeats until
-  nothing moves, and finds floats by really delaying each package one day at a time. **7,601 networks and 34,552 pairs of
-  floats, no difference** (three seeds; 3 to 10 packages, the four types, lags, leads, three calendars with exceptions, effort,
+  nothing moves, and finds floats by really delaying each package one day at a time. **No
+  difference.** The generator of the prototype repeated itself: of its 7,601 networks at most 559 were different. The test of the
+  engine checks that none repeats, and was run once with 60,000 different ones and some 240,000 pairs of floats, also without
+  differences (three seeds in the prototype; 3 to 10 packages, the four types, lags, leads, three calendars with exceptions, effort,
   milestones, manual dates, deadlines, one level of parents). In the 737 networks with a conflict only the dates were compared, and that some float was negative.
 - **It found an error that the hand-made cases did not**: with a bound on the finish (FF, SF) of a package by effort, «the last start that finishes in time» is not
   «the first start that reaches it», because on days with other hours the finish jumps. The rule in 3.3 is the corrected one. So

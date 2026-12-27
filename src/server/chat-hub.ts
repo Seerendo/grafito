@@ -27,8 +27,8 @@ const ONLINE_MS = 60_000;
 /** Events waiting for a browser that does not read them; past this it starts again. */
 const MAX_WAITING = 500;
 
-/** Who hears it: these people, or everyone in an organization (a workspace's channel). */
-export type Audience = { people: readonly string[] } | { org: string };
+/** Who hears it: these people, everyone in an organization, or whoever reaches a project now. */
+export type Audience = { people: readonly string[] } | { org: string } | { project: string };
 
 type Wire = { from: string; to: Audience | "all"; event?: ChatEvent; end?: true };
 
@@ -99,6 +99,30 @@ async function openMembers(org: string): Promise<string[]> {
   return membersAmong(await getSql(), org, open);
 }
 
+/** Who reaches each project, kept a moment: a busy one tells several things in a second. */
+const reaching = new Map<string, { at: number; people: Map<string, boolean> }>();
+const REACHING_MS = 5000;
+
+/** Those with Grafito open here who reach a project. */
+async function openReaching(project: string): Promise<string[]> {
+  const open = [...hub().people.keys()];
+  const now = Date.now();
+  for (const [id, one] of reaching) if (now - one.at > REACHING_MS) reaching.delete(id);
+  const known = reaching.get(project)?.people ?? new Map<string, boolean>();
+  const asked = open.filter((id) => !known.has(id));
+  if (asked.length) {
+    const { getSql } = await import("@/lib/db");
+    const rows = await (await getSql())<{ id: string }>`
+      select u.id from "user" u where u.id = any(string_to_array(${asked.join("\n")}, E'\\n'))
+        and exists (select 1 from project_access(u.id) a where a.project_id = ${project})
+    `;
+    const found = new Set(rows.map((row) => row.id));
+    for (const id of asked) known.set(id, found.has(id));
+    if (!reaching.has(project)) reaching.set(project, { at: now, people: known });
+  }
+  return open.filter((id) => known.get(id));
+}
+
 /** Which of `people` are in an organization or in one below it. */
 export async function membersAmong(
   sql: Sql,
@@ -130,11 +154,15 @@ async function deliver({ to, event, end }: Wire): Promise<void> {
       ? [...new Set([...people.keys(), ...following.keys()])]
       : "people" in to
         ? to.people
-        : await openMembers(to.org);
+        : "org" in to
+          ? await openMembers(to.org)
+          : await openReaching(to.project);
   if (!event || STIRS.has(event.type) || (event.type === "call" && RINGS.has(event.call.do)))
     for (const id of ids) for (const stir of [...(following.get(id) ?? [])]) stir();
   const bytes = event ? lineOf(event) : null;
-  const ofChat = event ? !["notice", "notices", "resync", "call"].includes(event.type) : false;
+  const ofChat = event
+    ? !["notice", "notices", "resync", "call", "work"].includes(event.type)
+    : false;
   for (const id of ids)
     for (const listener of [...(people.get(id) ?? [])])
       if (bytes) {

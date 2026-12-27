@@ -161,6 +161,21 @@ const SUBJECTS: Subject[] = [
       where w.actor_id = $1 order by w.id`,
   },
   {
+    file: "proyectos/paquetes",
+    query: `select c.code, w.number, w.title, w.author_id = $1 as author, w.assignee_id = $1 as assignee,
+        w.responsible_id = $1 as responsible, w.created_at, w.closed_at,
+        case when w.author_id = $1 then w.description end as description
+      from work_package w join project_code c on c.project_id = w.project_id and c.current
+      where $1 in (w.author_id, w.assignee_id, w.responsible_id) order by w.created_at`,
+  },
+  {
+    file: "proyectos/comentarios",
+    query: `select c.code, w.number, k.body, k.created_at, k.edited_at from work_comment k
+      join work_package w on w.id = k.package_id
+      join project_code c on c.project_id = w.project_id and c.current
+      where k.author_id = $1 and k.deleted_at is null order by k.created_at`,
+  },
+  {
     file: "otras-instancias",
     query: `select 'went to' as visit, coalesce(p.name, s.instance_id::text) as instance, s.sub::text as id,
         s.agreed_at as since, s.last_at, s.ended_at is not null as ended

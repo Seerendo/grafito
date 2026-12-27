@@ -39,6 +39,7 @@ const WITH_DOCUMENT = [
   ["app_link", "owner_id", "doc_id"],
   ["data_form_invite", "owner_id", "doc_id"],
   ["mail_archive_reference", "document_owner_id", "document_id"],
+  ["work_document", "owner_id", "doc_id"],
 ] as const;
 
 /** Read again from the documents themselves: the search text of the previous owner goes. */
@@ -251,6 +252,15 @@ async function transfer(
     );
   for (const [table, owner, column] of WITH_DOCUMENT)
     await rehome(sql, { table, owner, column, from, to, ids: docIds });
+  await rehome(sql, {
+    table: "work_document",
+    owner: "owner_id",
+    column: "doc_id",
+    from,
+    to,
+    ids: folderIds,
+    only: "kind = 'portfolio'",
+  });
   await rehome(sql, {
     table: "folder_class",
     owner: "owner_id",

@@ -7,6 +7,7 @@ import { ConfigBoard } from "./ConfigBoard";
 import { ProjectList } from "./ProjectList";
 import { ProjectPage } from "./ProjectPage";
 import { TeamsBoard } from "./TeamsBoard";
+import { PackagePage } from "./work/PackagePage";
 
 type Reach = { create: boolean; configure: boolean; all: boolean; teams: boolean };
 
@@ -30,6 +31,19 @@ export function ProjectsScreen() {
   const go = (tab?: string) => setPlace({ kind: "projects", ...(tab ? { tab } : {}) });
   const open = (project: string, tab?: string) =>
     setPlace({ kind: "projects", project, ...(tab ? { tab } : {}) });
+  const openWork = (work: string) => setPlace({ kind: "projects", work });
+  if (place?.work)
+    return (
+      <WindowScreen>
+        <PackagePage
+          key={place.work}
+          workRef={place.work}
+          refreshed={seen}
+          onOpen={openWork}
+          onProject={open}
+        />
+      </WindowScreen>
+    );
   if (place?.project)
     return (
       <WindowScreen>
@@ -40,6 +54,7 @@ export function ProjectsScreen() {
           tab={place.tab ?? "resumen"}
           onTab={(tab) => open(place.project!, tab)}
           onOpen={open}
+          onWork={openWork}
           onBack={() => go()}
         />
       </WindowScreen>

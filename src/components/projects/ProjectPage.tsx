@@ -12,6 +12,7 @@ import { ProjectMembers } from "./ProjectMembers";
 import { ProjectSettings } from "./ProjectSettings";
 import { Tabs } from "./ProjectsScreen";
 import { Dot } from "./parts";
+import { WorkList } from "./work/WorkList";
 
 const MarkdownView = lazy(() =>
   import("@/components/vault/MarkdownView").then((part) => ({ default: part.MarkdownView })),
@@ -24,6 +25,7 @@ export function ProjectPage({
   tab,
   onTab,
   onOpen,
+  onWork,
   onBack,
 }: {
   projectRef: string;
@@ -31,6 +33,7 @@ export function ProjectPage({
   tab: string;
   onTab: (tab: string) => void;
   onOpen: (id: string) => void;
+  onWork: (ref: string) => void;
   onBack: () => void;
 }) {
   const [found, setFound] = useState<{ project: ReadProject; me: string } | null>(null);
@@ -62,6 +65,7 @@ export function ProjectPage({
   const manages = project.level === 3;
   const tabs = [
     { id: "resumen", label: t("Resumen") },
+    { id: "trabajo", label: t("Trabajo") },
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
     ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
@@ -134,7 +138,9 @@ export function ProjectPage({
             {t(error)}
           </p>
         ) : null}
-        {chosen === "participantes" ? (
+        {chosen === "trabajo" ? (
+          <WorkList project={project} onOpen={onWork} />
+        ) : chosen === "participantes" ? (
           <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
         ) : chosen === "historial" ? (
           <History key={project.version} id={project.id} />

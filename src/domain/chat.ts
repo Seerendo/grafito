@@ -180,7 +180,9 @@ export type ChatEvent =
   /** Keys arrived for the person, or somebody came who may lack one. */
   | { type: "keys"; conversationId: string; lack?: boolean }
   /** Video calls (domain/calls.ts), which may be used without the chat. */
-  | { type: "call"; call: CallEvent };
+  | { type: "call"; call: CallEvent }
+  /** A work package changed, or several (null): whoever shows them reads them again. */
+  | { type: "work"; projectId: string; packageId: string | null; version: number | null };
 
 /** What a message says in one line when it has no text: the name of its file, or that it is an item. */
 export function shortOf(message: Pick<ChatMessage, "text" | "files" | "items" | "locked">): string {

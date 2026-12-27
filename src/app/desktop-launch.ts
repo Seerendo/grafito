@@ -24,6 +24,7 @@ const KEYS = [
   "conversation",
   "call",
   "project",
+  "work",
   "tab",
   "oauth_code",
   "oauth_state",

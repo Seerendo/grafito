@@ -17,6 +17,7 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
   const name = `grafito_together_${process.pid}_${Date.now().toString(36)}`;
   let pool: pg.Pool;
   let fn: Functions;
+  let work: Functions;
   let close: () => Promise<void>;
 
   const onServer = async (text: string) => {
@@ -69,6 +70,7 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
     // From here on what is loaded asks this one.
     (globalThis as unknown as { __serverFunctions: { sql: Sql } }).__serverFunctions.sql = sql;
     fn = await bench.loadFunctions("projects.functions.ts");
+    work = await bench.loadFunctions("packages.functions.ts");
     await pool.query("update app_plugin set enabled = true where id = 'proyectos'");
     await pool.query("insert into app_role (id, name) values ('jefe', 'Jefe')");
     await pool.query(`insert into app_role_permission (role_id, permission_key)
@@ -240,5 +242,180 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
       // Made before, which is as archiving one that already had it.
       assert.ok(child!.created_at <= parent!.archived_at);
     }
+  });
+
+  const add = async (projectId: string, more: Record<string, unknown> = {}) => {
+    const made = await work.packageCreate!({
+      as: "ana",
+      data: { projectId, typeId: "task", title: "T", ...more },
+    });
+    assert.equal(made.ok, true, made.error ?? "");
+    return made.id as string;
+  };
+
+  test("forty packages at once: their numbers are one to forty", async () => {
+    const id = await shared();
+    await Promise.all(Array.from({ length: 40 }, () => add(id)));
+    const numbers = await rows<{ number: number }>(
+      "select number from work_package where project_id = $1 order by number",
+      [id],
+    );
+    assert.deepEqual(
+      numbers.map((row) => Number(row.number)),
+      Array.from({ length: 40 }, (_, n) => n + 1),
+    );
+  });
+
+  test("a field each at once: all stand, and of one field only the first", async () => {
+    const one = await add(await shared());
+    const change = (patch: Record<string, unknown>) =>
+      work.packageUpdate!({ as: "bea", data: { id: one, version: 1, patch } });
+    const apart = await Promise.all([
+      change({ title: "Otro" }),
+      change({ description: "Texto" }),
+      change({ labels: ["a"] }),
+      change({ deadline: "2027-01-01" }),
+    ]);
+    assert.ok(apart.every((answer) => answer.ok));
+    const same = await Promise.all(
+      Array.from({ length: 8 }, (_, n) => change({ acceptance: `Criterio ${n}` })),
+    );
+    assert.equal(same.filter((answer) => answer.ok).length, 1);
+    const [left] = await rows<{ version: number; told: number }>(
+      `select version, (select count(*)::int from work_change where package_id = w.id) as told
+       from work_package w where id = $1`,
+      [one],
+    );
+    assert.deepEqual([left!.version, Number(left!.told)], [6, 6]);
+  });
+
+  test("two packages, each inside the other at once: no circle", async () => {
+    const id = await shared();
+    for (let round = 0; round < 10; round += 1) {
+      const [one, two] = [await add(id), await add(id)];
+      const put = (which: string, parentId: string) =>
+        work.packageUpdate!({ as: "ana", data: { id: which, version: 1, patch: { parentId } } });
+      const answers = await Promise.all([put(one, two), put(two, one)]);
+      assert.equal(answers.filter((answer) => answer.ok).length, 1);
+    }
+  });
+
+  test("carried from one project to another and back while many edit and tie them: none is cut", async () => {
+    const places = [await shared(), await shared()];
+    const ids = await Promise.all(Array.from({ length: 5 }, () => add(places[0]!)));
+    for (let round = 0; round < 30; round += 1) {
+      const answers = (await Promise.all([
+        ...ids.map((id) =>
+          work.packageMove!({ as: "ana", data: { id, projectId: places[(round + 1) % 2]! } }),
+        ),
+        ...ids.map((id) =>
+          work.packageUpdate!({
+            as: "bea",
+            data: { id, version: 1, patch: { description: `${round}` } },
+          }),
+        ),
+        ...ids.map((id, n) =>
+          work.packageRelate!({
+            as: "ana",
+            data: { id, kind: "relates", back: false, otherId: ids[(n + 1) % ids.length]! },
+          }),
+        ),
+      ])) as { ok: boolean; code?: string }[];
+      for (const answer of answers) assert.notEqual(answer.code, "failed", `round ${round}`);
+    }
+  });
+
+  test("moved while an edit waits for it, with another move behind: the edit keeps nothing of before", async () => {
+    const [low, high] = [await shared(), await shared()].sort() as [string, string];
+    const one = await add(high);
+    const [first, second] = [await pool.connect(), await pool.connect()];
+    const both = "select id from project where id in ($1, $2) order by id for update";
+    const waiting = async (count: number) => {
+      for (let tries = 0; tries < 200; tries += 1) {
+        const [found] = await rows<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if (found!.n >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.fail("nobody waited");
+    };
+    try {
+      await first.query("begin");
+      await first.query(both, [low, high]);
+      await first.query("update work_package set project_id = $1, number = 900 where id = $2", [
+        low,
+        one,
+      ]);
+      const edit = work.packageUpdate!({
+        as: "ana",
+        data: { id: one, version: 1, patch: { title: "X" } },
+      });
+      await waiting(1);
+      await second.query("begin");
+      const other = second.query(both, [low, high]);
+      await waiting(2);
+      await first.query("commit");
+      await other;
+      await second.query("commit");
+      const answer = await edit;
+      assert.equal(answer.ok, true, answer.error ?? "");
+    } finally {
+      first.release();
+      second.release();
+    }
+  });
+
+  test("one goes to the trash while what is inside it moves, goes too or is tied to others", async () => {
+    const id = await shared();
+    for (let round = 0; round < 15; round += 1) {
+      const [top, free] = [await add(id), await add(id)];
+      const inside = await Promise.all([add(id, { parentId: top }), add(id, { parentId: top })]);
+      const answers = (await Promise.all([
+        work.packageTrash!({ as: "ana", data: { id: top, inside: round % 2 ? "with" : "up" } }),
+        work.packageTrash!({ as: "ana", data: { id: inside[0]!, inside: "with" } }),
+        work.packageUpdate!({
+          as: "ana",
+          data: { id: inside[1]!, version: 1, patch: { parentId: free } },
+        }),
+        work.packageRelate!({
+          as: "ana",
+          data: { id: inside[0]!, kind: "blocks", back: false, otherId: free },
+        }),
+        work.packageRelate!({
+          as: "ana",
+          data: { id: free, kind: "blocks", back: false, otherId: inside[0]! },
+        }),
+        add(id),
+      ])) as { ok: boolean; code?: string }[];
+      // Some come late, and are told why; none is cut because two waited for each other.
+      for (const answer of answers.slice(0, 5)) assert.notEqual(answer.code, "failed");
+    }
+  });
+
+  test("moved while it is edited and while others go the other way: nothing is lost", async () => {
+    const [here, there] = [await shared(), await shared()];
+    for (let round = 0; round < 10; round += 1) {
+      const [one, two] = [await add(here), await add(there)];
+      const answers = await Promise.all([
+        work.packageMove!({ as: "ana", data: { id: one, projectId: there } }),
+        work.packageMove!({ as: "ana", data: { id: two, projectId: here } }),
+        work.packageUpdate!({ as: "bea", data: { id: one, version: 1, patch: { title: "X" } } }),
+        work.packageStep!({ as: "bea", data: { id: two, version: 1, transition: "start" } }),
+        add(here),
+      ]);
+      for (const answer of answers.slice(0, 4) as { ok: boolean; error?: string }[])
+        assert.equal(answer.ok, true, answer.error ?? "");
+      const [now] = await rows<{ project_id: string; title: string }>(
+        "select project_id, title from work_package where id = $1",
+        [one],
+      );
+      assert.deepEqual([now!.project_id, now!.title], [there, "X"]);
+    }
+    const [stray] = await rows<{ n: number }>(`
+      select count(*)::int as n from work_package w where w.version <> (select count(*)
+        from work_change c where c.package_id = w.id and c.version is not null)`);
+    assert.equal(Number(stray!.n), 0);
   });
 });

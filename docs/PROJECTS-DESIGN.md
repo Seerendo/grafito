@@ -1,6 +1,6 @@
 # Projects & Tracker: design
 
-> **Status: phase 1 is built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
+> **Status: phases 1 and 2 are built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
 > The owner asked to take the recommended option at each decision and to go on through the phases; every decision is below and may
 > be changed.
 
@@ -100,14 +100,21 @@ Decision 16 is about people's working life and may depend on the local law: it d
 
 ### What changed when it was built
 
-| Phase | Change                                                                                                                           | Why                                                                                      |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1     | What is common (roles, states, priorities, organizations) is set up in the projects window, not in **Administración**            | `projects.admin` can be given to somebody who does not enter there                       |
-| 1     | `project` has no `modules` column                                                                                                | There is nothing to turn on or off in a project yet                                      |
-| 1     | `project_access` takes a second argument, `passing`                                                                              | To audit a system administrator only where they are not a member                         |
-| 1     | `project_managed()` is one SQL function                                                                                          | Five places asked whether somebody still manages it, and a team put away counted in some |
-| 1     | A team that is all who manages a project cannot be put away or emptied; an organization that takes part in one cannot be deleted | Each left a project with nobody                                                          |
-| 1     | The Hub may ask for roles with `projects.use` and `projects.create`, never with `projects.admin`                                 | As with the other extensions                                                             |
+| Phase | Change                                                                                                                           | Why                                                                                                              |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1     | What is common (roles, states, priorities, organizations) is set up in the projects window, not in **Administración**            | `projects.admin` can be given to somebody who does not enter there                                               |
+| 1     | `project` has no `modules` column                                                                                                | There is nothing to turn on or off in a project yet                                                              |
+| 1     | `project_access` takes a second argument, `passing`                                                                              | To audit a system administrator only where they are not a member                                                 |
+| 1     | `project_managed()` is one SQL function                                                                                          | Five places asked whether somebody still manages it, and a team put away counted in some                         |
+| 1     | A team that is all who manages a project cannot be put away or emptied; an organization that takes part in one cannot be deleted | Each left a project with nobody                                                                                  |
+| 1     | The Hub may ask for roles with `projects.use` and `projects.create`, never with `projects.admin`                                 | As with the other extensions                                                                                     |
+| 2     | Adding a person, a relation, a comment or a document does not raise the version of the package                                   | It would refuse the edit of somebody who has it open, for nothing                                                |
+| 2     | The text of a comment taken out is not kept, and an entry of the history can be emptied by who manages the project               | Somebody will paste a password                                                                                   |
+| 2     | A relation asks for the level of work in both projects                                                                           | It is written in the history of both                                                                             |
+| 2     | An edit holds its project `for key share`, and lets go of it before trying again if the package moved                            | Making others does not wait for it; keeping the project of before left an edit and a move waiting for each other |
+| 2     | A package is held `for no key update`                                                                                            | `for update` stops another from being put inside it, and two at once would wait for each other                   |
+| 2     | Lists choose their rows first and read the rest of them after                                                                    | With 110,000 packages, 0.11 s instead of 0.78                                                                    |
+| 2     | Files put in a package wait for phase 3, with the evidence                                                                       | They need the encryption, the antivirus and the backup at once                                                   |
 
 ## 4. Roadmap
 

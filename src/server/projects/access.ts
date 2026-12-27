@@ -1,3 +1,4 @@
+import type { Problem } from "@/domain/projects/fields";
 import type { Sql } from "@/lib/db";
 
 /**
@@ -24,9 +25,12 @@ export type ProjectFault = "missing" | "forbidden" | "invalid" | "conflict";
 
 export class ProjectError extends Error {
   readonly code: ProjectFault;
-  constructor(message: string, code: ProjectFault = "invalid") {
+  /** What is wrong in each field, when it is known. */
+  readonly fields: Problem[];
+  constructor(message: string, code: ProjectFault = "invalid", fields: Problem[] = []) {
     super(message);
     this.code = code;
+    this.fields = fields;
   }
 }
 
@@ -77,17 +81,19 @@ export async function holdOpenProject(tx: Sql, projectId: string): Promise<void>
 type Value = string | string[] | null;
 export type Change = { field: string; from?: Value; to?: Value };
 
-/** Write in the history of the project, in the transaction of what is told. */
+/** Write in the history, in the transaction of what is told: of the project, or of a package of it. */
 export async function writeChange(
   tx: Sql,
   projectId: string,
   actor: Pick<Actor, "id" | "name">,
   kind: string,
   changes: Change[] = [],
+  /** `version` is the one this leaves the package in; without it, its version did not change. */
+  of?: { packageId: string; version?: number },
 ): Promise<void> {
   await tx`
-    insert into work_change (project_id, at, actor_id, actor_name, kind, changes)
+    insert into work_change (project_id, at, actor_id, actor_name, kind, changes, package_id, version)
     values (${projectId}, ${Date.now()}::bigint, ${actor.id}, ${actor.name}, ${kind},
-      ${JSON.stringify(changes)}::jsonb)
+      ${JSON.stringify(changes)}::jsonb, ${of?.packageId ?? null}, ${of?.version ?? null}::integer)
   `;
 }

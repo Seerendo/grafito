@@ -16,6 +16,7 @@ import {
   type Change,
 } from "./access.ts";
 import { copyRoles, membersOf } from "./members.ts";
+import { copyPackages } from "./package-moves.ts";
 
 /** Projects, programs and portfolios: listing, reading, making, changing and archiving them. */
 
@@ -388,6 +389,18 @@ export async function createProject(sql: Sql, actor: Actor, input: NewProject): 
       { field: "user", to: actor.name },
       { field: "role", to: roles[0].name },
     ]);
+    // With the types of the template, on the version of their flow it has; else, with all there are.
+    await tx`
+      insert into project_type (project_id, type_id, flow_id, flow_number)
+      select ${id}, type_id, flow_id, flow_number from project_type where project_id = ${input.templateId}
+    `;
+    if (!input.templateId)
+      await tx`
+        insert into project_type (project_id, type_id, flow_id, flow_number)
+        select ${id}, t.id, t.flow_id, max(f.number) from work_type t
+        join work_flow_version f on f.flow_id = t.flow_id and f.state = 'published'
+        where not t.archived group by t.id, t.flow_id
+      `;
     if (input.templateId) {
       const copied = await tx<{
         level: string;
@@ -411,6 +424,7 @@ export async function createProject(sql: Sql, actor: Actor, input: NewProject): 
         { field: "scope" },
       ]);
       await copyRoles(tx, actor, input.templateId, id);
+      await copyPackages(tx, actor, input.templateId, id);
     }
   });
   return id;
@@ -566,6 +580,8 @@ export async function deleteProject(
     const inside = await tx`select id from project where parent_id = ${id} limit 1`;
     // One the person may not reach also counts, and it is not said which.
     if (inside[0]) throw new ProjectError("Tiene proyectos dentro: muévelos o elimínalos antes.");
+    // Before it: a package is tied to the types of its project.
+    await tx`delete from work_package where project_id = ${id}`;
     await tx`delete from project where id = ${id}`;
     return { code: project.code, name: project.name };
   });
@@ -595,12 +611,12 @@ export async function projectHistory(
     changes: Change[];
   }>`
     select id, at, actor_name, kind, changes from work_change
-    where project_id = ${id} and (${before ?? null}::bigint is null or id < ${before ?? null}::bigint)
+    where project_id = ${id} and package_id is null and (${before ?? null}::bigint is null or id < ${before ?? null}::bigint)
     order by id desc limit 51
   `;
   const shown = rows.slice(0, 50);
   return {
-    changes: await withNames(
+    changes: await namesOf(
       sql,
       actor,
       shown.map((row) => ({
@@ -615,13 +631,29 @@ export async function projectHistory(
   };
 }
 
+const BY_ID = new Set([
+  "orgId",
+  "parentId",
+  "stateId",
+  "statusId",
+  "typeId",
+  "priorityId",
+  "severityId",
+  "resolutionId",
+  "leadId",
+  "assigneeId",
+  "responsibleId",
+  "teamId",
+  "userId",
+  "package",
+]);
+
 /** Ids in the history as the names they have now; a project the person does not reach has none. */
-async function withNames(
+export async function namesOf(
   sql: Sql,
   actor: Actor,
   changes: ProjectChange[],
 ): Promise<ProjectChange[]> {
-  const BY_ID = new Set(["orgId", "parentId", "stateId", "priorityId", "leadId"]);
   const ids = new Set<string>();
   for (const { changes: fields } of changes)
     for (const { field, from, to } of fields)
@@ -633,8 +665,15 @@ async function withNames(
     select id, name from work_choice where id in (select id from asked)
     union all select id, name from app_org where id in (select id from asked)
     union all select id, name from "user" where id in (select id from asked)
+    union all select id, name from work_type where id in (select id from asked)
+    union all select id, name from work_team where id in (select id from asked)
     union all select p.id, p.name from project p join project_access(${actor.id}) a on a.project_id = p.id
       where p.id in (select id from asked)
+    union all select w.id, c.code || '-' || lpad(w.number::text, greatest(4, length(w.number::text)), '0')
+        || ' ' || w.title
+      from work_package w join project_access(${actor.id}) a on a.project_id = w.project_id
+      join project_code c on c.project_id = w.project_id and c.current
+      where w.id in (select id from asked)
   `;
   const names = new Map(rows.map((row) => [row.id, row.name]));
   const named = (id: Value) => (typeof id === "string" ? (names.get(id) ?? "—") : id);

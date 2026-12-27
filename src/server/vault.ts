@@ -1503,6 +1503,16 @@ async function purgeDocs(sql: Sql, userId: string, ids: readonly string[]): Prom
           or source_id = any(string_to_array(${batch}, E'\\n')))
     `;
     await sql`delete from doc_comment where owner_id = ${userId} and doc_id = any(string_to_array(${batch}, E'\\n'))`;
+    await sql`
+      with gone as (
+        delete from work_document where owner_id = ${userId}
+          and doc_id = any(string_to_array(${batch}, E'\\n'))
+        returning project_id, package_id, purpose
+      )
+      insert into work_change (project_id, at, kind, changes, package_id)
+      select project_id, ${Date.now()}::bigint, 'document-removed',
+        jsonb_build_array(jsonb_build_object('field', 'purpose', 'to', purpose)), package_id from gone
+    `;
     for (const table of [
       "doc_signature",
       "doc_signature_file",

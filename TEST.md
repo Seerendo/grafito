@@ -3782,6 +3782,31 @@ Unit tests in `tests/domain/projects` and `tests/server/projects.test.ts` (17). 
 A second reviewer read the server part before it was published and found ten defects, all corrected and most of them with a test
 above: the level was asked before waiting for the row, and some ways of leaving a project with nobody who managed it.
 
+## Round 190: projects, phase 2 (work packages)
+
+`tests/domain/projects/package.test.ts` (3), `tests/server/packages.test.ts` (13), and on a real PostgreSQL 16 seven more in
+`tests/server/projects-together.test.ts`. In Chrome, on the built image: `tests/e2e/packages.e2e.mjs` (7), three people at once and
+a phone.
+
+| Check                                                                                                                    | Result |
+| ------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Each of the 21 functions refuses whoever is not in the project as if there were nothing, and everybody while it is off   | ✅     |
+| Forty made at once in a project are numbered from 1 to 40                                                                | ✅     |
+| Four people change four fields at once: all stand. Eight change one: the first stands, and the rest are told who         | ✅     |
+| Two packages put each inside the other at once: one is refused                                                           | ✅     |
+| Moved while somebody edits it and another comes the other way: nothing is lost, and every old reference leads to it      | ✅     |
+| An edit that waits for a move, with another move behind, does not leave two waiting for each other (it did: 1 of 6 runs) | ✅     |
+| To the trash while what is inside moves, goes too or is tied to others: none is cut                                      | ✅     |
+| Whoever does not reach the new project is taken out of what moves, and who moved it is told                              | ✅     |
+| What a comment said goes from the history when it is taken out                                                           | ✅     |
+| A relation with a package out of reach is neither shown nor counted, also in the history                                 | ✅     |
+| A cited document gives no access, and its title is not told                                                              | ✅     |
+| Notices only to who still reaches it; of a restricted one, only its reference                                            | ✅     |
+| Every version of every package has its entry in the history, which cannot be changed                                     | ✅     |
+
+With 110,000 packages in 500 projects, on a PC: a list of a project of 10,000, 31 ms; a search, 11 ms; choosing one among all that
+the person reaches, 10 ms, and 112 ms when all of them match.
+
 ## Useful commands
 
 ```bash

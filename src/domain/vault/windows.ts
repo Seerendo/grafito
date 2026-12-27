@@ -43,8 +43,8 @@ export type ChatPlace = { conversation?: string };
 /** What the video calls show: one of them, or their list. */
 export type CallsPlace = { call?: string };
 
-/** What the projects show: one of them and its tab, or a part of the list. */
-export type ProjectsPlace = { project?: string; tab?: string };
+/** What the projects show: a work package, a project and its tab, or a part of the list. */
+export type ProjectsPlace = { project?: string; tab?: string; work?: string };
 
 export type Frame = { x: number; y: number; width: number; height: number };
 
@@ -264,7 +264,7 @@ export function parseCallsPlace(raw: Record<string, unknown>): CallsPlace {
 /** A place of the projects from storage or the address: an id or a code. */
 export function parseProjectsPlace(raw: Record<string, unknown>): ProjectsPlace {
   const place: ProjectsPlace = {};
-  for (const key of ["project", "tab"] as const) {
+  for (const key of ["project", "tab", "work"] as const) {
     const value = raw[key];
     if (typeof value === "string" && id.test(value)) place[key] = value;
   }

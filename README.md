@@ -1884,9 +1884,9 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 ## Projects
 
 Projects of an organization, with the people, teams and organizations that take part in them. It is
-off until it is turned on, and **it is being built**: today it has the projects and who is in them.
-There are no tasks, dates between them, boards or charts yet; [the design](docs/PROJECTS-DESIGN.md)
-says what comes and in which order.
+off until it is turned on, and **it is being built**: today it has the projects, who is in them and
+their work packages. There are no custom fields or workflows, dates that move others, boards or charts
+yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1901,6 +1901,14 @@ says what comes and in which order.
   whole organization. Being in a project gives nothing in those inside it. Somebody always manages it.
 - **Teams** gather people of one organization, to add them at once. A team gives nothing by itself.
 - **Templates** keep the texts and settings of a project and the roles of its teams, not its people.
+- **Work packages** (**Trabajo**). Tasks, phases, milestones, deliverables, requirements, bugs, incidents,
+  requests and risks, one inside another. Each has a number, as `RED-0042`, people, dates, priority,
+  comments, relations and documents. Moved to another project it takes a new number, and every one it
+  had goes on leading to it. Two people may change different things of one at once; of the same one, the
+  second is told who changed it.
+- **Assigning gives no access**: only who is in the project can be chosen. A document cited in a package
+  opens only for who could already open it, and nobody else is told what it is called.
+- **Trash.** What is taken out comes back with its number for 30 days.
 - **History.** Each change says who, when, and what there was before. Nobody can edit it.
 - **Archiving** leaves a project to be read. Only one that is archived can be deleted, by writing its code.
 - **System administrators** reach every project, and entering one they are not in is recorded in
