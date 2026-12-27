@@ -1268,11 +1268,19 @@ walks every document again. While Grafeno is down nothing is indexed and
 searching inside files is unavailable; notes open in the browser are still
 found.
 
-For words used together in personal documents, choose **Por tema** in
-**Ctrl+K**. Try `dengue in:Loja ext:pdf`. Direct matches come first. Each
-suggestion shows which words connect it to the search. This mode samples
-up to 500 recently updated documents. An [optional local multilingual encoder](docs/DISCOVERY.md#optional-semantic-matches)
-can also suggest documents that use different words.
+In **Ctrl+K**, try `dengue in:Loja ext:pdf`. The folder and extension filters apply
+to personal filenames and matching passages. Choose **Espacios inteligentes**
+to save the query under a name. Opening that space runs it against the current
+vault. Removing a space leaves the files untouched.
+
+**Por tema** looks for words used together in recent documents and in older
+matches from the persistent index. The [optional local multilingual encoder](docs/DISCOVERY.md#optional-semantic-matches)
+also finds similar meanings. Document vectors are now stored in the database
+when the encoder is enabled. See [what is stored and how to clear it](docs/DISCOVERY.md#persistent-index).
+
+Open **Red de relaciones → Dos niveles** to explore the links of a neighbour.
+In **Detalles → Evolución del documento**, see versions and derived notes, or
+create a note that remembers which document it came from.
 
 In **Detalles**, **Buscar copias** compares the selected file byte for byte
 with potential duplicates in your personal vault. **Sugerir carpeta** uses
