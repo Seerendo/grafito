@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FieldType, Problem } from "./fields.ts";
+import { ZOOMS, type DaySpan } from "./gantt.ts";
 
 /**
  * What a view of the work asks for: which packages, in which order and in which groups. Lists,
@@ -275,9 +276,62 @@ export const MOMENTS = {
 } satisfies Record<string, Condition[]>;
 export type Moment = keyof typeof MOMENTS;
 
+// ── A timeline ───────────────────────────────────────────────────────────────
+
+/** How many packages a timeline reads at most: a wider question is narrowed, not drawn. */
+export const TIMELINE_MOST = 2000;
+
+/** Those a timeline cannot draw, as a question a table can ask. */
+export const UNDATED: Condition[] = [
+  { field: "startDate", op: "empty", value: "" },
+  { field: "endDate", op: "empty", value: "" },
+];
+
+type Dated = { startDate: string | null; endDate: string | null };
+
+/** The days a package is drawn on; with one date alone, that day. Null: it has none. */
+export function daysOf(item: Dated): DaySpan | null {
+  const start = item.startDate ?? item.endDate;
+  const finish = item.endDate ?? item.startDate;
+  if (start === null || finish === null) return null;
+  return start <= finish ? { start, finish } : { start: finish, finish: start };
+}
+
+export type TimelineGroup<Item> = { key: string; items: Item[]; span: DaySpan | null };
+
+/**
+ * The rows of a timeline: each group in the order its first package came, which is the order
+ * of the groups, with its packages that have a day. Those without any are only counted.
+ */
+export function timelineOf<Item extends Dated>(
+  items: readonly Item[],
+  keyOf: (item: Item) => string,
+): { groups: TimelineGroup<Item>[]; undated: number } {
+  const byKey = new Map<string, TimelineGroup<Item>>();
+  let undated = 0;
+  for (const item of items) {
+    const days = daysOf(item);
+    if (!days) {
+      undated += 1;
+      continue;
+    }
+    const key = keyOf(item);
+    let group = byKey.get(key);
+    if (!group) byKey.set(key, (group = { key, items: [], span: null }));
+    group.items.push(item);
+    group.span = group.span
+      ? {
+          start: days.start < group.span.start ? days.start : group.span.start,
+          finish: days.finish > group.span.finish ? days.finish : group.span.finish,
+        }
+      : days;
+  }
+  return { groups: [...byKey.values()], undated };
+}
+
 // ── Saved views ──────────────────────────────────────────────────────────────
 
-export const VIEW_KINDS = ["list", "table", "board"] as const;
+export const VIEW_KINDS = ["list", "table", "board", "timeline"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 /** How many fit in a column of a board; `hard`, one more is refused and not only marked. */
 const limit = z.strictObject({ most: z.number().int().min(1).max(9999), hard: z.boolean() });
@@ -287,6 +341,8 @@ export const layoutSchema = z.strictObject({
   group: name.nullable().default(null),
   tree: z.boolean().default(false),
   limits: z.record(z.string().max(80), limit).default({}),
+  /** The scale of a timeline. */
+  zoom: z.enum(ZOOMS).default("week"),
 });
 export type Layout = z.infer<typeof layoutSchema>;
 export const viewSchema = z.strictObject({

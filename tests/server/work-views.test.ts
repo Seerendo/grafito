@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { closeDatabase, loadFunctions, person, sql } from "./server-functions.ts";
 
@@ -350,6 +351,18 @@ test("a file leaves out what its classification does not let out, and says how m
   assert.deepEqual([out.total, out.left], [1, 1]);
 });
 
+test("of what is drawn, only what may leave does: by its classification and by who asks", async () => {
+  const id = await project();
+  const { id: plain } = await make(id, "Normal");
+  const { id: closed } = await make(id, "Restringido", { classification: "restricted" });
+  const { id: secret } = await make(id, "Reservado", { reserved: true });
+  const leave = async (as: string) =>
+    ok(await views.workLeave!({ as, data: { ids: [plain, closed, secret, "otro"] } })).ids;
+  assert.deepEqual((await leave("ana")).sort(), [plain, secret].sort());
+  assert.deepEqual(await leave("blas"), [plain]);
+  assert.deepEqual(await leave("dani"), []);
+});
+
 test("through a door that a level closes, what stops a package does not say so", async () => {
   const id = await project();
   const stopped = await make(id, "Parado");
@@ -428,6 +441,59 @@ test("a saved view keeps the question: each one gets their own answer", async ()
   );
   ok(await views.workViewRemove!({ as: "ana", data: { id: shared.id } }));
   assert.deepEqual(await list("blas", id), []);
+});
+
+test("a timeline is kept as a view, with its scale and its rows, and asks for those without dates", async () => {
+  // The change of the check can be run again.
+  const change = readFileSync(
+    new URL("../../migrations/0109_timeline.sql", import.meta.url),
+    "utf8",
+  );
+  for (const statement of change.replace(/--.*$/gm, "").split(";"))
+    if (statement.trim()) await sql.query(statement);
+  const id = await project();
+  const { id: viewId } = ok(
+    await views.workViewSave!({
+      as: "blas",
+      data: {
+        projectId: id,
+        mine: true,
+        view: {
+          name: "En el tiempo",
+          kind: "timeline",
+          query: {},
+          layout: {
+            group: "assigneeId",
+            zoom: "month",
+            limits: { x: { most: 1, hard: true } },
+          },
+        },
+      },
+    }),
+  );
+  const saved = ok(await views.workViews!({ as: "blas", data: { projectId: id } })).views.find(
+    (one: any) => one.id === viewId,
+  );
+  assert.deepEqual(
+    [saved.kind, saved.layout.zoom, saved.layout.group, saved.layout.limits],
+    ["timeline", "month", "assigneeId", {}],
+  );
+  // A scale that does not exist does not get past the shape of the request.
+  await assert.rejects(
+    views.workViewSave!({
+      as: "blas",
+      data: {
+        projectId: id,
+        mine: true,
+        view: { name: "x", kind: "timeline", query: {}, layout: { zoom: "century" } },
+      },
+    }),
+  );
+  await make(id, "Con fechas", { startDate: "2026-06-01", endDate: "2026-06-05" });
+  await make(id, "Solo el fin", { endDate: "2026-06-09" });
+  await make(id, "Sin fechas");
+  const undated = [is("startDate", "", "empty"), is("endDate", "", "empty")];
+  assert.deepEqual(await titles("blas", { projects: [id], where: undated }), ["Sin fechas"]);
 });
 
 test("several at once: each with its own permission, and what fails does not stop the rest", async () => {

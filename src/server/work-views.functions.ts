@@ -21,6 +21,7 @@ import {
   countGroups,
   countWork,
   findWork,
+  mayLeave,
   optionsFor,
   type Reader,
 } from "@/server/projects/query";
@@ -134,6 +135,26 @@ export const workExport = createServerFn({ method: "POST" })
         message: `Exporta ${total} paquetes`,
       });
       return { ...page, total, left: all - total };
+    }),
+  );
+
+const leaveShape = z.object({ ids: z.array(id).max(10_000) });
+/** Of what is drawn in time and goes to paper or to a file, what its classification lets out. */
+export const workLeave = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => leaveShape.parse(input))
+  .handler(
+    door(leaveShape, async ({ sql, actor }, data) => {
+      const policy = await readPolicy(sql);
+      const levels = LEVELS.filter((level) => policy[level].download);
+      const ids = await mayLeave({ sql, actor, today: "", levels }, data.ids);
+      logActivity(sql, {
+        actorId: actor.id,
+        actorName: actor.loginName,
+        area: "Proyectos",
+        message: `Exporta ${ids.length} paquetes`,
+      });
+      return { ids };
     }),
   );
 

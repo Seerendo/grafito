@@ -146,6 +146,10 @@ Decision 16 is about people's working life and may depend on the local law: it d
 | 5     | A parent whose workflow keeps the dates still has those of what is inside it                                                                                                                                                                | Only a date written by hand is protected; that one is a sum                                                                  |
 | 5     | A dependency that does not make sense with a parent is refused by what it has inside, dated or not, and a circle is looked for also through packages without dates                                                                          | Dating a package later, or closing it, must not stop the plan of the whole project                                           |
 | 5     | A template takes along the mode, duration, effort and dependencies of its packages, not their dates                                                                                                                                         | How long each one takes and what it waits for are the plan; the days are of each project                                     |
+| 6     | Our own Gantt, without a library: the server says every date, and the drawing only asks                                                                                                                                                     | Decision 17: no new dependency, and nothing that plans by itself                                                             |
+| 6     | A simulation is not stored: it lives in the window until it is applied or thrown away                                                                                                                                                       | A stored scenario grows old with the plan it was made from                                                                   |
+| 6     | A baseline says that something is hidden, never how much                                                                                                                                                                                    | A count would tell that it is there                                                                                          |
+| 6     | What is printed or taken to a file goes through the classification, as the table does                                                                                                                                                       | Otherwise the drawing would be a way around it                                                                               |
 
 ## 4. Roadmap
 
@@ -158,7 +162,7 @@ Each phase is committed with its tests, documentation and a green CI before the 
 | **3. Tracker and workflows**   | `0105`          | L    | Types, states and flows without code; «only QA approves» holds at every door                                              |
 | **4. People and views**        | `0106`          | L    | Mis tareas, person, team, table, Kanban; REST and reading MCP; each count opens the list that makes it                    |
 | **5. Planning**                | `0107`          | L    | The worked cases pass; a cycle is refused with its path; nothing moves without a preview                                  |
-| **6. Gantt and timelines**     | `0108`          | L    | The same dates as the table; every gesture has its key; measured with 100 to 10,000 rows                                  |
+| **6. Gantt and timelines**     | `0108`, `0109`  | L    | The same dates as the table; every gesture has its key; measured with 100 to 10,000 rows                                  |
 | **7. People and hours**        | `0109`          | L    | Load adds up to the remaining effort; nobody without permission reads it at any door                                      |
 | 8. Agile                       | —               | M    | Backlog, sprints, versions, burndown                                                                                      |
 | 9. Automation and integrations | —               | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
@@ -185,4 +189,4 @@ The thirty criteria of the MVP are covered so: 1-2, 28 and 30 in phase 1; 3-4, 1
 | Load and hours used to judge people                  | No figure of productivity; permissions of their own                                           |
 | Titles and comments are plain text in the database   | Said in the documentation: encrypting files does not cover them                               |
 
-**Not measured yet:** PostgreSQL 16 with 100,000 packages, several connections, and any Gantt.
+**Not measured yet:** PostgreSQL 16 with 100,000 packages, and several connections. The Gantt is measured in [PROJECTS-SCHEDULING.md](PROJECTS-SCHEDULING.md), 7.5.

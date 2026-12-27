@@ -51,14 +51,14 @@ Migration `0107_planning.sql`; `src/domain/projects/{calendar,schedule}.ts`; `sr
 and `src/server/planning.functions.ts`; the tab **Planificación** of a project, the part **Planificación** of a package, and
 **Calendario laboral** in **Configuración → General** and in the settings of a project.
 
-| Built                                                                                                                                 | Not built                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Working calendars of the instance, organizations and projects, with their screens                                                     | The screen of a person's calendar, and absences: phase 7   |
-| `schedule()`: dependencies FS, SS, FF, SF with lags, milestones, parents, deadlines, «not before», manual and automatic, actual dates | Progress, weights, load and logged hours: phase 7          |
-| Fixed duration, or by effort over the calendar of the assignee and their dedication                                                   | The Gantt, the simulation on screen and baselines: phase 6 |
-| Dependencies within a project and from another one; cycles refused, also across projects                                              | Undo of a planning, and an operation id in the history     |
-| Preview, accept with a fingerprint, plan again, move what is left from a day; one notice per person in the bell                       | Package dates in Grafito's calendar, and daily reminders   |
-| Planning fields in the package, the table, filters, sorting, CSV and REST                                                             | MCP tools that change the plan (MCP still only reads)      |
+| Built                                                                                                                                 | Not built                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Working calendars of the instance, organizations and projects, with their screens                                                     | The screen of a person's calendar, and absences: phase 7            |
+| `schedule()`: dependencies FS, SS, FF, SF with lags, milestones, parents, deadlines, «not before», manual and automatic, actual dates | Progress, weights, load and logged hours: phase 7                   |
+| Fixed duration, or by effort over the calendar of the assignee and their dedication                                                   | The Gantt, the simulation on screen and baselines: built in phase 6 |
+| Dependencies within a project and from another one; cycles refused, also across projects                                              | Undo of a planning, and an operation id in the history              |
+| Preview, accept with a fingerprint, plan again, move what is left from a day; one notice per person in the bell                       | Package dates in Grafito's calendar, and daily reminders            |
+| Planning fields in the package, the table, filters, sorting, CSV and REST                                                             | MCP tools that change the plan (MCP still only reads)               |
 
 What was decided while building it, and why:
 
@@ -492,7 +492,7 @@ only the packages asked for and their parents move, it is written. If others mov
 transaction is undone and the preview comes back with its fingerprint. Accepting sends the same change with that fingerprint: it is
 done again, and written only if it gives the same; if not, the new preview comes back with `stale` and nothing is written. So the
 preview and what is written come from the same calculation. `planChange` also takes `simulate`, which always comes back as a
-preview; there is no screen for it, nor a link to repeat it, until phase 6. A preview names up to 500 packages and counts them all.
+preview, with the whole plan as it would be (phase 6): it is «¿Y si…?» in the Gantt, and it is not stored nor has a link. A preview names up to 500 packages and counts them all.
 
 ### 3.9 Known limits, to be written in the user guide
 
@@ -615,7 +615,7 @@ error. The figures say nothing about whether the Gantt supports that many.
 
 ## 5. Progress, baselines and logged hours
 
-**Not built.** Progress and logged hours are phase 7; baselines, phase 6. Phase 5 only stores the estimated and remaining effort.
+**Not built** yet: progress and logged hours, phase 7. Baselines are built (5.3); the estimated and remaining effort is stored since phase 5.
 
 ### 5.1 Methods
 
@@ -667,6 +667,10 @@ milestone; and the dependencies. Never documents or descriptions.
 - Titles are personal or confidential like the package's: reading a baseline checks the access to **each** package as it is now. What is hidden is
   only counted.
 - Limit of 20 per project, so 10,000 packages are 200,000 rows at most.
+
+**Built**: `migrations/0108_baselines.sql` and `src/server/projects/baselines.ts`, so. The only change the trigger lets through is taking away who
+made it when their account is deleted; their name stays. Who asks is told **that** there is something they cannot see, not how much.
+A package deleted for good is shown as it was only to who manages the project, and if it was reserved, to nobody.
 
 ### 5.4 Logged hours
 
@@ -731,7 +735,19 @@ Hours, absences and load are **personal data about work**.
 
 ## 7. Gantt and timeline as a view
 
-**Not built**: phase 6. Phase 5 shows the plan as a list in **Planificación**, with dates, float and the critical ones.
+**Built** in phase 6: the tab **Gantt** of a project (`src/components/projects/gantt/`, `plan/GanttTab.tsx`), and **Cronología** as a
+third kind of view beside the table and the board (`views/WorkTimeline.tsx`). Where it differs from what follows:
+
+- **What is dragged is worked out in the server.** The browser says where the bar was left (`place` in `planChange`); a manual one keeps its
+  working days, and an automatic one gets the working days between its start and the new end.
+- **All the rows come at once**, not by branches: the server works out the whole project anyway.
+- **«¿Y si…?»** adds one change to another without writing; it is undone by steps, thrown away, or applied through the usual preview.
+- **A baseline** is chosen in **Líneas base** and drawn as a line under each bar. Actual dates are not a third bar.
+- **The timeline** asks the same question as the table (up to 2,000 packages; it says so when there are more), in groups by person, team,
+  project or any other field that groups. It is only looked at, and has neither dependencies nor float.
+- **Paper and files**: landscape sheets, an SVG or a CSV (`src/domain/projects/gantt-svg.ts`), without what its classification does not let
+  out, as the file of the table; and it is written in the activity.
+- Moving a whole parent is not there, and progress comes in phase 7.
 
 ### 7.1 Principles
 
@@ -781,7 +797,23 @@ Dragging an automatic package backwards against its dependencies has no effect. 
 
 ### 7.5 Measuring 100, 1,000, 5,000 and 10,000 rows
 
-Nothing is «supported» until this has been run. Protocol, new `tests/e2e/projects-gantt-load.mjs`, in the manner of `tests/e2e/scale.mjs`:
+**Run** with `tests/e2e/gantt-load.mjs` on 2026-12-27: the built image and PostgreSQL 16 in Docker on a personal computer, Chrome at 1440 × 900. Times
+in ms, P95 (six times each, not thirty; frames, those of a second and a half):
+
+| Packages                                          | 100 | 1,000 | 5,000 | 10,000 |
+| ------------------------------------------------- | --- | ----- | ----- | ------ |
+| Opening until there are bars                      | 135 | 173   | 870   | 1,878  |
+| Frame while scrolling, down and across            | 17  | 17    | 17    | 17     |
+| The same, down, with the processor 4 times slower | 16  | 36    | 38    | 35     |
+| Letting go of a bar until the preview             | 102 | 107   | 312   | 832    |
+| Writing the dates of all (once)                   | 653 | 609   | 1,910 | 2,437  |
+| Elements in the page                              | 703 | 703   | 698   | 698    |
+| Answer with the whole plan, compressed, kB        | 5   | 38    | 182   | 362    |
+
+All targets below are met but one: on a processor four times slower a frame goes a little over 33 ms. **Not measured**: many people looking while
+one replans, several calendars, memory after minutes, and the server's calculation apart from its queries.
+
+The protocol was:
 
 1. **Data** from a fixed seed: trees of 3 levels, 1.2 dependencies per package, 5% milestones, 20 calendars, titles of real length. All expanded: the worst case.
 2. **Production build** on the test stack, never the development server. Machine, browser, Node and commit are written with each result.

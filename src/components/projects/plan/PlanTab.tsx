@@ -1,15 +1,15 @@
 import { ArrowRight, Hand } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { t } from "@/app/i18n";
 import { FIELD, PLAIN, PRIMARY, showDay, showTime } from "@/app/projects/look";
 import { planTree } from "@/app/projects/plan";
-import { failed, useWorkNews, type Failure } from "@/app/projects/work";
+import type { Failure } from "@/app/projects/work";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
-import { planRead } from "@/server/planning.functions";
-import type { PlannedRow, ReadPlan } from "@/server/projects/planning";
+import type { PlannedRow } from "@/server/projects/planning";
 import { Labeled } from "../parts";
 import { Warnings } from "./Preview";
+import { usePlan } from "./use-plan";
 import { usePlanChange } from "./use-plan-change";
 
 const STEP = 200;
@@ -35,26 +35,11 @@ export function PlanTab({
   projectId: string;
   onOpen: (ref: string) => void;
 }) {
-  const [plan, setPlan] = useState<ReadPlan | null>(null);
-  const [error, setError] = useState("");
+  const { plan, error, load } = usePlan(projectId);
   const [trouble, setTrouble] = useState<Failure | null>(null);
   const [show, setShow] = useState<Show>("all");
   const [most, setMost] = useState(STEP);
   const [from, setFrom] = useState<string | null>(null);
-  /** Only the answer to the last question counts. */
-  const turn = useRef(0);
-  const load = useCallback(async () => {
-    const mine = (turn.current += 1);
-    const answer = await planRead({ data: { projectId } }).catch(() => null);
-    if (mine !== turn.current) return;
-    setPlan(answer?.ok ? answer.plan : null);
-    setError(answer?.ok ? "" : failed(answer).error);
-  }, [projectId]);
-  useEffect(() => void load(), [load]);
-  useWorkNews(
-    (event) => event.projectId === projectId,
-    () => void load(),
-  );
   const { change, busy, element } = usePlanChange(() => void load());
   const tree = useMemo(() => planTree(plan?.rows ?? []), [plan]);
   if (!plan)

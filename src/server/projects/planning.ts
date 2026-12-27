@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { dayNumber } from "@/domain/calendar/time";
-import { daysUntil, type CompiledCalendar } from "@/domain/projects/calendar";
+import { dateOf, dayNumber } from "@/domain/calendar/time";
+import { daysUntil, finishOf, type CompiledCalendar } from "@/domain/projects/calendar";
+import { blockedIn } from "./query.ts";
 import { formatRef } from "@/domain/projects/refs";
 import {
   planChanges,
@@ -72,7 +73,7 @@ export type PlannedRow = Named & {
   start: string | null;
   finish: string | null;
   /** As the plan would leave them now, when it is not the same. */
-  next: { start: string; finish: string } | null;
+  next: { start: string; finish: string; days: number | null } | null;
   notBefore: string | null;
   deadline: string | null;
   days: number | null;
@@ -82,8 +83,11 @@ export type PlannedRow = Named & {
   done: boolean;
   cancelled: boolean;
   version: number;
-  /** Whether who asks may change its dates now. */
+  /** Whether who asks may change its dates now, and how long it is by its end. */
   movable: boolean;
+  resizable: boolean;
+  /** Something open that they may see blocks it. */
+  blocked: boolean;
 };
 export type ReadPlan = {
   code: string;
@@ -99,6 +103,8 @@ export type ReadPlan = {
   plannedFrom: string | null;
   /** What stops it from being worked out. */
   problem: { message: string; path: string } | null;
+  /** From a day on, one character for each: «1» is worked. Null: nobody said which are. */
+  worked: { from: string; days: string } | null;
   rows: PlannedRow[];
   links: (Dependency & { critical: boolean })[];
   finish: string | null;
@@ -115,10 +121,6 @@ export async function readPlan(sql: Sql, actor: Actor, projectId: string): Promi
     select archived_at is not null as archived from project where id = ${projectId}
   `;
   const loaded = await loadPlan(sql, actor, projectId);
-  const may = {
-    change: level >= LEVEL.work && !project?.archived,
-    manage: level >= LEVEL.manage && !project?.archived,
-  };
   let plan: Plan | null = null;
   let problem: ReadPlan["problem"] = null;
   try {
@@ -127,6 +129,21 @@ export async function readPlan(sql: Sql, actor: Actor, projectId: string): Promi
     if (!(error instanceof ProjectError)) throw error;
     problem = { message: error.message, path: error.fields[0]?.message ?? "" };
   }
+  const may = {
+    change: level >= LEVEL.work && !project?.archived,
+    manage: level >= LEVEL.manage && !project?.archived,
+  };
+  const blocked = await blockedIn({ sql, actor, today: loaded.today }, projectId);
+  return shownPlan(loaded, plan, problem, may, blocked);
+}
+
+function shownPlan(
+  loaded: Loaded,
+  plan: Plan | null,
+  problem: ReadPlan["problem"],
+  may: ReadPlan["may"],
+  blocked: ReadonlySet<string>,
+): ReadPlan {
   const changes = new Map(
     (plan ? planChanges(loaded.items, plan) : []).map((one) => [one.id, one.after]),
   );
@@ -134,6 +151,13 @@ export async function readPlan(sql: Sql, actor: Actor, projectId: string): Promi
   const rows = [...loaded.rows.values()].filter((row) => row.seen);
   const seen = new Set(rows.map((row) => row.id));
   const hot = new Set(plan?.criticalDependencies);
+  const long = (start: string, finish: string) =>
+    loaded.days && workedBetween(loaded.days, start, finish);
+  const free = (row: PlanRow) =>
+    may.change &&
+    !row.held &&
+    row.closed_at === null &&
+    !(plan?.items.get(row.id)?.parent ?? (parents.has(row.id) && row.planning === "summary"));
   return {
     code: loaded.code,
     zone: loaded.zone,
@@ -143,6 +167,7 @@ export async function readPlan(sql: Sql, actor: Actor, projectId: string): Promi
     plannedAt: loaded.plannedAt,
     plannedFrom: loaded.plannedFrom,
     problem,
+    worked: loaded.days && workedDays(loaded.days, loaded, plan),
     rows: rows.map((row) => {
       const item = plan?.items.get(row.id);
       const after = changes.get(row.id);
@@ -158,16 +183,25 @@ export async function readPlan(sql: Sql, actor: Actor, projectId: string): Promi
         assigneeId: row.assignee_id,
         start,
         finish,
-        next: after?.start && after.finish ? { start: after.start, finish: after.finish } : null,
+        next:
+          after?.start && after.finish
+            ? { start: after.start, finish: after.finish, days: long(after.start, after.finish) }
+            : null,
         notBefore: row.not_before,
         deadline: row.deadline,
-        days: loaded.days && start && finish ? workedBetween(loaded.days, start, finish) : null,
+        days: start && finish ? long(start, finish) : null,
         float: item?.totalFloat ?? null,
         critical: item?.critical ?? false,
         done: row.category === "done",
         cancelled: row.category === "cancelled",
         version: row.version,
-        movable: may.change && !summary && !row.held && row.closed_at === null,
+        movable: free(row),
+        // By effort, its days are those its hours take.
+        resizable:
+          free(row) &&
+          row.planning !== "milestone" &&
+          !(row.schedule_mode === "auto" && row.duration_from === "effort"),
+        blocked: blocked.has(row.id),
       };
     }),
     links: loaded.links
@@ -178,6 +212,16 @@ export async function readPlan(sql: Sql, actor: Actor, projectId: string): Promi
     warnings: plan ? warningsOf(loaded, plan) : [],
     may,
   };
+}
+
+/** As far as anything is drawn: the calendar itself goes twenty years further. */
+function workedDays(days: CompiledCalendar, loaded: Loaded, plan: Plan | null) {
+  const last = [loaded.today, plan?.finish, ...loaded.items.map((item) => item.finish)]
+    .filter((day) => day != null)
+    .reduce((most, day) => (day > most ? day : most));
+  const until = dayNumber(last) - days.base + 2 * 366;
+  const text = Array.from(days.minutes.subarray(0, until), (value) => (value ? "1" : "0")).join("");
+  return { from: dateOf(days.base), days: text };
 }
 
 export type PackageLink = {
@@ -210,8 +254,22 @@ export async function linksOf(sql: Sql, actor: Actor, id: string): Promise<Packa
 // ── Changing it ──────────────────────────────────────────────────────────────
 
 export type NewLink = Omit<Dependency, "id">;
+/** Where it is left when it is dragged: what has to change for that depends on how it is planned. */
+export type Place = {
+  /** It starts here, as long as it was. */
+  start?: string;
+  /** It ends here, from where it started when it was pulled. */
+  finish?: string;
+  since?: string;
+};
+export type PlanItemAsk = {
+  id: string;
+  version: number;
+  patch: Omit<PackagePatch, "fields">;
+  place?: Place;
+};
 export type PlanAsk = {
-  items: { id: string; version: number; patch: PackagePatch }[];
+  items: PlanItemAsk[];
   link: NewLink[];
   unlink: string[];
   /** What is left, planned from this day on. Null: the passing of time moves nothing. */
@@ -256,14 +314,19 @@ export type PlanPreview = {
 };
 export type Planned =
   | { state: "done"; moved: string[]; changed: string[] }
-  | { state: "preview"; preview: PlanPreview };
+  | {
+      state: "preview";
+      preview: PlanPreview;
+      /** Of a simulation: the whole plan as it would be, and what was asked, to ask it for real. */
+      simulated?: { plan: ReadPlan; items: PlanItemAsk[] };
+    };
 
 /** Leaves the transaction without writing, taking the preview out. */
 class OnlyLooking extends Error {
-  readonly preview: PlanPreview;
-  constructor(preview: PlanPreview) {
+  readonly answer: Extract<Planned, { state: "preview" }>;
+  constructor(answer: Omit<OnlyLooking["answer"], "state">) {
     super("preview");
-    this.preview = preview;
+    this.answer = { state: "preview", ...answer };
   }
 }
 
@@ -282,7 +345,7 @@ export async function changePlan(
   try {
     return await sql.transaction((tx) => change(tx, actor, projectId, ask));
   } catch (error) {
-    if (error instanceof OnlyLooking) return { state: "preview", preview: error.preview };
+    if (error instanceof OnlyLooking) return error.answer;
     throw error;
   }
 }
@@ -299,10 +362,13 @@ async function change(tx: Sql, actor: Actor, projectId: string, ask: PlanAsk): P
 
   const asked = new Set<string>();
   const changed = new Set<string>();
-  for (const { id, version, patch } of ask.items) {
+  const items: PlanItemAsk[] = [];
+  for (const { id, version, place, ...one } of ask.items) {
     const row = before.rows.get(id);
     if (!row) throw missingPackage();
     const held = await holdPackage(tx, actor, id);
+    const patch = place ? placed(row, one.patch, place, before.days) : one.patch;
+    items.push({ id, version, patch });
     const done = await applyChange(tx, actor, held, version, turned(row, patch, before.days));
     if (done.changes.length) changed.add(id);
     // Naming one is not changing it: what moves it has to be in what was asked.
@@ -317,7 +383,7 @@ async function change(tx: Sql, actor: Actor, projectId: string, ask: PlanAsk): P
   const plans =
     after.links.length > 0 || [...after.rows.values()].some((row) => row.schedule_mode === "auto");
   // Without a calendar dates are still written by hand, as long as nothing has to be worked out.
-  if (!after.input && !plans && !ask.from && !ask.replan)
+  if (!after.input && !plans && !ask.from && !ask.replan && !ask.simulate)
     return { state: "done", moved: [], changed: [...changed] };
   const plan = planOf(after);
   await requireNoCircle(tx, ask.link.map(edgeOf));
@@ -343,10 +409,24 @@ async function change(tx: Sql, actor: Actor, projectId: string, ask: PlanAsk): P
   const may = level >= LEVEL.manage || !others.length;
   if (ask.simulate || (ask.accept ? ask.accept !== fingerprint : others.length || again))
     throw new OnlyLooking({
-      fingerprint,
-      stale: ask.accept !== null,
-      ...told(before, was?.ok ? was : null, after, plan, changes, asked),
-      may,
+      preview: {
+        fingerprint,
+        stale: ask.accept !== null,
+        ...told(before, was?.ok ? was : null, after, plan, changes, asked),
+        may,
+      },
+      ...(ask.simulate && {
+        simulated: {
+          items,
+          plan: shownPlan(
+            after,
+            plan,
+            null,
+            { change: true, manage: level >= LEVEL.manage },
+            await blockedIn({ sql: tx, actor, today: after.today }, projectId),
+          ),
+        },
+      }),
     });
   if (!may)
     throw new ProjectError(
@@ -392,6 +472,43 @@ function turned(row: PlanRow, patch: PackagePatch, days: CompiledCalendar | null
   if (start && next.notBefore === undefined && !row.not_before) next.notBefore = start;
   if (start && end && days && next.durationDays === undefined && !row.duration_days)
     next.durationDays = workedBetween(days, start, end);
+  return next;
+}
+/** What has to be written of it to be where it was left. */
+function placed(
+  row: PlanRow,
+  patch: PlanItemAsk["patch"],
+  { start, finish, since }: Place,
+  days: CompiledCalendar | null,
+): PlanItemAsk["patch"] {
+  const next = { ...patch };
+  if (row.planning === "milestone") {
+    const day = start ?? finish!;
+    if (row.schedule_mode === "auto") next.notBefore = day;
+    else next.startDate = next.endDate = day;
+    return next;
+  }
+  const from = (next.startDate ?? row.start_date ?? row.end_date) as string | null;
+  const to = (next.endDate ?? row.end_date) as string | null;
+  if (row.schedule_mode === "auto") {
+    if (start) next.notBefore = start;
+    if (!finish) return next;
+    if (row.duration_from === "effort")
+      throw new ProjectError("Su duración sale de su esfuerzo: cambia las horas, no el fin.");
+    const first = since ?? start ?? from;
+    if (!first || !days) throw new ProjectError("No se sabe desde cuándo contar su duración.");
+    next.durationDays = workedBetween(days, first, finish);
+    return next;
+  }
+  if (start) next.startDate = start;
+  if (finish) next.endDate = finish;
+  else if (start && from && to)
+    // As many working days as it had; without a calendar, as many days.
+    next.endDate = dateOf(
+      days
+        ? finishOf(days, dayNumber(start), { kind: "days", days: workedBetween(days, from, to) })
+        : dayNumber(start) + dayNumber(to) - dayNumber(from),
+    );
   return next;
 }
 const workedBetween = (days: CompiledCalendar, start: string, end: string) =>

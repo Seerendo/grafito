@@ -1,4 +1,5 @@
 import {
+  ChartGantt,
   Columns3,
   Download,
   Filter,
@@ -34,13 +35,14 @@ import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
-import type { Condition } from "@/domain/projects/query";
+import { UNDATED, type Condition } from "@/domain/projects/query";
 import type { WorkOptions } from "@/server/projects/query";
 import type { SavedView } from "@/server/projects/views";
 import { workOptions, workViewRemove, workViews } from "@/server/work-views.functions";
 import { ColumnsDialog, FilterDialog, SaveDialog } from "./ViewDialogs";
 import { WorkBoard } from "./WorkBoard";
 import { WorkTable } from "./WorkTable";
+import { WorkTimeline } from "./WorkTimeline";
 
 const NOTHING: Condition[] = [];
 
@@ -214,7 +216,13 @@ export function WorkViews({
           </Select>
         )}
         <Select
-          label={view.kind === "board" ? t("Columnas por") : t("Agrupar por")}
+          label={
+            view.kind === "board"
+              ? t("Columnas por")
+              : view.kind === "timeline"
+                ? t("Filas por")
+                : t("Agrupar por")
+          }
           value={group}
           onChange={(value) => lay({ group: value || null, limits: {} })}
           className="w-48 text-sm"
@@ -249,17 +257,37 @@ export function WorkViews({
           >
             <Kanban className="size-4" />
           </Tool>
+          <Tool
+            label={t("Cronología")}
+            pressed={view.kind === "timeline"}
+            onClick={() =>
+              show({
+                ...view,
+                kind: "timeline",
+                // By person, or by project when there are several.
+                layout: {
+                  ...view.layout,
+                  group: view.layout.group ?? (one ? "assigneeId" : "projectId"),
+                },
+              })
+            }
+          >
+            <ChartGantt className="size-4" />
+          </Tool>
         </div>
         <div className="flex flex-wrap">
           <Tool label={t("Filtros")} onClick={() => setDialog("filters")}>
             <Filter className="size-4" />
           </Tool>
-          <Tool
-            label={view.kind === "board" ? t("Datos de las tarjetas") : t("Columnas")}
-            onClick={() => setDialog("columns")}
-          >
-            <Columns3 className="size-4" />
-          </Tool>
+          {/* A timeline has its columns, and its own way out: «Imprimir y exportar». */}
+          {view.kind === "timeline" ? null : (
+            <Tool
+              label={view.kind === "board" ? t("Datos de las tarjetas") : t("Columnas")}
+              onClick={() => setDialog("columns")}
+            >
+              <Columns3 className="size-4" />
+            </Tool>
+          )}
           {view.kind === "table" && !view.layout.group ? (
             <Tool
               label={t("Ver como árbol")}
@@ -269,9 +297,11 @@ export function WorkViews({
               {view.layout.tree ? <ListTree className="size-4" /> : <Rows3 className="size-4" />}
             </Tool>
           ) : null}
-          <Tool label={t("Descargar CSV")} disabled={sending} onClick={() => void download()}>
-            <Download className="size-4" />
-          </Tool>
+          {view.kind === "timeline" ? null : (
+            <Tool label={t("Descargar CSV")} disabled={sending} onClick={() => void download()}>
+              <Download className="size-4" />
+            </Tool>
+          )}
           {keeps ? (
             <Tool label={t("Guardar vista")} onClick={() => setDialog("save")}>
               <Save className="size-4" />
@@ -320,7 +350,31 @@ export function WorkViews({
           </li>
         </ul>
       ) : null}
-      {view.kind === "board" ? (
+      {view.kind === "timeline" ? (
+        <WorkTimeline
+          view={shown}
+          options={options}
+          projectId={projectId}
+          title={chosen?.name ?? title}
+          onLayout={lay}
+          onOpen={onOpen}
+          onUndated={() =>
+            show({
+              ...view,
+              kind: "table",
+              query: {
+                ...view.query,
+                where: [
+                  ...view.query.where.filter(
+                    (one) => !UNDATED.some((undated) => undated.field === one.field),
+                  ),
+                  ...UNDATED,
+                ],
+              },
+            })
+          }
+        />
+      ) : view.kind === "board" ? (
         <WorkBoard
           view={shown}
           options={options}

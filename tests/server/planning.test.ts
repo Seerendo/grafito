@@ -297,7 +297,7 @@ test("a holiday moves nothing by itself: the project says it has to be reviewed"
   const plan = await read();
   assert.equal(plan.calendarChanged, true);
   assert.equal(plan.pending, 1);
-  assert.deepEqual(plan.rows[0].next, { start: "2027-01-04", finish: "2027-01-07" });
+  assert.deepEqual(plan.rows[0].next, { start: "2027-01-04", finish: "2027-01-07", days: 3 });
   assert.equal(await dates(a), "01-04 01-06");
   // Those of another organization have nothing to do with it.
   ok(await saveCalendar("root", { scope: "org", ownerId: "o1" }));
@@ -652,6 +652,116 @@ test("a simulation leaves every row as it was", async () => {
   assert.equal(state, "preview");
   assert.equal(preview.total, 1);
   assert.equal(await photo(), before);
+});
+
+test("one that is dragged keeps its working days, and one that is pulled changes them", async () => {
+  await instance();
+  const id = await project();
+  const place = async (one: string, where: Record<string, unknown>) =>
+    change("blas", id, { items: [{ id: one, version: (await row(one)).version, place: where }] });
+  const hand = await make(id, "A mano", { startDate: "2027-01-04", endDate: "2027-01-06" });
+  // From a Friday, three working days end on Tuesday.
+  ok(await place(hand, { start: "2027-01-08" }));
+  assert.equal(await dates(hand), "01-08 01-12");
+  ok(await place(hand, { finish: "2027-01-13" }));
+  assert.equal(await dates(hand), "01-08 01-13");
+
+  const a = await auto(id, "A", 2);
+  await accept("ana", id, { replan: true });
+  ok(await place(a, { finish: "2027-01-12", since: "2027-01-04" }));
+  assert.equal(await dates(a), "01-04 01-12");
+  assert.equal(
+    (await sql<{ n: number }>`select duration_days as n from work_package where id = ${a}`)[0]!.n,
+    7,
+  );
+  ok(await place(a, { start: "2027-01-05" }));
+  assert.equal(await dates(a), "01-05 01-13");
+
+  const point = await make(id, "Hito", { typeId: "milestone", endDate: "2027-01-15" });
+  ok(await place(point, { start: "2027-01-18" }));
+  assert.equal(await dates(point), "01-18 01-18");
+
+  const effort = { scheduleMode: "auto", durationFrom: "effort", estimatedMinutes: 960 };
+  const hours = await make(id, "Por esfuerzo", effort);
+  await accept("ana", id, { replan: true }).catch(() => null);
+  refused(await place(hours, { finish: "2027-01-20", since: "2027-01-04" }), /esfuerzo/);
+  refused(await change("carla", id, { items: [] }), /./);
+  const { plan } = ok(await plans.planRead!({ as: "blas", data: { projectId: id } }));
+  const can = Object.fromEntries(
+    plan.rows.map((one: any) => [one.title, [one.movable, one.resizable]]),
+  );
+  assert.deepEqual(can["A"], [true, true]);
+  assert.deepEqual(can["Hito"], [true, false]);
+  assert.deepEqual(can["Por esfuerzo"], [true, false]);
+  // Saturday and Sunday are not worked, whatever day it is counted from.
+  const at = (day: string) =>
+    plan.worked.days[(Date.parse(day) - Date.parse(plan.worked.from)) / 86_400_000];
+  assert.deepEqual(["2027-01-08", "2027-01-09", "2027-01-10", "2027-01-11"].map(at), [
+    "1",
+    "0",
+    "0",
+    "1",
+  ]);
+});
+
+test("a simulation comes back whole, and can be gone on with and asked for real", async () => {
+  await instance();
+  const id = await project();
+  const [a, b] = [await auto(id, "A", 3), await auto(id, "B", 2)];
+  const secret = await auto(id, "Secreto", 1, { reserved: true });
+  await accept("ana", id, { link: [after1(a, b), after1(b, secret)] });
+  const versions = [(await row(a)).version, (await row(b)).version];
+  const first = ok(
+    await change("blas", id, {
+      items: [
+        { id: a, version: versions[0], place: { finish: "2027-01-08", since: "2027-01-04" } },
+      ],
+      simulate: true,
+    }),
+  );
+  assert.equal(first.preview.hidden, true);
+  assert.ok(!JSON.stringify(first).includes("Secreto"));
+  const next = (answer: any, one: string) =>
+    answer.simulated.plan.rows.find((item: any) => item.id === one).next;
+  assert.deepEqual(next(first, b), { start: "2027-01-11", finish: "2027-01-12", days: 2 });
+  assert.deepEqual(first.simulated.items, [
+    { id: a, version: versions[0], patch: { durationDays: 5 } },
+  ]);
+  const items = [
+    ...first.simulated.items,
+    { id: b, version: versions[1], place: { start: "2027-01-14" } },
+  ];
+  const second = ok(await change("ana", id, { items, simulate: true }));
+  assert.equal(next(second, b).start, "2027-01-14");
+  assert.equal(await dates(b), "01-07 01-08");
+  await accept("ana", id, { items: second.simulated.items });
+  assert.deepEqual([await dates(a), await dates(b)], ["01-04 01-08", "01-14 01-15"]);
+});
+
+test("without a calendar a simulation writes nothing either", async () => {
+  await sql`delete from work_calendar`;
+  const id = await project();
+  const a = await make(id, "A", { startDate: "2027-01-04", endDate: "2027-01-05" });
+  const items = [{ id: a, version: 1, patch: { endDate: "2027-01-08" } }];
+  refused(await change("ana", id, { items, simulate: true }), /qué días se trabaja/);
+  assert.equal(await dates(a), "01-04 01-05");
+  // Dragged by hand it keeps its days as they are counted by everybody.
+  const drag = [{ id: a, version: 1, place: { start: "2027-01-08" } }];
+  ok(await change("ana", id, { items: drag }));
+  assert.equal(await dates(a), "01-08 01-09");
+});
+
+test("what is blocked is only told of what the reader may see", async () => {
+  await instance();
+  const id = await project();
+  const [a, secret] = [await auto(id, "A", 1), await auto(id, "S", 1, { reserved: true })];
+  await sql`insert into work_relation (id, from_id, to_id, kind, created_at)
+    values ('rel-b', ${secret}, ${a}, 'blocks', 0)`;
+  const read = async (as: string) =>
+    ok(await plans.planRead!({ as, data: { projectId: id } })).plan.rows.find(
+      (one: any) => one.id === a,
+    ).blocked;
+  assert.deepEqual([await read("ana"), await read("blas")], [true, false]);
 });
 
 test("a template takes along how long each one is and what it waits for", async () => {

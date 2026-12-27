@@ -3,13 +3,12 @@ import { t } from "@/app/i18n";
 import { failed, type Failure } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { planChange } from "@/server/planning.functions";
-import type { PackagePatch } from "@/server/projects/packages";
-import type { NewLink, PlanPreview } from "@/server/projects/planning";
+import type { NewLink, PlanItemAsk, PlanPreview } from "@/server/projects/planning";
 import { Preview } from "./Preview";
 
-type Ask = {
+export type Ask = {
   projectId: string;
-  items?: { id: string; version: number; patch: PackagePatch }[];
+  items?: PlanItemAsk[];
   link?: NewLink[];
   unlink?: string[];
   from?: string;
@@ -23,14 +22,23 @@ type Ask = {
  */
 export function usePlanChange(onDone: () => void): {
   change: (ask: Ask) => Promise<Failure | null>;
+  /** The same, but it ends when the question is answered too: whether it was written. */
+  settle: (ask: Ask) => Promise<Failure | boolean>;
   busy: boolean;
   element: ReactNode;
 } {
   const [asked, setAsked] = useState<{ ask: Ask; preview: PlanPreview } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** Who waits for the question to be answered. */
+  const waits = useRef<((written: boolean) => void) | null>(null);
+  const answered = (written: boolean) => {
+    waits.current?.(written);
+    waits.current = null;
+  };
   /** Closed while it was being accepted: what comes back does not open it again. */
   const turn = useRef(0);
+  const open = useRef(false);
   const send = async (ask: Ask, accept: string | null) => {
     const mine = (turn.current += 1);
     setBusy(true);
@@ -39,8 +47,11 @@ export function usePlanChange(onDone: () => void): {
     if (!answer?.ok) return failed(answer);
     if (answer.state === "preview") {
       if (mine === turn.current) setAsked({ ask, preview: answer.preview });
+      open.current = mine === turn.current;
     } else {
       setAsked(null);
+      open.current = false;
+      answered(true);
       const { length } = answer.moved;
       if (length)
         toast(
@@ -54,6 +65,12 @@ export function usePlanChange(onDone: () => void): {
     setError("");
     return send(ask, null);
   };
+  const settle = async (ask: Ask) => {
+    const failure = await change(ask);
+    if (failure) return failure;
+    if (!open.current) return true;
+    return new Promise<boolean>((resolve) => (waits.current = resolve));
+  };
   const accept = async () => {
     if (!asked) return;
     setError("");
@@ -62,6 +79,7 @@ export function usePlanChange(onDone: () => void): {
   };
   return {
     change,
+    settle,
     busy,
     element: asked ? (
       <Preview
@@ -72,6 +90,8 @@ export function usePlanChange(onDone: () => void): {
         onClose={() => {
           turn.current += 1;
           setAsked(null);
+          open.current = false;
+          answered(false);
         }}
       />
     ) : null,

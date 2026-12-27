@@ -145,6 +145,16 @@ export function printPicture(url: string, title: string, free?: () => void): Pro
   });
 }
 
+/** Drawings, each on its own landscape sheet. */
+export function printSheets(sheets: readonly string[], title: string): Promise<void> {
+  return printHtml(sheets.map((sheet) => `<div class="sheet">${sheet}</div>`).join(""), {
+    title,
+    css: `@page{size:A4 landscape;margin:10mm} body{color-scheme:light}
+.sheet{break-after:page;break-inside:avoid} .sheet:last-child{break-after:auto}
+svg{display:block;max-width:100%;height:auto}`,
+  });
+}
+
 /** Plain text as it is written. */
 export function printText(text: string, title: string): Promise<void> {
   return printHtml(`<pre>${escapeHtml(text)}</pre>`, {

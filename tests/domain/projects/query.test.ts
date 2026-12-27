@@ -3,13 +3,19 @@ import { test } from "node:test";
 import {
   checkQuery,
   dayOf,
+  daysOf,
   groups,
   isDay,
+  layoutSchema,
   MOMENTS,
   MY_LISTS,
   querySchema,
   sorts,
+  timelineOf,
+  UNDATED,
   valuesOf,
+  VIEW_KINDS,
+  viewSchema,
   type Known,
 } from "../../../src/domain/projects/query.ts";
 
@@ -79,6 +85,52 @@ test("only what has an order is sorted by, and only what is one of a few is grou
   assert.ok(
     !groups("title", KNOWN) && !groups("fields.areas", KNOWN) && !groups("fields.cost", KNOWN),
   );
+});
+
+test("a timeline: its groups in the order they come, and those without dates only counted", () => {
+  const item = (key: string, startDate: string | null, endDate: string | null) => ({
+    key,
+    startDate,
+    endDate,
+  });
+  const { groups, undated } = timelineOf(
+    [
+      item("ana", "2026-06-01", "2026-06-05"),
+      item("ana", null, "2026-06-20"),
+      item("", null, null),
+      item("blas", "2026-07-10", "2026-07-01"),
+      item("ana", "2026-05-20", null),
+      item("blas", null, null),
+    ],
+    (one) => one.key,
+  );
+  assert.equal(undated, 2);
+  assert.deepEqual(
+    groups.map((group) => [group.key, group.items.length, group.span]),
+    [
+      ["ana", 3, { start: "2026-05-20", finish: "2026-06-20" }],
+      // Written the other way round, it is drawn the right way.
+      ["blas", 1, { start: "2026-07-01", finish: "2026-07-10" }],
+    ],
+  );
+  assert.deepEqual(daysOf({ startDate: null, endDate: "2026-06-20" }), {
+    start: "2026-06-20",
+    finish: "2026-06-20",
+  });
+  assert.equal(daysOf({ startDate: null, endDate: null }), null);
+  assert.deepEqual(checkQuery(querySchema.parse({ where: UNDATED }), new Map()), []);
+});
+
+test("a timeline is a view that keeps its scale; a view saved before has one", () => {
+  assert.ok(VIEW_KINDS.includes("timeline"));
+  assert.equal(layoutSchema.parse({}).zoom, "week");
+  assert.equal(layoutSchema.parse({ zoom: "month", group: "assigneeId" }).zoom, "month");
+  assert.ok(!layoutSchema.safeParse({ zoom: "century" }).success);
+  assert.ok(
+    viewSchema.safeParse({ name: "Plan", kind: "timeline", query: {}, layout: { zoom: "day" } })
+      .success,
+  );
+  assert.ok(!viewSchema.safeParse({ name: "x", kind: "gantt", query: {}, layout: {} }).success);
 });
 
 test("the lists that are always there can be asked, alone and narrowed", () => {

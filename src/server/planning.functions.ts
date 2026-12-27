@@ -51,7 +51,18 @@ const linkShape = z.strictObject({
 const changeShape = z.object({
   projectId: id,
   items: z
-    .array(z.object({ id, version: z.number().int().positive(), patch: planPatch }))
+    .array(
+      z.object({
+        id,
+        version: z.number().int().positive(),
+        patch: planPatch.default({}),
+        place: z
+          .strictObject({ start: day, finish: day, since: day })
+          .partial()
+          .refine((place) => place.start || place.finish)
+          .optional(),
+      }),
+    )
     .max(200)
     .default([]),
   link: z.array(linkShape).max(100).default([]),

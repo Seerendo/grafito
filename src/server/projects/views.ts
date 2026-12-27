@@ -94,12 +94,9 @@ export function saveView(
     if (ask.view.layout.group && !groups(ask.view.layout.group, known))
       throw new ProjectError("No se puede agrupar por ese campo.");
     const owner = mine ? actor.id : null;
-    const saved = [
-      name,
-      ask.view.kind,
-      JSON.stringify(query),
-      JSON.stringify(ask.view.layout),
-    ] as const;
+    // Only a board has limits: elsewhere they would come back to one made from it.
+    const layout = ask.view.kind === "board" ? ask.view.layout : { ...ask.view.layout, limits: {} };
+    const saved = [name, ask.view.kind, JSON.stringify(query), JSON.stringify(layout)] as const;
     let done: { id: string; version: number } | undefined;
     if (ask.id) {
       const [was] = await tx<{ version: number }>`

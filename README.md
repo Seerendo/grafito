@@ -1886,7 +1886,7 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 Projects of an organization, with the people, teams and organizations that take part in them. It is
 off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
 work packages with their own fields and workflows, the tracker, tables, boards, a REST API and the plan
-of dates. There is no Gantt chart nor load of people yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+of dates. There is no load of people yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1933,6 +1933,10 @@ of dates. There is no Gantt chart nor load of people yet; [the design](docs/PROJ
   moves. A parent has the dates of what is inside it. Whatever moves packages nobody touched is shown first, and written only as
   it was shown, by who manages the project. Starting and finishing a package write the days it happened. The method and its limits
   are in [docs/PROJECTS-SCHEDULING.md](docs/PROJECTS-SCHEDULING.md).
+- **Gantt**. The same plan drawn in time: drag a bar to move a package, pull its end to change how long it is, join two bars to make one
+  wait for the other; or press F2 on a row and write it. **¿Y si…?** tries changes without saving them. **Líneas base** keeps a copy of
+  the plan, draws it under the current one and compares them. **Imprimir y exportar** gives landscape sheets, an SVG or a CSV. On a phone
+  it is a list by date. In **Tabla y tablero**, **Cronología** draws the packages of any view by person, team, project or another field.
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
   assistant reads projects and packages, and does not change them; what the policy of a classification
   closes to assistants does not exist for them, not even in a count.

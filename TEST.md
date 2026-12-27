@@ -3875,6 +3875,23 @@ counts of «Mis tareas», 22; the board of a project of 10,000, 51; that of all 
 | Planned while others edit, make, move and close packages: nobody waits for ever                                             | ✅     |
 | The plan in Chrome: calendar, dependencies, preview and who may accept it                                                   | ✅     |
 
+## Round 194: projects, phase 6 (Gantt, simulation, baselines and timeline)
+
+`tests/domain/projects/{gantt,gantt-svg,query}.test.ts`, `tests/server/{planning,baselines,work-views}.test.ts`. In Chrome, on the
+built image: `tests/e2e/gantt.e2e.mjs`. Measured with up to 10,000 packages by `tests/e2e/gantt-load.mjs`; the figures are in
+[docs/PROJECTS-SCHEDULING.md](docs/PROJECTS-SCHEDULING.md), 7.5.
+
+| Case                                                                                                                          | Result |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A bar that is dragged keeps its working days; one that is pulled changes how long it is, and one by effort says why not       | ✅     |
+| What moves others is seen before; one asked to go before what it waits for says why it stays                                  | ✅     |
+| A simulation adds one change to another, goes back by steps, writes nothing, and is applied through the same preview          | ✅     |
+| All that is done by dragging is done with the keyboard and a form                                                             | ✅     |
+| A baseline cannot be altered; it is compared, and whoever cannot see a package is told that something is hidden, not how much | ✅     |
+| The timeline has the same dates as the table, in groups, and is kept in a view                                                | ✅     |
+| On paper, in an SVG and in a CSV goes only what its classification lets out, and it is written in the activity                | ✅     |
+| On a phone it is a list by date, and the drawing can be opened                                                                | ✅     |
+
 ## Useful commands
 
 ```bash

@@ -9,6 +9,7 @@ import { projectChanges, projectState } from "@/server/projects.functions";
 import type { ProjectChange, ReadProject } from "@/server/projects/projects";
 import { NewProject } from "./NewProject";
 import { ProjectMembers } from "./ProjectMembers";
+import { GanttTab } from "./plan/GanttTab";
 import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
 import { Tabs } from "./ProjectsScreen";
@@ -71,6 +72,7 @@ export function ProjectPage({
     { id: "trabajo", label: t("Trabajo") },
     { id: "vistas", label: t("Tabla y tablero") },
     { id: "plan", label: t("Planificación") },
+    { id: "gantt", label: t("Gantt") },
     { id: "tracker", label: t("Tracker") },
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
@@ -156,6 +158,8 @@ export function ProjectPage({
           />
         ) : chosen === "plan" ? (
           <PlanTab projectId={project.id} onOpen={onWork} />
+        ) : chosen === "gantt" ? (
+          <GanttTab project={project} onOpen={onWork} />
         ) : chosen === "tracker" ? (
           <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
         ) : chosen === "participantes" ? (
@@ -305,6 +309,8 @@ const SAYS: Record<string, string> = {
   "view-saved": "{0} guardó la vista {1}",
   "view-removed": "{0} quitó la vista {1}",
   "version-removed": "{0} quitó la versión {1}",
+  "baseline-made": "{0} guardó la línea base {1}",
+  "baseline-removed": "{0} eliminó la línea base {1}",
 };
 
 /** What fills the sentence of each kind: by the field of the change, or the subject and role. */
@@ -318,7 +324,7 @@ function varsOf(entry: ProjectChange): Record<string, string> {
     return { 1: shown("", subject?.to), 2: shown("", role?.to) };
   }
   if (entry.kind === "flow-moved") return { 1: of("typeId"), 2: of("flow") };
-  if (entry.kind.startsWith("version-")) return { 1: of("name") };
+  if (/^(version|baseline|view)-/.test(entry.kind)) return { 1: of("name") };
   return {};
 }
 

@@ -11,8 +11,10 @@ import {
   dayOf,
   groups,
   kindOf,
+  MOMENTS,
   MOST,
   PAGE,
+  querySchema,
   valuesOf,
   type Condition,
   type WorkQuery,
@@ -549,6 +551,30 @@ export async function findWork(
     names: ask.fields?.length ? await namesIn(reader, packages, asked.known) : {},
     next: rows.length > limit ? pack(shown.at(-1)!.keys) : null,
   };
+}
+
+/** Those of a project that something open keeps waiting, as far as the reader may know. */
+export async function blockedIn(reader: Reader, projectId: string): Promise<Set<string>> {
+  const query = querySchema.parse({ projects: [projectId], where: MOMENTS.blocked });
+  const asked = await ready(reader, query);
+  const rows = await reader.sql.query<{ id: string }>(
+    `${asked.reach} select w.id from work_package w
+     join reach r on r.project_id = w.project_id where ${asked.where}`,
+    asked.values,
+  );
+  return new Set(rows.map((row) => row.id));
+}
+
+/** Of these packages, those that the reader reaches and whose classification is one of its levels. */
+export async function mayLeave(reader: Reader, ids: readonly string[]): Promise<string[]> {
+  const rows = await reader.sql.query<{ id: string }>(
+    `${reachOf("select a.project_id, a.level from project_access($1) a")}
+     select w.id from work_package w join reach r on r.project_id = w.project_id
+     where w.id = any(string_to_array($2, ${LINES})) and w.deleted_at is null and ${SEEN}
+       and ${LEVEL_OF} = any(string_to_array($3, ${LINES}))`,
+    [reader.actor.id, list(ids), list(reader.levels ?? LEVELS)],
+  );
+  return rows.map((row) => row.id);
 }
 
 export type GroupCount = { key: string; count: number };
