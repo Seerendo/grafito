@@ -13,6 +13,8 @@ import { graphTools } from "./tools/graph.ts";
 import { calendarTools } from "./tools/calendar.ts";
 import { sharingTools } from "./tools/sharing.ts";
 import { mailMoreTools, mailTools } from "./tools/mail.ts";
+import { projectTools } from "./tools/projects.ts";
+import { extensionActive } from "@/server/extensions";
 import type { Tool } from "./tools/tool.ts";
 import type { ToolCall, ToolSpec } from "./types.ts";
 import { localizeResult, localizeSpec, markedFrom } from "./localize.ts";
@@ -34,7 +36,15 @@ export const ALL_TOOLS: Tool[] = [
   ...mailMoreTools,
   ...calendarTools,
   ...sharingTools,
+  ...projectTools,
 ];
+
+/** The extensions some tools need that are on now: give it to `vaultTools` as `extensions`. */
+export async function activeExtensions(sql: Sql): Promise<Set<string>> {
+  const needed = [...new Set(ALL_TOOLS.flatMap((tool) => tool.extension ?? []))];
+  const on = await Promise.all(needed.map((id) => extensionActive(sql, id)));
+  return new Set(needed.filter((_, index) => on[index]));
+}
 
 function capsFor(profile: UserProfile): VaultCaps {
   const allows = (key: string) => profile.isAdmin || profile.permissions.includes(key);
@@ -67,6 +77,8 @@ export function vaultTools(
     note?: (call: CallNote) => void;
     /** Somebody of another instance: only these tools, and all they give is marked as of here. */
     visitor?: { host: string; tools: readonly string[] };
+    /** Those on (`activeExtensions`); a tool of one that is not here is not offered. */
+    extensions?: ReadonlySet<string>;
   } = {},
 ): {
   tools: { spec: ToolSpec; writes: boolean; destructive: boolean }[];
@@ -79,6 +91,7 @@ export function vaultTools(
     (tool) =>
       (profile.isAdmin || profile.permissions.includes(tool.permission)) &&
       !(token.readOnly && tool.writes) &&
+      (!tool.extension || token.extensions?.has(tool.extension) === true) &&
       (!visitor || visitor.tools.includes(tool.spec.name)),
   );
   const context = { sql, userId, profile };

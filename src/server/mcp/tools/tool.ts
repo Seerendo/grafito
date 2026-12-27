@@ -15,6 +15,8 @@ export type ToolContext = {
 export type Tool = {
   spec: ToolSpec;
   permission: string;
+  /** Not offered while this extension is off; the tool also asks when it runs. */
+  extension?: string;
   /** Creates or changes content. */
   writes?: boolean;
   /** Sends something to the trash or removes it; MCP clients ask before calling it. */

@@ -3831,6 +3831,27 @@ around it, and what that found was corrected with a test each.
 With 110,000 packages in 500 projects, 5% of them reserved: a list of a project of 10,000, 40 ms; what is to be triaged, 31 ms; a
 search, 21 ms; choosing one among all, 124 ms (it was 3.2 s: who may see each reserved one is now worked out once for each person).
 
+## Round 192: projects, phase 4 (views, REST and assistants)
+
+`tests/domain/projects/query.test.ts`, `tests/server/work-views.test.ts`, `tests/server/projects-api.test.ts`,
+`tests/server/mcp-projects.test.ts` and, in Chrome, `tests/e2e/work-views.e2e.mjs`.
+
+| Case                                                                                                              | Result |
+| ----------------------------------------------------------------------------------------------------------------- | ------ |
+| A list, its count, its groups, its board and its file agree, and none has anything of a project out of reach      | ✅     |
+| A page follows another without missing nor repeating, in 17 orders and by custom fields                           | ✅     |
+| «Today», «this week» and «late» are those of the day where the reader is                                          | ✅     |
+| What is asked badly is refused, and nothing written in it reaches the SQL                                         | ✅     |
+| A saved view gives each reader their own answer; one of a project is changed by whoever made it or manages it     | ✅     |
+| Several at once: each with its own permission; what cannot be changed says why, and the rest is done              | ✅     |
+| A card dragged, moved with the keyboard and from its button takes the step of its workflow; a full column refuses | ✅     |
+| REST: a package sent twice with its id is made once, also at the same time; a change without version is a 428     | ✅     |
+| An assistant does not see, count nor suspect what the policy of its level closes, not even as what blocks another | ✅     |
+| Projects, work packages and tracker in Chrome as before                                                           | ✅     |
+
+With 110,000 packages in 500 projects, on PostgreSQL 16: a page of a project of 10,000, 21 ms; of all the work, 72; my tasks, 24; the eight
+counts of «Mis tareas», 22; the board of a project of 10,000, 51; that of all the work, 390 (it was 2.6 s: it is counted apart from ordering it).
+
 ## Useful commands
 
 ```bash

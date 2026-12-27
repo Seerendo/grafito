@@ -12,6 +12,8 @@ import { ProjectMembers } from "./ProjectMembers";
 import { ProjectSettings } from "./ProjectSettings";
 import { Tabs } from "./ProjectsScreen";
 import { Dot } from "./parts";
+import { Counts } from "./views/Counts";
+import { WorkViews } from "./views/WorkViews";
 import { WorkList } from "./work/WorkList";
 
 const MarkdownView = lazy(() =>
@@ -66,6 +68,7 @@ export function ProjectPage({
   const tabs = [
     { id: "resumen", label: t("Resumen") },
     { id: "trabajo", label: t("Trabajo") },
+    { id: "vistas", label: t("Tabla y tablero") },
     { id: "tracker", label: t("Tracker") },
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
@@ -141,6 +144,14 @@ export function ProjectPage({
         ) : null}
         {chosen === "trabajo" ? (
           <WorkList key="trabajo" project={project} me={me} onOpen={onWork} />
+        ) : chosen === "vistas" ? (
+          <WorkViews
+            place={`project ${project.id}`}
+            projectId={project.id}
+            manages={manages && !project.archived}
+            title={project.name}
+            onOpen={onWork}
+          />
         ) : chosen === "tracker" ? (
           <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
         ) : chosen === "participantes" ? (
@@ -150,14 +161,22 @@ export function ProjectPage({
         ) : chosen === "ajustes" ? (
           <ProjectSettings project={project} onChange={load} onGone={onBack} />
         ) : (
-          <Summary project={project} onOpen={onOpen} />
+          <Summary project={project} onOpen={onOpen} onViews={() => onTab("vistas")} />
         )}
       </div>
     </>
   );
 }
 
-function Summary({ project, onOpen }: { project: ReadProject; onOpen: (id: string) => void }) {
+function Summary({
+  project,
+  onOpen,
+  onViews,
+}: {
+  project: ReadProject;
+  onOpen: (id: string) => void;
+  onViews: () => void;
+}) {
   const [making, setMaking] = useState(false);
   const facts: [string, React.ReactNode][] = [
     [t("Qué es"), t(KINDS[project.kind])],
@@ -181,6 +200,7 @@ function Summary({ project, onOpen }: { project: ReadProject; onOpen: (id: strin
   return (
     <div className="mx-auto grid max-w-6xl items-start gap-6 @4xl:grid-cols-[1fr_20rem]">
       <div className="grid min-w-0 gap-6">
+        <Counts projectId={project.id} onOpen={onViews} />
         {texts.length ? (
           texts.map((part) => (
             <section key={part.title}>
@@ -278,6 +298,8 @@ const SAYS: Record<string, string> = {
   "member-removed": "{0} sacó a {1} del proyecto",
   "flow-moved": "{0} pasó los paquetes de tipo {1} a la versión {2} de su flujo",
   "version-saved": "{0} guardó la versión {1}",
+  "view-saved": "{0} guardó la vista {1}",
+  "view-removed": "{0} quitó la vista {1}",
   "version-removed": "{0} quitó la versión {1}",
 };
 

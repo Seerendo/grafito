@@ -7,6 +7,8 @@ import { ConfigBoard } from "./ConfigBoard";
 import { ProjectList } from "./ProjectList";
 import { ProjectPage } from "./ProjectPage";
 import { TeamsBoard } from "./TeamsBoard";
+import { MyWork } from "./views/MyWork";
+import { WorkViews } from "./views/WorkViews";
 import { PackagePage } from "./work/PackagePage";
 
 type Reach = { create: boolean; configure: boolean; all: boolean; teams: boolean };
@@ -61,6 +63,8 @@ export function ProjectsScreen() {
     );
   const tabs = [
     { id: "proyectos", label: t("Proyectos") },
+    { id: "tareas", label: t("Mis tareas") },
+    { id: "vistas", label: t("Todo el trabajo") },
     { id: "plantillas", label: t("Plantillas") },
     ...(reach?.teams ? [{ id: "equipos", label: t("Equipos") }] : []),
     ...(reach?.configure ? [{ id: "configuracion", label: t("Configuración") }] : []),
@@ -76,6 +80,10 @@ export function ProjectsScreen() {
           </p>
         ) : !reach ? (
           <p className="text-sm text-muted">{t("Cargando…")}</p>
+        ) : tab === "tareas" ? (
+          <MyWork onOpen={openWork} />
+        ) : tab === "vistas" ? (
+          <WorkViews place="all" projectId={null} title={t("Todo el trabajo")} onOpen={openWork} />
         ) : tab === "equipos" ? (
           <TeamsBoard />
         ) : tab === "configuracion" ? (

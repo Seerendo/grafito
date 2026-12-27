@@ -1,6 +1,6 @@
 # Projects & Tracker: design
 
-> **Status: phases 1 and 2 are built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
+> **Status: phases 1 to 4 are built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
 > The owner asked to take the recommended option at each decision and to go on through the phases; every decision is below and may
 > be changed.
 
@@ -125,6 +125,13 @@ Decision 16 is about people's working life and may depend on the local law: it d
 | 3     | «Not by the assignee» also counts who was assigned before                                                                                                                                 | Giving the work away does not make it another's                                                                              |
 | 3     | An approval that can no longer be done when the last vote arrives ends there, and it is written                                                                                           | Left waiting, it would stop every other step                                                                                 |
 | 3     | Going to another version of a flow does not close what is open                                                                                                                            | Closing is what the steps are for                                                                                            |
+| 4     | A view is asked with `POST`, although it changes nothing                                                                                                                                  | A question with filters does not fit in an address, and an address is written in logs                                        |
+| 4     | The place of a card in a column is no part of the package: it has no history and no version                                                                                               | Ordering a board would fill the history and clash with whoever edits                                                         |
+| 4     | The limit of a column is of a saved board, and only dragging there asks for it                                                                                                            | From the package itself the workflow rules, not a board                                                                      |
+| 4     | With no project chosen, only what was given to them; an administrator names the project to see it                                                                                         | They would have the packages of everybody among theirs                                                                       |
+| 4     | What stops a package does not say so when it is a reserved one the reader cannot see                                                                                                      | It would tell that it is there                                                                                               |
+| 4     | A board counts its columns apart from ordering them, and shows 100 at most                                                                                                                | With 110,000 packages, 0.4 s instead of 2.6                                                                                  |
+| 4     | What is done to a package and who is told live together in `doing.ts`                                                                                                                     | The window, a board, several at once and REST tell the same                                                                  |
 
 ## 4. Roadmap
 

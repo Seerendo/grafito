@@ -79,6 +79,16 @@ import { Route as ApiV1TablesIdFieldsRouteImport } from './routes/api/v1/tables.
 import { Route as ApiV1TablesIdRowsRouteImport } from './routes/api/v1/tables.$id.rows'
 import { Route as ApiV1TablesIdRowsRowIdRouteImport } from './routes/api/v1/tables.$id.rows.$rowId'
 import { Route as ApiV1TablesIdRowsRowIdHistoryRouteImport } from './routes/api/v1/tables.$id.rows.$rowId.history'
+import { Route as ApiV1ProjectsRouteImport } from './routes/api/v1/projects'
+import { Route as ApiV1ProjectsRefRouteImport } from './routes/api/v1/projects.$ref'
+import { Route as ApiV1ProjectsRefMembersRouteImport } from './routes/api/v1/projects.$ref.members'
+import { Route as ApiV1WorkPackagesRouteImport } from './routes/api/v1/work-packages'
+import { Route as ApiV1WorkPackagesRefRouteImport } from './routes/api/v1/work-packages.$ref'
+import { Route as ApiV1WorkPackagesRefCommentsRouteImport } from './routes/api/v1/work-packages.$ref.comments'
+import { Route as ApiV1WorkPackagesRefDocumentsRouteImport } from './routes/api/v1/work-packages.$ref.documents'
+import { Route as ApiV1WorkPackagesRefHistoryRouteImport } from './routes/api/v1/work-packages.$ref.history'
+import { Route as ApiV1WorkPackagesRefRelationsRouteImport } from './routes/api/v1/work-packages.$ref.relations'
+import { Route as ApiV1WorkPackagesRefTransitionsRouteImport } from './routes/api/v1/work-packages.$ref.transitions'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -433,6 +443,61 @@ const ApiV1TablesIdRowsRowIdHistoryRoute =
     path: '/history',
     getParentRoute: () => ApiV1TablesIdRowsRowIdRoute,
   } as any)
+const ApiV1ProjectsRoute = ApiV1ProjectsRouteImport.update({
+  id: '/api/v1/projects',
+  path: '/api/v1/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1ProjectsRefRoute = ApiV1ProjectsRefRouteImport.update({
+  id: '/$ref',
+  path: '/$ref',
+  getParentRoute: () => ApiV1ProjectsRoute,
+} as any)
+const ApiV1ProjectsRefMembersRoute = ApiV1ProjectsRefMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => ApiV1ProjectsRefRoute,
+} as any)
+const ApiV1WorkPackagesRoute = ApiV1WorkPackagesRouteImport.update({
+  id: '/api/v1/work-packages',
+  path: '/api/v1/work-packages',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1WorkPackagesRefRoute = ApiV1WorkPackagesRefRouteImport.update({
+  id: '/$ref',
+  path: '/$ref',
+  getParentRoute: () => ApiV1WorkPackagesRoute,
+} as any)
+const ApiV1WorkPackagesRefCommentsRoute =
+  ApiV1WorkPackagesRefCommentsRouteImport.update({
+    id: '/comments',
+    path: '/comments',
+    getParentRoute: () => ApiV1WorkPackagesRefRoute,
+  } as any)
+const ApiV1WorkPackagesRefDocumentsRoute =
+  ApiV1WorkPackagesRefDocumentsRouteImport.update({
+    id: '/documents',
+    path: '/documents',
+    getParentRoute: () => ApiV1WorkPackagesRefRoute,
+  } as any)
+const ApiV1WorkPackagesRefHistoryRoute =
+  ApiV1WorkPackagesRefHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
+    getParentRoute: () => ApiV1WorkPackagesRefRoute,
+  } as any)
+const ApiV1WorkPackagesRefRelationsRoute =
+  ApiV1WorkPackagesRefRelationsRouteImport.update({
+    id: '/relations',
+    path: '/relations',
+    getParentRoute: () => ApiV1WorkPackagesRefRoute,
+  } as any)
+const ApiV1WorkPackagesRefTransitionsRoute =
+  ApiV1WorkPackagesRefTransitionsRouteImport.update({
+    id: '/transitions',
+    path: '/transitions',
+    getParentRoute: () => ApiV1WorkPackagesRefRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -505,6 +570,16 @@ export interface FileRoutesByFullPath {
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
   '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
   '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
+  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
+  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
+  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
+  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
+  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
+  '/api/v1/work-packages/$ref/comments': typeof ApiV1WorkPackagesRefCommentsRoute
+  '/api/v1/work-packages/$ref/documents': typeof ApiV1WorkPackagesRefDocumentsRoute
+  '/api/v1/work-packages/$ref/history': typeof ApiV1WorkPackagesRefHistoryRoute
+  '/api/v1/work-packages/$ref/relations': typeof ApiV1WorkPackagesRefRelationsRoute
+  '/api/v1/work-packages/$ref/transitions': typeof ApiV1WorkPackagesRefTransitionsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -576,6 +651,16 @@ export interface FileRoutesByTo {
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
   '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
   '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
+  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
+  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
+  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
+  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
+  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
+  '/api/v1/work-packages/$ref/comments': typeof ApiV1WorkPackagesRefCommentsRoute
+  '/api/v1/work-packages/$ref/documents': typeof ApiV1WorkPackagesRefDocumentsRoute
+  '/api/v1/work-packages/$ref/history': typeof ApiV1WorkPackagesRefHistoryRoute
+  '/api/v1/work-packages/$ref/relations': typeof ApiV1WorkPackagesRefRelationsRoute
+  '/api/v1/work-packages/$ref/transitions': typeof ApiV1WorkPackagesRefTransitionsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -649,6 +734,16 @@ export interface FileRoutesById {
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
   '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
   '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
+  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
+  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
+  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
+  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
+  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
+  '/api/v1/work-packages/$ref/comments': typeof ApiV1WorkPackagesRefCommentsRoute
+  '/api/v1/work-packages/$ref/documents': typeof ApiV1WorkPackagesRefDocumentsRoute
+  '/api/v1/work-packages/$ref/history': typeof ApiV1WorkPackagesRefHistoryRoute
+  '/api/v1/work-packages/$ref/relations': typeof ApiV1WorkPackagesRefRelationsRoute
+  '/api/v1/work-packages/$ref/transitions': typeof ApiV1WorkPackagesRefTransitionsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -723,6 +818,16 @@ export interface FileRouteTypes {
     | '/api/v1/tables/$id/rows'
     | '/api/v1/tables/$id/rows/$rowId'
     | '/api/v1/tables/$id/rows/$rowId/history'
+    | '/api/v1/projects'
+    | '/api/v1/projects/$ref'
+    | '/api/v1/projects/$ref/members'
+    | '/api/v1/work-packages'
+    | '/api/v1/work-packages/$ref'
+    | '/api/v1/work-packages/$ref/comments'
+    | '/api/v1/work-packages/$ref/documents'
+    | '/api/v1/work-packages/$ref/history'
+    | '/api/v1/work-packages/$ref/relations'
+    | '/api/v1/work-packages/$ref/transitions'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -794,6 +899,16 @@ export interface FileRouteTypes {
     | '/api/v1/tables/$id/rows'
     | '/api/v1/tables/$id/rows/$rowId'
     | '/api/v1/tables/$id/rows/$rowId/history'
+    | '/api/v1/projects'
+    | '/api/v1/projects/$ref'
+    | '/api/v1/projects/$ref/members'
+    | '/api/v1/work-packages'
+    | '/api/v1/work-packages/$ref'
+    | '/api/v1/work-packages/$ref/comments'
+    | '/api/v1/work-packages/$ref/documents'
+    | '/api/v1/work-packages/$ref/history'
+    | '/api/v1/work-packages/$ref/relations'
+    | '/api/v1/work-packages/$ref/transitions'
   id:
     | '__root__'
     | '/'
@@ -866,6 +981,16 @@ export interface FileRouteTypes {
     | '/api/v1/tables/$id/rows'
     | '/api/v1/tables/$id/rows/$rowId'
     | '/api/v1/tables/$id/rows/$rowId/history'
+    | '/api/v1/projects'
+    | '/api/v1/projects/$ref'
+    | '/api/v1/projects/$ref/members'
+    | '/api/v1/work-packages'
+    | '/api/v1/work-packages/$ref'
+    | '/api/v1/work-packages/$ref/comments'
+    | '/api/v1/work-packages/$ref/documents'
+    | '/api/v1/work-packages/$ref/history'
+    | '/api/v1/work-packages/$ref/relations'
+    | '/api/v1/work-packages/$ref/transitions'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -927,6 +1052,8 @@ export interface RootRouteChildren {
   ApiSharedIdDownloadRoute: typeof ApiSharedIdDownloadRoute
   ApiSharedIdTreeRoute: typeof ApiSharedIdTreeRoute
   ApiCallsRecordingsIdStepRoute: typeof ApiCallsRecordingsIdStepRoute
+  ApiV1ProjectsRoute: typeof ApiV1ProjectsRouteWithChildren
+  ApiV1WorkPackagesRoute: typeof ApiV1WorkPackagesRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -1421,6 +1548,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1TablesIdRowsRowIdHistoryRouteImport
       parentRoute: typeof ApiV1TablesIdRowsRowIdRoute
     }
+    '/api/v1/projects': {
+      id: '/api/v1/projects'
+      path: '/api/v1/projects'
+      fullPath: '/api/v1/projects'
+      preLoaderRoute: typeof ApiV1ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/projects/$ref': {
+      id: '/api/v1/projects/$ref'
+      path: '/$ref'
+      fullPath: '/api/v1/projects/$ref'
+      preLoaderRoute: typeof ApiV1ProjectsRefRouteImport
+      parentRoute: typeof ApiV1ProjectsRoute
+    }
+    '/api/v1/projects/$ref/members': {
+      id: '/api/v1/projects/$ref/members'
+      path: '/members'
+      fullPath: '/api/v1/projects/$ref/members'
+      preLoaderRoute: typeof ApiV1ProjectsRefMembersRouteImport
+      parentRoute: typeof ApiV1ProjectsRefRoute
+    }
+    '/api/v1/work-packages': {
+      id: '/api/v1/work-packages'
+      path: '/api/v1/work-packages'
+      fullPath: '/api/v1/work-packages'
+      preLoaderRoute: typeof ApiV1WorkPackagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/work-packages/$ref': {
+      id: '/api/v1/work-packages/$ref'
+      path: '/$ref'
+      fullPath: '/api/v1/work-packages/$ref'
+      preLoaderRoute: typeof ApiV1WorkPackagesRefRouteImport
+      parentRoute: typeof ApiV1WorkPackagesRoute
+    }
+    '/api/v1/work-packages/$ref/comments': {
+      id: '/api/v1/work-packages/$ref/comments'
+      path: '/comments'
+      fullPath: '/api/v1/work-packages/$ref/comments'
+      preLoaderRoute: typeof ApiV1WorkPackagesRefCommentsRouteImport
+      parentRoute: typeof ApiV1WorkPackagesRefRoute
+    }
+    '/api/v1/work-packages/$ref/documents': {
+      id: '/api/v1/work-packages/$ref/documents'
+      path: '/documents'
+      fullPath: '/api/v1/work-packages/$ref/documents'
+      preLoaderRoute: typeof ApiV1WorkPackagesRefDocumentsRouteImport
+      parentRoute: typeof ApiV1WorkPackagesRefRoute
+    }
+    '/api/v1/work-packages/$ref/history': {
+      id: '/api/v1/work-packages/$ref/history'
+      path: '/history'
+      fullPath: '/api/v1/work-packages/$ref/history'
+      preLoaderRoute: typeof ApiV1WorkPackagesRefHistoryRouteImport
+      parentRoute: typeof ApiV1WorkPackagesRefRoute
+    }
+    '/api/v1/work-packages/$ref/relations': {
+      id: '/api/v1/work-packages/$ref/relations'
+      path: '/relations'
+      fullPath: '/api/v1/work-packages/$ref/relations'
+      preLoaderRoute: typeof ApiV1WorkPackagesRefRelationsRouteImport
+      parentRoute: typeof ApiV1WorkPackagesRefRoute
+    }
+    '/api/v1/work-packages/$ref/transitions': {
+      id: '/api/v1/work-packages/$ref/transitions'
+      path: '/transitions'
+      fullPath: '/api/v1/work-packages/$ref/transitions'
+      preLoaderRoute: typeof ApiV1WorkPackagesRefTransitionsRouteImport
+      parentRoute: typeof ApiV1WorkPackagesRefRoute
+    }
   }
 }
 
@@ -1537,6 +1734,60 @@ const WopiFilesIdRouteWithChildren = WopiFilesIdRoute._addFileChildren(
   WopiFilesIdRouteChildren,
 )
 
+interface ApiV1ProjectsRefRouteChildren {
+  ApiV1ProjectsRefMembersRoute: typeof ApiV1ProjectsRefMembersRoute
+}
+
+const ApiV1ProjectsRefRouteChildren: ApiV1ProjectsRefRouteChildren = {
+  ApiV1ProjectsRefMembersRoute: ApiV1ProjectsRefMembersRoute,
+}
+
+const ApiV1ProjectsRefRouteWithChildren = ApiV1ProjectsRefRoute._addFileChildren(
+  ApiV1ProjectsRefRouteChildren,
+)
+
+interface ApiV1ProjectsRouteChildren {
+  ApiV1ProjectsRefRoute: typeof ApiV1ProjectsRefRouteWithChildren
+}
+
+const ApiV1ProjectsRouteChildren: ApiV1ProjectsRouteChildren = {
+  ApiV1ProjectsRefRoute: ApiV1ProjectsRefRouteWithChildren,
+}
+
+const ApiV1ProjectsRouteWithChildren = ApiV1ProjectsRoute._addFileChildren(
+  ApiV1ProjectsRouteChildren,
+)
+
+interface ApiV1WorkPackagesRefRouteChildren {
+  ApiV1WorkPackagesRefCommentsRoute: typeof ApiV1WorkPackagesRefCommentsRoute
+  ApiV1WorkPackagesRefDocumentsRoute: typeof ApiV1WorkPackagesRefDocumentsRoute
+  ApiV1WorkPackagesRefHistoryRoute: typeof ApiV1WorkPackagesRefHistoryRoute
+  ApiV1WorkPackagesRefRelationsRoute: typeof ApiV1WorkPackagesRefRelationsRoute
+  ApiV1WorkPackagesRefTransitionsRoute: typeof ApiV1WorkPackagesRefTransitionsRoute
+}
+
+const ApiV1WorkPackagesRefRouteChildren: ApiV1WorkPackagesRefRouteChildren = {
+  ApiV1WorkPackagesRefCommentsRoute: ApiV1WorkPackagesRefCommentsRoute,
+  ApiV1WorkPackagesRefDocumentsRoute: ApiV1WorkPackagesRefDocumentsRoute,
+  ApiV1WorkPackagesRefHistoryRoute: ApiV1WorkPackagesRefHistoryRoute,
+  ApiV1WorkPackagesRefRelationsRoute: ApiV1WorkPackagesRefRelationsRoute,
+  ApiV1WorkPackagesRefTransitionsRoute: ApiV1WorkPackagesRefTransitionsRoute,
+}
+
+const ApiV1WorkPackagesRefRouteWithChildren =
+  ApiV1WorkPackagesRefRoute._addFileChildren(ApiV1WorkPackagesRefRouteChildren)
+
+interface ApiV1WorkPackagesRouteChildren {
+  ApiV1WorkPackagesRefRoute: typeof ApiV1WorkPackagesRefRouteWithChildren
+}
+
+const ApiV1WorkPackagesRouteChildren: ApiV1WorkPackagesRouteChildren = {
+  ApiV1WorkPackagesRefRoute: ApiV1WorkPackagesRefRouteWithChildren,
+}
+
+const ApiV1WorkPackagesRouteWithChildren =
+  ApiV1WorkPackagesRoute._addFileChildren(ApiV1WorkPackagesRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccesoRoute: AccesoRoute,
@@ -1596,6 +1847,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSharedIdDownloadRoute: ApiSharedIdDownloadRoute,
   ApiSharedIdTreeRoute: ApiSharedIdTreeRoute,
   ApiCallsRecordingsIdStepRoute: ApiCallsRecordingsIdStepRoute,
+  ApiV1ProjectsRoute: ApiV1ProjectsRouteWithChildren,
+  ApiV1WorkPackagesRoute: ApiV1WorkPackagesRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

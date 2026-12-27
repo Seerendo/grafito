@@ -266,6 +266,29 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
     );
   });
 
+  test("the same package sent ten times at once with its id: it is made once", async () => {
+    const project = (await create("ana")).id as string;
+    const query = await rows<{ id: string }>("select gen_random_uuid()::text as id");
+    const id = query[0]!.id;
+    const { createPackage } = (await (
+      await import("./server-functions.ts")
+    ).loadFunctions("projects/packages.ts")) as never as {
+      createPackage: (...args: unknown[]) => Promise<{ ref: string; again?: boolean }>;
+    };
+    const { sql } = (globalThis as unknown as { __serverFunctions: { sql: Sql } })
+      .__serverFunctions;
+    const actor = { id: "ana", name: "Ana" };
+    const made = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        createPackage(sql, actor, { id, projectId: project, typeId: "task", title: "Una" }),
+      ),
+    );
+    assert.equal(new Set(made.map((one) => one.ref)).size, 1);
+    assert.equal(made.filter((one) => !one.again).length, 1);
+    const kept = await rows("select last_number::int as n from project where id = $1", [project]);
+    assert.deepEqual(kept, [{ n: 1 }]);
+  });
+
   test("a field each at once: all stand, and of one field only the first", async () => {
     const one = await add(await shared());
     const change = (patch: Record<string, unknown>) =>

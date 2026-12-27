@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { LEVELS } from "@/domain/classification";
 import {
   PERSON_ROLES,
   PURPOSES,
@@ -11,10 +10,11 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { vaultChoices } from "@/server/vault-choices";
 import { deleteBlob } from "@/server/blobs";
 import { signToken } from "@/server/file-links";
-import { vote, votersOf, withdraw } from "@/server/projects/approvals";
+import { makeWork, stepped, stepWork, updateWork } from "@/server/projects/doing";
+import { vote, withdraw } from "@/server/projects/approvals";
 import { removeWorkFile } from "@/server/projects/files";
 import { sweepWorkFiles } from "@/server/projects/sweeps";
-import type { Moved as Stepped } from "@/server/projects/packages";
+import { day, id, packageFields, packagePatch as patch, text } from "@/server/projects/shapes";
 import { audit, door, noteReading, type Context } from "@/server/projects/door";
 import {
   movePackage,
@@ -37,19 +37,9 @@ import {
   setComment,
   setPerson,
 } from "@/server/projects/package-parts";
-import {
-  changePackage,
-  createPackage,
-  findPackages,
-  listPackages,
-  transition,
-} from "@/server/projects/packages";
+import { findPackages, listPackages } from "@/server/projects/packages";
 
 /** Server functions of the work packages. All of them come in through `door` (server/projects). */
-
-const id = z.string().min(1).max(80);
-const day = z.iso.date();
-const text = z.string().max(50_000);
 
 const listShape = z.object({
   projectId: id,
@@ -131,29 +121,7 @@ export const packageChanges = createServerFn({ method: "GET" })
 
 // ── Making and changing ──────────────────────────────────────────────────────
 
-const fields = {
-  title: z.string().max(1000),
-  description: text,
-  acceptance: text,
-  parentId: id.nullable(),
-  priorityId: id.nullable(),
-  severityId: id.nullable(),
-  resolutionId: id.nullable(),
-  assigneeId: id.nullable(),
-  responsibleId: id.nullable(),
-  teamId: id.nullable(),
-  classification: z.enum(LEVELS).nullable(),
-  startDate: day.nullable(),
-  endDate: day.nullable(),
-  deadline: day.nullable(),
-  labels: z.array(z.string().max(80)).max(50),
-  foundVersionId: id.nullable(),
-  targetVersionId: id.nullable(),
-  reserved: z.boolean(),
-  /** Custom fields: what each one takes is checked with its form. */
-  fields: z.record(id, z.unknown()),
-};
-const { title, ...others } = fields;
+const { title, ...others } = packageFields;
 const newShape = z.strictObject({
   projectId: id,
   typeId: id,
@@ -166,40 +134,17 @@ export const packageCreate = createServerFn({ method: "POST" })
   .validator((input: unknown) => newShape.parse(input))
   .handler(
     door(newShape, async (context, data) => {
-      const made = await createPackage(context.sql, context.actor, data);
-      tellWork(data.projectId, made.id, 1);
-      await tellPeople(context, made.id, "assigned", [data.assigneeId, data.responsibleId]);
-      return made;
+      return makeWork(context, data);
     }),
   );
 
-const patch = z.strictObject({ ...fields, typeId: id }).partial();
 const patchShape = z.object({ id, version: z.number().int().positive(), patch });
 export const packageUpdate = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => patchShape.parse(input))
   .handler(
     door(patchShape, async (context, data) => {
-      const { sql, actor } = context;
-      const done = await changePackage(sql, actor, data.id, data.version, data.patch);
-      if (done.changes.length) tellWork(done.projectId, done.id, done.version);
-      await tellPeople(
-        context,
-        done.id,
-        "assigned",
-        done.changes
-          .filter(({ field }) => field === "assigneeId" || field === "responsibleId")
-          .map(({ to }) => to as string | null),
-      );
-      if (done.changes.some(({ field }) => field === "classification"))
-        await audit(context, data.id, "Cambia la clasificación de un paquete");
-      const reserved = done.changes.find(({ field }) => field === "reserved");
-      if (reserved)
-        await audit(
-          context,
-          data.id,
-          reserved.to ? "Reserva un paquete" : "Abre un paquete reservado",
-        );
+      const done = await updateWork(context, data.id, data.version, data.patch);
       return { version: done.version };
     }),
   );
@@ -216,19 +161,10 @@ export const packageStep = createServerFn({ method: "POST" })
   .validator((input: unknown) => stepShape.parse(input))
   .handler(
     door(stepShape, async (context, data) => {
-      const done = await transition(context.sql, context.actor, data.id, data);
-      await stepped(context, done);
+      const done = await stepWork(context, data.id, data);
       return { version: done.version, waiting: done.waiting };
     }),
   );
-
-/** Of a step that was made; or, if it waits, those who can approve it. */
-async function stepped(context: Context, done: Stepped): Promise<void> {
-  tellWork(done.projectId, done.id, done.version);
-  if (done.waiting)
-    await tellPeople(context, done.id, "approval", await votersOf(context.sql, done.id));
-  else await tellPeople(context, done.id, "state");
-}
 
 const voteShape = z.object({ id, approvalId: id, approves: z.boolean(), note: text.default("") });
 export const packageVote = createServerFn({ method: "POST" })

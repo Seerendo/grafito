@@ -7,7 +7,7 @@ import { noteAccess, requestIp } from "@/server/audit";
 import { handleMcp, INSTRUCTIONS } from "@/server/mcp/protocol";
 import { mcpLocale } from "@/server/mcp/localize";
 import { translate } from "@/domain/i18n";
-import { vaultTools } from "@/server/mcp/tools";
+import { activeExtensions, vaultTools } from "@/server/mcp/tools";
 import { readUserProfile } from "@/server/profile";
 import { APP_VERSION } from "@/server/version";
 
@@ -69,6 +69,7 @@ export const Route = createFileRoute("/api/mcp")({
           }
           const tools = vaultTools(sql, userId, profile, locale, {
             readOnly: token.readOnly,
+            extensions: await activeExtensions(sql),
             note: (call) =>
               noteAccess(sql, {
                 actorId: userId,

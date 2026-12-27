@@ -1,0 +1,521 @@
+import { t } from "@/app/i18n";
+import { showDay, showTime } from "@/app/projects/look";
+import { FIELD_LABEL, fieldText, localDay } from "@/app/projects/work";
+import { LEVEL_LABEL, LEVELS } from "@/domain/classification";
+import {
+  groups,
+  kindOf,
+  layoutSchema,
+  OPS_OF,
+  querySchema,
+  sorts,
+  type AskedQuery,
+  type Condition,
+  type Kind,
+  type Known,
+  type Layout,
+  type Op,
+  type QueryField,
+  type ViewKind,
+  type WorkQuery,
+} from "@/domain/projects/query";
+import { toCsv } from "@/domain/vault/table";
+import type { Column, FoundPackage, WorkOptions } from "@/server/projects/query";
+import { workExport } from "@/server/work-views.functions";
+
+/** How the views of the work are named, and what each column of a table shows. */
+
+export type View = { kind: Exclude<ViewKind, "list">; query: WorkQuery; layout: Layout };
+export const viewOf = (kind: View["kind"], query: AskedQuery = {}, layout = {}): View => ({
+  kind,
+  query: querySchema.parse(query),
+  layout: layoutSchema.parse({ columns: COLUMNS_FIRST, ...layout }),
+});
+
+/** The view each place was left with: opening a package and coming back finds it as it was. */
+const left = new Map<string, { view: View; savedId: string }>();
+export const leftView = (place: string) => left.get(place);
+export const leaveView = (place: string, view: View, savedId = "") =>
+  void left.set(place, { view, savedId });
+
+const LABEL: Partial<Record<string, string>> = {
+  projectId: "Proyecto",
+  category: "Clase de estado",
+  under: "Dentro de, a cualquier nivel",
+  authorId: "Quién lo creó",
+  collaborator: "Colaborador",
+  reviewer: "Revisor",
+  approver: "Aprobador",
+  watcher: "Le sigue",
+  ofTeam: "Equipo o su gente",
+  due: "Para cuándo",
+  createdAt: "Creado",
+  updatedAt: "Cambiado",
+  closedAt: "Cerrado el día",
+  closed: "Cerrado",
+  late: "Atrasado",
+  blocked: "Bloqueado",
+  issue: "Del tracker",
+  milestone: "Es un hito",
+  triage: "Por clasificar",
+  toApprove: "Espera mi aprobación",
+  position: "Orden manual",
+  ref: "Referencia",
+  title: "Título",
+  type: "Tipo",
+  project: "Proyecto",
+  status: "Estado",
+  priority: "Prioridad",
+  severity: "Gravedad",
+  assignee: "Asignado",
+  responsible: "Responsable",
+};
+type Fields = WorkOptions["fields"];
+export function nameOfField(name: string, fields: Fields): string {
+  if (name.startsWith("fields."))
+    return t(fields.find((field) => `fields.${field.id}` === name)?.name ?? "Un campo propio");
+  return t(LABEL[name] ?? FIELD_LABEL[name as keyof typeof FIELD_LABEL] ?? name);
+}
+export const knownOf = (fields: Fields): Known =>
+  new Map(fields.map((field) => [field.id, { type: field.type, multiple: field.multiple }]));
+
+// ── Filters ──────────────────────────────────────────────────────────────────
+
+/** Those that are offered; the organization and the parents by id come from other places. */
+const FILTERS: QueryField[] = [
+  "statusId",
+  "category",
+  "typeId",
+  "priorityId",
+  "severityId",
+  "assigneeId",
+  "responsibleId",
+  "authorId",
+  "teamId",
+  "ofTeam",
+  "collaborator",
+  "reviewer",
+  "watcher",
+  "labels",
+  "title",
+  "due",
+  "startDate",
+  "endDate",
+  "deadline",
+  "createdAt",
+  "updatedAt",
+  "closedAt",
+  "late",
+  "blocked",
+  "triage",
+  "issue",
+  "milestone",
+  "targetVersionId",
+  "foundVersionId",
+  "resolutionId",
+  "classification",
+  "reserved",
+];
+export const filterFields = (options: WorkOptions, one: boolean): string[] => [
+  ...(one ? [] : ["projectId"]),
+  ...FILTERS,
+  ...options.fields
+    .filter((field) => !field.archived && !["project", "package", "document"].includes(field.type))
+    .map((field) => `fields.${field.id}`),
+];
+
+export const OP_SAYS: Record<Op, string> = {
+  is: "es",
+  not: "no es",
+  from: "desde",
+  to: "hasta",
+  has: "contiene",
+  empty: "está vacío",
+  filled: "tiene algo",
+};
+export const opsOf = (kind: Kind): readonly Op[] => OPS_OF[kind];
+
+export type Choice = { id: string; name: string };
+export const CATEGORY: Record<string, string> = {
+  open: "Sin empezar",
+  active: "Empezado",
+  done: "Terminado",
+  cancelled: "Cancelado",
+};
+/** What a field can be; null when it is written by hand. */
+export function choicesOf(name: string, options: WorkOptions): Choice[] | null {
+  const named = (list: readonly Choice[]) => list.map((one) => ({ id: one.id, name: t(one.name) }));
+  const people = [
+    { id: "me", name: t("Yo") },
+    ...options.people.filter((one) => one.id !== options.me),
+  ];
+  if (name.startsWith("fields.")) {
+    const field = options.fields.find((one) => `fields.${one.id}` === name);
+    if (field?.type === "select") return field.options.choices ?? [];
+    if (field?.type === "user") return people;
+    return field?.type === "team" ? options.teams : null;
+  }
+  const kinds: Record<string, string> = {
+    statusId: "status",
+    priorityId: "priority",
+    severityId: "severity",
+    resolutionId: "resolution",
+  };
+  if (kinds[name]) return named(options.choices.filter((one) => one.kind === kinds[name]));
+  switch (name) {
+    case "projectId":
+      return options.projects;
+    case "typeId":
+      return named(options.types);
+    case "category":
+      return named(Object.entries(CATEGORY).map(([id, label]) => ({ id, name: label })));
+    case "classification":
+      return LEVELS.map((id) => ({ id, name: t(LEVEL_LABEL[id]) }));
+    case "teamId":
+    case "ofTeam":
+      return options.teams;
+    case "targetVersionId":
+    case "foundVersionId":
+      return options.versions;
+    case "assigneeId":
+    case "responsibleId":
+    case "authorId":
+    case "collaborator":
+    case "reviewer":
+    case "approver":
+    case "watcher":
+      return people;
+    default:
+      return null;
+  }
+}
+
+export const DAYS_SAID: Record<string, string> = {
+  today: "Hoy",
+  "today+7": "En 7 días",
+  "today+30": "En 30 días",
+  "today-7": "Hace 7 días",
+  "today-30": "Hace 30 días",
+  week: "El lunes de esta semana",
+  "week+6": "El domingo de esta semana",
+  month: "El primer día del mes",
+};
+
+/** A condition in words, for its chip. */
+export function sayCondition({ field, op, value }: Condition, options: WorkOptions): string {
+  const name = nameOfField(field, options.fields);
+  if (op === "empty" || op === "filled") return `${name}: ${t(OP_SAYS[op])}`;
+  if (typeof value === "boolean") return `${name}: ${value ? t("Sí") : t("No")}`;
+  const kind = kindOf(field, knownOf(options.fields));
+  const list = choicesOf(field, options);
+  const said = (Array.isArray(value) ? value : [String(value)]).map((one) =>
+    kind === "date"
+      ? DAYS_SAID[one]
+        ? t(DAYS_SAID[one])
+        : showDay(one)
+      : one === ""
+        ? t("Ninguno")
+        : (list?.find((choice) => choice.id === one)?.name ?? one),
+  );
+  return op === "is"
+    ? `${name}: ${said.join(", ")}`
+    : `${name} ${t(OP_SAYS[op])} ${said.join(", ")}`;
+}
+
+// ── Open or closed, which has its own control ────────────────────────────────
+
+export const CLOSED = { open: "Abiertos", all: "Todos", closed: "Cerrados" } as const;
+export type Closed = keyof typeof CLOSED;
+const isClosedCondition = (one: Condition) => one.field === "closed" && one.op === "is";
+export function closedIn(query: WorkQuery): Closed {
+  const one = query.where.find(isClosedCondition);
+  return !one ? "all" : one.value === true ? "closed" : "open";
+}
+export const withClosed = (query: WorkQuery, closed: Closed): WorkQuery => ({
+  ...query,
+  where: [
+    ...(closed === "all"
+      ? []
+      : [{ field: "closed", op: "is" as const, value: closed === "closed" }]),
+    ...query.where.filter((one) => !isClosedCondition(one)),
+  ],
+});
+/** The rest of them, those with a chip. */
+export const chipsOf = (query: WorkQuery) => query.where.filter((one) => !isClosedCondition(one));
+
+// ── Groups and columns ───────────────────────────────────────────────────────
+
+export const groupFields = (options: WorkOptions, one: boolean): string[] => {
+  const known = knownOf(options.fields);
+  return [
+    "statusId",
+    "category",
+    "assigneeId",
+    "responsibleId",
+    "teamId",
+    "priorityId",
+    "severityId",
+    "typeId",
+    ...(one ? ["targetVersionId"] : ["projectId"]),
+    ...options.fields.map((field) => `fields.${field.id}`),
+  ].filter((name) => groups(name, known));
+};
+const NOBODY: Record<string, string> = {
+  assigneeId: "Sin asignar",
+  responsibleId: "Sin responsable",
+  teamId: "Sin equipo",
+  priorityId: "Sin prioridad",
+  severityId: "Sin gravedad",
+  targetVersionId: "Sin versión",
+};
+/** What a group is called; a person who is no longer offered is named by their packages. */
+export function groupName(
+  group: string,
+  key: string,
+  options: WorkOptions,
+  names: Record<string, string>,
+): string {
+  if (!key) return t(NOBODY[group] ?? "Sin valor");
+  const id = key === options.me ? "me" : key;
+  return choicesOf(group, options)?.find((one) => one.id === id)?.name ?? names[key] ?? "—";
+}
+/** The names that come with some packages, for the groups they are in. */
+export function namesIn(packages: readonly FoundPackage[]): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const item of packages) {
+    if (item.assigneeId) names[item.assigneeId] = item.assigneeName;
+    if (item.responsibleId) names[item.responsibleId] = item.responsibleName;
+    if (item.teamId) names[item.teamId] = item.teamName;
+    if (item.targetVersion) names[item.targetVersion.id] = item.targetVersion.name;
+    names[item.projectId] = item.projectName;
+    for (const tag of [item.status, item.type, item.priority, item.severity])
+      if (tag) names[tag.id] = t(tag.name);
+  }
+  return names;
+}
+/** The group a package is in. */
+export function keyOf(item: FoundPackage, group: string): string {
+  if (group.startsWith("fields.")) return String(item.fields[group.slice(7)] ?? "");
+  const keys: Record<string, string | null | undefined> = {
+    statusId: item.status.id,
+    category: item.status.category,
+    assigneeId: item.assigneeId,
+    responsibleId: item.responsibleId,
+    teamId: item.teamId,
+    priorityId: item.priority?.id,
+    severityId: item.severity?.id,
+    typeId: item.type.id,
+    targetVersionId: item.targetVersion?.id,
+    projectId: item.projectId,
+  };
+  return keys[group] ?? "";
+}
+
+export const COLUMNS_FIRST = ["ref", "title", "statusId", "priorityId", "assigneeId", "due"];
+export const COLUMN_SORT: Record<string, string> = {
+  ref: "ref",
+  title: "title",
+  projectId: "project",
+  typeId: "type",
+  statusId: "status",
+  priorityId: "priority",
+  severityId: "severity",
+  assigneeId: "assignee",
+  responsibleId: "responsible",
+  due: "due",
+  startDate: "startDate",
+  endDate: "endDate",
+  deadline: "deadline",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt",
+};
+export const columnFields = (options: WorkOptions, one: boolean): string[] => [
+  "ref",
+  "title",
+  ...(one ? [] : ["projectId"]),
+  "typeId",
+  "statusId",
+  "priorityId",
+  "severityId",
+  "assigneeId",
+  "responsibleId",
+  "teamId",
+  "due",
+  "startDate",
+  "endDate",
+  "deadline",
+  "labels",
+  "targetVersionId",
+  "classification",
+  "createdAt",
+  "updatedAt",
+  ...options.fields.filter((field) => !field.archived).map((field) => `fields.${field.id}`),
+];
+/** The name a column is sorted by; null when it has no order. */
+export function sortOf(column: string, fields: Fields): string | null {
+  const name = COLUMN_SORT[column] ?? column;
+  return sorts(name, knownOf(fields)) ? name : null;
+}
+/** Those that can be changed in their own cell. */
+export const EDITS = new Set([
+  "title",
+  "statusId",
+  "priorityId",
+  "severityId",
+  "assigneeId",
+  "responsibleId",
+  "teamId",
+  "startDate",
+  "endDate",
+  "deadline",
+  "labels",
+  "targetVersionId",
+]);
+
+/** A cell as text: what the screen reads and what goes to a file. */
+export function cellText(
+  item: FoundPackage,
+  column: string,
+  fields: Fields,
+  names: Record<string, string>,
+): string {
+  if (column.startsWith("fields.")) {
+    const field = fields.find((one) => `fields.${one.id}` === column);
+    const value = field && item.fields[field.id];
+    return field && value !== undefined ? fieldText(field, value, names) : "";
+  }
+  const cells: Record<string, () => string> = {
+    ref: () => item.ref,
+    title: () => item.title,
+    projectId: () => item.projectName,
+    typeId: () => t(item.type.name),
+    statusId: () => t(item.status.name),
+    priorityId: () => (item.priority ? t(item.priority.name) : ""),
+    severityId: () => (item.severity ? t(item.severity.name) : ""),
+    assigneeId: () => item.assigneeName,
+    responsibleId: () => item.responsibleName,
+    teamId: () => item.teamName,
+    due: () => showDay(item.deadline ?? item.endDate),
+    startDate: () => showDay(item.startDate),
+    endDate: () => showDay(item.endDate),
+    deadline: () => showDay(item.deadline),
+    labels: () => item.labels.join(", "),
+    targetVersionId: () => item.targetVersion?.name ?? "",
+    classification: () => t(LEVEL_LABEL[item.classification]),
+    createdAt: () => showTime(item.createdAt),
+    updatedAt: () => showTime(item.updatedAt),
+  };
+  return cells[column]?.() ?? "";
+}
+/** The custom fields whose values have to come with the packages. */
+export const ownOf = (names: readonly (string | null)[]): string[] =>
+  names.flatMap((name) => (name?.startsWith("fields.") ? [name.slice(7)] : []));
+
+export const isLate = (item: FoundPackage): boolean => {
+  const day = item.deadline ?? item.endDate;
+  return !item.closed && day !== null && day < localDay();
+};
+
+// ── To a file ────────────────────────────────────────────────────────────────
+
+const DAY_COLUMNS = new Set(["due", "startDate", "endDate", "deadline"]);
+/** Everything the question finds, page by page; how many went, and how many could not go out. */
+export async function toFile(
+  view: View,
+  options: WorkOptions,
+  title: string,
+): Promise<{ total: number; left: number } | { error: string }> {
+  const { columns } = view.layout;
+  const rows = [columns.map((column) => nameOfField(column, options.fields))];
+  let after: string | null = null;
+  let counts = { total: 0, left: 0 };
+  do {
+    const page: Awaited<ReturnType<typeof workExport>> | null = await workExport({
+      data: {
+        query: view.query,
+        today: localDay(),
+        group: view.layout.group,
+        fields: ownOf(columns),
+        after,
+      },
+    }).catch(() => null);
+    if (!page?.ok) return { error: page?.error ?? "No se pudo completar." };
+    if (!after) counts = { total: page.total, left: page.left };
+    for (const item of page.packages)
+      rows.push(
+        columns.map((column) =>
+          // A day goes as every program reads it.
+          DAY_COLUMNS.has(column)
+            ? ((column === "due"
+                ? (item.deadline ?? item.endDate)
+                : item[column as "startDate" | "endDate" | "deadline"]) ?? "")
+            : cellText(item, column, options.fields, page.names).replace(/^—$/, ""),
+        ),
+      );
+    after = page.next;
+  } while (after);
+  const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${title}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return { total: rows.length - 1, left: counts.left };
+}
+
+// ── A board ──────────────────────────────────────────────────────────────────
+
+export type BoardColumn = {
+  key: string;
+  name: string;
+  color?: string;
+  count: number;
+  packages: FoundPackage[];
+};
+/** Where dragging changes something: the class of a state is not chosen, nor the project. */
+export const mayDrop = (group: string): boolean => group !== "category" && group !== "projectId";
+const ALWAYS: Record<string, true> = { statusId: true, category: true, priorityId: true };
+/** How many people may have a column with nothing in it. */
+const FEW = 12;
+
+/** The columns of a board: those with something, and the empty ones something can be taken to. */
+export function boardColumns(
+  group: string,
+  found: Column[],
+  options: WorkOptions,
+  names: Record<string, string>,
+  one: boolean,
+  closed: Closed,
+): BoardColumn[] {
+  const all = { ...namesIn(found.flatMap((column) => column.packages)), ...names };
+  const has = new Map(found.map((column) => [column.key, column]));
+  const offered = (choicesOf(group, options) ?? []).map((choice) =>
+    choice.id === "me" ? options.me : choice.id,
+  );
+  const colors = new Map(options.choices.map((choice) => [choice.id, choice]));
+  // Those that what is asked leaves out would always be empty.
+  const fits = (key: string) => {
+    if (group !== "statusId" && group !== "category") return true;
+    const category = group === "category" ? key : colors.get(key)?.category;
+    const isClosed = category === "done" || category === "cancelled";
+    return closed === "all" || isClosed === (closed === "closed");
+  };
+  const empty =
+    ALWAYS[group] || (one && (group.startsWith("fields.") || offered.length <= FEW))
+      ? offered.filter(fits)
+      : [];
+  const order = new Map(offered.map((key, index) => [key, index]));
+  const place = (key: string) => (key ? (order.get(key) ?? offered.length) : offered.length + 1);
+  const keys = [...new Set([...empty, ...has.keys()])];
+  // Whatever can be nothing has where to take it off.
+  if (mayDrop(group) && group !== "statusId" && group !== "typeId" && !has.has("")) keys.push("");
+  return keys
+    .sort((a, b) => place(a) - place(b))
+    .map((key) => ({
+      key,
+      name: groupName(group, key, options, all),
+      color: colors.get(key)?.color,
+      count: has.get(key)?.count ?? 0,
+      packages: has.get(key)?.packages ?? [],
+    }));
+}

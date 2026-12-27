@@ -1,4 +1,5 @@
 import { checkTransition, countVotes, mayVote } from "@/domain/projects/flow";
+import { roleIn, type PersonRole } from "@/domain/projects/package";
 import type { Sql } from "@/lib/db";
 import { viewItems } from "../chat-items.ts";
 import { LEVEL, levelIn, ProjectError, writeChange, type Actor } from "./access.ts";
@@ -10,6 +11,9 @@ import {
   flowOf,
   holdPackage,
   longText,
+  beenAs,
+  placed,
+  rolesIn,
   type Held,
 } from "./packages.ts";
 
@@ -250,4 +254,57 @@ export async function votersOf(sql: Sql, packageId: string): Promise<string[]> {
     if (mayVote(step, await flowActor(sql, { id }, { ...row, mine }))) may.push(id);
   }
   return may;
+}
+
+/** The packages with something waiting that this person may approve, in all that was given to them. */
+export async function approvableBy(sql: Sql, personId: string): Promise<string[]> {
+  const rows = await sql<
+    Pick<Held, "id" | "project_id" | "author_id" | "assignee_id" | "responsible_id" | "flow"> & {
+      level: number;
+      transition_id: string;
+      parts: PersonRole[];
+      been: string[];
+    }
+  >`
+    select w.id, w.project_id, w.author_id, w.assignee_id, w.responsible_id, r.level, a.transition_id,
+      f.definition as flow,
+      array(select x.role from work_person x where x.package_id = w.id and x.user_id = ${personId}) as parts,
+      array(select distinct c.value ->> 'field' from work_change e, jsonb_array_elements(e.changes) c
+        where e.package_id = w.id and c.value ->> 'field' in ('assigneeId', 'responsibleId')
+          and ${personId} in (c.value ->> 'from', c.value ->> 'to')) as been
+    from work_approval a
+    join work_package w on w.id = a.package_id and w.version = a.package_version and w.deleted_at is null
+    join project_access(${personId}, false) r on r.project_id = w.project_id
+    join project p on p.id = w.project_id and p.archived_at is null
+    join project_type u on u.project_id = w.project_id and u.type_id = w.type_id
+      and u.flow_id = a.flow_id and u.flow_number = a.flow_number
+    join work_flow_version f on f.flow_id = u.flow_id and f.number = u.flow_number
+    where a.state = 'waiting' and a.asked_by is distinct from ${personId}
+      and not exists (select 1 from work_approval_vote v
+        where v.approval_id = a.id and v.user_id = ${personId})
+      and (not w.reserved or work_reserved_for(w.id, ${personId}))
+    order by a.asked_at limit 1000
+  `;
+  const roles = new Map(
+    await Promise.all(
+      [...new Set(rows.map((row) => row.project_id))].map(
+        async (id) => [id, await rolesIn(sql, personId, id)] as const,
+      ),
+    ),
+  );
+  return rows
+    .filter((row) => {
+      const step = flowOf(row.flow).transitions.find((item) => item.id === row.transition_id);
+      const people = row.parts.map((role) => ({ userId: personId, role }));
+      return (
+        step?.approval &&
+        mayVote(step, {
+          level: row.level,
+          roles: roles.get(row.project_id) ?? [],
+          people: roleIn(placed(row, people), personId),
+          been: row.been.map(beenAs),
+        })
+      );
+    })
+    .map((row) => row.id);
 }

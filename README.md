@@ -1885,8 +1885,8 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 
 Projects of an organization, with the people, teams and organizations that take part in them. It is
 off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
-work packages with their own fields and workflows, and the tracker. There are no dates that move
-others, boards or charts yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+work packages with their own fields and workflows, the tracker, tables, boards and a REST API. There
+are no dates that move others or Gantt charts yet; [the design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1916,6 +1916,19 @@ others, boards or charts yet; [the design](docs/PROJECTS-DESIGN.md) says what co
   changes meanwhile it has to be asked again. Evidence proves nothing by itself: somebody approves.
 - **Tracker.** Bugs, incidents, requests and risks, what nobody has looked at yet, duplicates closed in
   one step, and the versions something was found in and is meant for. The level of a risk is an estimate.
+- **My tasks** (**Mis tareas**). What one has over all their projects: assigned, to review, to approve,
+  followed and more, each with its count, and what is late, due or blocked. The same for another person
+  or a team, only of the projects one is in too.
+- **Table and board.** The packages of a project, or of all of them, with the columns, filters, order
+  and groups one wants. A cell changes in its place, and several packages at once: each is asked for on
+  its own, and the ones that cannot change say why. A card dragged to another state takes the step of its
+  workflow, which may ask for something; with the keyboard or a finger, from its button. A column may
+  have a limit that warns or that takes no more.
+- **Saved views** keep the question and not its answer: a view shared with a project shows each person
+  only what they may see. The table goes to a CSV file, without what its classification keeps in.
+- **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
+  assistant reads projects and packages, and does not change them; what the policy of a classification
+  closes to assistants does not exist for them, not even in a count.
 - **Files** (screenshots, logs) go with the package: whoever sees it opens them. There is a warning when
   one looks like it carries a password; it does not catch them all.
 - **Reserved packages** are seen only by their own people and by who manages the project.
@@ -2115,6 +2128,7 @@ Spanish or English. Titles, notes and mail are never translated.
 | Finding      | `list_portfolios`, `list_notes`, `search_notes`, `read_note`, `note_outline` (a note's sections), `markdown_guide`                                                                                                                                                                                                                                                                                                                                                               |
 | Writing      | `create_note`, `update_note` (also renames), `update_note_section` (one section only), `create_portfolio`, `create_office_file` (a blank .docx, .xlsx or .pptx)                                                                                                                                                                                                                                                                                                                  |
 | Organizing   | `move_document`, `update_portfolio` (rename or move), `link_documents`, `link_pdf_phrase`                                                                                                                                                                                                                                                                                                                                                                                        |
+| Projects     | `list_projects`, `read_project`, `list_work_packages`, `read_work_package`, with the extension on; they only read                                                                                                                                                                                                                                                                                                                                                                |
 | Trash        | `delete_note`, `delete_file`, `delete_portfolio`, `list_trash`, `restore_from_trash`                                                                                                                                                                                                                                                                                                                                                                                             |
 | History      | `list_versions`, `read_version`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Comments     | `list_comments`, `add_comment`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -2169,6 +2183,8 @@ curl -H "Authorization: Bearer gft_..." http://127.0.0.1:8080/api/v1/notes
 | `GET /api/v1/tables/:id/rows/:rowId/history`                                                           | Recent changes to that row                                                                                                     |
 | `POST /api/v1/tables/:id/fields` `{ name, type?, choices?, formula?, relatedTableId?, shownFieldId? }` | Add a column                                                                                                                   |
 | `GET /api/portfolios/:id/download`                                                                     | Download a portfolio (`all`: the whole vault) as `.zip`                                                                        |
+
+Projects and work packages have their own page: [docs/API-PROJECTS.md](docs/API-PROJECTS.md).
 
 To upload a file through the API, use the same three steps as the app:
 

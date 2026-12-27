@@ -89,7 +89,7 @@ export type ListedPackage = {
   version: number;
 };
 
-type Row = {
+export type Row = {
   id: string;
   project_id: string;
   code: string;
@@ -119,20 +119,24 @@ const tag = (from: string) =>
   `case when ${from}.id is null then null else jsonb_build_object('id', ${from}.id, 'name', ${from}.name,
     'color', ${from}.color, 'category', ${from}.category) end`;
 
-/** What a package needs to be shown, only of the projects the person ($1) reaches. */
-const SHOWS = `
+/** What a package needs to be shown. */
+export const COLUMNS = `
   w.id, w.project_id, c.code, w.number, w.title, w.parent_id, w.assignee_id, who.name as assignee_name,
   w.start_date, w.end_date, w.deadline, w.labels, w.level, p.level as project_level, w.updated_at,
   w.closed_at, w.deleted_at, w.reserved, w.version,
   jsonb_build_object('id', t.id, 'name', t.name, 'icon', t.icon, 'color', t.color,
     'planning', t.planning, 'issue', t.issue) as type,
-  ${tag("s")} as status, ${tag("y")} as priority, ${tag("v")} as severity
+  ${tag("s")} as status, ${tag("y")} as priority, ${tag("v")} as severity`;
+/** And where it is, only of the projects the person ($1) reaches. */
+export const FROM = `
   from work_package w join reach a on a.project_id = w.project_id join project p on p.id = w.project_id
   join project_code c on c.project_id = w.project_id and c.current join work_type t on t.id = w.type_id
   join work_choice s on s.id = w.status_id left join work_choice y on y.id = w.priority_id
   left join work_choice v on v.id = w.severity_id left join "user" who on who.id = w.assignee_id`;
+const SHOWS = `${COLUMNS}${FROM}`;
+
 /** What the person reaches; and of what is reserved in it, what is theirs, asked once for all the rows. */
-const REACH = `with reach as materialized (select project_id, level from project_access($1)),
+export const reachOf = (access: string) => `with recursive reach as materialized (${access}),
   theirs as materialized (
     select w.id from work_package w join reach r on r.project_id = w.project_id
     where w.reserved and (r.level = 3 or $1 in (w.author_id, w.assignee_id, w.responsible_id)
@@ -140,9 +144,10 @@ const REACH = `with reach as materialized (select project_id, level from project
         where x.package_id = w.id and x.user_id = $1 and x.role <> 'watcher')
       or exists (select 1 from work_team_member t join work_team g on g.id = t.team_id
         where t.team_id = w.team_id and t.user_id = $1 and g.archived_at is null)))`;
+const REACH = reachOf("select project_id, level from project_access($1)");
 
 /** Of a reserved one, only for its people and who manages: goes wherever packages are read. The same as work_reserved_for(). */
-const SEEN = "(not w.reserved or w.id in (select id from theirs))";
+export const SEEN = "(not w.reserved or w.id in (select id from theirs))";
 
 /** The same for one that was read already. */
 export async function requireSeen(
@@ -157,7 +162,7 @@ export async function requireSeen(
   if (!seen?.yes) throw missingPackage();
 }
 
-const listed = (row: Row): ListedPackage => ({
+export const listed = (row: Row): ListedPackage => ({
   id: row.id,
   ref: formatRef(row.code, Number(row.number)),
   projectId: row.project_id,
@@ -393,12 +398,18 @@ export function flowOf(raw: unknown): Flow {
   return flow;
 }
 
-const placed = (row: Held, people: { userId: string; role: PersonRole }[]) => ({
+/** Who has which part in a package, as the domain asks it. */
+export const placed = (
+  row: Pick<Held, "author_id" | "assignee_id" | "responsible_id">,
+  people: { userId: string; role: PersonRole }[],
+) => ({
   authorId: row.author_id,
   assigneeId: row.assignee_id,
   responsibleId: row.responsible_id,
   people,
 });
+
+export const beenAs = (field: string) => (field === "assigneeId" ? "assignee" : "responsible");
 
 /** Who asks, as the flows see them: their level and roles in the project, and what they are in it. */
 export async function flowActor(sql: Sql, actor: Pick<Actor, "id">, row: Held): Promise<FlowActor> {
@@ -415,7 +426,7 @@ export async function flowActor(sql: Sql, actor: Pick<Actor, "id">, row: Held): 
     level: row.mine,
     roles: await rolesIn(sql, actor.id, row.project_id),
     people: roleIn(placed(row, people), actor.id),
-    been: been.map(({ field }) => (field === "assigneeId" ? "assignee" : "responsible")),
+    been: been.map(({ field }) => beenAs(field)),
   };
 }
 
@@ -598,18 +609,53 @@ export type NewPackage = PackagePatch & {
   title: string;
   /** The day it is for who makes it, for the fields that start with it. */
   today?: string;
+  /** Made by the client, so that sending it twice makes one. */
+  id?: string;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The package an id already is: the same one again for its author in its project; else, a refusal. */
+async function madeBefore(tx: Sql, actor: Actor, projectId: string, id: string) {
+  const [row] = await tx<{
+    project_id: string;
+    author_id: string | null;
+    code: string;
+    number: number;
+  }>`
+    select w.project_id, w.author_id, c.code, w.number from work_package w
+    join project_code c on c.project_id = w.project_id and c.current where w.id = ${id}
+  `;
+  if (!row) return null;
+  // Whose it is, or what it is, is not said.
+  if (row.project_id !== projectId || row.author_id !== actor.id)
+    throw new ProjectError("Ese id ya está usado.", "conflict", [
+      { field: "id", message: "Ese id ya está usado." },
+    ]);
+  return { id, ref: formatRef(row.code, Number(row.number)), again: true };
+}
 
 export async function createPackage(
   sql: Sql,
   actor: Actor,
-  { projectId, ...input }: NewPackage,
-): Promise<{ id: string; ref: string }> {
-  const id = randomUUID();
+  { projectId, id: asked, ...input }: NewPackage,
+): Promise<{ id: string; ref: string; again?: boolean }> {
+  const own = asked?.toLowerCase();
+  if (own !== undefined && !UUID.test(own))
+    throw new ProjectError("El id debe ser un UUID.", "invalid", [
+      { field: "id", message: "El id debe ser un UUID." },
+    ]);
+  const id = own ?? randomUUID();
   const now = Date.now();
   // Before holding anything: who may not make one does not stop those who may.
   await requireLevel(sql, actor.id, projectId, LEVEL.work);
   return sql.transaction(async (tx) => {
+    if (own) {
+      // Two at once with the same id: the second waits and finds the first.
+      await tx`select pg_advisory_xact_lock(hashtext(${`grafito package id ${id}`}))`;
+      const before = await madeBefore(tx, actor, projectId, id);
+      if (before) return before;
+    }
     // Its row held, which puts those made at once in order; if this fails, the number goes back.
     const [project] = await tx<{ last_number: number; archived_at: number | null }>`
       update project set last_number = last_number + 1 where id = ${projectId}
