@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CAPABILITIES, type Capability } from "./capabilities.ts";
+import { updateRequestSchema } from "./updates.ts";
 
 /**
  * Everything a Hub may ask a node for. What is not in this list does not exist, and none of it
@@ -221,6 +222,11 @@ export const OPERATIONS = {
       bytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(),
     }),
   ),
+
+  // Doing it writes down a plan and no more. Whoever approves says when.
+  "updates.request": command("federation.updates.request", updateRequestSchema, {
+    approval: "always",
+  }),
 } satisfies Record<string, Operation>;
 
 type Registry = typeof OPERATIONS;

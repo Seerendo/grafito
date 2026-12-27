@@ -3,6 +3,7 @@ import {
   AtSign,
   Bell as BellIcon,
   CalendarDays,
+  CircleArrowUp,
   ClipboardList,
   FolderInput,
   Handshake,
@@ -54,6 +55,8 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   "recording-cut": Video,
   "recording-lost": VideoOff,
   federation: Handshake,
+  "update-soon": CircleArrowUp,
+  "update-now": CircleArrowUp,
   invite: MessageCircle,
   joined: UserCheck,
 };

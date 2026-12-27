@@ -24,6 +24,9 @@ import { forgetRoleGrants } from "@/server/profile";
 import { workspacesUsed } from "@/server/space-pages";
 import { checkWorkspaceBytes, createWorkspace, workspaces } from "@/server/workspace";
 import { isGuestRole } from "@/domain/federation/guests";
+import { compareVersions, FARTHEST_MS } from "@/domain/federation/updates";
+import { readPlan, writePlan, wrongDay } from "@/server/federation/updates";
+import { APP_VERSION } from "@/server/version";
 
 /**
  * What the operations of the federation do on a node (domain/federation/operations.ts), with the
@@ -316,6 +319,7 @@ function must<T extends Done>(result: T): Extract<T, { ok: true }> {
 }
 
 /** Translated by the screen, as the names of what changes are. */
+const URGENT = "Corrige un problema de seguridad";
 const NO_LIMIT = "Sin límite";
 
 const changed = () => new Refused("precondition_failed");
@@ -615,6 +619,34 @@ const commands: { [N in CommandName]: Command<N> } = {
       return {
         subject: await pathOf(sql, input.organizationId),
         changes: [change("Espacio", shown(space?.bytes), shown(input.bytes))],
+      };
+    },
+  },
+  "updates.request": {
+    async check(_, input) {
+      if (compareVersions(input.version, APP_VERSION) <= 0)
+        throw new Refused("refused", "Esa instancia ya tiene esa versión o una posterior.");
+      if (input.before <= Date.now() || input.before > Date.now() + FARTHEST_MS)
+        throw new Refused("refused", "La fecha tiene que estar entre mañana y dentro de un año.");
+    },
+    /** `at` and `by` are of whoever approved it here (decideReceived): the Hub cannot send them. */
+    async run(sql, input, who) {
+      const { at, by } = input as typeof input & { at?: number; by?: string };
+      if (!at || !by || wrongDay(at)) throw new Refused("precondition_failed");
+      const { version, before, urgent } = input;
+      await writePlan(sql, { version, before, urgent, at, askedBy: who.name, approvedBy: by });
+    },
+    async describe(sql, input) {
+      const plan = await readPlan(sql);
+      const pending = plan && (plan.state === "planned" || plan.state === "late") ? plan : null;
+      return {
+        subject: `Grafito ${input.version}`,
+        changes: [
+          change("Versión", APP_VERSION, input.version),
+          change("Antes del", null, String(input.before)),
+          ...(input.urgent ? [change("Urgente", null, URGENT)] : []),
+          ...(pending ? [change("Ocupa el lugar del plan", pending.version, null)] : []),
+        ],
       };
     },
   },

@@ -1,8 +1,18 @@
+import { useState } from "react";
 import { t } from "@/app/i18n";
 import type { Received } from "@/server/federation/inbox";
 import { decideReceived } from "@/server/federation.functions";
-import { DANGER, OPERATION_LABEL, PRIMARY, type Result, STATE_LABEL, when } from "./board";
+import {
+  DANGER,
+  OPERATION_LABEL,
+  PRIMARY,
+  type Result,
+  STATE_LABEL,
+  tomorrowNight,
+  when,
+} from "./board";
 import { Card } from "./shared";
+import { WhenField } from "./Updates";
 
 /** On a node: what the Hub asked for, first what waits for somebody here to say yes. */
 export function Inbox({
@@ -16,11 +26,13 @@ export function Inbox({
   busy: boolean;
   run: (action: () => Promise<Result>) => Promise<unknown>;
 }) {
+  /** For an update, whoever approves it says when. */
+  const [day, setDay] = useState(tomorrowNight);
   const waiting = received.filter((item) => item.described);
   const rest = received.filter((item) => !item.described);
   if (!received.length) return null;
-  const decide = (id: string, approve: boolean) =>
-    void run(() => decideReceived({ data: { id, approve } }));
+  const decide = (id: string, approve: boolean, at: number | null = null) =>
+    void run(() => decideReceived({ data: { id, approve, at } }));
   return (
     <Card title={t("Órdenes del Hub")}>
       {waiting.length ? (
@@ -57,11 +69,20 @@ export function Inbox({
                   </div>
                 ))}
               </dl>
+              {item.operation === "updates.request" ? (
+                <WhenField value={day} onChange={setDay} />
+              ) : null}
               <div className="flex gap-2">
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => decide(item.id, true)}
+                  disabled={busy || (item.operation === "updates.request" && !day)}
+                  onClick={() =>
+                    decide(
+                      item.id,
+                      true,
+                      item.operation === "updates.request" ? +new Date(day) : null,
+                    )
+                  }
                   className={PRIMARY}
                 >
                   {t("Aprobar")}
@@ -105,6 +126,10 @@ export function Inbox({
   );
 }
 
-/** The only value that is a word of the interface and not something of the installation. */
+/** Words of the interface and dates; the rest is of the installation, and shown as it is. */
 const value = (what: string, text: string) =>
-  what === "Espacio" && text === "Sin límite" ? t(text) : text || "—";
+  (what === "Espacio" && text === "Sin límite") || what === "Urgente"
+    ? t(text)
+    : what === "Antes del"
+      ? when(Number(text))
+      : text || "—";

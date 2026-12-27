@@ -1,8 +1,8 @@
 # Updates between instances: design of Phase 12
 
-> **Status: design, not built (2026-12-26).** It follows [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on its operations
-> (Phase 4) and policies (Phase 5). Its marks describe commit `932ebd5`: **New** does not exist yet, **Modify** exists and would
-> change.
+> **Status: 12.1 and 12.2 built (2026-12-26); 12.3, the Hub looking at GitHub, is not.** It follows
+> [FEDERATION-DESIGN.md](FEDERATION-DESIGN.md) and stands on its operations (Phase 4) and policies (Phase 5). What was built, and where it
+> differs, is in [section 12](#12-what-was-built). The marks **New** and **Modify** describe commit `932ebd5`, before it.
 
 The Hub asks an instance to move to a version, before a date. The administrator of the instance says yes and chooses when. Grafito
 reminds them, tells the people, checks what it can before, and the Hub sees who is up to date. **Whoever applies it is still a
@@ -214,3 +214,28 @@ between real instances a release with the federation has to be published, and th
 | L6  | Close the releases when they are published, in the settings of GitHub? | Yes. Only the owner can do it. A mistake in a published release is then corrected with another one |
 | L7  | Does the plan exist without federation, for one installation alone?    | Not now: standalone stays as it is. It could be given later without redoing anything               |
 | L8  | Build the three parts?                                                 | 12.1 and 12.2. 12.3 may wait                                                                       |
+
+L1 to L8 were taken as recommended.
+
+## 12. What was built
+
+**12.1, for every installation**
+
+- `refuseNewerData` (`scripts/migration-plan.mjs`): `src/lib/db.ts` and `scripts/migrate.mjs` ask it before applying anything. The mail
+  process ends with the reason in its log. The application answers 503 to everything, with a page that sends to that log, and starts
+  none of its background work (`src/start.ts`).
+- `tests/scripts/migrations.txt` has the names there were: a test fails if one is missing or changed.
+- `images.yml` adds `grafito-<version>.images.yml` to the draft of the release: a compose file with each image by its digest.
+
+**12.2**
+
+- `updates.request` and its rules: `src/domain/federation/updates.ts`; the plan: `src/server/federation/updates.ts`, migration `0102`.
+- The heartbeat carries the last migration, always, and the plan, only while the capability is delegated. When it stops being so, the
+  Hub forgets the plan and the instance does not.
+- The day of the approval is of whoever approves: a request that brings one is refused.
+- The strip shows from 24 hours before until one after. It can be closed, and moving the day shows it again.
+- The Hub says of an instance whether its build is older or newer than its own, when both tell their last migration.
+
+**What remains.** Versions of before this one do not have the guard. "Done" is the word of the instance. The Hub is not told by Grafito
+of new versions: somebody writes the number. The file with the digests is made by the next release: its script is tested, and the job
+has not run yet.

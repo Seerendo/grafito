@@ -501,6 +501,7 @@ administrator can require it always, and can remove it only where the table says
 | `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                | Done  | Optional                                | 4     |
 | `federation.policies.read`        | Settings of 9.4                                                                   | Done  | No                                      | 5     |
 | `federation.policies.manage`      | Settings of 9.4                                                                   | Done  | Optional: it can only be stricter       | 5     |
+| `federation.updates.request`      | None: it leaves [a plan](FEDERATION-UPDATES-DESIGN.md) and applies nothing        | Done  | Always                                  | 12    |
 | `federation.documents.*`          | None: Phase 8 gives the Hub no capability                                         | New   | —                                       | 8     |
 | `federation.graph.query`          | None: [Phase 9](FEDERATION-SEARCH-DESIGN.md) gives the Hub no capability          | —     | —                                       | 9     |
 | `federation.mcp.invoke`           | None: [Phase 10](FEDERATION-MCP-DESIGN.md) gives the Hub no capability            | —     | —                                       | 10    |
@@ -1315,8 +1316,8 @@ reach of a prompt. They only meet in Phase 10, for reading.
 
 ## Approval requested
 
-**Phase 12:** [updates between instances](FEDERATION-UPDATES-DESIGN.md). Designed, not built: it waits for its decisions
-(L1 to L8).
+**Phase 12:** [updates between instances](FEDERATION-UPDATES-DESIGN.md). Its parts 12.1 and 12.2 are built. 12.3,
+the Hub looking for new versions, waits for its own approval.
 
 **Phase 11:** [chat, calendar and calls between instances](FEDERATION-TOGETHER-DESIGN.md). It goes in parts that
 are approved one by one, and the four are built: hearing at home, chat, calendar and calls. Phase 10,

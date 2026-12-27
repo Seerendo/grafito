@@ -17,6 +17,7 @@ import { PeopleCard } from "./People";
 import { ReceivedPolicies } from "./ReceivedPolicies";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
+import { PlanCard } from "./Updates";
 
 type State = Extract<Awaited<ReturnType<typeof nodeState>>, { ok: true }>;
 type Delegation = { capability: Capability; approval: boolean }[];
@@ -42,6 +43,14 @@ export function NodeBoard() {
     <div data-ui="federation-node" className="space-y-4">
       <Failure text={error} />
       {link ? <Link link={link} busy={busy} run={run} /> : null}
+      {/* The plan is of the instance: it stays when it leaves the Hub, and is changed here. */}
+      <PlanCard
+        plan={data.plan}
+        checks={data.checks}
+        version={data.version}
+        busy={busy}
+        run={run}
+      />
       {usable ? (
         <>
           <Inbox received={data.received} hub={link.hubName || link.hubUrl} busy={busy} run={run} />

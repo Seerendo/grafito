@@ -5,6 +5,7 @@ import { peopleNewsSchema, peopleToldSchema } from "./people.ts";
 import { OPERATION_STATES } from "./operations.ts";
 import { reportSchema } from "./report.ts";
 import { TRUST_STATES } from "./trust.ts";
+import { migrationSchema, planSchema } from "./updates.ts";
 
 /** What the messages of the trust carry (src/server/federation/hub.ts and node.ts). */
 
@@ -47,6 +48,9 @@ export const heartbeatSchema = z.object({
   policies: z.array(heldSchema).max(POLICIES_PER_NODE).optional().catch(undefined),
   /** Only when its people may visit other instances, or theirs come here (people.ts). */
   people: peopleToldSchema.optional().catch(undefined),
+  /** The last migration it knows, and the plan of its update while asking for one is delegated. */
+  data: migrationSchema.optional().catch(undefined),
+  update: planSchema.optional().catch(undefined),
 });
 
 /** `chain`: when the Hub, restored from a copy, does not know the key that signs this. */

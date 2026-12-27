@@ -128,6 +128,9 @@ Hub approves the node, nor while it is suspended.
 **Ver políticas** and **Aplicar políticas** send, for each [policy](#policies) the node was given, whether
 each rule is met and its figure: how long a session lasts, or how many people have no second factor.
 
+**Pedir que se actualice** sends the plan of its [update](#asking-for-an-update): version, day and state. Every heartbeat says too the
+name of the last migration, that tells apart two builds with the same version.
+
 The rest of the list sends nothing by itself: it lets the Hub [ask](#asking-a-node).
 
 A delegation made while it was only kept, before migration 0090 for these five, before 0092 for policies and
@@ -166,6 +169,23 @@ some organizations with those inside them (then without **Administrar roles**, w
 date. A person who is also in another organization is out of that limit.
 
 Whoever holds the Hub can do all that was delegated without approval. Delegate with that in mind.
+
+## Asking for an update
+
+**Nobody updates an instance from the Hub.** It asks, and a person does it at the server of the instance.
+
+1. The instance delegates **Pedir que se actualice**. Its approval is always asked for.
+2. On the Hub, **Actualizaciones**: mark the instances, write the version (`0.2.0`), the last day, and whether it corrects a security
+   problem.
+3. The administrator of the instance sees it in **Órdenes del Hub**, and approves it with a day and an hour, or refuses it. The same
+   version or an older one is refused by itself.
+4. From the day before, everybody at the instance reads over the taskbar when Grafito will stop, and its administrators get the bell.
+   Nobody is thrown out.
+5. **Actualización de esta instancia** says what is missing (copies, space, calls going on) and links to
+   [the steps](../README.md#updating-and-migrating). What says **No se sabe** has to be looked at by hand.
+6. With the new version running it is done by itself, and the Hub sees it. If the hour goes by it is **pendiente**.
+
+The day can be changed or taken away there at any time, and the Hub sees that too.
 
 ## Policies
 

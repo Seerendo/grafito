@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { clearAccountProfile } from "@/app/account-profile";
 import { clearPermissions, setPermissions } from "@/app/permissions";
 import { clearMyShares } from "@/app/shares";
+import { setStopping } from "@/app/stopping";
 import { clearHeldAdmin } from "@/app/vault-hold";
 import { useVault } from "@/app/vault/store";
 import { setBearerToken } from "@/lib/auth/bearer";
@@ -52,7 +53,10 @@ export function SessionWatch() {
       void sessionPulse()
         .then((result) => {
           if (!result.ok) drop();
-          else setPermissions(result);
+          else {
+            setPermissions(result);
+            setStopping(result.stopping);
+          }
         })
         .catch((error: unknown) => {
           if (expired(error)) drop();

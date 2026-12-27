@@ -73,6 +73,7 @@ export const CAPABILITY_LABEL: Record<Capability, string> = {
   "federation.workspaces.manage": "Administrar espacios de trabajo",
   "federation.policies.read": "Ver políticas",
   "federation.policies.manage": "Aplicar políticas",
+  "federation.updates.request": "Pedir que se actualice",
 };
 
 export const OPERATION_LABEL: Record<OperationName, string> = {
@@ -95,6 +96,7 @@ export const OPERATION_LABEL: Record<OperationName, string> = {
   "organizations.delete": "Eliminar organización",
   "workspaces.create": "Crear espacio de trabajo",
   "workspaces.limit": "Cambiar el límite de un espacio de trabajo",
+  "updates.request": "Petición de actualizar",
 };
 
 export const STATE_LABEL: Record<OperationState, string> = {
@@ -120,3 +122,31 @@ export const SERVICE_LABEL: Record<string, string> = {
   redis: "Redis",
   antivirus: "Antivirus",
 };
+
+const two = (value: number) => String(value).padStart(2, "0");
+/** As the fields of date and time want it, in the time of whoever looks. */
+export const localDay = (at: number) => {
+  const day = new Date(at);
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+};
+export const localTime = (at: number) => {
+  const day = new Date(at);
+  return `${localDay(at)}T${two(day.getHours())}:${two(day.getMinutes())}`;
+};
+/** Tomorrow at ten in the night: only where the choice starts. */
+export const tomorrowNight = () => {
+  const day = new Date();
+  day.setDate(day.getDate() + 1);
+  day.setHours(22, 0, 0, 0);
+  return localTime(+day);
+};
+
+/** Two builds may say the same version: the last migration of each tells which one is older. */
+export const besideHub = (data: string, own: string): string | null =>
+  !data || !own
+    ? null
+    : data === own
+      ? null
+      : data < own
+        ? "anterior al de este Hub"
+        : "posterior al de este Hub";

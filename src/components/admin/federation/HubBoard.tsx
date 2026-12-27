@@ -10,7 +10,16 @@ import {
   rotateKey,
 } from "@/server/federation.functions";
 import { canAsk } from "./asking";
-import { CAPABILITY_LABEL, DANGER, FIELD, PLAIN, PRIMARY, useBoard, when } from "./board";
+import {
+  besideHub,
+  CAPABILITY_LABEL,
+  DANGER,
+  FIELD,
+  PLAIN,
+  PRIMARY,
+  useBoard,
+  when,
+} from "./board";
 import { History } from "./History";
 import { Operations, Operators } from "./Operations";
 import { Introductions, PeopleCard } from "./People";
@@ -20,6 +29,7 @@ import { Remote } from "./Remote";
 import { ReportView } from "./Report";
 import { Card, Confirm, Events, Failure, Fingerprint, SelfCard } from "./shared";
 import { Summary } from "./Summary";
+import { UpdatesCard } from "./Updates";
 
 type State = Extract<Awaited<ReturnType<typeof hubState>>, { ok: true }>;
 type Node = State["nodes"][number];
@@ -124,7 +134,10 @@ export function HubBoard() {
                     )}
                     <p className="text-xs text-faint">
                       {[
-                        node.software && `Grafito ${node.software}`,
+                        node.software &&
+                          [`Grafito ${node.software}`, t(besideHub(node.data, data.data) ?? "")]
+                            .filter(Boolean)
+                            .join(", "),
                         node.seenAt && t("Último contacto: {0}", { 0: when(node.seenAt) }),
                       ]
                         .filter(Boolean)
@@ -248,6 +261,10 @@ export function HubBoard() {
           busy={busy}
           run={run}
         />
+      ) : null}
+      {may.view ||
+      data.nodes.some((node) => node.askable.includes("federation.updates.request")) ? (
+        <UpdatesCard state={data} busy={busy} run={run} />
       ) : null}
       <Operations operations={data.operations} nodes={data.nodes} busy={busy} run={run} />
       {may.manage ? (

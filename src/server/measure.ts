@@ -193,6 +193,12 @@ async function measureServices(sql: Sql): Promise<NonNullable<Report["services"]
   ];
 }
 
+/** What an update needs to be there before (federation/updates.ts). */
+export async function measureBefore(sql: Sql) {
+  const [copies, space] = await Promise.all([readBackups(sql), orNull(minioSpace())]);
+  return { ...copies, space: space && space.total > 0 ? space : null };
+}
+
 /** What the backup containers wrote of their last copy (docker/backup/grafito-backup). */
 async function readBackups(sql: Sql): Promise<NonNullable<Report["backups"]>> {
   const rows = await orNull(

@@ -3690,6 +3690,27 @@ C, and the real LiveKit at B. `sharing.e2e.mjs` (12), `search.e2e.mjs`
 
 The recording was written by hand in the database: the bench has no recorder.
 
+## Round 185: updates between instances, and newer data
+
+`tests/domain/federation/updates.test.ts` (5), `tests/server/federation/updates.test.ts` (6), `tests/scripts/image-digests.test.mjs` and
+`tests/federation/updates.e2e.mjs` (8) are new; also `npm test` (1068). In Chrome, with a Hub and instances A and C, and the production image.
+`federation.e2e.mjs` (14), `operations.e2e.mjs` (9) and `policies.e2e.mjs` (8) were run again.
+
+| Check                                                                                                                    | Result |
+| ------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Over a database with a migration it does not know, the production image answers 503 to everything, sign-in included      | ✅     |
+| It says why in the log, the mail process ends with the same reason, and the database is the same as before, byte by byte | ✅     |
+| The Hub asks only whoever delegated it, and A sees the version, the last day and that it is urgent                       | ✅     |
+| It waits for approval also when the delegation says otherwise, and is not approved without a day                         | ✅     |
+| Refused: the same version, an older one, a date too far, one field more, and what is no longer delegated                 | ✅     |
+| The plan at A says what is missing, and the Hub sees the day; moved, dropped, late and done are seen too                 | ✅     |
+| Somebody without administration reads when it will stop, and closes it; at 375 px nothing is wider than the screen       | ✅     |
+| A stopped and started with a later version: done at both sides, by itself                                                | ✅     |
+| An instance of before (`b7b51f7`) neither gets the request nor breaks                                                    | ✅     |
+
+The later version is this build with another number. The job that adds the digests to a release runs only with the next one: its
+script was tested with the real compose file.
+
 ## Useful commands
 
 ```bash

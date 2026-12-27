@@ -5,6 +5,7 @@ import { FEDERATION_ERRORS, type FederationErrorCode } from "../../domain/federa
 import { hubAddress, writeJoinCode } from "../../domain/federation/join-code.ts";
 import type { FederationMessage } from "../../domain/federation/message.ts";
 import { canMove, type Side, type TrustState } from "../../domain/federation/trust.ts";
+import type { ToldPlan } from "../../domain/federation/updates.ts";
 import { requestBytes } from "../../domain/federation/message.ts";
 import { takesPolicies } from "../../domain/federation/capabilities.ts";
 import { delegatedOnly } from "../../domain/federation/report.ts";
@@ -460,12 +461,17 @@ async function heartbeat(
       let now: TrustState = trust;
       if (input.paused && canMove(trust, "suspended", "node")) now = "suspended";
       if (!input.paused && canMove(trust, "active", "node", node.suspended_by)) now = "active";
+      const asksUpdates = input.delegation.some(
+        (item) => item.capability === "federation.updates.request",
+      );
       const by = now === trust ? node.suspended_by : now === "suspended" ? "node" : null;
       await tx`
       update federation_node set trust = ${now}, suspended_by = ${by},
         software_version = ${input.software}, delegation = ${JSON.stringify(input.delegation)}::jsonb,
         continuity_hash = ${sha256(next)}, continuity_previous = ${given},
-        beat_issued_at = ${message.issuedAt}, seen_at = now()
+        beat_issued_at = ${message.issuedAt}, seen_at = now(),
+        data_version = ${input.data ?? ""},
+        update_plan = ${asksUpdates && input.update ? JSON.stringify(input.update) : null}::jsonb
       where id = ${nodeId}
     `;
       if (now === "active" && input.report)
@@ -629,6 +635,9 @@ export type HubNode = {
   suspendedBy: Side | null;
   reason: string;
   software: string;
+  /** The last migration its build knows; empty when it does not say. */
+  data: string;
+  update: ToldPlan | null;
   delegation: {
     capability: Capability;
     approval: boolean;
@@ -648,6 +657,8 @@ export async function listNodes(sql: Sql): Promise<HubNode[]> {
   const rows = await sql<
     NodeRow & {
       software_version: string;
+      data_version: string;
+      update_plan: ToldPlan | null;
       delegation: HubNode["delegation"];
       key_id: string | null;
       seen_at: Date | null;
@@ -665,6 +676,8 @@ export async function listNodes(sql: Sql): Promise<HubNode[]> {
     suspendedBy: row.suspended_by,
     reason: row.trust_reason,
     software: row.software_version,
+    data: row.data_version,
+    update: row.update_plan,
     delegation: row.delegation,
     keyId: row.key_id ?? "",
     seenAt: ms(row.seen_at),

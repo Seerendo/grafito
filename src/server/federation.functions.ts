@@ -37,7 +37,9 @@ import { peopleNames, peoplePage } from "@/server/people";
 import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
 import { remoteEffects } from "@/server/remote";
 import * as status from "@/server/federation/status";
-import { APP_VERSION } from "@/server/version";
+import { APP_VERSION, dataVersion } from "@/server/version";
+import { measureBefore } from "@/server/measure";
+import * as updates from "@/server/federation/updates";
 
 /**
  * The screens of the federation. The system's administrators may do all of it; anybody else, what
@@ -171,6 +173,8 @@ export const hubState = createServerFn({ method: "GET" })
         cancelAny: everything,
       },
       self: me,
+      version: APP_VERSION,
+      data: (await dataVersion(sql)) ?? "",
       address: hubAddress(process.env.BETTER_AUTH_URL ?? "") ?? "",
       nodes: nodes
         .filter((item) => all || assigned.has(item.id))
@@ -400,8 +404,10 @@ export const nodeState = createServerFn({ method: "GET" })
     if (!admin) return DENIED;
     const { sql } = admin;
     const me = await self(sql);
-    const [link, delegation, organizations, orders, held, events, days, people] = await Promise.all(
-      [
+    const plan = await updates.readPlan(sql);
+    const pending = plan?.state === "planned" || plan?.state === "late";
+    const [link, delegation, organizations, orders, held, events, days, people, checks] =
+      await Promise.all([
         node.showLink(sql),
         node.listDelegation(sql),
         limitedTo(sql),
@@ -410,8 +416,8 @@ export const nodeState = createServerFn({ method: "GET" })
         listFederationEvents(sql),
         status.keptDays(sql),
         peopleHere(sql),
-      ],
-    );
+        pending ? updates.planChecks(sql, () => measureBefore(sql)) : [],
+      ]);
     return {
       ok: true as const,
       self: me,
@@ -421,6 +427,9 @@ export const nodeState = createServerFn({ method: "GET" })
       organizations,
       received: orders,
       policies: held,
+      plan,
+      checks,
+      version: APP_VERSION,
       events,
       days,
     };
@@ -506,14 +515,29 @@ export const orgCandidates = createServerFn({ method: "GET" })
 /** Approve or refuse something the Hub asked for. */
 export const decideReceived = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => byId.extend({ approve: z.boolean() }).parse(input))
+  .validator((input: unknown) =>
+    byId
+      .extend({ approve: z.boolean(), at: z.number().int().positive().nullable().default(null) })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
     const admin = await allowed(context.userId, "delegate");
     if (!admin) return DENIED;
-    const done = await inbox.decideReceived(admin.sql, admin.actor, data.id, data.approve);
+    const done = await inbox.decideReceived(admin.sql, admin.actor, data.id, data.approve, data.at);
     // Now, and not when the request that waits at the Hub ends.
     if (done.ok) void workNow(admin.sql, remoteEffects);
     return done;
+  });
+
+/** Another day for the update that was approved, or none. */
+export const changePlan = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ at: z.number().int().positive().nullable() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "delegate");
+    return admin ? updates.changePlan(admin.sql, admin.actor, data.at) : DENIED;
   });
 
 const aboutRule = byId.extend({ version: z.number().int(), rule: z.string().max(40) });

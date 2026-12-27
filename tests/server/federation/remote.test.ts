@@ -54,6 +54,7 @@ const SAMPLE: Record<OperationName, Record<string, unknown>> = {
   "organizations.delete": { organizationId: "aula", expected: { name: "Aula", people: 0 } },
   "workspaces.create": { organizationId: "aula" },
   "workspaces.limit": { organizationId: "norte", bytes: 1000 },
+  "updates.request": { version: "99.0.0", before: Date.now() + 9 * 86_400_000, urgent: false },
 };
 
 const work = (
@@ -96,10 +97,11 @@ async function ask(name: string, input: Record<string, unknown>): Promise<Told> 
   const kind = OPERATIONS[name as OperationName]?.kind;
   if (kind === "query") return (await inbox.answerQuery(sql, item, remoteEffects)) as Told;
   await inbox.receive(sql, item, remoteEffects);
-  if ((await told(item.id)).state === "awaiting_approval")
-    assert.deepEqual(await inbox.decideReceived(sql, { id: "jefa", name: "jefa" }, item.id, true), {
-      ok: true,
-    });
+  if ((await told(item.id)).state === "awaiting_approval") {
+    const jefa = { id: "jefa", name: "jefa" };
+    const day = name === "updates.request" ? Date.now() + 86_400_000 : null;
+    assert.deepEqual(await inbox.decideReceived(sql, jefa, item.id, true, day), { ok: true });
+  }
   await inbox.runWaiting(sql, remoteEffects);
   return told(item.id);
 }
@@ -114,13 +116,21 @@ const everything = async () =>
     await sql`select id, name, parent_id from app_org order by id`,
     await sql`select org_id, user_id from app_org_member order by 1, 2`,
     await sql`select org_id, bytes from workspace order by 1`,
+    await sql`select version, state from federation_update`,
   ]);
 
 beforeEach(async () => {
   forgetRoleGrants();
   for (const table of ["federation_inbox", "federation_link", "federation_delegation", "notice"])
     await sql.query(`delete from ${table}`);
-  for (const table of ["app_log", "app_admin", "workspace", "app_org", '"user"'])
+  for (const table of [
+    "federation_update",
+    "app_log",
+    "app_admin",
+    "workspace",
+    "app_org",
+    '"user"',
+  ])
     await sql.query(`delete from ${table}`);
   await sql`delete from app_role where not fixed`;
   await sql`

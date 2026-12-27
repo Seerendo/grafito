@@ -33,6 +33,7 @@ import {
   signMessage,
   verifyMessage,
 } from "./signing.ts";
+import { planToTell } from "./updates.ts";
 
 /**
  * The node's side of the trust: its only Hub, what it delegates and the heartbeat. Everything the
@@ -79,6 +80,8 @@ export type Options = {
   dir?: string;
   transport?: Transport;
   software?: string;
+  /** The last migration this build knows. */
+  data?: string;
   measure?: (sql: Sql, delegated: readonly Delegated[]) => Promise<Report>;
   /** What the policies of the Hub mean here (policy.ts). Without it none is told nor taken. */
   policies?: PolicyEffects;
@@ -527,6 +530,7 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
       link.state === "active" && !paused && options.people
         ? await peopleToTell(sql, self, options.people)
         : undefined;
+    const update = link.state === "active" && !paused ? await planToTell(sql) : undefined;
     const report = measured && !paused ? delegatedOnly(measured, delegation) : null;
     const beat = () =>
       ask(
@@ -543,6 +547,8 @@ export async function tend(sql: Sql, options: Options = {}): Promise<boolean> {
           report,
           policies,
           people,
+          data: options.data,
+          update,
         },
         options.transport ?? callHub,
       );

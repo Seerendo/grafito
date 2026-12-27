@@ -1,0 +1,7 @@
+# TEST ONLY, over people.yml: the image of A alone can change, as when it is updated, and C may be
+# an instance of before updates could be asked for (updates.e2e.mjs).
+services:
+  a-app:
+    image: ${FEDERATION_TEST_A_IMAGE:-grafito-federation-test}
+  c-app:
+    image: ${FEDERATION_TEST_OLD_IMAGE:-grafito-federation-test}

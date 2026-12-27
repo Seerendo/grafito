@@ -23,6 +23,7 @@ export const CAPABILITIES = {
   "federation.workspaces.manage": { approval: "optional" },
   "federation.policies.read": { approval: "none" },
   "federation.policies.manage": { approval: "optional" },
+  "federation.updates.request": { approval: "always" },
 } as const satisfies Record<string, { approval: Approval }>;
 
 export type Capability = keyof typeof CAPABILITIES;

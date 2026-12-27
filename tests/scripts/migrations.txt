@@ -99,3 +99,4 @@
 0099_folder_color.sql
 0100_federation_talk.sql
 0101_federation_calendar.sql
+0102_federation_update.sql

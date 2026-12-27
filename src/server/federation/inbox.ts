@@ -17,6 +17,7 @@ import { peopleWhoDelegate } from "./access.ts";
 import { recordFederationEvent } from "./events.ts";
 import type { Actor, Outcome } from "./hub.ts";
 import { notice } from "../notices.ts";
+import { wrongDay } from "./updates.ts";
 
 /**
  * What a node does with what its Hub asks. Everything is decided here, from its own tables and at
@@ -425,14 +426,20 @@ export async function decideReceived(
   actor: Actor,
   id: string,
   approve: boolean,
+  /** The day of an update: whoever approves it chooses it. */
+  at: number | null = null,
 ): Promise<Outcome> {
+  const day = approve && at !== null ? { at, by: actor.name } : null;
+  const wrong = day && wrongDay(day.at);
+  if (wrong) return { ok: false, error: wrong };
   const [row] = await sql<Row & Link>`
     update federation_inbox i set decided_by = ${actor.name},
       state = ${approve ? "acknowledged" : "rejected"}, code = ${approve ? "" : "declined"},
-      input = case when ${approve} then i.input end,
+      input = case when ${approve} then i.input || ${JSON.stringify(day ?? {})}::jsonb end,
       ended_at = case when ${approve} then null else now() end
     from federation_link l
     where i.id = ${id} and i.state = 'awaiting_approval' and i.expires_at > now()
+      and (${!approve} or (i.operation = 'updates.request') = ${day !== null})
       and l.hub_id = i.hub_id and l.state = 'active' and not l.paused
     returning i.*, l.hub_id, l.hub_name
   `;

@@ -45,12 +45,13 @@ export function startNodeLoop(): void {
     const [
       { getSql },
       { tend },
-      { APP_VERSION },
+      { APP_VERSION, dataVersion },
       { measureReport },
       { policyEffects },
       { enforce },
       { endVisits, sweepPeople },
       { peopleEffects },
+      { tendPlan },
     ] = await Promise.all([
       import("@/lib/db"),
       import("./node.ts"),
@@ -60,14 +61,17 @@ export function startNodeLoop(): void {
       import("./received.ts"),
       import("./peers.ts"),
       import("@/server/visits"),
+      import("./updates.ts"),
     ]);
     const sql = await getSql();
     if (turns++ % POLICY_TURNS === 0) {
       await enforce(sql, policyEffects);
       await endVisits(sql, peopleEffects);
+      await tendPlan(sql, APP_VERSION);
     }
     await tend(sql, {
       software: APP_VERSION,
+      data: await dataVersion(sql),
       measure: measureReport,
       policies: policyEffects,
       people: peopleEffects,

@@ -10,6 +10,8 @@ import { limitedByHub, policyFloor } from "@/server/policy-floor";
 import { readPermissionGrants, readUserProfile, allows } from "@/server/profile";
 import { agentsFor } from "@/server/federation/agents";
 import { isGuest } from "@/server/guests";
+import { federationMode } from "@/domain/federation/mode";
+import { stoppingAt } from "@/server/federation/updates";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,8 +22,11 @@ export const sessionPulse = createServerFn({ method: "GET" })
     const sql = await getSql();
     const lease = await assertLease(sql, context.userId);
     if (!lease.ok) return { ok: false as const };
-    const grants = await readPermissionGrants(sql, context.userId);
-    return { ok: true as const, expiresAt: lease.expiresAt, ...grants };
+    const [grants, stopping] = await Promise.all([
+      readPermissionGrants(sql, context.userId),
+      federationMode(process.env.FEDERATION_MODE) === "node" ? stoppingAt(sql) : null,
+    ]);
+    return { ok: true as const, expiresAt: lease.expiresAt, stopping, ...grants };
   });
 
 export const revokeOwnLease = createServerFn({ method: "POST" })

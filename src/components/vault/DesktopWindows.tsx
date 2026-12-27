@@ -27,6 +27,7 @@ import { AdminScreen } from "@/components/admin/AdminScreen";
 import { CalendarNotices } from "@/components/calendar/CalendarNotices";
 import { CalendarScreen } from "@/components/calendar/CalendarScreen";
 import { IncomingCalls } from "@/components/calls/IncomingCalls";
+import { Stopping } from "@/components/notices/Stopping";
 import { ChatButton, ChatNotices } from "@/components/chat/ChatPresence";
 import { Bell, FreshNotices } from "@/components/notices/Bell";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
@@ -348,6 +349,7 @@ export function WindowDesktop({
           );
         })}
       </div>
+      <Stopping />
       <nav
         data-ui="taskbar"
         aria-label={t("Barra de tareas")}

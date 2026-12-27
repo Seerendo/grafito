@@ -20,6 +20,8 @@ export const NOTICE_KINDS = [
   "recording-cut",
   "recording-lost",
   "federation",
+  "update-soon",
+  "update-now",
   "invite",
   "joined",
 ] as const;
@@ -58,6 +60,8 @@ const SAYS: Record<NoticeKind, string> = {
   "recording-cut": "La grabación «{1}» se detuvo antes de tiempo. Lo grabado está guardado",
   "recording-lost": "No se pudo guardar la grabación «{1}»",
   federation: "Federación: revisa «{1}»",
+  "update-soon": "Mañana toca actualizar Grafito a la versión {1}",
+  "update-now": "Es la hora de actualizar Grafito a la versión {1}",
   invite: "{0} te invita a conversar",
   joined: "{0} aceptó tu invitación a conversar",
 };

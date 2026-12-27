@@ -167,9 +167,17 @@ export async function beat(
   at: Site,
   transport = direct,
   measure?: NonNullable<Parameters<typeof node.tend>[1]>["measure"],
+  data?: string,
 ) {
   await at.sql`update federation_link set next_at = now(), lease_until = null`;
-  await node.tend(at.sql, { dir: at.dir, transport, software: "1.2.3", measure, people: effects });
+  await node.tend(at.sql, {
+    dir: at.dir,
+    transport,
+    software: "1.2.3",
+    data,
+    measure,
+    people: effects,
+  });
   return (await node.showLink(at.sql))!;
 }
 export const idOf = async (at: Site) =>
