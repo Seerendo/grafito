@@ -203,6 +203,10 @@ const SUBJECTS: Subject[] = [
       from work_calendar c where c.user_id = $1`,
   },
   {
+    file: "proyectos/avisos",
+    query: `select kind, bell, mail from work_notice_choice where user_id = $1 order by kind`,
+  },
+  {
     file: "otras-instancias",
     query: `select 'went to' as visit, coalesce(p.name, s.instance_id::text) as instance, s.sub::text as id,
         s.agreed_at as since, s.last_at, s.ended_at is not null as ended

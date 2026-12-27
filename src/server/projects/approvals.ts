@@ -106,6 +106,15 @@ async function requireEvidence(sql: Sql, actor: Actor, packageId: string): Promi
     );
 }
 
+/** Who asked for the last one that ended. */
+export async function askerOf(sql: Sql, packageId: string): Promise<string | null> {
+  const [row] = await sql<{ asked_by: string | null }>`
+    select asked_by from work_approval where package_id = ${packageId} and state <> 'waiting'
+    order by ended_at desc nulls last limit 1
+  `;
+  return row?.asked_by ?? null;
+}
+
 export type Voted = {
   projectId: string;
   version: number; /** `void`: with the votes given, it could no longer be done. */

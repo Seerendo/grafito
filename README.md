@@ -1886,7 +1886,7 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 Projects of an organization, with the people, teams and organizations that take part in them. It is
 off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
 work packages with their own fields and workflows, the tracker, tables, boards, a REST API, the plan
-of dates, hours, the load of people, sprints, versions and rules. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+of dates, hours, the load of people, sprints, versions, rules and notices. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1953,6 +1953,9 @@ of dates, hours, the load of people, sprints, versions and rules. [The design](d
   one says, it is moved, assigned, labelled, commented on, somebody is told or another package is made. A rule can be tried before,
   without changing anything; it acts with the access of who answers for it, takes only the steps of a workflow that let rules in,
   and says what it did and what it could not do.
+- **Notices** (**Avisos**). Each one chooses, by kind, whether the bell rings and whether it also goes by mail, at once or in the
+  summary of the morning: what is assigned to them, mentions, comments, states, approvals, dates that change, what is due tomorrow or
+  late, and what has to wait. The mail of a reserved or confidential package has its reference and not its title.
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
   assistant reads projects and packages, and does not change them; what the policy of a classification
   closes to assistants does not exist for them, not even in a count.

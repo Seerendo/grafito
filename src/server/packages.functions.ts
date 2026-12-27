@@ -11,7 +11,7 @@ import { vaultChoices } from "@/server/vault-choices";
 import { deleteBlob } from "@/server/blobs";
 import { signToken } from "@/server/file-links";
 import { makeWork, stepped, stepWork, updateWork } from "@/server/projects/doing";
-import { vote, withdraw } from "@/server/projects/approvals";
+import { askerOf, vote, withdraw } from "@/server/projects/approvals";
 import { removeWorkFile } from "@/server/projects/files";
 import { sweepWorkFiles } from "@/server/projects/sweeps";
 import { day, id, packageFields, packagePatch as patch, text } from "@/server/projects/shapes";
@@ -22,7 +22,7 @@ import {
   restorePackage,
   trashPackage,
 } from "@/server/projects/package-moves";
-import { tellPeople, tellWork } from "@/server/projects/package-news";
+import { tellFreed, tellPeople, tellWaiting, tellWork } from "@/server/projects/package-news";
 import {
   addComment,
   addDocument,
@@ -179,8 +179,13 @@ export const packageVote = createServerFn({ method: "POST" })
     door(voteShape, async (context, data) => {
       const done = await vote(context.sql, context.actor, data.id, data);
       tellWork(done.projectId, data.id, done.version);
-      // Rejected, those in it have something to do as well.
-      if (done.ended) await tellPeople(context, data.id, "state");
+      if (done.ended === "rejected") await tellPeople(context, data.id, "rejected");
+      else if (done.ended) {
+        const asker = await askerOf(context.sql, data.id);
+        await tellPeople(context, data.id, "approved", [asker]);
+        await tellPeople(context, data.id, "state", undefined, asker ? [asker] : []);
+        await tellFreed(context, data.id);
+      }
       return { ended: done.ended };
     }),
   );
@@ -304,6 +309,10 @@ export const packageRelate = createServerFn({ method: "POST" })
       await addRelation(context.sql, context.actor, data.id, data);
       await touched(context, data.id);
       await touched(context, data.otherId);
+      if (data.kind === "blocks") {
+        const [waits, other] = data.back ? [data.id, data.otherId] : [data.otherId, data.id];
+        await tellWaiting(context, waits, other, "blocked");
+      }
       return {};
     }),
   );

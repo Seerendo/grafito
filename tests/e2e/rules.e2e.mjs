@@ -198,7 +198,7 @@ for (const engine of engines)
         .getByRole("button", { name: "Terminar" })
         .waitFor();
       const mine = card(ana, "Lo de Blas");
-      await mine.getByText("En 7 días: 1 hechas, 0 sin hacer").waitFor();
+      await mine.getByText("En 7 días, hechas: 1. Sin hacer: 0").waitFor();
       await mine.getByText("Lo último que hizo").click();
       await mine.getByText("Dio el paso «Empezar». Puso la etiqueta.").waitFor();
       await shot(ana, "reglas-hecho");
@@ -207,6 +207,29 @@ for (const engine of engines)
         await ui(blas, "project-tabs").getByRole("button", { name: "Reglas" }).count(),
         0,
       );
+    });
+
+    step("each one says what they want to be told of", async () => {
+      const { blas } = pages;
+      await blas.goto(`${base}/projects?tab=avisos`);
+      const mine = ui(blas, "work-notices");
+      const bell = mine.locator('[data-notice="state"]').getByRole("checkbox");
+      assert.ok(await bell.isChecked());
+      await bell.uncheck();
+      await until(
+        async () =>
+          (
+            await query(
+              "select bell from work_notice_choice where user_id = $1 and kind = 'state'",
+              [people.blas.userId],
+            )
+          )[0]?.bell === false,
+        "the choice",
+      );
+      await shot(blas, "avisos");
+      await blas.setViewportSize({ width: 390, height: 844 });
+      assert.ok(await fits(blas));
+      await shot(blas, "avisos-movil");
     });
 
     step("on a phone, whole and with nothing cut; and it is turned off and deleted", async () => {

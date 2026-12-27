@@ -1688,7 +1688,7 @@ export const enProjects: Record<string, string> = {
   "Se elimina también la lista de lo que hizo. Los paquetes se quedan como están.":
     "The list of what it did is deleted too. The packages stay as they are.",
   "Actúa con el acceso de {0}": "It acts with the access of {0}",
-  "En 7 días: {0} hechas, {1} sin hacer": "In 7 days: {0} done, {1} not done",
+  "En 7 días, hechas: {0}. Sin hacer: {1}": "In 7 days, done: {0}. Not done: {1}",
   Apagar: "Turn off",
   Encender: "Turn on",
   "Lo último que hizo": "The last things it did",
@@ -1767,4 +1767,41 @@ export const enProjects: Record<string, string> = {
   "No se pudo": "Could not be done",
   "No se hizo": "Not done",
   "Llegó tarde": "Too late",
+  "{0} rechazó lo que se pedía en «{1}»": "{0} rejected what was asked for in «{1}»",
+  "{0} cambió las fechas de «{1}»": "{0} changed the dates of «{1}»",
+  "Mañana vence «{1}»": "«{1}» is due tomorrow",
+  "Mañana vencen {1} paquetes tuyos": "{1} packages of yours are due tomorrow",
+  "Se ha pasado la fecha de «{1}»": "The date of «{1}» has passed",
+  "Se ha pasado la fecha de {1} paquetes tuyos": "The date of {1} packages of yours has passed",
+  "«{1}» tiene que esperar a otro paquete": "«{1}» has to wait for another package",
+  "«{1}» ya no espera a ningún otro": "«{1}» no longer waits for any other",
+  "Resumen de tus proyectos": "Summary of your projects",
+  "{0} novedades en tus proyectos": "{0} news in your projects",
+  "Hola, {0}. Esto ha pasado en tus proyectos:": "Hello, {0}. This has happened in your projects:",
+  "Eliges qué te llega en Proyectos → Avisos.":
+    "You choose what reaches you in Projects → Notices.",
+  Avisos: "Notices",
+  "De qué quieres enterarte": "What you want to hear about",
+  "Lo tuyo es lo que tienes asignado, lo que llevas, lo que creaste y lo que sigues. El resumen sale por la mañana, si hay algo que contar. Por correo, un paquete reservado o confidencial va solo con su referencia.":
+    "Yours is what is assigned to you, what you are responsible for, what you created and what you follow. The summary goes in the morning, if there is anything to tell. By mail, a reserved or confidential package goes with its reference alone.",
+  "Esta instalación no envía correo todavía: por ahora solo suena la campana.":
+    "This installation does not send mail yet: for now only the bell rings.",
+  "No tienes un correo de contacto. Escríbelo en Cuenta → Correo para recibirlos.":
+    "You have no contact email. Write it in Account → Mail to receive them.",
+  "Te asignan un paquete": "A package is assigned to you",
+  "Te mencionan": "You are mentioned",
+  "Comentan en uno de los tuyos": "Someone comments on one of yours",
+  "Uno de los tuyos cambia de estado": "One of yours changes status",
+  "Piden tu aprobación o responden a la que pediste":
+    "Your approval is asked for, or the one you asked for is answered",
+  "Cambian las fechas de tu trabajo": "The dates of your work change",
+  "Mañana vence algo tuyo, o se ha pasado su fecha":
+    "Something of yours is due tomorrow, or its date has passed",
+  "Algo tuyo tiene que esperar a otro paquete, o ya no":
+    "Something of yours has to wait for another package, or no longer",
+  "Avisa una regla de un proyecto": "A rule of a project tells you",
+  "Sin correo": "No mail",
+  "Correo enseguida": "Mail at once",
+  "En el resumen del día": "In the summary of the day",
+  Campana: "Bell",
 };

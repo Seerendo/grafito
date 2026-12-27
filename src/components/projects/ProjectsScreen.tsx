@@ -6,6 +6,7 @@ import { projectsList } from "@/server/projects.functions";
 import { ConfigBoard } from "./ConfigBoard";
 import { LoadBoard } from "./load/LoadBoard";
 import { MyTime } from "./load/MyTime";
+import { NoticesTab } from "./NoticesTab";
 import { ProjectList } from "./ProjectList";
 import { ProjectPage } from "./ProjectPage";
 import { TeamsBoard } from "./TeamsBoard";
@@ -77,6 +78,7 @@ export function ProjectsScreen() {
     { id: "tareas", label: t("Mis tareas") },
     { id: "vistas", label: t("Todo el trabajo") },
     { id: "tiempo", label: t("Mi tiempo") },
+    { id: "avisos", label: t("Avisos") },
     ...(reach?.load ? [{ id: "carga", label: t("Carga") }] : []),
     { id: "plantillas", label: t("Plantillas") },
     ...(reach?.teams ? [{ id: "equipos", label: t("Equipos") }] : []),
@@ -99,6 +101,8 @@ export function ProjectsScreen() {
           <WorkViews place="all" projectId={null} title={t("Todo el trabajo")} onOpen={openWork} />
         ) : tab === "tiempo" ? (
           <MyTime me={reach.me} onOpen={openWork} />
+        ) : tab === "avisos" ? (
+          <NoticesTab />
         ) : tab === "carga" ? (
           <LoadBoard scope={PEOPLE} onOpen={openWork} />
         ) : tab === "equipos" ? (

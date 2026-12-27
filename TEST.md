@@ -3942,6 +3942,21 @@ Chrome, on the built image: `tests/e2e/rules.e2e.mjs`.
 | A date is told once; those before the rule was on are not                                         | ✅     |
 | What comes out of a reserved package is reserved                                                  | ✅     |
 
+## Round 198: projects, phase 9 (notices)
+
+`tests/domain/projects/told.test.ts`, `tests/server/work-notices.test.ts` (with a mail server of its own). In Chrome:
+`tests/e2e/rules.e2e.mjs`.
+
+| Case                                                                    | Result |
+| ----------------------------------------------------------------------- | ------ |
+| Each one chooses the bell and the mail of each class, and nobody else's | ✅     |
+| The mail of a reserved or confidential package has no title             | ✅     |
+| Who lost the access before the mail went is sent nothing                | ✅     |
+| A mail server that refuses is asked again, for two days                 | ✅     |
+| One summary a day, in the morning, with everything in it                | ✅     |
+| Due tomorrow and late are told once, and several are one notice         | ✅     |
+| Who cannot see what blocks their package is not told of it              | ✅     |
+
 ## Useful commands
 
 ```bash

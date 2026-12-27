@@ -2,7 +2,7 @@ import type { Sql } from "@/lib/db";
 import { LEVEL, ProjectError, type Actor } from "./access.ts";
 import { votersOf } from "./approvals.ts";
 import { audit, type Context } from "./door.ts";
-import { tellPeople, tellWork } from "./package-news.ts";
+import { tellFreed, tellPeople, tellWork } from "./package-news.ts";
 import {
   changePackage,
   createPackage,
@@ -42,6 +42,15 @@ export async function updateWork(
   return done;
 }
 
+const DATES = new Set(["startDate", "endDate", "deadline"]);
+/** Who has it to do. */
+async function holdersOf(sql: Sql, id: string): Promise<(string | null)[]> {
+  const [row] = await sql<{ assignee_id: string | null; responsible_id: string | null }>`
+    select assignee_id, responsible_id from work_package where id = ${id}
+  `;
+  return row ? [row.assignee_id, row.responsible_id] : [];
+}
+
 async function updated(context: Context, done: Changed): Promise<void> {
   if (done.changes.length) tellWork(done.projectId, done.id, done.version);
   await tellPeople(
@@ -52,6 +61,8 @@ async function updated(context: Context, done: Changed): Promise<void> {
       .filter(({ field }) => field === "assigneeId" || field === "responsibleId")
       .map(({ to }) => to as string | null),
   );
+  if (done.changes.some(({ field }) => DATES.has(field)))
+    await tellPeople(context, done.id, "dates", await holdersOf(context.sql, done.id));
   if (done.changes.some(({ field }) => field === "classification"))
     await audit(context, done.id, "Cambia la clasificación de un paquete");
   const reserved = done.changes.find(({ field }) => field === "reserved");
@@ -76,7 +87,10 @@ export async function stepped(context: Context, done: Moved): Promise<void> {
   tellWork(done.projectId, done.id, done.version);
   if (done.waiting)
     await tellPeople(context, done.id, "approval", await votersOf(context.sql, done.id));
-  else await tellPeople(context, done.id, "state");
+  else {
+    await tellPeople(context, done.id, "state");
+    await tellFreed(context, done.id);
+  }
 }
 
 // ── Several at once ──────────────────────────────────────────────────────────

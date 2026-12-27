@@ -945,6 +945,23 @@ them in **Reglas**.
 - **Versions.** Each time it is saved is a version that never changes. The log keeps 90 days, with the version that acted.
 - **Limits**: 50 rules in a project, and 200 packages for a date or a day of the week. Templates do not copy rules.
 
+### 6.5 Notices, phase 9
+
+**Built** (`0116_work_notices.sql`, `src/domain/projects/told.ts`, `src/server/projects/work-notices.ts`), over the bell that there
+was. Every notice of a package goes through `tellPeople`, which asks who reaches it, and then through `sortOut`, which looks at what
+each person chose.
+
+- **Classes**: assigned, mentions, comments, state, approvals, dates, due, blocked and rules. Each one with the bell on or off, and
+  mail never, at once or in the summary. Without a choice, the bell and no mail.
+- **Not twice.** The same thing by the same person within ten minutes, not read yet, is one notice, and one line of a mail.
+- **Together.** What goes at once waits two minutes for what comes with it. The summary goes once a day from seven in the morning, in
+  the time zone of the installation, and only if there is something. Several packages due the same day are one notice.
+- **Dates.** Every half an hour: what is due tomorrow and what was due and is not done, in the time zone of each project, once for each
+  date. Three days back at most.
+- **Waiting.** When one package starts to keep another waiting, or the last that did is finished, who has the one that waits is told, if
+  they may know of the other.
+- With the mail not set up, or refused for two days, what waited is dropped and nothing is sent late.
+
 ## 7. REST and MCP
 
 ### 7.1 REST

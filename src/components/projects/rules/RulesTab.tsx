@@ -201,7 +201,7 @@ function Card({
       </dl>
       <p className="text-xs text-muted">
         {t("Actúa con el acceso de {0}", { 0: rule.runsAs || "—" })} ·{" "}
-        {t("En 7 días: {0} hechas, {1} sin hacer", { 0: rule.done, 1: rule.wrong })}
+        {t("En 7 días, hechas: {0}. Sin hacer: {1}", { 0: rule.done, 1: rule.wrong })}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {fixed ? null : (

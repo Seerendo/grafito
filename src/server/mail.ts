@@ -1,3 +1,4 @@
+import { noticeText, type NoticeKind } from "@/domain/notices";
 import type { Sql } from "@/lib/db";
 import { intlLocale, translate, type Locale } from "@/domain/i18n";
 import { decrypt, encrypt } from "./crypto";
@@ -300,6 +301,54 @@ export function changesMail(
     paragraph(intro) +
       `<ul style="margin:0 0 12px;padding-left:20px;line-height:1.6">${rows.map((row) => `<li>${escape(row)}</li>`).join("")}</ul>` +
       button(input.url, tr("Abrir Grafito")) +
+      `<p style="margin:16px 0 0;font-size:13px;color:#8a8378">${escape(footer)}</p>`,
+  );
+  return { to: input.to, subject, text, html };
+}
+
+/** What happened in the work of a person: at once, or all of a day together. */
+export function workMail(
+  locale: Locale,
+  input: {
+    to: string;
+    name: string;
+    url: string;
+    daily: boolean;
+    items: { kind: NoticeKind; actor: string; title: string; path: string }[];
+    more: number;
+  },
+): Mail {
+  const tr = (text: string, vars?: Record<string, string | number>) =>
+    translate(locale, text, vars);
+  const root = input.url.replace(/\/+$/, "");
+  const rows = input.items.map((item) => {
+    const { text, values } = noticeText(item);
+    return { says: tr(text, values), href: `${root}${item.path}` };
+  });
+  const subject = input.daily
+    ? tr("Resumen de tus proyectos")
+    : rows.length === 1
+      ? rows[0]!.says
+      : tr("{0} novedades en tus proyectos", { 0: rows.length + input.more });
+  const intro = tr("Hola, {0}. Esto ha pasado en tus proyectos:", { 0: input.name });
+  const more = input.more ? tr("Y {0} más.", { 0: input.more }) : "";
+  const footer = tr("Eliges qué te llega en Proyectos → Avisos.");
+  const text = [
+    subject,
+    "",
+    intro,
+    "",
+    ...rows.map((row) => `- ${row.says}\n  ${row.href}`),
+    ...(more ? [more] : []),
+    "",
+    footer,
+  ].join("\n");
+  const html = layout(
+    subject,
+    paragraph(intro) +
+      `<ul style="margin:0 0 12px;padding-left:20px;line-height:1.6">${rows.map((row) => `<li><a href="${escape(row.href)}" style="color:#1d1b18">${escape(row.says)}</a></li>`).join("")}</ul>` +
+      (more ? paragraph(more) : "") +
+      button(`${root}/projects?tab=tareas`, tr("Abrir Grafito")) +
       `<p style="margin:16px 0 0;font-size:13px;color:#8a8378">${escape(footer)}</p>`,
   );
   return { to: input.to, subject, text, html };

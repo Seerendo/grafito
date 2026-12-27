@@ -19,7 +19,11 @@ type Input = {
   people: readonly string[];
   target: NoticeTarget;
   conversationId?: string;
+  /** Said again within ten minutes and not read yet, it is not said twice. */
+  once?: boolean;
 };
+
+const AGAIN_MS = 10 * 60_000;
 
 /** Tell some people of something. It never fails: what caused it is done already. */
 export async function notice(sql: Sql, input: Input): Promise<void> {
@@ -35,6 +39,10 @@ export async function notice(sql: Sql, input: Input): Promise<void> {
       select u.id, ${id}, ${input.kind}, ${input.actor}, ${title},
         ${JSON.stringify(input.target)}::jsonb, ${conversationId}, ${now}::bigint
       from "user" u where u.id = any(string_to_array(${people.join("\n")}, E'\\n'))
+        and not (${input.once ?? false}::boolean and exists (select 1 from notice n
+          where n.user_id = u.id and n.read_at is null and n.kind = ${input.kind}
+            and n.actor_name = ${input.actor} and n.title = ${title}
+            and n.created_at > ${now - AGAIN_MS}::bigint))
       returning user_id
     `;
     tell(

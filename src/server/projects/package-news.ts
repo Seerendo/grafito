@@ -3,6 +3,7 @@ import type { NoticeKind } from "@/domain/notices";
 import { formatRef } from "@/domain/projects/refs";
 import { tell } from "../chat-hub.ts";
 import { notice } from "../notices.ts";
+import { sortOut } from "./work-notices.ts";
 import type { Context } from "./door.ts";
 
 /** What others are told of a package, once it is done: the open windows, and the bell. */
@@ -18,6 +19,11 @@ const KIND = {
   comment: "comment",
   mention: "mention",
   approval: "work-approval",
+  approved: "work-approved",
+  rejected: "work-rejected",
+  dates: "work-dates",
+  blocked: "work-blocked",
+  free: "work-free",
   rule: "work-rule",
 } as const satisfies Record<string, NoticeKind>;
 
@@ -35,6 +41,7 @@ export async function tellPeople(
   const asked = people?.filter((id) => id) ?? null;
   if (asked && !asked.length) return;
   const rows = await sql<{
+    project_id: string;
     title: string;
     code: string;
     number: number;
@@ -43,7 +50,7 @@ export async function tellPeople(
     reserved: boolean;
     user_id: string;
   }>`
-    select w.title, w.reserved, c.code, w.number, w.level, p.level as project_level, u.id as user_id
+    select w.project_id, w.title, w.reserved, c.code, w.number, w.level, p.level as project_level, u.id as user_id
     from work_package w join project p on p.id = w.project_id
     join project_code c on c.project_id = p.id and c.current
     join "user" u on case when ${asked === null}::boolean
@@ -64,8 +71,14 @@ export async function tellPeople(
     actorId: actor.id,
     actor: actor.name,
     title: hidden ? ref : `${ref} ${row.title}`,
-    people: rows.map((one) => one.user_id).filter((id) => !except.includes(id)),
+    people: await sortOut(
+      sql,
+      KIND[why],
+      rows.map((one) => one.user_id).filter((id) => id !== actor.id && !except.includes(id)),
+      { projectId: row.project_id, packageIds: [packageId], actor: actor.name },
+    ),
     target: { view: { kind: "projects", work: ref } },
+    once: true,
   });
 }
 
@@ -88,7 +101,50 @@ export async function tellPlanned(
     actorId: actor.id,
     actor: actor.name,
     title: rows[0].name,
-    people: rows.map((row) => row.user_id),
+    people: await sortOut(
+      sql,
+      "work-planned",
+      rows.map((row) => row.user_id).filter((id) => id !== actor.id),
+      { projectId, packageIds: [null], actor: actor.name },
+    ),
     target: { view: { kind: "projects", project: projectId } },
+    once: true,
   });
+}
+
+/**
+ * One package keeps another waiting, or does no longer. Told to who has the one that waits, if they
+ * may know of the other: what they cannot see is not given away by what stopped.
+ */
+export async function tellWaiting(
+  context: Context,
+  waits: string,
+  other: string,
+  why: "blocked" | "free",
+): Promise<void> {
+  const rows = await context.sql<{ user_id: string }>`
+    select distinct u.id as user_id from work_package w, work_package b, "user" u
+    where w.id = ${waits} and b.id = ${other} and w.closed_at is null
+      and u.id in (w.assignee_id, w.responsible_id)
+      and exists (select 1 from project_access(u.id) a where a.project_id = b.project_id)
+      and (not b.reserved or work_reserved_for(b.id, u.id))
+  `;
+  await tellPeople(
+    context,
+    waits,
+    why,
+    rows.map((row) => row.user_id),
+  );
+}
+
+/** One that was finished: those it kept waiting and that nothing else keeps. */
+export async function tellFreed(context: Context, closed: string): Promise<void> {
+  const rows = await context.sql<{ id: string }>`
+    select l.to_id as id from work_relation l join work_package c on c.id = l.from_id
+    where l.from_id = ${closed} and l.kind = 'blocks' and c.closed_at is not null
+      and not exists (select 1 from work_relation o join work_package b on b.id = o.from_id
+        where o.to_id = l.to_id and o.kind = 'blocks' and b.closed_at is null and b.deleted_at is null)
+    limit 100
+  `;
+  for (const { id } of rows) await tellWaiting(context, id, closed, "free");
 }
