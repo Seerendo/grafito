@@ -954,6 +954,7 @@ export const en: Record<string, string> = {
   "Comparar contenido": "Compare contents",
   "Buscar temas en la bóveda personal": "Search topics in the personal vault",
   "Similitud semántica local": "Local semantic similarity",
+  "Se siguen indexando fragmentos…": "Passages are still being indexed…",
   "Comparación semántica local en {0} documentos.":
     "Local semantic comparison across {0} documents.",
   "Modelo local no disponible. Se usaron coincidencias por palabras.":

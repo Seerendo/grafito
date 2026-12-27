@@ -129,7 +129,11 @@ export function CommandPalette({
   const close = () => setPalette(false);
   /** `passage`: the document opens at it; null, by its name alone. */
   const go = (id: string, passage: Passage | null = null) => {
-    useVault.getState().setSearchPlace(passage && { docId: id, query: local.phrase, passage });
+    useVault
+      .getState()
+      .setSearchPlace(
+        passage && { docId: id, query: byTopic ? passage.match : local.phrase, passage },
+      );
     if (holdGraph) onInspect(id);
     else {
       setActive(id);
@@ -437,7 +441,7 @@ export function CommandPalette({
                     <Command.Item
                       key={id}
                       value={`vault-result:doc:${id}`}
-                      onSelect={() => go(document.id, found?.items[0])}
+                      onSelect={() => go(document.id, topic?.passage ?? found?.items[0])}
                     >
                       <span className="flex flex-col px-2 py-1.5 text-sm">
                         <span className="flex min-h-10 items-center gap-2">
@@ -461,6 +465,22 @@ export function CommandPalette({
                             {topic.semantic
                               ? t("Similitud semántica local")
                               : topicReason(topic.indirect, topic.terms)}
+                          </span>
+                        ) : null}
+                        {topic?.passage ? (
+                          <span
+                            className="mt-1 line-clamp-2 pl-6 text-xs leading-5"
+                            data-ui="topic-passage"
+                          >
+                            {topic.passage.page ? (
+                              <span className="mr-1.5 rounded bg-elevated px-1.5 py-0.5 font-medium text-fg">
+                                {t("Pág. {n}", { n: topic.passage.page })}
+                                {topic.passage.ocr ? " · OCR" : ""}
+                              </span>
+                            ) : null}
+                            {topic.passage.before}
+                            <strong>{topic.passage.match}</strong>
+                            {topic.passage.after}
                           </span>
                         ) : null}
                         {found ? (

@@ -686,13 +686,24 @@ export function PdfView({
 
   // Opened from the search: its own search opens with the phrase, at the passage picked there.
   useEffect(() => {
-    if (!search) return;
+    if (!search || (search.passage.page && !pdf)) return;
+    const page = search.passage.page;
+    if (page && pdf && page <= pdf.doc.numPages) {
+      void goTo({ page });
+      // A scan has no selectable text layer. The page is the most precise destination.
+      if (search.passage.ocr) {
+        wanted.current = null;
+        setFindOpen(false);
+        onSearched?.();
+        return;
+      }
+    }
     wanted.current = search.passage;
     setFindOpen(true);
     setFindQuery(search.query);
     setFindRun((run) => run + 1);
     onSearched?.();
-  }, [search, onSearched]);
+  }, [search, onSearched, pdf, goTo]);
 
   useEffect(() => {
     const needle = findQuery.trim().toLowerCase();
@@ -714,7 +725,8 @@ export function PdfView({
         const hits: FindHit[] = [];
         let best = { at: 0, score: -1, whole: !passage };
         let shown = false;
-        for (let page = 1; page <= doc.numPages; page += 1) {
+        const target = passage?.page && passage.page <= doc.numPages ? passage.page : null;
+        for (let page = target ?? 1; page <= (target ?? doc.numPages); page += 1) {
           texts[page] ??= pagePlainText(
             (await doc.getPage(page).then((item) => item.getTextContent())).items,
           );
@@ -974,7 +986,10 @@ export function PdfView({
           <input
             ref={findInput}
             value={findQuery}
-            onChange={(event) => setFindQuery(event.target.value)}
+            onChange={(event) => {
+              wanted.current = null;
+              setFindQuery(event.target.value);
+            }}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();

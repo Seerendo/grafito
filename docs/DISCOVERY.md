@@ -11,6 +11,14 @@ For example, one note says “dengue, Aedes y criaderos”. Another only says �
 
 Open the network button on a result or select a personal document with **Detalles** visible. Leave **Incluir sugerencias** checked and turn on **Comparar contenido**. A dotted line is a suggestion. Explicit links take priority. Moving through the network never writes a link. Turn comparison off to return to filename and graph suggestions.
 
+### Opening a passage
+
+In **Ctrl+K → Por tema**, try `notificacion centinela ext:pdf` with a PDF that mentions “centinela” on its cover and “Notificación centinela de Loja” on page 4. The later passage contains both words. The result shows one citation for the document, with **Pág. 4** and the original spelling. Select it or press Enter to open that page. A page number counts physical PDF pages, including blank ones. It may differ from a printed page number.
+
+A citation quotes indexed text with condensed whitespace. For word matches it highlights the closest group of matching terms. For indirect results it quotes the supporting terms when available. A semantic result can show the beginning of a passage that uses different words. Check the surrounding text in the original. When Grafito knows the page, the initial highlight searches that page. Editing the find field searches the whole PDF. An **OCR** label indicates recognized text. The viewer opens the scanned page without a text highlight.
+
+Older extracts still work. Without a page map, Grafito omits the page number and tries to locate the excerpt in the viewer. To add page numbers to previously indexed PDFs, rebuild the content index once using **Administración → Monitorización y logs → Indexación → Reindexar**. The app never guesses a page for notes, appended data or other unpaginated text.
+
 ### Combining filters and saving a space
 
 Try `in:"Salud pública" ext:pdf,docx agua` in the local tab. The full-text engine receives only `agua`. The folder and extension apply to personal results, including passages where the title contains none of the words. The server checks up to 5,000 ranked candidates to find the first 40 indexed results in scope. Browser matches also include unsynced notes. A query with filters alone lists metadata matches. The folder filter matches a substring of the displayed path and ignores case and accents. Several folders may match.
@@ -50,9 +58,10 @@ Use the commands above to measure your own machine. A common word can still matc
 The server calculates TF-IDF cosine similarity in memory. It looks for at least two supporting words from a single strong direct match before suggesting an indirect one. Direct matches appear first. This is the default word-based heuristic. It may miss synonyms, short abbreviations, unusual terms and content past the sample. For an exact passage, use the default search.
 
 - Enter 3 to 160 characters after removing filters. Punctuation, numbers alone, common filler words and words shorter than three characters are ignored. Case and accents are folded.
-- The server starts with 500 recent indexed documents and adds the selected one when eligible. For larger vaults it also retrieves up to 1,024 candidates from the persistent index. The UI flags sampling. Topic search returns up to 500 hits before local filters. It uses up to 12,000 characters and 96 frequent terms per document. A network comparison returns up to 12 matches.
+- The server starts with 500 recent indexed documents and adds the selected one when eligible. For larger vaults it also retrieves up to 1,024 document profiles by their word and vector buckets. Profiles use the first 12,000 characters and up to 96 frequent terms per document. The network continues to compare whole profiles and returns up to 12 matches.
+- Topic queries also consider up to 1,024 candidate passages, including those from older indexed documents. Terms in common take priority over vector bucket matches. With the local encoder, an additional sample of up to 513 embedded passages joins the same candidate pool before the limit. Word overlap selects one passage for lexical ranking and cosine similarity selects one for semantic ranking. A document appears once. The UI flags sampling and ongoing indexing. The server returns up to 500 hits before local filters.
 - Grafeno and document indexing must be available. Network comparisons also require the graph extension and graph access. Only the signed-in owner's current indexed revisions are eligible. The server checks file exclusions, classification and trash status on each request. Incoming shares, workspaces owned by others and federated instances are outside the comparison.
-- Results contain document IDs and up to three matching terms per item. The server rechecks ownership, classification, extension rules and indexed revisions after ranking. It does not call an external language model.
+- Results contain document IDs and up to three matching terms per item. Topic queries can also return one short source excerpt per hit. Network comparisons omit these citations. The server rechecks ownership, classification, extension rules and indexed revisions after ranking. It does not call an external language model.
 
 ## Organizing one document
 
@@ -69,7 +78,11 @@ Migration `0103` adds `discovery_profile` in PostgreSQL and PGlite. Each row bel
 
 The background job processes up to 48 outstanding documents per pass, revisiting earlier IDs when it reaches the end. Opening a search can fill in missing features. Replacing the content index entry invalidates its previous profile. Deleting it also clears the profile. For a full rebuild use **Administración → Monitorización y logs → Indexación → Reindexar**. If switching off embeddings, remove the overlay or unset the variable, restart every app replica and reindex to remove persisted vectors. Disabling the encoder alone stops using them. Protect the database and its backups like the document index, including when the original files are encrypted.
 
-Migrations `0104` and `0105` add personal lineage and smart spaces. Apply all migrations before starting this revision. Older releases can refuse a newer schema. Test upgrades with a backup of the previous database, and restore that backup if rolling back.
+Migrations `0104` and `0105` add personal lineage and smart spaces. Migration `0106_discovery_passages.sql` adds a nullable `doc_index.page_map` and a per-owner `discovery_passage` table. A passage records a position and length in the existing body, an optional physical page, an OCR flag, retrieval buckets and an optional vector. Replacing or deleting a profile invalidates its passages through the foreign key. The index stores neither a second body nor a history of topic queries.
+
+Each pass splits up to eight eligible bodies per owner. Unpaginated text up to 384 UTF-16 units uses its document profile directly. Longer text and paginated PDFs use windows of up to 384 units within one page. The splitter prefers paragraph and sentence breaks. Hard cuts overlap by up to 48 units. The existing one-million-unit extraction limit still applies. Beyond 4,096 windows, the index samples evenly, retaining the beginning and end. Very large files and early searches while the background job catches up can have incomplete results.
+
+Apply all migrations before starting this revision. Older releases can refuse a newer schema. Test upgrades with a backup of the previous database, and restore that backup if rolling back.
 
 ## Optional semantic matches
 
@@ -87,7 +100,7 @@ docker compose -f docker-compose.yml -f docker-compose.ocr.yml -f docker-compose
 
 The optional image downloads the quantized [multilingual E5 small model and tokenizer](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78) during build, with a pinned revision and SHA-256 checks. No model files are stored in Git. At runtime the encoder has a read-only filesystem, a private internal network shared only with the app, no published port and no database credentials. ONNX Runtime can send usage data to its makers: the worker turns that off before loading it. Keep it private. Its HTTP endpoint is for the app alone.
 
-A semantic request sends the query and bounded prefixes of eligible indexed texts to that local process. This can include sensitive text, including OCR output. The worker processes at most 16 texts per batch. Recent and older matches share a budget of up to 96 new document vectors per query, with up to 768 characters and 128 tokens per passage. Ready vectors do not consume this budget. The index keeps document vectors. Query vectors expire at the end of the request. The server checks eligibility again after inference. A cold request can take longer.
+A semantic request sends the query and bounded sections of eligible indexed texts to that local process. This can include sensitive text, including OCR output. The worker processes at most 16 texts per batch. Document profiles and passages share a budget of 96 new vectors per request, plus the query. The worker reads up to 128 tokens per input. A document profile uses a prefix of up to 768 characters. Passage encoding starts at both ends of the document. Ready vectors do not consume this budget. The index keeps document and passage vectors. Query vectors expire at the end of the request. The server checks eligibility again after inference. A cold request can take longer.
 
 The encoder averages unpadded token states and normalizes 384-dimensional vectors. Cosine similarity adds up to eight suggestions labelled **Similitud semántica local** after direct word matches. These are estimates. The model can miss a relevant passage or match an unrelated one. The UI reports the number of documents compared, or falls back to word matches if the encoder is unavailable. To stop it, run `docker compose -f docker-compose.yml -f docker-compose.embeddings.yml stop embeddings` and recreate the app without the embeddings overlay.
 
@@ -108,7 +121,7 @@ venv/bin/python -I -B "$root/docker/embeddings/worker.py"
 From a second terminal at the project root, run the following command with the worker active. Omit `GRAFITO_TEST_EMBEDDINGS=1` to run the model-independent checks alone.
 
 ```sh
-GRAFITO_TEST_EMBEDDINGS=1 node --test tests/server/embeddings.test.ts tests/server/topics.test.ts tests/server/organize.test.ts
+GRAFITO_TEST_EMBEDDINGS=1 node --test tests/server/embeddings.test.ts tests/server/passages.test.ts tests/server/topics.test.ts tests/server/organize.test.ts
 ```
 
 ## Optional OCR for images and scanned PDFs
@@ -138,7 +151,7 @@ Recognition runs locally on the application server. The original files stay unch
 Run the topic and access tests from a checkout with dependencies installed. The basic OCR checks work without the optional binaries.
 
 ```sh
-node --test tests/domain/vault/topics.test.ts tests/server/topics.test.ts tests/server/ocr.test.ts
+node --test tests/domain/vault/topics.test.ts tests/domain/vault/passages.test.ts tests/server/topics.test.ts tests/server/passages.test.ts tests/server/ocr.test.ts
 ```
 
 To exercise the full path, install both language packs and the native tools and point `GRAFENO_BIN` to the executable used by the graph tests.
@@ -148,3 +161,5 @@ GRAFENO_BIN=/usr/local/bin/grafeno GRAFITO_TEST_OCR=1 node --test tests/server/o
 ```
 
 The test starts an in-memory engine on loopback, generates PNG and JPEG images, a mixed PDF and a four-page image-only PDF, checks search and comparison, then disables OCR, reindexes and verifies the original bytes.
+
+The Chromium suite in `tests/e2e/discovery.e2e.mjs` includes a four-page PDF with a partial match on the cover, an empty page and a full match on the final page. It verifies the citation, opens it and checks the destination and find field. Follow the test file header to run it against an isolated stack.

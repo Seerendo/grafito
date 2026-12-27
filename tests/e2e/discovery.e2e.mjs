@@ -11,6 +11,7 @@
  * Each run creates a fresh "e2edis-" member. E2E_SHOTS: a folder for screenshots.
  */
 import assert from "node:assert/strict";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { after, before, describe, test } from "node:test";
 import {
   dropTree,
@@ -47,7 +48,16 @@ for (const engine of engines) {
       who = await member("e2edis");
       ({ page } = await signIn(browser, who));
       const paper = (await pdf("Recibo del agua de marzo")).toString("base64");
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      for (const line of ["Portada centinela", "Anexos", "", "Notificación centinela de Loja"]) {
+        const sheet = doc.addPage([550, 760]);
+        if (line) sheet.drawText(line, { x: 48, y: 620, size: 21, font });
+      }
       await dropTree(page, who.dest, {
+        "boletin.pdf": {
+          file: [0, Buffer.from(await doc.save()).toString("base64"), "application/pdf"],
+        },
         Vectores: {
           folder: {
             "campo-uno.txt": text("Inspección de criaderos de Aedes con larvicida en patios"),
@@ -67,8 +77,8 @@ for (const engine of engines) {
           [who.userId],
         );
         for (const row of rows) id[row.file_name] = row.id;
-        return rows.length === 5 && rows.every((row) => row.ok);
-      }, "the five files indexed");
+        return rows.length === 6 && rows.every((row) => row.ok);
+      }, "the six files indexed");
       await page.reload();
     });
 
@@ -202,6 +212,29 @@ for (const engine of engines) {
         );
         return rows.length === 1;
       }, "the note derived from the receipt");
+    });
+
+    test("a citation opens the correct PDF page across an empty sheet", async () => {
+      await page.reload();
+      await page.locator('[data-ui="taskbar"]').waitFor();
+      await palette("notificacion centinela ext:pdf");
+      await page.locator('[data-ui="search-topic"]').click();
+      const result = page.locator("[cmdk-item]").filter({ hasText: "boletin" });
+      const quote = result.locator('[data-ui="topic-passage"]');
+      await quote.waitFor();
+      assert.match(await quote.innerText(), /Pág. 4/);
+      assert.match(await quote.innerText(), /Notificación centinela de Loja/);
+      await shot("evidence");
+      await quote.click();
+      const current = page.locator('[data-ui="pdf-page"]').last();
+      await until(async () => (await current.innerText()).trim() === "4 / 4", "the cited page");
+      const search = page.locator('[data-ui="pdf-find"]').last();
+      await until(
+        async () => (await search.innerText()).includes("1 de 1"),
+        "the highlighted citation",
+      );
+      assert.equal(await search.locator("input").inputValue(), "Notificación centinela");
+      await shot("landing");
     });
   });
 }

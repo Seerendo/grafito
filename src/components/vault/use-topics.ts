@@ -51,6 +51,7 @@ export function topicStatus(result: TopicResult | null): string {
         : "";
   return [
     message,
+    result.indexing ? t("Se siguen indexando fragmentos…") : "",
     result.limited
       ? t("Se comparó una selección de documentos recientes y coincidencias del índice.")
       : "",
