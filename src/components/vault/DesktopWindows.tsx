@@ -57,6 +57,11 @@ const ChatScreen = lazy(() =>
 );
 
 // With LiveKit's library, only for whoever opens the calls.
+const ProjectsScreen = lazy(() =>
+  import("@/components/projects/ProjectsScreen").then((module) => ({
+    default: module.ProjectsScreen,
+  })),
+);
 const CallsScreen = lazy(() =>
   import("@/components/calls/CallsScreen").then((module) => ({ default: module.CallsScreen })),
 );
@@ -255,6 +260,7 @@ export function WindowDesktop({
       view.kind === "calendar" ||
       view.kind === "chat" ||
       view.kind === "calls" ||
+      view.kind === "projects" ||
       Object.values(launch).filter(Boolean).length > 1
     )
       windows.setView(id, view);
@@ -273,6 +279,7 @@ export function WindowDesktop({
     else if (key === "place:calendar") open({ kind: "calendar" });
     else if (key === "place:chat") open({ kind: "chat" });
     else if (key === "place:calls") open({ kind: "calls" });
+    else if (key === "place:projects") open({ kind: "projects" });
     else if (key === "place:trash") open({ kind: "trash" });
     else if (key === "place:admin") open({ kind: "admin" });
   };
@@ -581,6 +588,12 @@ function WindowBody({
       return (
         <Suspense fallback={<Waiting text={t("Cargando…")} />}>
           <CallsScreen />
+        </Suspense>
+      );
+    case "projects":
+      return (
+        <Suspense fallback={<Waiting text={t("Cargando…")} />}>
+          <ProjectsScreen />
         </Suspense>
       );
     case "mail":

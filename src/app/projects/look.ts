@@ -1,0 +1,65 @@
+import { intl } from "@/app/i18n";
+import type { ListedProject, ProjectKind } from "@/server/projects/projects";
+
+/** How the projects are named and shown, for all their screens. */
+
+export const KINDS: Record<ProjectKind, string> = {
+  project: "Proyecto",
+  program: "Programa",
+  portfolio: "Portafolio",
+};
+
+/** What each level of a role allows. */
+export const LEVELS: Record<number, string> = { 1: "Solo ver", 2: "Trabajar", 3: "Dirigir" };
+
+/** The dot of each colour of the lists; whole class names, so that Tailwind finds them. */
+export const DOT: Record<string, string> = {
+  slate: "bg-slate-400",
+  blue: "bg-blue-500",
+  green: "bg-green-500",
+  amber: "bg-amber-500",
+  red: "bg-red-500",
+  violet: "bg-violet-500",
+};
+
+/** A day without an hour, written as the person's language does: never moved by a time zone. */
+export const showDay = (day: string | null) =>
+  day
+    ? new Date(`${day}T00:00:00Z`).toLocaleDateString(intl(), {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      })
+    : "";
+
+export const showTime = (at: number) =>
+  new Date(at).toLocaleString(intl(), { dateStyle: "medium", timeStyle: "short" });
+
+/** Each project followed by those inside it; one whose parent is not in the list goes at the top. */
+export function asTree(projects: readonly ListedProject[]) {
+  const here = new Set(projects.map((project) => project.id));
+  const inside = new Map<string | null, ListedProject[]>();
+  for (const project of projects) {
+    const parent = project.parentId && here.has(project.parentId) ? project.parentId : null;
+    const list = inside.get(parent);
+    if (list) list.push(project);
+    else inside.set(parent, [project]);
+  }
+  const rows: { project: ListedProject; depth: number }[] = [];
+  const add = (parent: string | null, depth: number) => {
+    for (const project of inside.get(parent) ?? []) {
+      rows.push({ project, depth });
+      add(project.id, depth + 1);
+    }
+  };
+  add(null, 0);
+  return rows;
+}
+
+export const PRIMARY =
+  "flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50";
+export const PLAIN =
+  "flex h-11 items-center justify-center gap-2 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated disabled:opacity-50";
+export const FIELD =
+  "h-11 w-full min-w-0 rounded-md border border-line bg-inset px-3 text-sm text-fg";
+export const AREA =
+  "min-h-24 w-full min-w-0 resize-y rounded-md border border-line bg-inset p-3 text-sm text-fg";

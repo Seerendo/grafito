@@ -57,6 +57,8 @@ export const WITHIN_REACH: ReadonlySet<string> = new Set([
   "chat.use",
   "calls.use",
   "calls.record",
+  "projects.use",
+  "projects.create",
 ]);
 
 /** True for a role or a person that remote operations must leave alone. */

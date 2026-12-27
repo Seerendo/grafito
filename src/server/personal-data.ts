@@ -142,6 +142,25 @@ const SUBJECTS: Subject[] = [
       from call_person p join call_room c on c.id = p.call_id where p.user_id = $1 order by c.created_at`,
   },
   {
+    file: "proyectos/participa",
+    query: `select c.code, p.name, r.name as role, m.added_at from project_member m
+      join project p on p.id = m.project_id join project_role r on r.id = m.role_id
+      join project_code c on c.project_id = p.id and c.current where m.user_id = $1 order by c.code`,
+  },
+  {
+    file: "proyectos/equipos",
+    query: `select t.name, o.name as organization, x.added_at from work_team_member x
+      join work_team t on t.id = x.team_id join app_org o on o.id = t.org_id
+      where x.user_id = $1 order by t.name`,
+  },
+  {
+    // What they did, without what others are called in it.
+    file: "proyectos/cambios",
+    query: `select c.code, w.at, w.kind, w.changes from work_change w
+      join project_code c on c.project_id = w.project_id and c.current
+      where w.actor_id = $1 order by w.id`,
+  },
+  {
     file: "otras-instancias",
     query: `select 'went to' as visit, coalesce(p.name, s.instance_id::text) as instance, s.sub::text as id,
         s.agreed_at as since, s.last_at, s.ended_at is not null as ended

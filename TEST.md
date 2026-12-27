@@ -3760,6 +3760,28 @@ The contribution of finding files (`docs/DISCOVERY.md`) over the current `main`:
 | One real question to GitHub: it answered `0.1.1`, the last one published                                                            | ✅     |
 | The tests of the federation close their databases: `people.test.ts` went from 5.3 GB to 1.7 GB, and CI no longer runs out of memory | ✅     |
 
+## Round 189: projects, phase 1
+
+Unit tests in `tests/domain/projects` and `tests/server/projects.test.ts` (17). Several people at once on a real PostgreSQL 16:
+`tests/server/projects-together.test.ts` (6). In Chrome, on the built image: `tests/e2e/projects.e2e.mjs` (9).
+
+| Check                                                                                                                      | Result |
+| -------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Off: no icon in the desktop, and none of the server functions answers                                                      | ✅     |
+| Whoever is not in a project gets the same answer as for one that does not exist, in the list, by its link and at each door | ✅     |
+| By a team and by an organization, for as long as one is in them; a team put away gives and manages nothing                 | ✅     |
+| The rule in SQL gives the same as a slower one written apart, over random organizations, teams and roles                   | ✅     |
+| Twenty ask for the same code at once: one gets it                                                                          | ✅     |
+| Somebody taken out while their change waited: it is refused                                                                | ✅     |
+| The two who manage leave at once, or a role loses its level meanwhile: somebody is left                                    | ✅     |
+| Two projects put inside each other at once: one is refused, and neither waits for ever                                     | ✅     |
+| Two windows on the settings: the late one is told and keeps what it wrote                                                  | ✅     |
+| A system administrator who opens a project of others, or only its people or history, is in the audit                       | ✅     |
+| At 375 px nothing goes out of the screen                                                                                   | ✅     |
+
+A second reviewer read the server part before it was published and found ten defects, all corrected and most of them with a test
+above: the level was asked before waiting for the row, and some ways of leaving a project with nobody who managed it.
+
 ## Useful commands
 
 ```bash

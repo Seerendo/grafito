@@ -32,6 +32,7 @@ with the English ones in quotes (for example **Compartir…**, "Share…").
 - [Calendar](#calendar)
 - [Chat](#chat)
 - [Video calls](#video-calls)
+- [Projects](#projects)
 - [Federation](#federation)
 - [Notifications](#notifications)
 - [MCP server](#mcp-server)
@@ -1593,7 +1594,7 @@ admin permissions. The section sidebar collapses to an icon rail.
 | **Autenticación**                            | LDAP / Active Directory, OAuth (Google, GitHub, Microsoft) and SSO through OpenID Connect (Keycloak, Authentik, Okta…). Each provider sets the default role for new accounts and the allowed email domains.                                                                                                                                                                                                                                                                                                                                                                        |
 | **Correo electrónico**                       | The SMTP server for new users' access emails and change notifications, with a test button. See [docs/MAIL.md](docs/MAIL.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Seguridad**                                | Needs the `security.manage` permission. **Antivirus**: ClamAV, on by default at `clamav` port `3310`; its server, port and timeout, turning it off, and checking that it answers. **Subida de archivos**: the largest file, and the extensions that are refused or left out of the index. **Cifrado**: the encryption of files. **Clasificación**: what each level of folder allows. **Limpieza automática**: how long untouched files and the messages of the chat are kept. **Videollamadas**: how many calls, people and recordings at once, and how much upload they may take. |
-| **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), video calls (`livekit`), Mermaid, links and Git sync on or off (Git is off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                                                                                                                                                                                                                |
+| **Extensiones**                              | Turn the graph (Grafeno), LaTeX (the `latex` service), video calls (`livekit`), [projects](#projects), Mermaid, links and Git sync on or off (Git and projects are off by default). An extension that needs a service shows whether it is connected and only turns on when it is; one that loses its service pauses and resumes when the service is back                                                                                                                                                                                                                           |
 | **Organizaciones**                           | Organizations and their members. Someone added to a sub-organization also joins every organization above it (removing them from one leaves the others). Right-click an organization for a sub-organization, renaming or deleting it, or the empty part of the tree for a new organization.                                                                                                                                                                                                                                                                                         |
 | **Monitorización y logs → Espacio asignado** | The environment's total disk, how much is assigned (top-level workspaces and users with a limit) and how much of it is used, with a fold-out list per workspace and of personal space.                                                                                                                                                                                                                                                                                                                                                                                             |
 | **Federación**                               | Only with `FEDERATION_MODE`: the other installations this one governs or belongs to. See [Federation](#federation).                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -1879,6 +1880,33 @@ Then, in Administración:
 
 Recordings need MinIO or S3. The limits of processor and memory, how much each size of call takes and
 what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
+
+## Projects
+
+Projects of an organization, with the people, teams and organizations that take part in them. It is
+off until it is turned on, and **it is being built**: today it has the projects and who is in them.
+There are no tasks, dates between them, boards or charts yet; [the design](docs/PROJECTS-DESIGN.md)
+says what comes and in which order.
+
+1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
+2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
+   projects (**Crear**) and who sets up what is common (**Configurar**).
+3. The **Proyectos** icon of the desktop opens the window.
+
+- **A project** belongs to one organization and has a code, as `RED`, which is never used again for
+  another one: links with an old code go on working. It has a description, goals and scope in
+  Markdown, a state, a priority, dates and labels, and may have others inside.
+- **Who takes part.** People, teams and organizations, each with a role that manages, works or only
+  reads. Whoever is not in it cannot tell it from one that does not exist, unless it is shown to its
+  whole organization. Being in a project gives nothing in those inside it. Somebody always manages it.
+- **Teams** gather people of one organization, to add them at once. A team gives nothing by itself.
+- **Templates** keep the texts and settings of a project and the roles of its teams, not its people.
+- **History.** Each change says who, when, and what there was before. Nobody can edit it.
+- **Archiving** leaves a project to be read. Only one that is archived can be deleted, by writing its code.
+- **System administrators** reach every project, and entering one they are not in is recorded in
+  **Auditoría**.
+
+An organization cannot be deleted while it, or a team of it, has projects or takes part in one.
 
 ## Federation
 
@@ -2376,6 +2404,8 @@ docker run --rm -v "$PWD:/app" -w /app node:26.15.1-bookworm-slim npm install --
   copied into it and how to rebuild it.
 - [docs/FEDERATION.md](docs/FEDERATION.md): one Grafito that governs
   others, which keep their own data; off by default.
+- [docs/PROJECTS-DESIGN.md](docs/PROJECTS-DESIGN.md): the projects: what is
+  built, what comes and why it is so.
 - [docs/GIT.md](docs/GIT.md): syncing portfolios with GitHub or GitLab,
   including a self-hosted (institutional) GitLab.
 - [ARCHITECTURE.md](ARCHITECTURE.md): folder layout, layers, data model,

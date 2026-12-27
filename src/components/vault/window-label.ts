@@ -3,6 +3,7 @@ import {
   CalendarDays,
   FileText,
   Folder,
+  FolderKanban,
   Mail,
   MessagesSquare,
   Network,
@@ -112,6 +113,8 @@ export function useWindowLabel(view: WindowView): {
       return { title: t("Chat"), icon: MessagesSquare, tint: "text-muted" };
     case "calls":
       return { title: t("Videollamadas"), icon: Video, tint: "text-muted" };
+    case "projects":
+      return { title: t("Proyectos"), icon: FolderKanban, tint: "text-muted" };
     case "account":
       return { title: t("Cuenta"), icon: UserRound, tint: "text-muted" };
     case "graph":

@@ -1,6 +1,6 @@
 # Projects & Tracker: design
 
-> **Status: Phase 0, design (2026-12-27). Nothing of it is built yet.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
+> **Status: phase 1 is built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
 > The owner asked to take the recommended option at each decision and to go on through the phases; every decision is below and may
 > be changed.
 
@@ -97,6 +97,17 @@ Those that are **expensive to change later** come first.
 | 21  | REST in `/api/v1/projects` and `/api/v1/work-packages`                                                      | Audit      |
 
 Decision 16 is about people's working life and may depend on the local law: it deserves a look before phase 7.
+
+### What changed when it was built
+
+| Phase | Change                                                                                                                           | Why                                                                                      |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1     | What is common (roles, states, priorities, organizations) is set up in the projects window, not in **Administración**            | `projects.admin` can be given to somebody who does not enter there                       |
+| 1     | `project` has no `modules` column                                                                                                | There is nothing to turn on or off in a project yet                                      |
+| 1     | `project_access` takes a second argument, `passing`                                                                              | To audit a system administrator only where they are not a member                         |
+| 1     | `project_managed()` is one SQL function                                                                                          | Five places asked whether somebody still manages it, and a team put away counted in some |
+| 1     | A team that is all who manages a project cannot be put away or emptied; an organization that takes part in one cannot be deleted | Each left a project with nobody                                                          |
+| 1     | The Hub may ask for roles with `projects.use` and `projects.create`, never with `projects.admin`                                 | As with the other extensions                                                             |
 
 ## 4. Roadmap
 

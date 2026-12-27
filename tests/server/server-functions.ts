@@ -15,20 +15,36 @@ import type { Sql } from "../../src/lib/db.ts";
 
 const root = new URL("../../", import.meta.url);
 
-const db = new PGlite({ extensions: { pg_trgm } });
+/** A day is its text, as in lib/db.ts. */
+const OID_DATE = 1082;
+const db = new PGlite({
+  extensions: { pg_trgm },
+  parsers: { [OID_DATE]: (value: string) => value },
+});
 for (const name of readdirSync(new URL("migrations/", root)).sort())
   if (name.endsWith(".sql"))
     await db.exec(readFileSync(new URL(`migrations/${name}`, root), "utf8"));
 
-const query = async (text: string, values: unknown[] = []) => (await db.query(text, values)).rows;
-export const sql = Object.assign(
-  (strings: TemplateStringsArray, ...values: unknown[]) =>
+type Runs = { query: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }> };
+type Work = (inner: Sql) => Promise<unknown>;
+
+function client(on: Runs, transaction: (run: Work) => Promise<unknown>): Sql {
+  const query = async (text: string, values: unknown[] = []) => (await on.query(text, values)).rows;
+  const tag = (strings: TemplateStringsArray, ...values: unknown[]) =>
     query(
       strings.reduce((text, part, index) => `${text}$${index}${part}`),
       values,
-    ),
-  { query, transaction: (run: (inner: Sql) => Promise<unknown>) => run(sql) },
-) as unknown as Sql;
+    );
+  return Object.assign(tag, { query, transaction }) as unknown as Sql;
+}
+
+/** As the application's own: a transaction that fails leaves nothing written. */
+export const sql: Sql = client(db, (run) =>
+  db.transaction((tx) => {
+    const inner: Sql = client(tx, (more) => more(inner));
+    return run(inner);
+  }),
+);
 
 export const closeDatabase = () => db.close();
 

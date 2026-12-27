@@ -1,0 +1,366 @@
+import { Archive, ArrowLeft, Link2, Plus } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { t } from "@/app/i18n";
+import { KINDS, PLAIN, showDay, showTime } from "@/app/projects/look";
+import { toast } from "@/app/toast";
+import { copyText } from "@/lib/clipboard";
+import { LEVEL_LABEL } from "@/domain/classification";
+import { projectChanges, projectState } from "@/server/projects.functions";
+import type { ProjectChange, ReadProject } from "@/server/projects/projects";
+import { NewProject } from "./NewProject";
+import { ProjectMembers } from "./ProjectMembers";
+import { ProjectSettings } from "./ProjectSettings";
+import { Tabs } from "./ProjectsScreen";
+import { Dot } from "./parts";
+
+const MarkdownView = lazy(() =>
+  import("@/components/vault/MarkdownView").then((part) => ({ default: part.MarkdownView })),
+);
+
+/** One project: what it is, who is in it, what happened, and its settings for who runs it. */
+export function ProjectPage({
+  projectRef,
+  refreshed,
+  tab,
+  onTab,
+  onOpen,
+  onBack,
+}: {
+  projectRef: string;
+  refreshed: number;
+  tab: string;
+  onTab: (tab: string) => void;
+  onOpen: (id: string) => void;
+  onBack: () => void;
+}) {
+  const [found, setFound] = useState<{ project: ReadProject; me: string } | null>(null);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    const answer = await projectState({ data: { ref: projectRef } }).catch(() => null);
+    if (answer?.ok) setFound({ project: answer.project, me: answer.me });
+    // What is no longer theirs is not left on the screen.
+    else if (answer?.code === "missing" || answer?.code === "forbidden") setFound(null);
+    setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
+  }, [projectRef]);
+  useEffect(() => void load(), [load, refreshed]);
+
+  if (!found)
+    return (
+      <div className="grid flex-1 place-content-center justify-items-center gap-4 p-6 text-center">
+        <p role={error ? "alert" : "status"} className="text-sm text-muted">
+          {error ? t(error) : t("Cargando…")}
+        </p>
+        {error ? (
+          <button type="button" onClick={onBack} className={PLAIN}>
+            <ArrowLeft className="size-4" />
+            {t("Volver a proyectos")}
+          </button>
+        ) : null}
+      </div>
+    );
+  const { project, me } = found;
+  const manages = project.level === 3;
+  const tabs = [
+    { id: "resumen", label: t("Resumen") },
+    { id: "participantes", label: t("Participantes") },
+    { id: "historial", label: t("Historial") },
+    ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
+  ];
+  const chosen = tabs.some((one) => one.id === tab) ? tab : "resumen";
+  const share = () => {
+    const link = `${window.location.origin}/projects?project=${project.code}`;
+    void copyText(link).then((done) => toast(done ? t("Enlace copiado") : link));
+  };
+  return (
+    <>
+      <header className="flex shrink-0 items-start gap-2 bg-surface px-3 pt-3">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={t("Volver a proyectos")}
+          title={t("Volver a proyectos")}
+          className="grid size-10 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        >
+          <ArrowLeft className="size-4" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <h1 data-ui="project-name" className="text-lg font-semibold [overflow-wrap:anywhere]">
+            {project.name}
+          </h1>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <span className="font-mono text-xs">{project.code}</span>
+            {project.template ? <span>{t("Plantilla")}</span> : <Dot tag={project.state} />}
+            {project.parent ? (
+              <button
+                type="button"
+                onClick={() => onOpen(project.parent!.id)}
+                className="underline-offset-4 hover:text-fg hover:underline"
+              >
+                {t("En {0}", { 0: project.parent.name })}
+              </button>
+            ) : null}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={share}
+          aria-label={t("Copiar enlace")}
+          title={t("Copiar enlace")}
+          className="grid size-10 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        >
+          <Link2 className="size-4" />
+        </button>
+      </header>
+      {project.archived ? (
+        <p
+          role="status"
+          className="flex shrink-0 items-center gap-2 bg-surface px-4 pt-2 text-sm text-muted"
+        >
+          <Archive aria-hidden="true" className="size-4 shrink-0" />
+          {t("Está archivado: se puede ver, pero no cambiar.")}
+        </p>
+      ) : null}
+      {project.passing ? (
+        <p role="status" className="shrink-0 bg-surface px-4 pt-2 text-sm text-muted">
+          {t(
+            "No participas en este proyecto: lo ves porque administras el sistema, y queda anotado.",
+          )}
+        </p>
+      ) : null}
+      <Tabs label={project.name} tabs={tabs} chosen={chosen} onChoose={onTab} />
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
+        {error ? (
+          <p role="alert" className="mb-4 text-sm text-danger">
+            {t(error)}
+          </p>
+        ) : null}
+        {chosen === "participantes" ? (
+          <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
+        ) : chosen === "historial" ? (
+          <History key={project.version} id={project.id} />
+        ) : chosen === "ajustes" ? (
+          <ProjectSettings project={project} onChange={load} onGone={onBack} />
+        ) : (
+          <Summary project={project} onOpen={onOpen} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function Summary({ project, onOpen }: { project: ReadProject; onOpen: (id: string) => void }) {
+  const [making, setMaking] = useState(false);
+  const facts: [string, React.ReactNode][] = [
+    [t("Qué es"), t(KINDS[project.kind])],
+    [t("Organización"), project.orgName],
+    [t("Lo dirige"), project.leadName || "—"],
+    [t("Prioridad"), project.priority ? <Dot tag={project.priority} /> : "—"],
+    [t("Empieza"), showDay(project.startDate) || "—"],
+    [t("Termina"), showDay(project.endDate) || "—"],
+    [t("Clasificación"), t(LEVEL_LABEL[project.classification])],
+    [
+      t("Quién lo ve"),
+      project.visibility === "org" ? t("Toda la organización") : t("Solo quien participa"),
+    ],
+  ];
+  const texts = [
+    { title: t("Descripción"), text: project.description },
+    { title: t("Objetivos"), text: project.goals },
+    { title: t("Alcance"), text: project.scope },
+  ].filter((part) => part.text);
+  const holds = project.level === 3 && !project.template && !project.archived;
+  return (
+    <div className="mx-auto grid max-w-6xl items-start gap-6 @4xl:grid-cols-[1fr_20rem]">
+      <div className="grid min-w-0 gap-6">
+        {texts.length ? (
+          texts.map((part) => (
+            <section key={part.title}>
+              <h2 className="mb-2 text-base font-semibold">{part.title}</h2>
+              <Suspense fallback={<p className="text-sm whitespace-pre-wrap">{part.text}</p>}>
+                <MarkdownView
+                  source={part.text}
+                  title={part.title}
+                  onWiki={() => undefined}
+                  onTag={() => undefined}
+                  noteExists={() => false}
+                  externalImages={false}
+                />
+              </Suspense>
+            </section>
+          ))
+        ) : (
+          <p className="rounded-xl border border-dashed border-line p-6 text-sm text-muted">
+            {project.level === 3
+              ? t("Cuenta en Ajustes para qué es, qué se busca y hasta dónde llega.")
+              : t("Todavía no tiene descripción.")}
+          </p>
+        )}
+        {project.children.length || holds ? (
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">{t("Proyectos dentro")}</h2>
+              {holds ? (
+                <button type="button" onClick={() => setMaking(true)} className={PLAIN}>
+                  <Plus className="size-4" />
+                  {t("Añadir")}
+                </button>
+              ) : null}
+            </div>
+            {project.children.length ? (
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                {project.children.map((child) => (
+                  <li key={child.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(child.id)}
+                      className="flex min-h-12 w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-left text-sm hover:bg-elevated"
+                    >
+                      <span className="font-mono text-xs text-muted">{child.code}</span>
+                      <span className="min-w-32 flex-1 [overflow-wrap:anywhere]">{child.name}</span>
+                      <Dot tag={child.state} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">{t("Ninguno.")}</p>
+            )}
+          </section>
+        ) : null}
+      </div>
+      <aside className="grid gap-4 rounded-xl border border-line bg-surface p-4">
+        <dl className="grid gap-3 text-sm">
+          {facts.map(([label, value]) => (
+            <div key={label} className="flex items-baseline justify-between gap-4">
+              <dt className="shrink-0 text-muted">{label}</dt>
+              <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {project.labels.length ? (
+          <ul aria-label={t("Etiquetas")} className="flex flex-wrap gap-1.5">
+            {project.labels.map((label) => (
+              <li key={label} className="rounded-full bg-elevated px-3 py-1 text-xs">
+                {label}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </aside>
+      {making ? (
+        <NewProject
+          template={false}
+          parent={project}
+          onClose={() => setMaking(false)}
+          onMade={onOpen}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+const SAYS: Record<string, string> = {
+  created: "{0} creó el proyecto",
+  updated: "{0} cambió el proyecto",
+  archived: "{0} archivó el proyecto",
+  restored: "{0} recuperó el proyecto",
+  "member-added": "{0} añadió a {1} como {2}",
+  "member-changed": "{0} cambió el papel de {1} a {2}",
+  "member-removed": "{0} sacó a {1} del proyecto",
+};
+
+const FIELDS: Record<string, string> = {
+  name: "Nombre",
+  code: "Código",
+  kind: "Qué es",
+  orgId: "Organización",
+  parentId: "Dentro de",
+  description: "Descripción",
+  goals: "Objetivos",
+  scope: "Alcance",
+  stateId: "Estado",
+  priorityId: "Prioridad",
+  leadId: "Lo dirige",
+  visibility: "Quién lo ve",
+  classification: "Clasificación",
+  startDate: "Empieza",
+  endDate: "Termina",
+  labels: "Etiquetas",
+};
+
+/** Long texts say that they changed; the rest, from what to what. */
+const LONG = new Set(["description", "goals", "scope"]);
+
+function shown(field: string, value: ProjectChange["changes"][number]["to"]): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value)) return value.join(", ") || "—";
+  if (field === "kind") return t(KINDS[value as keyof typeof KINDS] ?? value);
+  if (field === "classification") return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL] ?? value);
+  if (field === "visibility")
+    return value === "org" ? t("Toda la organización") : t("Solo quien participa");
+  if (field === "startDate" || field === "endDate") return showDay(value);
+  return field === "stateId" || field === "priorityId" ? t(value) : value;
+}
+
+function History({ id }: { id: string }) {
+  const [changes, setChanges] = useState<ProjectChange[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(
+    async (before?: number) => {
+      const answer = await projectChanges({ data: { id, before } }).catch(() => null);
+      setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
+      if (!answer?.ok) return;
+      setChanges((old) => (before && old ? [...old, ...answer.changes] : answer.changes));
+      setMore(answer.more);
+    },
+    [id],
+  );
+  useEffect(() => void load(), [load]);
+  if (error)
+    return (
+      <p role="alert" className="text-sm text-danger">
+        {t(error)}
+      </p>
+    );
+  if (!changes) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
+  return (
+    <div className="mx-auto grid max-w-3xl gap-4">
+      <ol data-ui="project-history" className="grid gap-4">
+        {changes.map((entry) => {
+          const about = entry.kind.startsWith("member-");
+          const [subject, role] = entry.changes;
+          return (
+            <li key={entry.id} className="border-l-2 border-line pl-4 text-sm">
+              <p>
+                {t(SAYS[entry.kind] ?? "{0} hizo un cambio", {
+                  0: entry.actorName || t("Alguien"),
+                  1: about ? shown("", subject?.to) : "",
+                  2: about ? shown("", role?.to) : "",
+                })}
+              </p>
+              <time className="text-xs text-faint">{showTime(entry.at)}</time>
+              {entry.kind === "updated" ? (
+                <ul className="mt-1 grid gap-0.5 text-muted">
+                  {entry.changes.map((change) => (
+                    <li key={change.field} className="[overflow-wrap:anywhere]">
+                      {t(FIELDS[change.field] ?? change.field)}
+                      {LONG.has(change.field)
+                        ? null
+                        : `: ${shown(change.field, change.from)} → ${shown(change.field, change.to)}`}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      {more ? (
+        <button type="button" onClick={() => void load(changes.at(-1)?.id)} className={PLAIN}>
+          {t("Ver anteriores")}
+        </button>
+      ) : null}
+    </div>
+  );
+}

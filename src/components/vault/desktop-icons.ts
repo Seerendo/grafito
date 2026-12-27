@@ -9,6 +9,7 @@ import {
   FileType,
   Film,
   Folder,
+  FolderKanban,
   House,
   LayoutDashboard,
   Mail,
@@ -29,6 +30,7 @@ import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopLayout } from "@/app/desktop-layout";
 import { useAccountProfile } from "@/app/account-profile";
 import { useCallsAvailable } from "@/app/calls/available";
+import { useProjectsAvailable } from "@/app/projects/available";
 import { useMailAvailable } from "@/app/mail/available";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
@@ -116,6 +118,7 @@ const VAULT_PLACES = (): DesktopIcon[] => [
 export function useStartIcons(): DesktopIcon[] {
   const mail = useMailAvailable();
   const calls = useCallsAvailable();
+  const projects = useProjectsAvailable();
   const profile = useAccountProfile();
   const admin = profile.isAdmin || Boolean(profile.canAdmin);
   const can = usePermissions();
@@ -141,6 +144,16 @@ export function useStartIcons(): DesktopIcon[] {
       : []),
     ...(calls
       ? [{ key: "place:calls", name: t("Videollamadas"), kind: "file" as const, icon: Video }]
+      : []),
+    ...(projects
+      ? [
+          {
+            key: "place:projects",
+            name: t("Proyectos"),
+            kind: "file" as const,
+            icon: FolderKanban,
+          },
+        ]
       : []),
     ...(reads
       ? [{ key: "place:trash", name: t("Papelera"), kind: "file" as const, icon: Trash2 }]

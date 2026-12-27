@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useState } from "react";
+import { t } from "@/app/i18n";
+import { useWindowRefresh, useWindowView } from "@/app/window-context";
+import { WindowScreen } from "@/components/chrome/WindowScreen";
+import { projectsList } from "@/server/projects.functions";
+import { ConfigBoard } from "./ConfigBoard";
+import { ProjectList } from "./ProjectList";
+import { ProjectPage } from "./ProjectPage";
+import { TeamsBoard } from "./TeamsBoard";
+
+type Reach = { create: boolean; configure: boolean; all: boolean; teams: boolean };
+
+/** The window of the projects: their list, one of them, and what is common to all. */
+export function ProjectsScreen() {
+  const [place, setPlace] = useWindowView("projects");
+  const [reach, setReach] = useState<Reach | null>(null);
+  const [error, setError] = useState("");
+  const [seen, setSeen] = useState(0);
+  const load = useCallback(async () => {
+    const answer = await projectsList({ data: {} }).catch(() => null);
+    if (answer?.ok) setReach({ ...answer.may, teams: answer.teams });
+    setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
+  }, []);
+  useEffect(() => void load(), [load]);
+  useWindowRefresh(() => {
+    void load();
+    setSeen((count) => count + 1);
+  });
+
+  const go = (tab?: string) => setPlace({ kind: "projects", ...(tab ? { tab } : {}) });
+  const open = (project: string, tab?: string) =>
+    setPlace({ kind: "projects", project, ...(tab ? { tab } : {}) });
+  if (place?.project)
+    return (
+      <WindowScreen>
+        <ProjectPage
+          key={place.project}
+          projectRef={place.project}
+          refreshed={seen}
+          tab={place.tab ?? "resumen"}
+          onTab={(tab) => open(place.project!, tab)}
+          onOpen={open}
+          onBack={() => go()}
+        />
+      </WindowScreen>
+    );
+  const tabs = [
+    { id: "proyectos", label: t("Proyectos") },
+    { id: "plantillas", label: t("Plantillas") },
+    ...(reach?.teams ? [{ id: "equipos", label: t("Equipos") }] : []),
+    ...(reach?.configure ? [{ id: "configuracion", label: t("Configuración") }] : []),
+  ];
+  const tab = tabs.some((one) => one.id === place?.tab) ? place!.tab! : "proyectos";
+  return (
+    <WindowScreen>
+      <Tabs label={t("Proyectos")} tabs={tabs} chosen={tab} onChoose={go} />
+      <div key={`${tab}-${seen}`} className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {t(error)}
+          </p>
+        ) : !reach ? (
+          <p className="text-sm text-muted">{t("Cargando…")}</p>
+        ) : tab === "equipos" ? (
+          <TeamsBoard />
+        ) : tab === "configuracion" ? (
+          <ConfigBoard />
+        ) : (
+          <ProjectList reach={reach} templates={tab === "plantillas"} onOpen={open} />
+        )}
+      </div>
+    </WindowScreen>
+  );
+}
+
+/** Places of a screen: links of a bar, not tabs of the browser's kind, so Tab goes through them. */
+export function Tabs({
+  label,
+  tabs,
+  chosen,
+  onChoose,
+}: {
+  label: string;
+  tabs: { id: string; label: string }[];
+  chosen: string;
+  onChoose: (id: string) => void;
+}) {
+  return (
+    <nav
+      aria-label={label}
+      data-ui="project-tabs"
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface px-3"
+    >
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          aria-current={tab.id === chosen ? "page" : undefined}
+          onClick={() => onChoose(tab.id)}
+          className={`h-11 shrink-0 border-b-2 px-3 text-sm ${
+            tab.id === chosen
+              ? "border-accent font-medium text-fg"
+              : "border-transparent text-muted hover:text-fg"
+          }`}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </nav>
+  );
+}

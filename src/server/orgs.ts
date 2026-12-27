@@ -206,7 +206,8 @@ export async function moveOrg(
 
 /**
  * Delete an organization and those below it. Not while a workspace of theirs keeps documents, in
- * its trash too: they belong to that workspace, and nobody could open them again.
+ * its trash too: they belong to that workspace, and nobody could open them again. Nor while they
+ * have projects, which always belong to an organization.
  */
 export async function deleteOrg(
   sql: Sql,
@@ -230,6 +231,25 @@ export async function deleteOrg(
         ok: false as const,
         error:
           "Su espacio de trabajo, o el de una sub-organización, todavía guarda documentos. Muévelos o elimínalos, también de su papelera, antes de borrar la organización.",
+      };
+    const projects = await tx`
+      with recursive tree(id) as (
+        select id from app_org where id = ${id}
+        union
+        select c.id from app_org c join tree t on c.parent_id = t.id
+      )
+      select 1 from project where org_id in (select id from tree)
+      union all
+      -- Of others too: what they have in them would go, and maybe who runs them.
+      select 1 from project_member where org_id in (select id from tree)
+        or team_id in (select w.id from work_team w join tree t on t.id = w.org_id)
+      limit 1
+    `;
+    if (projects[0])
+      return {
+        ok: false as const,
+        error:
+          "Esta organización, o una de las que tiene dentro, tiene proyectos o participa en ellos, también con sus equipos. Pásalos a otra, elimínalos o sácala de ellos antes de borrarla.",
       };
     await tx`delete from app_org where id = ${id}`;
     // The internal accounts of the workspaces, with their empty folders.

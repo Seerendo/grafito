@@ -19,6 +19,9 @@ export const PERMISSION = {
   chatUse: "chat.use",
   callsUse: "calls.use",
   callsRecord: "calls.record",
+  projectsUse: "projects.use",
+  projectsCreate: "projects.create",
+  projectsAdmin: "projects.admin",
   /** Only while the federation is on (server/federation/access.ts). */
   federationShare: "federation.share",
 } as const;

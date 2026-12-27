@@ -21,6 +21,7 @@ import { Route as CorreoRouteImport } from './routes/correo'
 import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MailRouteImport } from './routes/mail'
+import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as ATokenRouteImport } from './routes/a/$token'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
@@ -136,6 +137,11 @@ const LoginRoute = LoginRouteImport.update({
 const MailRoute = MailRouteImport.update({
   id: '/mail',
   path: '/mail',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ATokenRoute = ATokenRouteImport.update({
@@ -435,6 +441,7 @@ export interface FileRoutesByFullPath {
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
+  '/projects': typeof ProjectsRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
@@ -504,6 +511,7 @@ export interface FileRoutesByTo {
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
+  '/projects': typeof ProjectsRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
@@ -575,6 +583,7 @@ export interface FileRoutesById {
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
+  '/projects': typeof ProjectsRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
@@ -647,6 +656,7 @@ export interface FileRouteTypes {
     | '/cuenta'
     | '/login'
     | '/mail'
+    | '/projects'
     | '/a/$token'
     | '/api/health'
     | '/api/mcp'
@@ -716,6 +726,7 @@ export interface FileRouteTypes {
     | '/correo'
     | '/cuenta'
     | '/login'
+    | '/projects'
     | '/a/$token'
     | '/api/health'
     | '/api/mcp'
@@ -786,6 +797,7 @@ export interface FileRouteTypes {
     | '/cuenta'
     | '/login'
     | '/mail'
+    | '/projects'
     | '/a/$token'
     | '/api/health'
     | '/api/mcp'
@@ -857,6 +869,7 @@ export interface RootRouteChildren {
   CuentaRoute: typeof CuentaRoute
   LoginRoute: typeof LoginRoute
   MailRoute: typeof MailRouteWithChildren
+  ProjectsRoute: typeof ProjectsRoute
   ATokenRoute: typeof ATokenRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
@@ -987,6 +1000,13 @@ declare module '@tanstack/react-router' {
       path: '/mail'
       fullPath: '/mail'
       preLoaderRoute: typeof MailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/a/$token': {
@@ -1510,6 +1530,7 @@ const rootRouteChildren: RootRouteChildren = {
   CuentaRoute: CuentaRoute,
   LoginRoute: LoginRoute,
   MailRoute: MailRouteWithChildren,
+  ProjectsRoute: ProjectsRoute,
   ATokenRoute: ATokenRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
@@ -1558,3 +1579,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

@@ -231,6 +231,8 @@ without the fixes. It failed there, so it catches each flaw.
   linked with Git is still sent to its repository.
 - WebDAV locks live in one process. Several app instances do not share them,
   and a restart drops them.
+- A project's classification is a label for now: it does not limit who opens it, as its roles do. The names of the
+  organizations are seen by whoever manages a project, to add them.
 - [Video calls](CALLS.md#security) are encrypted up to the server, not end to end,
   and so is their chat.
 - There is no second factor yet. With LDAP or SSO, use the provider's.

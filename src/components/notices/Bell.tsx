@@ -6,6 +6,7 @@ import {
   CircleArrowUp,
   ClipboardList,
   FolderInput,
+  FolderKanban,
   Handshake,
   MessageCircle,
   MessageSquare,
@@ -60,6 +61,7 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   "update-now": CircleArrowUp,
   invite: MessageCircle,
   joined: UserCheck,
+  project: FolderKanban,
 };
 
 const when = (at: number) => {

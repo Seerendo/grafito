@@ -25,6 +25,7 @@ export const NOTICE_KINDS = [
   "update-now",
   "invite",
   "joined",
+  "project",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -66,6 +67,7 @@ const SAYS: Record<NoticeKind, string> = {
   "update-now": "Es la hora de actualizar Grafito a la versión {1}",
   invite: "{0} te invita a conversar",
   joined: "{0} aceptó tu invitación a conversar",
+  project: "{0} te añadió al proyecto «{1}»",
 };
 
 /** The sentence of a notice, to be translated with its two values. */
