@@ -49,6 +49,7 @@ import {
 } from "./packages.ts";
 import { checkWhere, idsOf, type Reader } from "./query.ts";
 import { sweepHooks, tellHook } from "./work-hooks.ts";
+import { sweepDeliveries } from "./code-hook.ts";
 
 /**
  * The rules of a project (docs/PROJECTS-ENGINE.md, 6.4). A rule does nothing a person could not:
@@ -776,6 +777,7 @@ export async function tendRules(sql: Sql): Promise<void> {
   if (await claimJob(sql, "work-rules-dates", 10 * 60_000)) {
     await putDates(sql);
     await sweepHooks(sql);
+    await sweepDeliveries(sql);
     await sql`delete from work_rule_run where at < ${Date.now() - 90 * 86_400_000}::bigint`;
   }
   await runEvents(sql);

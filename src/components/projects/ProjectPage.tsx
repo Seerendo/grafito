@@ -337,6 +337,9 @@ const SAYS: Record<string, string> = {
   "rule-off": "{0} apagó la regla {1}",
   "rule-paused": "{0} paró la regla {1}",
   "rule-removed": "{0} eliminó la regla {1}",
+  "repo-linked": "{0} enlazó el repositorio {1}",
+  "repo-changed": "{0} cambió el repositorio {1}",
+  "repo-unlinked": "{0} quitó el repositorio {1}",
   "baseline-made": "{0} guardó la línea base {1}",
   "baseline-removed": "{0} eliminó la línea base {1}",
 };
@@ -352,7 +355,7 @@ function varsOf(entry: ProjectChange): Record<string, string> {
     return { 1: shown("", subject?.to), 2: shown("", role?.to) };
   }
   if (entry.kind === "flow-moved") return { 1: of("typeId"), 2: of("flow") };
-  if (/^(version|baseline|view|sprint|rule)-/.test(entry.kind)) return { 1: of("name") };
+  if (/^(version|baseline|view|sprint|rule|repo)-/.test(entry.kind)) return { 1: of("name") };
   return {};
 }
 

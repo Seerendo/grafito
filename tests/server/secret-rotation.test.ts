@@ -30,6 +30,7 @@ await db.exec(`
   create table mail_account (id text primary key, secret text not null default '');
   create table auth_provider (id text primary key, config text not null default '{}');
   create table work_hook (id text primary key, secret text not null);
+  create table work_repo (id text primary key, secret text not null, signing text not null);
 `);
 after(() => db.close());
 
@@ -42,11 +43,14 @@ function keys(current: string | null, previous: string | null = null): void {
 
 beforeEach(async () => {
   setKeyMismatch(false);
-  await db.exec("truncate git_link, app_setting, mail_account, auth_provider, work_hook");
+  await db.exec(
+    "truncate git_link, app_setting, mail_account, auth_provider, work_hook, work_repo",
+  );
   keys(A);
   await query("insert into git_link values ('g', $1)", [encrypt("git")]);
   await query("insert into app_setting values ('mail_password', $1)", [encrypt("smtp")]);
   await query("insert into work_hook values ('h', $1)", [encrypt("hook")]);
+  await query("insert into work_repo values ('r', $1, $2)", [encrypt("repo"), encrypt("sign")]);
   await query("insert into mail_account values ('m', $1), ('vacía', '')", [encrypt("imap")]);
   await query("insert into auth_provider values ('ldap', $1), ('google', '{}')", [
     JSON.stringify({ url: "ldap://x", bindPassword: "servicio" }),
@@ -59,17 +63,18 @@ async function stored(): Promise<string[]> {
     union all select value from app_setting where key = 'mail_password'
     union all select secret from mail_account where id = 'm'
     union all select secret from work_hook
+    union all select secret from work_repo union all select signing from work_repo
     union all select config::jsonb ->> 'bindPassword' from auth_provider where id = 'ldap'
   `);
   return rows.map((row) => open(row.value!).value).sort();
 }
 
-const ALL = ["git", "hook", "imap", "servicio", "smtp"];
+const ALL = ["git", "hook", "imap", "repo", "servicio", "sign", "smtp"];
 
 test("al quitar la clave anterior, todos los secretos siguen abriendo (SEC-01)", async () => {
   await rotateSecrets(sql);
   keys(B, A);
-  assert.deepEqual(await rotateSecrets(sql), { key: "ok", resealed: 5, unreadable: 0 });
+  assert.deepEqual(await rotateSecrets(sql), { key: "ok", resealed: 7, unreadable: 0 });
   keys(B);
   assert.deepEqual(await stored(), ALL);
   assert.deepEqual(await rotateSecrets(sql), { key: "ok", resealed: 0, unreadable: 0 });

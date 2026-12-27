@@ -102,7 +102,36 @@ const workHooks: Store = async (sql) => {
   }));
 };
 
-const STORES: Store[] = [gitTokens, smtpPassword, mailAccounts, signInProviders, workHooks];
+const workRepos: Store = async (sql) => {
+  const rows = await sql<{ id: string; secret: string; signing: string }>`
+    select id, secret, signing from work_repo
+  `;
+  return rows.flatMap((row) => [
+    {
+      value: row.secret,
+      save: (next: string, previous: string) =>
+        sql`update work_repo set secret = ${next} where id = ${row.id} and secret = ${previous}`,
+    },
+    ...(row.signing
+      ? [
+          {
+            value: row.signing,
+            save: (next: string, previous: string) =>
+              sql`update work_repo set signing = ${next} where id = ${row.id} and signing = ${previous}`,
+          },
+        ]
+      : []),
+  ]);
+};
+
+const STORES: Store[] = [
+  gitTokens,
+  smtpPassword,
+  mailAccounts,
+  signInProviders,
+  workHooks,
+  workRepos,
+];
 
 const KEY_ID = "encryption_key_id";
 

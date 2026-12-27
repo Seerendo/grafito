@@ -22,6 +22,7 @@ import { Labeled } from "./parts";
 import { WorkCalendarEditor } from "./setup/Calendar";
 import { FlowMoves } from "./setup/FlowMoves";
 import { ProjectTypes } from "./setup/ProjectTypes";
+import { Repos } from "./setup/Repos";
 import { Versions } from "./setup/Versions";
 
 type Draft = {
@@ -364,6 +365,7 @@ export function ProjectSettings({
       </form>
       <ProjectTypes projectId={project.id} locked={project.archived} />
       <Versions projectId={project.id} locked={project.archived} />
+      <Repos projectId={project.id} locked={project.archived} />
       <section data-ui="project-calendar" className={SECTION}>
         <h2 className="text-base font-semibold">{t("Calendario laboral")}</h2>
         <p className="text-sm text-muted">

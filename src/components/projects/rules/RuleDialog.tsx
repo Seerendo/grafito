@@ -1,6 +1,7 @@
 import { FlaskConical, Plus, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
+import { CODE_EVENT } from "@/app/projects/code-look";
 import { AREA, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
 import {
   ACTION_NAME,
@@ -18,6 +19,7 @@ import { says } from "@/app/projects/views";
 import { QUIET } from "@/app/projects/setup";
 import { failed } from "@/app/projects/work";
 import { Modal } from "@/components/ui/Modal";
+import { CODE_EVENTS, type CodeEvent } from "@/domain/projects/code";
 import { Select } from "@/components/ui/Select";
 import {
   ACTIONS,
@@ -315,6 +317,22 @@ function When({
           />
           <p className="text-xs text-muted">
             {t("Una vez ese día para cada paquete que cumpla las condiciones, hasta 200.")}
+          </p>
+        </>
+      ) : value.on === "code" ? (
+        <>
+          <Scroll>
+            <Checks
+              legend={t("Qué pasa")}
+              options={CODE_EVENTS.map((one) => ({ id: one, label: t(CODE_EVENT[one]) }))}
+              chosen={value.what}
+              onChange={(what) => onChange({ ...value, what: what as CodeEvent[] })}
+            />
+          </Scroll>
+          <p className="text-xs text-muted">
+            {t(
+              "En un repositorio enlazado en Ajustes, con algo que nombra el paquete. Si falla varias veces seguidas en la misma rama, cuenta una.",
+            )}
           </p>
         </>
       ) : null}

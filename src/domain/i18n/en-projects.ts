@@ -1864,4 +1864,74 @@ export const enProjects: Record<string, string> = {
     "The other side says that it no longer exists (410).",
   "Falló demasiadas veces seguidas.": "It failed too many times in a row.",
   "Su secreto no se puede abrir. Cámbialo.": "Its secret cannot be opened. Change it.",
+  "Qué pasa": "What happens",
+  "En un repositorio enlazado en Ajustes, con algo que nombra el paquete. Si falla varias veces seguidas en la misma rama, cuenta una.":
+    "In a repository linked in Settings, with something that names the package. If it fails several times in a row on the same branch, it counts once.",
+  Repositorios: "Repositories",
+  "Enlazar repositorio": "Link repository",
+  "Un commit, una rama o una petición de cambios que nombre un paquete (como ABC-0042) queda enlazado a él. Para que además cambie algo, crea una regla en Reglas.":
+    "A commit, a branch or a pull request that names a package (such as ABC-0042) is linked to it. For it to change something too, make a rule in Rules.",
+  "Último aviso: {0}": "Last event: {0}",
+  "Todavía no ha llegado ningún aviso.": "No event has arrived yet.",
+  "Token de firma": "Signing token",
+  "Al publicar allí una versión, darla por publicada aquí":
+    "When a version is released there, give it as released here",
+  "Si hay una abierta con el mismo nombre: v1.2.0 es la 1.2.0.":
+    "If there is an open one with the same name: v1.2.0 is 1.2.0.",
+  "¿Quitar el repositorio?": "Unlink the repository?",
+  "Los paquetes pierden lo que tienen enlazado de él. En el repositorio no cambia nada.":
+    "The packages lose what they have linked from it. Nothing changes in the repository.",
+  "Dónde está": "Where it is",
+  "Dirección del repositorio": "Address of the repository",
+  Enlazar: "Link",
+  "GitLab 19 o posterior puede firmar cada aviso, que es más seguro. Genera el token en el webhook de GitLab y pégalo aquí: desde entonces solo valen los avisos firmados.":
+    "GitLab 19 or later can sign each event, which is safer. Generate the token in the webhook of GitLab and paste it here: from then on only signed events are taken.",
+  "Dejar de pedir firma": "Stop asking for a signature",
+  "Falta avisar a {0}": "{0} still has to be told",
+  "En el repositorio, abre Settings → Webhooks → Add webhook. Elige application/json y los eventos Pushes, Pull requests, Pull request reviews, Issues, Workflow runs, Releases y Deployment statuses.":
+    "In the repository, open Settings → Webhooks → Add webhook. Choose application/json and the events Pushes, Pull requests, Pull request reviews, Issues, Workflow runs, Releases and Deployment statuses.",
+  "En el proyecto de GitLab, abre Settings → Webhooks → Add new webhook. Marca Push, Issues, Merge request, Pipeline, Deployment y Releases.":
+    "In the GitLab project, open Settings → Webhooks → Add new webhook. Tick Push, Issues, Merge request, Pipeline, Deployment and Releases.",
+  "Copiar {0}": "Copy {0}",
+  "El secreto no se vuelve a mostrar.": "The secret is not shown again.",
+  "Ver todo ({0})": "See all ({0})",
+  "{1}: {2}": "{1}: {2}",
+  "Escribe la dirección del repositorio, como se abre en el navegador.":
+    "Write the address of the repository, as it is opened in the browser.",
+  "Ese repositorio ya está enlazado con el proyecto.":
+    "That repository is already linked to the project.",
+  "Hay como mucho 20 repositorios.": "There are at most 20 repositories.",
+  "Ese repositorio ya no está enlazado.": "That repository is no longer linked.",
+  "Pega el token de firma que da GitLab: empieza por whsec_.":
+    "Paste the signing token that GitLab gives: it starts with whsec_.",
+  "Llegó un aviso de otro repositorio, y no se tuvo en cuenta.":
+    "An event of another repository arrived, and was not taken.",
+  "Quien pidió publicar las versiones ya no dirige el proyecto.":
+    "Whoever asked to release the versions no longer manages the project.",
+  "Se crea una rama": "A branch is created",
+  "Llega un commit": "A commit arrives",
+  "Se abre una petición de cambios": "A pull request is opened",
+  "Se aprueba una petición de cambios": "A pull request is approved",
+  "Se integra una petición de cambios": "A pull request is merged",
+  "Se cierra una petición de cambios sin integrarla": "A pull request is closed without merging it",
+  "Falla la integración continua": "Continuous integration fails",
+  "Pasa la integración continua": "Continuous integration passes",
+  "Se publica una versión": "A version is released",
+  "Se despliega": "It is deployed",
+  "Se abre una incidencia en el repositorio": "An issue is opened in the repository",
+  "Se cierra una incidencia en el repositorio": "An issue is closed in the repository",
+  Commit: "Commit",
+  "Petición de cambios": "Pull request",
+  Incidencia: "Issue",
+  "Integración continua": "Continuous integration",
+  "Versión publicada": "Release",
+  Despliegue: "Deployment",
+  Eliminada: "Deleted",
+  Borrador: "Draft",
+  Integrada: "Merged",
+  Pasó: "Passed",
+  "Pasa algo en el código": "Something happens in the code",
+  "{0} enlazó el repositorio {1}": "{0} linked the repository {1}",
+  "{0} cambió el repositorio {1}": "{0} changed the repository {1}",
+  "{0} quitó el repositorio {1}": "{0} unlinked the repository {1}",
 };

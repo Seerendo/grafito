@@ -991,6 +991,38 @@ webhook-signature: v1,<base64 of HMAC-SHA256(secret, id.timestamp.body)>
   again by hand. A `410`, or ten given up in a row, turns the address off and says why. What it answers is not kept, only its number.
 - What is sent and the clock of the rules go apart: a slow answer does not hold the rules.
 
+### 6.7 GitHub and GitLab, phase 9
+
+**Built** (`0118_work_repos.sql`, `src/domain/projects/code.ts`, `src/server/projects/code-hook.ts`,
+`src/routes/api/projects/hook/$id.ts`).
+
+Who manages a project links a repository in **Ajustes → Repositorios** and writes the address and the secret, shown once, in the
+webhook of GitHub or GitLab. From then on `POST /api/projects/hook/:id` takes:
+
+|                                             | GitHub                                | GitLab        |
+| ------------------------------------------- | ------------------------------------- | ------------- |
+| Branches and commits                        | `push`                                | Push          |
+| Pull and merge requests, and their approval | `pull_request`, `pull_request_review` | Merge request |
+| Issues                                      | `issues`                              | Issues        |
+| Pipelines                                   | `workflow_run`                        | Pipeline      |
+| Releases                                    | `release`                             | Releases      |
+| Deployments                                 | `deployment_status`                   | Deployment    |
+
+- **Signature.** GitHub: `X-Hub-Signature-256` over the raw body. GitLab: the signing token (`webhook-signature`, five minutes of
+  margin) when one was written, and then nothing else is taken; without one, the plain token, for servers before 19. Nothing is read
+  of a call without any of them, and what is answered never says what was found.
+- **Once.** The digest of the body is kept 30 days. What is older than what is known changes nothing, so an order that got lost or a
+  repeated delivery leaves things as they were.
+- **Which repository.** The first delivery fixes its id; later ones have to bring it, whatever its name is.
+- **What is linked.** The packages of the project, by any code it ever had, named in the branch, the title, the description or the
+  message. A pipeline and a deployment go also with the packages of their commit and their branch, and a release with those of the
+  version of its name. Links are kept only when they lead to the server of the repository.
+- **Rules.** «Pasa algo en el código» sets a rule off when something changes to that state. The state of a package changes only if its
+  flow has a transition that lets rules make it.
+- **Versions.** If it was asked, a release gives the open version of its name as released, with the access of who asked for it.
+
+Not here: looking for what was missed while the server was off, and writing anything in the repository.
+
 ## 7. REST and MCP
 
 ### 7.1 REST

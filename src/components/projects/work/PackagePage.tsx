@@ -49,6 +49,7 @@ import { Locked, PackageFields } from "./CustomFields";
 import { Duplicate } from "./Duplicate";
 import { MovePackage } from "./MovePackage";
 import { NewPackage } from "./NewPackage";
+import { PackageCode } from "./PackageCode";
 import { PackageFiles } from "./PackageFiles";
 import { PackageHistory } from "./PackageHistory";
 import { OwnProgress } from "./PackageProgress";
@@ -424,6 +425,7 @@ export function PackagePage({
               remaining={pkg.remainingMinutes}
               onRemaining={(remainingMinutes) => void save({ remainingMinutes })}
             />
+            <PackageCode packageId={pkg.id} stamp={stamp} />
             <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
             <Documents pkg={pkg} onChange={() => void load()} />
             <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />

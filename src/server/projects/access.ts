@@ -22,8 +22,8 @@ export type Actor = {
   /** The load of the people of the organizations they run; and their calendars. */
   seesLoad: boolean;
   keepsCalendars: boolean;
-  /** A rule that acts with the access of who answers for it. */
-  via?: "rule";
+  /** A rule, or a repository, that acts with the access of who answers for it. */
+  via?: "rule" | "git";
 };
 
 export type ProjectFault = "missing" | "forbidden" | "invalid" | "conflict";

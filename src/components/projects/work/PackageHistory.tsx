@@ -2,10 +2,12 @@ import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@/app/i18n";
 import { PLAIN, showDay, showTime } from "@/app/projects/look";
+import { CODE_EVENT } from "@/app/projects/code-look";
 import { DAYS, PLAN_CHOICES } from "@/app/projects/package-form";
 import { fieldLabel, PURPOSE_LABEL, showMinutes, tried } from "@/app/projects/work";
 import { Sure } from "@/components/chat/Sure";
 import { LEVEL_LABEL } from "@/domain/classification";
+import type { CodeEvent } from "@/domain/projects/code";
 import type { PersonRole, Purpose } from "@/domain/projects/package";
 import { packageChanges, packageRedact } from "@/server/packages.functions";
 import type { ProjectChange } from "@/server/projects/projects";
@@ -38,6 +40,7 @@ const SAYS: Record<string, string> = {
   "evidence-added": "{0} añadió una evidencia: {1}",
   "file-added": "{0} añadió el archivo {1}",
   "file-removed": "{0} quitó el archivo {1}",
+  code: "{1}: {2}",
 };
 
 const ROLE_ONE: Record<PersonRole, string> = {
@@ -128,6 +131,11 @@ export function PackageHistory({
       const file = entry.changes.find((one) => one.field === "file");
       vars[1] = String(file?.to ?? file?.from ?? "—");
     }
+    if (entry.kind === "code")
+      Object.assign(vars, {
+        1: t(CODE_EVENT[value("code") as CodeEvent] ?? ""),
+        2: value("title"),
+      });
     return t(SAYS[entry.kind] ?? "{0} hizo un cambio", vars);
   };
   const listed = (entry: ProjectChange) =>

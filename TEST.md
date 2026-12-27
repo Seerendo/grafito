@@ -3973,6 +3973,23 @@ own: `tests/e2e/hooks.e2e.mjs`.
 | Trying a rule sends nothing                                                                           | ✅     |
 | Three servers at once give each one once                                                              | ✅     |
 
+## Round 200: projects, phase 9 (GitHub and GitLab)
+
+`tests/domain/projects/code.test.ts`, `tests/server/code-hook.test.ts`, `tests/server/pinned-request.test.ts`. In Chrome, with
+events signed as GitHub does: `tests/e2e/repos.e2e.mjs`. The events have the shape of the public documentation; no real repository was
+linked.
+
+| Case                                                                                | Result |
+| ----------------------------------------------------------------------------------- | ------ |
+| Without a signature, with another secret or with a changed body: 401                | ✅     |
+| GitLab with a signing token: the plain one is not enough, nor an old signature      | ✅     |
+| Repeated, late, or of another repository: nothing changes                           | ✅     |
+| A reference to a package of another project links nothing                           | ✅     |
+| Who may not see a reserved package does not see its code                            | ✅     |
+| Two failures in a row of the same branch set a rule off once                        | ✅     |
+| A state does not change when the flow does not let rules do it                      | ✅     |
+| A release gives its version as released only if who asked still manages the project | ✅     |
+
 ## Useful commands
 
 ```bash
