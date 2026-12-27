@@ -1057,6 +1057,27 @@ It answers `{"found":…,"fresh":…,"gone":…,"back":…,"made":…}`. In Aler
 
 Not here: running a scanner, asking GitHub for the alerts from before, and SonarQube or Acunetix by their own API.
 
+### 6.9 Calendar and chat, phase 9
+
+**Built** (`0120_work_chat.sql`, `src/server/projects/work-calendar.ts`, `src/server/projects/chat-link.ts`,
+`src/components/calendar/WorkCalendars.tsx`, `src/components/chat/WithRefs.tsx`).
+
+- **In the calendar**, under **Proyectos**: **Mis tareas**, shown from the start, and each project, team and organization, for whoever
+  turns them on. A package goes from its start to its end; its deadline apart, if it is another day. The projects and organizations also
+  bring their sprints and the date of their versions. One that is in several is drawn once.
+- **They are read each time**, with the access of who looks: no event is made, a change in the package is seen at the next reading (two
+  minutes, or on coming back), and what is reserved or no longer theirs is not there. They are not dragged: pressing one opens its
+  package. Who administers the system sees here only their own projects. Up to 1500 at once, and it says so when there are more.
+- **The chat of a project** is a group or a channel that exists, chosen by who manages the project and is in it. Being in one gives
+  nothing of the other: who is not in the chat is told that there is one, without its name.
+- **«Avisar en el chat del proyecto»**, an action of the rules: `name of the rule: ABC-0042`. It writes while who answers for the rule is
+  in that chat and may write there, and never of a reserved package. It is a note of the system, as «somebody made the group»: those are not encrypted.
+- **`ABC-0042` in a message** is a link for whoever reaches that project. The browser finds them, with the codes of the projects of who
+  reads: the server is not told what the message says.
+
+Not here: the dates of an approval (it has none), a copy for other calendars (ICS), and tasks out of a meeting. The meetings of a project
+are the calls of its chat.
+
 ## 7. REST and MCP
 
 ### 7.1 REST

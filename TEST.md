@@ -4007,6 +4007,19 @@ formats have the shape of their documentation; no real Dependabot alert nor Aler
 | An alert that arrives late does not open again what was fixed                      | ✅     |
 | Of a secret found by Trivy, its text is not kept                                   | ✅     |
 
+## Round 202: projects, phase 9 (calendar and chat)
+
+`tests/server/work-links.test.ts`. In Chrome: `tests/e2e/work-links.e2e.mjs`, and again those of the calendar and the chat.
+
+| Case                                                                                          | Result |
+| --------------------------------------------------------------------------------------------- | ------ |
+| One's own work is shown; a project, only when it is turned on; a package in two of them, once | ✅     |
+| A date changed in the package is the same one in the calendar, and never a second one         | ✅     |
+| A reserved package, a project of others and an archived one are not in the calendar           | ✅     |
+| Only a group or a channel where one is may be linked, by who manages the project              | ✅     |
+| Being in the chat gives nothing of the project, and its name is not told to who is not in it  | ✅     |
+| A rule writes its name and the reference, and stops when who answers for it leaves the chat   | ✅     |
+
 ## Useful commands
 
 ```bash

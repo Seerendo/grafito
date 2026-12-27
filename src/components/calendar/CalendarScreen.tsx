@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  FolderKanban,
   PanelLeft,
   Plus,
   Repeat,
@@ -31,6 +32,7 @@ import {
 } from "@/app/calendar/dates";
 import { colorOutside, useCalendarsElsewhere, type OutsideEvent } from "@/app/calendar/elsewhere";
 import { ownColor, type Entry } from "@/app/calendar/entry";
+import { asDays, useWorkDates, WORK_KIND, type ShownWork } from "@/app/calendar/work-dates";
 import { whenWords } from "@/app/calendar/words";
 import { t } from "@/app/i18n";
 import type { MenuEvent } from "@/app/touch";
@@ -64,6 +66,7 @@ import { DateJump } from "./DateJump";
 import { EventCard } from "./EventCard";
 import { EventForm, ScopeDialog } from "./EventForm";
 import { OutsideCalendars, OutsideCard } from "./OutsideCalendars";
+import { WorkCalendars, WorkCard } from "./WorkCalendars";
 import {
   ListView,
   MiniMonth,
@@ -92,6 +95,7 @@ type Source =
   | { kind: "event"; event: CalendarEvent }
   | { kind: "mail"; event: MailEvent }
   | { kind: "outside"; shown: OutsideEvent }
+  | { kind: "work"; shown: ShownWork }
   | { kind: "scheduled"; message: ScheduledView };
 
 const POLL_MS = 120_000;
@@ -161,6 +165,8 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
 
   const outside = useCalendarsElsewhere(from, to);
   const { reload: reloadOutside, events: outsideEvents } = outside;
+  const work = useWorkDates(from, to);
+  const { reload: reloadWork, dates: workDates } = work;
   const [calendars, setCalendars] = useState<ShownCalendar[] | null>(null);
   const [problem, setProblem] = useState("");
   const [mailProblems, setMailProblems] = useState<string[]>([]);
@@ -274,6 +280,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
   const syncNow = () => {
     void refresh();
     void reloadOutside();
+    void reloadWork();
   };
   useWindowRefresh(syncNow);
 
@@ -427,8 +434,21 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
         ) : null,
       });
     }
+    for (const shown of workDates) {
+      const { date, calendar } = shown;
+      sources.set(date.key, { kind: "work", shown });
+      entries.push({
+        key: date.key,
+        title: date.kind === "package" ? date.title : `${t(WORK_KIND[date.kind])}: ${date.title}`,
+        color: ownColor(calendar.id),
+        ...asDays(date),
+        detail: `${date.ref} · ${date.project}`,
+        look: date.done ? "done" : "plain",
+        mark: <FolderKanban aria-label={t("Proyectos")} className="size-3 shrink-0 text-muted" />,
+      });
+    }
     return { entries, sources };
-  }, [seen, mailEvents, outsideEvents, calendars, colorOf, canEdit, compact]);
+  }, [seen, mailEvents, outsideEvents, workDates, calendars, colorOf, canEdit, compact]);
 
   // ── What is open ───────────────────────────────────────────────────────────────
   const [opened, setOpened] = useState<{ source: Source; anchor: DOMRect } | null>(null);
@@ -632,6 +652,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
   const openedEvent = opened?.source.kind === "event" ? opened.source.event : null;
   const mailEvent = opened?.source.kind === "mail" ? opened.source.event : null;
   const there = opened?.source.kind === "outside" ? opened.source.shown : null;
+  const dated = opened?.source.kind === "work" ? opened.source.shown : null;
   const iconButton = "grid size-9 shrink-0 place-items-center rounded-md hover:bg-elevated";
 
   const sidebar = (
@@ -666,6 +687,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
           onReload={() => void reload()}
         />
       ) : null}
+      <WorkCalendars {...work} />
       <OutsideCalendars {...outside} />
     </aside>
   );
@@ -888,6 +910,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
           }}
         />
       ) : null}
+      {dated ? <WorkCard shown={dated} anchor={opened!.anchor} onClose={close} /> : null}
       {there ? (
         <OutsideCard
           shown={there}

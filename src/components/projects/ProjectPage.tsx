@@ -1,8 +1,10 @@
-import { Archive, ArrowLeft, Link2, Plus } from "lucide-react";
+import { Archive, ArrowLeft, Link2, MessagesSquare, Plus } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { t } from "@/app/i18n";
 import { KINDS, METHOD_NAME, PLAIN, showDay, showTime } from "@/app/projects/look";
 import { toast } from "@/app/toast";
+import { openChat } from "@/app/chat/open";
+import { projectChat } from "@/server/links.functions";
 import { copyText } from "@/lib/clipboard";
 import { LEVEL_LABEL } from "@/domain/classification";
 import { projectChanges, projectState } from "@/server/projects.functions";
@@ -56,6 +58,19 @@ export function ProjectPage({
     setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
   }, [projectRef]);
   useEffect(() => void load(), [load, refreshed]);
+  const [chat, setChat] = useState<{ id: string; name: string } | null>(null);
+  const id = found?.project.id;
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    void projectChat({ data: { projectId: id } })
+      .catch(() => null)
+      .then((answer) => live && setChat(answer?.ok ? answer.chat : null));
+    return () => {
+      live = false;
+    };
+    // Read again with the project: it may have been linked in its settings.
+  }, [id, found]);
 
   if (!found)
     return (
@@ -124,6 +139,17 @@ export function ProjectPage({
             ) : null}
           </p>
         </div>
+        {chat ? (
+          <button
+            type="button"
+            onClick={() => openChat(chat.id)}
+            aria-label={t("Abrir el chat {0}", { 0: chat.name })}
+            title={t("Abrir el chat {0}", { 0: chat.name })}
+            className="grid size-10 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          >
+            <MessagesSquare className="size-4" />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={share}
@@ -344,6 +370,8 @@ const SAYS: Record<string, string> = {
   "repo-linked": "{0} enlazó el repositorio {1}",
   "repo-changed": "{0} cambió el repositorio {1}",
   "repo-unlinked": "{0} quitó el repositorio {1}",
+  "chat-linked": "{0} enlazó un chat",
+  "chat-unlinked": "{0} quitó el chat enlazado",
   "source-saved": "{0} guardó el analizador {1}",
   "source-removed": "{0} quitó el analizador {1}",
   "baseline-made": "{0} guardó la línea base {1}",

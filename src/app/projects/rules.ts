@@ -26,6 +26,7 @@ export const ACTION_NAME: Record<Action["do"], string> = {
   comment: "Escribir un comentario",
   create: "Crear otro paquete",
   tell: "Avisar a",
+  chat: "Avisar en el chat del proyecto",
   webhook: "Avisar a un webhook",
 };
 export const TOLD_NAME: Record<Told, string> = {
@@ -167,6 +168,8 @@ export function sayAction(action: Action, options: WorkOptions, hooks: Named[]):
       return with_(`«${action.title}»${action.inside ? ` (${t("dentro de este")})` : ""}`);
     case "webhook":
       return with_(hooks.find((one) => one.id === action.hookId)?.name ?? t("Sin acceso"));
+    case "chat":
+      return t(ACTION_NAME.chat);
     case "tell":
       return with_(action.who.map((who) => t(TOLD_NAME[who])).join(", "));
   }
@@ -224,6 +227,8 @@ export function startAction(
       return { do: kind, text: "" };
     case "create":
       return { do: kind, typeId: options.types[0]?.id ?? "", title: "", inside: true };
+    case "chat":
+      return { do: kind };
     case "tell":
       return { do: kind, who: ["assignee"] };
     case "webhook":

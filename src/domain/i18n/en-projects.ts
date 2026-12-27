@@ -1988,4 +1988,27 @@ export const enProjects: Record<string, string> = {
   "Resuelto allí": "Resolved there",
   Vulnerabilidad: "Vulnerability",
   "Problema de infraestructura": "Infrastructure problem",
+  "Abrir el chat {0}": "Open the chat {0}",
+  "{0} enlazó un chat": "{0} linked a chat",
+  "{0} quitó el chat enlazado": "{0} unlinked the chat",
+  "Chat del proyecto": "Project chat",
+  "Un grupo o un canal que ya existe. Quien está en él lo abre desde el proyecto, y una regla puede avisar ahí. Estar en el chat no da acceso al proyecto, ni al revés.":
+    "A group or channel that already exists. Whoever is in it opens it from the project, and a rule can write there. Being in the chat gives no access to the project, nor the other way round.",
+  "Una en la que no estás": "One you are not in",
+  "Elige un grupo o un canal en el que estés.": "Choose a group or channel you are in.",
+  "El proyecto no tiene un chat enlazado.": "The project has no linked chat.",
+  "Quien responde de la regla ya no está en el chat del proyecto.":
+    "Whoever answers for the rule is no longer in the project's chat.",
+  "Avisó en el chat.": "Wrote in the chat.",
+  "Avisar en el chat del proyecto": "Write in the project's chat",
+  "Por proyecto": "By project",
+  "Por equipo": "By team",
+  "Por organización": "By organization",
+  "Hay más fechas de las que caben: mira menos días.":
+    "There are more dates than fit: look at fewer days.",
+  "Sus fechas se cambian en el proyecto.": "Its dates are changed in the project.",
+  "Abrir el paquete": "Open the package",
+  "Abrir el proyecto": "Open the project",
+  "No avisó en el chat: el paquete es reservado.":
+    "Did not write in the chat: the package is reserved.",
 };

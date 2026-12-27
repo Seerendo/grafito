@@ -3,6 +3,7 @@ import { Fragment, memo, useEffect, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { EVERYBODY, type ChatMention } from "@/domain/chat";
 import { parseMessage, type Node } from "@/domain/chat-format";
+import { WithRefs } from "./WithRefs";
 import { copyText } from "@/lib/clipboard";
 
 /** The text of a message with its format (domain/chat-format.ts). */
@@ -31,7 +32,7 @@ const drawn = (nodes: readonly Node[], me: string): ReactNode =>
 function piece(node: Node, me: string): ReactNode {
   switch (node.type) {
     case "text":
-      return node.text;
+      return <WithRefs text={node.text} />;
     case "code":
       return (
         <code className="rounded border border-line bg-inset px-1 py-0.5 font-mono text-[0.85em]">

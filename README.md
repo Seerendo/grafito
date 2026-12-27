@@ -1964,6 +1964,8 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **Security findings.** In **Hallazgos**, a scanner gets a token to send its reports: Grype and Trivy (JSON), anything that writes SARIF,
   and Alertmanager. The Dependabot and code scanning alerts of a linked repository come by its webhook. Each finding is listed once, what
   is serious can create a reserved package, and nothing is closed because it stopped appearing.
+- **Calendar and chat.** The calendar shows your work and, if you turn them on, that of a project, a team or an organization. A project may
+  have one of the chats that exist: it is opened from the project, a rule may write there, and `ABC-0042` in a message opens the package.
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
   assistant reads projects and packages, and does not change them; what the policy of a classification
   closes to assistants does not exist for them, not even in a count.

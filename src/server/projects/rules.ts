@@ -49,6 +49,9 @@ import {
 } from "./packages.ts";
 import { checkWhere, idsOf, type Reader } from "./query.ts";
 import { sweepHooks, tellHook } from "./work-hooks.ts";
+import { audienceOf } from "../chat.ts";
+import { tell } from "../chat-hub.ts";
+import { noteInChat } from "./chat-link.ts";
 import { sweepDeliveries } from "./code-hook.ts";
 import { sweepFindings } from "./findings.ts";
 
@@ -181,6 +184,10 @@ async function requireSound(tx: Sql, projectId: string, rule: Rule): Promise<voi
     if (action.do === "webhook") {
       const [hook] = await tx`select 1 from work_hook where id = ${action.hookId}`;
       if (!hook) throw new ProjectError("Ese webhook ya no existe o está apagado.");
+    }
+    if (action.do === "chat") {
+      const [chat] = await tx`select 1 from project_chat where project_id = ${projectId}`;
+      if (!chat) throw new ProjectError("El proyecto no tiene un chat enlazado.");
     }
     if (action.do === "create") {
       const [type] = await tx`
@@ -385,6 +392,30 @@ async function act(doing: Doing, action: Action): Promise<Said> {
       if (people.length) await tellPeople({ sql, actor: told(actor) }, packageId, "rule", people);
     });
     return { text: "Avisó." };
+  }
+  if (action.do === "chat") {
+    const [row] = await tx<{ code: string; number: number; reserved: boolean }>`
+      select c.code, w.number, w.reserved from work_package w
+      join project_code c on c.project_id = w.project_id and c.current where w.id = ${packageId}
+    `;
+    // That there is one, and what it matched, is already saying too much.
+    if (row!.reserved) return { text: "No avisó en el chat: el paquete es reservado." };
+    const ref = formatRef(row!.code, Number(row!.number));
+    const { conversation, message } = await noteInChat(
+      tx,
+      actor.id,
+      projectId,
+      doing.ruleName,
+      ref,
+    );
+    after.push(async (sql) =>
+      tell(await audienceOf(sql, conversation), {
+        type: "message",
+        message,
+        name: conversation.name,
+      }),
+    );
+    return { text: "Avisó en el chat." };
   }
   if (action.do === "webhook") {
     const name = await tellHook(tx, action.hookId, {

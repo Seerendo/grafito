@@ -536,7 +536,8 @@ async function whole(sql: Sql, row: MessageRow): Promise<ChatMessage> {
 async function append(
   sql: Sql,
   conversationId: string,
-  actor: Actor,
+  /** Without an id it is of nobody, and nobody has read it for that. */
+  actor: { id: string | null; name: string },
   message: {
     id: string;
     kind: "text" | "system";
@@ -554,7 +555,8 @@ async function append(
     ),
     seen as (
       insert into chat_member (conversation_id, user_id, read_seq, joined_at)
-      select id, ${actor.id}, last_seq, ${now}::bigint from numbered
+      select id, ${actor.id}::text, last_seq, ${now}::bigint from numbered
+      where ${actor.id}::text is not null
       on conflict (conversation_id, user_id) do update set read_seq = excluded.read_seq
     )
     insert into chat_message (conversation_id, seq, id, author_id, author_name, kind, body, created_at,
@@ -786,6 +788,10 @@ const nameOf = (text: string) => {
 /** Say in the conversation what happened to it. */
 export const note = (sql: Sql, id: string, actor: Actor, body: string) =>
   append(sql, id, actor, { id: randomUUID(), kind: "system", body });
+
+/** The same, of something and not of somebody: a rule of a project. */
+export const noteFrom = (sql: Sql, id: string, name: string, body: string) =>
+  append(sql, id, { id: null, name }, { id: randomUUID(), kind: "system", body });
 
 const noteGroup = (
   sql: Sql,

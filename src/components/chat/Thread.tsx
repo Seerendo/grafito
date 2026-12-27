@@ -46,6 +46,7 @@ import { Extras } from "./Extras";
 import { Avatar } from "./Avatar";
 import { Composer, Quoted, TOOL } from "./Composer";
 import { Padlock } from "./Encryption";
+import { WithRefs } from "./WithRefs";
 import { Formatted } from "./Formatted";
 import { Reactions } from "./Reactions";
 import { PictureViewer } from "./PictureViewer";
@@ -584,7 +585,9 @@ const Message = memo(function Message({
         </p>
       ) : null}
       {message.kind === "system" ? (
-        <p className="px-5 py-1 pl-17 text-sm text-faint">{t(message.text)}</p>
+        <p className="px-5 py-1 pl-17 text-sm text-faint">
+          <WithRefs text={t(message.text)} />
+        </p>
       ) : (
         <div
           data-ui="chat-message"
