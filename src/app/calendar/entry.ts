@@ -45,6 +45,13 @@ export const PALETTE = [
   "#a16207",
 ];
 
+/** Its color by default: always the same one for the same calendar. */
+export function ownColor(id: string): string {
+  let sum = 0;
+  for (const char of id) sum = (sum * 31 + char.charCodeAt(0)) >>> 0;
+  return PALETTE[sum % PALETTE.length]!;
+}
+
 const mix = (color: string, share: number) =>
   `color-mix(in oklab, ${color} ${share}%, var(--color-surface))`;
 

@@ -97,7 +97,7 @@ export async function keepReference(
   }
   const chat = inside.kind === "chat";
   await effects.tell(sql, {
-    kind: chat ? "invite" : "share",
+    kind: chat ? "invite" : inside.kind === "calendar" ? "calendar" : "share",
     userId,
     actor: guestName(by, peer.name),
     title: chat ? "" : title || "Sin título",
@@ -129,7 +129,7 @@ export async function offersFor(sql: Sql, userId: string, instanceId: string): P
 
 export type RemoteItem = {
   id: string;
-  kind: "document" | "portfolio" | "chat";
+  kind: "document" | "portfolio" | "chat" | "calendar";
   title: string;
   by: string;
   at: number;

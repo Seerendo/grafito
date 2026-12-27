@@ -117,6 +117,8 @@ export async function membersAmong(
   return rows.map((row) => row.user_id);
 }
 
+/** Of the calls, that one rings or no longer does: what happens inside does not. */
+const RINGS = new Set(["ring", "quiet", "ended"]);
 /** What may change what somebody has unread. */
 const STIRS = new Set<ChatEvent["type"]>(["message", "read", "conversation", "gone", "resync"]);
 
@@ -129,7 +131,7 @@ async function deliver({ to, event, end }: Wire): Promise<void> {
       : "people" in to
         ? to.people
         : await openMembers(to.org);
-  if (!event || STIRS.has(event.type))
+  if (!event || STIRS.has(event.type) || (event.type === "call" && RINGS.has(event.call.do)))
     for (const id of ids) for (const stir of [...(following.get(id) ?? [])]) stir();
   const bytes = event ? lineOf(event) : null;
   const ofChat = event ? !["notice", "notices", "resync", "call"].includes(event.type) : false;

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openWorker } from "@/app/elsewhere";
-import { useVault } from "@/app/vault/store";
+import { askPlace, type Failed } from "@/app/elsewhere";
 import { answerSchema, type RemoteHit, SEARCH_PATH, WAIT_MS } from "@/domain/federation/search";
-import { placesToSearch, searchPass } from "@/server/visits.functions";
+import { placesToSearch } from "@/server/visits.functions";
 
 /**
  * Searching at other instances from this browser (docs/FEDERATION-SEARCH-DESIGN.md). The server
@@ -11,57 +10,18 @@ import { placesToSearch, searchPass } from "@/server/visits.functions";
  */
 
 export type SearchPlace = Awaited<ReturnType<typeof placesToSearch>>[number];
-type Failed = "unreached" | "late" | "refused" | "unavailable" | "busy" | "strange";
 export type Answer =
   { state: "asking" } | { state: "done"; hits: RemoteHit[]; partial: boolean } | { state: Failed };
 
 /** Asked at once, when there are many. */
 const AT_ONCE = 6;
-/** Only in memory, and for whoever is in. */
-const passes = new Map<string, { pass: string; until: number }>();
-
-async function passFor(id: string, fresh: boolean): Promise<string | null> {
-  const key = `${useVault.getState().owner}:${id}`;
-  const held = passes.get(key);
-  if (!fresh && held && held.until - 30_000 > Date.now()) return held.pass;
-  const given = await searchPass({ data: { to: id } });
-  if (!given.ok) return null;
-  passes.set(key, given);
-  return given.pass;
-}
-
-async function ask(place: SearchPlace, pass: string, q: string, signal: AbortSignal) {
-  const worker = openWorker(place.id);
-  try {
-    return await worker.ask(place.url + SEARCH_PATH, pass, { q }, WAIT_MS, signal);
-  } finally {
-    worker.close();
-  }
-}
-
-const FAILED: Record<number, Failed> = {
-  0: "unreached",
-  403: "refused",
-  429: "busy",
-  503: "unavailable",
-};
-
 async function searchAt(place: SearchPlace, q: string, signal: AbortSignal): Promise<Answer> {
-  // A pass from before may be no longer good: somebody was let in again, or a key changed.
-  for (const fresh of [false, true]) {
-    const pass = await passFor(place.id, fresh).catch(() => null);
-    if (!pass) return { state: "refused" };
-    const answer = await ask(place, pass, q, signal);
-    if (answer === "late") return { state: "late" };
-    if (answer.status === 403 && !fresh) continue;
-    if (answer.status !== 200) return { state: FAILED[answer.status] ?? "strange" };
-    try {
-      return { state: "done", ...answerSchema.parse(JSON.parse(answer.text)) };
-    } catch {
-      return { state: "strange" };
-    }
-  }
-  return { state: "refused" };
+  const said = await askPlace(
+    place,
+    { kind: "search", path: SEARCH_PATH, body: { q }, waitMs: WAIT_MS, read: answerSchema.parse },
+    signal,
+  );
+  return said.ok ? { state: "done", ...said.answer } : { state: said.why };
 }
 
 /** The instances where this person may search; none without federation. */

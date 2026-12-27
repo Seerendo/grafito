@@ -1,12 +1,14 @@
 import { ArrowLeft, Link2, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { choose, useChoices } from "@/app/calls/choices";
+import { useCallsLive } from "@/app/calls/live";
+import { reaches } from "@/app/calls/reach";
 import { canCapture, deviceProblem, enter } from "@/app/calls/session";
 import { intl, t } from "@/app/i18n";
 import { toast } from "@/app/toast";
 import { useWindowRefresh } from "@/app/window-context";
 import { callInLink, clock, MAX_CALL_NAME } from "@/domain/calls";
-import { callsList, callStart } from "@/server/calls.functions";
+import { callBefore, callsList, callStart } from "@/server/calls.functions";
 import type { ListedCall } from "@/server/calls";
 import { Devices } from "./Devices";
 
@@ -197,6 +199,16 @@ function usePreview(on: boolean, deviceId: string | undefined) {
   return { video, problem, seen };
 }
 
+/** Said before entering. Whoever comes from another instance also learns where it stays. */
+export function Recorded({ guest }: { guest: boolean }) {
+  return (
+    <p role="status" data-ui="call-recorded-note" className="max-w-md text-sm">
+      <span className="font-semibold">{t("Esta videollamada se está grabando.")}</span>{" "}
+      {guest ? t("La grabación se queda en esta instancia, no en la tuya.") : null}
+    </p>
+  );
+}
+
 /** A look in the mirror before entering. */
 export function Before({ callId, onBack }: { callId: string; onBack: () => void }) {
   const { mic, camera, cameraId } = useChoices();
@@ -205,12 +217,26 @@ export function Before({ callId, onBack }: { callId: string; onBack: () => void 
   const shows = camera && !problem && able;
   const toggle = "grid size-12 place-items-center rounded-full text-white";
   const [known, setKnown] = useState<ListedCall | null>(null);
+  const [recorded, setRecorded] = useState(false);
+  const [guest, setGuest] = useState(false);
+  /** The network of whoever comes from another instance does not reach the media ports. */
+  const [far, setFar] = useState(false);
   useEffect(() => {
-    void callsList()
-      .then((answer) => {
-        if (answer.ok) setKnown(answer.calls.find((call) => call.id === callId) ?? null);
+    const asking = new AbortController();
+    useCallsLive.setState({ looking: callId });
+    void callBefore({ data: { callId } })
+      .then(async (answer) => {
+        if (!answer.ok || asking.signal.aborted) return;
+        setKnown(answer.call);
+        setRecorded(answer.recorded);
+        setGuest(answer.guest);
+        if (answer.guest && (await reaches(asking.signal)) === false) setFar(true);
       })
       .catch(() => undefined);
+    return () => {
+      asking.abort();
+      useCallsLive.setState({ looking: null });
+    };
   }, [callId]);
   return (
     <div
@@ -285,10 +311,18 @@ export function Before({ callId, onBack }: { callId: string; onBack: () => void 
               )}
             </p>
           )}
+          {recorded ? <Recorded guest={guest} /> : null}
+          {far ? (
+            <p role="alert" data-ui="call-far" className="text-sm text-danger">
+              {t(
+                "Tu red no llega al vídeo de esta instancia. Puede que haga falta su red o su VPN: pregunta a quien la administra.",
+              )}
+            </p>
+          ) : null}
           <button
             type="button"
             autoFocus
-            onClick={() => void enter(callId, { mic: mic && able, camera: shows })}
+            onClick={() => void enter(callId, { mic: mic && able, camera: shows }, recorded)}
             className={PRIMARY}
           >
             {t("Entrar ahora")}

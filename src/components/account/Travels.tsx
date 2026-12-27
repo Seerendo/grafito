@@ -103,7 +103,7 @@ export function Travels() {
                     className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]"
                   />
                   <span>
-                    {t("Avisarme aquí de los mensajes que me lleguen allí")}
+                    {t("Avisarme aquí de los mensajes y las llamadas que me lleguen allí")}
                     <span className="block text-xs text-muted">
                       {t(
                         "Con Grafito abierto. Esa instancia sabrá cuándo lo tienes abierto; esta no sabe qué te llega.",

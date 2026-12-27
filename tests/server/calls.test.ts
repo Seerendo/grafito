@@ -28,6 +28,7 @@ import {
   raiseHand,
   readCall,
   readLimits,
+  ringingFor,
   saneLimits,
   setRole,
   silence,
@@ -88,6 +89,7 @@ await db.exec(`
   create table app_setting (key text primary key, value text);
   create table app_org (id text primary key, name text not null, parent_id text);
   create table app_org_member (org_id text not null, user_id text not null references "user"(id) on delete cascade);
+  create table federation_guest (user_id text primary key, instance_id text not null);
   create table app_plugin (id text primary key, name text, description text, enabled boolean, built_in boolean);
   create table app_lease (user_id text primary key, expires_at timestamptz not null);
   create table vault_doc (file_key text);
@@ -379,6 +381,37 @@ test("los límites se cumplen también con varios a la vez", async () => {
   });
   await sql`delete from app_setting where key = 'call_limits'`;
   assert.equal((await readLimits(sql)).people, 100);
+});
+
+test("lo que suena para quien escucha desde su instancia, y hasta cuándo", async () => {
+  const call = await start("ana", { name: "Obra", people: ["luis"] });
+  assert.deepEqual(await ringingFor(sql, "luis", 10), [{ id: call, name: "Obra", from: "ana" }]);
+  assert.deepEqual(await ringingFor(sql, "eva", 10), []);
+  await declineCall(sql, "luis", call);
+  assert.deepEqual(await ringingFor(sql, "luis", 10), []);
+  await inviteTo(sql, who("ana"), call, ["luis"]);
+  assert.equal((await ringingFor(sql, "luis", 10)).length, 1);
+  await sql`update call_person set state_at = state_at - 60000 where user_id = 'luis'`;
+  assert.deepEqual(await ringingFor(sql, "luis", 10), [], "it rang for long enough");
+  await inviteTo(sql, who("ana"), call, ["luis"]);
+  await endCall(sql, "ana", call, media);
+  assert.deepEqual(await ringingFor(sql, "luis", 10), []);
+});
+
+test("las personas de otra instancia ocupan como mucho la mitad de las plazas", async () => {
+  const before = await readLimits(sql);
+  await writeLimits(sql, { ...before, total: 4 });
+  await sql`insert into federation_guest values ('p1', 'sede'), ('p2', 'sede'), ('p3', 'sede'), ('eva', 'otra')`;
+  const call = await start("ana", { people: ["p1", "p2", "p3", "eva"] });
+  await enter(call, "p1");
+  await enter(call, "p2");
+  await refuses(enter(call, "p3"), /tu instancia/);
+  // Who was in comes back, and those of another one have their own half.
+  assert.equal(await enter(call, "p2"), true);
+  assert.equal(await enter(call, "eva"), true);
+  await endCall(sql, "ana", call, media);
+  await sql`delete from federation_guest`;
+  await writeLimits(sql, before);
 });
 
 test("una conexión vieja que termina no saca a quien entró con otra", async () => {

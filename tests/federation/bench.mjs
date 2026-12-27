@@ -164,8 +164,8 @@ async function enter(site, email) {
 }
 
 /** Somebody in front of a browser, who has not been anywhere yet. */
-async function visitor() {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+async function visitor(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   return page;
@@ -264,7 +264,14 @@ before(
   async () => {
     certificates();
     compose("up", "-d", "--wait", "--no-build");
-    const launch = engine === "chrome" ? { channel: "chrome" } : {};
+    const launch =
+      engine === "chrome"
+        ? {
+            channel: "chrome",
+            // An invented camera and microphone, for the calls.
+            args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+          }
+        : {};
     browser = await playwright[engine === "chrome" ? "chromium" : engine].launch(launch);
     await Promise.all(Object.keys(SITES).map(administrator));
   },

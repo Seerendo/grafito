@@ -421,6 +421,10 @@ export async function sharedByInstance(sql: Sql): Promise<Map<string, number>> {
       join federation_guest f on f.user_id = g.user_id
       where g.expires_at is null or g.expires_at > ${Date.now()}
       union select instance_id, share_id from federation_offer where state = 'sent'
+      union select f.instance_id, c.calendar_id from calendar_user_grant c
+        join federation_guest f on f.user_id = c.user_id
+      union select instance_id, calendar_id from federation_invitation
+        where state = 'sent' and calendar_id is not null
     ) given group by instance_id
   `;
   return new Map(rows.map((row) => [row.id, Number(row.n)]));

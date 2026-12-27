@@ -95,7 +95,8 @@ export function Line({ icon: Icon, children }: { icon: typeof MapPin; children: 
   );
 }
 
-const tool = "grid size-8 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";
+export const tool =
+  "grid size-8 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";
 
 /** What an event says, with what can be done with it. */
 export function EventCard({

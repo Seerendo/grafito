@@ -1,9 +1,10 @@
-import { Phone, PhoneOff, Video } from "lucide-react";
+import { ExternalLink, Phone, PhoneOff, Video } from "lucide-react";
 import { useEffect } from "react";
 import { useCallsAvailable } from "@/app/calls/available";
 import { decline, openCalls, startCalls, useCallsLive } from "@/app/calls/live";
 import { sounds } from "@/app/chat/live";
 import { t } from "@/app/i18n";
+import { answerThere, declineThere, saysRing, useElsewhere } from "@/app/news-elsewhere";
 
 /** Two short tones every three seconds, until the answer. */
 function ringing(): () => void {
@@ -44,16 +45,20 @@ function ringing(): () => void {
 /** Who is calling, in the corner of the desktop. It also listens for the calls. */
 export function IncomingCalls() {
   const available = useCallsAvailable();
-  const calls = useCallsLive((state) => state.ringing);
+  const ringingHere = useCallsLive((state) => state.ringing);
+  const looking = useCallsLive((state) => state.looking);
+  const calls = ringingHere.filter((one) => one.call.id !== looking);
+  /** At other instances: they are answered there. */
+  const there = useElsewhere((state) => state.ringing);
   const current = useCallsLive((state) => state.current);
   useEffect(() => {
     if (available) return startCalls();
   }, [available]);
-  const rings = calls.length > 0 && !current;
+  const rings = calls.length + there.length > 0 && !current;
   useEffect(() => {
     if (rings) return ringing();
   }, [rings]);
-  if (!calls.length) return null;
+  if (!calls.length && !there.length) return null;
   const button = "flex h-10 flex-1 items-center justify-center gap-2 rounded-md px-2 font-medium";
   return (
     <div className="flex flex-col gap-2">
@@ -102,6 +107,42 @@ export function IncomingCalls() {
             >
               <Video className="size-4" />
               {t("Contestar")}
+            </button>
+          </div>
+        </section>
+      ))}
+      {there.map((one) => (
+        <section
+          key={`${one.place.id}:${one.ring.id}`}
+          role="alertdialog"
+          data-ui="call-ringing-there"
+          aria-label={saysRing(one)}
+          className="rounded-xl border border-accent bg-surface p-3 text-sm shadow-2xl"
+        >
+          <p className="flex items-center gap-3">
+            <Video className="size-5 shrink-0 text-accent" />
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2 font-semibold break-words">{saysRing(one)}</span>
+              <span className="block truncate text-muted">{one.ring.name}</span>
+            </span>
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => declineThere(one)}
+              aria-label={t("Rechazar")}
+              title={t("Rechazar")}
+              className="grid size-10 shrink-0 place-items-center rounded-md bg-danger text-white"
+            >
+              <PhoneOff className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => answerThere(one)}
+              className={`${button} min-w-0 bg-accent text-accent-fg`}
+            >
+              <ExternalLink className="size-4 shrink-0" />
+              <span className="truncate">{t("Contestar en {0}", { 0: one.place.name })}</span>
             </button>
           </div>
         </section>

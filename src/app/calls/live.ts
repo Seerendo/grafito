@@ -22,6 +22,8 @@ type State = {
   /** The call of each conversation, as far as it is known here. */
   open: Record<string, CallCard | null>;
   intent: Intent | null;
+  /** The one whose door is on screen: it does not ring as well. */
+  looking: string | null;
   /** The one the person is in, in this tab. */
   current: string | null;
 };
@@ -30,6 +32,7 @@ export const useCallsLive = create<State>(() => ({
   ringing: [],
   open: {},
   intent: null,
+  looking: null,
   current: null,
 }));
 

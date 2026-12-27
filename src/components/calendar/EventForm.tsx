@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { addDays, at, clock, dateKey, fromKey, zone } from "@/app/calendar/dates";
+import type { OutsideEvent } from "@/app/calendar/elsewhere";
 import { ALERTS, alertWords, DAY_ALERTS, dayName, nthWords, ruleWords } from "@/app/calendar/words";
 import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
@@ -44,6 +45,7 @@ export function EventForm({
   event,
   slot,
   kind = "event",
+  copy,
   calendars,
   onClose,
   onSaved,
@@ -51,27 +53,30 @@ export function EventForm({
   event?: CalendarEvent;
   slot?: Slot;
   kind?: "event" | "reminder";
+  /** One of another instance, to write a copy of that day here. */
+  copy?: Omit<OutsideEvent, "calendar">;
   /** Those where the person may schedule. */
   calendars: ShownCalendar[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [form, setForm] = useState(() => {
-    const start = event?.start ?? slot?.start ?? Date.now();
-    const end = event?.end ?? slot?.end ?? start + 3_600_000;
-    const allDay = event?.allDay ?? slot?.allDay ?? false;
-    const startDay = event?.allDay ? event.startDate : (slot?.day ?? dateKey(new Date(start)));
-    const endDay = event?.allDay
-      ? dateKey(addDays(fromKey(event.endDate), -1))
+    const from = event ?? copy?.event;
+    const start = from?.start ?? slot?.start ?? Date.now();
+    const end = from?.end ?? slot?.end ?? start + 3_600_000;
+    const allDay = from?.allDay ?? slot?.allDay ?? false;
+    const startDay = from?.allDay ? from.startDate : (slot?.day ?? dateKey(new Date(start)));
+    const endDay = from?.allDay
+      ? dateKey(addDays(fromKey(from.endDate), -1))
       : allDay
         ? startDay
         : dateKey(new Date(end));
     return {
-      kind: event?.kind ?? kind,
+      kind: from?.kind ?? kind,
       calendarId: event?.calendarId ?? calendars[0]?.id ?? "",
-      title: event?.title ?? "",
+      title: from?.title ?? "",
       description: event?.description ?? "",
-      location: event?.location ?? "",
+      location: from?.location ?? "",
       allDay,
       startDay,
       endDay,
@@ -195,6 +200,11 @@ export function EventForm({
           else void save("all");
         }}
       >
+        {copy ? (
+          <p className="text-muted">
+            {t("Es una copia de este día: no seguirá los cambios de {0}.", { 0: copy.place.name })}
+          </p>
+        ) : null}
         <input
           required
           autoFocus

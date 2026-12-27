@@ -274,6 +274,22 @@ export async function listCalls(sql: Sql, userId: string): Promise<ListedCall[]>
   return out;
 }
 
+/** The calls that ring for somebody, for their browser at another instance (federation/news-door.ts). */
+export async function ringingFor(
+  sql: Sql,
+  userId: string,
+  limit: number,
+): Promise<{ id: string; name: string; from: string }[]> {
+  const rows = await sql<{ id: string; name: string; host: string | null }>`
+    select c.id, c.name, h.name as host from call_person p join call_room c on c.id = p.call_id
+    left join "user" h on h.id = c.host_id
+    where p.user_id = ${userId} and p.state = 'invited' and p.state_at > ${Date.now() - RING_MS}
+      and c.ended_at is null
+    order by p.state_at desc, c.id limit ${limit}
+  `;
+  return rows.map(({ id, name, host }) => ({ id, name, from: (host ?? "").slice(0, 200) }));
+}
+
 /** The call a conversation has going on. */
 export async function callOf(
   sql: Sql,
@@ -409,6 +425,24 @@ async function writeNote(
   });
 }
 
+/** The people of one other instance take half of the places there are, at most. */
+async function roomForInstance(tx: Sql, userId: string, total: number): Promise<void> {
+  const [guest] = await tx<{ instance_id: string }>`
+    select instance_id from federation_guest where user_id = ${userId}
+  `;
+  if (!guest) return;
+  const [count] = await tx<{ n: number }>`
+    select count(distinct p.user_id)::int as n from call_person p
+    join call_room c on c.id = p.call_id join federation_guest g on g.user_id = p.user_id
+    where c.ended_at is null and g.instance_id = ${guest.instance_id} and p.user_id <> ${userId}
+      and (p.state = 'in' or (p.state = 'joining' and p.state_at > ${Date.now() - JOIN_MS}))
+  `;
+  if (Number(count?.n) >= Math.max(1, Math.floor(total / 2)))
+    throw new CallError(
+      "Ya hay muchas personas de tu instancia en videollamadas de aquí. Inténtalo dentro de un rato.",
+    );
+}
+
 /** Enter a call: with a place in it, or at the door until who runs it says so. */
 export async function enterCall(
   sql: Sql,
@@ -442,6 +476,7 @@ export async function enterCall(
     const others = rows.filter((row) => row.call_id !== callId).map((row) => Number(row.n));
     const why = refusal(limits, inside, others);
     if (why) throw new CallError(why);
+    await roomForInstance(tx, actor.id, limits.total);
     await tx`
       insert into call_person (call_id, user_id, state, state_at)
       values (${callId}, ${actor.id}, 'joining', ${now})

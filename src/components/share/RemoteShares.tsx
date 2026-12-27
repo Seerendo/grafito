@@ -1,5 +1,6 @@
 import {
   Building2,
+  CalendarDays,
   ExternalLink,
   FileText,
   FolderOpen,
@@ -16,6 +17,12 @@ type Outside = ReturnType<typeof useOutside>;
 type Place = NonNullable<Outside["places"]>[number];
 
 const HERE = "";
+const ICON = {
+  document: FileText,
+  portfolio: FolderOpen,
+  chat: MessageCircle,
+  calendar: CalendarDays,
+};
 
 /**
  * What is shared with the person, in a tab for each instance. `children`: what is shared here,
@@ -107,7 +114,7 @@ function RemoteShares({ place, reload }: { place: Place; reload: Outside["reload
         <ul className="mt-1 overflow-hidden rounded-lg border border-line bg-surface">
           {place.items.map((item) => {
             const chat = item.kind === "chat";
-            const Icon = chat ? MessageCircle : item.kind === "portfolio" ? FolderOpen : FileText;
+            const Icon = ICON[item.kind];
             const title = chat ? t("Invitación a conversar") : item.title || t("Sin título");
             const query = new URLSearchParams({ instance: place.id, offer: item.id });
             return (
@@ -126,6 +133,7 @@ function RemoteShares({ place, reload }: { place: Place; reload: Outside["reload
                       {title}
                     </span>
                     <span className="block text-xs text-muted">
+                      {item.kind === "calendar" ? `${t("Calendario")} · ` : ""}
                       {t("De {0}", { 0: item.by || place.name })} · {day(item.at)}
                     </span>
                   </span>

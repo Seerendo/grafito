@@ -1,8 +1,11 @@
 import type { PeopleEffects } from "@/server/federation/peers";
+import type { CalendarParts } from "@/server/federation/calendar-door";
 import type { NewsParts } from "@/server/federation/news-door";
 import type { SearchParts } from "@/server/federation/search-door";
-import { talksOf } from "@/domain/federation/news";
+import { calendarAnswerOf } from "@/domain/federation/calendars";
+import { RINGS, talksOf } from "@/domain/federation/news";
 import { RESULTS, VAULTS_WAIT_MS } from "@/domain/federation/search";
+import type { Sql } from "@/lib/db";
 import { revokeUser } from "@/server/lease";
 
 /** What the federation asks of the rest of Grafito about people (federation/peers.ts). */
@@ -48,6 +51,48 @@ export const peopleEffects: PeopleEffects = {
       () => false,
     );
   },
+  async schedule(sql, from, to, { id, access }) {
+    const [{ CalendarError, giveCalendar }, { readPermissionGrants, allows }] = await Promise.all([
+      import("@/server/calendar"),
+      import("@/server/profile"),
+    ]);
+    const may = await Promise.all([from, to].map((who) => readPermissionGrants(sql, who)));
+    if (!may.every((one) => allows(one, "calendar.use"))) return null;
+    return giveCalendar(sql, from, id, { id: to, access }).catch((error: unknown) => {
+      if (error instanceof CalendarError) return null;
+      throw error;
+    });
+  },
+  async schedules(sql, userId, calendarId) {
+    const [{ calendarFor }, { readPermissionGrants, allows }] = await Promise.all([
+      import("@/server/calendar"),
+      import("@/server/profile"),
+    ]);
+    if (!allows(await readPermissionGrants(sql, userId), "calendar.use")) return false;
+    return calendarFor(sql, userId, calendarId, "read").then(
+      () => true,
+      () => false,
+    );
+  },
+  calls: mayCall,
+};
+
+/** The calendars that somebody of another instance has here, and what is in them those days. */
+export const calendarsForGuest: CalendarParts["look"] = async (sql, userId, { from, to }) => {
+  const [{ calendarsOf }, { readEvents }, { readPermissionGrants, allows }] = await Promise.all([
+    import("@/server/calendar"),
+    import("@/server/calendar-events"),
+    import("@/server/profile"),
+  ]);
+  if (!allows(await readPermissionGrants(sql, userId), "calendar.use")) return "refused";
+  const calendars = await calendarsOf(sql, userId);
+  const { events, more } = await readEvents(
+    sql,
+    calendars.map((one) => one.id),
+    from,
+    to,
+  );
+  return calendarAnswerOf(calendars, events, more);
 };
 
 /** What somebody of another instance has unread in the chat of here. */
@@ -58,6 +103,24 @@ export const newsForGuest: NewsParts["talks"] = async (sql, userId) => {
   ]);
   if (!allows(await readPermissionGrants(sql, userId), "chat.use")) return [];
   return talksOf(await listConversations(sql, userId));
+};
+
+/** Whether they may use the calls of here at all: who enters each one is seen there (calls.ts). */
+async function mayCall(sql: Sql, userId: string): Promise<boolean> {
+  const [{ readPermissionGrants, allows }, { extensionActive }] = await Promise.all([
+    import("@/server/profile"),
+    import("@/server/extensions"),
+  ]);
+  if (!allows(await readPermissionGrants(sql, userId), "calls.use")) return false;
+  return extensionActive(sql, "videollamadas");
+}
+
+/** The calls that ring here for somebody of another instance. */
+export const ringsForGuest: NewsParts["rings"] = async (sql, userId) => {
+  const { ringingFor } = await import("@/server/calls");
+  // Nearly always there is none, and nothing else is asked.
+  const rings = await ringingFor(sql, userId, RINGS);
+  return rings.length && (await mayCall(sql, userId)) ? rings : [];
 };
 
 /** What somebody of another instance finds here: what they would find if they came in. */

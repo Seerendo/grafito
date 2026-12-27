@@ -63,6 +63,8 @@ export type Phase =
   | "entering"
   /** At the door, until who runs it opens. */
   | "waiting"
+  /** It is being recorded: whoever comes from another instance says first whether they enter. */
+  | "recorded"
   | "in"
   /** Over, or it could not be; `said` tells why. */
   | "ended";
@@ -115,6 +117,8 @@ let turn = 0;
 let order: string[] = [];
 let spokeAt: Record<string, number> = {};
 let chatSeen = false;
+/** The call whose recording they know of: they are not asked again at its door. */
+let toldOf: string | null = null;
 let sounds: HTMLElement | null = null;
 let awake: { release: () => Promise<void> } | null = null;
 
@@ -366,7 +370,7 @@ async function comeBack(): Promise<void> {
   letGo();
   if (!callId) return;
   set({ reconnecting: true });
-  await enter(callId, { mic, camera });
+  await enter(callId, { mic, camera }, true);
   if (get().phase === "ended") set({ again: true });
 }
 
@@ -403,6 +407,8 @@ async function firstOn(
 export async function enter(
   callId: string,
   wanted: { mic: boolean; camera: boolean },
+  /** They know that it is being recorded, if it is. */
+  told = false,
 ): Promise<void> {
   const before = get();
   if (before.callId === callId && (before.phase === "in" || before.phase === "entering")) return;
@@ -411,6 +417,7 @@ export async function enter(
   const mine = turn;
   const still = () => mine === turn;
   chatSeen = false;
+  if (told) toldOf = callId;
   set({
     ...NOTHING,
     phase: before.phase === "waiting" ? "waiting" : "entering",
@@ -418,9 +425,15 @@ export async function enter(
     name: before.callId === callId ? before.name : "",
     ...wanted,
   });
-  const answer = await callEnter({ data: { callId } }).catch(() => null);
+  const answer = await callEnter({
+    data: { callId, told: toldOf === callId },
+  }).catch(() => null);
   if (!still()) return;
   if (!answer?.ok) return end(t(answer?.error ?? "No se pudo completar."), !answer);
+  if (answer.recorded) {
+    set({ phase: "recorded" });
+    return;
+  }
   if (answer.waiting) {
     set({ phase: "waiting", name: answer.name });
     return;

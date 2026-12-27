@@ -1,17 +1,37 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
-import { chatInvite, chatOutside, chatUninvite } from "@/server/chat.functions";
+import type { Outcome } from "@/server/federation/hub";
+import type { InvitePlace, ShownInvitation } from "@/server/federation/invitations";
 
-type Outside = Awaited<ReturnType<typeof chatOutside>>;
+type Outside = { places: InvitePlace[]; invitations: ShownInvitation[] };
 
 const FIELD = "h-11 w-full rounded-md border border-line bg-inset px-3 text-sm";
 
 /**
- * Inviting to talk somebody of another instance who has never been here, by the user they have
- * there. Nobody says whether it exists. Whoever came already is in the list of people.
+ * Inviting somebody of another instance who has never been here, by the user they have there, to
+ * talk or to see a calendar. Nobody says whether it exists. Whoever came already is in the list
+ * of people. `read` and the rest are of the server, and always the same ones.
  */
-export function InviteOutside() {
+export function InviteOutside({
+  title,
+  note,
+  noRole,
+  read,
+  send: invite,
+  takeBack,
+  children,
+}: {
+  title: string;
+  note: string;
+  /** When the people of `{0}` may not use that here. */
+  noRole: string;
+  read: () => Promise<Outside>;
+  send: (to: { instanceId: string; login: string }) => Promise<Outcome>;
+  takeBack: (id: string) => Promise<Outcome>;
+  /** One more field. */
+  children?: ReactNode;
+}) {
   const [outside, setOutside] = useState<Outside | null>(null);
   const [chosen, setChosen] = useState("");
   const [login, setLogin] = useState("");
@@ -19,10 +39,10 @@ export function InviteOutside() {
   const [error, setError] = useState("");
   const load = useCallback(
     () =>
-      chatOutside()
+      read()
         .then(setOutside)
         .catch(() => undefined),
-    [],
+    [read],
   );
   useEffect(() => {
     void load();
@@ -31,7 +51,7 @@ export function InviteOutside() {
   const ready = outside.places.filter((place) => place.state === "ready");
   const instanceId = chosen || (ready.length === 1 ? ready[0]!.id : "");
 
-  const run = async (action: () => ReturnType<typeof chatInvite>) => {
+  const run = async (action: () => Promise<Outcome>) => {
     setBusy(true);
     setError("");
     const answer = await action().catch(() => null);
@@ -43,13 +63,13 @@ export function InviteOutside() {
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (!instanceId) return setError("Elige su instancia.");
-    if (!(await run(() => chatInvite({ data: { instanceId, login } })))) return;
+    if (!(await run(() => invite({ instanceId, login })))) return;
     setLogin("");
     toast(t("Invitación enviada."));
   };
   return (
     <section data-ui="invite-outside" className="mt-4 space-y-2 border-t border-line pt-3">
-      <h3 className="text-sm font-medium">{t("Invitar a alguien de otra instancia")}</h3>
+      <h3 className="text-sm font-medium">{title}</h3>
       {ready.length ? (
         <form onSubmit={(event) => void send(event)} className="space-y-2">
           <div className="flex flex-wrap items-end gap-2">
@@ -82,6 +102,7 @@ export function InviteOutside() {
                 className={FIELD}
               />
             </label>
+            {children}
             <button
               type="submit"
               disabled={busy || !login.trim()}
@@ -90,11 +111,7 @@ export function InviteOutside() {
               {t("Invitar")}
             </button>
           </div>
-          <p className="text-xs text-muted">
-            {t(
-              "La conversación aparece cuando esa persona entre; hasta entonces no puedes escribirle. Si ese usuario no existe, nadie te lo dirá.",
-            )}
-          </p>
+          <p className="text-xs text-muted">{note}</p>
         </form>
       ) : null}
       {outside.places
@@ -103,9 +120,7 @@ export function InviteOutside() {
           <p key={place.id} className="text-xs text-muted">
             {place.state === "update"
               ? t("{0} tiene que actualizar Grafito para recibir invitaciones.", { 0: place.name })
-              : t("Las personas de {0} no pueden usar el chat aquí. Lo decide quien administra.", {
-                  0: place.name,
-                })}
+              : t(noRole, { 0: place.name })}
           </p>
         ))}
       {error ? (
@@ -130,7 +145,7 @@ export function InviteOutside() {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void run(() => chatUninvite({ data: { id: one.id } }))}
+                onClick={() => void run(() => takeBack(one.id))}
                 className={`min-h-11 shrink-0 text-xs disabled:opacity-60 ${one.state === "sent" ? "text-danger" : "text-muted"}`}
               >
                 {one.state === "sent" ? t("Retirar") : t("Quitar")}

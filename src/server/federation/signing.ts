@@ -210,6 +210,7 @@ const STATEMENTS = {
   person: "grafito-federation-person+jwt",
   search: "grafito-federation-search+jwt",
   news: "grafito-federation-news+jwt",
+  calendar: "grafito-federation-calendar+jwt",
   ending: "grafito-federation-ending+jws",
   ended: "grafito-federation-ended+jws",
   offer: "grafito-federation-offer+jws",

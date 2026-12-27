@@ -5,19 +5,22 @@ import { useChatStore } from "@/app/chat/store";
 import { t } from "@/app/i18n";
 import { useChosen, type Person } from "@/app/people";
 import { toast } from "@/app/toast";
+import { InviteOutside } from "@/components/share/InviteOutside";
 import { Modal } from "@/components/ui/Modal";
 import { Chosen, PeopleList } from "@/components/ui/PeopleList";
 import { MAX_NAME, type Conversation } from "@/domain/chat";
 import {
   chatChangeGroup,
   chatCreateGroup,
+  chatInvite,
   chatMembers,
   chatOpenDirect,
+  chatOutside,
   chatPeople,
+  chatUninvite,
   type GroupChange,
 } from "@/server/chat.functions";
 import type { Member } from "@/server/chat";
-import { InviteOutside } from "./InviteOutside";
 
 async function loadPeople(query: string): Promise<Person[]> {
   const answer = await chatPeople({ data: { query } });
@@ -114,7 +117,16 @@ export function NewChat({
               {t("Nuevo grupo")}
             </button>
           )}
-          <InviteOutside />
+          <InviteOutside
+            title={t("Invitar a alguien de otra instancia")}
+            note={t(
+              "La conversación aparece cuando esa persona entre; hasta entonces no puedes escribirle. Si ese usuario no existe, nadie te lo dirá.",
+            )}
+            noRole="Las personas de {0} no pueden usar el chat aquí. Lo decide quien administra."
+            read={chatOutside}
+            send={(data) => chatInvite({ data })}
+            takeBack={(id) => chatUninvite({ data: { id } })}
+          />
         </>
       )}
       {error ? <p className="mt-3 text-sm text-danger">{t(error)}</p> : null}
