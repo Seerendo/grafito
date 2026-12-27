@@ -3,6 +3,7 @@
  * recognize interpolated server messages.
  */
 export const en: Record<string, string> = {
+  "Preparando el índice de archivos…": "Preparing file index…",
   // --- General
   "Cargando…": "Loading…",
   Guardar: "Save",

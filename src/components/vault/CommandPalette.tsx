@@ -78,7 +78,8 @@ export function CommandPalette({
     byTopic,
   );
   const { hits: indexed, unavailable } = useContentSearch(
-    open && here && !local.metadataOnly ? query : "",
+    open && here && !local.metadataOnly ? local.phrase : "",
+    local.scope,
   );
   const changeQuery = (value: string) => {
     setLimit(PAGE_SIZE);
@@ -103,7 +104,7 @@ export function CommandPalette({
   const close = () => setPalette(false);
   /** `passage`: the document opens at it; null, by its name alone. */
   const go = (id: string, passage: Passage | null = null) => {
-    useVault.getState().setSearchPlace(passage && { docId: id, query, passage });
+    useVault.getState().setSearchPlace(passage && { docId: id, query: local.phrase, passage });
     if (holdGraph) onInspect(id);
     else {
       setActive(id);
@@ -180,12 +181,12 @@ export function CommandPalette({
   for (const id of matches?.passages.keys() ?? []) ids.add(id);
   const server = new Map(
     indexed
-      .filter((hit) => !hit.shareId && hit.passages.length && index?.byId.has(hit.id))
+      .filter((hit) => !hit.shareId && hit.passages.length && local.accepts?.(hit.id))
       .map((hit) => [hit.id, hit]),
   );
   const beyond = [...server.values()].filter((hit) => !ids.has(hit.id));
   // Found in workspaces and in what others share: the server kept only what this person reads.
-  const sharedHits = indexed.filter((hit) => hit.shareId);
+  const sharedHits = local.scope ? [] : indexed.filter((hit) => hit.shareId);
   const openShared = (shareId: string, docId: string, passage: Passage | null = null) => {
     useVault.getState().setSearchPlace(passage && { docId, query, passage });
     useDesktopWindows.getState().open({ kind: "shared-doc", shareId, docId });
@@ -284,7 +285,12 @@ export function CommandPalette({
               {topicMessage}
             </p>
           ) : null}
-          {byTopic && (!local.validTopic || local.result?.state !== "ok") ? null : local.pending ? (
+          {local.building ? (
+            <p role="status" className="p-2 text-xs text-muted">
+              {t("Preparando el índice de archivos…")}
+            </p>
+          ) : byTopic &&
+            (!local.validTopic || local.result?.state !== "ok") ? null : local.pending ? (
             <p role="status" className="px-3 py-1 text-xs text-muted">
               {t("Buscando en el contenido…")}
             </p>
@@ -394,7 +400,7 @@ export function CommandPalette({
                           <FileText className="size-4 shrink-0 text-muted" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate">
-                              <Marked text={document.title} query={query} />
+                              <Marked text={document.title} query={local.phrase} />
                             </span>
                             <span title={path} className="block truncate text-xs text-muted">
                               {file && file !== document.title ? `${file} · ` : ""}
@@ -438,7 +444,7 @@ export function CommandPalette({
                         <span className="flex h-8 items-center gap-2">
                           <FileText className="size-4 shrink-0 text-muted" />
                           <span className="truncate">
-                            <Marked text={hit.title} query={query} />
+                            <Marked text={hit.title} query={local.phrase} />
                           </span>
                           {tools(hit.id, hit.title)}
                         </span>
@@ -466,7 +472,7 @@ export function CommandPalette({
                         <span className="flex h-8 items-center gap-2">
                           <Users className="size-4 shrink-0 text-muted" />
                           <span className="truncate">
-                            <Marked text={hit.title} query={query} />
+                            <Marked text={hit.title} query={local.phrase} />
                           </span>
                         </span>
                         <PassageLines

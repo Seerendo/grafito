@@ -470,7 +470,21 @@ export const syncDocuments = createServerFn({ method: "POST" })
 
 export const searchDocuments = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ q: z.string().max(80) }).parse(input))
+  .validator((input: unknown) =>
+    z
+      .object({
+        q: z.string().max(80),
+        scope: z
+          .object({
+            formats: z.array(z.string().max(64)).max(32),
+            folder: z.string().max(512),
+            root: z.string().max(80),
+          })
+          .strict()
+          .optional(),
+      })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const q = data.q.trim();
@@ -489,7 +503,7 @@ export const searchDocuments = createServerFn({ method: "POST" })
       unavailable: false,
     };
     if (!q) return empty;
-    const hits = await queryContent(sql, context.userId, q);
+    const hits = await queryContent(sql, context.userId, q, undefined, data.scope);
     // Grafeno is the search engine: without it there is no search, never a scan of the text.
     if (hits === null) return { ...empty, unavailable: true };
     const found = hits.map((hit) => ({
@@ -500,6 +514,7 @@ export const searchDocuments = createServerFn({ method: "POST" })
       passages: hit.passages,
       more: hit.more,
     }));
+    if (data.scope) return { hits: found, engine: documentEngine(), unavailable: false };
     // Then what others share with the caller and the workspaces they are in.
     const shared = (await searchShared(sql, context.userId, q)).hits.map((hit) => ({
       id: hit.id,
