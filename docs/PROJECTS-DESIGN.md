@@ -1,0 +1,139 @@
+# Projects & Tracker: design
+
+> **Status: Phase 0, design (2026-12-27). Nothing of it is built yet.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
+> The owner asked to take the recommended option at each decision and to go on through the phases; every decision is below and may
+> be changed.
+
+A native extension of Grafito, off by default, to plan, assign and follow the work of an institution. **One engine of work packages,
+and many views of it**: project, person, team, tracker, Kanban, Gantt, calendar, graph, REST and MCP show the same row.
+
+| Part                                             | Holds                                                                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| This document                                    | Architecture, decisions, how the parts fit, roadmap and acceptance                                     |
+| [PROJECTS-AUDIT.md](PROJECTS-AUDIT.md)           | What the repository has, what is reused, extended or new, and how each module plugs in                 |
+| [PROJECTS-RESEARCH.md](PROJECTS-RESEARCH.md)     | OpenProject and JTrac compared, feature matrix, Gantt libraries and licences, imports, webhooks        |
+| [PROJECTS-ENGINE.md](PROJECTS-ENGINE.md)         | Domain model, tables, permissions, workflows, custom fields, tracker, REST, MCP, threats, tests        |
+| [PROJECTS-SCHEDULING.md](PROJECTS-SCHEDULING.md) | Calendars, dependencies, critical path, progress, baselines, load, hours, Gantt, and worked test cases |
+
+It aims at the practices of the references it mentions. It is neither a certification nor a statement of legal compliance.
+
+## 1. Architecture
+
+```mermaid
+flowchart TB
+  subgraph views[Views]
+    W[Window: lists, table, Kanban, Gantt]
+    C[Calendar, read only]
+    R[REST /api/v1]
+    M[MCP]
+  end
+  subgraph engine[Work engine]
+    G[One door: extension, session, permission, project_access]
+    Q[query: the only bulk reader]
+    A[applyChanges and transition: the only writers]
+    S[schedule: pure calculation]
+  end
+  P[(PostgreSQL: the truth)]
+  F[(Files: MinIO)]
+  X[(Grafeno: a copy that can be rebuilt)]
+  views --> G
+  G --> Q --> P
+  G --> A --> P
+  S --> A
+  A --> F
+  P -.-> X
+```
+
+- **No new container, database or service**, and no paid library. Our own Gantt; nothing is added to `package.json` for the MVP.
+- Pure code in `src/domain/projects/`, shared by server and browser: workflows, forms, identifiers, scheduling.
+- Projects, tracker, automation and, later, Service Desk are uses of the same tables. There is no second table of tasks.
+- Off means off: no window, API, tools, notices nor dates in the calendar. The data stays.
+
+## 2. Where the parts differed
+
+| Matter                              | Decided                                                                                                                                       | Why                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| May a project have no organization? | No. Always one, and an organization with projects is not deleted                                                                              | One owner for permissions, federation limits and deletion                    |
+| Screenshots and logs of a package   | Files of the package (`work_file`), as those of the chat. Its table joins **both lists of `docker/backup/grafito-backup` in the same change** | Whoever sees the package opens them; and the backups must not call them lost |
+| Evidence of a formal approval       | A frozen copy with its hash. Everything else is a link                                                                                        | Versions of documents are pruned and saved over today                        |
+| Which organizations have it         | `project_org_enabled`: those written there; none written, all                                                                                 | The switch of the extension keeps its meaning                                |
+| Bell                                | After the change is saved, grouped: one notice for each replanning. The queue that survives a fall comes with the automations                 | The rest of Grafito does the same, and it is smaller                         |
+| Live event                          | `{type: "work", projectId, ids}`, without titles                                                                                              | Each browser asks for what it may see                                        |
+| Dates from the calendar             | Read only, with a link                                                                                                                        | A second place with previews can come later                                  |
+| Permissions of the installation     | `projects.use`, `projects.create`, `projects.admin`, and in phase 7 `resources.view` and `resources.manage`                                   | What an assignment of 28 keys separates is the role in each project          |
+| The Hub and the new permission      | `projects.use` goes to `miembro` **and into `WITHIN_REACH` in the same change**                                                               | Otherwise the Hub stops managing ordinary members                            |
+| Assistants                          | They read, and later propose. They never approve, delete nor apply a plan                                                                     | A person answers for the change                                              |
+
+What scheduling needs from the engine is part of it: a batch in one statement with an operation id in the history; conflicts by field;
+dates of an automatic package refused from every door; a package with logged hours is not deleted for good; and moving a package keeps
+its dependencies.
+
+## 3. Decisions
+
+Those that are **expensive to change later** come first.
+
+| #   | Decision                                                                                                    | From       |
+| --- | ----------------------------------------------------------------------------------------------------------- | ---------- |
+| 1   | A subproject does not take the members of its parent; copying them is offered                               | Engine     |
+| 2   | A code (`MPI`) is unique in the whole installation, for ever                                                | Engine     |
+| 3   | It is planned in days; effort, load and hours are kept in minutes                                           | Scheduling |
+| 4   | A parent package has no dates of its own: they come from its children                                       | Scheduling |
+| 5   | A project never moves the packages of another: it warns                                                     | Scheduling |
+| 6   | Every project belongs to one organization                                                                   | Audit      |
+| 7   | System administrators reach every project, and it is audited                                                | Audit      |
+| 8   | At first only Administrador makes projects; the permission can be given to other roles                      | Engine     |
+| 9   | Managing a project does not skip a workflow                                                                 | Engine     |
+| 10  | Types and workflows are common to the installation, and each project picks                                  | Engine     |
+| 11  | Custom fields: JSONB with an index, beside real columns for what every type has                             | Engine     |
+| 12  | Teams are new, belong to an organization and give nothing by themselves                                     | Audit      |
+| 13  | Any change that moves another package shows a preview first                                                 | Scheduling |
+| 14  | Progress by packages closed, always with the name of the method                                             | Scheduling |
+| 15  | No automatic levelling of resources: overload is shown and simulated                                        | Scheduling |
+| 16  | Load in hidden projects is one figure without a name; absences without a reason, one year                   | Scheduling |
+| 17  | Our own Gantt, once a prototype with up to 10,000 rows is measured; `frappe-gantt/timeline` (MIT) is plan B | Research   |
+| 18  | Imports: CSV, then OpenProject; JTrac only with a real export to test with                                  | Research   |
+| 19  | People of other instances stay out until the federation phase                                               | Engine     |
+| 20  | A link to a chat that exists, and no new kind of channel                                                    | Audit      |
+| 21  | REST in `/api/v1/projects` and `/api/v1/work-packages`                                                      | Audit      |
+
+Decision 16 is about people's working life and may depend on the local law: it deserves a look before phase 7.
+
+## 4. Roadmap
+
+Each phase is committed with its tests, documentation and a green CI before the next one. The extension stays off by default in all.
+
+| Phase                          | Migration       | Size | Accepted when                                                                                                             |
+| ------------------------------ | --------------- | ---- | ------------------------------------------------------------------------------------------------------------------------- |
+| **1. Projects**                | `0103_projects` | M    | Projects and subprojects with people, teams and organizations. Off, nothing changes. An outsider gets nothing at any door |
+| **2. Work packages**           | `0104`          | L    | Identifiers that survive a move; two people do not undo each other; the history says who, when, before and after          |
+| **3. Tracker and workflows**   | `0105`          | L    | Types, states and flows without code; «only QA approves» holds at every door                                              |
+| **4. People and views**        | `0106`          | L    | Mis tareas, person, team, table, Kanban; REST and reading MCP; each count opens the list that makes it                    |
+| **5. Planning**                | `0107`          | L    | The worked cases pass; a cycle is refused with its path; nothing moves without a preview                                  |
+| **6. Gantt and timelines**     | `0108`          | L    | The same dates as the table; every gesture has its key; measured with 100 to 10,000 rows                                  |
+| **7. People and hours**        | `0109`          | L    | Load adds up to the remaining effort; nobody without permission reads it at any door                                      |
+| 8. Agile                       | —               | M    | Backlog, sprints, versions, burndown                                                                                      |
+| 9. Automation and integrations | —               | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
+| 10. Graph and assistants       | —               | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
+| 11. Federation                 | —               | M    | Figures by delegation; nothing copied to the Hub                                                                          |
+| 12. Service Desk               | —               | L    | Portal, queues, SLA, mail to ticket                                                                                       |
+| 13. Imports and exports        | —               | L    | Simulation, repeatable import, report of what was lost                                                                    |
+| 14. Consolidation              | —               | M    | Load, security, accessibility, restore                                                                                    |
+
+**The MVP is phases 1 to 7.** Numbers of migrations shift if another change takes one first.
+
+The thirty criteria of the MVP are covered so: 1-2, 28 and 30 in phase 1; 3-4, 11-12 in 2; 7-10 in 3; 5-6, 13-14, 23-24 in 4;
+17-18, 20-22 in 5; 15-16, 19 in 6; 25-27 in 7; 29 in all.
+
+## 5. Risks
+
+| Risk                                                 | Answer                                                                                        |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| One query that forgets the rule leaks a project      | One file reads in bulk, one function writes, and a test fails if another file names the table |
+| A door that does not ask whether the extension is on | One gate, and a test that goes through all of them                                            |
+| No way back after the first migration                | Additive migrations, the extension off, and a backup before, as in any update                 |
+| PGLite does not prove locks between connections      | Tests of several people at once against the PostgreSQL 16 of the test stack                   |
+| The scope is that of several products                | Each phase is useful by itself                                                                |
+| Load and hours used to judge people                  | No figure of productivity; permissions of their own                                           |
+| Titles and comments are plain text in the database   | Said in the documentation: encrypting files does not cover them                               |
+
+**Not measured yet:** PostgreSQL 16 with 100,000 packages, several connections, and any Gantt.
