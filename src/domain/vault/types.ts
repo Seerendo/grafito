@@ -62,6 +62,8 @@ export type Document = {
   pinned: boolean;
   /** Browser-only metadata while local changes remain unuploaded; see SyncBase. */
   base?: SyncBase;
+  /** Creation hint only, never included in shared documents or public links. */
+  derivedFrom?: string;
 };
 
 export type GraphKind = "wiki" | ManualKind;

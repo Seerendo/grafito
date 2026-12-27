@@ -101,3 +101,4 @@
 0101_federation_calendar.sql
 0102_federation_update.sql
 0103_discovery_profile.sql
+0104_document_lineage.sql

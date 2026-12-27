@@ -231,6 +231,8 @@ async function transfer(
     else if (top) title = names.file(doc.title);
     const fileName = doc.file_name && top ? names.fileName(doc.file_name) : doc.file_name;
     if (top) titles.push(title);
+    // Private lineage belongs to the original owner and does not travel to another account.
+    await sql`delete from vault_derivation where user_id=${from} and (child=${doc.id} or parent=${doc.id})`;
     await sql`
       update vault_doc set user_id = ${to}, id = ${docIds.get(doc.id)!}, title = ${title},
         file_name = ${fileName}, portfolio_id = ${top ? (into?.folderId ?? null) : folderIds.get(doc.portfolio_id!)!},
