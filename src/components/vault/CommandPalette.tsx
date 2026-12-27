@@ -268,7 +268,7 @@ export function CommandPalette({
               </button>
             ) : null}
             <code className="rounded bg-elevated px-1">ext:pdf,docx</code>
-            <code className="rounded bg-elevated px-1">in:Loja</code>
+            <code className="rounded bg-elevated px-1">in:"Salud pública"</code>
           </div>
         ) : null}
         <Command.List className="max-h-[min(55dvh,28rem)] overflow-y-auto p-2">

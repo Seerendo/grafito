@@ -80,14 +80,14 @@ and `npm run build`. The build command also runs database migrations when
 
 `.github/workflows/security.yml` runs on each change and every Monday.
 
-| What                                              | Stops the change                          |
-| ------------------------------------------------- | ----------------------------------------- |
-| npm packages (`npm audit`)                        | high or critical                          |
-| npm packages that do not match the lockfile       | always                                    |
-| Images built here (app, backup, Grafeno, LaTeX)   | critical, when there is a fix             |
-| Images of others (Postgres, Redis, MinIO, nginx…) | never: update the version when one is out |
+| What                                                         | Stops the change                          |
+| ------------------------------------------------------------ | ----------------------------------------- |
+| npm packages (`npm audit`)                                   | high or critical                          |
+| npm packages that do not match the lockfile                  | always                                    |
+| Images built here (app, backup, Grafeno, LaTeX, the encoder) | critical, when there is a fix             |
+| Images of others (Postgres, Redis, MinIO, nginx…)            | never: update the version when one is out |
 
-LaTeX, ClamAV and Collabora are only checked on Mondays and by hand. What has a
+LaTeX, the encoder, ClamAV and Collabora are only checked on Mondays and by hand. What has a
 fix is listed in the repository's Security tab. Dependabot opens the pull
 requests: versions of images and Actions weekly, npm only for security fixes.
 

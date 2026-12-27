@@ -46,15 +46,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # LaTeX only on schedule and by hand: TeX Live takes long to download.
-        name: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["app","backup","grafeno","latex","postgres","redis","minio","gateway","clamav","collabora"]' || '["app","backup","grafeno","postgres","redis","minio","gateway"]') }}
+        # LaTeX and the encoder only on schedule and by hand: they take long to download.
+        name: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["app","backup","grafeno","latex","embeddings","postgres","redis","minio","gateway","clamav","collabora"]' || '["app","backup","grafeno","postgres","redis","minio","gateway"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build or pull
         run: |
           case "${{ matrix.name }}" in
             app) docker build -t scan:app . ;;
-            backup|grafeno|latex) docker build -t "scan:${{ matrix.name }}" "docker/${{ matrix.name }}" ;;
+            backup|grafeno|latex|embeddings) docker build -t "scan:${{ matrix.name }}" "docker/${{ matrix.name }}" ;;
             *)
               docker compose pull -q "${{ matrix.name }}"
               image=$(docker compose config --format json | jq -er '.services["${{ matrix.name }}"].image')
@@ -64,7 +64,7 @@ jobs:
       - name: Scan
         # Only the images built here stop a change: the others are fixed by whoever makes them.
         run: |
-          case "${{ matrix.name }}" in app|backup|grafeno|latex) strict="--fail-on critical" ;; esac
+          case "${{ matrix.name }}" in app|backup|grafeno|latex|embeddings) strict="--fail-on critical" ;; esac
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" -w /work "$GRYPE" \
             "docker:scan:${{ matrix.name }}" -o "sarif=${{ matrix.name }}.sarif" --only-fixed ${strict:-}
       # A pull request from a fork has no permission to write there.
