@@ -28,7 +28,13 @@ export function indexBody(parts: readonly string[], cap = INDEX_CAP): string {
 }
 
 /** One phrase occurrence with surrounding document text. */
-export type Passage = { before: string; match: string; after: string };
+export type Passage = {
+  before: string;
+  match: string;
+  after: string;
+  page?: number;
+  ocr?: boolean;
+};
 
 /** A passage picked in the search, on its way to the document that opens. */
 export type SearchPlace = { docId: string; query: string; passage: Passage };

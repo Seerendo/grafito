@@ -103,3 +103,4 @@
 0103_discovery_profile.sql
 0104_document_lineage.sql
 0105_smart_spaces.sql
+0106_discovery_passages.sql

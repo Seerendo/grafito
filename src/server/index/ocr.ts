@@ -1,3 +1,4 @@
+import { joinPages, type PageRange } from "../../domain/vault/pdf-text.ts";
 import { spawn } from "node:child_process";
 
 /** OCR is an explicit deployment option. No uploaded name ever becomes a command argument. */
@@ -67,7 +68,7 @@ async function run(
 }
 
 /** Fallback for textless originals only. Stay within the index job's 30 second lease. */
-export async function scanText(bytes: Uint8Array): Promise<string | null> {
+export async function scanText(bytes: Uint8Array, ranges?: PageRange[]): Promise<string | null> {
   const lang = language();
   const format = scanFormat(bytes);
   if (!lang || !format) return null;
@@ -103,7 +104,7 @@ export async function scanText(bytes: Uint8Array): Promise<string | null> {
       deadline,
     );
     const text = output?.toString("utf8").trim();
-    if (text) pages.push(text);
+    pages.push(text ?? "");
   }
-  return pages.join("\n\n") || null;
+  return joinPages(pages, format === "pdf" ? ranges : undefined, true) || null;
 }

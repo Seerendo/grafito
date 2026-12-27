@@ -1,15 +1,15 @@
 import type { Sql } from "@/lib/db";
-import { indexBlocked } from "@/domain/file-extensions";
 import { termsOf, type Terms } from "@/domain/vault/topics";
-import { classesOf } from "@/server/classification";
-import { readExtensionRules } from "@/server/file-rules";
+import { eligible, unchanged, type Candidate } from "./eligibility";
+import { preparePassages } from "./passage-store";
+import { WINDOW } from "@/domain/vault/passages";
 import { bands, encoder, endpoint } from "./embeddings";
 
 // Bump after changing the extractor, model weights, pooling or projection layout.
 const MODEL = "words1-e5-small-761b726d-bands1";
 const RECENT = 500;
 const TARGETED = 1024;
-type Candidate = { id: string; name: string; folder: string | null; rev: string; stamp: string };
+
 type Profile = { id: string; terms: Terms; vector?: Float32Array };
 type Inference = ReturnType<typeof encoder>;
 
@@ -40,42 +40,6 @@ export async function targetedIds(sql: Sql, owner: string, keys: string[]) {
       limit ${TARGETED}
     `;
   return candidates.map((row) => row.id);
-}
-
-export async function eligible(sql: Sql, owner: string, ids: string[]) {
-  if (!ids.length) return [];
-  const [classes, rules] = await Promise.all([classesOf(sql, owner), readExtensionRules(sql)]);
-  const rows = await sql<Candidate>`
-    select d.id,d.portfolio_id as folder,d.rev::text as rev,c.indexed_at::text as stamp,
-      case when d.kind='markdown' then d.title||'.md' else coalesce(d.file_name,'') end as name
-    from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) with ordinality as pick(id,ord)
-    join vault_doc d on d.id=pick.id and d.user_id=${owner}
-    join content_index c on c.user_id=d.user_id and c.doc_id=d.id and c.rev=d.rev
-    where not d.deleted and c.ok and c.error='' and c.chars>0
-    order by pick.ord
-  `;
-  return rows.filter((r) => !indexBlocked(r.name, rules) && classes.allows(r.folder, "index"));
-}
-
-export async function unchanged(sql: Sql, owner: string, rows: Candidate[]) {
-  const current = await eligible(
-    sql,
-    owner,
-    rows.map((r) => r.id),
-  );
-  return (
-    rows.length === current.length &&
-    rows.every((r, i) => {
-      const other = current[i]!;
-      return (
-        r.id === other.id &&
-        r.rev === other.rev &&
-        r.stamp === other.stamp &&
-        r.name === other.name &&
-        r.folder === other.folder
-      );
-    })
-  );
 }
 
 /** Store only current revisions. An encoder outage cannot overwrite a good vector. */
@@ -162,9 +126,14 @@ export async function profileStep(sql: Sql, cursor: Cursor = { owner: "", id: ""
   const rows = await sql<Cursor>`
     select c.user_id as owner,c.doc_id as id from content_index c
     left join discovery_profile p on p.user_id=c.user_id and p.doc_id=c.doc_id
+    join doc_index i on i.user_id=c.user_id and i.doc_id=c.doc_id
     where c.ok and c.error='' and c.chars>0 and (c.user_id,c.doc_id)>(${cursor.owner},${cursor.id})
     and (p.doc_id is null or p.model<>${MODEL} or p.revision<>c.rev or p.stamp<>c.indexed_at
-      or (${!!endpoint()} and p.embedding is null))
+      or (${!!endpoint()} and p.embedding is null)
+      or ((c.chars>${WINDOW} or i.page_map is not null) and (
+        not exists(select 1 from discovery_passage s where s.user_id=c.user_id and s.doc_id=c.doc_id)
+        or (${!!endpoint()} and exists(select 1 from discovery_passage s where s.user_id=c.user_id and s.doc_id=c.doc_id and s.embedding is null))
+      )))
     order by c.user_id,c.doc_id limit 48
   `;
   const byOwner = new Map<string, string[]>();
@@ -177,6 +146,7 @@ export async function profileStep(sql: Sql, cursor: Cursor = { owner: "", id: ""
   for (const [owner, ids] of byOwner) {
     const allowed = await eligible(sql, owner, ids);
     await profiles(sql, owner, allowed, model);
+    await preparePassages(sql, owner, allowed, model);
   }
   return rows.at(-1);
 }

@@ -15,3 +15,20 @@ export function pagePlainText(items: readonly unknown[]): string {
   }
   return text;
 }
+
+/** UTF-16 offsets in the cleaned index body. Blank pages still count in the viewer. */
+export type PageRange = { page: number; start: number; end: number; ocr?: boolean };
+
+export function joinPages(pages: string[], ranges?: PageRange[], ocr = false) {
+  if (!ranges) return pages.join("\n\n").trim();
+  let body = "";
+  for (const [i, value] of pages.entries()) {
+    const text = (value ?? "").replaceAll(String.fromCharCode(0), "").trim();
+    if (!text) continue;
+    if (body) body += "\n\n";
+    const start = body.length;
+    body += text;
+    ranges.push({ page: i + 1, start, end: body.length, ...(ocr ? { ocr: true } : {}) });
+  }
+  return body;
+}

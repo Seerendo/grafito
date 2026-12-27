@@ -134,6 +134,10 @@ test(
     assert.deepEqual(await find("invisible"), []);
     const topics = await searchTopics!({ as: "owner", data: { query: "epidemiologica" } });
     assert.equal(topics.matches.length, 2);
+    const scan = await searchTopics!({ as: "owner", data: { query: "Zamora" } });
+    assert.equal(scan.matches[0]?.id, "escaneo.pdf");
+    assert.equal(scan.matches[0]?.passage?.page, 3);
+    assert.equal(scan.matches[0]?.passage?.ocr, true);
     const related = await searchTopics!({ as: "owner", data: { source: "imagen.png" } });
     assert.equal(related.matches[0]?.id, "escaneo.pdf");
     delete process.env.GRAFITO_OCR;

@@ -1,13 +1,21 @@
-import { foldText } from "../search-text.ts";
+import { foldText, type Passage } from "../search-text.ts";
 
 /** A bounded bag of terms, derived only from the readable body. Titles are handled by file search. */
 export type Terms = [string, number][];
-export type TopicMatch = { id: string; terms: string[]; indirect: boolean; semantic?: boolean };
+export type TopicMatch = {
+  id: string;
+  terms: string[];
+  indirect: boolean;
+  semantic?: boolean;
+  passage?: Passage;
+};
 export type TopicRequest = { query: string } | { source: string };
 export type TopicResult = {
   state: "ok" | "off" | "absent" | "failed";
   matches: TopicMatch[];
   limited: boolean;
+  /** Some eligible files are still being split or encoded. */
+  indexing?: boolean;
   /** Absent when off, zero when the optional encoder failed. */
   embedded?: number;
 };

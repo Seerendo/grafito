@@ -3,7 +3,7 @@ import { indexBody } from "@/domain/search-text";
 import { officeText } from "./office-text.ts";
 import { blockUnsafeBlob } from "./clamav";
 import type { Sql } from "@/lib/db";
-import { pagePlainText } from "@/domain/vault/pdf-text";
+import { joinPages, pagePlainText, type PageRange } from "@/domain/vault/pdf-text";
 import type { Document, VaultFile } from "@/domain/vault/types";
 import { blobSize, deleteBlob, getBlob, putBlob, readBlob } from "./blobs";
 
@@ -158,6 +158,7 @@ export async function fileText(
   doc: Document,
   max = 20_000,
   indexing = false,
+  pages?: PageRange[],
 ): Promise<string | null> {
   const file = doc.file;
   if (!file) return null;
@@ -192,8 +193,8 @@ export async function fileText(
   else if (drawing) raw = drawingText(bytes);
   else if (photo) raw = await scanText(bytes);
   else {
-    raw = await pdfText(bytes, max);
-    if (!raw?.trim() && recognize) raw = await scanText(bytes);
+    raw = await pdfText(bytes, max, pages);
+    if (!raw?.trim() && recognize) raw = await scanText(bytes, pages);
   }
   if (!raw) return null;
   // Cleaned before it is cut, as the index has it: both count characters from the same place.
@@ -270,7 +271,11 @@ export async function documentPdfPages(
  * a thousand-page PDF no longer has every page parsed for the first few that are kept, which
  * held up the whole server while large uploads were indexed. Null for textless scans.
  */
-async function pdfText(bytes: Uint8Array, max: number): Promise<string | null> {
+async function pdfText(
+  bytes: Uint8Array,
+  max: number,
+  ranges?: PageRange[],
+): Promise<string | null> {
   let document: PdfProxy | null = null;
   try {
     const { getDocumentProxy } = await import("unpdf");
@@ -285,7 +290,7 @@ async function pdfText(bytes: Uint8Array, max: number): Promise<string | null> {
       // Let requests through between pages.
       await new Promise<void>((resolve) => setImmediate(resolve));
     }
-    const value = pages.join("\n\n").trim();
+    const value = joinPages(pages, ranges);
     return value || null;
   } catch {
     return null;

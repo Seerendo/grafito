@@ -7,7 +7,10 @@ import {
   type TopicResult,
 } from "@/domain/vault/topics";
 import { encoder, endpoint, withEmbeddings } from "./embeddings";
-import { bucketKeys, eligible, profiles, recentIds, targetedIds, unchanged } from "./profiles";
+import { bucketKeys, profiles, recentIds, targetedIds } from "./profiles";
+import { eligible, unchanged } from "./eligibility";
+import { preparePassages } from "./passage-store";
+import { citePassages, passageMatches, selectPassages } from "./passage-search";
 import { documentsEnabled } from "./run";
 
 export const noTopics = (state: TopicResult["state"]): TopicResult => ({
@@ -39,13 +42,15 @@ export async function topicMatches(
         ? (await model.vectors(["query: " + request.query]))[0]
         : undefined
       : ready.get(source)?.vector;
+  const pending = !source && (await preparePassages(sql, owner, rows, model));
+  const hits = source ? [] : await passageMatches(sql, owner, query, reference);
   if (recent.limited) {
     const targets = await targetedIds(sql, owner, bucketKeys(query, reference));
     const seen = new Set(ids);
     const extra = await eligible(
       sql,
       owner,
-      targets.filter((id) => !seen.has(id)),
+      [...new Set([...targets, ...hits.map((h) => h.id)])].filter((id) => !seen.has(id)),
     );
     for (const [id, p] of await profiles(sql, owner, extra, model)) ready.set(id, p);
     rows.push(...extra);
@@ -58,18 +63,22 @@ export async function topicMatches(
     corpus.set(row.id, p.terms);
     if (p.vector) vectors.set(row.id, p.vector);
   }
+  const choices = selectPassages(hits, rows, query, corpus, vectors, reference);
   const { matches, embedded } = withEmbeddings(
     rankTopics(corpus, request),
     request,
     vectors,
     model.failed() ? undefined : reference,
   );
+  const visible = matches.slice(0, source ? 12 : 500);
+  if (!source) await citePassages(sql, owner, rows, visible, choices);
   if (!(await documentsEnabled(sql)) || !(await unchanged(sql, owner, rows)))
     return noTopics("failed");
   return {
     state: "ok",
-    matches: matches.slice(0, source ? 12 : 500),
-    limited: recent.limited,
+    matches: visible,
+    limited: recent.limited || choices.limited,
+    ...(pending ? { indexing: true } : {}),
     ...(embedded === undefined ? {} : { embedded }),
   };
 }
