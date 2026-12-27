@@ -66,7 +66,7 @@ async function assistant(
 }
 
 const ok = (answer: { ok: boolean; error?: string }): any => {
-  assert.equal(answer.ok, true, answer.error);
+  assert.equal(answer.ok, true, answer.error ?? "");
   return answer;
 };
 let codes = 0;
@@ -120,7 +120,7 @@ test("they are offered only with the extension on, and each one asks again", asy
 });
 
 test("an assistant of another instance never gets them", async () => {
-  for (const name of NAMES) assert.ok(!AGENT_TOOLS.includes(name), name);
+  for (const name of NAMES) assert.ok(!(AGENT_TOOLS as readonly string[]).includes(name), name);
   const visitor = await assistant("ana", { visitor: { host: "Sede B", tools: AGENT_TOOLS } });
   assert.ok(!visitor.names.some((name) => NAMES.includes(name)));
   assert.ok(

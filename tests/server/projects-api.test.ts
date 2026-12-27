@@ -85,7 +85,7 @@ async function call(
 }
 
 const ok = (answer: { ok: boolean; error?: string }): any => {
-  assert.equal(answer.ok, true, answer.error);
+  assert.equal(answer.ok, true, answer.error ?? "");
   return answer;
 };
 let codes = 0;
