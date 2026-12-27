@@ -14,6 +14,7 @@ import {
   tryRule,
 } from "@/server/projects/rules";
 import { id } from "@/server/projects/shapes";
+import { offeredHooks } from "@/server/projects/work-hooks";
 
 /** The rules of a project (server/projects/rules.ts), for who manages it. */
 
@@ -25,6 +26,7 @@ export const rulesList = createServerFn({ method: "GET" })
     door(listShape, async ({ sql, actor }, { projectId }) => ({
       rules: await readRules(sql, actor, projectId),
       states: await statesIn(sql, projectId),
+      hooks: await offeredHooks(sql),
     })),
   );
 

@@ -1,22 +1,29 @@
-import { getSql } from "@/lib/db";
+import { getSql, type Sql } from "@/lib/db";
 import { tendRules } from "./rules.ts";
+import { tendHooks } from "./work-hooks.ts";
 
 /** The clock of the rules, apart from the minute of the notices: whoever moves a card sees what comes of it. */
 const EVERY_MS = 5_000;
 const globalRef = globalThis as typeof globalThis & {
   __grafitoRules__?: ReturnType<typeof setInterval>;
 };
-let busy = false;
 
-/** Once in each process, and one look at a time. */
-export function startRules(): void {
-  if (globalRef.__grafitoRules__) return;
-  globalRef.__grafitoRules__ = setInterval(() => {
+/** One look at a time in each process. */
+function alone(name: string, look: (sql: Sql) => Promise<void>): () => void {
+  let busy = false;
+  return () => {
     if (busy) return;
     busy = true;
-    void (async () => tendRules(await getSql()))()
-      .catch((error: unknown) => console.error("[rules]", error))
+    void (async () => look(await getSql()))()
+      .catch((error: unknown) => console.error(`[${name}]`, error))
       .finally(() => (busy = false));
-  }, EVERY_MS);
+  };
+}
+
+/** Once in each process. What is sent outside goes apart: a slow answer does not hold the rules. */
+export function startRules(): void {
+  if (globalRef.__grafitoRules__) return;
+  const looks = [alone("rules", tendRules), alone("webhooks", tendHooks)];
+  globalRef.__grafitoRules__ = setInterval(() => looks.forEach((look) => look()), EVERY_MS);
   globalRef.__grafitoRules__.unref?.();
 }

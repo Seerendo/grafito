@@ -35,6 +35,7 @@ import { Labeled } from "../parts";
 import { Actions, Alert, Check, Checks } from "../setup/Bits";
 import { ConditionList } from "../views/ViewDialogs";
 
+type Hook = { id: string; name: string };
 type State = { id: string; name: string; rules: boolean };
 type Tried = Extract<Awaited<ReturnType<typeof ruleTry>>, { ok: true }>;
 
@@ -44,6 +45,7 @@ export function RuleDialog({
   rule: was,
   options,
   states,
+  hooks,
   onClose,
   onSaved,
 }: {
@@ -51,6 +53,7 @@ export function RuleDialog({
   rule: RuleListed | null;
   options: WorkOptions;
   states: State[];
+  hooks: Hook[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -143,6 +146,7 @@ export function RuleDialog({
                               kind,
                               options,
                               states.map((state) => state.id),
+                              hooks,
                             )
                           : one,
                       ),
@@ -150,7 +154,9 @@ export function RuleDialog({
                   }
                   className="text-sm"
                 >
-                  {ACTIONS.map((kind) => (
+                  {ACTIONS.filter(
+                    (kind) => kind !== "webhook" || hooks.length || action.do === kind,
+                  ).map((kind) => (
                     <option key={kind} value={kind}>
                       {t(ACTION_NAME[kind])}
                     </option>
@@ -160,6 +166,7 @@ export function RuleDialog({
                   action={action}
                   options={options}
                   states={states}
+                  hooks={hooks}
                   onChange={(next) =>
                     change({
                       actions: rule.actions.map((one, at) => (at === index ? next : one)),
@@ -183,7 +190,7 @@ export function RuleDialog({
             type="button"
             disabled={rule.actions.length >= 10}
             onClick={() =>
-              change({ actions: [...rule.actions, startAction("label", options, [])] })
+              change({ actions: [...rule.actions, startAction("label", options, [], [])] })
             }
             className={`${PLAIN} justify-self-start`}
           >
@@ -323,11 +330,13 @@ function Then({
   action,
   options,
   states,
+  hooks,
   onChange,
 }: {
   action: Action;
   options: WorkOptions;
   states: State[];
+  hooks: Hook[];
   onChange: (next: Action) => void;
 }) {
   const pick = (
@@ -449,6 +458,22 @@ function Then({
             label={t("Dentro de este paquete")}
             checked={action.inside}
             onChange={(inside) => onChange({ ...action, inside })}
+          />
+        </div>
+      );
+    case "webhook":
+      return (
+        <div className="grid gap-2">
+          {pick(t("Webhook"), action.hookId, hooks, null, (hookId) =>
+            onChange({ ...action, hookId: hookId ?? "" }),
+          )}
+          <input
+            aria-label={t("Nota (opcional)")}
+            placeholder={t("Nota (opcional)")}
+            maxLength={500}
+            value={action.note}
+            onChange={(event) => onChange({ ...action, note: event.target.value })}
+            className={FIELD}
           />
         </div>
       );

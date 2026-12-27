@@ -3957,6 +3957,22 @@ Chrome, on the built image: `tests/e2e/rules.e2e.mjs`.
 | Due tomorrow and late are told once, and several are one notice         | ✅     |
 | Who cannot see what blocks their package is not told of it              | ✅     |
 
+## Round 199: projects, phase 9 (webhooks)
+
+`tests/domain/projects/hooks.test.ts`, `tests/server/work-hooks.test.ts`. In Chrome, with an `https` server and an authority of its
+own: `tests/e2e/hooks.e2e.mjs`.
+
+| Case                                                                                                  | Result |
+| ----------------------------------------------------------------------------------------------------- | ------ |
+| Only who configures the projects approves, tries, reads or deletes one                                | ✅     |
+| Neither the secret nor what follows the server in the address is shown again                          | ✅     |
+| This machine, its services and link-local addresses are refused, also when a name comes to lead there | ✅     |
+| Signed as Standard Webhooks, with the same id each time it is tried                                   | ✅     |
+| Nothing but the reference of a reserved or confidential package                                       | ✅     |
+| Given up after the last try; paused after ten, or after a `410`                                       | ✅     |
+| Trying a rule sends nothing                                                                           | ✅     |
+| Three servers at once give each one once                                                              | ✅     |
+
 ## Useful commands
 
 ```bash

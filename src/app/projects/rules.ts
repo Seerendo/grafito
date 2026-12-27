@@ -24,6 +24,7 @@ export const ACTION_NAME: Record<Action["do"], string> = {
   comment: "Escribir un comentario",
   create: "Crear otro paquete",
   tell: "Avisar a",
+  webhook: "Avisar a un webhook",
 };
 export const TOLD_NAME: Record<Told, string> = {
   assignee: "La persona asignada",
@@ -130,7 +131,8 @@ export function sayTrigger(when: Trigger, options: WorkOptions): string {
   }
 }
 
-export function sayAction(action: Action, options: WorkOptions): string {
+type Named = { id: string; name: string };
+export function sayAction(action: Action, options: WorkOptions, hooks: Named[]): string {
   const with_ = (what: string) => `${t(ACTION_NAME[action.do])}: ${what}`;
   switch (action.do) {
     case "move":
@@ -159,15 +161,17 @@ export function sayAction(action: Action, options: WorkOptions): string {
       return with_(`«${action.text.length > 80 ? `${action.text.slice(0, 80)}…` : action.text}»`);
     case "create":
       return with_(`«${action.title}»${action.inside ? ` (${t("dentro de este")})` : ""}`);
+    case "webhook":
+      return with_(hooks.find((one) => one.id === action.hookId)?.name ?? t("Sin acceso"));
     case "tell":
       return with_(action.who.map((who) => t(TOLD_NAME[who])).join(", "));
   }
 }
 
-export const sayRule = (rule: Rule, options: WorkOptions) => ({
+export const sayRule = (rule: Rule, options: WorkOptions, hooks: Named[]) => ({
   when: sayTrigger(rule.trigger, options),
   where: rule.where.map((one) => sayCondition(one, options)),
-  then: rule.actions.map((one) => sayAction(one, options)),
+  then: rule.actions.map((one) => sayAction(one, options, hooks)),
 });
 
 /** What the server said of what it did. */
@@ -188,7 +192,12 @@ export function startTrigger(on: Trigger["on"]): Trigger {
   }
 }
 
-export function startAction(kind: Action["do"], options: WorkOptions, states: string[]): Action {
+export function startAction(
+  kind: Action["do"],
+  options: WorkOptions,
+  states: string[],
+  hooks: Named[],
+): Action {
   switch (kind) {
     case "move":
       return { do: kind, to: states[0] ?? "" };
@@ -211,6 +220,8 @@ export function startAction(kind: Action["do"], options: WorkOptions, states: st
       return { do: kind, typeId: options.types[0]?.id ?? "", title: "", inside: true };
     case "tell":
       return { do: kind, who: ["assignee"] };
+    case "webhook":
+      return { do: kind, hookId: hooks[0]?.id ?? "", note: "" };
   }
 }
 export const isAction = (kind: string): kind is Action["do"] =>
@@ -229,5 +240,7 @@ export const isWhole = ({ trigger, actions }: Rule): boolean =>
           ? action.title.trim() !== "" && action.typeId !== ""
           : action.do === "tell"
             ? action.who.length > 0
-            : action.do !== "move" || action.to !== "",
+            : action.do === "webhook"
+              ? action.hookId !== ""
+              : action.do !== "move" || action.to !== "",
   );

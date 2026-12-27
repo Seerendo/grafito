@@ -93,7 +93,16 @@ const signInProviders: Store = async (sql) => {
   return entries;
 };
 
-const STORES: Store[] = [gitTokens, smtpPassword, mailAccounts, signInProviders];
+const workHooks: Store = async (sql) => {
+  const rows = await sql<{ id: string; secret: string }>`select id, secret from work_hook`;
+  return rows.map((row) => ({
+    value: row.secret,
+    save: (next, previous) =>
+      sql`update work_hook set secret = ${next} where id = ${row.id} and secret = ${previous}`,
+  }));
+};
+
+const STORES: Store[] = [gitTokens, smtpPassword, mailAccounts, signInProviders, workHooks];
 
 const KEY_ID = "encryption_key_id";
 

@@ -1,4 +1,5 @@
 import { request } from "node:https";
+import { isIP } from "node:net";
 
 /**
  * HTTPS to an address that was already checked, with the name kept for TLS: the name is not
@@ -35,7 +36,8 @@ export function pinnedRequest(to: {
     const req = request(
       {
         host: to.address,
-        servername: to.host,
+        // TLS takes no address as a name; without one, the certificate has to be of the address.
+        servername: isIP(to.host) ? "" : to.host,
         port: to.port,
         path: to.path,
         method: to.method,

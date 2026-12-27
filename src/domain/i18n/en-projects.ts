@@ -1804,4 +1804,64 @@ export const enProjects: Record<string, string> = {
   "Correo enseguida": "Mail at once",
   "En el resumen del día": "In the summary of the day",
   Campana: "Bell",
+  Webhook: "Webhook",
+  Webhooks: "Webhooks",
+  "Avisar a un webhook": "Tell a webhook",
+  "Avisó a «{hook}».": "Told “{hook}”.",
+  "Entregado ({0})": "Delivered ({0})",
+  "Respondió {0}.": "It answered {0}.",
+  "No se entregó.": "Not delivered.",
+  "Se intenta otra vez: {0}": "It is tried again: {0}",
+  Esperando: "Waiting",
+  "Nuevo webhook": "New webhook",
+  "Editar webhook": "Edit webhook",
+  "Direcciones de fuera a las que las reglas de cualquier proyecto pueden avisar. Lo que se envía sale de aquí: el estado y las fechas de un paquete, sin nombres de personas; de uno reservado o confidencial, solo su referencia.":
+    "Addresses outside that the rules of any project may tell. What is sent leaves this installation: the status and dates of a package, without names of people; of a reserved or confidential one, only its reference.",
+  "1 regla": "1 rule",
+  "{0} reglas": "{0} rules",
+  "¿Eliminar el webhook {0}?": "Delete the webhook {0}?",
+  "Las reglas que lo usan dejarán de poder hacer lo suyo hasta que se cambien.":
+    "The rules that use it will not be able to do their part until they are changed.",
+  "Entregas ({0} esperando)": "Deliveries ({0} waiting)",
+  "Entregas de los últimos 30 días": "Deliveries of the last 30 days",
+  "Enviar otra vez": "Send again",
+  "Dirección nueva (vacío: la que tiene, {0})": "New address (empty: the present one, {0})",
+  "Está en la red del servidor": "It is in the network of the server",
+  "Permite direcciones privadas, como 192.168.x.x.":
+    "Allows private addresses, such as 192.168.x.x.",
+  "Certificado de la autoridad (ya hay uno; escribe para cambiarlo)":
+    "Certificate of the authority (there is one; write to change it)",
+  "Certificado de la autoridad (opcional, si no es de una pública)":
+    "Certificate of the authority (optional, if it is not a public one)",
+  "Cambiar el secreto": "Change the secret",
+  "El secreto de la firma": "The secret of the signature",
+  "Cópialo en el otro lado: con él se comprueba que un aviso es de aquí. No se vuelve a mostrar.":
+    "Copy it to the other side: it is what proves that a message comes from here. It is not shown again.",
+  "Ya lo he copiado": "I have copied it",
+  "Ese webhook ya no existe o está apagado.": "That webhook no longer exists or is off.",
+  "Pega el certificado de la autoridad en formato PEM.":
+    "Paste the certificate of the authority in PEM format.",
+  "Falta GRAFITO_ENCRYPTION_KEY: sin ella no se guardan secretos.":
+    "GRAFITO_ENCRYPTION_KEY is missing: without it no secrets are kept.",
+  "Ya hay un webhook con ese nombre.": "There is already a webhook with that name.",
+  "Hay como mucho 50 webhooks.": "There are at most 50 webhooks.",
+  "Ese webhook ya no existe.": "That webhook no longer exists.",
+  "Otra persona lo ha cambiado. Vuelve a abrirlo.": "Somebody else has changed it. Open it again.",
+  "Esa dirección es de la red del servidor. Permítelo si es a propósito.":
+    "That address is in the network of the server. Allow it if it is on purpose.",
+  "Esa dirección es del propio servidor o de sus servicios: no se puede usar.":
+    "That address is the server itself or one of its services: it cannot be used.",
+  "Esa entrega ya no se puede repetir.": "That delivery can no longer be repeated.",
+  "Escribe una dirección completa, que empiece por https://.":
+    "Write a whole address, starting with https://.",
+  "La dirección no puede llevar usuario ni contraseña: se verían en ella.":
+    "The address cannot carry a user or a password: they would be seen in it.",
+  "La dirección es demasiado larga.": "The address is too long.",
+  "No se encuentra ese servidor.": "That server is not found.",
+  "Su certificado no es válido.": "Its certificate is not valid.",
+  "No respondió a tiempo.": "It did not answer in time.",
+  "El otro lado dice que ya no existe (410).":
+    "The other side says that it no longer exists (410).",
+  "Falló demasiadas veces seguidas.": "It failed too many times in a row.",
+  "Su secreto no se puede abrir. Cámbialo.": "Its secret cannot be opened. Change it.",
 };

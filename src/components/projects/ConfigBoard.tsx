@@ -30,6 +30,7 @@ import { ColorPick } from "./setup/Bits";
 import { WorkCalendarEditor } from "./setup/Calendar";
 import { Fields } from "./setup/Fields";
 import { Flows } from "./setup/Flows";
+import { Hooks } from "./setup/Hooks";
 import { Types } from "./setup/Types";
 
 type Catalog = Extract<Awaited<ReturnType<typeof projectChoices>>, { ok: true }>;
@@ -74,6 +75,7 @@ export function ConfigBoard() {
     { id: "general", label: t("General") },
     { id: "types", label: t("Tipos y campos") },
     { id: "flows", label: t("Flujos") },
+    { id: "hooks", label: t("Webhooks") },
   ];
   const lists = (kind: Kind) => <Choices kind={kind} choices={catalog.choices} reload={loadAll} />;
   const waiting = setup ? null : setupError ? (
@@ -99,6 +101,8 @@ export function ConfigBoard() {
           />
           <WorkCalendars orgs={catalog.orgs} />
         </div>
+      ) : part === "hooks" ? (
+        <Hooks />
       ) : part === "types" ? (
         (waiting ?? (
           <div className="grid gap-4">

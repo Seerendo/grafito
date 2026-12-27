@@ -962,6 +962,35 @@ each person chose.
   they may know of the other.
 - With the mail not set up, or refused for two days, what waited is dropped and nothing is sent late.
 
+### 6.6 Webhooks, phase 9
+
+**Built** (`0117_work_hooks.sql`, `src/domain/projects/hooks.ts`, `src/server/projects/work-hooks.ts`, `src/server/outgoing.ts`).
+
+Whoever configures the projects approves an address; a rule tells it with one more action. The delivery is written in the transaction of
+the rule, so it goes only if the rest was done, and trying a rule sends nothing.
+
+```
+POST <the address>
+webhook-id: msg_…            the same each time it is tried
+webhook-timestamp: <seconds>
+webhook-signature: v1,<base64 of HMAC-SHA256(secret, id.timestamp.body)>
+
+{"type": "work_package.rule", "timestamp": "…",
+ "data": {"rule": "…", "note": "…", "project": "ABC", "ref": "ABC-0042", "url": "…",
+          "title": "…", "type": "…", "status": "…", "status_category": "…", "priority": "…",
+          "start_date": "…", "end_date": "…", "deadline": "…"}}
+```
+
+- The key is what follows `whsec_`, in base64. The secret is shown once and kept encrypted; `GRAFITO_ENCRYPTION_KEY` turns with it.
+- From `title` on, only for a package that is not reserved, in a project and with a level that is public or internal. There are never
+  names of people.
+- **Where it may go.** Only `https`, with a valid certificate, or one of the authority that was pasted. The address is looked up each
+  time, checked, and that same one is used; this machine, its services and link-local addresses never are, and those of the network of
+  the server only if it was allowed. Redirects are not followed.
+- **When it fails**: again after 1 and 5 minutes, half an hour, two hours and twelve hours, and then it is given up; it can be sent
+  again by hand. A `410`, or ten given up in a row, turns the address off and says why. What it answers is not kept, only its number.
+- What is sent and the clock of the rules go apart: a slow answer does not hold the rules.
+
 ## 7. REST and MCP
 
 ### 7.1 REST

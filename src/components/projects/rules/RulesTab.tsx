@@ -54,7 +54,7 @@ export function RulesTab({
         {error ? t(error) : t("Cargando…")}
       </p>
     );
-  const { rules, states } = found;
+  const { rules, states, hooks } = found;
   const turn = async (rule: RuleListed) => {
     setBusy(rule.id);
     const answer = await ruleSwitch({ data: { id: rule.id, on: rule.state !== "on" } }).catch(
@@ -91,6 +91,7 @@ export function RulesTab({
               key={`${rule.id} ${rule.done + rule.wrong}`}
               rule={rule}
               options={options}
+              hooks={hooks}
               fixed={project.archived}
               busy={busy === rule.id}
               onTurn={() => void turn(rule)}
@@ -113,6 +114,7 @@ export function RulesTab({
           rule={editing === "new" ? null : editing}
           options={options}
           states={states}
+          hooks={hooks}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -141,6 +143,7 @@ export function RulesTab({
 function Card({
   rule,
   options,
+  hooks,
   fixed,
   busy,
   onTurn,
@@ -150,6 +153,7 @@ function Card({
 }: {
   rule: RuleListed;
   options: WorkOptions;
+  hooks: { id: string; name: string }[];
   fixed: boolean;
   busy: boolean;
   onTurn: () => void;
@@ -157,7 +161,7 @@ function Card({
   onRemove: () => void;
   onOpen: (ref: string) => void;
 }) {
-  const said = sayRule(rule.rule, options);
+  const said = sayRule(rule.rule, options, hooks);
   return (
     <li
       data-rule={rule.name}

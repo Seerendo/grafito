@@ -52,6 +52,8 @@ const action = z.discriminatedUnion("do", [
     title: z.string().trim().min(1).max(300),
     inside: z.boolean(),
   }),
+  /** To an address outside that who configures the projects approved. */
+  z.strictObject({ do: z.literal("webhook"), hookId: id, note: z.string().trim().max(500) }),
   z.strictObject({ do: z.literal("tell"), who: z.array(z.enum(TOLD)).min(1).max(TOLD.length) }),
 ]);
 export type Action = z.infer<typeof action>;
@@ -65,6 +67,7 @@ export const ACTIONS = [
   "comment",
   "create",
   "tell",
+  "webhook",
 ] as const;
 
 export const ruleSchema = z.strictObject({

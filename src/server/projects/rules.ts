@@ -48,6 +48,7 @@ import {
   type PackagePatch,
 } from "./packages.ts";
 import { checkWhere, idsOf, type Reader } from "./query.ts";
+import { sweepHooks, tellHook } from "./work-hooks.ts";
 
 /**
  * The rules of a project (docs/PROJECTS-ENGINE.md, 6.4). A rule does nothing a person could not:
@@ -175,6 +176,10 @@ async function requireSound(tx: Sql, projectId: string, rule: Rule): Promise<voi
   for (const action of rule.actions) {
     const patch = patchOf(action, "2000-01-01", []);
     if (patch) await checkPatch(tx, projectId, patch, new Set(Object.keys(patch)));
+    if (action.do === "webhook") {
+      const [hook] = await tx`select 1 from work_hook where id = ${action.hookId}`;
+      if (!hook) throw new ProjectError("Ese webhook ya no existe o está apagado.");
+    }
     if (action.do === "create") {
       const [type] = await tx`
         select 1 from project_type where project_id = ${projectId} and type_id = ${action.typeId}
@@ -354,6 +359,9 @@ const WROTE: Partial<Record<Action["do"], string>> = {
 /** What is told once all is written, and not before. */
 type After = (sql: Sql) => Promise<void>;
 type Doing = {
+  /** Null while it is tried: it is not kept yet. */
+  ruleId: string | null;
+  ruleName: string;
   tx: Sql;
   actor: Actor;
   projectId: string;
@@ -375,6 +383,15 @@ async function act(doing: Doing, action: Action): Promise<Said> {
       if (people.length) await tellPeople({ sql, actor: told(actor) }, packageId, "rule", people);
     });
     return { text: "Avisó." };
+  }
+  if (action.do === "webhook") {
+    const name = await tellHook(tx, action.hookId, {
+      ruleId: doing.ruleId,
+      rule: doing.ruleName,
+      packageId,
+      note: action.note,
+    });
+    return { text: "Avisó a «{hook}».", vars: { hook: name } };
   }
   const row = await holdPackage(tx, actor, packageId, LEVEL.work, { tree: true });
   if (action.do === "create") {
@@ -478,6 +495,8 @@ async function perform(
         {
           tx,
           actor,
+          ruleId: row.number === 0 ? null : row.id,
+          ruleName: row.name,
           projectId: row.project_id,
           packageId: at.packageId,
           today: at.today,
@@ -756,6 +775,7 @@ export async function tendRules(sql: Sql): Promise<void> {
   const { claimJob } = await import("../jobs.ts");
   if (await claimJob(sql, "work-rules-dates", 10 * 60_000)) {
     await putDates(sql);
+    await sweepHooks(sql);
     await sql`delete from work_rule_run where at < ${Date.now() - 90 * 86_400_000}::bigint`;
   }
   await runEvents(sql);
