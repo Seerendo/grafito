@@ -2,7 +2,8 @@ import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@/app/i18n";
 import { PLAIN, showDay, showTime } from "@/app/projects/look";
-import { fieldLabel, PURPOSE_LABEL, tried } from "@/app/projects/work";
+import { DAYS, PLAN_CHOICES } from "@/app/projects/package-form";
+import { fieldLabel, PURPOSE_LABEL, showMinutes, tried } from "@/app/projects/work";
 import { Sure } from "@/components/chat/Sure";
 import { LEVEL_LABEL } from "@/domain/classification";
 import type { PersonRole, Purpose } from "@/domain/projects/package";
@@ -20,6 +21,10 @@ const SAYS: Record<string, string> = {
   "person-removed": "{0} quitó a {1} como {2}",
   "relation-added": "{0} añadió la relación «{1}» con {2}",
   "relation-removed": "{0} quitó la relación «{1}» con {2}",
+  planned: "El plan movió sus fechas, por un cambio de {0}",
+  "dependency-added": "{0} añadió la dependencia «{1}» con {2}",
+  "dependency-changed": "{0} cambió la dependencia: ahora es «{1}» con {2}",
+  "dependency-removed": "{0} quitó la dependencia «{1}» con {2}",
   "comment-changed": "{0} corrigió un comentario",
   "comment-removed": "{0} eliminó un comentario",
   "document-added": "{0} añadió un documento ({1})",
@@ -63,8 +68,9 @@ function shown(field: string, value: Value): string {
   if (Array.isArray(value)) return value.join(", ") || "—";
   if (typeof value === "boolean") return value ? t("Sí") : t("No");
   if (field === "classification") return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL] ?? value);
-  if (field === "startDate" || field === "endDate" || field === "deadline")
-    return showDay(String(value));
+  if (DAYS.has(field)) return showDay(String(value));
+  if (field.endsWith("Minutes")) return showMinutes(Number(value));
+  if (PLAN_CHOICES[field]) return t(PLAN_CHOICES[field][String(value)] ?? String(value));
   if (field === "role") return t(ROLE_ONE[value as PersonRole] ?? value);
   if (field === "purpose") return t(PURPOSE_LABEL[value as Purpose] ?? value);
   return /^(status|type|priority|severity|resolution)Id$|^relation$/.test(field)
@@ -114,6 +120,8 @@ export function PackageHistory({
       Object.assign(vars, { 1: value("userId"), 2: value("role") });
     if (entry.kind.startsWith("relation-"))
       Object.assign(vars, { 1: value("relation"), 2: value("package") });
+    if (entry.kind.startsWith("dependency-"))
+      Object.assign(vars, { 1: t(value("dependency")), 2: value("package") });
     if (entry.kind.startsWith("document-")) vars[1] = value("purpose");
     if (entry.kind.startsWith("approval-")) vars[1] = value("transition");
     if (entry.kind.startsWith("file-") || entry.kind === "evidence-added") {
@@ -123,7 +131,7 @@ export function PackageHistory({
     return t(SAYS[entry.kind] ?? "{0} hizo un cambio", vars);
   };
   const listed = (entry: ProjectChange) =>
-    ["updated", "created", "moved-state", "moved", "undeleted"].includes(entry.kind)
+    ["updated", "created", "moved-state", "moved", "undeleted", "planned"].includes(entry.kind)
       ? entry.changes.filter((one) => one.field !== "statusId" && one.field !== "ref")
       : entry.kind === "comment-changed"
         ? entry.changes

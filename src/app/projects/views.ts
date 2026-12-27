@@ -1,6 +1,7 @@
 import { t } from "@/app/i18n";
 import { showDay, showTime } from "@/app/projects/look";
-import { FIELD_LABEL, fieldText, localDay } from "@/app/projects/work";
+import { PLAN_CHOICES } from "@/app/projects/package-form";
+import { FIELD_LABEL, fieldText, localDay, showMinutes } from "@/app/projects/work";
 import { LEVEL_LABEL, LEVELS } from "@/domain/classification";
 import {
   groups,
@@ -102,6 +103,13 @@ const FILTERS: QueryField[] = [
   "startDate",
   "endDate",
   "deadline",
+  "scheduleMode",
+  "durationDays",
+  "notBefore",
+  "actualStart",
+  "actualEnd",
+  "estimatedMinutes",
+  "remainingMinutes",
   "createdAt",
   "updatedAt",
   "closedAt",
@@ -163,6 +171,8 @@ export function choicesOf(name: string, options: WorkOptions): Choice[] | null {
   };
   if (kinds[name]) return named(options.choices.filter((one) => one.kind === kinds[name]));
   switch (name) {
+    case "scheduleMode":
+      return named(Object.entries(PLAN_CHOICES.scheduleMode!).map(([id, name]) => ({ id, name })));
     case "projectId":
       return options.projects;
     case "typeId":
@@ -209,13 +219,15 @@ export function sayCondition({ field, op, value }: Condition, options: WorkOptio
   const kind = kindOf(field, knownOf(options.fields));
   const list = choicesOf(field, options);
   const said = (Array.isArray(value) ? value : [String(value)]).map((one) =>
-    kind === "date"
-      ? DAYS_SAID[one]
-        ? t(DAYS_SAID[one])
-        : showDay(one)
-      : one === ""
-        ? t("Ninguno")
-        : (list?.find((choice) => choice.id === one)?.name ?? one),
+    field.endsWith("Minutes")
+      ? showMinutes(Number(one))
+      : kind === "date"
+        ? DAYS_SAID[one]
+          ? t(DAYS_SAID[one])
+          : showDay(one)
+        : one === ""
+          ? t("Ninguno")
+          : (list?.find((choice) => choice.id === one)?.name ?? one),
   );
   return op === "is"
     ? `${name}: ${said.join(", ")}`
@@ -326,6 +338,11 @@ export const COLUMN_SORT: Record<string, string> = {
   startDate: "startDate",
   endDate: "endDate",
   deadline: "deadline",
+  durationDays: "durationDays",
+  actualStart: "actualStart",
+  actualEnd: "actualEnd",
+  estimatedMinutes: "estimatedMinutes",
+  remainingMinutes: "remainingMinutes",
   createdAt: "createdAt",
   updatedAt: "updatedAt",
 };
@@ -344,6 +361,13 @@ export const columnFields = (options: WorkOptions, one: boolean): string[] => [
   "startDate",
   "endDate",
   "deadline",
+  "scheduleMode",
+  "durationDays",
+  "notBefore",
+  "actualStart",
+  "actualEnd",
+  "estimatedMinutes",
+  "remainingMinutes",
   "labels",
   "targetVersionId",
   "classification",
@@ -368,9 +392,17 @@ export const EDITS = new Set([
   "startDate",
   "endDate",
   "deadline",
+  "durationDays",
+  "notBefore",
+  "actualStart",
+  "actualEnd",
+  "estimatedMinutes",
+  "remainingMinutes",
   "labels",
   "targetVersionId",
 ]);
+
+const effort = (minutes: number | null) => (minutes === null ? "" : showMinutes(minutes));
 
 /** A cell as text: what the screen reads and what goes to a file. */
 export function cellText(
@@ -399,6 +431,13 @@ export function cellText(
     startDate: () => showDay(item.startDate),
     endDate: () => showDay(item.endDate),
     deadline: () => showDay(item.deadline),
+    scheduleMode: () => t(PLAN_CHOICES.scheduleMode![item.scheduleMode]!),
+    durationDays: () => (item.durationDays === null ? "" : String(item.durationDays)),
+    notBefore: () => showDay(item.notBefore),
+    actualStart: () => showDay(item.actualStart),
+    actualEnd: () => showDay(item.actualEnd),
+    estimatedMinutes: () => effort(item.estimatedMinutes),
+    remainingMinutes: () => effort(item.remainingMinutes),
     labels: () => item.labels.join(", "),
     targetVersionId: () => item.targetVersion?.name ?? "",
     classification: () => t(LEVEL_LABEL[item.classification]),
@@ -418,7 +457,15 @@ export const isLate = (item: FoundPackage): boolean => {
 
 // ── To a file ────────────────────────────────────────────────────────────────
 
-const DAY_COLUMNS = new Set(["due", "startDate", "endDate", "deadline"]);
+const DAY_COLUMNS = new Set([
+  "due",
+  "startDate",
+  "endDate",
+  "deadline",
+  "notBefore",
+  "actualStart",
+  "actualEnd",
+]);
 /** Everything the question finds, page by page; how many went, and how many could not go out. */
 export async function toFile(
   view: View,
@@ -446,9 +493,8 @@ export async function toFile(
         columns.map((column) =>
           // A day goes as every program reads it.
           DAY_COLUMNS.has(column)
-            ? ((column === "due"
-                ? (item.deadline ?? item.endDate)
-                : item[column as "startDate" | "endDate" | "deadline"]) ?? "")
+            ? ((column === "due" ? (item.deadline ?? item.endDate) : item[column as "startDate"]) ??
+              "")
             : cellText(item, column, options.fields, page.names).replace(/^—$/, ""),
         ),
       );

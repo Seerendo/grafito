@@ -1,11 +1,11 @@
 # Projects & Tracker: scheduling and resources
 
 > Part of [Projects & Tracker: design](PROJECTS-DESIGN.md), Phase 0 (2026-12-27). Calendars, dependencies, critical path, Gantt, load and hours.
-> Where it differs from the design, the design decides.
+> Where it differs from the design, the design decides. **Phase 5 is built**: section 0.1 says what, and where it differs from this study.
 
-Read-only study of `main` at `838abd7`, 27 December 2026. Nothing in the repository was changed.
-Everything marked **new** does not exist yet. Names of projects and packages (`project`, `work_package`,
-`end_date`, `applyChanges`, levels 1 read, 2 work, 3 manage) are those of [the work engine](PROJECTS-ENGINE.md), the work engine, also a proposal.
+Written first as a read-only study of `main` at `838abd7`, 27 December 2026. Outside section 0.1 and the notes marked
+**Built**, the text is the study: what it marks **new** and phases 6 to 8 do not exist yet. Names of projects and packages
+(`project`, `work_package`, `end_date`, `applyChanges`, levels 1 read, 2 work, 3 manage) are those of [the work engine](PROJECTS-ENGINE.md).
 
 ## 0. Summary
 
@@ -44,6 +44,59 @@ What the repository already gives, and is reused:
 What it does not have: working hours, holidays, absences or capacity (a search found none), nor a time zone of the
 installation, the organization or the person. The calendar takes the browser's (`zone()` in
 `src/app/calendar/dates.ts`); `TZ` is only for dates in emails.
+
+### 0.1 What phase 5 built
+
+Migration `0107_planning.sql`; `src/domain/projects/{calendar,schedule}.ts`; `src/server/projects/{calendars,plan-input,planning}.ts`
+and `src/server/planning.functions.ts`; the tab **Planificación** of a project, the part **Planificación** of a package, and
+**Calendario laboral** in **Configuración → General** and in the settings of a project.
+
+| Built                                                                                                                                 | Not built                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Working calendars of the instance, organizations and projects, with their screens                                                     | The screen of a person's calendar, and absences: phase 7   |
+| `schedule()`: dependencies FS, SS, FF, SF with lags, milestones, parents, deadlines, «not before», manual and automatic, actual dates | Progress, weights, load and logged hours: phase 7          |
+| Fixed duration, or by effort over the calendar of the assignee and their dedication                                                   | The Gantt, the simulation on screen and baselines: phase 6 |
+| Dependencies within a project and from another one; cycles refused, also across projects                                              | Undo of a planning, and an operation id in the history     |
+| Preview, accept with a fingerprint, plan again, move what is left from a day; one notice per person in the bell                       | Package dates in Grafito's calendar, and daily reminders   |
+| Planning fields in the package, the table, filters, sorting, CSV and REST                                                             | MCP tools that change the plan (MCP still only reads)      |
+
+What was decided while building it, and why:
+
+- **Only `planChange` moves other packages.** The table, REST and the fields of a package write only their own package: they have
+  no place to show a preview. When dates are left where the plan would not put them, **Planificación** says so and counts them
+  («Por mover»). The page of a package with dependencies sends a change of its dates through `planChange`.
+- **The preview is the change itself.** It is made and undone in the same transaction, so it cannot say anything but what will be
+  written. It is accepted with its fingerprint. If anything changed in between, the new preview comes back marked `stale` and
+  nothing is written. While it is calculated the project is held by a short lock.
+- **What already waited goes on waiting.** A change is measured against what the plan already wanted to move. Who works in the project
+  writes their own package and its parents, and the rest stays pending; a preview, once accepted, writes all of it.
+- **Parents going up need no preview.** If only the asked packages and the parents above them move, it is written at once, and who
+  works in the project (level 2) may do it. Moving packages that were not touched, planning again and moving what is left are for
+  who manages it (level 3). Level 2 still sees the preview, with «only who runs the project can accept it».
+- **Turned automatic, a package stays where it was.** «Not before» becomes its start, and its duration the working days it took,
+  unless the same change says otherwise. Otherwise changing the mode would move it.
+- **What the workflow protects, the plan does not write.** A package in a state where its workflow keeps the dates counts as manual.
+- **Reserved packages count**, or the dates would be wrong. Who cannot see them gets only a yes or no that something else moves
+  (`hidden`): not which, nor how many, as a count would tell that they are there. A path through them shows «…».
+- **A dependency belongs to the project of the package that waits.** It asks for work (level 2) in both projects and is written in
+  the history of both packages. A project never moves another: the dates of a package of another project are fixed. Cycles
+  through other projects, or through packages without dates, are looked for with a recursive query, under one lock for the whole
+  extension, so that two people cannot close one at once; the others the engine finds, with their path. The same when a package
+  goes inside another or comes back from the trash.
+- **No working calendar, no calculation.** Until one is saved, the plan refuses and says where to set it; dates by hand keep
+  working. **Configuración** proposes one for the installation (Monday to Friday, 08:00-12:00 and 13:00-17:00, the zone of the
+  browser), and it counts only once it is saved.
+- **Changing a calendar moves no date.** A project planned before the change says so in **Planificación**; who manages it plans
+  again, with the preview.
+- **Actual dates are written by the workflow.** Going to a state of the category «active» or «done» writes the actual start, if it
+  had none; «done» writes the actual finish too, the day of the project's zone. Opening it again takes the finish away. Whoever
+  takes the step may give other days.
+- **A person's reason is not kept.** The label of a period in a person's calendar is always empty. The tables take calendars of
+  people and the engine uses them for packages by effort; each person reads and changes only their own, and only through the
+  server functions, until phase 7 brings the screen and says who else may.
+- **At most 10,000 planned packages per project**: those with a finish or automatic. Above that the plan is refused, with that
+  figure in the message.
+- **«Move what is left» keeps its day** (`project.planned_from`): later changes plan from it too, or they would take everything back.
 
 ---
 
@@ -138,16 +191,17 @@ organization.
 
 For a person: their own calendar, the organization chosen as their base and those above it, the instance. The base has to be
 **stated**, because `app_org_member` lets a person be in several organizations and nothing says which one is theirs. With
-one organization it is that one; with several and none chosen, the instance's calendar is used and the screen says so.
+one organization it is that one; with several and none chosen, the instance's calendar is used. **Built**: so; there is no
+screen to choose the base yet, and none says it (phase 7).
 
 For a package planned by effort, a day counts if **the project works that day and the person has minutes**. The minutes
 are the person's, times the package's dedication (100% unless changed).
 
 ### 2.3 No assumption of eight hours
 
-- No constant of 8 h, 5 days or 40 h in the engine. The instance's calendar is created when an administrator turns the extension
-  on, from a form that proposes Monday to Friday, 08:00-12:00 and 13:00-17:00, and asks for the time zone. The
-  administrator confirms it.
+- No constant of 8 h, 5 days or 40 h in the engine. **Built**: the extension turns on without a calendar. **Configuración →
+  General → Calendario laboral**, for who configures the projects, proposes Monday to Friday, 08:00-12:00 and 13:00-17:00 in the
+  zone of the browser; it counts only once it is saved. Until then nothing is calculated, and dates by hand keep working.
 - Half days, three-day weeks and different hours each day are weeks like any other.
 - If a person has no minutes within the horizon, the package is returned with `no_capacity` and keeps its dates.
 
@@ -155,10 +209,11 @@ are the person's, times the package's dedication (100% unless changed).
 
 - A holiday is a row per year. No yearly repetition: many move. An `.ics` of holidays can be
   imported later with the existing `parseIcs` (`src/domain/calendar/ics.ts`).
-- **An absence keeps no reason.** Neither «medical» nor «holiday»: only «not available», the dates and who wrote it.
-  What is not kept cannot leak, and the engine does not need it.
+- **An absence keeps no reason.** Neither «medical» nor «holiday»: only «not available» and the dates.
+  What is not kept cannot leak, and the engine does not need it. **Built**: the label of a period of a person is always saved
+  empty. A calendar is saved whole, so a period keeps neither who wrote it nor when. Absences on screen come in phase 7.
 - A change of calendar **moves nothing**. Projects whose last planning is older than the change show «The working calendar
-  changed: review the dates», which opens the preview.
+  changed: review the dates» in **Planificación**; who manages the project plans again, with the preview.
 
 ### 2.5 Compiled form
 
@@ -170,21 +225,31 @@ exceptions stops mattering after compiling.
 
 ## 3. The engine
 
-### 3.1 Files, all new
+### 3.1 Files
+
+**Built** in phase 5:
 
 ```text
 src/domain/projects/
-  work-calendar.ts   resolve levels, compile, step and lag over a compiled calendar
-  schedule.ts        schedule(): graph, two passes, floats, critical set, warnings
-  plan-diff.ts       what changes between the stored dates and a result, and its fingerprint
-  load.ts            spread effort over days, compare with capacity
-  progress.ts        progress methods
+  calendar.ts        join levels, compile, step and lag over a compiled calendar
+  schedule.ts        schedule(): graph, two passes, floats, critical set, warnings; what changes, its
+                     fingerprint, and simulate()
 src/server/projects/
-  planning.ts        load the input, preview, apply inside a transaction
-tests/domain/projects/  one test file for each
+  calendars.ts       read and save calendars; those of a project and of people, compiled
+  plan-input.ts      load a project for the engine; the limit of 10,000; refusals with their path
+  planning.ts        read the plan, preview, apply inside a transaction; dependencies
+src/server/planning.functions.ts   planRead, planChange, workCalendar, workCalendarSave
+tests/domain/projects/  calendar.test.ts, schedule.test.ts, schedule-fuzz.test.ts
+tests/server/planning.test.ts
 ```
 
+`load.ts` (spread effort over days) and `progress.ts` (progress methods) are for phase 7.
+
 ### 3.2 Signatures
+
+As built. Besides these, `calendar.ts` has the steps (`daysUntil`, `nextDay`, `previousDay`, `finishOf`, `startOf`,
+`startReaching`, `addLag`, `takeLag`) and `schedule.ts` has `planRange()`, `unsound()` (what is wrong in the dependencies, without
+dates) and `reachedBy()`.
 
 ```ts
 /** Minutes of work of each day from `base` (a day number of domain/calendar/time.ts), with sums. */
@@ -201,19 +266,22 @@ export type CalendarLevel = {
   week: readonly number[] | null;
   exceptions: readonly { from: string; to: string; minutes: number }[];
 };
-/** Levels from the nearest to the furthest. `within`: only the days another calendar works. */
+/**
+ * Levels from the nearest to the furthest. `within`: only the days another calendar works.
+ * `percent`: the dedication, 1 to 100; a working day keeps at least one minute. Null: no level has a week.
+ */
 export function compileCalendar(
   levels: readonly CalendarLevel[],
   range: { from: string; to: string },
-  within?: CompiledCalendar,
-): CompiledCalendar;
+  options?: { within?: CompiledCalendar; percent?: number },
+): CompiledCalendar | null;
 
+export type Amount = { kind: "days"; days: number } | { kind: "effort"; minutes: number };
 export type PlanItem = {
   id: string;
   parentId: string | null;
   mode: "manual" | "auto";
-  amount:
-    { kind: "days"; days: number } | { kind: "effort"; minutes: number } | { kind: "milestone" };
+  amount: Amount | { kind: "milestone" };
   /** Key in `calendars`: "project", or the one of a person. */
   calendar: string;
   /** Those stored. Of a manual package they decide; null: it is not planned. */
@@ -224,6 +292,8 @@ export type PlanItem = {
   actualStart: string | null;
   actualFinish: string | null;
   cancelled: boolean;
+  /** Of another project: its dates hold those here, and it is neither moved nor counted. */
+  external?: boolean;
 };
 export type Dependency = {
   id: string;
@@ -248,10 +318,12 @@ export type PlannedItem = {
   finish: string;
   lateStart: string | null;
   lateFinish: string | null;
-  /** Working days of its calendar; null for finished work and for parents. */
+  /** Working days of its calendar; null for finished work, for parents and for who has no hours. */
   totalFloat: number | null;
   freeFloat: number | null;
   critical: boolean;
+  /** Its dates are those of what is under it. */
+  parent: boolean;
 };
 export type PlanWarning = {
   code:
@@ -266,28 +338,33 @@ export type PlanWarning = {
   /** Of the package, or of the dependency in the last one. */
   id: string;
 };
-export type PlanResult =
-  /** `path`: package ids; of a cycle, in its order. */
-  | { ok: false; code: "cycle" | "own_ancestor" | "parent_dependency" | "horizon"; path: string[] }
-  | {
-      ok: true;
-      finish: string | null;
-      items: ReadonlyMap<string, PlannedItem>;
-      criticalDependencies: readonly string[];
-      warnings: readonly PlanWarning[];
-    };
+export type PlanFailure = {
+  ok: false;
+  code: "cycle" | "own_ancestor" | "parent_dependency" | "horizon";
+  /** Package ids; of a cycle, in its order. */
+  path: string[];
+};
+export type Plan = {
+  ok: true;
+  finish: string | null;
+  items: ReadonlyMap<string, PlannedItem>;
+  criticalDependencies: readonly string[];
+  warnings: readonly PlanWarning[];
+};
+export type PlanResult = PlanFailure | Plan;
 export function schedule(input: PlanInput): PlanResult;
 
 type Dates = { start: string | null; finish: string | null };
 export type PlanChange = { id: string; before: Dates; after: Dates };
-export function planChanges(items: readonly PlanItem[], result: PlanResult): PlanChange[];
+/** What has to be written. A manual package is never there; a parent is. */
+export function planChanges(items: readonly PlanItem[], plan: Plan): PlanChange[];
 /** The same changes give the same text, whatever their order. */
 export function planFingerprint(changes: readonly PlanChange[], finish: string | null): string;
-/** A what-if: the same input with some items changed. Writes nothing. */
-export function withOverrides(
+/** A what-if: the plan before and after some items changed. Nothing it is given changes. */
+export function simulate(
   input: PlanInput,
-  changes: ReadonlyMap<string, Partial<PlanItem>>,
-): PlanInput;
+  overrides: ReadonlyMap<string, Partial<Omit<PlanItem, "id">>>,
+): Simulation | PlanFailure;
 ```
 
 ### 3.3 Steps
@@ -330,15 +407,16 @@ latest boundary that still gives this date». Deadlines limit the late finish of
 
 ### 3.4 Modes and constraints
 
-| Case                                 | What the engine does                                                                                                 |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Automatic, not started               | Sets both dates                                                                                                      |
-| Manual, with dates                   | Leaves them. `conflict` if a dependency is not met, `non_working` if they fall on a day off. Its successors use them |
-| Manual, without dates                | Not planned: not drawn, and holds nobody (`undated`)                                                                 |
-| Started (`actualStart`)              | Its start is fixed. Its finish is the start plus the duration, and not before `statusDate`                           |
-| Finished (`actualFinish`)            | Both are fixed at what happened. No float                                                                            |
-| Started before a predecessor allowed | `out_of_sequence`; its start is not touched                                                                          |
-| Cancelled                            | Out. Its dependencies are ignored and listed: whoever depended on it decides                                         |
+| Case                                      | What the engine does                                                                                                 |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Automatic, not started                    | Sets both dates                                                                                                      |
+| Manual, with dates                        | Leaves them. `conflict` if a dependency is not met, `non_working` if they fall on a day off. Its successors use them |
+| Manual, without dates                     | Not planned: not drawn, and holds nobody (`undated`)                                                                 |
+| Started (`actualStart`)                   | Its start is fixed. Its finish is the start plus the duration, and not before `statusDate`                           |
+| Finished (`actualFinish`)                 | Both are fixed at what happened. No float                                                                            |
+| Started before a predecessor allowed      | `out_of_sequence`; its start is not touched                                                                          |
+| Cancelled                                 | Out. Its dependencies are ignored and listed: whoever depended on it decides                                         |
+| In a state where its flow keeps the dates | As a manual one (**built**)                                                                                          |
 
 Constraints of the MVP are only two, besides manual mode:
 
@@ -367,7 +445,12 @@ schedule by getting dates, without being copied.
 ### 3.6 Several projects
 
 One planning run covers **one project**. A predecessor in another project comes in as a fixed date; if it moves, the project
-that depends on it shows «A date you depend on changed: review». Nothing is written in it.
+that depends on it shows «A date you depend on changed: review». Nothing is written in it. **Built**: so, except that the
+project shows the general «there are dates the plan would move», with their count.
+
+**Built**: a dependency belongs to the project of the package that waits, asks for work in both projects, and is written in the
+history of both packages. The engine refuses a cycle with its path; the recursive query, those that go through another project or
+through packages without dates. Moving a package inside another, or bringing one back from the trash, asks the same.
 
 This keeps permissions, locks and history inside one project, and avoids that a change by A moves the plan of B, who never saw it.
 Subprojects are projects: their parent shows their dates and does not plan them.
@@ -404,6 +487,13 @@ simulate(overrides) ─▶ load ─▶ schedule ─▶ diff, finish, critical se
   stored: it can be repeated from its link. Saving scenarios is left for later.
 - `schedule()` could also run in the browser. It is not used to decide: the browser may not hold every package.
 
+**Built** otherwise. `planChange` does the change itself inside a transaction, under the lock of the project, and calculates. If
+only the packages asked for and their parents move, it is written. If others move, or it plans again or moves what is left, the
+transaction is undone and the preview comes back with its fingerprint. Accepting sends the same change with that fingerprint: it is
+done again, and written only if it gives the same; if not, the new preview comes back with `stale` and nothing is written. So the
+preview and what is written come from the same calculation. `planChange` also takes `simulate`, which always comes back as a
+preview; there is no screen for it, nor a link to repeat it, until phase 6. A preview names up to 500 packages and counts them all.
+
 ### 3.9 Known limits, to be written in the user guide
 
 1. **Several calendars.** «Float zero» and «on the longest path» stop being the same. A package that works on weekends and finishes on Friday
@@ -413,7 +503,8 @@ simulate(overrides) ─▶ load ─▶ schedule ─▶ diff, finish, critical se
 4. **People are not a limit.** Two packages of one person on the same days are both planned. The load view shows it (section 6). The real finish may
    be later than the calculated one, and the screen says so.
 5. **Whole days** (1.2).
-6. **Horizon.** Calendars are compiled for the years of the project plus a margin, 20 years at most. Beyond, `horizon` is returned.
+6. **Horizon.** Calendars are compiled from a year before the first date of the project to 20 years after the last. Beyond,
+   `horizon` is returned.
 7. **One main assignee** sets the pace of a package by effort. Collaborators do not shorten it.
 
 ---
@@ -496,6 +587,13 @@ The expected dates were written first, by hand, and then compared with a throwaw
 - Not covered by the random check, only by hand: started and finished packages, `statusDate`, packages without dates, cancelled ones, and SS or FF with a
   parent. Parents inside parents, `no_capacity`, `no_effort` and the 50% dedication were not tested at all.
 
+**Built**: the table is `tests/domain/projects/schedule.test.ts`, every case of 4.1, with more for a package without hours or
+estimate, the horizon and what is written. The second program is `tests/domain/projects/schedule-fuzz.test.ts`: 1,000 different
+random projects in each `npm test` (`FUZZ_SEED` and `FUZZ_STEPS` change them), now with started and finished work, `statusDate`, a
+parent inside another, dedication below 100% and milestones. It also checks that a change moves only what it can reach, and that
+once written there is nothing left to write. The steps over a calendar are compared with walking day by day, for all days, lags
+and sizes (`tests/domain/projects/calendar.test.ts`). The load cases of 4.2 wait for phase 7.
+
 ### 4.4 Speed of the calculation alone
 
 Prototype, Node 26.13, a Ryzen 7 7435HS laptop with other work running, 40 runs (10 for the last row). Random networks with
@@ -516,6 +614,8 @@ error. The figures say nothing about whether the Gantt supports that many.
 ---
 
 ## 5. Progress, baselines and logged hours
+
+**Not built.** Progress and logged hours are phase 7; baselines, phase 6. Phase 5 only stores the estimated and remaining effort.
 
 ### 5.1 Methods
 
@@ -583,6 +683,8 @@ milestone; and the dependencies. Never documents or descriptions.
 
 ## 6. Capacity and load
 
+**Not built**: phase 7. Today a person's calendar is read and changed only by that person, through the server functions.
+
 ### 6.1 Calculation
 
 - **Capacity** of a person on a day: the minutes of their calendar, minus what is reserved (a percentage for support, meetings).
@@ -628,6 +730,8 @@ Hours, absences and load are **personal data about work**.
 ---
 
 ## 7. Gantt and timeline as a view
+
+**Not built**: phase 6. Phase 5 shows the plan as a list in **Planificación**, with dates, float and the critical ones.
 
 ### 7.1 Principles
 
@@ -704,63 +808,12 @@ Nothing is «supported» until this has been run. Protocol, new `tests/e2e/proje
 
 Note 3 plans up to `0106`; these would follow, one per phase. The statements below run on PGLite over stand-in tables; indexes still have to be measured.
 
+**Built**: `migrations/0107_planning.sql` has `work_calendar`, `work_calendar_exception`, `work_dependency` and the columns of
+8.1. It differs from what was proposed here: the dependencies are in `work_dependency`; `work_calendar` has no
+`reserved_percent`; and a period of a calendar keeps neither who wrote it nor when, as the calendar is saved whole. The tables
+below are not built.
+
 ```sql
-create table if not exists work_calendar (
-  id text primary key,
-  scope text not null check (scope in ('instance', 'org', 'project', 'person')),
-  org_id text unique references app_org(id) on delete cascade,
-  project_id text unique references project(id) on delete cascade,
-  user_id text unique references "user"(id) on delete cascade,
-  -- Of a person: the organization whose week and holidays they follow.
-  base_org_id text references app_org(id) on delete set null,
-  -- Monday to Sunday, intervals in minutes of the day; null: the level above decides.
-  week jsonb,
-  time_zone text,
-  -- Of a person: the part of each day kept for other things.
-  reserved_percent integer not null default 0 check (reserved_percent between 0 and 100),
-  updated_at bigint not null,
-  version integer not null default 1,
-  check (num_nonnulls(org_id, project_id, user_id) = case when scope = 'instance' then 0 else 1 end),
-  check ((scope = 'org') = (org_id is not null)),
-  check ((scope = 'project') = (project_id is not null)),
-  check ((scope = 'person') = (user_id is not null)),
-  check (scope = 'person' or (base_org_id is null and reserved_percent = 0)),
-  check (scope <> 'instance' or (week is not null and time_zone is not null))
-);
-create unique index if not exists work_calendar_instance on work_calendar (scope)
-  where scope = 'instance';
-
-create table if not exists work_calendar_exception (
-  id text primary key,
-  calendar_id text not null references work_calendar(id) on delete cascade,
-  from_date date not null,
-  to_date date not null,
-  -- Null: not worked. Otherwise the intervals of those days.
-  hours jsonb,
-  -- The name of a holiday. Always empty for a person: no reason is kept.
-  label text not null default '',
-  created_by text references "user"(id) on delete set null,
-  created_at bigint not null,
-  check (to_date >= from_date and to_date - from_date <= 366)
-);
-create index if not exists work_calendar_exception_dates
-  on work_calendar_exception (calendar_id, from_date);
-
--- Only what plans. «Related to», «duplicates»… are in the relations of the work engine.
-create table if not exists work_package_dependency (
-  id text primary key,
-  from_id text not null references work_package(id) on delete cascade,
-  to_id text not null references work_package(id) on delete cascade,
-  type text not null default 'FS' check (type in ('FS', 'SS', 'FF', 'SF')),
-  lag integer not null default 0 check (lag between -366 and 366),
-  lag_unit text not null default 'working' check (lag_unit in ('working', 'calendar')),
-  created_by text references "user"(id) on delete set null,
-  created_at bigint not null,
-  check (from_id <> to_id),
-  unique (from_id, to_id)
-);
-create index if not exists work_package_dependency_to on work_package_dependency (to_id);
-
 create table if not exists project_baseline (
   id text primary key,
   project_id text not null references project(id) on delete cascade,
@@ -807,7 +860,7 @@ create index if not exists work_time_entry_package on work_time_entry (package_i
 create index if not exists work_time_entry_user on work_time_entry (user_id, spent_on);
 ```
 
-- `unique (from_id, to_id)`: one dependency for each pair. Two at once (SS and FF for the same pair) can be allowed later by adding `type` to the key.
+- `unique (from_id, to_id)` in `work_dependency`: one dependency for each pair. Two at once (SS and FF for the same pair) can be allowed later by adding `type` to the key.
 - `on delete restrict` on entries: a package with hours is archived, not deleted. So the sweep that empties the trash of packages has to skip those.
 - A trigger for `project_baseline*` that refuses `UPDATE`.
 
@@ -822,13 +875,14 @@ Note 3 gives `start_date`, `end_date`, `deadline`, `parent_id`, `assignee_id`, `
 | `duration_days`                          | integer | ≥ 1; null for milestones and parents                                        |
 | `duration_from`                          | text    | `fixed` (default) or `effort`                                               |
 | `not_before`                             | date    |                                                                             |
-| `actual_start`, `actual_end`             | date    | Proposed by the workflow on starting and finishing                          |
+| `actual_start`, `actual_end`             | date    | Written by the workflow on starting and finishing (**built**: not proposed) |
 | `estimated_minutes`, `remaining_minutes` | integer | ≥ 0 or null: null is «not known», not zero                                  |
 | `allocation_percent`                     | integer | 1 to 100, 100 by default                                                    |
-| `progress`, `weight`                     | integer | 0 to 100; weight ≥ 0, 1 by default                                          |
+| `progress`, `weight`                     | integer | 0 to 100; weight ≥ 0, 1 by default. **Not built**: phase 7                  |
 
 And the project: `progress_method` and `planned_at` (last planning, to know whether a calendar is newer). Its `end_date` acts as its deadline. Packages in the trash are out of the
-plan, like cancelled ones.
+plan, like cancelled ones. **Built**: `planned_at`, and `planned_from`, the day what is left was last planned from; `progress_method`
+waits for phase 7. The plan does not use the project's `end_date` as a deadline yet; its `start_date` is where it starts.
 
 Not stored: early and late dates, floats, critical, a parent's effort. A parent's dates are stored, because lists sort and filter by them.
 
@@ -861,6 +915,20 @@ Not stored: early and late dates, floats, critical, a parent's effort. A parent'
 - History: one entry per package, «Planned again by … because of GRAF-12», with a common id for the operation. The bell gets **one notice per person** for the operation, not one per package.
 - Undo is a new change with the dates before, refused if something changed since. Phase 6.
 
+**Built**, with these differences:
+
+- The order of the locks: the project's row (`for no key update`, with those of the other projects when a dependency comes from
+  them, in order of id); then, if a dependency is saved, the lock of the whole extension; then the lock of the project that also
+  orders which package is inside which. The edits of planning fields, the steps of a workflow and the last vote of an approval take
+  that same lock.
+- **The preview takes the lock too**: it is the change, undone (3.8). A fingerprint that no longer matches is not a 409: the
+  answer is the new preview, with `stale`.
+- History: one entry per package moved, of kind `planned`, with its start and finish before and after. There is no operation id
+  yet, nor «because of GRAF-12».
+- The bell: one notice for the change («changed the dates of your work in …»), to the assignees and responsibles of the open
+  packages moved who still reach the project.
+- A waiting approval of a package whose dates the plan writes is left without effect, as any other change does.
+
 ### 9.2 Who may
 
 - **Level 3 (manage) plans**: any change, also those that move other packages, dependencies, modes and baselines.
@@ -870,7 +938,13 @@ Not stored: early and late dates, floats, critical, a parent's effort. A parent'
 - Packages the person cannot see (classification) do take part in the calculation: without them the dates would be false. In the preview they are «and 3 packages you cannot see», without id or title. In
   an API answer, the same.
 
+**Built**, with two differences. Moving what is left from a day and planning again are also for level 3 only. And a reserved
+package that the person cannot see is not counted: the preview only says that something they cannot see moves too (`hidden`),
+because a count would tell how many there are.
+
 ### 9.3 Grafito's calendar
+
+**Not built**: package dates are not in Grafito's calendar yet, and there are no daily reminders.
 
 Dates of packages are **read, never copied** to `calendar_event`. It is what «Correos programados» does today:
 
@@ -916,6 +990,10 @@ Sizes are relative: S, M, L.
 | 5.5 Dates in the package and in the table; milestones            | S    | Manual dates never move without a person; each change is in the history                                       |
 
 It can be used without a Gantt: dates in the table and in the package.
+
+**Built** (2026-12-27). The administration screen of 5.1 covers the instance, organizations and projects; that of people comes
+with 7.1. Two people closing a cycle at once, in one project and across two, and a plan written while others edit, make, move and
+close packages, are tested on PostgreSQL 16 in `tests/server/projects-together.test.ts`.
 
 ### Phase 6: Gantt, timelines, critical path, baselines (L)
 
@@ -990,3 +1068,7 @@ The design counts on these; whoever merges the notes has to carry them into the 
 3. A package with logged hours is not deleted for good.
 4. On moving a package to another project, its dependencies stay and become dependencies between projects.
 5. Two permission keys: `resources.view` and `resources.manage`.
+
+**Built** in phase 5: 2, for changes of a package that exists, by any door (REST included; MCP does not write); 4, as a dependency points to
+the packages and not to their project. Not yet: 1 (the plan writes its batch in one statement, without an operation id in the
+history), 3 and 5, which come with phase 7.

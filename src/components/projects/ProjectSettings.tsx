@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
 import { AREA, FIELD, KINDS, PLAIN, PRIMARY } from "@/app/projects/look";
+import { SECTION } from "@/app/projects/setup";
 import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -18,6 +19,7 @@ import {
 import type { CatalogChoice } from "@/server/projects/catalog";
 import type { ProjectKind, ReadProject } from "@/server/projects/projects";
 import { Labeled } from "./parts";
+import { WorkCalendarEditor } from "./setup/Calendar";
 import { FlowMoves } from "./setup/FlowMoves";
 import { ProjectTypes } from "./setup/ProjectTypes";
 import { Versions } from "./setup/Versions";
@@ -313,6 +315,20 @@ export function ProjectSettings({
       </form>
       <ProjectTypes projectId={project.id} locked={project.archived} />
       <Versions projectId={project.id} locked={project.archived} />
+      <section data-ui="project-calendar" className={SECTION}>
+        <h2 className="text-base font-semibold">{t("Calendario laboral")}</h2>
+        <p className="text-sm text-muted">
+          {t(
+            "Lo que el proyecto no dice lo toma de su organización y de la instalación. Los festivos de arriba cuentan aunque tenga semana propia.",
+          )}
+        </p>
+        <WorkCalendarEditor
+          key={project.id}
+          scope="project"
+          ownerId={project.id}
+          readOnly={project.archived || project.level < 3}
+        />
+      </section>
       <FlowMoves
         projectId={project.id}
         locked={project.archived}

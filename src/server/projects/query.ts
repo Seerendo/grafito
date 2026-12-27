@@ -64,6 +64,13 @@ export type FoundPackage = ListedPackage & {
   blocked: boolean;
   /** Whether the reader may change it, as far as their role goes. */
   works: boolean;
+  scheduleMode: "manual" | "auto";
+  durationDays: number | null;
+  notBefore: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
+  estimatedMinutes: number | null;
+  remainingMinutes: number | null;
   fields: FieldValues;
 };
 
@@ -102,6 +109,13 @@ const COLUMN: Record<string, string> = {
   endDate: "w.end_date",
   deadline: "w.deadline",
   due: DUE,
+  scheduleMode: "w.schedule_mode",
+  durationDays: "w.duration_days",
+  notBefore: "w.not_before",
+  actualStart: "w.actual_start",
+  actualEnd: "w.actual_end",
+  estimatedMinutes: "w.estimated_minutes",
+  remainingMinutes: "w.remaining_minutes",
 };
 /** A moment, not a day: compared by the day it was in universal time. */
 const MOMENT: Record<string, string> = {
@@ -137,6 +151,11 @@ const SORT: Record<string, [string, string]> = {
   endDate: ["w.end_date", "date"],
   deadline: ["w.deadline", "date"],
   due: [DUE, "date"],
+  durationDays: ["w.duration_days", "integer"],
+  actualStart: ["w.actual_start", "date"],
+  actualEnd: ["w.actual_end", "date"],
+  estimatedMinutes: ["w.estimated_minutes", "integer"],
+  remainingMinutes: ["w.remaining_minutes", "integer"],
   createdAt: ["w.created_at", "bigint"],
   updatedAt: ["w.updated_at", "bigint"],
   closedAt: ["w.closed_at", "bigint"],
@@ -295,6 +314,7 @@ async function ready(reader: Reader, query: WorkQuery): Promise<Ready> {
     const column = COLUMN[field]!;
     const kind = kindOf(field, known);
     if (kind === "date") return range(column, "date", condition);
+    if (kind === "number") return range(column, "numeric", condition);
     if (kind === "text") {
       if (op === "empty" || op === "filled") return `(${column} = '') = ${op === "empty"}`;
       return op === "is"
@@ -429,7 +449,8 @@ function past(orders: Order[], keys: (string | null)[], add: Ready["add"]): stri
 
 const MORE = `, p.name as project_name, w.responsible_id, res.name as responsible_name, w.team_id,
   team.name as team_name, w.target_version_id, ver.name as version_name, rx.name as resolution,
-  w.created_at, w.position, w.fields, ${BLOCKED} as blocked,
+  w.created_at, w.position, w.fields, w.schedule_mode, w.duration_days, w.not_before, w.actual_start,
+  w.actual_end, w.estimated_minutes, w.remaining_minutes, ${BLOCKED} as blocked,
   (a.level >= 2 and p.archived_at is null) as works`;
 const MORE_FROM = `left join "user" res on res.id = w.responsible_id left join work_team team on team.id = w.team_id
   left join project_version ver on ver.id = w.target_version_id
@@ -448,6 +469,13 @@ type MoreRow = Row & {
   fields: FieldValues;
   blocked: boolean;
   works: boolean;
+  schedule_mode: "manual" | "auto";
+  duration_days: number | null;
+  not_before: string | null;
+  actual_start: string | null;
+  actual_end: string | null;
+  estimated_minutes: number | null;
+  remaining_minutes: number | null;
 };
 const found = (row: MoreRow, fields: ReadonlySet<string>): FoundPackage => ({
   ...listed(row),
@@ -464,6 +492,13 @@ const found = (row: MoreRow, fields: ReadonlySet<string>): FoundPackage => ({
   position: Number(row.position),
   blocked: row.blocked,
   works: row.works,
+  scheduleMode: row.schedule_mode,
+  durationDays: row.duration_days,
+  notBefore: row.not_before,
+  actualStart: row.actual_start,
+  actualEnd: row.actual_end,
+  estimatedMinutes: row.estimated_minutes,
+  remainingMinutes: row.remaining_minutes,
   fields: Object.fromEntries(Object.entries(row.fields).filter(([id]) => fields.has(id))),
 });
 

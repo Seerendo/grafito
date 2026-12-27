@@ -67,3 +67,27 @@ export async function tellPeople(
     target: { view: { kind: "projects", work: ref } },
   });
 }
+
+/** The plan moved some packages: one notice for each person who has any of them, however many. */
+export async function tellPlanned(
+  { sql, actor }: Context,
+  projectId: string,
+  moved: readonly string[],
+): Promise<void> {
+  if (!moved.length) return;
+  const rows = await sql<{ user_id: string; name: string }>`
+    select distinct u.id as user_id, p.name from work_package w join project p on p.id = w.project_id
+    join "user" u on u.id in (w.assignee_id, w.responsible_id)
+    where w.project_id = ${projectId} and w.id = any(string_to_array(${moved.join("\n")}, E'\\n'))
+      and w.closed_at is null and exists (select 1 from project_access(u.id) a where a.project_id = p.id)
+  `;
+  if (!rows[0]) return;
+  await notice(sql, {
+    kind: "work-planned",
+    actorId: actor.id,
+    actor: actor.name,
+    title: rows[0].name,
+    people: rows.map((row) => row.user_id),
+    target: { view: { kind: "projects", project: projectId } },
+  });
+}

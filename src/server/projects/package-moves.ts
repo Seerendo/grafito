@@ -1,3 +1,5 @@
+import type { Dependency } from "@/domain/projects/schedule";
+import { edgeOf, requireSound } from "./plan-input.ts";
 import { stricter } from "@/domain/classification";
 import { formatRef } from "@/domain/projects/refs";
 import { readFlow } from "@/domain/projects/flow";
@@ -282,7 +284,11 @@ export async function restorePackage(
   id: string,
 ): Promise<{ projectId: string }> {
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, id, LEVEL.work, { deleted: true, tree: true });
+    const row = await holdPackage(tx, actor, id, LEVEL.work, {
+      deleted: true,
+      tree: true,
+      links: true,
+    });
     if (row.mine < LEVEL.manage && row.author_id !== actor.id)
       throw new ProjectError("Tu papel en el proyecto no lo permite.", "forbidden");
     const ids = (await treeOf(tx, row.project_id, id)).map((one) => one.id).join("\n");
@@ -306,6 +312,14 @@ export async function restorePackage(
         version: one.version,
       });
     }
+    const links = await tx<Pick<Dependency, "from" | "to" | "type">>`
+      select d.from_id as "from", d.to_id as "to", d.type from work_dependency d
+      join work_package f on f.id = d.from_id and f.deleted_at is null
+      join work_package t on t.id = d.to_id and t.deleted_at is null
+      where d.from_id = any(string_to_array(${ids}, E'\\n'))
+        or d.to_id = any(string_to_array(${ids}, E'\\n'))
+    `;
+    await requireSound(tx, actor, row.project_id, links.map(edgeOf));
     return { projectId: row.project_id };
   });
 }
@@ -334,7 +348,10 @@ export async function purgePackage(
 
 // ── From a template ──────────────────────────────────────────────────────────
 
-/** The packages of a template in a project just made: neither their people nor their dates. */
+/**
+ * The packages of a template in a project just made: how long each one takes and what it waits for,
+ * but neither their people nor their dates.
+ */
 export async function copyPackages(
   tx: Sql,
   actor: Actor,
@@ -349,10 +366,12 @@ export async function copyPackages(
     )
     insert into work_package (id, project_id, number, type_id, parent_id, title, description,
       acceptance, status_id, priority_id, severity_id, author_id, author_name, team_id, level,
-      labels, position, created_at, updated_at, fields)
+      labels, position, created_at, updated_at, schedule_mode, duration_days, duration_from,
+      estimated_minutes, allocation_percent, fields)
     select old.made, ${projectId}, old.place, w.type_id, up.made, w.title, w.description,
       w.acceptance, f.definition ->> 'start', w.priority_id, w.severity_id, ${actor.id},
       ${actor.name}, w.team_id, w.level, w.labels, old.place, ${now}::bigint, ${now}::bigint,
+      w.schedule_mode, w.duration_days, w.duration_from, w.estimated_minutes, w.allocation_percent,
       -- Those that name somebody, a day or something else of that project stay in it.
       (select coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb) from jsonb_each(w.fields) k
         join work_field d on d.id = k.key and d.type not in
@@ -363,6 +382,17 @@ export async function copyPackages(
     returning id
   `;
   await tx`update project set last_number = ${rows.length}::bigint where id = ${projectId}`;
+  // Numbered in the same order: that is how each one finds the one it was made from.
+  await tx`
+    with old as (
+      select id, row_number() over (order by number) as place from work_package
+      where project_id = ${templateId} and deleted_at is null and not reserved)
+    insert into work_dependency (id, from_id, to_id, type, lag, lag_unit, created_by, created_at)
+    select gen_random_uuid()::text, f.id, t.id, d.type, d.lag, d.lag_unit, ${actor.id}, ${now}::bigint
+    from work_dependency d join old a on a.id = d.from_id join old b on b.id = d.to_id
+    join work_package f on f.project_id = ${projectId} and f.number = a.place
+    join work_package t on t.project_id = ${projectId} and t.number = b.place
+  `;
   await tx`
     insert into work_change (project_id, at, actor_id, actor_name, kind, package_id, version)
     select ${projectId}, ${now}::bigint, ${actor.id}, ${actor.name}, 'created', id, 1

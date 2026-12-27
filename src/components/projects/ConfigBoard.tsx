@@ -2,6 +2,7 @@ import { Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
 import { DOT, FIELD, LEVELS, PLAIN, PRIMARY } from "@/app/projects/look";
+import { withPaths } from "@/domain/orgs";
 import {
   asColor,
   CATEGORIES,
@@ -26,6 +27,7 @@ import {
 } from "@/server/projects.functions";
 import { Tabs } from "./ProjectsScreen";
 import { ColorPick } from "./setup/Bits";
+import { WorkCalendarEditor } from "./setup/Calendar";
 import { Fields } from "./setup/Fields";
 import { Flows } from "./setup/Flows";
 import { Types } from "./setup/Types";
@@ -95,6 +97,7 @@ export function ConfigBoard() {
             orgs={catalog.orgs}
             reload={load}
           />
+          <WorkCalendars orgs={catalog.orgs} />
         </div>
       ) : part === "types" ? (
         (waiting ?? (
@@ -563,6 +566,40 @@ function Orgs({
           {busy === "orgs" ? t("Guardando…") : t("Guardar")}
         </button>
       </div>
+    </section>
+  );
+}
+
+// ── Working calendars ────────────────────────────────────────────────────────
+
+/** The instance's, and the one of each organization that wants other days. */
+function WorkCalendars({ orgs }: { orgs: Org[] }) {
+  const [orgId, setOrgId] = useState("");
+  const named = useMemo(() => withPaths(orgs).sort((a, b) => a.path.localeCompare(b.path)), [orgs]);
+  return (
+    <section data-ui="work-calendars" className={SECTION}>
+      <h2 className="text-base font-semibold">{t("Calendario laboral")}</h2>
+      <p className="text-sm text-muted">
+        {t(
+          "Qué días y horas se trabaja. Una organización, un proyecto o una persona pueden decir otros; lo que no dicen, lo toman de arriba.",
+        )}
+      </p>
+      <label className="grid gap-1 text-sm">
+        <span className="text-muted">{t("De quién")}</span>
+        <Select value={orgId} onChange={setOrgId}>
+          <option value="">{t("Toda la instalación")}</option>
+          {named.map((org) => (
+            <option key={org.id} value={org.id}>
+              {org.path}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <WorkCalendarEditor
+        key={orgId || "instance"}
+        scope={orgId ? "org" : "instance"}
+        ownerId={orgId || null}
+      />
     </section>
   );
 }

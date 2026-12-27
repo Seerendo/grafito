@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "@/app/i18n";
 import { FIELD } from "@/app/projects/look";
-import { patchOf } from "@/app/projects/package-form";
+import { DAYS, hasNaN, NOT_NUMBER, patchOf, textOf } from "@/app/projects/package-form";
 import { choicesOf, nameOfField, type Choice } from "@/app/projects/views";
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
@@ -11,7 +11,6 @@ import type { Step } from "@/server/projects/packages";
 import { workSteps } from "@/server/work-views.functions";
 import { TakeStep } from "../work/StepDialog";
 
-const DAYS = new Set(["startDate", "endDate", "deadline"]);
 const valueOf = (item: FoundPackage, column: string): string => {
   const values: Record<string, string | null | undefined> = {
     title: item.title,
@@ -24,6 +23,12 @@ const valueOf = (item: FoundPackage, column: string): string => {
     startDate: item.startDate,
     endDate: item.endDate,
     deadline: item.deadline,
+    durationDays: textOf("durationDays", item.durationDays),
+    notBefore: item.notBefore,
+    actualStart: item.actualStart,
+    actualEnd: item.actualEnd,
+    estimatedMinutes: textOf("estimatedMinutes", item.estimatedMinutes),
+    remainingMinutes: textOf("remainingMinutes", item.remainingMinutes),
     labels: item.labels.join(", "),
   };
   return values[column] ?? "";
@@ -70,9 +75,11 @@ export function CellEditor({
   const save = async (value: string) => {
     if (sent.current) return;
     if (value === was) return onClose();
+    const patch = patchOf(column, value);
+    if (hasNaN(patch)) return toast(t(NOT_NUMBER), "danger");
     sent.current = true;
     const answer = await packageUpdate({
-      data: { id: item.id, version: item.version, patch: patchOf(column, value) },
+      data: { id: item.id, version: item.version, patch },
     }).catch(() => null);
     if (!answer?.ok) {
       const { error, fields } = failed(answer);

@@ -175,10 +175,14 @@ Each filter takes one value or several separated by commas. `me` is the caller. 
 | `today`       | The caller's day, `YYYY-MM-DD`, for «late». Without it, the day in UTC |
 
 The fields of `sort` are `position`, `ref`, `title`, `type`, `project`, `status`, `priority`,
-`severity`, `assignee`, `responsible`, `startDate`, `endDate`, `deadline`, `due`, `createdAt`,
-`updatedAt` and `closedAt`. Any other parameter is a 400.
+`severity`, `assignee`, `responsible`, `startDate`, `endDate`, `deadline`, `due`, `durationDays`,
+`actualStart`, `actualEnd`, `estimatedMinutes`, `remainingMinutes`, `createdAt`, `updatedAt` and
+`closedAt`. Any other parameter is a 400. There is no parameter to filter by the planning fields:
+the table of the window has those filters.
 
-Answer: `{ "packages": [...], "next": null }`. Packages in a list have no description.
+Answer: `{ "packages": [...], "next": null }`. Packages in a list have no description. They carry
+`scheduleMode`, `durationDays`, `notBefore`, `actualStart`, `actualEnd`, `estimatedMinutes` and
+`remainingMinutes`.
 
 ```sh
 curl -H "Authorization: Bearer $GRAFITO_TOKEN" \
@@ -213,6 +217,11 @@ One package, by id or reference (also an old reference). With its people, commen
 documents, children, and `steps`: the transitions the caller may make now. A document the caller
 cannot open has `view: null` and no title. A related package out of reach is not there.
 
+It also has the planning fields of `PATCH`, `dependencies` (what it waits for and what waits for
+it: `type`, `lag`, `lagUnit`, `back` and the other package; one out of reach is not there) and
+`datesFrom`: `plan` when the plan writes its dates, `inside` when they are those of the packages
+inside it, `null` when a person writes them.
+
 ```sh
 curl -H "Authorization: Bearer $GRAFITO_TOKEN" https://grafito.example/api/v1/work-packages/WEB-0042
 ```
@@ -223,6 +232,26 @@ Changes some fields. The body may have `title`, `description`, `acceptance`, `ty
 `priorityId`, `severityId`, `resolutionId`, `assigneeId`, `responsibleId`, `teamId`,
 `classification`, `startDate`, `endDate`, `deadline`, `labels`, `foundVersionId`,
 `targetVersionId`, `reserved`, `fields` (custom fields by their id) and `version`.
+
+And the planning fields:
+
+| Field               | Meaning                                                                      |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `scheduleMode`      | `manual` (default): a person writes the dates. `auto`: only the plan does    |
+| `durationDays`      | Working days, 1 to 3660, or `null`                                           |
+| `durationFrom`      | `fixed` (default): `durationDays`. `effort`: the estimate, over the assignee |
+| `notBefore`         | `YYYY-MM-DD` or `null`: it does not start before                             |
+| `actualStart`       | `YYYY-MM-DD` or `null`; not in the future                                    |
+| `actualEnd`         | `YYYY-MM-DD` or `null`; not before `actualStart`                             |
+| `estimatedMinutes`  | 0 to 6,000,000, or `null`: not known                                         |
+| `remainingMinutes`  | The same                                                                     |
+| `allocationPercent` | 1 to 100 (default 100): the part of the assignee's day                       |
+
+`startDate` and `endDate` of an automatic package are refused with a 400, also when it is made: its dates are the plan's.
+Change its duration or mode instead. The same for a package whose dates are those of the packages
+inside it. A `PATCH` moves no other package, also when the plan would: the project shows them in
+**Planificación**, where who manages it moves them. There are no REST routes for the plan or for
+dependencies yet.
 
 State, number, project and author are not there: sending them is a 400. The state changes with a
 transition.
@@ -255,6 +284,10 @@ Takes one of the `steps` of the package.
 | `patch`      | no       | Fields the step asks to fill, as in `PATCH` |
 
 If the step needs an approval, `waiting` is `true` and the state does not change yet.
+
+A step to a state that starts the work writes `actualStart` if it had none; one that finishes it
+writes `actualEnd` too, the day of the project. Going back to an open state takes `actualEnd`
+away. `patch` may give other days.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $GRAFITO_TOKEN" -H "Content-Type: application/json" \

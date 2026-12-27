@@ -26,6 +26,16 @@ export const packageFields = {
   foundVersionId: id.nullable(),
   targetVersionId: id.nullable(),
   reserved: z.boolean(),
+  scheduleMode: z.enum(["manual", "auto"]),
+  durationDays: z.number().int().min(1).max(3660).nullable(),
+  durationFrom: z.enum(["fixed", "effort"]),
+  notBefore: day.nullable(),
+  actualStart: day.nullable(),
+  actualEnd: day.nullable(),
+  /** Up to 100,000 hours. */
+  estimatedMinutes: z.number().int().min(0).max(6_000_000).nullable(),
+  remainingMinutes: z.number().int().min(0).max(6_000_000).nullable(),
+  allocationPercent: z.number().int().min(1).max(100),
   /** Custom fields: what each one takes is checked with its form. */
   fields: z.record(id, z.unknown()),
 };

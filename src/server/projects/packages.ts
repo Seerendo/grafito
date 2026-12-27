@@ -1,3 +1,4 @@
+import { dayNumber } from "@/domain/calendar/time";
 import { randomUUID } from "node:crypto";
 import { stricter, type Level as ClassLevel } from "@/domain/classification";
 import { storableText } from "@/domain/storable";
@@ -26,6 +27,7 @@ import {
   clashes,
   PACKAGE_COLUMN,
   PACKAGE_FIELDS,
+  PLANNING_FIELDS,
   roleIn,
   type PackageField,
   type PersonRole,
@@ -44,7 +46,9 @@ import {
   type Change,
   type ProjectLevel,
 } from "./access.ts";
+import { daysOfProject } from "./calendars.ts";
 import { formFor, requireLinks } from "./forms.ts";
+import { requireParentLinks, requireSound } from "./plan-input.ts";
 import type { Tag } from "./projects.ts";
 
 /**
@@ -330,6 +334,9 @@ export type Held = {
 } & Record<string, unknown>;
 
 /** One at a time in each project: whatever changes which package is inside which. */
+/** Two people could close a circle of dependencies that neither of them sees. Before the tree. */
+export const holdLinks = (tx: Sql) =>
+  tx`select pg_advisory_xact_lock(hashtext('grafito work dependencies'))`;
 export const holdTree = (tx: Sql, projectId: string) =>
   tx`select pg_advisory_xact_lock(hashtext(${`grafito packages ${projectId}`}))`;
 
@@ -343,7 +350,11 @@ export async function holdPackage(
   actor: Pick<Actor, "id">,
   id: string,
   level: ProjectLevel = LEVEL.work,
-  { deleted = false, tree = false }: { deleted?: boolean; tree?: boolean } = {},
+  {
+    deleted = false,
+    tree = false,
+    links = false,
+  }: { deleted?: boolean; tree?: boolean; links?: boolean } = {},
 ): Promise<Held> {
   await tx`savepoint before_holding`;
   for (let tries = 0; tries < 3; tries += 1) {
@@ -356,6 +367,7 @@ export async function holdPackage(
     const [project] = await tx<{ archived_at: number | null }>`
       select archived_at from project where id = ${at.project_id} for key share
     `;
+    if (links) await holdLinks(tx);
     if (tree) await holdTree(tx, at.project_id);
     const [row] = await tx<Held>`select * from work_package where id = ${id} for no key update`;
     // Moved to another project while it was waited for: again, from there.
@@ -471,6 +483,16 @@ export type PackagePatch = Partial<{
   targetVersionId: string | null;
   /** Only its own people and who manages the project see it. */
   reserved: boolean;
+  /** `auto`: its dates are only written by the plan (planning.ts). */
+  scheduleMode: "manual" | "auto";
+  durationDays: number | null;
+  durationFrom: "fixed" | "effort";
+  notBefore: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
+  estimatedMinutes: number | null;
+  remainingMinutes: number | null;
+  allocationPercent: number;
   /** Custom fields, by their id; null takes the value away. */
   fields: Record<string, unknown>;
 }>;
@@ -635,6 +657,9 @@ async function madeBefore(tx: Sql, actor: Actor, projectId: string, id: string) 
   return { id, ref: formatRef(row.code, Number(row.number)), again: true };
 }
 
+const PLAN_WRITES =
+  "Sus fechas las pone el plan: cambia su duración o de qué depende, o ponlo en manual.";
+
 export async function createPackage(
   sql: Sql,
   actor: Actor,
@@ -680,6 +705,11 @@ export async function createPackage(
     await checkPatch(tx, projectId, next, new Set(given));
     if (next.startDate && next.endDate && next.endDate < next.startDate)
       throw new ProjectError("La fecha de fin es anterior a la de inicio.");
+    if (next.actualStart && next.actualEnd && next.actualEnd < next.actualStart)
+      throw new ProjectError("El fin real es anterior al inicio real.");
+    if (next.scheduleMode === "auto" && (next.startDate || next.endDate))
+      throw new ProjectError(PLAN_WRITES);
+    await checkDays(tx, projectId, next, new Set(given));
     const flow = flowOf(type.flow);
     const form = await formFor(tx, input.typeId, projectId, type.flow);
     const at = new Date(now).toISOString();
@@ -701,7 +731,9 @@ export async function createPackage(
       insert into work_package (id, project_id, number, type_id, parent_id, title, description,
         acceptance, status_id, priority_id, severity_id, author_id, author_name, assignee_id,
         responsible_id, team_id, level, start_date, end_date, deadline, labels, position,
-        created_at, updated_at, found_version_id, target_version_id, reserved, fields)
+        created_at, updated_at, found_version_id, target_version_id, reserved, fields,
+        schedule_mode, duration_days, duration_from, not_before, actual_start, actual_end,
+        estimated_minutes, remaining_minutes, allocation_percent)
       values (${id}, ${projectId}, ${number}::bigint, ${input.typeId}, ${next.parentId ?? null},
         ${next.title}, ${next.description ?? ""}, ${next.acceptance ?? ""},
         ${flow.start}, ${next.priorityId ?? null}, ${next.severityId ?? null},
@@ -710,8 +742,14 @@ export async function createPackage(
         ${next.endDate ?? null}::date, ${next.deadline ?? null}::date,
         array(select jsonb_array_elements_text(${labels}::jsonb)), ${number}, ${now}::bigint,
         ${now}::bigint, ${next.foundVersionId ?? null}, ${next.targetVersionId ?? null},
-        ${next.reserved ?? false}, ${JSON.stringify(custom.set)}::jsonb)
+        ${next.reserved ?? false}, ${JSON.stringify(custom.set)}::jsonb,
+        ${next.scheduleMode ?? "manual"}, ${next.durationDays ?? null}::integer,
+        ${next.durationFrom ?? "fixed"}, ${next.notBefore ?? null}::date,
+        ${next.actualStart ?? null}::date, ${next.actualEnd ?? null}::date,
+        ${next.estimatedMinutes ?? null}::integer, ${next.remainingMinutes ?? null}::integer,
+        ${next.allocationPercent ?? 100}::integer)
     `;
+    if (next.parentId) await requireParentLinks(tx, projectId, [next.parentId]);
     await writeChange(
       tx,
       projectId,
@@ -746,7 +784,7 @@ export async function applyChange(
   /** The transition it is made with, which may write what it asks for; `to`, where it leaves it. */
   move?: {
     id: string;
-    to?: { statusId: string; closedAt: number | null; approved?: boolean };
+    to?: { statusId: string; closedAt: number | null; own: readonly PackageField[] };
   },
 ): Promise<Changed> {
   const next = cleanPatch(patch, row.planning);
@@ -803,9 +841,9 @@ export async function applyChange(
   const locked = lockedIn(
     flow,
     row.status_id,
-    // The result goes away by itself when it is opened again.
+    // What the state writes by itself is nobody's edit.
     [...changed]
-      .filter((field) => !(move?.to && field === "resolutionId" && next.resolutionId === null))
+      .filter((field) => !move?.to?.own.includes(field as PackageField))
       .map((field) => PACKAGE_COLUMN[field as PackageField] ?? field),
     move && flow.transitions.find((item) => item.id === move.id),
   );
@@ -832,6 +870,7 @@ export async function applyChange(
   const end = next.endDate === undefined ? row.end_date : next.endDate;
   if (start && end && end < start)
     throw new ProjectError("La fecha de fin es anterior a la de inicio.");
+  await checkDates(tx, row, next, changed);
   if (move?.to) {
     changes.push({ field: "statusId", from: row.status_id, to: move.to.statusId });
     sets.push(`status_id = $${values.push(move.to.statusId)}`);
@@ -848,11 +887,80 @@ export async function applyChange(
     values,
   );
   done.version += 1;
+  // What waited for it now waits for what is inside it too, or it is inside what it waits for.
+  if (changed.has("parentId"))
+    await requireSound(
+      tx,
+      actor,
+      row.project_id,
+      next.parentId
+        ? [
+            { from: row.id, out: true, to: next.parentId, toOut: true },
+            { from: next.parentId, out: false, to: row.id, toOut: false },
+          ]
+        : [],
+    );
   await writeChange(tx, row.project_id, actor, move?.to ? "moved-state" : "updated", changes, {
     packageId: row.id,
     version: done.version,
   });
   return done;
+}
+
+const DATES = [
+  "startDate",
+  "endDate",
+  "deadline",
+  "notBefore",
+  "actualStart",
+  "actualEnd",
+] as const;
+/** What happened is not in the future; and no date is so far that no plan would reach it. */
+async function checkDays(
+  tx: Sql,
+  projectId: string,
+  next: PackagePatch,
+  changed: ReadonlySet<string>,
+): Promise<void> {
+  const given = DATES.filter((field) => next[field] && changed.has(field));
+  if (!given.length) return;
+  const day = dayNumber((await daysOfProject(tx, projectId)).today);
+  for (const field of given) {
+    const at = dayNumber(next[field]!);
+    const message =
+      field.startsWith("actual") && at > day + 1
+        ? "Lo que ya pasó no puede tener una fecha futura."
+        : at < day - 50 * 366 || at > day + 30 * 366
+          ? "Esa fecha queda demasiado lejos: revisa el año."
+          : "";
+    if (message) throw new ProjectError(message, "invalid", [{ field, message }]);
+  }
+}
+
+/** Dates that are worked out are not written by hand; what happened has its order. */
+async function checkDates(
+  tx: Sql,
+  row: Held,
+  next: PackagePatch,
+  changed: ReadonlySet<string>,
+): Promise<void> {
+  const [from, to] = [
+    next.actualStart === undefined ? row.actual_start : next.actualStart,
+    next.actualEnd === undefined ? row.actual_end : next.actualEnd,
+  ];
+  if (from && to && to < from) throw new ProjectError("El fin real es anterior al inicio real.");
+  await checkDays(tx, row.project_id, next, changed);
+  if (!changed.has("startDate") && !changed.has("endDate")) return;
+  if ((next.scheduleMode ?? row.schedule_mode) === "auto") throw new ProjectError(PLAN_WRITES);
+  const inside = await tx`
+    select 1 from work_package w join project p on p.id = w.project_id
+    where w.parent_id = ${row.id} and w.project_id = ${row.project_id} and w.deleted_at is null
+      and w.end_date is not null and p.planned_at is not null limit 1
+  `;
+  if (inside[0])
+    throw new ProjectError(
+      "Sus fechas son las de lo que tiene dentro: cambia las de esos paquetes.",
+    );
 }
 
 /** An approval that waits is of no use once the package changes: it has to be asked again. */
@@ -906,7 +1014,10 @@ export function changePackage(
     applyChange(
       tx,
       actor,
-      await holdPackage(tx, actor, id, LEVEL.work, { tree: patch.parentId !== undefined }),
+      await holdPackage(tx, actor, id, LEVEL.work, {
+        tree: Object.keys(patch).some((field) => PLANNING_FIELDS.has(field)),
+        links: patch.parentId !== undefined,
+      }),
       version,
       patch,
     ),
@@ -943,16 +1054,34 @@ export function requireTransition(outcome: Outcome): Extract<Outcome, { kind: "r
   return outcome;
 }
 
-/** What goes with arriving at a state: when it was closed, and no result while it is open. */
+/** What goes with arriving at a state: when it began and was closed, and no result while it is open. */
 export async function arrival(tx: Sql, row: Held, statusId: string, patch: PackagePatch) {
   const [to] = await tx<{ category: Category }>`
     select category from work_choice where id = ${statusId} and kind = 'status'
   `;
   if (!to) throw new ProjectError("Ese estado no existe.");
   const closes = isClosed(to.category);
+  // Whoever takes the step may have said other days.
+  const own: PackagePatch = closes ? {} : { resolutionId: null };
+  if (!closes && row.actual_end) own.actualEnd = null;
+  if (to.category === "active" || to.category === "done") {
+    const { today } = await daysOfProject(tx, row.project_id);
+    if (!row.actual_start) own.actualStart = patch.actualEnd ?? today;
+    if (to.category === "done" && !row.actual_end) {
+      const from = (patch.actualStart ?? row.actual_start) as string | null;
+      own.actualEnd = from && from > today ? from : today;
+    }
+  }
+  const given = Object.keys(own).filter(
+    (field) => field === "resolutionId" || patch[field as PackageField] === undefined,
+  );
   return {
-    to: { statusId, closedAt: closes ? (row.closed_at ?? Date.now()) : null },
-    patch: closes ? patch : { ...patch, resolutionId: null },
+    to: {
+      statusId,
+      closedAt: closes ? (row.closed_at ?? Date.now()) : null,
+      own: given as PackageField[],
+    },
+    patch: { ...own, ...patch, ...(closes ? {} : { resolutionId: null }) },
   };
 }
 
@@ -970,8 +1099,9 @@ export function transition(
   ask: { transition: string; version: number; comment: string; patch: PackagePatch },
 ): Promise<Moved> {
   return sql.transaction(async (tx) => {
-    const tree = ask.patch.parentId !== undefined;
-    const row = await holdPackage(tx, actor, id, LEVEL.work, { tree });
+    // The state and the days it happens on are part of the plan.
+    const links = ask.patch.parentId !== undefined;
+    const row = await holdPackage(tx, actor, id, LEVEL.work, { tree: true, links });
     // One asked before it was moved or came back from the trash waits for nothing.
     await tx`
       update work_approval set state = 'void', ended_at = ${Date.now()}::bigint

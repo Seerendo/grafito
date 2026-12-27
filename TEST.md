@@ -3852,6 +3852,29 @@ search, 21 ms; choosing one among all, 124 ms (it was 3.2 s: who may see each re
 With 110,000 packages in 500 projects, on PostgreSQL 16: a page of a project of 10,000, 21 ms; of all the work, 72; my tasks, 24; the eight
 counts of «Mis tareas», 22; the board of a project of 10,000, 51; that of all the work, 390 (it was 2.6 s: it is counted apart from ordering it).
 
+## Round 193: projects, phase 5 (planning)
+
+`tests/domain/projects/{calendar,schedule,schedule-fuzz}.test.ts`, `tests/server/planning.test.ts` (22), and on a real PostgreSQL
+16 two more in `tests/server/projects-together.test.ts`. In Chrome, on the built image: `tests/e2e/planning.e2e.mjs`.
+
+| Case                                                                                                                        | Result |
+| --------------------------------------------------------------------------------------------------------------------------- | ------ |
+| The 35 cases worked by hand give their dates and floats                                                                     | ✅     |
+| 1,000 random projects give the same dates and floats as a second program that walks day by day                              | ✅     |
+| Without a working calendar nothing is worked out, and dates by hand are still written                                       | ✅     |
+| Each calendar is changed only by who may, on the version that was read; a holiday moves nothing, and the project says so    | ✅     |
+| What moves others is shown first and written exactly as shown; if something changes between, nothing is written             | ✅     |
+| Who works in the project moves what is theirs and its parents; what moves others waits for who runs it                      | ✅     |
+| A circle is refused with its path, also when it is closed by moving one inside another                                      | ✅     |
+| Two close a circle at once, in one project and across two: only one gets in                                                 | ✅     |
+| A manual package never moves, and one in a state where its flow keeps the dates neither; turned automatic, it stays there   | ✅     |
+| Another project holds with its dates and is never moved; a reserved package counts, and nobody else is told of it           | ✅     |
+| A circle through another project or through packages without dates is refused, also from the trash and by moving one inside | ✅     |
+| Naming the packages of others without changing them does not move them; what already waited goes on waiting                 | ✅     |
+| Starting and finishing write the days; opening it again takes the end away. A simulation leaves every row as it was         | ✅     |
+| Planned while others edit, make, move and close packages: nobody waits for ever                                             | ✅     |
+| The plan in Chrome: calendar, dependencies, preview and who may accept it                                                   | ✅     |
+
 ## Useful commands
 
 ```bash

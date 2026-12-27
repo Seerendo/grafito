@@ -9,6 +9,7 @@ import { projectChanges, projectState } from "@/server/projects.functions";
 import type { ProjectChange, ReadProject } from "@/server/projects/projects";
 import { NewProject } from "./NewProject";
 import { ProjectMembers } from "./ProjectMembers";
+import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
 import { Tabs } from "./ProjectsScreen";
 import { Dot } from "./parts";
@@ -69,6 +70,7 @@ export function ProjectPage({
     { id: "resumen", label: t("Resumen") },
     { id: "trabajo", label: t("Trabajo") },
     { id: "vistas", label: t("Tabla y tablero") },
+    { id: "plan", label: t("Planificación") },
     { id: "tracker", label: t("Tracker") },
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
@@ -152,6 +154,8 @@ export function ProjectPage({
             title={project.name}
             onOpen={onWork}
           />
+        ) : chosen === "plan" ? (
+          <PlanTab projectId={project.id} onOpen={onWork} />
         ) : chosen === "tracker" ? (
           <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
         ) : chosen === "participantes" ? (

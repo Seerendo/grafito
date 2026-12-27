@@ -194,6 +194,7 @@ function ValueField({
         step="any"
         required
         aria-label={label}
+        placeholder={field.endsWith("Minutes") ? t("En minutos") : undefined}
         defaultValue={String(value)}
         onChange={(event) => event.target.value !== "" && onChange(event.target.valueAsNumber)}
         className={FIELD}

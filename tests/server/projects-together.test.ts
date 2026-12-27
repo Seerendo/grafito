@@ -546,4 +546,100 @@ describe("several people at once", { skip: !server && "without GRAFITO_TEST_DATA
     );
     assert.deepEqual(states, [{ status_id: "status-review", n: 20 }]);
   });
+
+  describe("the plan", () => {
+    let plans: Functions;
+    const change = (projectId: string, data: Record<string, unknown>, as = "ana") =>
+      plans.planChange!({ as, data: { projectId, ...data } }) as Promise<any>;
+    const after1 = (from: string, to: string) => ({ from, to, type: "FS" });
+    const pack = async (projectId: string, title: string, more = {}) =>
+      (
+        (await work.packageCreate!({
+          as: "ana",
+          data: {
+            projectId,
+            typeId: "task",
+            title,
+            scheduleMode: "auto",
+            durationDays: 1,
+            ...more,
+          },
+        })) as unknown as { id: string }
+      ).id;
+    /** Ask and accept, again while somebody else gets in between. */
+    const accept = async (projectId: string, data: Record<string, unknown>, as = "ana") => {
+      let answer = await change(projectId, data, as);
+      for (let tries = 0; answer.ok && answer.state === "preview" && tries < 30; tries += 1)
+        answer = await change(projectId, { ...data, accept: answer.preview.fingerprint }, as);
+      return answer;
+    };
+    before(async () => {
+      plans = await (await import("./server-functions.ts")).loadFunctions("planning.functions.ts");
+      const day = [[480, 960]];
+      await pool.query(
+        `insert into work_calendar (id, scope, week, time_zone, updated_at)
+         values ('c', 'instance', $1, 'UTC', 1)`,
+        [JSON.stringify([day, day, day, day, day, [], []])],
+      );
+    });
+
+    test("two close a circle at once, in one project and across two: only one gets in", async () => {
+      for (let round = 0; round < 6; round += 1) {
+        const one = (await create("ana")).id as string;
+        const two = round % 2 ? one : ((await create("ana")).id as string);
+        const [a, b] = [await pack(one, "A"), await pack(two, "B")];
+        const answers = await Promise.all([
+          accept(two, { link: [after1(a, b)] }),
+          accept(one, { link: [after1(b, a)] }),
+        ]);
+        assert.equal(answers.filter((one) => one.ok).length, 1, JSON.stringify(answers));
+        const kept = await rows(
+          "select 1 from work_dependency where from_id in ($1, $2) and to_id in ($1, $2)",
+          [a, b],
+        );
+        assert.equal(kept.length, 1);
+      }
+    });
+
+    test("planned while others edit, make, move and close: nobody waits for ever, and it ends planned", async () => {
+      const id = (await create("ana")).id as string;
+      const other = (await create("ana")).id as string;
+      const line: string[] = [];
+      for (let at = 0; at < 12; at += 1) line.push(await pack(id, `P${at}`));
+      const link = line.slice(1).map((to, at) => after1(line[at]!, to));
+      assert.equal((await accept(id, { link })).state, "done");
+      const versions = async (one: string) =>
+        (
+          await rows<{ version: number }>("select version from work_package where id = $1", [one])
+        )[0]!.version;
+      const edit = async (one: string, patch: Record<string, unknown>) =>
+        work.packageUpdate!({ as: "ana", data: { id: one, version: await versions(one), patch } });
+      const answers = (await Promise.all([
+        ...line.map((one, at) => edit(one, { description: `Texto ${at}` })),
+        ...[3, 5, 7].map(async (at) =>
+          accept(id, {
+            items: [
+              { id: line[at], version: await versions(line[at]!), patch: { durationDays: 4 } },
+            ],
+          }),
+        ),
+        accept(id, { replan: true }),
+        edit(line[11]!, { parentId: line[0] }),
+        ...Array.from({ length: 5 }, (_, at) => pack(id, `Nuevo ${at}`)),
+        work.packageMove!({ as: "ana", data: { id: line[10], projectId: other } }),
+      ])) as any[];
+      for (const answer of answers)
+        if (typeof answer !== "string" && !answer.ok)
+          assert.match(answer.error, /mientras lo editabas|círculo|prueba otra vez/);
+      assert.equal((await accept(id, { replan: true })).state, "done");
+      const { plan } = (await plans.planRead!({ as: "ana", data: { projectId: id } })) as any;
+      assert.equal(plan.pending, 0);
+      const wrong = await rows(
+        `select 1 from work_dependency d join work_package a on a.id = d.from_id
+         join work_package b on b.id = d.to_id where b.project_id = $1 and b.start_date <= a.end_date`,
+        [id],
+      );
+      assert.equal(wrong.length, 0);
+    });
+  });
 });

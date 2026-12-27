@@ -1,3 +1,4 @@
+import { linksOf } from "./planning.ts";
 import { randomUUID } from "node:crypto";
 import type { ItemView } from "@/domain/chat";
 import {
@@ -109,20 +110,25 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     resolution: string | null;
     found: string | null;
     target: string | null;
+    rolled: boolean;
   }>`
     select (select name from "user" where id = ${row.responsible_id}) as responsible,
       (select name from work_team where id = ${row.team_id}) as team,
       (select name from work_choice where id = ${row.resolution_id}) as resolution,
       (select name from project_version where id = ${row.found_version_id}) as found,
-      (select name from project_version where id = ${row.target_version_id}) as target
+      (select name from project_version where id = ${row.target_version_id}) as target,
+      exists (select 1 from work_package x join project p on p.id = x.project_id
+        where x.parent_id = ${id} and x.project_id = ${row.project_id} and x.deleted_at is null
+          and x.end_date is not null and p.planned_at is not null) as rolled
   `;
-  const [people, comments, relations, documents, children] = await Promise.all([
+  const [people, comments, relations, dependencies, documents, children] = await Promise.all([
     sql<{ userId: string; name: string; role: PersonRole; reaches: boolean }>`
       select x.user_id as "userId", u.name, x.role from work_person x join "user" u on u.id = x.user_id
       where x.package_id = ${id} order by x.role, lower(u.name)
     `,
     commentsOf(sql, id),
     relationsOf(sql, actor, id),
+    linksOf(sql, actor, id),
     documentsOf(sql, actor, id),
     sql<{ id: string }>`
       select id from work_package
@@ -178,6 +184,18 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     startDate: row.start_date,
     endDate: row.end_date,
     deadline: row.deadline as string | null,
+    /** Who writes its dates, when it is not a person: the plan, or what it has inside. */
+    datesFrom: (basic?.rolled ? "inside" : row.schedule_mode === "auto" ? "plan" : null) as
+      "inside" | "plan" | null,
+    scheduleMode: row.schedule_mode as "manual" | "auto",
+    durationDays: row.duration_days as number | null,
+    durationFrom: row.duration_from as "fixed" | "effort",
+    notBefore: row.not_before as string | null,
+    actualStart: row.actual_start as string | null,
+    actualEnd: row.actual_end as string | null,
+    estimatedMinutes: row.estimated_minutes as number | null,
+    remainingMinutes: row.remaining_minutes as number | null,
+    allocationPercent: row.allocation_percent as number,
     labels: row.labels as string[],
     foundVersion: row.found_version_id
       ? { id: row.found_version_id, name: basic?.found ?? "" }
@@ -209,6 +227,8 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     people,
     comments,
     relations,
+    /** What it waits for and what waits for it, in the plan. */
+    dependencies,
     documents,
     watching: people.some((one) => one.userId === actor.id && one.role === "watcher"),
     steps: changes && row.deleted_at === null && !approval ? await stepsFor(sql, actor, row) : [],
@@ -669,7 +689,7 @@ export async function packageHistory(
     // A relation with one out of reach is not shown here either.
     changes: named.filter(
       (entry) =>
-        !entry.kind.startsWith("relation-") ||
+        !/^(relation|dependency)-/.test(entry.kind) ||
         entry.changes.some((change) => change.field === "package" && change.to !== "—"),
     ),
     more: rows.length > 50,

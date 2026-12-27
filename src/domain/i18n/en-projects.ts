@@ -972,4 +972,210 @@ export const enProjects: Record<string, string> = {
   Empezado: "Started",
   "Hay más columnas: usa los filtros para verlas.":
     "There are more columns: use the filters to see them.",
+  "{0} h {1} min": "{0} h {1} min",
+  "No se trabaja": "Not worked",
+  "Del {0} al {1}": "From {0} to {1}",
+  Lunes: "Monday",
+  Martes: "Tuesday",
+  Miércoles: "Wednesday",
+  Jueves: "Thursday",
+  Viernes: "Friday",
+  Sábado: "Saturday",
+  Domingo: "Sunday",
+  "Esta instalación aún no tiene calendario laboral. Esto es una propuesta: no vale hasta que la guardes.":
+    "This installation has no working calendar yet. This is a proposal: it does not count until you save it.",
+  "Calendario laboral": "Working calendar",
+  "Cambiarlo no mueve ninguna fecha: los proyectos ya planificados dirán que hay que revisarlas.":
+    "Changing it moves no dates: projects already planned will say their dates need reviewing.",
+  "Lo que has escrito sigue aquí hasta que vuelvas a leerlo.":
+    "What you wrote stays here until you read it again.",
+  "Volver a leer": "Read again",
+  "Guardado el {0}": "Saved on {0}",
+  "Deshacer los cambios": "Undo the changes",
+  "Guardar esta propuesta": "Save this proposal",
+  "Calendario guardado.": "Calendar saved.",
+  "De dónde sale la semana": "Where the week comes from",
+  "La de arriba": "The one above",
+  "Una propia": "Its own",
+  "Un final a las 00:00 es la medianoche al acabar el día. Un día sin tramos no se trabaja.":
+    "An end at 00:00 is midnight at the end of the day. A day without intervals is not worked.",
+  "Arriba nadie ha dicho todavía qué días se trabajan: sin ellos no se planifica.":
+    "Nobody above has said yet which days are worked: without them nothing is planned.",
+  "Copiar las horas del {0} de lunes a viernes": "Copy {0}'s hours to Monday through Friday",
+  "Copiar de lunes a viernes": "Copy to Monday–Friday",
+  "Desde, tramo {0} de {1}": "From, interval {0} of {1}",
+  "Hasta, tramo {0} de {1}": "To, interval {0} of {1}",
+  "Quitar el tramo {0} de {1}": "Remove interval {0} of {1}",
+  "Añadir un tramo a {0}": "Add an interval to {0}",
+  "Añadir tramo": "Add interval",
+  "Zona horaria": "Time zone",
+  "Decide qué día es hoy para los proyectos: las fechas del plan no tienen hora.":
+    "It decides what day it is today for the projects: the dates of a plan have no time.",
+  "Elige una": "Choose one",
+  "La de arriba ({0})": "The one above ({0})",
+  "La de arriba (todavía ninguna)": "The one above (none yet)",
+  "Días sin trabajar o con otras horas": "Days off or with other hours",
+  "Festivos y días distintos": "Holidays and different days",
+  "De una persona no se guarda el porqué: solo las fechas y si trabaja o con qué horas.":
+    "No reason is kept for a person: only the dates and whether they work, or with which hours.",
+  "Cada periodo va de un día a otro, los dos incluidos. Un festivo es un periodo de un día.":
+    "Each period goes from one day to another, both included. A holiday is a one-day period.",
+  "Añadir periodo": "Add period",
+  "De arriba, solo para leer": "From above, read only",
+  "Por ejemplo, Año Nuevo": "For example, New Year's Day",
+  "Esos días": "On those days",
+  "Se trabaja con otras horas": "Worked with other hours",
+  "Falta alguna hora por escribir.": "Some time is still missing.",
+  "Como mucho {0} tramos al día.": "At most {0} intervals a day.",
+  "Revisa las horas: cada tramo acaba después de empezar y no se pisan.":
+    "Check the hours: each interval ends after it starts and they do not overlap.",
+  "Tiene que haber al menos un día laborable.": "There has to be at least one working day.",
+  "La instalación necesita su semana.": "The installation needs its week.",
+  "La instalación necesita su zona horaria.": "The installation needs its time zone.",
+  "Falta alguna fecha por escribir.": "Some date is still missing.",
+  "Una fecha de fin es anterior a su inicio.": "An end date is before its start.",
+  "Un periodo dura como mucho un año.": "A period lasts at most a year.",
+  "Di sus horas, o que no se trabaja.": "Give its hours, or say it is not worked.",
+  "Qué días y horas se trabaja. Una organización, un proyecto o una persona pueden decir otros; lo que no dicen, lo toman de arriba.":
+    "Which days and hours are worked. An organization, a project or a person can say others; what they do not say, they take from above.",
+  "Toda la instalación": "The whole installation",
+  "Lo que el proyecto no dice lo toma de su organización y de la instalación. Los festivos de arriba cuentan aunque tenga semana propia.":
+    "What the project does not say it takes from its organization and the installation. Holidays from above count even if it has its own week.",
+  "Alguien cambió este calendario: mira cómo está ahora.":
+    "Someone changed this calendar: look at how it is now.",
+  "El calendario de la instalación necesita sus horas y su zona horaria.":
+    "The installation's calendar needs its hours and its time zone.",
+  "Cada persona cambia su propio calendario.": "Each person changes their own calendar.",
+  Planificación: "Planning",
+  "Espera a": "Waits for",
+  "Lo esperan": "Waiting for it",
+  "Añadir dependencia": "Add dependency",
+  "Sus fechas son las de lo que tiene dentro.": "Its dates are those of what is inside it.",
+  "Quitar la dependencia con {0}": "Remove the dependency with {0}",
+  "Este paquete": "This package",
+  "Días después": "Days after",
+  "Contados en": "Counted in",
+  "Días laborables": "Working days",
+  "Días naturales": "Calendar days",
+  "Paquetes críticos": "Critical packages",
+  "Por mover": "To be moved",
+  "Nadie ha dicho todavía qué días se trabaja, y sin eso no se calcula ninguna fecha. Se dice en Configuración, para todos, o en los Ajustes del proyecto.":
+    "Nobody has said yet which days are worked, and without that no date is worked out. It is said in Configuration, for everybody, or in the project's Settings.",
+  "El calendario laboral cambió desde la última vez: revisa las fechas.":
+    "The working calendar changed since the last time: review the dates.",
+  "Hay fechas que ya no son las que dice el plan.":
+    "Some dates are no longer the ones the plan says.",
+  "Las mueve quien dirige el proyecto.": "Whoever manages the project moves them.",
+  "Qué se ve": "What is shown",
+  "Planificar de nuevo": "Plan again",
+  "Mover lo que queda…": "Move what is left…",
+  "Todavía no hay paquetes de trabajo.": "There are no work packages yet.",
+  "Mover lo que queda": "Move what is left",
+  "Lo que no ha empezado pasa a este día o a después, y a lo empezado se le cuenta desde él lo que le falta. Antes de cambiar nada verás cómo queda.":
+    "What has not started goes to this day or later, and what has started counts from it what it still needs. You will see how it ends up before anything changes.",
+  "Desde el día": "From the day",
+  "Ver cómo queda": "See how it ends up",
+  "Fechas puestas a mano": "Dates set by hand",
+  "Sin fechas": "No dates",
+  "Tendría que ser": "It should be",
+  Crítico: "Critical",
+  "Holgura: {0}": "Slack: {0}",
+  "Los críticos": "The critical ones",
+  "Los que hay que mover": "Those to be moved",
+  "Los que no tienen fechas": "Those without dates",
+  "sin fechas": "no dates",
+  "No se mueve nada": "Nothing moves",
+  "Esto mueve fechas": "This moves dates",
+  "Algo cambió mientras lo mirabas: así queda ahora.":
+    "Something changed while you were looking: this is how it ends up now.",
+  "Todas las fechas están donde las deja el plan.": "Every date is where the plan puts it.",
+  "Todavía no se ha cambiado nada.": "Nothing has been changed yet.",
+  "El proyecto termina": "The project ends",
+  "pasa a": "becomes",
+  "Y {0} más.": "And {0} more.",
+  "También mueve algo que no puedes ver.": "It also moves something you cannot see.",
+  "Pasan a ser críticos: {0}": "They become critical: {0}",
+  "Dejan de ser críticos: {0}": "They are no longer critical: {0}",
+  "Mueve paquetes que no has tocado: solo puede aceptarlo quien dirige el proyecto.":
+    "It moves packages you did not touch: only whoever manages the project can accept it.",
+  "Darlo por revisado": "Mark as reviewed",
+  "Mover las fechas": "Move the dates",
+  "Se movió 1 paquete": "1 package moved",
+  "Se movieron {0} paquetes": "{0} packages moved",
+  "En minutos": "In minutes",
+  "El plan movió sus fechas, por un cambio de {0}":
+    "The plan moved its dates, because of a change by {0}",
+  "{0} añadió la dependencia «{1}» con {2}": "{0} added the dependency “{1}” with {2}",
+  "{0} cambió la dependencia: ahora es «{1}» con {2}":
+    "{0} changed the dependency: it is now “{1}” with {2}",
+  "{0} quitó la dependencia «{1}» con {2}": "{0} removed the dependency “{1}” with {2}",
+  "La calcula el plan.": "The plan works it out.",
+  "Es la de lo que tiene dentro.": "It is that of what is inside it.",
+  "Falta de quién es el calendario.": "Say whose calendar it is.",
+  "El fin real es anterior al inicio real.": "The actual end is before the actual start.",
+  "Sus fechas las pone el plan: cambia su duración o de qué depende, o ponlo en manual.":
+    "The plan sets its dates: change its duration or what it depends on, or set it to manual.",
+  "Sus fechas son las de lo que tiene dentro: cambia las de esos paquetes.":
+    "Its dates are those of what is inside it: change the dates of those packages.",
+  "Un proyecto planifica como mucho 10.000 paquetes: divídelo.":
+    "A project plans at most 10,000 packages: split it.",
+  "Solo quien dirige el proyecto lo planifica de nuevo.":
+    "Only whoever manages the project plans it again.",
+  "Esto mueve paquetes de otros: lo acepta quien dirige el proyecto.":
+    "This moves other people's packages: whoever manages the project accepts it.",
+  "Un paquete no depende de sí mismo.": "A package does not depend on itself.",
+  "{0} días laborables": "{0} working days",
+  "{0} días naturales": "{0} calendar days",
+  "Empieza cuando la otra termina": "Starts when the other one finishes",
+  "Empieza cuando la otra empieza": "Starts when the other one starts",
+  "Termina cuando la otra termina": "Finishes when the other one finishes",
+  "Termina cuando la otra empieza": "Finishes when the other one starts",
+  "Su fecha está puesta a mano y no cumple lo que espera":
+    "Its date is set by hand and does not respect what it waits for",
+  "Empezó antes de lo que dicen sus dependencias": "It started before its dependencies say",
+  "Termina después de su fecha límite": "It ends after its deadline",
+  "Tiene una fecha en un día que no se trabaja": "It has a date on a day that is not worked",
+  "No tiene fechas y de él dependen otros": "It has no dates and others depend on it",
+  "Quien lo hace no tiene horas de trabajo en su calendario":
+    "Whoever does it has no working hours in their calendar",
+  "Su duración sale del esfuerzo, y no tiene esfuerzo estimado":
+    "Its duration comes from the effort, and it has no estimated effort",
+  "Una de sus dependencias no cuenta: es con algo cancelado o sin fechas":
+    "One of its dependencies does not count: it is with something cancelled or without dates",
+  Duración: "Duration",
+  "Duración según": "Duration from",
+  "No antes de": "Not before",
+  "Inicio real": "Actual start",
+  "Fin real": "Actual end",
+  "Esfuerzo estimado": "Estimated effort",
+  "Esfuerzo restante": "Remaining effort",
+  Dedicación: "Allocation (%)",
+  "Eso no es un número que se entienda. El esfuerzo se escribe como «1h 30m» o «90».":
+    "That is not a number we understand. Effort is written as “1h 30m” or “90”.",
+  "Falta decir qué días se trabaja: quien configura los proyectos lo hace en Configuración → Calendario laboral.":
+    "Nobody has said which days are worked: whoever configures the projects does it in Configuration → Working calendar.",
+  "Esas dependencias cierran un círculo: nada podría empezar.":
+    "Those dependencies close a circle: nothing could start.",
+  "Un paquete no puede depender de aquello en lo que está.":
+    "A package cannot depend on what it is inside of.",
+  "Con un paquete que tiene otros dentro solo vale esperar a que termine, o empezar después.":
+    "With a package that has others inside, one can only wait for it to finish, or start after it.",
+  "Con esos datos el plan pasa de veinte años: revisa duraciones y calendario.":
+    "With that data the plan goes beyond twenty years: check durations and calendar.",
+  "{0} día laborable": "{0} working day",
+  "{0} día natural": "{0} calendar day",
+  Automática: "Automatic",
+  Manual: "Manual",
+  "Sus días": "Its days",
+  "Su esfuerzo": "Its effort",
+  "Duración en días": "Duration in days",
+  "Dedicación (%)": "Allocation (%)",
+  "Lo que queda se planificó desde el {0}: nada sin empezar va antes.":
+    "What is left was planned from {0}: nothing that has not started goes before it.",
+  "Quitar ese límite": "Remove that limit",
+  "Lo que ya pasó no puede tener una fecha futura.":
+    "What already happened cannot have a future date.",
+  "Esa fecha queda demasiado lejos: revisa el año.": "That date is too far away: check the year.",
+  "Esas dependencias cierran un círculo que pasa por otro proyecto o por paquetes sin fechas.":
+    "Those dependencies close a circle that goes through another project or through packages without dates.",
 };

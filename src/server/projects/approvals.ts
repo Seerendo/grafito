@@ -121,7 +121,8 @@ export function vote(
   const note = longText(ask.note);
   if (!ask.approves && !note) throw new ProjectError("Di por qué lo rechazas.");
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, packageId);
+    // The last vote makes the step, which is part of the plan.
+    const row = await holdPackage(tx, actor, packageId, LEVEL.work, { tree: true });
     const waiting = await waitingOf(tx, packageId);
     const step = waiting && stepOf(row, waiting);
     if (!step?.approval || waiting.id !== ask.approvalId)

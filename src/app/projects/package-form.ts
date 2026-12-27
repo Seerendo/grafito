@@ -1,5 +1,5 @@
 import { t } from "@/app/i18n";
-import { fieldOf, FIELD_LABEL, labelsOf } from "@/app/projects/work";
+import { fieldOf, FIELD_LABEL, labelsOf, readMinutes, showMinutes } from "@/app/projects/work";
 import { LEVEL_LABEL, LEVELS } from "@/domain/classification";
 import { isEmpty, nameOf } from "@/domain/projects/fields";
 import type { packageChoices, ReadPackage } from "@/server/projects/package-parts";
@@ -11,7 +11,21 @@ export type Form = Awaited<ReturnType<typeof packageChoices>>;
 export type Option = { id: string; name: string };
 export type Lists = { form: Form | null; people: Option[] };
 
-export const DAYS = new Set(["startDate", "endDate", "deadline"]);
+export const DAYS = new Set([
+  "startDate",
+  "endDate",
+  "deadline",
+  "notBefore",
+  "actualStart",
+  "actualEnd",
+]);
+const MINUTES = new Set(["estimatedMinutes", "remainingMinutes"]);
+const NUMBERS = new Set(["durationDays", "allocationPercent"]);
+/** Who says the dates of a package, and what its duration comes from. */
+export const PLAN_CHOICES: Record<string, Record<string, string>> = {
+  scheduleMode: { manual: "Manual", auto: "Automática" },
+  durationFrom: { fixed: "Sus días", effort: "Su esfuerzo" },
+};
 export const LONG = new Set(["description", "acceptance"]);
 export const KIND_OF: Record<string, string> = {
   priorityId: "priority",
@@ -33,6 +47,8 @@ export const NONE: Record<string, string> = {
 /** What a field can be chosen from; null, when it is written. A closed version is not offered. */
 export function optionsOf(field: string, { form, people }: Lists): Option[] | null {
   const named = (list: Option[]) => list.map((one) => ({ id: one.id, name: t(one.name) }));
+  if (PLAN_CHOICES[field])
+    return Object.entries(PLAN_CHOICES[field]).map(([id, name]) => ({ id, name: t(name) }));
   if (field === "typeId") return named(form?.types ?? []);
   if (KIND_OF[field])
     return named(form?.choices.filter((one) => one.kind === KIND_OF[field]) ?? []);
@@ -50,7 +66,12 @@ export function valueOf(pkg: ReadPackage, field: string): string {
   if (field === "foundVersionId") return pkg.foundVersion?.id ?? "";
   if (field === "targetVersionId") return pkg.targetVersion?.id ?? "";
   const value = (pkg as unknown as Record<string, unknown>)[field];
-  return Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
+  return Array.isArray(value) ? value.join(", ") : textOf(field, value);
+}
+/** One value, as it is written: the effort as «1h 30m». */
+export function textOf(field: string, value: unknown): string {
+  if (typeof value === "number") return MINUTES.has(field) ? showMinutes(value) : String(value);
+  return typeof value === "string" ? value : "";
 }
 
 /** The evidences a package has, files and documents. */
@@ -85,9 +106,15 @@ export function asks(pkg: ReadPackage, step: Step): boolean {
   );
 }
 
-/** And back, as the server takes it. */
+export const NOT_NUMBER =
+  "Eso no es un número que se entienda. El esfuerzo se escribe como «1h 30m» o «90».";
+export const hasNaN = (patch: PackagePatch) =>
+  Object.values(patch).some((value) => Number.isNaN(value));
+/** And back, as the server takes it; NaN, when a number is not one. */
 export function patchOf(field: string, value: string): PackagePatch {
   if (field === "labels") return { labels: labelsOf(value) };
+  if (MINUTES.has(field)) return { [field]: readMinutes(value) };
+  if (NUMBERS.has(field)) return { [field]: value.trim() ? Number(value) : null };
   const written = field === "title" || LONG.has(field) || field === "typeId";
   return { [field]: written ? value : value || null };
 }

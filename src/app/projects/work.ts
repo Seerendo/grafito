@@ -72,7 +72,7 @@ export const PURPOSE_LABEL: Record<Purpose, string> = {
   deliverable: "Entregable",
 };
 
-export const FIELD_LABEL: Record<PackageField | "statusId" | "ref", string> = {
+export const FIELD_LABEL: Record<PackageField | "statusId" | "ref" | "path", string> = {
   title: "Título",
   description: "Descripción",
   acceptance: "Criterios de aceptación",
@@ -92,8 +92,18 @@ export const FIELD_LABEL: Record<PackageField | "statusId" | "ref", string> = {
   foundVersionId: "Encontrado en",
   targetVersionId: "Previsto para",
   reserved: "Reservado",
+  scheduleMode: "Planificación",
+  durationDays: "Duración en días",
+  durationFrom: "Duración según",
+  notBefore: "No antes de",
+  actualStart: "Inicio real",
+  actualEnd: "Fin real",
+  estimatedMinutes: "Esfuerzo estimado",
+  remainingMinutes: "Esfuerzo restante",
+  allocationPercent: "Dedicación (%)",
   statusId: "Estado",
   ref: "Referencia",
+  path: "Camino",
 };
 
 const BY_COLUMN = new Map(

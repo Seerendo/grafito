@@ -23,9 +23,36 @@ export const PACKAGE_COLUMN = {
   foundVersionId: "found_version_id",
   targetVersionId: "target_version_id",
   reserved: "reserved",
+  scheduleMode: "schedule_mode",
+  durationDays: "duration_days",
+  durationFrom: "duration_from",
+  notBefore: "not_before",
+  actualStart: "actual_start",
+  actualEnd: "actual_end",
+  estimatedMinutes: "estimated_minutes",
+  remainingMinutes: "remaining_minutes",
+  allocationPercent: "allocation_percent",
 } as const;
 export type PackageField = keyof typeof PACKAGE_COLUMN;
 export const PACKAGE_FIELDS = Object.keys(PACKAGE_COLUMN) as PackageField[];
+
+/** What a change of dates may come from: whoever writes one of these waits for the plan. */
+export const PLANNING_FIELDS: ReadonlySet<string> = new Set<PackageField>([
+  "typeId",
+  "parentId",
+  "assigneeId",
+  "startDate",
+  "endDate",
+  "deadline",
+  "scheduleMode",
+  "durationDays",
+  "durationFrom",
+  "notBefore",
+  "actualStart",
+  "actualEnd",
+  "estimatedMinutes",
+  "allocationPercent",
+]);
 
 /** What somebody may be in a package besides its author, its assignee and its responsible. */
 export const PERSON_ROLES = ["collaborator", "reviewer", "approver", "watcher"] as const;

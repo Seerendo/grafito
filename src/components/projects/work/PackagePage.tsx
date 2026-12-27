@@ -41,6 +41,8 @@ import type { ReadPackage } from "@/server/projects/package-parts";
 import type { PackagePatch, Step } from "@/server/projects/packages";
 import { projectPeople } from "@/server/projects.functions";
 import { Dot, Labeled } from "../parts";
+import { PackagePlan } from "../plan/PackagePlan";
+import { usePlanChange } from "../plan/use-plan-change";
 import { Approval } from "./Approval";
 import { Comments } from "./Comments";
 import { Locked, PackageFields } from "./CustomFields";
@@ -78,6 +80,7 @@ export function PackagePage({
   const [adding, setAdding] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const menu = useContextMenu();
+  const plan = usePlanChange(() => void load());
   const load = useCallback(async () => {
     const answer = await packageState({ data: { ref: workRef } }).catch(() => null);
     if (answer?.ok) {
@@ -150,6 +153,11 @@ export function PackagePage({
     return null;
   };
   const save = async (patch: PackagePatch) => {
+    // Others may have to move with it: that is asked first.
+    if (pkg.dependencies.length && ("startDate" in patch || "endDate" in patch)) {
+      const items = [{ id: pkg.id, version: pkg.version, patch }];
+      return setTrouble(await plan.change({ projectId: pkg.projectId, items }));
+    }
     const failure = await change(patch);
     if (failure) setTrouble(failure);
   };
@@ -400,6 +408,12 @@ export function PackagePage({
                 )}
               </Section>
             ) : null}
+            <PackagePlan
+              pkg={pkg}
+              onOpen={onOpen}
+              onChange={() => void load()}
+              onTrouble={setTrouble}
+            />
             <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
             <Documents pkg={pkg} onChange={() => void load()} />
             <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />
@@ -418,6 +432,7 @@ export function PackagePage({
         </div>
       </div>
       {menu.element}
+      {plan.element}
       {stepping ? (
         <StepDialog
           pkg={pkg}
@@ -740,7 +755,9 @@ function Facts({
       (own?.id === value ? own.name : "—")
     );
   };
-  const edits = (field: string) => pkg.may.change && !isLocked(pkg, field);
+  const planned = (field: string) =>
+    pkg.datesFrom !== null && (field === "startDate" || field === "endDate");
+  const edits = (field: string) => pkg.may.change && !isLocked(pkg, field) && !planned(field);
   return (
     <aside className="grid gap-4 rounded-xl border border-line bg-surface p-4">
       <div className="grid gap-3 text-sm">
@@ -762,7 +779,15 @@ function Facts({
                 <dt className="shrink-0 text-muted">{t(label)}</dt>
                 <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{named(field, own)}</dd>
               </dl>
-              {pkg.may.change ? <Locked /> : null}
+              {planned(field) ? (
+                <span className="text-xs text-faint">
+                  {pkg.datesFrom === "plan"
+                    ? t("La calcula el plan.")
+                    : t("Es la de lo que tiene dentro.")}
+                </span>
+              ) : pkg.may.change ? (
+                <Locked />
+              ) : null}
             </div>
           ),
         )}
