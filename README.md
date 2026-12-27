@@ -834,8 +834,9 @@ The vault is a desktop, on a computer and on a phone.
   app: the image carries the common collections (see docs/OPERATIONS.md).
   `.tex` text is searchable like any other file.
 - **Scans and photos:** a scanned PDF or a photo is stored, shown and
-  downloaded like any other file. Grafito does not read text from images
-  (there is no OCR), so search finds it by its name only.
+  downloaded like any other file. By default, search finds it by name.
+  [Optional local OCR](docs/DISCOVERY.md#optional-ocr-for-images-and-scanned-pdfs)
+  can also index words in PNGs, JPEGs and image-only PDFs.
 - **Drawings:** **Nuevo dibujo** (on a portfolio's page or in the right-click
   menu) creates an Excalidraw drawing.
   - It is a `.excalidraw` file, so it can be linked, shared and restored from
@@ -1221,10 +1222,36 @@ without touching the tables:
   `remove_app_card` for one component, its place included; `publish_app` gives or
   takes away its public link.
 
+### Quick preview
+
+Select one document in the personal folder, in either list or grid view,
+and press **Space**. Use **Space** again or **Escape** to dismiss it.
+In **Ctrl+K**, use the eye next to a personal result. Spaces still work
+in the search box. Previewing does not open an editor or change the active note.
+
+The [Rust probe](rust/README.md) runs in a WebAssembly worker. It inspects
+up to 64 KiB from the authorized file link. Text and Markdown are displayed
+as plain text, limited to 400 lines. Images, audio, video and the first PDF
+page use the original file and may load additional bytes. Playback is manual.
+Unsupported binaries, including Office documents, stay closed.
+
 ### Search
 
-The header search and **Ctrl+K** match titles at once. After a short pause
-they also look for the exact phrase inside notes, tables and files (PDF,
+The header search and **Ctrl+K** match titles, original filenames and folder
+paths as you type. In your personal vault, words can be in any order. Exact
+names and prefixes come first. **Ver más** shows the next 40 matches.
+
+Pick an extension in the menu to see its file count and filter the list,
+or type `.pdf`, `*.pdf` or `ext:pdf`. Use `ext:pdf,docx` for either format,
+`ext:md` for Markdown, and `in:"Salud pública"` for a folder and its descendants.
+Combine them, for example `dengue in:Loja ext:pdf,xlsx`. In the default mode these filters
+search metadata in the personal vault. Clearing the extension keeps the other
+words. The index lives in memory and is rebuilt when documents or folders change.
+To compare title filtering on 50,000 generated names, run
+`node --experimental-strip-types scripts/bench-file-search.ts`.
+
+After a short pause, searches without those filters
+also look for the exact phrase inside notes, tables and files (PDF,
 Word, Excel, PowerPoint and OpenDocument). Each time it appears, the search
 shows the surrounding words and marks the phrase in bold. A result opens at
 the first place it was found, and a click on one of the lines opens it at that
@@ -1233,13 +1260,24 @@ yours or shared with you. Other files open at their beginning. Of each document,
 1,000,000 characters are searched, some 400 pages. Grafito indexes the
 text in the background into Grafeno, its search engine (docs/GRAPH.md); case
 and accents do not matter, and words match from their start. Only what is
-uploaded to the vault is indexed, as **Fuentes** and **Seguridad → Subir sin indexar** allow; a file with no text to read (a photo, a scan, the old binary
+uploaded to the vault is indexed, as **Fuentes** and **Seguridad → Subir sin indexar** allow; a file with no readable text (such as an old binary
 `.doc`) is skipped, without an error.
 **Administración → Monitorización y logs → Indexación** shows how far the
 pass has got, what was skipped, and whether Grafeno answers; **Reindexar**
 walks every document again. While Grafeno is down nothing is indexed and
 searching inside files is unavailable; notes open in the browser are still
 found.
+
+For words used together in personal documents, choose **Por tema** in
+**Ctrl+K**. Try `dengue in:Loja ext:pdf`. Direct matches come first. Each
+suggestion shows which words connect it to the search. This mode samples
+up to 500 recently updated documents. An [optional local multilingual encoder](docs/DISCOVERY.md#optional-semantic-matches)
+can also suggest documents that use different words.
+
+In **Detalles**, **Buscar copias** compares the selected file byte for byte
+with potential duplicates in your personal vault. **Sugerir carpeta** uses
+examples you have already filed. Review the destination and confirm a move
+yourself. See [how organization works and its limits](docs/DISCOVERY.md#organizing-one-document).
 
 ### Graph
 
@@ -1266,6 +1304,19 @@ graph's toolbar turns them off or on.
 ones that join groups most. **Relacionadas**, under **Menciones** in the
 details panel, suggests up to five documents worth linking to the open one:
 they share neighbours with it and are not linked yet.
+
+Select a document in a personal folder with **Detalles** visible, or use the
+network button next to a personal **Ctrl+K** result. **Red de relaciones**
+shows six neighbours at a time. Click a node to centre the network on it.
+The arrow opens the file. **Atrás** retraces your steps and **Volver a los
+resultados** restores your search.
+
+Solid lines are links. Dashed lines are suggestions from Grafeno (shared
+neighbours) or matching words in titles and original filenames. For the
+latter the list explains which words matched and shows up to twelve
+suggestions. **Comparar contenido** adds [suggestions from indexed text](docs/DISCOVERY.md).
+Turn off **Incluir sugerencias** for explicit links only.
+Exploring changes no links and includes only documents in your personal vault.
 
 **3D** shows the graph in three dimensions, each community in its own region
 of space: drag to turn it, right-drag to move it, the wheel to zoom.
@@ -1604,6 +1655,16 @@ it as a draft.
 The **Calendario** icon of the desktop opens your own calendar, your
 organizations' and those shared with you, by day, week, month or list.
 
+- **Agenda lateral** (taskbar): a seven-day list beside the desktop, starting
+  today. Use the arrows to move a week, **Hoy** to come back, and **Solo
+  recordatorios pendientes** to hide everything except unfinished reminders.
+  Open a reminder to mark it done. The full calendar and the panel share changes.
+- **External events:** connect a CalDAV account under mail, then turn on its
+  calendars in **Calendarios** in the panel. **Evento CalDAV** writes directly
+  to a visible, writable calendar of that account. Read-only calendars can be
+  displayed. The panel checks for changes every two minutes while visible, on
+  focus or with **Sincronizar ahora**. Grafito reminders and their alerts stay
+  in Grafito. Importing an .ics file is a one-time copy.
 - **Events and reminders:** only the subject is needed; days and hours, place,
   description, repetition (also «every two weeks, on Tuesday and Thursday, six
   times») and an alert, on screen or also by email, are optional. A reminder is

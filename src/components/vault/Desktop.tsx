@@ -1,3 +1,5 @@
+import { QuickPreview } from "./QuickPreview";
+import { previewKey } from "@/domain/vault/quick-preview";
 import {
   ArrowLeft,
   Briefcase,
@@ -10,6 +12,7 @@ import {
 } from "lucide-react";
 import { ChatCount } from "@/components/chat/ChatPresence";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -155,6 +158,8 @@ export function PersonalDesktop({
     windowed.folderId && portfolios.some((portfolio) => portfolio.id === windowed.folderId)
       ? windowed.folderId
       : null;
+  const [preview, setPreview] = useState<string | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
   const [picked, setPicked] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | null>(null);
   const add = (key: string) =>
@@ -321,6 +326,7 @@ export function PersonalDesktop({
         anchor={anchor}
         onSelect={select}
         onOpen={open}
+        onPreview={can(PERMISSION.notesRead) ? setPreview : undefined}
         label={trail.at(-1)?.name ?? t("Carpeta Personal")}
         onMenu={(event, key) => {
           if (!key) {
@@ -391,6 +397,9 @@ export function PersonalDesktop({
         {...arranged}
       />
       {menu}
+      {preview && can(PERMISSION.notesRead) ? (
+        <QuickPreview id={preview} onClose={closePreview} />
+      ) : null}
     </DesktopFrame>
   );
 }
@@ -795,6 +804,7 @@ export function IconGrid({
   anchor = null,
   onSelect,
   onOpen,
+  onPreview,
   onMenu,
   onDelete,
   onClipboard,
@@ -815,6 +825,7 @@ export function IconGrid({
   anchor?: string | null;
   onSelect: (keys: string[], anchor: string | null) => void;
   onOpen: (key: string) => void;
+  onPreview?: (docId: string) => void;
   /** Right click on an icon, or on the background with null. */
   onMenu?: (event: MenuEvent, key: string | null) => void;
   onDelete?: (keys: string[]) => void;
@@ -925,6 +936,13 @@ export function IconGrid({
     if (target.closest("input, textarea, select, [contenteditable='true']")) return;
     // A dialog or menu over the desktop takes the keys (Esc closes it, not the selection).
     if (useVault.getState().dialog) return;
+    const preview = onPreview && previewKey(event.nativeEvent, selected);
+    if (preview && onPreview) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) onPreview(preview);
+      return;
+    }
     const key = event.key;
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(key)) {
       event.preventDefault();

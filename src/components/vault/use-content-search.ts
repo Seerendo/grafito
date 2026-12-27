@@ -18,37 +18,37 @@ export type ContentHit = {
  * contact the server. `unavailable`: Grafeno, the search engine, does not answer.
  */
 export function useContentSearch(query: string): { hits: ContentHit[]; unavailable: boolean } {
-  const [hits, setHits] = useState<ContentHit[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
+  const q = query.trim();
+  const [answer, setAnswer] = useState<{
+    q: string;
+    hits: ContentHit[];
+    unavailable: boolean;
+  } | null>(null);
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setHits([]);
-      setUnavailable(false);
-      return;
-    }
+    if (q.length < 2) return;
     let cancelled = false;
     const handle = setTimeout(() => {
       void searchDocuments({ data: { q } })
         .then((result) => {
           if (cancelled) return;
-          setUnavailable(result.unavailable);
-          setHits(
-            result.hits.map((hit) => ({
+          setAnswer({
+            q,
+            unavailable: result.unavailable,
+            hits: result.hits.map((hit) => ({
               ...hit,
               passages: hit.passages ?? [],
               more: hit.more ?? 0,
             })),
-          );
+          });
         })
         .catch(() => {
-          if (!cancelled) setHits([]);
+          if (!cancelled) setAnswer(null);
         });
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [query]);
-  return { hits, unavailable };
+  }, [q]);
+  return answer?.q === q ? answer : { hits: [], unavailable: false };
 }

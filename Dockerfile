@@ -20,7 +20,10 @@ WORKDIR /app
 # The distribution's own fixes, often newer than the base image. The release workflow sets the date
 # so that its cache does not keep an old pass.
 ARG SECURITY_UPDATES=
+ARG INSTALL_OCR=0
 RUN echo "updates ${SECURITY_UPDATES}" && apt-get update && apt-get upgrade -y \
+ && if [ "$INSTALL_OCR" = "1" ]; then apt-get install -y --no-install-recommends \
+      tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng poppler-utils util-linux; fi \
  && rm -rf /var/lib/apt/lists/* \
  # Only the compiled output runs here: no package manager to patch or to misuse.
  && rm -rf /usr/local/lib/node_modules /opt/yarn* /usr/local/bin/npm /usr/local/bin/npx \

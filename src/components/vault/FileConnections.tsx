@@ -1,0 +1,299 @@
+import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Network } from "lucide-react";
+import { useMemo, useState } from "react";
+import { topicReason, topicStatus, useTopics } from "./use-topics";
+import { useIncomingLinks, vaultVersion } from "@/app/graph";
+import { t } from "@/app/i18n";
+import { useVault } from "@/app/vault/store";
+import {
+  connectionIndex,
+  connectionsFor,
+  crossLinks,
+  type Connection,
+} from "@/domain/vault/file-connections";
+
+const PAGE = 6;
+const direct = (node: Connection) =>
+  node.reason === "in" || node.reason === "out" || node.reason === "both";
+
+function reason(node: Connection) {
+  switch (node.reason) {
+    case "out":
+      return t("El archivo central lo enlaza");
+    case "in":
+      return t("Enlaza al archivo central");
+    case "both":
+      return t("Vínculos en ambos sentidos");
+    case "semantic":
+      return t("Similitud semántica local");
+    case "context":
+    case "content":
+      return topicReason(node.reason === "context", node.terms);
+    case "neighbors":
+      return t("Sugerencia por vínculos en común");
+    case "name":
+      return t("Nombre en común · {0}", { 0: node.terms.join(", ") });
+  }
+}
+
+/** Equal spacing with two opposed neighbours on the vertical axis of a narrow details pane. */
+function positions(count: number) {
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (2 * Math.PI * i) / count;
+    return { x: 50 + 35 * Math.sin(angle), y: 50 - 38 * Math.cos(angle) };
+  });
+}
+
+const small =
+  "inline-flex min-h-8 items-center justify-center gap-1 rounded-md px-2 text-xs hover:bg-elevated hover:text-fg disabled:opacity-40";
+
+/** Mounted only for a personal file while Grafeno and the graph permission are available. */
+export function FileConnections({ id, onOpen }: { id: string; onOpen: (id: string) => void }) {
+  const documents = useVault((state) => state.documents);
+  const portfolios = useVault((state) => state.portfolios);
+  const index = useMemo(() => connectionIndex(documents), [documents]);
+  const version = useMemo(() => vaultVersion(documents, portfolios), [documents, portfolios]);
+  const [trail, setTrail] = useState<string[]>([]);
+  const [compare, setCompare] = useState(false);
+  const [suggest, setSuggest] = useState(true);
+  const [page, setPage] = useState(0);
+  const active = trail.at(-1) ?? id;
+  const focus = index.byId.get(active) ?? index.byId.get(id);
+  const graph = useIncomingLinks(focus ? { id: focus.id } : null, {}, version, !!focus);
+  const topics = useTopics(suggest && compare && focus ? { source: focus.id } : null);
+  if (!focus) return null;
+  const message = suggest && compare ? topicStatus(topics) : "";
+
+  const all = connectionsFor(index, focus.id, graph, suggest, topics?.matches);
+  const pages = Math.ceil(all.length / PAGE);
+  const current = Math.min(page, Math.max(0, pages - 1));
+  const nodes = all.slice(current * PAGE, (current + 1) * PAGE);
+  const points = positions(nodes.length);
+  const visit = (other: string) => {
+    setTrail((previous) => [...previous.slice(-29), other]);
+    setPage(0);
+  };
+  const open = t("Abrir {0}", { 0: focus.title });
+
+  return (
+    <section
+      data-ui="file-connections"
+      aria-label={t("Red de relaciones")}
+      className="min-w-0 text-sm text-fg"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <Network className="size-4 text-accent" />
+          {t("Red de relaciones")}
+        </span>
+        {trail.length > 0 ? (
+          <button
+            type="button"
+            className={small}
+            onClick={() => {
+              setTrail((previous) => previous.slice(0, -1));
+              setPage(0);
+            }}
+          >
+            <ArrowLeft className="size-3.5" />
+            {t("Atrás")}
+          </button>
+        ) : null}
+      </div>
+      <div className="flex items-center gap-2 py-1">
+        <strong aria-live="polite" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          {focus.title}
+        </strong>
+        <button
+          type="button"
+          title={open}
+          aria-label={open}
+          className={small}
+          onClick={() => onOpen(focus.id)}
+        >
+          {t("Abrir")}
+          <ArrowUpRight className="size-3.5" />
+        </button>
+      </div>
+      <label className="mb-2 flex min-h-7 items-center gap-2 text-xs text-muted">
+        <input
+          type="checkbox"
+          checked={suggest}
+          onChange={(event) => {
+            setSuggest(event.target.checked);
+            setPage(0);
+          }}
+        />
+        {t("Incluir sugerencias")}
+      </label>
+      {suggest ? (
+        <label className="mb-2 flex min-h-7 items-center gap-2 text-xs text-muted">
+          <input
+            type="checkbox"
+            data-ui="compare-content"
+            checked={compare}
+            onChange={(event) => {
+              setCompare(event.target.checked);
+              setPage(0);
+            }}
+          />
+          {t("Comparar contenido")}
+        </label>
+      ) : null}
+      {message ? (
+        <p role="status" className="mb-2 text-xs text-muted">
+          {message}
+        </p>
+      ) : null}
+      {nodes.length ? (
+        <>
+          <div className="relative h-64 overflow-hidden rounded-lg border border-line bg-inset">
+            <svg
+              aria-hidden="true"
+              className="absolute inset-0 size-full"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+            >
+              <ellipse
+                cx="50"
+                cy="50"
+                rx="35"
+                ry="38"
+                fill="none"
+                stroke="currentColor"
+                className="text-line"
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              {crossLinks(index, nodes).map(([a, b]) => (
+                <line
+                  key={`${a}-${b}`}
+                  x1={points[a]!.x}
+                  y1={points[a]!.y}
+                  x2={points[b]!.x}
+                  y2={points[b]!.y}
+                  stroke="currentColor"
+                  className="text-muted"
+                  opacity=".65"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              {nodes.map((node, i) => (
+                <line
+                  key={node.id}
+                  x1="50"
+                  y1="50"
+                  x2={points[i]!.x}
+                  y2={points[i]!.y}
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  className={direct(node) ? "text-accent" : "text-muted"}
+                  vectorEffect="non-scaling-stroke"
+                  strokeDasharray={direct(node) ? undefined : "4 4"}
+                />
+              ))}
+            </svg>
+            <button
+              type="button"
+              onClick={() => onOpen(focus.id)}
+              aria-label={open}
+              title={open}
+              className="absolute top-1/2 left-1/2 h-11 w-[31%] -translate-x-1/2 -translate-y-1/2 truncate rounded-lg bg-accent px-1 text-xs font-semibold text-accent-fg shadow-sm"
+            >
+              {focus.title}
+            </button>
+            {nodes.map((node, i) => {
+              const title = index.byId.get(node.id)!.title;
+              const label = t("Centrar en {0}", { 0: title });
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  aria-label={label}
+                  title={`${title} · ${reason(node)}`}
+                  data-ui="connection-node"
+                  onClick={() => visit(node.id)}
+                  className={`absolute h-11 w-[27%] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-surface px-1 text-xs shadow-sm hover:bg-elevated ${direct(node) ? "border-accent" : "border-dashed border-muted"}`}
+                  style={{ left: `${points[i]!.x}%`, top: `${points[i]!.y}%` }}
+                >
+                  <span className="block text-[10px] font-semibold text-muted">{i + 1}</span>
+                  <span className="block truncate">{title}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="my-2 flex flex-wrap items-center gap-3 text-xs text-muted">
+            <span className="flex items-center gap-1">
+              <span className="w-4 border-t-2 border-accent" />
+              {t("Vínculos")}
+            </span>
+            {suggest ? (
+              <span className="flex items-center gap-1">
+                <span className="w-4 border-t-2 border-dashed border-muted" />
+                {t("Sugerencias")}
+              </span>
+            ) : null}
+          </div>
+          <ol className="divide-y divide-line">
+            {nodes.map((node, i) => {
+              const title = index.byId.get(node.id)!.title;
+              return (
+                <li key={node.id} className="flex min-w-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => visit(node.id)}
+                    title={t("Centrar en {0}", { 0: title })}
+                    className="flex min-w-0 flex-1 items-start gap-2 rounded-md p-1.5 text-left hover:bg-elevated"
+                  >
+                    <span className="text-xs text-muted">{i + 1}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      <span className="line-clamp-2">{title}</span>
+                      <span className="block text-xs text-muted">{reason(node)}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    title={t("Abrir {0}", { 0: title })}
+                    aria-label={t("Abrir {0}", { 0: title })}
+                    className={small}
+                    onClick={() => onOpen(node.id)}
+                  >
+                    <ArrowUpRight className="size-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          {pages > 1 ? (
+            <div className="flex items-center justify-between gap-1 text-xs text-muted">
+              <button
+                type="button"
+                aria-label={t("Anterior")}
+                className={small}
+                disabled={!current}
+                onClick={() => setPage(current - 1)}
+              >
+                <ChevronLeft className="size-4" />
+              </button>
+              <span>
+                {current + 1} / {pages}
+              </span>
+              <button
+                type="button"
+                aria-label={t("Siguiente")}
+                className={small}
+                disabled={current + 1 === pages}
+                onClick={() => setPage(current + 1)}
+              >
+                <ChevronRight className="size-4" />
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <p className="py-3 text-xs text-muted">
+          {graph ? t("Sin vínculos.") : t("Consultando vínculos…")}
+        </p>
+      )}
+    </section>
+  );
+}

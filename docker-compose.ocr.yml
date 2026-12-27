@@ -1,0 +1,10 @@
+# Optional offline recognition for the app's existing indexing pass.
+# docker compose -f docker-compose.yml -f docker-compose.ocr.yml up -d --build
+services:
+  app:
+    build:
+      context: .
+      args:
+        INSTALL_OCR: "1"
+    environment:
+      GRAFITO_OCR: ${GRAFITO_OCR:-spa+eng}

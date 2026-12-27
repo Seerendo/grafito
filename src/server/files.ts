@@ -1,10 +1,11 @@
+import { OCR_BYTES, ocrEnabled, scanText } from "./index/ocr.ts";
 import { indexBody } from "@/domain/search-text";
 import { officeText } from "./office-text.ts";
 import { blockUnsafeBlob } from "./clamav";
 import type { Sql } from "@/lib/db";
 import { pagePlainText } from "@/domain/vault/pdf-text";
 import type { Document, VaultFile } from "@/domain/vault/types";
-import { deleteBlob, getBlob, putBlob, readBlob } from "./blobs";
+import { blobSize, deleteBlob, getBlob, putBlob, readBlob } from "./blobs";
 
 /**
  * Server file keys, legacy data-URL conversion and safe HTTP delivery. Objects live under
@@ -152,7 +153,12 @@ export async function removeUserFiles(sql: Sql, userId: string): Promise<void> {
 const TEXTUAL = /json|xml|svg|csv|markdown|javascript|yaml/;
 
 /** Extract readable text from text formats, Office/OpenDocument files and text-bearing PDFs. */
-export async function fileText(sql: Sql, doc: Document, max = 20_000): Promise<string | null> {
+export async function fileText(
+  sql: Sql,
+  doc: Document,
+  max = 20_000,
+  indexing = false,
+): Promise<string | null> {
   const file = doc.file;
   if (!file) return null;
   const mime = (file.mime || "").toLowerCase();
@@ -166,7 +172,14 @@ export async function fileText(sql: Sql, doc: Document, max = 20_000): Promise<s
       TEXTUAL.test(mime) ||
       /\.(md|txt|csv|json|svg|xml|ya?ml|tex)$/i.test(file.name));
   const pdf = mime === "application/pdf" || /\.pdf$/i.test(file.name);
-  if (!textual && !office && !pdf && !drawing) return null;
+  const recognize = indexing && ocrEnabled();
+  const photo =
+    recognize && /\.(png|jpe?g)$/i.test(file.name) && !textual && !office && !drawing && !pdf;
+  if (!textual && !office && !pdf && !drawing && !photo) return null;
+  if (photo) {
+    const size = file.key ? await blobSize(sql, file.key) : file.dataUrl?.length;
+    if (!size || size > (file.key ? OCR_BYTES : (OCR_BYTES * 4) / 3 + 512)) return null;
+  }
   let bytes: Uint8Array | null = null;
   if (file.key) bytes = await readBlob(sql, file.key);
   else if (file.dataUrl) bytes = decodeDataUrl(file.dataUrl)?.bytes ?? null;
@@ -177,7 +190,11 @@ export async function fileText(sql: Sql, doc: Document, max = 20_000): Promise<s
   else if (office) raw = officeText(file.name, bytes);
   // Extract drawing text rather than raw Excalidraw scene JSON.
   else if (drawing) raw = drawingText(bytes);
-  else raw = await pdfText(bytes, max);
+  else if (photo) raw = await scanText(bytes);
+  else {
+    raw = await pdfText(bytes, max);
+    if (!raw?.trim() && recognize) raw = await scanText(bytes);
+  }
   if (!raw) return null;
   // Cleaned before it is cut, as the index has it: both count characters from the same place.
   raw = indexBody([raw], Infinity);

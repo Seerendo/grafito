@@ -757,7 +757,8 @@ export function ListView({
   onDay,
   onMenu,
   empty,
-}: ViewProps & { empty: string }) {
+  compact = false,
+}: ViewProps & { empty: string; compact?: boolean }) {
   const today = dateKey(new Date());
   const groups = days
     .map((day) => {
@@ -805,10 +806,12 @@ export function ListView({
                   data-answer={entry.answer || undefined}
                   onClick={(event) => onOpen(entry, event.currentTarget.getBoundingClientRect())}
                   onContextMenu={menuOf(onMenu, entry)}
-                  className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-1.5 text-left text-sm hover:brightness-[1.08]"
+                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-3 py-1.5 text-left text-sm hover:brightness-[1.08] ${compact ? "flex-wrap gap-x-1 gap-y-0.5" : "gap-3"}`}
                   style={entryStyle(entry)}
                 >
-                  <span className="w-24 shrink-0 text-xs text-muted tabular-nums">
+                  <span
+                    className={`shrink-0 text-xs text-muted tabular-nums ${compact ? "w-full" : "w-24"}`}
+                  >
                     {entry.allDay
                       ? t("Todo el día")
                       : entry.point

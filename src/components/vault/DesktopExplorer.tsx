@@ -1,3 +1,4 @@
+import { previewKey } from "@/domain/vault/quick-preview";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, LayoutGrid, List, PanelRight } from "lucide-react";
 import {
   useEffect,
@@ -26,7 +27,11 @@ import {
   type Sort,
   type SortKey,
 } from "@/domain/vault/desktop";
-import { vaultVersion } from "@/app/graph";
+import { useGraphAvailable, vaultVersion } from "@/app/graph";
+import { usePermissions } from "@/app/permissions";
+import { PERMISSION } from "@/domain/permissions";
+import { Organize } from "./Organize";
+import { FileConnections } from "./FileConnections";
 import { isExternalFileDrag } from "./ingest-files";
 import { GraphView } from "./GraphView";
 import { folderLook } from "./folder-look";
@@ -195,6 +200,7 @@ export function IconList({
   anchor = null,
   onSelect,
   onOpen,
+  onPreview,
   onMenu,
   onDelete,
   onClipboard,
@@ -211,6 +217,7 @@ export function IconList({
   anchor?: string | null;
   onSelect: (keys: string[], anchor: string | null) => void;
   onOpen: (key: string) => void;
+  onPreview?: (docId: string) => void;
   onMenu?: (event: MenuEvent, key: string | null) => void;
   onDelete?: (keys: string[]) => void;
   /** Ctrl+C with something selected, and Ctrl+V. */
@@ -266,8 +273,20 @@ export function IconList({
   };
 
   const keyDown = (event: KeyboardEvent) => {
-    if ((event.target as HTMLElement).closest("input, textarea, select")) return;
+    if (
+      (event.target as HTMLElement).closest(
+        "input, textarea, select, [contenteditable=true], [data-sort-column]",
+      )
+    )
+      return;
     if (useVault.getState().dialog) return;
+    const preview = onPreview && previewKey(event.nativeEvent, selected);
+    if (preview && onPreview) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) onPreview(preview);
+      return;
+    }
     const key = event.key;
     if (["ArrowUp", "ArrowDown", "Home", "End"].includes(key)) {
       event.preventDefault();
@@ -760,6 +779,8 @@ export function DocumentDetails({
   onCollapse?: () => void;
 }) {
   const document = useVault((state) => state.documents.find((item) => item.id === id));
+  const graphOn = useGraphAvailable();
+  const can = usePermissions();
   if (!document) return null;
   const kind = iconKind(document);
   const Icon = ICONS[kind];
@@ -788,6 +809,12 @@ export function DocumentDetails({
       >
         {t("Abrir")}
       </button>
+      {can(PERMISSION.notesRead) ? <Organize key={id} item={document} onOpen={onOpen} /> : null}
+      {graphOn && can(PERMISSION.notesRead) ? (
+        <div className="mt-3 border-t border-line py-3">
+          <FileConnections key={id} id={id} onOpen={onOpen} />
+        </div>
+      ) : null}
     </aside>
   );
 }
