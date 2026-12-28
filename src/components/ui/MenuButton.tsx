@@ -24,6 +24,8 @@ export function MenuButton({
     if (!menu || !byKey.current) return;
     // Once it is in its place: until then it is hidden, and takes no focus.
     const frame = requestAnimationFrame(() => {
+      // Closed meanwhile, as a page that scrolls does: its focus would go with it.
+      if (!byKey.current) return;
       const all = document.querySelectorAll<HTMLElement>('body > [role="menu"]');
       [...all].at(-1)?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
     });
