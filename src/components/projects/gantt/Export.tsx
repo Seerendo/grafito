@@ -167,6 +167,8 @@ export function GanttExport({ rows, links, today, zoom, title, isGroup }: Props)
       <button
         ref={button}
         type="button"
+        aria-label={t("Imprimir y exportar")}
+        title={t("Imprimir y exportar")}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -191,7 +193,7 @@ export function GanttExport({ rows, links, today, zoom, title, isGroup }: Props)
         className="flex h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm text-muted hover:bg-elevated hover:text-fg"
       >
         <Printer aria-hidden="true" className="size-4" />
-        {t("Imprimir y exportar")}
+        <span className="hidden @xl:inline">{t("Imprimir y exportar")}</span>
         <ChevronDown aria-hidden="true" className="size-3.5" />
       </button>
       {menu.element}

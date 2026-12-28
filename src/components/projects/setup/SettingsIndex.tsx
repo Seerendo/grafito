@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
+import { showInPage } from "@/app/projects/in-page";
 
 /** A part of the settings that the index names; one that shows nothing is not in it. */
 export function Part({ id, label, children }: { id: string; label: string; children: ReactNode }) {
@@ -18,13 +19,9 @@ export function Part({ id, label, children }: { id: string; label: string; child
 const partsIn = (root: HTMLElement) => [
   ...root.querySelectorAll<HTMLElement>(":scope > [data-part]:not(:empty)"),
 ];
-/** Only the page under the tabs moves: `scrollIntoView` moves also what is around it. */
 const go = (part: HTMLElement | null | undefined) => {
   if (!part) return;
-  let page = part.parentElement;
-  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
-  if (page)
-    page.scrollTop += part.getBoundingClientRect().top - page.getBoundingClientRect().top - GAP;
+  showInPage(part, GAP);
   part.focus({ preventScroll: true });
 };
 const GAP = 16;

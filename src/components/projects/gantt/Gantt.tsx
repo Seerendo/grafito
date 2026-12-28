@@ -22,6 +22,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { t } from "@/app/i18n";
+import { showInPage } from "@/app/projects/in-page";
 import { Select } from "@/components/ui/Select";
 import { dayNumber } from "@/domain/calendar/time";
 import {
@@ -184,6 +185,11 @@ export function Gantt({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // Asked for from the list, the drawing is what one wants to see.
+  useEffect(() => {
+    if (drawn && root.current) showInPage(root.current, 8);
+  }, [drawn]);
 
   /** What there is to draw. In steps: most movements of the scroll change nothing. */
   const look = useCallback(() => {
@@ -635,7 +641,7 @@ export function Gantt({
             aria-colcount={COLUMNS.length}
             onScroll={onScroll}
             onKeyDown={onKey}
-            className="absolute inset-0 overflow-auto overscroll-contain"
+            className="absolute inset-0 overflow-auto overscroll-x-contain"
           >
             <div
               className="sticky top-0 z-20 flex"

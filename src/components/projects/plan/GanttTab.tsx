@@ -182,7 +182,7 @@ export function GanttTab({
   };
 
   return (
-    <div data-ui="gantt" className="flex h-full min-h-96 flex-col gap-3">
+    <div data-ui="gantt" className="flex min-h-full flex-col gap-3">
       {plan.noCalendar ? <NoCalendar doors={doors} /> : null}
       {plan.problem ? (
         <p role="alert" className="text-sm text-danger">
@@ -270,29 +270,32 @@ export function GanttTab({
         </p>
       ) : null}
       {rows.length ? (
-        <div
-          className={`min-h-0 flex-1 overflow-hidden rounded-xl border ${trial ? "border-accent/60" : "border-line"}`}
-        >
-          <Gantt
-            label={t("Diagrama de {0}", { 0: project.name })}
-            rows={rows}
-            links={shown.links}
-            today={shown.today}
-            zoom={zoom}
-            onZoom={setZoom}
-            closed={closed}
-            onToggle={(id, open) =>
-              setClosed((was) => {
-                const next = new Set(was);
-                if (open) next.delete(id);
-                else next.add(id);
-                return next;
-              })
-            }
-            onOpen={(id) => onOpen(refs.get(id)!)}
-            onChange={plan.may.change ? attempt : undefined}
-            isWorking={worked ? isWorking : undefined}
-          />
+        // Room for its tools, the dates and some rows: in a short window it is the page that moves.
+        <div className="relative min-h-72 flex-1">
+          <div
+            className={`absolute inset-0 overflow-hidden rounded-xl border ${trial ? "border-accent/60" : "border-line"}`}
+          >
+            <Gantt
+              label={t("Diagrama de {0}", { 0: project.name })}
+              rows={rows}
+              links={shown.links}
+              today={shown.today}
+              zoom={zoom}
+              onZoom={setZoom}
+              closed={closed}
+              onToggle={(id, open) =>
+                setClosed((was) => {
+                  const next = new Set(was);
+                  if (open) next.delete(id);
+                  else next.add(id);
+                  return next;
+                })
+              }
+              onOpen={(id) => onOpen(refs.get(id)!)}
+              onChange={plan.may.change ? attempt : undefined}
+              isWorking={worked ? isWorking : undefined}
+            />
+          </div>
         </div>
       ) : (
         <p className="rounded-xl border border-dashed border-line p-6 text-sm text-muted">

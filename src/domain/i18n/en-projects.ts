@@ -2667,4 +2667,5 @@ export const enProjects: Record<string, string> = {
   "Quitar esta vista": "Remove this view",
   "Papelera de paquetes": "Trash of packages",
   "Más de {0}": "More of {0}",
+  "Sin calendario laboral": "No working calendar",
 };
