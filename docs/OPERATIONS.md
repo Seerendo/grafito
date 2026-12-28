@@ -369,6 +369,12 @@ a Postgres of its own.
 - Not measured at this size: Grafeno's index (search inside documents) and the
   mail synchronization.
 
+### With many projects
+
+With a million work packages in a thousand projects, opening a project, a package or one's own tasks takes about a tenth of a second;
+looking at all the projects at once, about one second. The figures and what was not measured are in
+[Projects: engine](PROJECTS-ENGINE.md#83-load-phase-14).
+
 ## WebDAV
 
 Open `https://notes.example.com/dav` (or `http://<the server>:8080/dav`) in a

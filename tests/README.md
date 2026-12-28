@@ -53,4 +53,4 @@ needs the same services and runs three `mail-sync` for a while.
 `admin-people.e2e.mjs`, `space.e2e.mjs`, `api.e2e.mjs` (the whole REST API with a token, no
 browser) and `everyday.e2e.mjs` (public links, forms, CSV, table views, search, graph, keyboard,
 account and Git webhook) need only the app. `load.mjs` fills a database of its own with a million people and
-measures many requests at once: its header says how to run it.
+measures many requests at once: its header says how to run it. `projects-load.mjs` does the same with projects.

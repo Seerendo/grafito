@@ -1298,6 +1298,50 @@ test stack. The ones about several connections need the PostgreSQL of that stack
 In every phase: typecheck, lint, the suites there are, and a restore of a backup that keeps
 identifiers, relations and history.
 
+### 8.3 Load, phase 14
+
+Measured in December 2026 with `tests/e2e/projects-load.mjs`, which fills a database of its own and asks through the API. The app had 2
+processors and 1 GB; PostgreSQL 16 and the program that asks were on the same computer of 16 threads. Ten requests at once, without a pause.
+These are measurements of one computer, and not a promise.
+
+| What is asked            | 100,000 packages, 100 projects, 1,000 people: median / 95% / per second | 1,000,000 packages, 1,000 projects, 10,000 people |
+| ------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------- |
+| My tasks                 | 53 / 69 ms / 186                                                        | 56 / 77 ms / 174                                  |
+| List of a project        | 70 / 89 ms / 141                                                        | 75 / 97 ms / 131                                  |
+| List of a large project  | 87 / 110 ms / 115                                                       | 105 / 140 ms / 95                                 |
+| One package              | 64 / 74 ms / 157                                                        | 76 / 108 ms / 126                                 |
+| A change                 | 82 / 100 ms / 120                                                       | 93 / 119 ms / 105                                 |
+| A new package            | 61 / 74 ms / 160                                                        | 68 / 87 ms / 143                                  |
+| The load of a person     | 91 / 118 ms / 119                                                       | 66 / 101 ms / 140                                 |
+| The load of everybody    | 197 / 244 ms / 49                                                       | 208 / 295 ms / 46                                 |
+| The plan of a project    | 195 / 240 ms / 50                                                       | 209 / 258 ms / 47                                 |
+| The plan of a large one  | 1.2 / 1.5 s / 8                                                         | 1.4 / 1.7 s / 7                                   |
+| Late, in every project   | 138 / 161 ms / 72                                                       | 0.9 / 1.2 s / 10                                  |
+| A word, in every project | 81 / 106 ms / 132                                                       | 1.0 / 1.2 s / 13                                  |
+| All mixed, 10 at once    | 62 / 132 ms / 139                                                       | 79 / 195 ms / 63                                  |
+| All mixed, 100 at once   | 0.5 / 1.3 s / 134                                                       | 0.9 / 2.1 s / 73                                  |
+
+None failed. The app used about one processor and 140 to 230 MB; PostgreSQL, 4 to 5 processors and 1.6 to 1.9 GB. The database of a million was 4.3 GB.
+The large plan had 5,263 packages in the first column.
+
+- **What was changed to get there**: the children of a package are looked for inside its project, so an index answers; the list and the progress of some
+  projects only read those; and PostgreSQL does not compile queries (`jit = off`, `src/lib/db.ts`), which cost more than they took.
+- **What remains slow**: looking at every project at once with a million packages, for who reaches all of them, sorts everything they see. It is about a
+  second; inside a project it is not noticed.
+- **Not measured**: Grafeno with a million packages, federation of many institutions, the network, and several instances of the app with projects.
+  The drawing of the Gantt is measured in [scheduling](PROJECTS-SCHEDULING.md).
+
+### 8.4 Restore, accessibility and the review of security, phase 14
+
+- **Restore** (`tests/e2e/projects-restore.e2e.mjs`): a real backup of the service `backup` is restored in another database and compared with the one it came from: every
+  row of the tables of projects, packages, workflows, plan, hours, baselines, rules and service desk, who reaches what, the triggers, the constraints and
+  the indexes. The history still refuses to be changed. Files are not in those tables: they are of the backup of MinIO, as the rest
+  ([Operations](OPERATIONS.md#restore-to-a-point-in-time)). The projection of Grafeno is made again, not restored.
+- **Accessibility** (`tests/e2e/projects-accessibility.e2e.mjs`): axe-core looks for faults of WCAG 2.2 A and AA in 17 screens, on a desk in light and dark and on a phone.
+  An automatic look finds only part of the faults: nobody has tried them with a screen reader yet, and it is not a declaration of conformity.
+- **OpenProject**: its reader was tried with a real server, version 18.0, bringing its sample project: 14 packages, what is inside what, five links, estimates, hours, a comment and a file.
+  A field of its own was only tried with the server made for the tests.
+
 ## 9. Roadmap and decisions
 
 ### 9.1 Phases
@@ -1348,4 +1392,4 @@ says what changing it later costs.
 - **Forms, flows and views can grow without end.** Closed lists, no expressions, a matrix instead of a canvas.
 - **`project_access` runs in every request.** 2.5 ms measured with 100 projects. With thousands, the
   administrator's branch is the one to look at.
-- **Not measured**: PostgreSQL 16, several connections, one million packages, custom fields used by real people.
+- **Measured in phase 14** (§8.3). Not measured: custom fields used by real people.

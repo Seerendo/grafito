@@ -200,7 +200,7 @@ Each phase is committed with its tests, documentation and a green CI before the 
 | **11. Federation**                 | `0123`, `0124`   | M    | Figures by delegation; nothing copied to the Hub                                                                          |
 | **12. Service Desk**               | `0125`, `0126`   | L    | Portal, queues, SLA, mail to ticket                                                                                       |
 | **13. Imports and exports**        | `0127`           | L    | Simulation, repeatable import, report of what was lost                                                                    |
-| 14. Consolidation                  | —                | M    | Load, security, accessibility, restore                                                                                    |
+| **14. Consolidation**              | —                | M    | Load, security, accessibility, restore: §8.3 and §8.4 of the engine document                                              |
 
 **The MVP is phases 1 to 7.** Numbers of migrations shift if another change takes one first.
 

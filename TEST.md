@@ -4070,7 +4070,7 @@ mailbox and a server that sends: `tests/e2e/desk.e2e.mjs`.
 ## Round 206: projects, phase 13 (imports and exports)
 
 Server tests: `imports.test.ts`, `imports-zip.test.ts` and `projects-export.test.ts`; of what is read, `domain/imports/` and `domain/projects/xlsx.test.ts`.
-OpenProject is a server made for the test: **it has not been tried with a real one**. In Chrome: `tests/e2e/imports.e2e.mjs`.
+OpenProject is a server made for the test; a real one was tried in round 207. In Chrome: `tests/e2e/imports.e2e.mjs`.
 
 | Test                                                                                              | Result |
 | ------------------------------------------------------------------------------------------------- | ------ |
@@ -4085,6 +4085,18 @@ OpenProject is a server made for the test: **it has not been tried with a real o
 | The key goes only to its server, never to where a file is kept, and is gone at the end            | ✅     |
 | Internal comments, dangerous files and those that arrive different do not come, and it is told    | ✅     |
 | What goes out has only what who asks may download                                                 | ✅     |
+
+## Round 207: projects, phase 14 (consolidation)
+
+The figures of load are in [Projects: engine](docs/PROJECTS-ENGINE.md#83-load-phase-14).
+
+| Test                                                                                                              | Result |
+| ----------------------------------------------------------------------------------------------------------------- | ------ |
+| `projects-load.mjs` with 100,000 and 1,000,000 packages: no request fails                                         | ✅     |
+| `projects-restore.e2e.mjs`: a real backup, restored, has the same rows, access, triggers, constraints and indexes | ✅     |
+| The history of a restored project still cannot be changed                                                         | ✅     |
+| `projects-accessibility.e2e.mjs`: 17 screens with axe-core, on a desk in light and dark and on a phone            | ✅     |
+| The sample project of a real OpenProject 18.0 is brought whole                                                    | ✅     |
 
 ## Useful commands
 
