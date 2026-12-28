@@ -187,6 +187,9 @@ export function WorkTable({
       else next.delete(id);
     setChosen(next);
   };
+  /** Where there is no room, the reference goes under the title. */
+  const both = columns.includes("title") && columns.includes("ref");
+  const refs = both ? "hidden @lg:table-cell" : "";
   const [sorted] = view.query.sort;
   const sortBy = (name: string) =>
     onSort(
@@ -214,7 +217,7 @@ export function WorkTable({
           <thead>
             <tr className="border-b border-line text-left text-muted">
               {movable ? (
-                <th scope="col" className="w-7">
+                <th scope="col" className="hidden w-7 @lg:table-cell">
                   <span className="sr-only">{t("Mover")}</span>
                 </th>
               ) : null}
@@ -238,7 +241,7 @@ export function WorkTable({
                     key={column}
                     scope="col"
                     aria-sort={on ? (sorted.down ? "descending" : "ascending") : undefined}
-                    className="font-medium whitespace-nowrap"
+                    className={`font-medium whitespace-nowrap ${column === "ref" ? refs : ""}`}
                   >
                     {sort ? (
                       <button
@@ -309,7 +312,7 @@ export function WorkTable({
                     } ${drag.dragging?.id === item.id ? "opacity-50" : ""}`}
                   >
                     {movable ? (
-                      <td className="w-7">
+                      <td className="hidden w-7 @lg:table-cell">
                         {item.works ? (
                           <span
                             {...drag.grip(item)}
@@ -344,7 +347,7 @@ export function WorkTable({
                         <td
                           key={column}
                           data-column={column}
-                          className={`relative px-3 py-1 align-middle ${column === "statusId" ? "min-w-36" : ""}`}
+                          className={`relative px-3 py-1 align-middle ${column === "statusId" ? "min-w-36" : ""} ${column === "ref" ? refs : ""}`}
                         >
                           {/* What it says stays under what changes it: no column changes its width. */}
                           <div className={open ? "invisible" : ""}>
@@ -361,6 +364,7 @@ export function WorkTable({
                                     : null
                                 }
                                 tree={isTree}
+                                says={both}
                                 onOpen={() => onOpen(item.ref)}
                               />
                             ) : column === "ref" ? (
@@ -526,6 +530,7 @@ function Title({
   depth,
   branch,
   tree,
+  says,
   onOpen,
 }: {
   item: FoundPackage;
@@ -533,13 +538,15 @@ function Title({
   /** Only of one with others inside. */
   branch: { open: boolean; onTurn: () => void } | null;
   tree: boolean;
+  /** Whether it says its reference where that has no column. */
+  says: boolean;
   onOpen: () => void;
 }) {
   const Icon = iconOf(item.type.icon);
   return (
     <div
       style={{ paddingLeft: `${Math.min(depth, 8) * 1.25}rem` }}
-      className="flex min-w-60 items-center gap-1"
+      className="flex min-w-40 items-center @lg:min-w-60 gap-1"
     >
       {branch ? (
         <button
@@ -571,7 +578,14 @@ function Title({
             <Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
           </span>
         ) : null}
-        <span className="min-w-0">{item.title}</span>
+        <span className="min-w-0">
+          <span className="block">{item.title}</span>
+          {says ? (
+            <span className="block font-mono text-xs font-normal text-muted @lg:hidden">
+              {item.ref}
+            </span>
+          ) : null}
+        </span>
       </button>
     </div>
   );

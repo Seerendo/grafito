@@ -1094,6 +1094,8 @@ test("the table: its actions at the end, its columns chosen and kept, its tools 
   const info = last.getByRole("button", { name: /^Detalle de/ });
   const box = await info.boundingBox();
   assert.ok(box.x > 0 && box.x + box.width <= 382, "in sight without scrolling");
+  const title = await row.getByText("Paquete 1", { exact: false }).first().boundingBox();
+  assert.ok(title.width >= 60 && title.x + title.width <= box.x, "the title is not covered");
   await shot("tabla-estrecha");
   await page.setViewportSize({ width: 1536, height: 816 });
   await press(table, "Elegir columnas");
