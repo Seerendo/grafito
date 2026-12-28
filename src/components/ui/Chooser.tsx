@@ -11,6 +11,8 @@ export type Choosable = {
   dot?: string;
   /** What choosing it does, under its name. */
   hint?: string;
+  /** In a tree, how deep it is: drawn while nothing is looked for; then, its hint says where it is. */
+  depth?: number;
 };
 /** From this many, they are looked for by their name. */
 const MANY = 8;
@@ -46,7 +48,13 @@ export function Chooser({
   latest.current = onClose;
   const searches = (choices?.length ?? 0) > MANY;
   const shown = useMemo(
-    () => (choices ?? []).filter((one) => plain(one.name).includes(plain(text.trim()))),
+    () =>
+      (choices ?? []).filter((one) =>
+        // In a tree, what is inside is found by the name of what it is in too.
+        plain(one.depth === undefined ? one.name : `${one.name} ${one.hint ?? ""}`).includes(
+          plain(text.trim()),
+        ),
+      ),
     [choices, text],
   );
   const current = shown.findIndex((one) => one.id === value);
@@ -134,6 +142,11 @@ export function Chooser({
             data-active={index === active}
             onMouseMove={() => index !== active && setAt(index)}
             onClick={() => onPick(one.id)}
+            style={
+              one.depth && !text.trim()
+                ? { paddingLeft: `${0.625 + Math.min(one.depth, 6) * 1.25}rem` }
+                : undefined
+            }
             className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 ${
               index === active ? "bg-elevated" : ""
             }`}
@@ -143,7 +156,9 @@ export function Chooser({
             ) : null}
             <span className="grid min-w-0 flex-1 [overflow-wrap:anywhere]">
               {one.name}
-              {one.hint ? <span className="text-xs text-muted">{one.hint}</span> : null}
+              {one.hint && (one.depth === undefined || text.trim()) ? (
+                <span className="text-xs text-muted">{one.hint}</span>
+              ) : null}
             </span>
             {one.id === value ? (
               <Check aria-hidden="true" className="size-4 shrink-0 text-accent" />

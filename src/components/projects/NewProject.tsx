@@ -3,7 +3,7 @@ import { t } from "@/app/i18n";
 import { FIELD, KINDS, PLAIN, PRIMARY } from "@/app/projects/look";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
-import { withPaths } from "@/domain/orgs";
+import { orgTree, rooted, type Org } from "@/domain/orgs";
 import { cleanCode } from "@/domain/projects/refs";
 import {
   projectChoices,
@@ -12,6 +12,7 @@ import {
   projectsList,
 } from "@/server/projects.functions";
 import type { ListedProject, ProjectKind } from "@/server/projects/projects";
+import { OrgField } from "./OrgField";
 import { Labeled } from "./parts";
 
 /** Making a project, a program, a portfolio or a template. It starts private. */
@@ -35,7 +36,7 @@ export function NewProject({
   const [orgId, setOrgId] = useState(parent?.orgId ?? "");
   const [parentId, setParentId] = useState(parent?.id ?? "");
   const [templateId, setTemplateId] = useState("");
-  const [orgs, setOrgs] = useState<{ id: string; path: string }[] | null>(null);
+  const [orgs, setOrgs] = useState<Org[] | null>(null);
   const [parents, setParents] = useState<ListedProject[]>([]);
   const [templates, setTemplates] = useState<ListedProject[]>([]);
   const [error, setError] = useState("");
@@ -46,7 +47,7 @@ export function NewProject({
       .catch(() => null)
       .then((answer) => {
         if (!answer?.ok) return setError(answer?.error ?? "No se pudo completar.");
-        const found = withPaths(answer.orgs);
+        const found = orgTree(rooted(answer.orgs));
         setOrgs(found);
         setOrgId((before) =>
           found.some((org) => org.id === before) ? before : (found[0]?.id ?? ""),
@@ -135,20 +136,15 @@ export function NewProject({
             })}
           </span>
         </Labeled>
-        <Labeled label={t("Organización")}>
-          <Select value={orgId} onChange={setOrgId}>
-            {(orgs ?? []).map((org) => (
-              <option key={org.id} value={org.id}>
-                {org.path}
-              </option>
-            ))}
-          </Select>
+        <div className="grid content-start gap-1.5 text-sm">
+          <span className="text-muted">{t("Organización")}</span>
+          <OrgField orgs={orgs} value={orgId} onChange={setOrgId} />
           {orgs && !orgs.length ? (
             <span className="text-xs text-danger">
               {t("No estás en ninguna organización que tenga proyectos.")}
             </span>
           ) : null}
-        </Labeled>
+        </div>
         {template ? null : (
           <>
             <Labeled label={t("Qué es")}>

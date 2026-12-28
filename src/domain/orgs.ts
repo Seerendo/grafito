@@ -73,3 +73,11 @@ export function treeRows<T extends Org & { path: string }>(
 export function wouldCycle(orgs: readonly Org[], id: string, parentId: string | null): boolean {
   return parentId !== null && orgSubtree(orgs, id).has(parentId);
 }
+
+/** Those inside one that is not among them hang from nothing: they are roots here. */
+export function rooted(orgs: readonly Org[]): Org[] {
+  const here = new Set(orgs.map((org) => org.id));
+  return orgs.map((org) =>
+    org.parentId && !here.has(org.parentId) ? { ...org, parentId: null } : org,
+  );
+}
