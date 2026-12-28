@@ -31,6 +31,48 @@ const rowsOf = (sql: Sql, typeId: string | null, projectId: string | null) => sq
     and (project_id is null or project_id = ${projectId}) order by position, id
 `;
 
+export type FieldUse = {
+  fieldId: string;
+  typeId: string;
+  /** In the form of the type for everybody, or only where some project added it. */
+  everywhere: boolean;
+  required: boolean;
+  /** Projects whose form of that type has it, and those of them that who asks may see. */
+  count: number;
+  projects: { id: string; name: string }[];
+};
+const SOME = 20;
+
+/** Where each field is asked for: by type, and in which projects. */
+export const fieldUses = (sql: Sql, actor: Actor) => sql<FieldUse>`
+  with pair as (select distinct field_id, type_id from work_type_field),
+  used as (
+    select pair.field_id, pair.type_id, base.id is not null and not base.hidden as everywhere,
+      coalesce(base.required and not base.hidden, false) as required, p.id as project_id, p.name
+    from pair
+    left join work_type_field base on base.field_id = pair.field_id
+      and base.type_id = pair.type_id and base.project_id is null
+    left join project_type u on u.type_id = pair.type_id
+    left join work_type_field own on own.field_id = pair.field_id
+      and own.type_id = pair.type_id and own.project_id = u.project_id
+    left join project p on p.id = u.project_id and not coalesce(
+      own.hidden and not coalesce(base.required and not base.hidden, false), base.hidden, true)
+  )
+  select field_id as "fieldId", type_id as "typeId", everywhere, required,
+    count(project_id)::int as count,
+    coalesce((
+      select json_agg(json_build_object('id', x.project_id, 'name', x.name) order by x.name)
+      from (
+        select s.project_id, s.name from used s
+        where s.field_id = used.field_id and s.type_id = used.type_id
+          and (${actor.passes} or s.project_id in (select project_id from project_access(${actor.id})))
+          and s.project_id is not null
+        order by s.name limit ${SOME}
+      ) x
+    ), '[]'::json) as projects
+  from used group by field_id, type_id, everywhere, required
+`;
+
 /** The rows of every type, and those of one project over them. */
 export const readFormRows = (sql: Sql, projectId: string | null) => rowsOf(sql, null, projectId);
 

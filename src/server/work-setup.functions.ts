@@ -15,7 +15,7 @@ import {
   saveType,
   setTypeUse,
 } from "@/server/projects/flows";
-import { readFields, readFormRows, saveField, saveForm } from "@/server/projects/forms";
+import { fieldUses, readFields, readFormRows, saveField, saveForm } from "@/server/projects/forms";
 import { tellWork } from "@/server/projects/package-news";
 import {
   readVersions,
@@ -41,7 +41,7 @@ export const workSetup = createServerFn({ method: "GET" })
   .handler(
     door(setupShape, async ({ sql, actor }, { projectId }) => {
       if (projectId) await requireLevel(sql, actor.id, projectId, LEVEL.read);
-      const [setup, fields, rows, used] = await Promise.all([
+      const [setup, fields, rows, used, uses] = await Promise.all([
         readSetup(sql),
         readFields(sql),
         readFormRows(sql, projectId),
@@ -51,8 +51,9 @@ export const workSetup = createServerFn({ method: "GET" })
               from project_type where project_id = ${projectId}
             `
           : [],
+        !projectId && actor.configures ? fieldUses(sql, actor) : [],
       ]);
-      return { ...setup, fields, rows, used };
+      return { ...setup, fields, rows, used, uses };
     }),
   );
 

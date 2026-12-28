@@ -619,3 +619,42 @@ test("«Mis tareas»: what waits for me to approve it, and nothing of what waits
     assert.deepEqual(await titles(as, waiting), []);
   assert.equal(await count("quim", waiting), 1);
 });
+
+test("who configures sees where each field is asked for, and names only what they reach", async () => {
+  const [one, two] = [await project(), await project()];
+  const insert = (id: string, projectId: string | null, required: boolean, hidden: boolean) =>
+    sql`insert into work_type_field (id, type_id, project_id, field_id, position, required, hidden)
+      values (${id}, 'task', ${projectId}, 'seen', 0, ${required}, ${hidden})`;
+  await sql`insert into work_field (id, name, type, multiple, options, position)
+    values ('seen', 'Dónde', 'text', false, '{}', 0), ('added', 'Aparte', 'text', false, '{}', 1)`;
+  await insert("seen-all", null, false, false);
+  await insert("seen-two", two, false, true);
+  await sql`insert into work_type_field (id, type_id, project_id, field_id, position)
+    values ('added-one', 'task', ${one}, 'added', 0)`;
+  const uses = async (as: string, field: string) =>
+    ok(await approvals.workSetup!({ as, data: {} })).uses.find(
+      (use: { fieldId: string }) => use.fieldId === field,
+    );
+  const all = Number(
+    (
+      await sql<{ n: number }>`select count(*)::int as n from project_type where type_id = 'task'`
+    )[0]!.n,
+  );
+  const seen = await uses("root", "seen");
+  assert.equal(seen.everywhere, true);
+  assert.equal(seen.required, false);
+  assert.equal(seen.count, all - 1, "all but the one that hides it");
+  const added = await uses("root", "added");
+  assert.deepEqual([added.everywhere, added.count, added.projects.length], [false, 1, 1]);
+  // Required for everybody: a project does not hide it.
+  await sql`update work_type_field set required = true where id = 'seen-all'`;
+  assert.equal((await uses("root", "seen")).count, all);
+  // Who only configures is told how many, and the names of those they are in.
+  await sql`insert into app_role (id, name) values ('config', 'Configura') on conflict do nothing`;
+  await sql`insert into app_role_permission (role_id, permission_key)
+    values ('config', 'projects.use'), ('config', 'projects.admin') on conflict do nothing`;
+  await person("clara", "config");
+  const hers = await uses("clara", "added");
+  assert.deepEqual([hers.count, hers.projects], [1, []]);
+  assert.deepEqual(ok(await approvals.workSetup!({ as: "carla", data: {} })).uses, []);
+});
