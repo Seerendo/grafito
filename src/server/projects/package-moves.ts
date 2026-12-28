@@ -89,6 +89,11 @@ export async function movePackage(
         "Ya está en marcha y allí sigue otro flujo: solo lo mueve quien dirige el proyecto.",
         "forbidden",
       );
+    const ticket = await tx`
+      select 1 from desk_ticket where package_id = any(string_to_array(${ids}, E'\\n')) limit 1
+    `;
+    if (ticket[0])
+      throw new ProjectError("Un ticket se queda en el proyecto donde se pidió: relaciona otro.");
     // Others manage the other project, and they would see it.
     const secret = await tx`
       select 1 from work_package where id = any(string_to_array(${ids}, E'\\n')) and reserved limit 1

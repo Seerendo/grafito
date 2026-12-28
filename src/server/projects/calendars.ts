@@ -267,6 +267,15 @@ export async function daysOfProject(sql: Sql, projectId: string): Promise<Projec
   };
 }
 
+/** The business hours of a project: its calendars, the nearest first, and the time zone they are in. */
+export async function hoursOfProject(
+  sql: Sql,
+  projectId: string,
+): Promise<{ calendars: WorkCalendar[]; zone: string }> {
+  const calendars = await levelsFor(sql, "project", projectId);
+  return { calendars, zone: zoneOf(calendars) ?? "UTC" };
+}
+
 /** The hours of some people for the packages planned by effort, only on the days the project works. */
 export async function daysOfPeople(
   sql: Sql,

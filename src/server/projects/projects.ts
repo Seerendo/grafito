@@ -171,6 +171,7 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
       created_at: number;
       created_by_name: string;
       given: boolean;
+      desk: boolean;
       progress_method: NonNullable<ProjectPatch["progressMethod"]>;
       approves_time: boolean;
     }
@@ -178,7 +179,8 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
     `with reach as materialized (select project_id, level from project_access($1))
      select p.description, p.goals, p.scope, p.visibility, p.labels, p.template, p.version,
        p.created_at, p.created_by_name, p.progress_method, p.approves_time,
-       exists (select 1 from project_access($1, false) g where g.project_id = p.id) as given, ${SHOWS}
+       exists (select 1 from project_access($1, false) g where g.project_id = p.id) as given,
+       exists (select 1 from desk_queue q where q.project_id = p.id) as desk, ${SHOWS}
      where p.id = $2`,
     [actor.id, id],
   );
@@ -199,6 +201,8 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
     visibility: row.visibility,
     labels: row.labels,
     template: row.template,
+    /** Requests come in here, from people without an account. */
+    desk: row.desk,
     progressMethod: row.progress_method,
     approvesTime: row.approves_time,
     version: row.version,

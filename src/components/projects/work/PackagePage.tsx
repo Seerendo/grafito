@@ -54,6 +54,8 @@ import { Dot, Labeled } from "../parts";
 import { PackagePlan } from "../plan/PackagePlan";
 import { usePlanChange } from "../plan/use-plan-change";
 import { Approval } from "./Approval";
+import { Requester } from "../desk/Requester";
+import { useTicket } from "../desk/use-ticket";
 import { Citations } from "./Citations";
 import { Comments } from "./Comments";
 import { Locked, PackageFields } from "./CustomFields";
@@ -111,6 +113,7 @@ export function PackagePage({
   }, [workRef]);
   useEffect(() => void load(), [load, refreshed]);
   const projectId = found?.pkg.projectId;
+  const ticket = useTicket(found?.pkg.id, stamp);
   useEffect(() => {
     if (!projectId) return;
     void packageForm({ data: { projectId } })
@@ -455,7 +458,21 @@ export function PackagePage({
             <Citations packageId={pkg.id} stamp={stamp} />
             <Documents pkg={pkg} onChange={() => void load()} />
             <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />
-            <Comments pkg={pkg} me={me} people={people} onChange={() => void load()} />
+            {ticket ? (
+              <Requester
+                ticket={ticket}
+                projectId={pkg.projectId}
+                manages={pkg.may.manage}
+                onChange={() => void load()}
+              />
+            ) : null}
+            <Comments
+              pkg={pkg}
+              me={me}
+              people={people}
+              ticket={ticket}
+              onChange={() => void load()}
+            />
             <PackageHistory id={pkg.id} manages={pkg.may.manage} stamp={stamp} />
           </div>
           <Facts pkg={pkg} lists={lists} onSave={save} onOpen={onOpen} onChange={load}>

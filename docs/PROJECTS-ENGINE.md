@@ -912,8 +912,8 @@ entry, leaves it marked, takes «manage» and is audited ✔.
 
 Comments: own ones are edited, marked with the time, with the text before in the history; deleting one
 leaves the gap. They are Markdown through `MarkdownView`, which already cleans it. Mentions only offer
-who sees the package. Comments that only some may read are for Service Desk (phase 12) and need their own
-column **and** condition; until then the interface offers nothing that looks like it.
+who sees the package. In a ticket of the [service desk](#612-service-desk-phase-12) a comment may be **public**: written for
+whoever asks too. It has a column of its own, everybody in the project reads both kinds, and it is not changed later.
 
 ### 6.4 Automation, phase 9
 
@@ -1119,6 +1119,42 @@ are the calls of its chat.
 
 Not here: figures kept over time at the Hub (it would own a copy), projects shared by several Hubs, plans or dependencies across instances, and
 search of the packages of another instance.
+
+### 6.12 Service desk, phase 12
+
+**Built** (`0125_desk.sql`, `0126_desk_sla.sql`, `src/server/desk/`, `src/domain/desk/`, `src/components/projects/desk/`,
+`src/components/desk/`, `src/routes/desk/`). A ticket **is** a work package, with its states, people, files, rules and permissions;
+`desk_ticket` only adds who asks, through where, and the link they have.
+
+- **A queue** takes requests in a project, as packages of one of its types, for one of its teams. Who saves it answers for it: what comes
+  in is done with their access, asked each time, and if they stop managing the project it waits and the queue says why. Never as them: the
+  history says **Solicitante**, whose name and address are only in `desk_requester`, where they can be erased for good.
+- **Who asks has no account.** An address, of that project only. It opens nothing in Grafito but its tickets, each by a link of 192
+  random bits that is found by its hash, and that ends 90 days after closing.
+- **By mail.** The mailbox is one of whoever saves the queue, already connected in Mail, and the mail service brings its messages as
+  always; the app looks at each one once, by its `Message-ID` (`desk_mail`), and never at those from before. What cannot be taken is held
+  with its reason and tried again. It becomes:
+  - _nothing_, if a program wrote it (`Auto-Submitted`, lists, bounces, our own address);
+  - _an answer_, if it names a mail that we sent, whose id nobody else knows, or has the reference in its subject and its sender was
+    checked; and in both cases only from the address that asked;
+  - _a ticket_ otherwise.
+- **Who sends it** is believed only by the top `Authentication-Results` with the name of the server written in the queue: DMARC, or an
+  aligned DKIM. Without it the ticket says that it was not checked, and nothing automatic is sent to that address.
+- **By its portal**, `/desk/<name>`: a form with the fields of the type that were chosen, except those of people and documents. It
+  counts when the address confirms it, with a button, since programs open the links of a mail. Three a day for each address.
+- **What goes out** is only what is written as public, one comment by mail, with its author and the link. It is queued with the
+  comment, sent from the mailbox of the queue or the mail of the installation, tried six times, and the ticket says what became of it. A
+  package or a project whose classification has no public links sends nothing, and its links are closed.
+- **Loops**: every mail says that a program sent it, one acknowledgement for each person in ten minutes, 20 mails an hour from an
+  address and 300 in a queue; past that they are held.
+- **Deadlines** (`desk_clock`): until the first public answer and until it is closed, by priority, in the hours of the calendar of the
+  project, stopped in the states that are chosen. All is worked out from the states it went through, which the database writes, so no door can
+  forget it; what a closed one took does not change later. Little left (80 %) and none left are told once each, in the history and as an
+  event for the [rules](#64-automation-phase-9), which are what escalates.
+- **How it went**: from 1 to 5, once, when it is closed.
+
+Not here: files in the portal (they can go by mail), several mailboxes for a queue, reports of how the deadlines are met, answers written beforehand, and
+tickets that turn into others. A mail is kept as plain text: its HTML is not.
 
 ## 7. REST and MCP
 

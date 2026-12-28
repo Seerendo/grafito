@@ -648,6 +648,8 @@ export type NewPackage = PackagePatch & {
   today?: string;
   /** Made by the client, so that sending it twice makes one. */
   id?: string;
+  /** Required fields may be missing: who writes to the service desk does not know them. */
+  lacking?: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -678,7 +680,7 @@ const PLAN_WRITES =
 export async function createPackage(
   sql: Sql,
   actor: Actor,
-  { projectId, id: asked, ...input }: NewPackage,
+  { projectId, id: asked, lacking = false, ...input }: NewPackage,
 ): Promise<{ id: string; ref: string; again?: boolean }> {
   const own = asked?.toLowerCase();
   if (own !== undefined && !UUID.test(own))
@@ -726,7 +728,8 @@ export async function createPackage(
       throw new ProjectError(PLAN_WRITES);
     await checkDays(tx, projectId, next, new Set(given));
     const flow = flowOf(type.flow);
-    const form = await formFor(tx, input.typeId, projectId, type.flow);
+    const asks = await formFor(tx, input.typeId, projectId, type.flow);
+    const form = lacking ? asks.map((item) => ({ ...item, required: false })) : asks;
     const at = new Date(now).toISOString();
     const custom = await checkCustom(
       tx,
@@ -741,6 +744,8 @@ export async function createPackage(
       ) as { columns: Record<string, unknown>; fields: Record<string, unknown> },
     );
     const number = Number(project.last_number);
+    // What somebody without an account asks for (server/desk) is of nobody here.
+    const author = actor.via === "desk" ? null : actor.id;
     const labels = JSON.stringify(next.labels ?? []);
     await tx`
       insert into work_package (id, project_id, number, type_id, parent_id, title, description,
@@ -752,7 +757,7 @@ export async function createPackage(
       values (${id}, ${projectId}, ${number}::bigint, ${input.typeId}, ${next.parentId ?? null},
         ${next.title}, ${next.description ?? ""}, ${next.acceptance ?? ""},
         ${flow.start}, ${next.priorityId ?? null}, ${next.severityId ?? null},
-        ${actor.id}, ${actor.name}, ${next.assigneeId ?? null}, ${next.responsibleId ?? null},
+        ${author}, ${actor.name}, ${next.assigneeId ?? null}, ${next.responsibleId ?? null},
         ${next.teamId ?? null}, ${next.classification ?? null}, ${next.startDate ?? null}::date,
         ${next.endDate ?? null}::date, ${next.deadline ?? null}::date,
         array(select jsonb_array_elements_text(${labels}::jsonb)), ${number}, ${now}::bigint,
@@ -769,7 +774,7 @@ export async function createPackage(
     await writeChange(
       tx,
       projectId,
-      actor,
+      { ...actor, id: author },
       "created",
       [
         ...given.map((field) => ({ field, to: next[field] as Change["to"] })),

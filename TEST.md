@@ -4049,6 +4049,24 @@ instances: `tests/federation/work.e2e.mjs`.
 | The Hub reads figures only of the projects an instance shows, and keeps none              | ✅     |
 | A late milestone goes by the day it is where the project works                            | ✅     |
 
+## Round 205: projects, phase 12 (service desk)
+
+Server tests: `desk.test.ts`, `desk-mail.test.ts` and `desk-sla.test.ts`; of what a mail is, `domain/desk/`. In Chrome, with a real
+mailbox and a server that sends: `tests/e2e/desk.e2e.mjs`.
+
+| Test                                                                                        | Result |
+| ------------------------------------------------------------------------------------------- | ------ |
+| A mail makes one ticket, however many times it is seen, even if the ticket is deleted later | ✅     |
+| An answer goes to its ticket only from the address that asked; anybody else gets their own  | ✅     |
+| A sender that was not checked, or that forges the header that says so, gets nothing back    | ✅     |
+| What a program wrote makes nothing, and one person gets one acknowledgement in ten minutes  | ✅     |
+| An internal comment goes nowhere: neither by mail nor in the page of who asked              | ✅     |
+| A server that does not answer is tried again; an antivirus that is down loses no mail       | ✅     |
+| A request of the portal counts once its address confirms it, once, and opening it does not  | ✅     |
+| A link that is over, of a deleted ticket or that never was gives the same answer            | ✅     |
+| The time of a deadline is that of the calendar, stops where it is told and goes on after    | ✅     |
+| Little left and none left are told once each, and a rule hears them                         | ✅     |
+
 ## Useful commands
 
 ```bash

@@ -1,5 +1,6 @@
 import { t } from "@/app/i18n";
 import { CODE_EVENT } from "@/app/projects/code-look";
+import { SLA_EVENT } from "@/app/projects/desk";
 import { choicesOf, nameOfField, sayCondition } from "@/app/projects/views";
 import { ACTIONS, type Action, type Rule, type Told, type Trigger } from "@/domain/projects/rules";
 import type { WorkOptions } from "@/server/projects/query";
@@ -15,6 +16,7 @@ export const TRIGGER_NAME: Record<Trigger["on"], string> = {
   due: "Se acerca o pasa su fecha",
   weekly: "Llega un día de la semana",
   code: "Pasa algo en el código",
+  sla: "Se acaba el plazo de un ticket",
 };
 export const ACTION_NAME: Record<Action["do"], string> = {
   move: "Pasar a un estado",
@@ -131,6 +133,8 @@ export function sayTrigger(when: Trigger, options: WorkOptions): string {
         .join(", ");
     case "code":
       return when.what.map((one) => t(CODE_EVENT[one])).join(" / ");
+    case "sla":
+      return when.what.map((one) => t(SLA_EVENT[one])).join(" / ");
     default:
       return t(TRIGGER_NAME[when.on]);
   }
@@ -196,6 +200,8 @@ export function startTrigger(on: Trigger["on"]): Trigger {
       return { on, days: [1] };
     case "code":
       return { on, what: ["opened"] };
+    case "sla":
+      return { on, what: ["first-breached", "solve-breached"] };
     default:
       return { on };
   }
@@ -241,7 +247,7 @@ export const isAction = (kind: string): kind is Action["do"] =>
 /** Whether everything that has to be written is there. */
 export const isWhole = ({ trigger, actions }: Rule): boolean =>
   (trigger.on !== "weekly" || trigger.days.length > 0) &&
-  (trigger.on !== "code" || trigger.what.length > 0) &&
+  ((trigger.on !== "code" && trigger.on !== "sla") || trigger.what.length > 0) &&
   actions.length > 0 &&
   actions.every((action) =>
     action.do === "label"

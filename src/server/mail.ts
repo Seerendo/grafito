@@ -30,7 +30,17 @@ export type MailInput = Omit<MailSettings, "hasPassword"> & {
   clearPassword?: boolean;
 };
 
-export type Mail = { to: string; subject: string; text: string; html: string };
+export type Mail = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  /** Its own Message-ID, what it answers, and the headers that say it is no person's. */
+  messageId?: string;
+  inReplyTo?: string;
+  references?: string;
+  headers?: Record<string, string>;
+};
 
 const KEYS = {
   host: "mail_host",
@@ -138,10 +148,7 @@ export async function sendMail(
   try {
     await transport.sendMail({
       from: settings.fromName ? { name: settings.fromName, address: settings.from } : settings.from,
-      to: mail.to,
-      subject: mail.subject,
-      text: mail.text,
-      html: mail.html,
+      ...mail,
     });
   } catch (error) {
     throw new Error(mailProblem(error));

@@ -233,6 +233,9 @@ without the fixes. It failed there, so it catches each flaw.
   and a restart drops them.
 - A project's classification is a label for now: it does not limit who opens it, as its roles do. The names of the
   organizations are seen by whoever manages a project, to add them.
+- A service desk of a project takes what anybody on the internet writes. Its limits, what it believes of a sender and what goes out are in
+  [docs/PROJECTS-ENGINE.md](PROJECTS-ENGINE.md#612-service-desk-phase-12). If the queue does not have the name of the server that checks senders,
+  or that server lets a forged `Authentication-Results` with its name through, a sender may be false: do not give data by mail to who was not checked.
 - [Video calls](CALLS.md#security) are encrypted up to the server, not end to end,
   and so is their chat.
 - There is no second factor yet. With LDAP or SSO, use the provider's.

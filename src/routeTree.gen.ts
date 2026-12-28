@@ -29,6 +29,7 @@ import { Route as CompartidosIndexRouteImport } from './routes/compartidos/index
 import { Route as CompartidosShareIdRouteImport } from './routes/compartidos/$shareId'
 import { Route as DavIndexRouteImport } from './routes/dav/index'
 import { Route as DavSplatRouteImport } from './routes/dav/$'
+import { Route as DeskSlugRouteImport } from './routes/desk/$slug'
 import { Route as FTokenRouteImport } from './routes/f/$token'
 import { Route as FederationGoRouteImport } from './routes/federation/go'
 import { Route as FederationInRouteImport } from './routes/federation/in'
@@ -60,6 +61,8 @@ import { Route as ApiV1PortfoliosRouteImport } from './routes/api/v1/portfolios'
 import { Route as ApiV1ProjectsRouteImport } from './routes/api/v1/projects'
 import { Route as ApiV1TablesRouteImport } from './routes/api/v1/tables'
 import { Route as ApiV1WorkPackagesRouteImport } from './routes/api/v1/work-packages'
+import { Route as DeskCTokenRouteImport } from './routes/desk/c/$token'
+import { Route as DeskTTokenRouteImport } from './routes/desk/t/$token'
 import { Route as WopiFilesIdRouteImport } from './routes/wopi/files/$id'
 import { Route as ApiChatFilesIdRouteImport } from './routes/api/chat/files.$id'
 import { Route as ApiFederationV1ActionRouteImport } from './routes/api/federation/v1.$action'
@@ -69,6 +72,7 @@ import { Route as ApiGitHookIdRouteImport } from './routes/api/git/hook/$id'
 import { Route as ApiMailAttachmentsIdRouteImport } from './routes/api/mail/attachments/$id'
 import { Route as ApiMailOauthCallbackRouteImport } from './routes/api/mail/oauth/callback'
 import { Route as ApiPortfoliosIdDownloadRouteImport } from './routes/api/portfolios/$id.download'
+import { Route as ApiProjectsExportIdRouteImport } from './routes/api/projects/export/$id'
 import { Route as ApiProjectsFilesIdRouteImport } from './routes/api/projects/files.$id'
 import { Route as ApiProjectsFindingsIdRouteImport } from './routes/api/projects/findings/$id'
 import { Route as ApiProjectsHookIdRouteImport } from './routes/api/projects/hook/$id'
@@ -191,6 +195,11 @@ const DavIndexRoute = DavIndexRouteImport.update({
 const DavSplatRoute = DavSplatRouteImport.update({
   id: '/dav/$',
   path: '/dav/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeskSlugRoute = DeskSlugRouteImport.update({
+  id: '/desk/$slug',
+  path: '/desk/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FTokenRoute = FTokenRouteImport.update({
@@ -349,6 +358,16 @@ const ApiV1WorkPackagesRoute = ApiV1WorkPackagesRouteImport.update({
   path: '/api/v1/work-packages',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DeskCTokenRoute = DeskCTokenRouteImport.update({
+  id: '/desk/c/$token',
+  path: '/desk/c/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeskTTokenRoute = DeskTTokenRouteImport.update({
+  id: '/desk/t/$token',
+  path: '/desk/t/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WopiFilesIdRoute = WopiFilesIdRouteImport.update({
   id: '/wopi/files/$id',
   path: '/wopi/files/$id',
@@ -392,6 +411,11 @@ const ApiMailOauthCallbackRoute = ApiMailOauthCallbackRouteImport.update({
 const ApiPortfoliosIdDownloadRoute = ApiPortfoliosIdDownloadRouteImport.update({
   id: '/api/portfolios/$id/download',
   path: '/api/portfolios/$id/download',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProjectsExportIdRoute = ApiProjectsExportIdRouteImport.update({
+  id: '/api/projects/export/$id',
+  path: '/api/projects/export/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiProjectsFilesIdRoute = ApiProjectsFilesIdRouteImport.update({
@@ -536,6 +560,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
+  '/desk/$slug': typeof DeskSlugRoute
   '/f/$token': typeof FTokenRoute
   '/federation/go': typeof FederationGoRoute
   '/federation/in': typeof FederationInRoute
@@ -569,6 +594,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
+  '/desk/c/$token': typeof DeskCTokenRoute
+  '/desk/t/$token': typeof DeskTTokenRoute
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
@@ -578,6 +605,7 @@ export interface FileRoutesByFullPath {
   '/api/mail/attachments/$id': typeof ApiMailAttachmentsIdRoute
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
+  '/api/projects/export/$id': typeof ApiProjectsExportIdRoute
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
   '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
@@ -620,6 +648,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
+  '/desk/$slug': typeof DeskSlugRoute
   '/f/$token': typeof FTokenRoute
   '/federation/go': typeof FederationGoRoute
   '/federation/in': typeof FederationInRoute
@@ -653,6 +682,8 @@ export interface FileRoutesByTo {
   '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
+  '/desk/c/$token': typeof DeskCTokenRoute
+  '/desk/t/$token': typeof DeskTTokenRoute
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
@@ -662,6 +693,7 @@ export interface FileRoutesByTo {
   '/api/mail/attachments/$id': typeof ApiMailAttachmentsIdRoute
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
+  '/api/projects/export/$id': typeof ApiProjectsExportIdRoute
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
   '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
@@ -706,6 +738,7 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
+  '/desk/$slug': typeof DeskSlugRoute
   '/f/$token': typeof FTokenRoute
   '/federation/go': typeof FederationGoRoute
   '/federation/in': typeof FederationInRoute
@@ -739,6 +772,8 @@ export interface FileRoutesById {
   '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
   '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
+  '/desk/c/$token': typeof DeskCTokenRoute
+  '/desk/t/$token': typeof DeskTTokenRoute
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
@@ -748,6 +783,7 @@ export interface FileRoutesById {
   '/api/mail/attachments/$id': typeof ApiMailAttachmentsIdRoute
   '/api/mail/oauth/callback': typeof ApiMailOauthCallbackRoute
   '/api/portfolios/$id/download': typeof ApiPortfoliosIdDownloadRoute
+  '/api/projects/export/$id': typeof ApiProjectsExportIdRoute
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
   '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
@@ -793,6 +829,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
+    | '/desk/$slug'
     | '/f/$token'
     | '/federation/go'
     | '/federation/in'
@@ -826,6 +863,8 @@ export interface FileRouteTypes {
     | '/api/v1/projects'
     | '/api/v1/tables'
     | '/api/v1/work-packages'
+    | '/desk/c/$token'
+    | '/desk/t/$token'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
     | '/api/federation/v1/$action'
@@ -835,6 +874,7 @@ export interface FileRouteTypes {
     | '/api/mail/attachments/$id'
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
+    | '/api/projects/export/$id'
     | '/api/projects/files/$id'
     | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
@@ -877,6 +917,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
+    | '/desk/$slug'
     | '/f/$token'
     | '/federation/go'
     | '/federation/in'
@@ -910,6 +951,8 @@ export interface FileRouteTypes {
     | '/api/v1/projects'
     | '/api/v1/tables'
     | '/api/v1/work-packages'
+    | '/desk/c/$token'
+    | '/desk/t/$token'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
     | '/api/federation/v1/$action'
@@ -919,6 +962,7 @@ export interface FileRouteTypes {
     | '/api/mail/attachments/$id'
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
+    | '/api/projects/export/$id'
     | '/api/projects/files/$id'
     | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
@@ -962,6 +1006,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
+    | '/desk/$slug'
     | '/f/$token'
     | '/federation/go'
     | '/federation/in'
@@ -995,6 +1040,8 @@ export interface FileRouteTypes {
     | '/api/v1/projects'
     | '/api/v1/tables'
     | '/api/v1/work-packages'
+    | '/desk/c/$token'
+    | '/desk/t/$token'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
     | '/api/federation/v1/$action'
@@ -1004,6 +1051,7 @@ export interface FileRouteTypes {
     | '/api/mail/attachments/$id'
     | '/api/mail/oauth/callback'
     | '/api/portfolios/$id/download'
+    | '/api/projects/export/$id'
     | '/api/projects/files/$id'
     | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
@@ -1048,6 +1096,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   CompartidosShareIdRoute: typeof CompartidosShareIdRoute
   DavSplatRoute: typeof DavSplatRoute
+  DeskSlugRoute: typeof DeskSlugRoute
   FTokenRoute: typeof FTokenRoute
   FederationGoRoute: typeof FederationGoRoute
   FederationInRoute: typeof FederationInRoute
@@ -1079,6 +1128,8 @@ export interface RootRouteChildren {
   ApiV1ProjectsRoute: typeof ApiV1ProjectsRouteWithChildren
   ApiV1TablesRoute: typeof ApiV1TablesRouteWithChildren
   ApiV1WorkPackagesRoute: typeof ApiV1WorkPackagesRouteWithChildren
+  DeskCTokenRoute: typeof DeskCTokenRoute
+  DeskTTokenRoute: typeof DeskTTokenRoute
   WopiFilesIdRoute: typeof WopiFilesIdRouteWithChildren
   ApiChatFilesIdRoute: typeof ApiChatFilesIdRoute
   ApiFederationV1ActionRoute: typeof ApiFederationV1ActionRoute
@@ -1086,6 +1137,7 @@ export interface RootRouteChildren {
   ApiMailAttachmentsIdRoute: typeof ApiMailAttachmentsIdRoute
   ApiMailOauthCallbackRoute: typeof ApiMailOauthCallbackRoute
   ApiPortfoliosIdDownloadRoute: typeof ApiPortfoliosIdDownloadRoute
+  ApiProjectsExportIdRoute: typeof ApiProjectsExportIdRoute
   ApiProjectsFilesIdRoute: typeof ApiProjectsFilesIdRoute
   ApiProjectsFindingsIdRoute: typeof ApiProjectsFindingsIdRoute
   ApiProjectsHookIdRoute: typeof ApiProjectsHookIdRoute
@@ -1235,6 +1287,13 @@ declare module '@tanstack/react-router' {
       path: '/dav/$'
       fullPath: '/dav/$'
       preLoaderRoute: typeof DavSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/desk/$slug': {
+      id: '/desk/$slug'
+      path: '/desk/$slug'
+      fullPath: '/desk/$slug'
+      preLoaderRoute: typeof DeskSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/f/$token': {
@@ -1454,6 +1513,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1WorkPackagesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/desk/c/$token': {
+      id: '/desk/c/$token'
+      path: '/desk/c/$token'
+      fullPath: '/desk/c/$token'
+      preLoaderRoute: typeof DeskCTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/desk/t/$token': {
+      id: '/desk/t/$token'
+      path: '/desk/t/$token'
+      fullPath: '/desk/t/$token'
+      preLoaderRoute: typeof DeskTTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/wopi/files/$id': {
       id: '/wopi/files/$id'
       path: '/wopi/files/$id'
@@ -1515,6 +1588,13 @@ declare module '@tanstack/react-router' {
       path: '/api/portfolios/$id/download'
       fullPath: '/api/portfolios/$id/download'
       preLoaderRoute: typeof ApiPortfoliosIdDownloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/projects/export/$id': {
+      id: '/api/projects/export/$id'
+      path: '/api/projects/export/$id'
+      fullPath: '/api/projects/export/$id'
+      preLoaderRoute: typeof ApiProjectsExportIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/projects/files/$id': {
@@ -1866,6 +1946,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   CompartidosShareIdRoute: CompartidosShareIdRoute,
   DavSplatRoute: DavSplatRoute,
+  DeskSlugRoute: DeskSlugRoute,
   FTokenRoute: FTokenRoute,
   FederationGoRoute: FederationGoRoute,
   FederationInRoute: FederationInRoute,
@@ -1897,6 +1978,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1ProjectsRoute: ApiV1ProjectsRouteWithChildren,
   ApiV1TablesRoute: ApiV1TablesRouteWithChildren,
   ApiV1WorkPackagesRoute: ApiV1WorkPackagesRouteWithChildren,
+  DeskCTokenRoute: DeskCTokenRoute,
+  DeskTTokenRoute: DeskTTokenRoute,
   WopiFilesIdRoute: WopiFilesIdRouteWithChildren,
   ApiChatFilesIdRoute: ApiChatFilesIdRoute,
   ApiFederationV1ActionRoute: ApiFederationV1ActionRoute,
@@ -1904,6 +1987,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMailAttachmentsIdRoute: ApiMailAttachmentsIdRoute,
   ApiMailOauthCallbackRoute: ApiMailOauthCallbackRoute,
   ApiPortfoliosIdDownloadRoute: ApiPortfoliosIdDownloadRoute,
+  ApiProjectsExportIdRoute: ApiProjectsExportIdRoute,
   ApiProjectsFilesIdRoute: ApiProjectsFilesIdRoute,
   ApiProjectsFindingsIdRoute: ApiProjectsFindingsIdRoute,
   ApiProjectsHookIdRoute: ApiProjectsHookIdRoute,

@@ -198,7 +198,7 @@ Each phase is committed with its tests, documentation and a green CI before the 
 | **9. Automation and integrations** | `0115` to `0120` | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
 | **10. Graph and assistants**       | `0121`, `0122`   | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
 | **11. Federation**                 | `0123`, `0124`   | M    | Figures by delegation; nothing copied to the Hub                                                                          |
-| 12. Service Desk                   | —                | L    | Portal, queues, SLA, mail to ticket                                                                                       |
+| **12. Service Desk**               | `0125`, `0126`   | L    | Portal, queues, SLA, mail to ticket                                                                                       |
 | 13. Imports and exports            | —                | L    | Simulation, repeatable import, report of what was lost                                                                    |
 | 14. Consolidation                  | —                | M    | Load, security, accessibility, restore                                                                                    |
 

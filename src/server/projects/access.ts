@@ -23,7 +23,7 @@ export type Actor = {
   seesLoad: boolean;
   keepsCalendars: boolean;
   /** A rule, or a repository, that acts with the access of who answers for it; or an assistant of the person. */
-  via?: "rule" | "git" | "api" | "mcp";
+  via?: "rule" | "git" | "api" | "mcp" | "desk";
 };
 
 export type ProjectFault = "missing" | "forbidden" | "invalid" | "conflict";

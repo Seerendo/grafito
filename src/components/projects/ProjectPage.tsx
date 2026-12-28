@@ -16,6 +16,7 @@ import { LoadBoard } from "./load/LoadBoard";
 import { GanttTab } from "./plan/GanttTab";
 import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
+import { DeskTab } from "./desk/DeskTab";
 import { FindingsTab } from "./findings/FindingsTab";
 import { RulesTab } from "./rules/RulesTab";
 import { Tabs } from "./ProjectsScreen";
@@ -100,6 +101,7 @@ export function ProjectPage({
     { id: "versiones", label: t("Versiones") },
     { id: "tracker", label: t("Tracker") },
     ...(manages ? [{ id: "carga", label: t("Carga") }] : []),
+    ...(manages || project.desk ? [{ id: "soporte", label: t("Soporte") }] : []),
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
     ...(manages ? [{ id: "reglas", label: t("Reglas") }] : []),
@@ -218,6 +220,8 @@ export function ProjectPage({
           <LoadBoard scope={{ kind: "project", projectId: project.id }} onOpen={onWork} />
         ) : chosen === "reglas" ? (
           <RulesTab project={project} onOpen={onWork} />
+        ) : chosen === "soporte" ? (
+          <DeskTab project={project} onOpen={onWork} />
         ) : chosen === "hallazgos" ? (
           <FindingsTab project={project} onOpen={onWork} />
         ) : chosen === "participantes" ? (
@@ -386,6 +390,11 @@ const SAYS: Record<string, string> = {
   "proposal-applied": "{0} aplicó la propuesta {1}",
   "source-saved": "{0} guardó el analizador {1}",
   "source-removed": "{0} quitó el analizador {1}",
+  "queue-saved": "{0} guardó la cola {1}",
+  "queue-sla": "{0} cambió los plazos de la cola {1}",
+  "queue-on": "{0} encendió la cola {1}",
+  "queue-off": "{0} apagó la cola {1}",
+  "requester-erased": "{0} borró los datos de un solicitante",
   "baseline-made": "{0} guardó la línea base {1}",
   "baseline-removed": "{0} eliminó la línea base {1}",
   "shown-to-hub": "{0} mostró el proyecto al Hub",
@@ -403,7 +412,7 @@ function varsOf(entry: ProjectChange): Record<string, string> {
     return { 1: shown("", subject?.to), 2: shown("", role?.to) };
   }
   if (entry.kind === "flow-moved") return { 1: of("typeId"), 2: of("flow") };
-  if (/^(version|baseline|view|sprint|rule|repo|source)-/.test(entry.kind))
+  if (/^(version|baseline|view|sprint|rule|repo|source|queue)-/.test(entry.kind))
     return { 1: of("name") };
   return {};
 }

@@ -4,6 +4,7 @@ import { AREA, PLAIN, PRIMARY, showTime } from "@/app/projects/look";
 import { tried, useSecretCheck } from "@/app/projects/work";
 import { Sure } from "@/components/chat/Sure";
 import { packageComment, packageCommentSet } from "@/server/packages.functions";
+import type { Ticket } from "@/server/desk/tickets";
 import type { PackageComment, ReadPackage } from "@/server/projects/package-parts";
 import { Prose, Section } from "./PackageParts";
 
@@ -14,11 +15,14 @@ export function Comments({
   pkg,
   me,
   people,
+  ticket,
   onChange,
 }: {
   pkg: ReadPackage;
   me: string;
   people: Person[];
+  /** In a ticket, whoever asked may be answered too. */
+  ticket: Ticket | null;
   onChange: () => void;
 }) {
   const [replying, setReplying] = useState<string | null>(null);
@@ -30,9 +34,11 @@ export function Comments({
   const firsts = pkg.comments.filter((one) => !one.replyTo || !here.has(one.replyTo));
   const answers = (id: string) => pkg.comments.filter((one) => one.replyTo === id);
 
-  const send = async (body: string, mentions: string[], replyTo: string | null) => {
+  const send = async (body: string, mentions: string[], replyTo: string | null, open: boolean) => {
     if (!(await secret.check([body], "send"))) return false;
-    const done = await tried(packageComment({ data: { id: pkg.id, body, replyTo, mentions } }));
+    const done = await tried(
+      packageComment({ data: { id: pkg.id, body, replyTo, mentions, public: open } }),
+    );
     if (done) onChange();
     return done;
   };
@@ -48,7 +54,16 @@ export function Comments({
     return (
       <article key={comment.id} data-comment={comment.id} className="grid gap-1 text-sm">
         <header className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-medium">{comment.authorName || t("Alguien")}</span>
+          <span className="font-medium">
+            {comment.requester
+              ? ticket?.requester || ticket?.email || t("Solicitante")
+              : comment.authorName || t("Alguien")}
+          </span>
+          {comment.public ? (
+            <span className="rounded-full bg-elevated px-2 py-0.5 text-xs">
+              {comment.requester ? t("Quien lo pide") : t("Pública")}
+            </span>
+          ) : null}
           <time className="text-xs text-faint">{showTime(comment.at)}</time>
           {comment.edited && !comment.deleted ? (
             <span className="text-xs text-faint">{t("editado")}</span>
@@ -122,9 +137,10 @@ export function Comments({
                           people={people}
                           action={t("Responder")}
                           autoFocus
+                          ticket={ticket}
                           onCancel={() => setReplying(null)}
-                          onSend={async (body, mentions) => {
-                            const done = await send(body, mentions, first.id);
+                          onSend={async (body, mentions, open) => {
+                            const done = await send(body, mentions, first.id, open);
                             if (done) setReplying(null);
                             return done;
                           }}
@@ -143,7 +159,8 @@ export function Comments({
           <Writer
             people={people}
             action={t("Comentar")}
-            onSend={(body, mentions) => send(body, mentions, null)}
+            ticket={ticket}
+            onSend={(body, mentions, open) => send(body, mentions, null, open)}
           />
         ) : null}
       </div>
@@ -170,6 +187,7 @@ function Writer({
   people,
   action,
   autoFocus = false,
+  ticket = null,
   onSend,
   onCancel,
 }: {
@@ -177,7 +195,9 @@ function Writer({
   people: Person[];
   action: string;
   autoFocus?: boolean;
-  onSend: (body: string, mentions: string[]) => Promise<boolean>;
+  /** With one, it may be for whoever asked: it is of the team until that is chosen. */
+  ticket?: Ticket | null;
+  onSend: (body: string, mentions: string[], open: boolean) => Promise<boolean>;
   onCancel?: () => void;
 }) {
   const [text, setText] = useState(initial);
@@ -185,10 +205,12 @@ function Writer({
   /** Where the «@» being written is, and what follows it. */
   const [asking, setAsking] = useState<{ at: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
+  const [outside, setOutside] = useState(false);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const list = useId();
   const help = useId();
+  const group = useId();
   const matches = asking
     ? people.filter((one) => one.name.toLowerCase().includes(asking.query)).slice(0, 6)
     : [];
@@ -213,10 +235,12 @@ function Writer({
     if (busy || !text.trim()) return;
     setBusy(true);
     const mentions = named.filter((one) => text.includes(`@${one.name}`)).map((one) => one.id);
-    const done = await onSend(text, mentions);
+    const done = await onSend(text, mentions, outside);
     setBusy(false);
-    if (done && !initial) {
+    // Whoever has begun another one meanwhile keeps it.
+    if (done && !initial && area.current?.value === text) {
       setText("");
+      setOutside(false);
       setNamed([]);
     }
   };
@@ -241,6 +265,25 @@ function Writer({
   };
   return (
     <div className="grid gap-2">
+      {ticket && !ticket.erased ? (
+        <fieldset data-ui="comment-for" className="flex flex-wrap items-center gap-x-4 text-sm">
+          <legend className="sr-only">{t("Para quién es")}</legend>
+          {[false, true].map((one) => (
+            <label key={String(one)} className="flex min-h-11 cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name={group}
+                checked={outside === one}
+                onChange={() => setOutside(one)}
+                className="size-4"
+              />
+              {one
+                ? t("Pública: la lee {0}", { 0: ticket.requester || ticket.email })
+                : t("Interna: solo el proyecto")}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
       <div className="relative">
         <textarea
           ref={area}
@@ -260,7 +303,7 @@ function Writer({
           }}
           onKeyDown={keys}
           onBlur={() => setAsking(null)}
-          className={AREA}
+          className={`${AREA} ${outside ? "border-accent" : ""}`}
         />
         <ul
           id={list}

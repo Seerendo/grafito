@@ -12,6 +12,7 @@ import { formOf, isLink, linkedIds, nameOf } from "@/domain/projects/fields";
 import { countsIn, neededFields, readFlow } from "@/domain/projects/flow";
 import type { Sql } from "@/lib/db";
 import { viewItems, type ItemPick } from "../chat-items.ts";
+import { CLOSED, mayGoOut, queueMail } from "../desk/outbox.ts";
 import { shareForUser } from "../share.ts";
 import {
   LEVEL,
@@ -53,6 +54,9 @@ export type PackageComment = {
   at: number;
   edited: boolean;
   deleted: boolean;
+  /** In a ticket: whoever asked reads it too, or wrote it. */
+  public: boolean;
+  requester: boolean;
 };
 export type PackageRelation = {
   id: string;
@@ -465,10 +469,14 @@ async function commentsOf(sql: Sql, id: string): Promise<PackageComment[]> {
     created_at: number;
     edited_at: number | null;
     deleted_at: number | null;
+    public: boolean;
+    requester_id: string | null;
   }>`
     select * from (
-      select id, reply_to, author_id, author_name, body, created_at, edited_at, deleted_at
-      from work_comment where package_id = ${id} order by created_at desc, id desc limit ${COMMENTS}
+      select c.id, reply_to, author_id, coalesce(r.name, author_name) as author_name, body,
+        c.created_at, edited_at, deleted_at, public, requester_id
+      from work_comment c left join desk_requester r on r.id = c.requester_id
+      where package_id = ${id} order by c.created_at desc, c.id desc limit ${COMMENTS}
     ) last order by created_at, id
   `;
   return rows.map((row) => ({
@@ -480,6 +488,8 @@ async function commentsOf(sql: Sql, id: string): Promise<PackageComment[]> {
     at: Number(row.created_at),
     edited: row.edited_at !== null,
     deleted: row.deleted_at !== null,
+    public: row.public,
+    requester: row.requester_id !== null,
   }));
 }
 
@@ -487,8 +497,15 @@ export async function addComment(
   sql: Sql,
   actor: Actor,
   id: string,
-  ask: { body: string; replyTo: string | null },
-): Promise<{ projectId: string }> {
+  ask: {
+    body: string;
+    replyTo: string | null;
+    /** For whoever asked too; only in a ticket. It is not changed later: a mail cannot be taken back. */
+    public?: boolean;
+    /** Written by whoever asked (server/desk). */
+    requesterId?: string;
+  },
+): Promise<{ projectId: string; commentId: string }> {
   const body = longText(ask.body);
   if (!body) throw new ProjectError("Escribe un comentario.");
   return sql.transaction(async (tx) => {
@@ -503,13 +520,27 @@ export async function addComment(
     if (ask.replyTo && !first) throw new ProjectError("Ese comentario ya no existe.", "missing");
     // Not of who answers for a rule: they did not write it. Through an assistant, it is the person's.
     const own = !actor.via || actor.via === "mcp";
+    const now = Date.now();
+    if (ask.public) {
+      const [ticket] = await tx`
+        update desk_ticket set first_reply_at = case when ${ask.requesterId ?? null}::text is null
+          then coalesce(first_reply_at, ${now}::bigint) else first_reply_at end
+        where package_id = ${id} returning 1
+      `;
+      if (!ticket) throw new ProjectError("Solo se responde a quien pidió algo en un ticket.");
+      if (!ask.requesterId && !(await mayGoOut(tx, id))) throw new ProjectError(CLOSED);
+    }
+    const commentId = randomUUID();
     await tx`
-      insert into work_comment (id, package_id, reply_to, author_id, author_name, body, created_at)
-      values (${randomUUID()}, ${id}, ${first?.id ?? null}, ${own ? actor.id : null},
-        ${actor.via === "mcp" ? `${actor.name} (MCP)` : actor.name}, ${body},
-        ${Date.now()}::bigint)
+      insert into work_comment (id, package_id, reply_to, author_id, author_name, body, created_at,
+        public, requester_id)
+      values (${commentId}, ${id}, ${first?.id ?? null}, ${own ? actor.id : null},
+        ${actor.via === "mcp" ? `${actor.name} (MCP)` : actor.name}, ${body}, ${now}::bigint,
+        ${ask.public ?? false}, ${ask.requesterId ?? null})
     `;
-    return { projectId: row.project_id };
+    if (ask.public && !ask.requesterId)
+      await queueMail(tx, { packageId: id, kind: "reply", commentId });
+    return { projectId: row.project_id, commentId };
   });
 }
 

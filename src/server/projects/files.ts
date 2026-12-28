@@ -54,10 +54,12 @@ export function keepWorkFile(
     `;
     if (Number(many!.n) >= MOST) throw new ProjectError("Este paquete tiene demasiados archivos.");
     const [id, at] = [randomUUID(), Date.now()];
+    // What somebody without an account sent (server/desk) is of nobody here.
+    const uploaderId = actor.via === "desk" ? null : actor.id;
     await tx`
       insert into work_file (id, package_id, uploader_id, uploader_name, storage_key, name, mime,
         size, evidence, created_at)
-      values (${id}, ${row.id}, ${actor.id}, ${actor.name}, ${file.key}, ${file.name}, ${file.mime},
+      values (${id}, ${row.id}, ${uploaderId}, ${actor.name}, ${file.key}, ${file.name}, ${file.mime},
         ${file.size}::bigint, ${file.evidence}, ${at}::bigint)
     `;
     await voidApproval(tx, row.id);
@@ -78,7 +80,7 @@ export function keepWorkFile(
         mime,
         size,
         evidence,
-        uploaderId: actor.id,
+        uploaderId,
         uploaderName: actor.name,
         at,
       },

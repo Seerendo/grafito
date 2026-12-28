@@ -43,6 +43,10 @@ const SAYS: Record<string, string> = {
   code: "{1}: {2}",
   cited: "{0} citó un paquete de {1}",
   uncited: "{0} quitó la cita de un paquete de {1}",
+  "sla-first-warned": "Queda poco para responder a tiempo",
+  "sla-first-breached": "Pasó el plazo de la primera respuesta",
+  "sla-solve-warned": "Queda poco para resolverlo a tiempo",
+  "sla-solve-breached": "Pasó el plazo para resolverlo",
   "finding-gone": "{0} ya no lo ve",
   "finding-back": "{0} lo vuelve a ver",
 };

@@ -2132,4 +2132,230 @@ export const enProjects: Record<string, string> = {
   "{0} mostró el proyecto al Hub": "{0} showed the project to the Hub",
   "{0} dejó de mostrar el proyecto al Hub": "{0} stopped showing the project to the Hub",
   "Cambió lo que un proyecto muestra al Hub": "What a project shows to the Hub changed",
+
+  // Exports, and the files that imports read.
+  "Descargar XLSX": "Download XLSX",
+  "Otro trabajo": "Other work",
+  "Horas del {0} al {1}": "Hours from {0} to {1}",
+  "Falta el día de hoy, como AAAA-MM-DD.": "Today's date is missing, as YYYY-MM-DD.",
+  "El archivo no es un ZIP o está dañado.": "The file is not a ZIP, or it is damaged.",
+  "El ZIP usa el formato ZIP64, que no se admite.":
+    "The ZIP uses the ZIP64 format, which is not supported.",
+  "El ZIP tiene más de {0} archivos.": "The ZIP has more than {0} files.",
+  "El ZIP tiene archivos cifrados, que no se pueden leer.":
+    "The ZIP has encrypted files, which cannot be read.",
+  "El ZIP tiene un nombre de archivo que no se puede leer.":
+    "The ZIP has a file name that cannot be read.",
+  "El ZIP tiene un nombre no permitido: «{0}».": "The ZIP has a name that is not allowed: “{0}”.",
+  "El ZIP tiene dos veces «{0}».": "The ZIP has “{0}” twice.",
+  "El ZIP se descomprime en más de lo permitido ({0} MB, o {1} veces su tamaño).":
+    "The ZIP unpacks to more than allowed ({0} MB, or {1} times its size).",
+  "«{0}» está dañado dentro del ZIP.": "“{0}” is damaged inside the ZIP.",
+  "«{0}» usa una compresión que no se admite.": "“{0}” uses a compression that is not supported.",
+  "El XLSX está dañado.": "The XLSX is damaged.",
+  "El XLSX trae una declaración DOCTYPE, que no se admite.":
+    "The XLSX brings a DOCTYPE declaration, which is not supported.",
+  "No es un XLSX: le falta el libro.": "It is not an XLSX: its workbook is missing.",
+  "No hay una hoja «{0}».": "There is no sheet “{0}”.",
+  "El XLSX no tiene hojas.": "The XLSX has no sheets.",
+  "Falta la hoja «{0}» dentro del XLSX.": "The sheet “{0}” is missing inside the XLSX.",
+  "La hoja «{0}» tiene más de {1} filas.": "The sheet “{0}” has more than {1} rows.",
+  "La hoja «{0}» tiene más de {1} columnas.": "The sheet “{0}” has more than {1} columns.",
+  "La celda {0} de la hoja «{1}» pasa de {2} caracteres.":
+    "Cell {0} of the sheet “{1}” is longer than {2} characters.",
+  "Es un Excel antiguo (.xls), que no se puede leer: guárdalo como CSV o XLSX.":
+    "It is an old Excel file (.xls), which cannot be read: save it as CSV or XLSX.",
+  "El archivo no está en UTF-8 ni en UTF-16: guárdalo como CSV UTF-8.":
+    "The file is neither UTF-8 nor UTF-16: save it as CSV UTF-8.",
+  "La fila {0} tiene más de {1} columnas.": "Row {0} has more than {1} columns.",
+  "El archivo tiene más de {0} filas.": "The file has more than {0} rows.",
+  "La celda de la fila {0}, columna {1} pasa de {2} caracteres.":
+    "The cell at row {0}, column {1} is longer than {2} characters.",
+  "Unas comillas de la fila {0} no se cierran.": "A quote on row {0} is never closed.",
+  "{0} guardó la cola {1}": "{0} saved the queue {1}",
+  "{0} encendió la cola {1}": "{0} turned the queue {1} on",
+  "{0} apagó la cola {1}": "{0} turned the queue {1} off",
+  "{0} borró los datos de un solicitante": "{0} erased the data of a requester",
+  Colas: "Queues",
+  "Nueva cola": "New queue",
+  "Por una cola entran las solicitudes de personas sin cuenta: por correo, por su portal o porque alguien del proyecto las apunta. Cada una es un paquete.":
+    "Requests of people without an account come in through a queue: by mail, by its portal or because somebody of the project writes them down. Each one is a package.",
+  "Abiertos: {0}": "Open: {0}",
+  "Sin responder: {0}": "Not answered: {0}",
+  "Copiar el enlace del portal": "Copy the link of the portal",
+  Tickets: "Tickets",
+  "Nuevo ticket": "New ticket",
+  Cola: "Queue",
+  "Datos borrados": "Erased data",
+  "Hay más: busca o elige una cola para encontrarlos.":
+    "There are more: search or choose a queue to find them.",
+  "Correo de quien lo pide": "Email of who asks for it",
+  "Su nombre (opcional)": "Their name (optional)",
+  "De qué tipo son los paquetes": "What type the packages are",
+  "Equipo que atiende": "Team that attends",
+  Buzón: "Mailbox",
+  "Todo lo que llegue desde ahora a su bandeja de entrada será un ticket, y lo leerá quien vea el proyecto. No uses tu buzón personal.":
+    "All that reaches its inbox from now on will be a ticket, and whoever sees the project will read it. Do not use your personal mailbox.",
+  "Son los que tienes en Correo. Sin buzón, las respuestas salen del de Grafito.":
+    "They are the ones you have in Email. Without a mailbox, answers go out from the one of Grafito.",
+  "Servidor que comprueba a los remitentes (opcional)": "Server that checks the senders (optional)",
+  "En el origen de un correo recibido, el nombre que sigue a Authentication-Results. Sin él, los remitentes quedan sin comprobar y no reciben correos automáticos.":
+    "In the source of a received mail, the name after Authentication-Results. Without it, senders are not checked and get no automatic mail.",
+  "Con un portal para pedir sin cuenta": "With a portal to ask without an account",
+  "Cualquiera con el enlace puede pedir algo, después de confirmar su correo.":
+    "Anybody with the link can ask for something, after confirming their email.",
+  "Dirección del portal: /desk/…": "Address of the portal: /desk/…",
+  "Texto de bienvenida (opcional)": "Welcome text (optional)",
+  "Además del asunto y la descripción, pregunta":
+    "Besides the subject and the description, ask for",
+  "Lo que entra se crea con tu acceso: si dejas de participar en el proyecto, se para.":
+    "What comes in is made with your access: if you leave the project, it stops.",
+  "Quién lo pide": "Who asks for it",
+  "Borrar sus datos": "Erase their data",
+  "Sus datos se borraron.": "Their data was erased.",
+  "Primera respuesta: {0}": "First answer: {0}",
+  "No se ha comprobado que quien escribe sea esa dirección: no le des datos que no deba tener.":
+    "It is not checked that whoever writes is that address: do not give them data they should not have.",
+  "Valoración: {0} de 5": "Rating: {0} of 5",
+  Correos: "Mails",
+  "¿Borrar los datos de esta persona?": "Erase the data of this person?",
+  "Se van para siempre su nombre y su correo de todos sus tickets de este proyecto, y dejan de valer sus enlaces. Lo que escribió en ellos se queda.":
+    "Their name and their email go for good from all their tickets of this project, and their links stop working. What they wrote there stays.",
+  "Por correo": "By mail",
+  "Por el portal": "By the portal",
+  "Lo apuntó alguien del proyecto": "Somebody of the project wrote it down",
+  "Aviso de recibido": "Acknowledgement",
+  Respuesta: "Answer",
+  "Aviso de cierre": "Closing notice",
+  "por enviar": "to be sent",
+  enviado: "sent",
+  "no se envió": "not sent",
+  Solicitante: "Requester",
+  "Quien lo pide": "Who asks",
+  "Para quién es": "Who it is for",
+  "Pública: la lee {0}": "Public: {0} reads it",
+  "Interna: solo el proyecto": "Internal: only the project",
+  "Un ticket se queda en el proyecto donde se pidió: relaciona otro.":
+    "A ticket stays in the project where it was asked: relate another one.",
+  "Solo se responde a quien pidió algo en un ticket.":
+    "Only in a ticket is there somebody who asked to be answered.",
+  "La dirección del portal lleva de 3 a 60 letras, números o guiones.":
+    "The address of the portal has 3 to 60 letters, numbers or dashes.",
+  "Ese buzón no es tuyo: guarda la cola quien lo tiene en Correo.":
+    "That mailbox is not yours: whoever has it in Email saves the queue.",
+  "Otra cola usa ya ese buzón o esa dirección.":
+    "Another queue uses that mailbox or that address already.",
+  "Hay como mucho 20 colas.": "There are 20 queues at most.",
+  "Esa cola ya no existe.": "That queue does not exist any more.",
+  "Esa cola está apagada.": "That queue is off.",
+  "Esa dirección de correo no vale.": "That email address is not valid.",
+  "Borra los datos de un solicitante": "Erases the data of a requester",
+  "{0} cambió los plazos de la cola {1}": "{0} changed the deadlines of the queue {1}",
+  Plazos: "Deadlines",
+  "Fuera de plazo": "Overdue",
+  "Plazo: {0}": "Due: {0}",
+  "Lo que entra se crea con tu acceso: si dejas de dirigir el proyecto, se para.":
+    "What comes in is created with your access: if you stop managing the project, it stops.",
+  "sin calendario que diga qué horas se trabajan": "no calendar says which hours are worked",
+  "tardó {0}, fuera del plazo de {1}": "took {0}, over the {1} allowed",
+  "{0} de {1}, a tiempo": "{0} of {1}, on time",
+  "fuera del plazo de {0}": "over the {0} allowed",
+  "en pausa, {0} de {1}": "paused, {0} of {1}",
+  "Escribe los tiempos como «4 h» o «30 min».": "Write the times as “4 h” or “30 min”.",
+  "Plazos de {0}": "Deadlines of {0}",
+  "Cuentan solo las horas de trabajo del calendario del proyecto: «8 h» es una jornada, no la mañana siguiente.":
+    "Only the working hours of the project's calendar count: “8 h” is a working day, not the next morning.",
+  "El proyecto no tiene calendario: los plazos no corren hasta que tenga uno.":
+    "The project has no calendar: the deadlines do not run until it has one.",
+  "Todas las demás": "All the others",
+  "Quitar este plazo": "Remove this deadline",
+  "Primera respuesta en": "First answer in",
+  "Resuelto en": "Solved in",
+  "Sin plazo": "No deadline",
+  "Añadir otra prioridad": "Add another priority",
+  "El tiempo se para en estos estados": "Time stops in these states",
+  "Para avisar o pasar el ticket a otra persona cuando se acabe un plazo, haz una regla en Reglas.":
+    "To tell somebody or hand the ticket over when a deadline passes, make a rule in Rules.",
+  "Una vez para cada ticket, según los plazos de su cola en Soporte.":
+    "Once for each ticket, by the deadlines of its queue in Support.",
+  "Queda poco para responder a tiempo": "Little time is left to answer",
+  "Pasó el plazo de la primera respuesta": "The deadline for the first answer passed",
+  "Queda poco para resolverlo a tiempo": "Little time is left to solve it",
+  "Pasó el plazo para resolverlo": "The deadline to solve it passed",
+  "Primera respuesta": "First answer",
+  "Queda poco para la primera respuesta": "Little time is left for the first answer",
+  "Pasa el plazo de la primera respuesta": "The deadline for the first answer passes",
+  "Queda poco para resolverlo": "Little time is left to solve it",
+  "Pasa el plazo para resolverlo": "The deadline to solve it passes",
+  "Se acaba el plazo de un ticket": "A ticket runs out of time",
+  "No se entiende el mensaje.": "The message cannot be read.",
+  "No dice bien quién lo envía.": "It does not say properly who sends it.",
+  "Quien guardó la cola ya no dirige el proyecto.":
+    "Whoever saved the queue no longer manages the project.",
+  "Quien guardó la cola ya no dirige el proyecto: lo que llega espera a que alguien la guarde otra vez.":
+    "Whoever saved the queue no longer manages the project: what arrives waits until somebody saves it again.",
+  "Hay correos que no se han podido convertir en tickets. Al guardar la cola se intenta otra vez.":
+    "Some mails could not be made into tickets. Saving the queue tries them again.",
+  "No se guardaron estos adjuntos: {0}": "These attachments were not kept: {0}",
+  "sin texto": "no text",
+  "sin asunto": "no subject",
+  "Lo escribió un programa.": "A program wrote it.",
+  "Esa dirección ha escrito demasiado en una hora.":
+    "That address has written too much in an hour.",
+  "Han llegado demasiados correos en una hora.": "Too many mails have arrived in an hour.",
+  "El ticket está en la papelera.": "The ticket is in the trash.",
+  "El ticket ya no existe.": "The ticket no longer exists.",
+  "El comentario se eliminó antes de enviarlo.": "The comment was deleted before it was sent.",
+  "Su clasificación no deja que salga nada: respóndele por otro medio.":
+    "Its classification lets nothing out: answer them in another way.",
+  "Puedes responder a este correo o en el enlace.": "You can answer this mail or use the link.",
+  "Responde en el enlace: a este correo no llega nada.":
+    "Answer in the link: nothing reaches this address.",
+  "Hemos recibido tu solicitud. Te escribiremos por aquí.":
+    "We have received your request. We will write to you here.",
+  "Hemos cerrado tu solicitud.": "We have closed your request.",
+  "En el enlace puedes decirnos qué tal te atendimos, o responder si no está resuelto.":
+    "In the link you can tell us how we did, or answer if it is not solved.",
+  "Ver la solicitud": "See the request",
+  "La cola no tiene buzón y el correo de Grafito no está configurado.":
+    "The queue has no mailbox and Grafito's mail is not set up.",
+  "El buzón de la cola está desconectado.": "The mailbox of the queue is disconnected.",
+  "Confirma tu solicitud: {0}": "Confirm your request: {0}",
+  "Alguien escribió esta dirección para pedir algo en {0}. Si fuiste tú, confírmalo.":
+    "Somebody gave this address to ask for something in {0}. If it was you, confirm it.",
+  "El enlace vale 24 horas. Si no fuiste tú, no hagas nada: no se guarda.":
+    "The link is good for 24 hours. If it was not you, do nothing: it is not kept.",
+  "Confirmar la solicitud": "Confirm the request",
+  "Esta página no existe o ya no está.": "This page does not exist or is no longer here.",
+  "Has escrito mucho en poco tiempo. Vuelve a intentarlo más tarde.":
+    "You have written a lot in a short time. Try again later.",
+  "Ya nos lo habías dicho, o la solicitud se ha vuelto a abrir.":
+    "You had already told us, or the request was opened again.",
+  "La clasificación de este proyecto no permite enlaces públicos.":
+    "The classification of this project does not allow public links.",
+  "El portal necesita un buzón, o el correo de Grafito configurado.":
+    "The portal needs a mailbox, or Grafito's mail set up.",
+  "Hay dos plazos para la misma prioridad.": "There are two deadlines for the same priority.",
+  "Cada plazo necesita al menos un tiempo.": "Each deadline needs at least one time.",
+  "Ese estado o esa prioridad ya no existe.": "That state or priority no longer exists.",
+  "Confirma tu solicitud": "Confirm your request",
+  "Mira tu correo": "Check your mail",
+  "Te hemos enviado un enlace a {0} para confirmar la solicitud. Hasta que lo abras no la recibimos. Vale 24 horas.":
+    "We have sent a link to {0} to confirm the request. We do not receive it until you open it. It is good for 24 hours.",
+  "Tu nombre": "Your name",
+  "Tu correo": "Your email",
+  "Cuéntanos qué necesitas": "Tell us what you need",
+  "Enviar la solicitud": "Send the request",
+  "Tu nombre y tu correo se guardan con la solicitud, solo para atenderla. Puedes pedir que se borren.":
+    "Your name and email are kept with the request, only to deal with it. You can ask for them to be erased.",
+  "Todavía no te hemos respondido. Te avisaremos por correo.":
+    "We have not answered yet. We will tell you by mail.",
+  "Escribe una respuesta": "Write an answer",
+  "Gracias por decirnos qué tal fue.": "Thank you for telling us how it went.",
+  "¿Qué tal te atendimos?": "How did we do?",
+  "Algo más que quieras decir": "Anything else you want to say",
+  "Muy mal": "Very bad",
+  Mal: "Bad",
+  Regular: "So-so",
+  "Muy bien": "Very good",
 };

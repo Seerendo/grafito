@@ -2,6 +2,7 @@ import { FlaskConical, Plus, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { CODE_EVENT } from "@/app/projects/code-look";
+import { SLA_EVENT } from "@/app/projects/desk";
 import { AREA, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
 import {
   ACTION_NAME,
@@ -19,6 +20,7 @@ import { says } from "@/app/projects/views";
 import { QUIET } from "@/app/projects/setup";
 import { failed } from "@/app/projects/work";
 import { Modal } from "@/components/ui/Modal";
+import { SLA_EVENTS, type SlaEvent } from "@/domain/desk/clock";
 import { CODE_EVENTS, type CodeEvent } from "@/domain/projects/code";
 import { Select } from "@/components/ui/Select";
 import {
@@ -333,6 +335,18 @@ function When({
             {t(
               "En un repositorio enlazado en Ajustes, con algo que nombra el paquete. Si falla varias veces seguidas en la misma rama, cuenta una.",
             )}
+          </p>
+        </>
+      ) : value.on === "sla" ? (
+        <>
+          <Checks
+            legend={t("Qué pasa")}
+            options={SLA_EVENTS.map((one) => ({ id: one, label: t(SLA_EVENT[one]) }))}
+            chosen={value.what}
+            onChange={(what) => onChange({ ...value, what: what as SlaEvent[] })}
+          />
+          <p className="text-xs text-muted">
+            {t("Una vez para cada ticket, según los plazos de su cola en Soporte.")}
           </p>
         </>
       ) : null}

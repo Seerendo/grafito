@@ -37,6 +37,9 @@ export type LinkType = (typeof LINKS)[number];
 export const isLink = (type: FieldType): type is LinkType =>
   (LINKS as readonly string[]).includes(type);
 
+/** What somebody without an account may fill in. */
+export const forAnybody = (field: Field): boolean => !isLink(field.type) && !field.archived;
+
 export const allowsMany = (type: FieldType): boolean => type === "select" || isLink(type);
 
 /**

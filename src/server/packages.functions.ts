@@ -331,7 +331,13 @@ export const packageUnrelate = createServerFn({ method: "POST" })
   );
 
 const mentions = z.array(id).max(50).default([]);
-const commentShape = z.object({ id, body: text, replyTo: id.nullable().default(null), mentions });
+const commentShape = z.object({
+  id,
+  body: text,
+  replyTo: id.nullable().default(null),
+  mentions,
+  public: z.boolean().default(false),
+});
 export const packageComment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => commentShape.parse(input))

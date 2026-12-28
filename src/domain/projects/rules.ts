@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SLA_EVENTS } from "../desk/clock.ts";
 import { CODE_EVENTS } from "./code.ts";
 import { condition, type Condition } from "./query.ts";
 
@@ -36,6 +37,11 @@ const trigger = z.discriminatedUnion("on", [
     on: z.literal("code"),
     what: z.array(z.enum(CODE_EVENTS)).min(1).max(CODE_EVENTS.length),
   }),
+  /** A ticket is running out of the time that its queue promises, or ran out. */
+  z.strictObject({
+    on: z.literal("sla"),
+    what: z.array(z.enum(SLA_EVENTS)).min(1).max(SLA_EVENTS.length),
+  }),
 ]);
 export type Trigger = z.infer<typeof trigger>;
 export const TRIGGERS = [
@@ -46,6 +52,7 @@ export const TRIGGERS = [
   "due",
   "weekly",
   "code",
+  "sla",
 ] as const;
 
 export const TOLD = ["assignee", "responsible", "author", "watchers", "managers"] as const;
@@ -121,6 +128,7 @@ export function firedBy(when: Trigger, event: RuleEvent): boolean {
         event.kind !== "created" &&
         event.kind !== "commented" &&
         event.kind !== "code" &&
+        event.kind !== "sla" &&
         (when.fields.length === 0 || event.fields.some((field) => when.fields.includes(field)))
       );
     case "moved":
@@ -130,7 +138,8 @@ export function firedBy(when: Trigger, event: RuleEvent): boolean {
     case "commented":
       return event.kind === "commented";
     case "code":
-      return event.kind === "code" && when.what.some((one) => event.fields.includes(one));
+    case "sla":
+      return event.kind === when.on && when.what.some((one) => event.fields.includes(one));
     default:
       return event.kind === when.on;
   }
