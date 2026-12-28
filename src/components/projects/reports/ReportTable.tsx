@@ -25,7 +25,7 @@ export function ReportTable({
       role="region"
       aria-label={grid.title}
       aria-busy={stale}
-      className={`relative max-h-[75vh] overflow-auto rounded-xl border border-line bg-surface ${stale ? "opacity-60" : ""}`}
+      className={`relative max-h-[75vh] overflow-auto @4xl:max-h-none @4xl:min-h-0 rounded-xl border border-line bg-surface ${stale ? "opacity-60" : ""}`}
     >
       <table data-ui="report-table" className="w-full border-collapse text-sm">
         <thead className="sticky top-0 z-10 bg-elevated text-left">

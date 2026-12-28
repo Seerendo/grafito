@@ -167,6 +167,36 @@ test("rows crossed with columns, with subtotals, and each figure opens its packa
   await page.keyboard.press("Escape");
 });
 
+test("down to its filters, the heads of the table and the files stay in sight", async () => {
+  await page.setViewportSize({ width: 1536, height: 816 });
+  await template("Paquetes por tipo y prioridad");
+  await shows((rows) => total(rows).join() === "Total,,2,2,4", "two levels in its rows");
+  const setup = ui("report-setup");
+  const filters = setup.getByRole("button", { name: "Filtros", exact: true });
+  const seen = async (one) => {
+    const box = await one.boundingBox();
+    const at = [box.x + box.width / 2, box.y + box.height / 2];
+    return one.evaluate((node, at) => {
+      const over = document.elementFromPoint(...at);
+      return !!over && (node.contains(over) || over.contains(node));
+    }, at);
+  };
+  await setup.hover();
+  await page.mouse.wheel(0, 3000);
+  await until(() => seen(filters), "the filters are reached with the wheel");
+  await shot("informe-abajo");
+  for (const [name, one] of [
+    ["the heads", ui("report-table").locator("thead th").first()],
+    ["PDF", page.getByRole("button", { name: "PDF", exact: true })],
+    ["XLSX", page.getByRole("button", { name: "XLSX", exact: true })],
+    ["the total", ui("report-table").locator('[data-row="total"]')],
+  ])
+    assert.ok(await seen(one), `${name} in sight`);
+  await page.setViewportSize({ width: 382, height: 816 });
+  await shot("informe-estrecho");
+  await page.setViewportSize({ width: 1440, height: 860 });
+});
+
 test("hours by person and month, and only one's own for who does not manage", async () => {
   await template("Horas por persona y mes");
   await shows((rows) => /^3h$/.test(total(rows).at(-1)), "three hours in all");

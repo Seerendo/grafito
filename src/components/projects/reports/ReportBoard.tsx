@@ -53,6 +53,7 @@ const TOOL =
 
 /**
  * A report of the work: what goes in its rows and columns, what is added up, and the table at once.
+ * With room, what it has and its table scroll apart: the files and the heads stay in sight.
  * It is kept as a template and goes to a sheet or to a PDF as it is seen, for each one with only
  * what they may see.
  */
@@ -221,7 +222,10 @@ export function ReportBoard({
   ];
 
   return (
-    <div data-ui="report" className="grid min-w-0 grid-cols-1 gap-4">
+    <div
+      data-ui="report"
+      className="grid min-w-0 grid-cols-1 gap-4 @4xl:h-full @4xl:min-h-96 @4xl:grid-rows-[auto_minmax(0,1fr)]"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Select
           label={t("Plantilla")}
@@ -291,11 +295,11 @@ export function ReportBoard({
           </MenuButton>
         </div>
       </div>
-      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[18rem_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:min-h-0 @4xl:grid-cols-[18rem_minmax(0,1fr)] @4xl:grid-rows-[minmax(0,1fr)]">
         <section
           aria-label={t("Qué lleva el informe")}
           data-ui="report-setup"
-          className={`${setup ? "grid" : "hidden"} gap-5 rounded-xl border border-line bg-surface p-4 @4xl:grid`}
+          className={`${setup ? "grid" : "hidden"} gap-5 rounded-xl border border-line bg-surface p-4 @4xl:grid @4xl:max-h-full @4xl:overflow-y-auto`}
         >
           <div role="group" aria-label={t("Forma")} className="grid grid-cols-2 gap-2">
             {(
@@ -426,7 +430,10 @@ export function ReportBoard({
             </button>
           </Part>
         </section>
-        <section aria-label={t("Vista previa")} className="grid min-w-0 gap-3">
+        <section
+          aria-label={t("Vista previa")}
+          className="grid min-w-0 gap-3 @4xl:flex @4xl:max-h-full @4xl:min-h-0 @4xl:flex-col"
+        >
           {wrong ? (
             <p role="alert" className="text-sm text-danger">
               {t(wrong)}
