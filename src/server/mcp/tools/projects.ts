@@ -6,6 +6,8 @@ import { extensionActive } from "@/server/extensions";
 import { readUserProfile } from "@/server/profile";
 import { missing, ProjectError } from "@/server/projects/access";
 import { notePassing, noteReading, type Context } from "@/server/projects/door";
+import { readCatalog } from "@/server/projects/catalog";
+import { daysOfProject } from "@/server/projects/calendars";
 import { peopleIn } from "@/server/projects/members";
 import {
   packageChoices,
@@ -270,7 +272,7 @@ export const projectTools: Tool[] = [
     spec: {
       name: "list_project_options",
       description:
-        "Los ids que piden las demás herramientas de proyectos. Sin project: las organizaciones donde la persona puede crear proyectos. Con project: además, los tipos de paquete, las prioridades, las resoluciones y los equipos de ese proyecto, y las personas a las que se puede asignar algo en él.",
+        "Los ids que piden las demás herramientas de proyectos, y si ya hay calendario laboral (work_calendar), sin el que no se ponen dependencias. Sin project: los papeles que se pueden dar en un proyecto y las organizaciones donde la persona puede crear proyectos. Con project: además, los tipos de paquete, las prioridades, las resoluciones y los equipos de ese proyecto, y las personas a las que se puede asignar algo en él.",
       parameters: { type: "object", properties: { project }, required: [] },
     },
     run: (_vault, args, tool) =>
@@ -283,12 +285,18 @@ export const projectTools: Tool[] = [
           if (!row || !levels.includes(row.level)) throw missing();
         }
         const orgs = actor.creates ? await orgsForProjects(sql, actor) : [];
+        const { roles } = await readCatalog(sql);
         const names = new Map(orgs.map((one) => [one.id, one.name]));
         // The door of each says whether the person is in it.
         const [form, people] = id
           ? await Promise.all([packageChoices(sql, actor, id), peopleIn(sql, actor, id)])
           : [null, null];
         if (id) await noteReading(context, id);
+        const [instance] = await sql`select 1 from work_calendar where scope = 'instance'`;
+        const day = new Date().toISOString().slice(0, 10);
+        const works = id
+          ? (await daysOfProject(sql, id)).compile({ from: day, to: day }) !== null
+          : Boolean(instance);
         const choices = (kind: string) =>
           form?.choices
             .filter((one) => one.kind === kind)
@@ -301,6 +309,12 @@ export const projectTools: Tool[] = [
               name: one.name,
               inside: (one.parentId && names.get(one.parentId)) || undefined,
             })),
+            /** 1 read, 2 work, 3 manage. */
+            roles: roles
+              .filter((one) => !one.archived)
+              .map((one) => ({ id: one.id, name: one.name, role_level: one.level })),
+            /** Without it no dependency is written: set_work_calendar. */
+            work_calendar: works,
             types: form?.types
               .filter((one) => one.creates)
               .map((one) => ({ id: one.id, name: one.name })),

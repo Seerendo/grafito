@@ -46,7 +46,7 @@ import type { Tool } from "./tool.ts";
  * Projects and work packages through MCP, to write. Every package, project and parent named goes
  * through `reachable` first: of a level that keeps it from assistants, it does not exist for them,
  * and nothing is written. What moves other packages of the plan is only shown: a person accepts it
- * in Grafito. No tool here deletes, gives access, changes levels or approves.
+ * in Grafito. No tool here deletes, changes levels or approves; access is given in projects-members.ts.
  */
 
 export type Reached = { id: string; projectId: string };

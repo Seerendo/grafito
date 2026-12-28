@@ -29,8 +29,15 @@ const WRITES = [
   "link_project_document",
   "log_work_time",
   "propose_work_plan",
+  "set_work_calendar",
+  "set_project_member",
 ];
-const READS = ["read_project_schedule", "read_workload", "simulate_schedule_change"];
+const READS = [
+  "read_project_schedule",
+  "read_workload",
+  "simulate_schedule_change",
+  "read_work_calendar",
+];
 
 const DAY: [number, number][] = [
   [480, 720],
@@ -769,4 +776,208 @@ test("a schedule made elsewhere is brought whole: tree, dates, hours, order and 
   });
   const all = await good("list_work_packages", { project: "TRAE", closed: "all" });
   assert.deepEqual([all.total, all.packages.filter((one: any) => one.closed).length], [5, 1]);
+});
+
+test("the work calendar is read and changed by whoever may, and nobody else", async () => {
+  const { code, id } = await project("Con calendario");
+  const root = await assistant("root");
+  const ana = await assistant("ana");
+  const now = await root.run("read_work_calendar");
+  assert.equal(now.isError, false, now.error);
+  assert.deepEqual(
+    [now.ready, now.time_zone, now.week.split("; ")[0]],
+    [true, "Europe/Madrid", "mon 08:00-12:00 13:00-17:00"],
+  );
+  // Only its holidays change; sent twice, they are still one each.
+  let { version } = now;
+  for (let time = 0; time < 2; time += 1) {
+    const set = await root.run("set_work_calendar", {
+      version,
+      add_holidays: "2030-12-25 Navidad; 2031-02-24..2031-02-25 Carnaval",
+    });
+    assert.equal(set.isError, false, set.error);
+    assert.deepEqual([set.week, set.time_zone, set.holidays.length], [now.week, now.time_zone, 2]);
+    version = set.version;
+  }
+  const stale = await root.run("set_work_calendar", {
+    version: now.version,
+    time_zone: "Asia/Tokyo",
+  });
+  assert.match(stale.error, /Alguien cambió este calendario/);
+  const less = await root.run("set_work_calendar", { version, remove_holidays: "2030-12-25" });
+  assert.deepEqual(
+    less.holidays.map((one: any) => [one.from, one.to, one.untrusted_content.name]),
+    [["2031-02-24", "2031-02-25", "Carnaval"]],
+  );
+
+  // Who does not configure the projects: neither the installation nor an organization.
+  for (const args of [{}, { organization: "Central" }, { organization: "No existe" }]) {
+    for (const got of [
+      await ana.run("read_work_calendar", args),
+      await ana.run("set_work_calendar", { ...args, version: 0, week: "mon 08:00-09:00" }),
+    ])
+      assert.match(got.error, /no permite configurar/);
+  }
+  // Whoever runs a project, its own; whoever works in it only reads it, once they may use them.
+  const own = await ana.run("read_work_calendar", { project: code });
+  assert.deepEqual([own.version, own.week, own.ready], [0, undefined, true]);
+  assert.equal(own.from_above.week, now.week);
+  const set = await ana.run("set_work_calendar", {
+    project: code,
+    version: 0,
+    week: "Mon-Thu 07:00-15:30; sat 09:00-13:00",
+  });
+  assert.equal(set.isError, false, set.error);
+  assert.equal(
+    set.week,
+    "mon 07:00-15:30; tue 07:00-15:30; wed 07:00-15:30; thu 07:00-15:30; sat 09:00-13:00",
+  );
+  const [told] = await sql`select count(*)::int as n from work_calendar where project_id = ${id}`;
+  assert.equal(told!.n, 1);
+  const ciro = await assistant("ciro");
+  assert.equal(
+    (await ciro.run("read_work_calendar", { project: code })).error,
+    (await ciro.run("read_work_calendar", { project: "NADA" })).error,
+  );
+
+  // An organization, by its name.
+  const org = await root.run("set_work_calendar", {
+    organization: "central",
+    version: 0,
+    add_holidays: "2030-07-25 Fundación",
+  });
+  assert.equal(org.isError, false, org.error);
+  assert.deepEqual([org.week, org.holidays.length, org.ready], [undefined, 1, true]);
+
+  for (const [args, error] of [
+    [{ week: "lunes 08:00-12:00" }, /Escribe la semana/],
+    [{ week: "mon 8-12" }, /Escribe la semana/],
+    [{ week: "mon 08:00-12:00; mon 13:00-14:00" }, /Escribe la semana/],
+    [{ week: "fri-mon 08:00-12:00" }, /Escribe la semana/],
+    [{ week: "mon 12:00-08:00" }, /Revisa las horas/],
+    [{ time_zone: "Marte/Norte" }, /zona horaria no existe/],
+    [{ add_holidays: "25/12/2030" }, /Escribe los festivos/],
+    [{ add_holidays: "2030-02-31" }, /Escribe los festivos/],
+    [{ remove_holidays: "2030-01-01" }, /Ningún festivo/],
+    [{}, /Indica qué cambia/],
+  ] as const) {
+    const got = await ana.run("set_work_calendar", { project: code, version: 1, ...args });
+    assert.match(got.error ?? "", error, JSON.stringify(args));
+  }
+  const same = await ana.run("read_work_calendar", { project: code });
+  assert.deepEqual([same.version, same.week], [1, set.week]);
+});
+
+test("without a work calendar it is said, and set from the assistant the dependencies go in", async () => {
+  await sql`delete from work_calendar`;
+  const { code } = await project("Sin calendario");
+  const root = await assistant("root");
+  const { run } = await assistant("ana");
+  const one = await run("create_work_package", { project: code, title: "Antes" });
+  const two = await run("create_work_package", { project: code, title: "Después" });
+  const link = { ref: two.ref, other: one.ref, kind: "depends_on" };
+  assert.equal((await run("list_project_options", { project: code })).work_calendar, false);
+  assert.match((await run("link_work_packages", link)).error, /Calendario laboral/);
+  const none = await root.run("read_work_calendar");
+  assert.deepEqual([none.version, none.ready], [0, false]);
+  const half = await root.run("set_work_calendar", { version: 0, week: "mon-fri 08:00-17:00" });
+  assert.match(half.error, /necesita sus horas y su zona horaria/);
+  const set = await root.run("set_work_calendar", {
+    version: 0,
+    week: "mon-fri 08:00-13:00 14:00-17:00",
+    time_zone: "America/Guayaquil",
+  });
+  assert.deepEqual([set.isError, set.ready, set.version], [false, true, 1]);
+  assert.equal((await run("list_project_options", { project: code })).work_calendar, true);
+  const linked = await run("link_work_packages", link);
+  assert.deepEqual([linked.isError, linked.written], [false, true], linked.error);
+});
+
+test("whoever runs a project gives a role in it, to exactly who was named, and nobody else does", async () => {
+  await person("oscar", "miembro");
+  await person("renato", "miembro");
+  await person("renato2", "miembro");
+  await sql`insert into app_role (id, name) values ('sinnada', 'Sin proyectos')`;
+  await person("fuera", "sinnada");
+  await sql`update "user" set name = 'Oscar Guillermo Paredes' where id = 'oscar'`;
+  await sql`update "user" set name = 'Renato Vinicio Sosa' where id = 'renato'`;
+  await sql`update "user" set name = 'Renato José Sosa' where id = 'renato2'`;
+  const { code, id } = await project("Con gente");
+  const { run } = await assistant("ana");
+  const roles = (await run("list_project_options")).roles;
+  assert.deepEqual(roles[0], { id: "direccion", name: "Dirección", role_level: 3 });
+  const put = (more: Record<string, unknown>) =>
+    run("set_project_member", { project: code, role: "Dirección", ...more });
+  const rolesOf = async (who: string) =>
+    (
+      await sql<{ role_id: string }>`
+        select role_id from project_member where project_id = ${id} and user_id = ${who}`
+    ).map((one) => one.role_id);
+
+  const made = await put({ member: "oscar guillermo  paredes" });
+  assert.deepEqual([made.isError, made.written, made.role_level], [false, true, 3], made.error);
+  assert.deepEqual(await rolesOf("oscar"), ["direccion"]);
+  const [told] = await sql<{ via: string }>`
+    select via from work_change where project_id = ${id} and kind = 'member-added'
+    order by at desc limit 1`;
+  assert.equal(told!.via, "mcp");
+  // Twice is once; another role takes the place of the one there was.
+  assert.equal((await put({ member: "oscar" })).written, false);
+  const less = await put({ member: "oscar", role: "integrante" });
+  assert.deepEqual([less.written, less.before], [true, "Dirección"]);
+  assert.deepEqual(await rolesOf("oscar"), ["integrante"]);
+
+  // Not exact: who it may be, and nothing written.
+  const which = await put({ member: "Renato Sosa" });
+  assert.deepEqual(which.candidates.map((one: any) => one.id).sort(), ["renato", "renato2"]);
+  assert.equal(which.written, false);
+  // Without its accent, and with a name in between left out.
+  const jose = await put({ member: "sosa renato jose" });
+  assert.deepEqual(
+    jose.candidates.map((one: any) => one.id),
+    ["renato2"],
+  );
+  const only = await put({ member: "Renato Vinicio" });
+  assert.deepEqual([only.written, only.candidates.length], [false, 1]);
+  assert.deepEqual([...(await rolesOf("renato")), ...(await rolesOf("renato2"))], []);
+  assert.equal((await put({ member: which.candidates[0].id })).written, true);
+  assert.equal(
+    (await put({ member: "Central", kind: "organization", role: "lectura" })).written,
+    true,
+  );
+
+  for (const [args, error] of [
+    [{ member: "Nadie Así" }, /Nadie que puedas añadir/],
+    [{ member: "fuera" }, /Su rol no permite usar los proyectos/],
+    [{ member: "me", role: "lectura" }, /Tu propio papel/],
+    [{ member: "ana", role: "lectura" }, /Tu propio papel/],
+    [{ member: "oscar", role: "Jefazo" }, /Ese papel no existe/],
+    [{ member: "oscar", kind: "grupo" }, /Usa person/],
+  ] as const)
+    assert.match((await put(args)).error ?? "", error, JSON.stringify(args));
+
+  // Who works in it does not, and to who is not in it, it does not exist.
+  const blas = await assistant("blas");
+  const no = await blas.run("set_project_member", {
+    project: code,
+    member: "blas",
+    role: "direccion",
+  });
+  assert.match(no.error, /Tu papel en el proyecto no lo permite/);
+  const { code: other } = await project("Ajeno");
+  await sql`delete from project_member where user_id = 'blas' and project_id =
+    (select project_id from project_code where code = ${other})`;
+  const gone = await blas.run("set_project_member", {
+    project: other,
+    member: "oscar",
+    role: "lectura",
+  });
+  const none = await blas.run("set_project_member", {
+    project: "NADA",
+    member: "oscar",
+    role: "lectura",
+  });
+  assert.equal(gone.error, none.error);
+  const readOnly = await assistant("ana", true);
+  assert.ok(!readOnly.names.includes("set_project_member"));
 });

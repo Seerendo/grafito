@@ -2,8 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { LEVELS } from "@/domain/classification";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { isGuest } from "@/server/guests";
-import { notice } from "@/server/notices";
 import {
   CATEGORIES,
   CHOICE_KINDS,
@@ -15,7 +13,8 @@ import {
   setProjectOrgs,
 } from "@/server/projects/catalog";
 import { audit, configured, door, notePassing, noteReading } from "@/server/projects/door";
-import { addMember, memberCandidates, peopleIn, setMember } from "@/server/projects/members";
+import { changeMember, enterMember } from "@/server/projects/member-door";
+import { memberCandidates, peopleIn } from "@/server/projects/members";
 import {
   archiveProject,
   createProject,
@@ -237,21 +236,7 @@ export const projectMemberAdd = createServerFn({ method: "POST" })
   .validator((input: unknown) => addShape.parse(input))
   .handler(
     door(addShape, async (context, data) => {
-      const { sql, actor } = context;
-      const added = await addMember(sql, actor, data.id, data);
-      await audit(context, data.id, `Añade a ${added.name} como ${added.role}`);
-      // Whoever is of another instance could not open it from here.
-      if (data.kind === "user" && !(await isGuest(sql, data.subjectId))) {
-        const rows = await sql<{ name: string }>`select name from project where id = ${data.id}`;
-        await notice(sql, {
-          kind: "project",
-          actorId: actor.id,
-          actor: actor.name,
-          title: rows[0]?.name ?? "",
-          people: [data.subjectId],
-          target: { view: { kind: "projects", project: data.id } },
-        });
-      }
+      await enterMember(context, data.id, data);
       return {};
     }),
   );
@@ -262,12 +247,7 @@ export const projectMemberSet = createServerFn({ method: "POST" })
   .validator((input: unknown) => memberShape.parse(input))
   .handler(
     door(memberShape, async (context, data) => {
-      const done = await setMember(context.sql, context.actor, data.id, data.memberId, data.roleId);
-      await audit(
-        context,
-        data.id,
-        done.to ? `${done.name} pasa de ${done.from} a ${done.to}` : `Saca a ${done.name}`,
-      );
+      await changeMember(context, data.id, data.memberId, data.roleId);
       return {};
     }),
   );
