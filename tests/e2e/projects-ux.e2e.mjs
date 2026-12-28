@@ -1098,6 +1098,26 @@ test("in a narrow window: compact rows that are changed there, and a way straigh
         await line.getByRole("button", { name: `Detalle de ${ref}` }).boundingBox(),
       ];
       assert.ok(name.x + name.width <= info.x, "the title is not under the buttons");
+      // What is inside another goes further in, with a line that comes down from it.
+      const left = (of) =>
+        table
+          .locator(`[data-work="${CODE}-${String(of).padStart(4, "0")}"]`)
+          .getByRole("button", { name: /^(Paquete|Revisar)/ })
+          .first()
+          .evaluate((one) => one.getBoundingClientRect().x);
+      const inwards = (await left(child.number)) - (await left(parent.number));
+      assert.ok(inwards >= 10 && inwards <= 20, `${inwards} px further in at ${width}`);
+      const guide = (of) =>
+        of.evaluate((one) => {
+          const line = getComputedStyle(one, "::before");
+          return line.content !== "none" && parseFloat(line.width) > 0;
+        });
+      assert.ok(await guide(line), "its line");
+      assert.equal(await guide(table.locator("[data-work]").first()), false, "none at the top");
+      const { width: room } = await own("title").boundingBox();
+      assert.ok(room >= 170, `room for its title: ${room}`);
+      const text = await line.getByText(long).evaluate((one) => one.clientWidth);
+      assert.ok(text >= 140, `and for its text: ${text}`);
       for (const column of ["statusId", "assigneeId", "progress"]) {
         const box = await own(column).getByRole("button").boundingBox();
         assert.ok(box.height >= 44 && box.width >= 44, `${column} is easy to press`);
@@ -1111,7 +1131,14 @@ test("in a narrow window: compact rows that are changed there, and a way straigh
     await own("progress").getByRole("button").click();
     await line.getByLabel("Avance (%)").fill("101");
     await page.keyboard.press("Enter");
-    await inSight(ui("cell-trouble"), "why it is not saved");
+    // Over everything, the bar below too: whole on the page, and beside where it is written.
+    const why = await ui("cell-trouble").boundingBox();
+    const written = await line.getByLabel("Avance (%)").boundingBox();
+    assert.ok(
+      why.x >= 0 && why.x + why.width <= 382 && why.y >= 0 && why.y + why.height <= 563,
+      "why it is not saved",
+    );
+    assert.ok(why.y >= written.y + written.height || why.y + why.height <= written.y, "not on it");
     await inSight(line.getByLabel("Avance (%)"), "where it is written");
     await shot("trabajo-382-avance");
     await line.getByLabel("Avance (%)").fill("35");

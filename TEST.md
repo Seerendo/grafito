@@ -4224,7 +4224,7 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | Near its hour those invited enter without ringing nor knocking, all in the same call; anybody else asks                             | ✅     |
 | Each one sees only the packages they may see; without the projects, nothing is said of them                                         | ✅     |
 
-### Round 217 — Projects in a narrow window, and the packages behind a figure
+## Round 217: Projects in a narrow window, and the packages behind a figure
 
 `projects-ux.e2e.mjs` and `work-reports.e2e.mjs` in Chrome, at 382×563, 768×640 and 1536×816.
 
@@ -4238,6 +4238,17 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | Reports: the heads of the table and its files stay in sight down to the filters                              | ✅     |
 | The packages of a figure say what it crosses, and have their own button to close, back to the figure         | ✅     |
 | The detail of one opens beside them; from its whole page, back to the same packages                          | ✅     |
+
+## Round 218: Escape closes one thing at a time, and what is inside another in a narrow window
+
+`work-reports.e2e.mjs` and `projects-ux.e2e.mjs` in Chrome, at 382×563, 768×640 and 1536×816.
+
+| Test                                                                                                                                                       | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Filters: the first Escape closes only the list of a field, of a condition or of a value, opened with the mouse or the keyboard, and what was written stays | ✅     |
+| The second closes the dialog, which asks first when a value was chosen                                                                                     | ✅     |
+| Packages of a figure: Escape closes the list that is open, then the detail, then the packages, and the focus goes back each time                           | ✅     |
+| Narrow, what is inside another starts further in than it, with a line that comes down from it, and room for its title                                      | ✅     |
 
 ## Useful commands
 

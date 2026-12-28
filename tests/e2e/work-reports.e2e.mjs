@@ -211,6 +211,28 @@ test("the packages of a figure: what it crosses, one beside them, and back to th
     await detail.getByRole("button", { name: "Cerrar el detalle" }).click();
     await detail.waitFor({ state: "detached" });
     await until(() => focused(info), `the focus goes back to its row at ${width}`);
+    // With Escape, one thing at a time: a list, the detail, and the breakdown.
+    for (const from of ["the button", "a field"]) {
+      await info.click();
+      await detail.locator('[data-ui="work-title"]').waitFor();
+      if (from === "a field") {
+        const type = detail.locator("label", { hasText: "Prioridad" }).locator("select");
+        await type.click();
+        await page.waitForTimeout(300);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+        assert.ok(await detail.isVisible(), `the list is what closes, at ${width}`);
+      }
+      await page.keyboard.press("Escape");
+      await detail.waitFor({ state: "detached" });
+      assert.ok(await behind.isVisible(), `the packages stay, from ${from} at ${width}`);
+      await until(() => focused(info), `and the focus is in its button, from ${from} at ${width}`);
+    }
+    await page.keyboard.press("Escape");
+    await behind.waitFor({ state: "detached" });
+    await until(() => focused(figure()), `the second closes it at ${width}`);
+    await page.keyboard.press("Enter");
+    await info.waitFor();
     // To its page and back: the same breakdown, over the same report.
     await behind.getByRole("button", { name: "Revisión «2»" }).first().click();
     await behind.waitFor({ state: "detached" });
@@ -260,6 +282,52 @@ test("down to its filters, the heads of the table and the files stay in sight", 
   await page.setViewportSize({ width: 382, height: 816 });
   await shot("informe-estrecho");
   await page.setViewportSize({ width: 1440, height: 860 });
+});
+
+test("the first Escape closes only the list of a field, with what was written kept", async () => {
+  await go("?tab=informes");
+  const setup = ui("report-setup");
+  const form = ui("work-filters");
+  const add = page.getByRole("button", { name: "Añadir condición" });
+  const isList = (list) => list.evaluate((one) => one === document.activeElement);
+  for (const label of ["Campo", "Condición", "Valor"])
+    for (const open of ["mouse", "keyboard"]) {
+      const what = `${label}, with the ${open}`;
+      await setup.getByRole("button", { name: "Filtros", exact: true }).click();
+      await form.waitFor();
+      const before = await form.getByRole("listitem").count();
+      await add.click();
+      const list = form.getByLabel(label, { exact: true }).last();
+      if (open === "mouse") await list.click();
+      else {
+        await list.focus();
+        await page.keyboard.press("Alt+ArrowDown");
+      }
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(250);
+      assert.equal(await form.getByRole("listitem").count(), before + 1, `kept: ${what}`);
+      assert.ok(await isList(list), `back to it: ${what}`);
+      await page.keyboard.press("Escape");
+      await form.waitFor({ state: "detached" });
+    }
+  // One that was opened and left by choosing does not keep the next Escape.
+  await setup.getByRole("button", { name: "Filtros", exact: true }).click();
+  await add.click();
+  const field = form.getByLabel("Campo", { exact: true }).last();
+  await field.click();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("Escape");
+  const leaving = page.getByRole("dialog", { name: "¿Salir sin guardar?" });
+  await leaving.getByRole("button", { name: "Seguir editando" }).click();
+  await leaving.waitFor({ state: "detached" });
+  assert.ok(await form.isVisible(), "what was chosen is asked for before it is lost");
+  await page.keyboard.press("Escape");
+  await leaving.getByRole("button", { name: "Salir sin guardar" }).click();
+  await form.waitFor({ state: "detached" });
+  await go(`?project=${CODE}&tab=informes`);
 });
 
 test("hours by person and month, and only one's own for who does not manage", async () => {
