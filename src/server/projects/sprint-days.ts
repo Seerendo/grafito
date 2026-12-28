@@ -20,7 +20,7 @@ const FIGURES = `
       filter (where not i.inside and s.category <> 'done'), 0)::int as "minutesLeft"
   from work_package w join work_choice s on s.id = w.status_id
   cross join lateral (select exists (select 1 from work_package c join work_choice x on x.id = c.status_id
-    where c.parent_id = w.id and c.sprint_id = w.sprint_id and c.deleted_at is null
+    where c.project_id = w.project_id and c.parent_id = w.id and c.sprint_id = w.sprint_id and c.deleted_at is null
       and x.category <> 'cancelled') as inside) i
   where w.sprint_id = any(string_to_array($1, E'\\n')) and w.deleted_at is null
     and s.category <> 'cancelled'

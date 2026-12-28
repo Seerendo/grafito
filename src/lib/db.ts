@@ -120,6 +120,11 @@ function createNeonSql(): Promise<Sql> {
       connectionTimeoutMillis: 8000,
       max: Number.isInteger(poolSize) && poolSize > 0 ? poolSize : 15,
     });
+    // Its compiler starts by what the planner thinks a query costs, and takes longer (100 ms and
+    // more) than any of these run. A pooler that does not keep it only loses this.
+    pool.on("connect", (client) => {
+      client.query("set jit = off").catch(() => undefined);
+    });
     await applyPostgresMigrations(pool).catch(async (error: unknown) => {
       await pool.end().catch(() => undefined);
       throw error;

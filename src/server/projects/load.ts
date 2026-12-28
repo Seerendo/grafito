@@ -127,7 +127,8 @@ async function peopleOf(sql: Sql, actor: Actor, scope: LoadScope, page: number) 
 const OPEN = `w.deleted_at is null and w.closed_at is null and p.archived_at is null and not p.template
   -- Of one with others inside, they count: with its own it would count twice.
   and not exists (select 1 from work_package c join work_choice x on x.id = c.status_id
-    where c.parent_id = w.id and c.deleted_at is null and x.category <> 'cancelled')`;
+    where c.project_id = w.project_id and c.parent_id = w.id and c.deleted_at is null
+      and x.category <> 'cancelled')`;
 
 /** The open work of some people, everywhere: what the reader does not reach comes without a name. */
 async function itemsOf(

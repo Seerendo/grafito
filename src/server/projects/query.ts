@@ -335,8 +335,11 @@ async function ready(reader: Reader, query: WorkQuery): Promise<Ready> {
   // Of some projects, also those an administrator passes to; of all, only what was given to them.
   let access = `select a.project_id, a.level from project_access($1, false) a
     join project p on p.id = a.project_id where p.archived_at is null and not p.template`;
+  const where = ["w.deleted_at is null", SEEN];
   if (query.projects.length) {
     const wanted = any(query.projects);
+    // Said again of the package: only so does the planner know how few they are, and use their index.
+    if (!query.inside) where.push(`w.project_id = ${wanted}`);
     access = `select a.project_id, a.level from project_access($1) a where a.project_id ${
       query.inside
         ? `in (with recursive inside(id) as (
@@ -347,7 +350,6 @@ async function ready(reader: Reader, query: WorkQuery): Promise<Ready> {
     }`;
   }
 
-  const where = ["w.deleted_at is null", SEEN];
   const levels = add(list(reader.levels ?? LEVELS));
   if (reader.levels) where.push(`${LEVEL_OF} in (select level from open_levels)`);
   const text = query.text.trim();

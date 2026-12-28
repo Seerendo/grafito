@@ -66,11 +66,21 @@ export const lines = (reach: string) => `
     select p.id, tree.archived or p.archived_at is not null, tree.n + 1, tree.root
     from project p join tree on p.parent_id = tree.id where not p.template and tree.n < 50
   ),
-  reach as materialized (${reach})
+  reach as materialized (${reach}),
+  -- Project by project, by their index: the planner would take all the packages of the installation.
+  own as materialized (
+    select x.* from (select distinct id from tree where id in (select project_id from reach)) r
+    cross join lateral (
+      select w.id, w.project_id, w.parent_id, w.status_id, w.type_id, w.progress, w.weight,
+        w.estimated_minutes, w.remaining_minutes
+      from work_package w where w.project_id = r.id and w.deleted_at is null offset 0) x
+  ),
+  parents as materialized (
+    select distinct c.parent_id as id from own c join work_choice x on x.id = c.status_id
+    where c.parent_id is not null and x.category <> 'cancelled'
+  )
   select r.root, r.id in (select project_id from reach) as reached, w.id, s.category,
-    exists (select 1 from work_package c join work_choice x on x.id = c.status_id
-      where c.project_id = w.project_id and c.parent_id = w.id and c.deleted_at is null
-        and x.category <> 'cancelled') as parent,
+    w.id is not null and w.id in (select id from parents) as parent,
     coalesce(t.planning = 'milestone', false) as milestone, r.archived,
     coalesce(t.icon = 'deliverable', false) as deliverable,
     case when t.icon = 'deliverable' and s.category = 'done' then
@@ -83,8 +93,7 @@ export const lines = (reach: string) => `
     coalesce(w.progress, 0) as progress, coalesce(w.weight, 1) as weight,
     w.estimated_minutes as estimated, w.remaining_minutes as remaining
   from tree r
-  left join work_package w on w.project_id = r.id and w.deleted_at is null
-    and r.id in (select project_id from reach)
+  left join own w on w.project_id = r.id
   left join work_choice s on s.id = w.status_id
   left join work_type t on t.id = w.type_id
   left join project_type u on u.project_id = w.project_id and u.type_id = w.type_id

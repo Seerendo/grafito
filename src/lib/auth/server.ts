@@ -296,6 +296,10 @@ function buildAuth(providers: ProviderRow[]) {
       },
     },
 
+    // Reading one's own session guesses nothing, and a whole office may come from one address: with
+    // the 100 in 10 s of everything else, some of its pages were refused. Signing in keeps its own.
+    rateLimit: { customRules: { "/get-session": { window: 10, max: 2000 } } },
+
     // Use __Host- cookies with Secure, Path=/ and no Domain to prevent sibling-subdomain cookie injection. Browsers permit Secure cookies on localhost HTTP for development.
     advanced: {
       useSecureCookies: false,

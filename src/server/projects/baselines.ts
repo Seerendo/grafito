@@ -96,7 +96,8 @@ async function calendarFor(
 }
 
 /** What a package is planned as: one with others inside is a summary, whatever its type. */
-const KIND = `case when exists (select 1 from work_package c where c.parent_id = w.id and c.deleted_at is null)
+const KIND = `case when exists (select 1 from work_package c where c.project_id = w.project_id
+    and c.parent_id = w.id and c.deleted_at is null)
   then 'summary' when t.planning = 'milestone' then 'milestone' else 'task' end`;
 /** The last day of the plan as it is written, without what is cancelled. */
 const FINISH = `select max(w.end_date) as finish from work_package w join work_choice s on s.id = w.status_id

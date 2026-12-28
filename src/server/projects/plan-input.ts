@@ -281,11 +281,13 @@ export async function requireNoCircle(tx: Sql, edges: readonly Edge[]): Promise<
       select a.n, x.id, x.out from ahead a join lateral (
         select w.parent_id as id, true as out from work_package w
           where a.out and w.id = a.id and w.parent_id is not null
-        union all select c.id, false from work_package c
-          where not a.out and c.parent_id = a.id and c.deleted_at is null
+        union all select c.id, false from work_package own
+          join work_package c on c.project_id = own.project_id and c.parent_id = own.id
+          where not a.out and own.id = a.id and c.deleted_at is null
         union all select a.id, true where not a.out
-        union all select a.id, false where a.out and not exists (select 1 from work_package c
-          where c.parent_id = a.id and c.deleted_at is null)
+        union all select a.id, false where a.out and not exists (select 1 from work_package own
+          join work_package c on c.project_id = own.project_id and c.parent_id = own.id
+          where own.id = a.id and c.deleted_at is null)
         union all select d.to_id, d.type in ('FF', 'SF') from work_dependency d
           join work_package t on t.id = d.to_id and t.deleted_at is null
           where d.from_id = a.id and a.out = (d.type in ('FS', 'FF'))
