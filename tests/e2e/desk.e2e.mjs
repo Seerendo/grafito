@@ -13,7 +13,16 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const { ImapFlow } = createRequire(import.meta.url)("imapflow");
 const SMTP_API = (process.env.E2E_SMTP_API ?? "http://127.0.0.1:18025").replace(/\/+$/, "");
@@ -101,7 +110,7 @@ for (const engine of engines)
     const press = (place, name) => place.getByRole("button", { name, exact: true }).click();
     const support = async () => {
       await page.goto(`${base}/projects?project=${CODE}`);
-      await press(ui("project-tabs"), "Soporte");
+      await openTab(page, "Soporte");
       await ui("desk").waitFor();
     };
     const ticketRows = () =>

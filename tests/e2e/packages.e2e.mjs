@@ -43,7 +43,7 @@ for (const engine of engines)
         .locator("label")
         .and(page.locator(`:has(> span:text-is("${label}"))`))
         .locator("input, select, textarea");
-    const list = (page) => page.locator('[data-ui="work-list"]');
+    const list = (page) => page.locator('[data-ui="work-views"]');
     const title = (page) => page.locator('[data-ui="work-title"]');
     const row = async (ref) => {
       const [found] = await query(
@@ -111,7 +111,7 @@ for (const engine of engines)
       const { ana, carla } = pages;
       await ana.goto(`${base}/projects?project=${CODE}&tab=trabajo`);
       await ana.getByRole("button", { name: "Nuevo paquete" }).click();
-      const form = ana.locator('[data-ui="work-new"]');
+      const form = ana.getByRole("dialog");
       await field(form, "Tipo").selectOption({ label: "Fase" });
       await field(form, "Título").fill("Cimientos");
       await shot(ana, "paquete-nuevo");
@@ -190,7 +190,10 @@ for (const engine of engines)
 
     step("who only reads changes nothing, and who is not in it sees nothing", async () => {
       const { carla } = pages;
-      await list(carla).locator(`[data-work="${CODE}-0001"]`).click();
+      await list(carla)
+        .locator(`[data-work="${CODE}-0001"]`)
+        .getByRole("button", { name: "Cimientos" })
+        .click();
       await title(carla).getByText("Cimientos").waitFor();
       assert.equal(await carla.locator('[data-ui="work-steps"] button').count(), 0);
       assert.equal(await field(carla, "Asignado").count(), 0);

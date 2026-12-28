@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import { base, member, playwright, query, signIn } from "./vault-harness.mjs";
+import { base, member, openTab, playwright, query, signIn } from "./vault-harness.mjs";
 
 const AXE = process.env.E2E_AXE;
 if (!AXE) throw new Error("E2E_AXE: where axe.min.js is");
@@ -19,7 +19,6 @@ const CODE = `A${stamp.slice(-6).toUpperCase()}`;
 const TABS = [
   "Resumen",
   "Trabajo",
-  "Tabla y tablero",
   "Planificación",
   "Gantt",
   "Sprints",
@@ -140,9 +139,8 @@ for (const [where, viewport, scheme] of [
     await page.getByText("Accesible", { exact: true }).first().waitFor();
     await note("Proyectos");
     await page.goto(`${base}/projects?project=${CODE}`);
-    const tabs = page.locator('[data-ui="project-tabs"]');
     for (const name of TABS) {
-      await tabs.getByRole("button", { name, exact: true }).click();
+      await openTab(page, name);
       await note(name);
     }
     await page.goto(`${base}/projects?work=${CODE}-0002`);

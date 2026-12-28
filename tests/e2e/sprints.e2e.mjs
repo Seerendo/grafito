@@ -10,7 +10,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `S${stamp.slice(-6).toUpperCase()}`;
@@ -52,7 +61,7 @@ for (const engine of engines)
     const day = (more) => new Date(Date.now() + more * 86_400_000).toISOString().slice(0, 10);
     const open = async (page, part) => {
       await page.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(page, "project-tabs"), part);
+      await openTab(page, part);
     };
 
     before(async () => {

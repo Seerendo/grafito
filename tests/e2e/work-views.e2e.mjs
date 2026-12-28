@@ -10,7 +10,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `V${stamp.slice(-6).toUpperCase()}`;
@@ -145,7 +154,7 @@ for (const engine of engines)
     step("my tasks: each count opens the list it counts", async () => {
       const { blas } = pages;
       await blas.goto(`${base}/projects`);
-      await press(ui(blas, "project-tabs"), "Mis tareas");
+      await openTab(blas, "Mis tareas");
       const mine = ui(blas, "my-work");
       await mine.locator('[data-list="assigned"]:has-text("2")').waitFor();
       await until(async () => (await titles(blas)).length === 2, "the two of Blas");

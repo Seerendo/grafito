@@ -19,6 +19,8 @@ import {
   query,
   signIn,
   until,
+  hasTab,
+  openTab,
 } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
@@ -113,7 +115,7 @@ for (const engine of engines)
     step("make a team and a project, and fill it in", async () => {
       const page = await enter("ana");
       await openPlace(page, "Proyectos");
-      await tab(page, "Equipos").click();
+      await openTab(page, "Equipos");
       const teams = page.locator('[data-ui="project-teams"]');
       await field(teams, "Organización").selectOption(org);
       await field(teams, "Nombre").fill(`Equipo ${stamp}`);
@@ -133,7 +135,7 @@ for (const engine of engines)
       await dialog.getByRole("button", { name: "Hecho" }).click();
       await shot(page, "equipos");
 
-      await tab(page, "Proyectos").click();
+      await openTab(page, "Proyectos");
       await page.getByRole("button", { name: "Nuevo proyecto" }).click();
       const form = page.locator('[data-ui="project-new"]');
       await field(form, "Nombre").fill(name);
@@ -148,7 +150,7 @@ for (const engine of engines)
       await form.getByRole("button", { name: "Crear", exact: true }).click();
       await page.locator('[data-ui="project-name"]').getByText(name).waitFor();
 
-      await tab(page, "Ajustes").click();
+      await openTab(page, "Ajustes");
       const settings = page.locator('[data-ui="project-settings"]');
       await field(settings, "Descripción").fill("Pasar **todo** a la plataforma nueva.");
       await field(settings, "Estado").selectOption({ label: "En curso" });
@@ -159,7 +161,7 @@ for (const engine of engines)
       await settings.getByRole("button", { name: "Guardar cambios" }).click();
       await page.getByText("Cambios guardados").waitFor();
       await shot(page, "ajustes");
-      await tab(page, "Resumen").click();
+      await openTab(page, "Resumen");
       await page.locator("strong").getByText("todo").waitFor();
       await page.getByText("30 jun 2027").waitFor();
       await shot(page, "resumen");
@@ -181,7 +183,7 @@ for (const engine of engines)
 
     step("add a person and a team: they enter, each as far as their role", async () => {
       const page = pages.ana;
-      await tab(page, "Participantes").click();
+      await openTab(page, "Participantes");
       await page.getByRole("button", { name: "Añadir participante" }).click();
       const dialog = page.locator('[data-ui="project-add"]');
       await field(dialog, "Con el papel de").selectOption({ label: "Lectura · Solo ver" });
@@ -210,8 +212,8 @@ for (const engine of engines)
       assert.equal(told.title, name);
       await blas.goto(`${base}/projects?project=${CODE}`);
       await blas.locator('[data-ui="project-name"]').getByText(name).waitFor();
-      assert.equal(await tab(blas, "Ajustes").count(), 0);
-      await tab(blas, "Participantes").click();
+      assert.equal(await hasTab(blas, "Ajustes"), false);
+      await openTab(blas, "Participantes");
       await blas.locator('[data-ui="project-members"]').waitFor();
       assert.equal(await blas.getByRole("button", { name: "Añadir participante" }).count(), 0);
 
@@ -225,7 +227,7 @@ for (const engine of engines)
       "two windows on the settings: the one that is late is told, and keeps what it wrote",
       async () => {
         const page = pages.ana;
-        await tab(page, "Ajustes").click();
+        await openTab(page, "Ajustes");
         const settings = page.locator('[data-ui="project-settings"]');
         await field(settings, "Objetivos").fill("Lo que escribe Ana");
         await query(
@@ -241,7 +243,7 @@ for (const engine of engines)
         await field(settings, "Objetivos").fill("Otra vez");
         await settings.getByRole("button", { name: "Guardar cambios" }).click();
         await page.getByText("Cambios guardados").last().waitFor();
-        await tab(page, "Historial").click();
+        await openTab(page, "Historial");
         const history = page.locator('[data-ui="project-history"]');
         await history.getByText(`añadió a ${people.blas.login} como Lectura`).waitFor();
         await history.getByText("Estado: Planificado → En curso").waitFor();
@@ -251,7 +253,7 @@ for (const engine of engines)
 
     step("a project inside, archiving, and the list as a tree", async () => {
       const page = pages.ana;
-      await tab(page, "Resumen").click();
+      await openTab(page, "Resumen");
       await page.getByRole("button", { name: "Añadir", exact: true }).click();
       const form = page.locator('[data-ui="project-new"]');
       await field(form, "Nombre").fill("Parte de dentro");
@@ -259,7 +261,7 @@ for (const engine of engines)
       await form.getByRole("button", { name: "Crear", exact: true }).click();
       await page.locator('[data-ui="project-name"]').getByText("Parte de dentro").waitFor();
       await page.getByRole("button", { name: `En ${name} bis` }).waitFor();
-      await tab(page, "Ajustes").click();
+      await openTab(page, "Ajustes");
       await page.getByRole("button", { name: "Volver a proyectos" }).click();
       const list = page.locator('[data-ui="project-list"]');
       const left = (code) =>
@@ -272,7 +274,7 @@ for (const engine of engines)
       await shot(page, "lista");
 
       await list.locator(`[data-project="${CODE}X"]`).click();
-      await tab(page, "Ajustes").click();
+      await openTab(page, "Ajustes");
       await page.getByRole("button", { name: "Archivar", exact: true }).click();
       await page.getByText("Está archivado: se puede ver, pero no cambiar.").waitFor();
       await page.getByRole("button", { name: "Eliminar para siempre" }).click();
@@ -287,7 +289,7 @@ for (const engine of engines)
 
     step("what is common: a priority, a role and the organizations", async () => {
       const page = pages.ana;
-      await tab(page, "Configuración").click();
+      await openTab(page, "Configuración");
       const config = page.locator('[data-ui="project-config"]');
       await config.getByText("Dirección", { exact: true }).waitFor();
       await shot(page, "configuracion");
@@ -304,11 +306,11 @@ for (const engine of engines)
       await page.locator(`[data-project="${CODE}"]`).click();
       await page.locator('[data-ui="project-name"]').waitFor();
       for (const label of ["Resumen", "Participantes", "Historial"]) {
-        await tab(page, label).click();
+        await openTab(page, label);
         await page.waitForTimeout(300);
         assert.ok((await wide(page)) <= 0, label);
       }
-      await tab(page, "Resumen").click();
+      await openTab(page, "Resumen");
       await shot(page, "movil-resumen");
     });
 

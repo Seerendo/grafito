@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn } from "./vault-harness.mjs";
+import { base, engines, member, playwright, query, signIn, openTab } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `K${stamp.slice(-6).toUpperCase()}`;
@@ -142,7 +142,7 @@ for (const engine of engines)
       await root.getByRole("button", { name: `Abrir el chat Taller ${stamp}` }).waitFor();
       await section.scrollIntoViewIfNeeded();
       await shot(root, "proyecto-chat");
-      await press(ui(root, "project-tabs"), "Reglas");
+      await openTab(root, "Reglas");
       await press(ui(root, "rules"), "Nueva regla");
       const form = ui(root, "rule-form");
       await form.getByLabel("Nombre").fill("Llega trabajo");
@@ -156,9 +156,9 @@ for (const engine of engines)
       await form.waitFor({ state: "detached" });
       await press(ui(root, "rules"), "Encender");
       await ui(root, "rules").getByText("Encendida", { exact: true }).waitFor();
-      await press(ui(root, "project-tabs"), "Trabajo");
+      await openTab(root, "Trabajo");
       await press(root, "Nuevo paquete");
-      const made = ui(root, "work-new");
+      const made = root.getByRole("dialog");
       await made.getByLabel("Título").fill("Algo reservado de puertas adentro");
       await press(made, "Crear");
       await ui(root, "work-title").waitFor();

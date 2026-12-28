@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn } from "./vault-harness.mjs";
+import { base, engines, member, playwright, query, signIn, openTab } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `R${stamp.slice(-6).toUpperCase()}`;
@@ -211,7 +211,7 @@ for (const engine of engines)
         [id, project, made, people.blas.userId],
       );
       await root.goto(`${base}/projects?project=${project}`);
-      await press(ui(root, "project-tabs"), "Planificación");
+      await openTab(root, "Planificación");
       const box = ui(root, "proposals");
       await box.getByText("Revisar antes").waitFor();
       assert.equal((await query("select 1 from work_package where id = $1", [made])).length, 0);

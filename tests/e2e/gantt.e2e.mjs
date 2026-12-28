@@ -11,7 +11,16 @@ import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const HOURS = [
@@ -185,7 +194,7 @@ for (const engine of engines)
     const preview = (page) => ui(page, "plan-preview");
     const gantt = async (page) => {
       await page.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(page, "project-tabs"), "Gantt");
+      await openTab(page, "Gantt");
       await ui(page, "gantt").waitFor();
     };
     const bar = (page, number) =>
@@ -352,7 +361,7 @@ for (const engine of engines)
 
     step("a timeline draws the same work by person, and a view keeps it", async () => {
       const { ana } = pages;
-      await press(ui(ana, "project-tabs"), "Tabla y tablero");
+      await openTab(ana, "Trabajo");
       await press(ui(ana, "work-views"), "Cronología");
       const line = ui(ana, "work-timeline");
       await line.locator('[data-part="bar"]').first().waitFor();

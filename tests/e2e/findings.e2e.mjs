@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn } from "./vault-harness.mjs";
+import { base, engines, member, playwright, query, signIn, openTab } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `F${stamp.slice(-6).toUpperCase()}`;
@@ -126,7 +126,7 @@ for (const engine of engines)
     step("a scanner is added, and its token is shown once", async () => {
       const { root } = pages;
       await root.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(root, "project-tabs"), "Hallazgos");
+      await openTab(root, "Hallazgos");
       const sources = ui(root, "finding-sources");
       await press(sources, "Nuevo analizador");
       const form = ui(root, "source-form");

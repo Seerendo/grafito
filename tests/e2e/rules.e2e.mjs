@@ -10,7 +10,17 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+  hasTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `R${stamp.slice(-6).toUpperCase()}`;
@@ -52,7 +62,7 @@ for (const engine of engines)
       });
     const open = async (page, part) => {
       await page.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(page, "project-tabs"), part);
+      await openTab(page, part);
     };
 
     before(async () => {
@@ -203,10 +213,7 @@ for (const engine of engines)
       await mine.getByText("Dio el paso «Empezar». Puso la etiqueta.").waitFor();
       await shot(ana, "reglas-hecho");
       await open(blas, "Historial");
-      assert.equal(
-        await ui(blas, "project-tabs").getByRole("button", { name: "Reglas" }).count(),
-        0,
-      );
+      assert.equal(await hasTab(blas, "Reglas"), false);
     });
 
     step("each one says what they want to be told of", async () => {

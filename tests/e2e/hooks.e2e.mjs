@@ -13,7 +13,16 @@ import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `H${stamp.slice(-6).toUpperCase()}`;
@@ -178,7 +187,7 @@ for (const engine of engines)
     step("a rule tells it when a package is made, signed and naming nobody", async () => {
       const { root } = pages;
       await root.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(root, "project-tabs"), "Reglas");
+      await openTab(root, "Reglas");
       await press(ui(root, "rules"), "Nueva regla");
       const form = ui(root, "rule-form");
       await form.getByLabel("Nombre", { exact: true }).fill("Avisar fuera");

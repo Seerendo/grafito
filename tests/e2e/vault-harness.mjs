@@ -511,3 +511,26 @@ export async function copiedWithoutHttps(page, click) {
     return navigator.clipboard.readText();
   });
 }
+
+/** The tabs of a project, or of the projects: those of now and then wait under «Más». */
+export async function openTab(page, name) {
+  const bar = page.locator('[data-ui="project-tabs"]');
+  const tab = bar.getByRole("button", { name, exact: true }).first();
+  const more = bar.getByRole("button", { name: "Más", exact: true });
+  await tab.or(more).first().waitFor();
+  if (await tab.count()) return tab.click();
+  await more.click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+/** Whether a project has a tab for who looks. */
+export async function hasTab(page, name) {
+  const bar = page.locator('[data-ui="project-tabs"]');
+  await bar.getByRole("button", { name: "Más", exact: true }).click();
+  await page.getByRole("menuitem").first().waitFor();
+  const found =
+    (await page.getByRole("menuitem", { name, exact: true }).count()) +
+    (await bar.getByRole("button", { name, exact: true }).count());
+  await page.keyboard.press("Escape");
+  return found > 0;
+}

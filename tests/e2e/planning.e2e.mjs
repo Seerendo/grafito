@@ -10,7 +10,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `N${stamp.slice(-6).toUpperCase()}`;
@@ -163,7 +172,7 @@ for (const engine of engines)
     };
     const plan = async (page) => {
       await page.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(page, "project-tabs"), "Planificación");
+      await openTab(page, "Planificación");
       await ui(page, "plan").waitFor();
     };
     const wait = async (page, title, lag = "0") => {
@@ -179,10 +188,11 @@ for (const engine of engines)
       async () => {
         const { ana } = pages;
         await plan(ana);
-        await ana.getByText("Nadie ha dicho todavía qué días se trabaja").waitFor();
+        await ana.getByText("Las fechas escritas a mano se ven y valen.").waitFor();
         await shot(ana, "plan-1-sin-calendario");
         await ana.goto(`${base}/projects`);
-        await press(ui(ana, "project-tabs"), "Configuración");
+        await openTab(ana, "Configuración");
+        await openTab(ana, "Calendario laboral");
         const part = ui(ana, "work-calendars");
         await part.getByText("Esto es una propuesta").waitFor();
         await press(part, "Añadir periodo");
@@ -249,7 +259,7 @@ for (const engine of engines)
         await plan(ana);
         assert.match(await planned(ana, 3).innerText(), /Crítico/);
         await shot(ana, "plan-7-plan");
-        await press(ui(ana, "project-tabs"), "Ajustes");
+        await openTab(ana, "Ajustes");
         const part = ui(ana, "project-calendar");
         await press(part, "Añadir periodo");
         await field(ana, "Desde").fill(day(0));
@@ -257,7 +267,7 @@ for (const engine of engines)
         await press(part, "Guardar");
         await part.getByText("Guardado el").waitFor();
         assert.deepEqual(await dates(1), [day(0), day(3)], "a holiday moves nothing by itself");
-        await press(ui(ana, "project-tabs"), "Planificación");
+        await openTab(ana, "Planificación");
         await ana.getByText("El calendario laboral cambió").waitFor();
         await press(ui(ana, "plan"), "Planificar de nuevo");
         await press(preview(ana), "Mover las fechas");
@@ -296,7 +306,8 @@ for (const engine of engines)
         await shot(ana, title);
       }
       await ana.goto(`${base}/projects`);
-      await press(ui(ana, "project-tabs"), "Configuración");
+      await openTab(ana, "Configuración");
+      await openTab(ana, "Calendario laboral");
       await ui(ana, "work-calendars").scrollIntoViewIfNeeded();
       assert.ok(await fits(ana), "calendar");
       await shot(ana, "plan-10-movil-calendario");

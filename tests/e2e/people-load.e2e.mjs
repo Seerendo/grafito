@@ -10,7 +10,17 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+  hasTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `H${stamp.slice(-6).toUpperCase()}`;
@@ -176,7 +186,7 @@ for (const engine of engines)
 
     const open = async (page, ref, part) => {
       await page.goto(`${base}/projects?${ref}`);
-      if (part) await press(ui(page, "project-tabs"), part);
+      if (part) await openTab(page, part);
     };
 
     step(
@@ -225,8 +235,8 @@ for (const engine of engines)
       await open(blas, `project=${CODE}`);
       await ui(blas, "project-tabs").waitFor();
       assert.equal(
-        await ui(blas, "project-tabs").getByRole("button", { name: "Carga" }).count(),
-        0,
+        await hasTab(blas, "Carga"),
+        false,
         "the load of others is not for who works in it",
       );
     });
@@ -284,7 +294,7 @@ for (const engine of engines)
       const progress = ui(ana, "project-progress");
       await progress.getByText("33 %").waitFor();
       await progress.getByText("por paquetes").waitFor();
-      await press(ui(ana, "project-tabs"), "Ajustes");
+      await openTab(ana, "Ajustes");
       const settings = ui(ana, "project-settings");
       await settings.getByRole("radio", { name: /^Por esfuerzo/ }).check();
       await press(settings, "Guardar cambios");
@@ -294,7 +304,7 @@ for (const engine of engines)
         ]);
         return row.m === "effort";
       });
-      await press(ui(ana, "project-tabs"), "Resumen");
+      await openTab(ana, "Resumen");
       await progress.getByText("3 de 3 paquetes tienen estimación").waitFor();
       await shot(ana, "gente-7-avance");
     });

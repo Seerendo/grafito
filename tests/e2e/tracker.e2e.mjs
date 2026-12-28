@@ -11,7 +11,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `T${stamp.slice(-6).toUpperCase()}`;
@@ -128,8 +137,8 @@ for (const engine of engines)
     step("a workflow that asks for an approval, drawn and published", async () => {
       const { ana } = pages;
       await ana.goto(`${base}/projects`);
-      await press(ui(ana, "project-tabs"), "Configuración");
-      await press(ui(ana, "project-tabs"), "Flujos");
+      await openTab(ana, "Configuración");
+      await openTab(ana, "Estados y flujos");
       await press(ui(ana, "work-flows"), "Nuevo flujo");
       await field(ana.getByRole("dialog"), "Nombre").fill(FLOW);
       await press(ana.getByRole("dialog"), "Crear");
@@ -151,8 +160,8 @@ for (const engine of engines)
       const all = ana.getByRole("dialog");
       await until(async () => all.getByRole("button", { name: "Publicar" }).isEnabled(), "saved");
       await press(all, "Comprobar");
-      await editor.getByText("Todo en orden: se puede publicar.").waitFor();
-      await press(editor, "Ver dibujo");
+      await all.getByText("Todo en orden: se puede publicar.").waitFor();
+      await press(editor, "Diagrama");
       await editor
         .locator("svg[id^=mermaid], [data-ui=mermaid] svg, svg.statediagram")
         .first()
@@ -168,12 +177,13 @@ for (const engine of engines)
 
     step("a field, a type and its form", async () => {
       const { ana } = pages;
-      await press(ui(ana, "project-tabs"), "Tipos y campos");
+      await openTab(ana, "Campos propios");
       await press(ui(ana, "work-fields"), "Nuevo campo");
       const dialog = ana.getByRole("dialog");
       await field(dialog, "Nombre").fill(FIELD);
       await press(dialog, "Guardar");
       await dialog.waitFor({ state: "detached" });
+      await openTab(ana, "Tipos y formularios");
       await press(ui(ana, "work-types"), "Nuevo tipo");
       await field(dialog, "Nombre").fill(TYPE);
       await dialog.getByLabel("Sale en el tracker").check();
@@ -211,7 +221,7 @@ for (const engine of engines)
       const { blas } = pages;
       await blas.goto(`${base}/projects?project=${CODE}&tab=trabajo`);
       await press(blas, "Nuevo paquete");
-      const form = ui(blas, "work-new");
+      const form = blas.getByRole("dialog");
       await field(form, "Tipo").selectOption({ label: TYPE });
       await field(form, "Título").fill("No se guarda");
       const custom = form.getByLabel(new RegExp(`^${FIELD}`));
@@ -285,7 +295,7 @@ for (const engine of engines)
       );
       await ana.goto(`${base}/projects?project=${CODE}&tab=trabajo`);
       await press(ana, "Nuevo paquete");
-      const form = ui(ana, "work-new");
+      const form = ana.getByRole("dialog");
       await field(form, "Tipo").selectOption({ label: TYPE });
       await field(form, "Título").fill("Al guardar se pierde");
       await form.getByLabel(new RegExp(`^${FIELD}`)).fill("Chrome");
@@ -307,7 +317,7 @@ for (const engine of engines)
       await ana.getByLabel("Reservado").first().click();
       await until(async () => (await row(2)).reserved, "reserved", FAST);
       await carla.goto(`${base}/projects?project=${CODE}&tab=trabajo`);
-      await ui(carla, "work-list").waitFor();
+      await ui(carla, "work-views").waitFor();
       assert.equal(await carla.locator(`[data-work="${CODE}-0002"]`).count(), 0);
       await carla.goto(`${base}/projects?work=${CODE}-0002`);
       await carla.getByText("Ese paquete no existe o no puedes verlo.").waitFor();
@@ -328,8 +338,8 @@ for (const engine of engines)
         await shot(ana, name);
       }
       await ana.goto(`${base}/projects`);
-      await press(ui(ana, "project-tabs"), "Configuración");
-      await press(ui(ana, "project-tabs"), "Flujos");
+      await openTab(ana, "Configuración");
+      await openTab(ana, "Estados y flujos");
       await press(ui(ana, "work-flows"), `Editar ${FLOW}`);
       await ui(ana, "flow-editor").waitFor();
       await shot(ana, "flujo-movil");

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn } from "./vault-harness.mjs";
+import { base, engines, member, playwright, query, signIn, openTab } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `G${stamp.slice(-6).toUpperCase()}`;
@@ -116,7 +116,7 @@ for (const engine of engines)
     step("a repository is linked, and its address and secret are shown once", async () => {
       const { root } = pages;
       await root.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(root, "project-tabs"), "Ajustes");
+      await openTab(root, "Ajustes");
       const repos = ui(root, "project-repos");
       await press(repos, "Enlazar repositorio");
       const form = ui(root, "repo-form");
@@ -181,7 +181,7 @@ for (const engine of engines)
     step("a rule can wait for the code", async () => {
       const { root } = pages;
       await root.goto(`${base}/projects?project=${CODE}`);
-      await press(ui(root, "project-tabs"), "Reglas");
+      await openTab(root, "Reglas");
       await press(ui(root, "rules"), "Nueva regla");
       const form = ui(root, "rule-form");
       await form
@@ -202,7 +202,7 @@ for (const engine of engines)
           const screen = document.querySelector('[data-ui="window-screen"]');
           return screen.scrollWidth <= screen.clientWidth;
         });
-      await press(ui(root, "project-tabs"), "Ajustes");
+      await openTab(root, "Ajustes");
       const repos = ui(root, "project-repos");
       await repos.getByText("Último aviso").waitFor();
       await repos.scrollIntoViewIfNeeded();

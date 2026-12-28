@@ -8,7 +8,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  until,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `I${stamp.slice(-6).toUpperCase()}`;
@@ -47,7 +56,7 @@ for (const engine of engines)
     const press = (place, name) => place.getByRole("button", { name, exact: true }).click();
     const open = async () => {
       await page.goto(`${base}/projects?project=${CODE}`);
-      await press(ui("project-tabs"), "Importar");
+      await openTab(page, "Importar");
       await ui("imports").waitFor();
     };
     const upload = async (text) => {
