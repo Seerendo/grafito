@@ -282,6 +282,7 @@ export function ColumnsDialog({
   title = t("Columnas"),
   chosen,
   all,
+  usual,
   fields,
   onClose,
   onDone,
@@ -289,6 +290,8 @@ export function ColumnsDialog({
   title?: string;
   chosen: string[];
   all: string[];
+  /** Those there are before anybody chooses, to go back to them. */
+  usual?: string[];
   fields: WorkOptions["fields"];
   onClose: () => void;
   onDone: (columns: string[]) => void;
@@ -305,7 +308,7 @@ export function ColumnsDialog({
     "grid size-11 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg disabled:opacity-30";
   return (
     <Modal title={title} onClose={onClose}>
-      <div data-ui="work-columns" className="grid gap-4">
+      <div data-ui="work-columns" className="@container grid gap-4">
         <ul className="divide-y divide-line rounded-lg border border-line">
           {list.map((name, index) => {
             const said = nameOfField(name, fields);
@@ -343,22 +346,35 @@ export function ColumnsDialog({
             );
           })}
         </ul>
-        <Select
-          label={t("Añadir columna")}
-          value=""
-          onChange={(name) => name && setList((before) => [...before, name])}
-          className="text-sm"
-        >
-          <option value="">{t("Añadir columna…")}</option>
-          {all
-            .filter((name) => !list.includes(name))
-            .map((name) => (
-              <option key={name} value={name}>
-                {nameOfField(name, fields)}
-              </option>
-            ))}
-        </Select>
+        {all.some((name) => !list.includes(name)) ? (
+          <fieldset className="grid gap-1">
+            <legend className="mb-1 text-sm text-muted">{t("Marca los que quieras añadir")}</legend>
+            <div className="grid gap-x-4 @md:grid-cols-2">
+              {all
+                .filter((name) => !list.includes(name))
+                .map((name) => (
+                  <label
+                    key={name}
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-elevated"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      onChange={() => setList((before) => [...before, name])}
+                      className="size-4 accent-[var(--color-accent)]"
+                    />
+                    <span className="min-w-0 truncate">{nameOfField(name, fields)}</span>
+                  </label>
+                ))}
+            </div>
+          </fieldset>
+        ) : null}
         <div className="flex flex-wrap justify-end gap-2">
+          {usual ? (
+            <button type="button" onClick={() => setList(usual)} className={`${PLAIN} mr-auto`}>
+              {t("Volver a los de siempre")}
+            </button>
+          ) : null}
           <button type="button" onClick={onClose} className={PLAIN}>
             {t("Cancelar")}
           </button>

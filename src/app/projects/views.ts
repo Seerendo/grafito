@@ -40,6 +40,25 @@ export const leftView = (place: string) => left.get(place);
 export const leaveView = (place: string, view: View, savedId = "") =>
   void left.set(place, { view, savedId });
 
+/** The columns chosen in each place, for the next day: what is asked starts again, what is seen does not. */
+const COLUMNS_KEY = "grafito.projects.columns:";
+export function keptColumns(place: string): string[] | null {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(COLUMNS_KEY + place) ?? "null");
+    const read = layoutSchema.shape.columns.safeParse(kept);
+    return kept && read.success && read.data.includes("title") ? read.data : null;
+  } catch {
+    return null;
+  }
+}
+export function keepColumns(place: string, columns: readonly string[]): void {
+  try {
+    localStorage.setItem(COLUMNS_KEY + place, JSON.stringify(columns));
+  } catch {
+    // Without storage they last as long as the page.
+  }
+}
+
 /** In one order, whatever the one its keys came in. */
 const inOrder = (_: string, value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value)

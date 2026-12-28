@@ -19,6 +19,8 @@ import {
   closedIn,
   columnFields,
   groupFields,
+  keepColumns,
+  keptColumns,
   leaveView,
   leftView,
   nameOfField,
@@ -101,8 +103,12 @@ export function WorkViews({
   onReport?: () => void;
   onOpen: (ref: string) => void;
 }) {
-  const start = () =>
-    first ?? viewOf("table", { where: [{ field: "closed", op: "is", value: false }] });
+  const start = () => {
+    const fresh =
+      first ?? viewOf("table", { where: [{ field: "closed", op: "is", value: false }] });
+    const columns = keptColumns(place);
+    return columns ? { ...fresh, layout: { ...fresh.layout, columns } } : fresh;
+  };
   const [view, setViewState] = useState<View>(() => leftView(place)?.view ?? start());
   const [savedId, setSavedId] = useState(() => leftView(place)?.savedId ?? "");
   const [options, setOptions] = useState<WorkOptions | null>(null);
@@ -384,7 +390,7 @@ export function WorkViews({
             </option>
           ))}
         </Select>
-        <div role="group" aria-label={t("Cómo verlo")} className="flex">
+        <div role="group" aria-label={t("Cómo verlo")} className="flex gap-1.5">
           <Tool
             label={t("Tabla")}
             pressed={view.kind === "table"}
@@ -425,12 +431,12 @@ export function WorkViews({
             <ChartGantt className="size-4" />
           </Tool>
         </div>
-        <div className="flex flex-wrap">
+        <div className="flex flex-wrap gap-1.5">
           <Tool label={t("Filtros")} onClick={() => setDialog("filters")}>
             <Filter className="size-4" />
           </Tool>
           {/* Where there is no room, these are in the menu. */}
-          <div ref={extra} className="hidden @lg:flex">
+          <div ref={extra} className="hidden gap-1.5 @lg:flex">
             {columnsOf ? (
               <Tool label={columnsOf} onClick={() => setDialog("columns")}>
                 <Columns3 className="size-4" />
@@ -527,6 +533,7 @@ export function WorkViews({
           nothing={nothing}
           adds={adds}
           onSort={(sort) => ask({ sort })}
+          onColumns={() => setDialog("columns")}
           onOpen={onOpen}
         />
       )}
@@ -547,9 +554,12 @@ export function WorkViews({
           chosen={view.layout.columns}
           all={columnFields(options, one)}
           fields={fields}
+          usual={viewOf("table", {}).layout.columns}
           onClose={() => setDialog(null)}
           onDone={(columns) => {
             lay({ columns });
+            // Those of a saved view are kept with it.
+            if (!savedId) keepColumns(place, columns);
             setDialog(null);
           }}
         />

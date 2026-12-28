@@ -3,6 +3,7 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  Columns3,
   Ellipsis,
   GripVertical,
   Info,
@@ -54,6 +55,7 @@ export function WorkTable({
   nothing,
   adds = false,
   onSort,
+  onColumns,
   onOpen,
 }: {
   view: View;
@@ -64,6 +66,8 @@ export function WorkTable({
   /** Whether one can be made here with only its title. */
   adds?: boolean;
   onSort: (sort: WorkQuery["sort"]) => void;
+  /** To choose which ones are seen. */
+  onColumns?: () => void;
   onOpen: (ref: string) => void;
 }) {
   const { found, error, busy, load, more } = useWork(view, projectId);
@@ -142,6 +146,14 @@ export function WorkTable({
     return [
       { label: t("Ver el detalle al lado"), onClick: () => onInfo(item.ref) },
       { label: t("Abrir en su página"), onClick: () => onOpen(item.ref) },
+      ...(item.works && columns.includes("title")
+        ? [
+            {
+              label: t("Cambiar el título"),
+              onClick: () => setEditing({ id: item.id, column: "title" }),
+            },
+          ]
+        : []),
       ...(adds && item.works
         ? [
             {
@@ -162,7 +174,7 @@ export function WorkTable({
     ];
   };
   const width =
-    columns.length + (found.packages.some((item) => item.works) ? 1 : 0) + (movable ? 1 : 0);
+    columns.length + 1 + (found.packages.some((item) => item.works) ? 1 : 0) + (movable ? 1 : 0);
   const names = { ...namesIn(found.packages), ...found.names };
   const counts = new Map(found.groups.map((one) => [one.key, one.count]));
   const changeable = found.packages.filter((item) => item.works);
@@ -249,6 +261,21 @@ export function WorkTable({
                   </th>
                 );
               })}
+              <th scope="col" className={`${ENDS} bg-surface`}>
+                {onColumns ? (
+                  <button
+                    type="button"
+                    aria-label={t("Elegir columnas")}
+                    title={t("Elegir columnas")}
+                    onClick={onColumns}
+                    className="ml-auto grid size-11 place-items-center rounded-md hover:bg-elevated hover:text-fg"
+                  >
+                    <Columns3 aria-hidden="true" className="size-4" />
+                  </button>
+                ) : (
+                  <span className="sr-only">{t("Acciones")}</span>
+                )}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -277,7 +304,7 @@ export function WorkTable({
                     aria-selected={chosen.has(item.id) || undefined}
                     data-seen={seen === item.ref || undefined}
                     {...(moves ? drag.row(item) : {})}
-                    className={`border-b border-line hover:bg-elevated/50 aria-selected:bg-elevated data-seen:bg-elevated ${
+                    className={`group border-b border-line hover:bg-elevated aria-selected:bg-elevated data-seen:bg-elevated ${
                       drag.over?.id === item.id ? DROP[drag.over.spot] : ""
                     } ${drag.dragging?.id === item.id ? "opacity-50" : ""}`}
                   >
@@ -334,11 +361,7 @@ export function WorkTable({
                                     : null
                                 }
                                 tree={isTree}
-                                seen={seen === item.ref}
-                                menu={() => menuOf(item)}
-                                onInfo={() => onInfo(seen === item.ref ? null : item.ref)}
                                 onOpen={() => onOpen(item.ref)}
-                                onEdit={edits ? () => setEditing({ id: item.id, column }) : null}
                               />
                             ) : column === "ref" ? (
                               <button
@@ -395,6 +418,23 @@ export function WorkTable({
                         </td>
                       );
                     })}
+                    {/* They stay in sight however many columns there are. */}
+                    <td
+                      data-ui="row-actions"
+                      className={`${ENDS} bg-surface group-hover:bg-elevated group-aria-selected:bg-elevated group-data-seen:bg-elevated`}
+                    >
+                      <Actions
+                        item={item}
+                        seen={seen === item.ref}
+                        menu={() => menuOf(item)}
+                        onInfo={() => onInfo(seen === item.ref ? null : item.ref)}
+                        onEdit={
+                          item.works && columns.includes("title")
+                            ? () => setEditing({ id: item.id, column: "title" })
+                            : null
+                        }
+                      />
+                    </td>
                   </tr>
                   {inside?.id === item.id && projectId ? (
                     <tr className="border-b border-line bg-elevated/50">
@@ -438,6 +478,9 @@ export function WorkTable({
     </div>
   );
 }
+
+/** The last cell of each row, which does not go away when it is scrolled sideways. */
+const ENDS = "sticky right-0 z-[5] w-px px-1";
 
 /** What dropping it there would do, before it is dropped. */
 function sayDrop(
@@ -483,28 +526,20 @@ function Title({
   depth,
   branch,
   tree,
-  seen,
-  menu,
-  onInfo,
   onOpen,
-  onEdit,
 }: {
   item: FoundPackage;
   depth: number;
   /** Only of one with others inside. */
   branch: { open: boolean; onTurn: () => void } | null;
   tree: boolean;
-  seen: boolean;
-  menu: () => ContextItem[];
-  onInfo: () => void;
   onOpen: () => void;
-  onEdit: (() => void) | null;
 }) {
   const Icon = iconOf(item.type.icon);
   return (
     <div
       style={{ paddingLeft: `${Math.min(depth, 8) * 1.25}rem` }}
-      className="group flex min-w-72 items-center gap-1"
+      className="flex min-w-60 items-center gap-1"
     >
       {branch ? (
         <button
@@ -538,13 +573,33 @@ function Title({
         ) : null}
         <span className="min-w-0">{item.title}</span>
       </button>
+    </div>
+  );
+}
+
+/** At the end of the row: its title, its detail beside, and all the rest. */
+function Actions({
+  item,
+  seen,
+  menu,
+  onInfo,
+  onEdit,
+}: {
+  item: FoundPackage;
+  seen: boolean;
+  menu: () => ContextItem[];
+  onInfo: () => void;
+  onEdit: (() => void) | null;
+}) {
+  return (
+    <div className="flex items-center justify-end gap-1">
       <button
         type="button"
         aria-pressed={seen}
         aria-label={t("Detalle de {0}", { 0: item.ref })}
         title={t("Ver el detalle al lado")}
         onClick={onInfo}
-        className={`grid size-9 shrink-0 place-items-center rounded-md hover:bg-elevated hover:text-fg ${seen ? "text-accent" : "text-muted"}`}
+        className={`grid size-9 shrink-0 place-items-center rounded-md hover:bg-line hover:text-fg ${seen ? "text-accent" : "text-muted"}`}
       >
         <Info className="size-4" />
       </button>
@@ -554,7 +609,7 @@ function Title({
           aria-label={t("Cambiar el título de {0}", { 0: item.ref })}
           title={t("Cambiar el título")}
           onClick={onEdit}
-          className="grid size-9 shrink-0 place-items-center rounded-md text-faint group-hover:text-muted hover:bg-elevated hover:text-fg"
+          className="hidden size-9 shrink-0 place-items-center rounded-md text-faint group-hover:text-muted hover:bg-line hover:text-fg @lg:grid"
         >
           <Pencil className="size-3.5" />
         </button>
@@ -562,7 +617,7 @@ function Title({
       <MenuButton
         label={t("Más acciones de {0}", { 0: item.ref })}
         items={menu}
-        className="grid size-9 shrink-0 place-items-center rounded-md text-faint group-hover:text-muted hover:bg-elevated hover:text-fg"
+        className="grid size-9 shrink-0 place-items-center rounded-md text-faint group-hover:text-muted hover:bg-line hover:text-fg"
       >
         <Ellipsis aria-hidden="true" className="size-4" />
       </MenuButton>

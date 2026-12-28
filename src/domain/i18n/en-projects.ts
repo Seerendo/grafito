@@ -2877,4 +2877,7 @@ export const enProjects: Record<string, string> = {
   "Une dos barras del Gantt, o hazlo en «Plan y avance» de un paquete.":
     "Join two bars of the Gantt, or do it in “Plan and progress” of a package.",
   "Antes y después, en el tiempo": "Before and after, in time",
+  "Elegir columnas": "Choose columns",
+  "Marca los que quieras añadir": "Tick the ones to add",
+  "Volver a los de siempre": "Back to the usual ones",
 };
