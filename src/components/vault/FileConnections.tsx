@@ -1,3 +1,6 @@
+import { FindingLabel, WatchButton } from "./DiscoveryPanel";
+import { revealDiscovery } from "@/app/discovery";
+import { discoveryColors } from "./graph-paint";
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Network } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { Passage } from "@/domain/search-text";
@@ -84,6 +87,7 @@ export function FileConnections({
         : "";
   const evidence = new Map(topics?.matches.filter((hit) => hit.pair).map((hit) => [hit.id, hit]));
 
+  const findings = new Map(topics?.matches.filter((h) => h.finding).map((h) => [h.id, h.finding!]));
   const related = connectionsFor(index, focus.id, graph, suggest, topics?.matches);
   const all = anchor ? related.filter((node) => evidence.has(node.id)) : related;
   const pages = Math.ceil(all.length / PAGE);
@@ -192,6 +196,22 @@ export function FileConnections({
           />
           {t("Comparar contenido")}
         </label>
+      ) : null}
+      {suggest && compare && !anchor ? (
+        <div className="mb-1 flex flex-wrap items-start gap-1">
+          <WatchButton source={focus.id} />
+          <button
+            type="button"
+            className={small + " text-accent"}
+            data-ui="reveal-discovery"
+            onClick={() => {
+              useVault.getState().setPalette(false);
+              revealDiscovery(focus.id);
+            }}
+          >
+            {t("Ver en el grafo")}
+          </button>
+        </div>
       ) : null}
       {anchor ? (
         <div
@@ -378,6 +398,11 @@ export function FileConnections({
                       x2={points[i]!.x}
                       y2={points[i]!.y}
                       stroke="currentColor"
+                      style={
+                        !direct(node) && findings.has(node.id)
+                          ? { color: discoveryColors[findings.get(node.id)!.kind] }
+                          : undefined
+                      }
                       strokeWidth="1.7"
                       className={
                         direct(node) || evidence.has(node.id) ? "text-accent" : "text-muted"
@@ -476,6 +501,11 @@ export function FileConnections({
                       <ArrowUpRight className="size-4" />
                     </button>
                   </div>
+                  {findings.has(node.id) ? (
+                    <div className="mb-1 ml-5">
+                      <FindingLabel finding={findings.get(node.id)!} />
+                    </div>
+                  ) : null}
                   {hit?.pair ? (
                     <PassageEvidence
                       from={focus}

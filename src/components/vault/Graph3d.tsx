@@ -1,12 +1,20 @@
+import { inferred, type DisplayEdge as Edge } from "@/domain/vault/discovery";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type * as Three from "three";
 import type { OrbitControls as Orbit } from "three/examples/jsm/controls/OrbitControls.js";
 import { graphClickIntent, type GraphNode } from "@/domain/vault/graph";
-import type { GraphKind } from "@/domain/vault/types";
 import type { NodeAnalysis } from "@/domain/graph-pack";
 import { t } from "@/app/i18n";
 import type { GraphApi } from "./GraphGpu";
-import { communityPalette, cssColor, readPaint, rgba, type Paint, type Rgba } from "./graph-paint";
+import {
+  discoveryColors,
+  communityPalette,
+  cssColor,
+  readPaint,
+  rgba,
+  type Paint,
+  type Rgba,
+} from "./graph-paint";
 import type { LayoutIn, LayoutOut } from "./graph3d.worker";
 
 /**
@@ -16,8 +24,6 @@ import type { LayoutIn, LayoutOut } from "./graph3d.worker";
  * line geometry, so a large vault is a handful of draw calls. Drag to orbit, right-drag or
  * Shift+drag to pan, wheel to zoom.
  */
-
-type Edge = { from: string; to: string; kind: GraphKind };
 
 const KINDS = ["markdown", "file", "portfolio"] as const;
 /** Most labels drawn at once. */
@@ -265,7 +271,11 @@ export function Graph3d({
         const to = state.nodes[b]?.id;
         const onPath = steps.has(`${from}|${to}`);
         const hot = onPath || (!chain && (a === active || b === active));
-        const color = mix(hot ? paint.accent : paint.line, hot ? 1 : dimming ? DIM : 0.9);
+        const kind = state.edges[at]?.kind;
+        const color = mix(
+          kind && inferred(kind) ? rgba(discoveryColors[kind]) : hot ? paint.accent : paint.line,
+          hot ? 1 : dimming ? DIM : 0.9,
+        );
         const out = at * 6;
         colors[out] = colors[out + 3] = color.r;
         colors[out + 1] = colors[out + 4] = color.g;

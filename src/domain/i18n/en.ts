@@ -3,6 +3,33 @@
  * recognize interpolated server messages.
  */
 export const en: Record<string, string> = {
+  "Texto coincidente": "Matching text",
+  "Posible versión": "Possible version",
+  "Coincidencia parcial": "Partial match",
+  "Contenido similar": "Similar content",
+  "Derivación registrada": "Recorded derivation",
+  "El texto indexado coincide. Verifica los archivos con Buscar copias.":
+    "The indexed text matches. Use Find copies to verify the files.",
+  "{0} secuencias de cinco palabras en común · {1}% del origen y {2}% del otro texto.":
+    "{0} shared five-word sequences \u00b7 {1}% of the source and {2}% of the other text.",
+  "Comparación de muestras del texto indexado.": "Compared samples of the indexed text.",
+  "Novedades de investigación": "Research alerts",
+  "Seguir investigación": "Follow research",
+  "Dejar de seguir": "Unfollow",
+  Novedades: "New matches",
+  "No se pudo actualizar el seguimiento. Revisa el índice y el límite de 12 investigaciones.":
+    "Could not update tracking. Check the index and the limit of 12 subscriptions.",
+  Descubrimientos: "Discoveries",
+  "Actualizar avisos": "Refresh alerts",
+  "Tipos de coincidencia": "Match types",
+  "Investigaciones seguidas": "Research followed",
+  "Buscar nodo por título": "Find node by title",
+  "Sin coincidencias para los filtros activos.": "No matches for the active filters.",
+  "Selecciona un documento personal para explorar sus coincidencias.":
+    "Select a personal document to explore its matches.",
+  "Ver en el grafo": "View in graph",
+  "1 sugerencia": "1 suggestion",
+  "{n} sugerencias": "{n} suggestions",
   "Preparando el índice de archivos…": "Preparing file index…",
   "Ruta de exploración": "Exploration path",
   "Dos niveles": "Two levels",

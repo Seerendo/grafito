@@ -1326,6 +1326,12 @@ suggestions. **Comparar contenido** adds [suggestions from indexed text](docs/DI
 Turn off **Incluir sugerencias** for explicit links only.
 Exploring changes no links and includes only documents in your personal vault.
 
+In **Ctrl+G → Descubrimientos**, select a personal document or search for
+its title. Filter the coloured lines to see matching text, possible versions,
+partial overlap and similar content. **Seguir investigación** adds a private
+alert in Grafito when a newly indexed arrival relates to this document.
+See [how to review matches and manage alerts](docs/DISCOVERY.md#discoveries-in-the-graph).
+
 **3D** shows the graph in three dimensions, each community in its own region
 of space: drag to turn it, right-drag to move it, the wheel to zoom.
 

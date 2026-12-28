@@ -9,7 +9,32 @@ For example, one note says “dengue, Aedes y criaderos”. Another only says �
 - **Contenido en común** shows words shared with the query or selected document.
 - **Contexto relacionado** shows terms such as `aedes` and `criaderos` that connect the second document through a direct match. It does not mean the second document mentions dengue.
 
-Open the network button on a result or select a personal document with **Detalles** visible. Leave **Incluir sugerencias** checked and turn on **Comparar contenido**. A dashed line is a suggestion. The accent colour on a dashed line indicates that both passages are available. Explicit links take priority. Moving through the network never writes a link. Turn comparison off to return to filename and graph suggestions.
+Open the network button on a result or select a personal document with **Detalles** visible. Leave **Incluir sugerencias** checked and turn on **Comparar contenido**. A dashed line is a suggestion. Its colour identifies the type of match when available. Explicit links take priority. Moving through the network never writes a link. Turn comparison off to return to filename and graph suggestions.
+
+### Discoveries in the graph
+
+Press **Ctrl+G**, enable **Descubrimientos** and select a document or search for its title. You can also start in **Red de relaciones → Comparar contenido → Ver en el grafo**. The personal graph shows suggestions for the selected document and unread research alerts. Toggle any of the four filters in 2D or 3D. Try **Entorno** to keep the immediate neighbours in view.
+
+| Colour | Filter                   | What to check                                                                                                                                                           |
+| ------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pink   | **Texto coincidente**    | The complete indexed texts match after normalizing whitespace. Formatting, images and unindexed pages can differ. Use **Buscar copias** to verify identical file bytes. |
+| Purple | **Posible versión**      | Most of both texts overlaps. Compare the changes before inferring a version history. A shared template can produce this result.                                         |
+| Blue   | **Coincidencia parcial** | Look for a reused section or an extract. A short extract can match much of one text and very little of the other.                                                       |
+| Green  | **Contenido similar**    | Check the shared terms, passages or optional local semantic match.                                                                                                      |
+
+Select a title to explore its neighbours. The arrow opens the document. Expand **Comparar fragmentos** when available to inspect both sources. A single line represents each pair. A saved link takes priority over a suggestion. Suggestions have their own count and leave **Camino**, **Huérfanas**, communities and saved links unchanged. Shared graphs and folder previews omit this layer.
+
+The server checks up to 24 candidates for an unpinned document and returns up to 12 results. It counts distinct overlapping sequences of five words, ignoring accents and case. Both percentages use the same shared count divided by each text's sequence count. A partial match needs at least eight common sequences and either 20% coverage of one side or 30 common sequences. A possible version requires at least 65% coverage on both sides and no recorded direct derivation. Grafito never adds a version or derivation from a suggestion.
+
+Above 49,152 indexed characters, Grafito compares three samples of 16,384 characters from the start, middle and end. A sampled overlap is labelled as such and can only establish partial overlap. Extraction limits and OCR errors can affect every category. This is a shortlist and can miss matches.
+
+### Research alerts
+
+Choose a personal reference document and press **Seguir investigación**. For example, follow a surveillance bulletin and upload a revised bulletin under a new name. When indexing finishes, open the research badge in the taskbar to see the pair in the graph. The check mark dismisses an alert. **Investigaciones seguidas** lists the references. Select one and press **Dejar de seguir** to remove its subscription and pending or unread alerts. Files and links stay intact.
+
+Following is optional and limited to 12 references per account. Only new document inserts after following enter the queue. An edit, index rebuild or older document cannot create a new arrival. Grafito checks the queue on opening the vault, while it is visible (normally every 30 seconds), after document changes and on manual refresh. It compares up to six arrivals for one reference per request. An offline user sees results after returning to Grafito. Alerts stay inside the app.
+
+Apply migration `0107_discovery_watch.sql` with the usual `npm run db:migrate` when upgrading. The queue stores identifiers, arrival times, revisions and the match category. Access rules are checked again before display. An alert for an obsolete revision or a trashed document is discarded. The inbox shows up to 40 unread alerts and clears entries older than 90 days when checked.
 
 ### Opening a passage
 
@@ -168,6 +193,7 @@ Run the topic and access tests from a checkout with dependencies installed. The 
 
 ```sh
 node --test tests/domain/vault/topics.test.ts tests/domain/vault/passages.test.ts tests/server/topics.test.ts tests/server/passages.test.ts tests/server/ocr.test.ts
+node --test tests/domain/vault/discovery.test.ts tests/server/discovery-watch.test.ts
 ```
 
 To exercise the full path, install both language packs and the native tools and point `GRAFENO_BIN` to the executable used by the graph tests.
@@ -179,3 +205,5 @@ GRAFENO_BIN=/usr/local/bin/grafeno GRAFITO_TEST_OCR=1 node --test tests/server/o
 The test starts an in-memory engine on loopback, generates PNG and JPEG images, a mixed PDF and a four-page image-only PDF, checks search and comparison, then disables OCR, reindexes and verifies the original bytes.
 
 The Chromium suite in `tests/e2e/discovery.e2e.mjs` includes a four-page PDF with a partial match on the cover, an empty page and a full match on the final page. It verifies the citation, opens it and checks the destination and find field. It also follows a passage to another PDF, switches between a single topic and the full document, returns along the path and opens the cited page. Follow the test file header to run it against an isolated stack. Set `GRAFITO_TEST_EMBEDDINGS=1` in the test runner with the local model active on the app server to exercise a pair of paraphrases from the details pane.
+
+Run `node --test tests/e2e/discovery-alerts.e2e.mjs` against the same isolated stack with the optional encoder off. It checks the four graph filters, independent link counts, the 3D layout when WebGL2 is available, subscriptions across reloads, arrival of a revised file, dismissal and unfollowing.

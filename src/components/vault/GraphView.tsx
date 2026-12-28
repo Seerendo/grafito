@@ -1,3 +1,14 @@
+import {
+  categories,
+  discoveryEdges,
+  inferred,
+  type Category,
+  type DisplayEdge as Edge,
+} from "@/domain/vault/discovery";
+import { discoveryColors } from "./graph-paint";
+import { DiscoveryPanel } from "./DiscoveryPanel";
+import { useDiscovery, showDiscovery } from "@/app/discovery";
+import { useTopics } from "./use-topics";
 import { openFolderWindow } from "@/app/desktop-windows";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { GraphGpu, type GraphApi } from "./GraphGpu";
@@ -15,7 +26,7 @@ import { useGraphEdges, vaultVersion, type GraphScope } from "@/app/graph";
 import { sharedTarget, useSharedTrees } from "@/app/shared-links";
 import { useSharedView } from "@/app/shared-view";
 import { extractHeadings, extractWikiLinks } from "@/domain/vault/links";
-import type { Document, GraphKind, Portfolio } from "@/domain/vault/types";
+import type { Document, Portfolio } from "@/domain/vault/types";
 import { useVault } from "@/app/vault/store";
 import { t } from "@/app/i18n";
 import { linkKey } from "@/domain/vault/anchor";
@@ -33,7 +44,6 @@ type SimNode = {
   fixed: boolean;
 };
 
-type Edge = { from: string; to: string; kind: GraphKind };
 type Camera = { x: number; y: number; k: number };
 type Target = { x: number; y: number; k: number };
 
@@ -91,6 +101,14 @@ export function GraphView({
     [source?.documents, ownDocuments, extras],
   );
   const activeId = source ? source.activeId : ownActiveId;
+  const feed = useDiscovery();
+  const personal = !source && !compact;
+  const discover = personal && feed.show;
+  const owned = useMemo(() => new Map(ownDocuments.map((d) => [d.id, d])), [ownDocuments]);
+  const [filters, setFilters] = useState<Category[]>([...categories]);
+  const comparisons = useTopics(
+    discover && activeId && owned.has(activeId) ? { source: activeId } : null,
+  );
   const extrasRef = useRef(extras);
   extrasRef.current = extras;
   const selectInGraph = (id: string) => {
@@ -169,6 +187,26 @@ export function GraphView({
       .map(({ from, to, kind }) => ({ from, to, kind }));
   }, [documents, links]);
 
+  // Discovery is an optional paint layer. All graph metrics still use declared edges.
+  const suggestions = useMemo(
+    () =>
+      discover
+        ? discoveryEdges(
+            new Set(owned.keys()),
+            activeId,
+            comparisons?.matches ?? [],
+            feed.alerts,
+            filters,
+            edges,
+          )
+        : [],
+    [discover, owned, activeId, comparisons, feed.alerts, filters, edges],
+  );
+  const drawing = useMemo(
+    () => (suggestions.length ? [...edges, ...suggestions] : edges),
+    [edges, suggestions],
+  );
+
   // The shortest chain of links from the active node to the chosen one, over every link.
   const path = useMemo(
     () =>
@@ -203,19 +241,20 @@ export function GraphView({
   // Only "Entorno" depends on the active node; "Todo" keeps its layout when it changes.
   const focusId = local ? activeId : null;
   const pathKey = local && path ? path.join(",") : "";
-  const { visibleNotes, visibleEdges, signature } = useMemo(() => {
-    const neighborIds = focusId ? neighbourhood(edges, focusId, depth) : new Set<string>();
+  const { visibleNotes, visibleEdges, signature, extraCount } = useMemo(() => {
+    const neighborIds = focusId ? neighbourhood(drawing, focusId, depth) : new Set<string>();
     // A path stays whole in "Entorno", however far it goes.
     if (pathKey) for (const id of pathKey.split(",")) neighborIds.add(id);
     const notes = local ? documents.filter((note) => neighborIds.has(note.id)) : documents;
     const ids = new Set(notes.map((note) => note.id));
-    const shown = edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to));
+    const shown = drawing.filter((edge) => ids.has(edge.from) && ids.has(edge.to));
     return {
+      extraCount: shown.filter((e) => inferred(e.kind)).length,
       visibleNotes: notes,
       visibleEdges: shown,
       signature: graphSignature(notes, shown, seed),
     };
-  }, [documents, edges, focusId, local, seed, depth, pathKey]);
+  }, [documents, drawing, focusId, local, seed, depth, pathKey]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -469,15 +508,21 @@ export function GraphView({
         context.beginPath();
         context.moveTo(a.x, a.y);
         context.lineTo(b.x, b.y);
-        context.strokeStyle = hot ? accent : line;
+        context.strokeStyle = inferred(edge.kind)
+          ? discoveryColors[edge.kind]
+          : hot
+            ? accent
+            : line;
         context.globalAlpha = hot ? 0.9 : 0.7;
-        context.lineWidth = (hot ? 1.6 : 1) / cam.k;
+        context.lineWidth = (inferred(edge.kind) ? 2.3 : hot ? 1.6 : 1) / cam.k;
         context.setLineDash(
-          edge.kind === "referencia"
-            ? [6 / cam.k, 4 / cam.k]
-            : edge.kind === "llama"
-              ? [2 / cam.k, 3 / cam.k]
-              : [],
+          inferred(edge.kind)
+            ? [9 / cam.k, 4 / cam.k]
+            : edge.kind === "referencia"
+              ? [6 / cam.k, 4 / cam.k]
+              : edge.kind === "llama"
+                ? [2 / cam.k, 3 / cam.k]
+                : [],
         );
         context.stroke();
         context.setLineDash([]);
@@ -852,9 +897,15 @@ export function GraphView({
               ? t("1 documento")
               : t("{n} documentos", { n: visibleNotes.length })}
             {" · "}
-            {visibleEdges.length === 1
+            {visibleEdges.length - extraCount === 1
               ? t("1 vínculo")
-              : t("{n} vínculos", { n: visibleEdges.length })}
+              : t("{n} vínculos", { n: visibleEdges.length - extraCount })}
+            {discover ? (
+              <span data-ui="discovery-count">
+                {" "}
+                · {extraCount === 1 ? t("1 sugerencia") : t("{n} sugerencias", { n: extraCount })}
+              </span>
+            ) : null}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1">
@@ -872,6 +923,24 @@ export function GraphView({
           >
             {t("Entorno")}
           </button>
+          {personal ? (
+            <button
+              type="button"
+              data-ui="graph-discovery"
+              aria-pressed={discover}
+              onClick={() => {
+                if (!discover && (!activeId || !owned.has(activeId))) {
+                  const first = feed.alerts[0]?.source ?? ownDocuments[0]?.id;
+                  if (first) selectInGraph(first);
+                }
+                showDiscovery(!discover);
+              }}
+              className="h-10 rounded-md px-3 text-sm text-muted hover:bg-elevated aria-pressed:bg-accent/15 aria-pressed:text-accent"
+            >
+              {t("Descubrimientos")}
+              {feed.alerts.length ? " · " + feed.alerts.length : ""}
+            </button>
+          ) : null}
           {local ? (
             <div
               role="group"
@@ -1007,13 +1076,30 @@ export function GraphView({
           }}
         />
       ) : null}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {compact ? null : <NodeCard source={source} />}
+      <div className={`relative flex min-h-0 flex-1 flex-col ${discover ? "md:flex-row" : ""}`}>
+        {discover ? (
+          <DiscoveryPanel
+            active={activeId}
+            byId={owned}
+            topics={comparisons}
+            visible={filters}
+            setVisible={setFilters}
+            select={selectInGraph}
+            open={(docId, passage) => {
+              useVault
+                .getState()
+                .setSearchPlace(passage ? { docId, query: passage.match, passage } : null);
+              onOpenNote(docId);
+            }}
+          />
+        ) : compact ? null : (
+          <NodeCard source={source} />
+        )}
         <div
           ref={stageRef}
           tabIndex={0}
           onKeyDown={onStageKey}
-          className="relative min-h-0 flex-1 outline-none select-none"
+          className="relative min-h-0 min-w-0 flex-1 outline-none select-none"
         >
           {gpu && depth3d && !compact ? (
             <Graph3d
