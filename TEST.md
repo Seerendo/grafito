@@ -4098,6 +4098,22 @@ The figures of load are in [Projects: engine](docs/PROJECTS-ENGINE.md#83-load-ph
 | `projects-accessibility.e2e.mjs`: 17 screens with axe-core, on a desk in light and dark and on a phone            | ✅     |
 | The sample project of a real OpenProject 18.0 is brought whole                                                    | ✅     |
 
+## Round 208: projects, use of the screens
+
+Faults told by whoever uses it, corrected and tried in Chrome with `tests/e2e/projects-ux.e2e.mjs`.
+
+| Test                                                                                                                      | Result |
+| ------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Escape closes only the dialog on top, asks for what was written, and the focus goes back to where it was                  | ✅     |
+| My tasks with nothing assigned says so, without lists of zeros; also with 382 px                                          | ✅     |
+| From a filtered board, a package and back: the same view, scroll and focus                                                | ✅     |
+| A card that leaves the filter says where it went; a changed view is marked and can be reset                               | ✅     |
+| A new package: the actions stay in sight at 1536 × 816, and dates the wrong way round are told in the language of the app | ✅     |
+| The Gantt opens where the plan is, counts what is out of sight and fits the project                                       | ✅     |
+| A workflow: actions in sight, matrix or diagram, and «Sin cambios para publicar»                                          | ✅     |
+| 30 screens with 1536, 1090, 768 and 382 px: no page scrolls sideways, and at 1536 they use the width                      | ✅     |
+| Whoever configures sees where a field is used, and the names of the projects they reach only                              | ✅     |
+
 ## Useful commands
 
 ```bash

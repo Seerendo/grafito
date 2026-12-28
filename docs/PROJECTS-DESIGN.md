@@ -207,6 +207,35 @@ Each phase is committed with its tests, documentation and a green CI before the 
 The thirty criteria of the MVP are covered so: 1-2, 28 and 30 in phase 1; 3-4, 11-12 in 2; 7-10 in 3; 5-6, 13-14, 23-24 in 4;
 17-18, 20-22 in 5; 15-16, 19 in 6; 25-27 in 7; 29 in all.
 
+### 4.1 After phase 14: compared with OpenProject 18
+
+Compared in December 2026 with OpenProject 18.0 installed on the same computer. These are **proposals**: none of them is built, unless it says so.
+
+**Custom fields**
+
+| What                                          | Grafito today                                                    | Proposal                           |
+| --------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------- |
+| Several values                                | Yes, in lists, people, teams, projects, packages and documents   | —                                  |
+| Required                                      | Yes, by type, and a project may ask for more                     | —                                  |
+| Can be filtered, and be a column of the table | Always, all of them; grouped by, lists and people with one value | —                                  |
+| Active by type and by project                 | Yes: the form of the type, and the changes of the project        | —                                  |
+| Found by the search of the text               | **No**: the search looks at the title and the reference          | A box «Se busca» in fields of text |
+| Where it is used                              | Yes, a table by type and project                                 | —                                  |
+| Hierarchies, formulas, length and pattern     | **No**                                                           | Only if somebody asks for them     |
+
+**Phases proposed**, from what is missed the most. Each one is useful by itself, and none of them puts a document, a calendar or a workflow twice.
+
+| Phase                              | What                                                                                                                                                                                                                                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **15. Reading without leaving**    | A side panel with the package beside its list, wide as one wants, that says whole titles; the full page stays, and is what opens when narrow. Its parts are those of the page. Saved views that can be searched, three fields to sort by on the screen, and sums at the foot of the table |
+| **16. A summary of one's own**     | Milestones in time with their state, what comes next, and blocks one chooses: a saved view as a table or a chart, calendar, documents, hours of the last seven days. Each figure opens the list that makes it, with the access of who looks                                               |
+| **17. Boards with a purpose**      | Examples when a board is made (state, person, version, project, parent), each saying what a move changes. Moving to another project asks first and needs permission in both. The text of what will change while dragging is already there                                                 |
+| **18. Each project, its own**      | Parts that a project turns off, so that there are fewer tabs; templates carry them. Categories with somebody assigned, made with the rules that exist. Phases with a gate, made with milestones and approvals                                                                             |
+| **19. Hours for reports**          | Rows and columns one chooses, by project, date and person, to a spreadsheet and to PDF, with the permissions of the hours                                                                                                                                                                 |
+| **20. Before changing a workflow** | Types, roles and projects reached by a workflow, with filters, before it is changed or archived. Today it says the types and how many projects, and asks before archiving                                                                                                                 |
+
+OpenProject says that its boards other than the basic one are an add-on of its paid edition; here there would be no difference.
+
 ## 5. Risks
 
 | Risk                                                 | Answer                                                                                        |

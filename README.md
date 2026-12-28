@@ -1919,14 +1919,14 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **My tasks** (**Mis tareas**). What one has over all their projects: assigned, to review, to approve,
   followed and more, each with its count, and what is late, due or blocked. The same for another person
   or a team, only of the projects one is in too.
-- **Table and board.** The packages of a project, or of all of them, with the columns, filters, order
+- **Table and board** (**Trabajo**). The packages of a project, or of all of them, with the columns, filters, order
   and groups one wants. A cell changes in its place, and several packages at once: each is asked for on
   its own, and the ones that cannot change say why. A card dragged to another state takes the step of its
   workflow, which may ask for something; with the keyboard or a finger, from its button. A column may
   have a limit that warns or that takes no more.
 - **Saved views** keep the question and not its answer: a view shared with a project shows each person
   only what they may see. The table goes to a CSV file, without what its classification keeps in.
-- **Planning** (**Planificación**). First say which days and hours are worked: **Configuración → General →
+- **Planning** (**Planificación**). First say which days and hours are worked: **Configuración →
   Calendario laboral** for the whole installation or an organization, and the settings of a project for its own. Until one is
   saved nothing is calculated, and dates by hand keep working. A package is manual (a person writes its dates) or automatic (the
   plan does), with a duration in working days or from its effort; it may wait for others, also of another project, which it never
@@ -1936,7 +1936,8 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **Gantt**. The same plan drawn in time: drag a bar to move a package, pull its end to change how long it is, join two bars to make one
   wait for the other; or press F2 on a row and write it. **¿Y si…?** tries changes without saving them. **Líneas base** keeps a copy of
   the plan, draws it under the current one and compares them. **Imprimir y exportar** gives landscape sheets, an SVG or a CSV. On a phone
-  it is a list by date. In **Tabla y tablero**, **Cronología** draws the packages of any view by person, team, project or another field.
+  it is a list by date. **Ajustar al proyecto** shows all of it, and what is out of sight is
+  counted at each side. In **Trabajo**, **Cronología** draws the packages of any view by person, team, project or another field.
 - **Hours.** Each one logs theirs on a package (**Horas**) and sees them in **Mi tiempo**, with their working hours, absences and
   load. Logging never changes the remaining effort: it is proposed. In **Ajustes**, a project may ask for hours to be approved.
 - **Load** (**Carga**). Who manages a project sees the work of its people against the time they have, by days, weeks or months, and
