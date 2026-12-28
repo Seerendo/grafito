@@ -27,6 +27,7 @@ import { VersionsTab } from "./versions/VersionsTab";
 import { Dot } from "./parts";
 import { FirstSteps } from "./FirstSteps";
 import { Counts } from "./views/Counts";
+import { NextSteps } from "./NextSteps";
 import { NewPackage } from "./work/NewPackage";
 import { WorkList } from "./work/WorkList";
 import { WorkTab } from "./work/WorkTab";
@@ -318,6 +319,7 @@ function Summary({
             ) : null
           }
         />
+        {project.begun?.any ? <NextSteps project={project} onTab={onTab} /> : null}
         {adding ? (
           <NewPackage
             projectId={project.id}

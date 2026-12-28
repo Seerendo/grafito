@@ -2843,4 +2843,38 @@ export const enProjects: Record<string, string> = {
   "Lista de paquetes por estado": "List of packages by state",
   "Una lista se reparte por lo que dicen sus paquetes, y solo en filas.":
     "A list is divided by what its packages say, and only in rows.",
+  "«Los suyos» son los que creó, los que tiene asignados y aquellos en los que participa. Quien tiene varios papeles puede lo que le permita cualquiera de ellos, y quien dirige el proyecto lo puede todo.":
+    "“Their own” are those they made, those given to them and those they take part in. With several roles, one may do what any of them allows, and whoever runs the project may do everything.",
+  "Solo los suyos": "Only their own",
+  "Permitir todo": "Allow everything",
+  "Eliminar los suyos": "Delete their own",
+  "Quien dirige el proyecto lo puede todo: no se le quita por tipos.":
+    "Whoever runs the project may do everything: it is not taken away by type.",
+  "Ese tipo ya no existe.": "That type no longer exists.",
+  "Tu papel no crea paquetes de ese tipo en el proyecto.":
+    "Your role does not make packages of that type in the project.",
+  "Tu papel no lo permite con este tipo de paquete.":
+    "Your role does not allow it with this type of package.",
+  "Permisos de {0} por tipo": "Permissions of {0} by type",
+  "Permisos por tipo": "Permissions by type",
+  "Con permisos por tipo": "With permissions by type",
+  "Configurar proyectos": "Set projects up",
+  "Tipos, campos, flujos y permisos, en Administración":
+    "Types, fields, workflows and permissions, in Administration",
+  "Lo que puede hacer en un proyecto cada persona que está en él. A cada persona se le da un papel en Participantes, dentro del proyecto; para darle otros permisos, crea un papel y di qué puede con cada tipo de paquete.":
+    "What each person in a project may do in it. A person gets a role in Members, inside the project; to give them other permissions, make a role and say what it may do with each type of package.",
+  "Lo siguiente": "What is next",
+  "{0} de {1} hechos": "{0} of {1} done",
+  "No mostrar más estos pasos": "Do not show these steps again",
+  "Contar para qué es": "Say what it is for",
+  "Qué se busca y hasta dónde llega.": "What it is after and how far it goes.",
+  "En la tabla, pulsa la celda «Asignado» de cada paquete.":
+    "In the table, press the “Assignee” cell of each package.",
+  "Poner fechas": "Set dates",
+  "En el Gantt, arrastra la barra o elige «Cambiar fechas».":
+    "In the Gantt, drag the bar or choose “Change dates”.",
+  "Decir qué va antes de qué": "Say what goes before what",
+  "Une dos barras del Gantt, o hazlo en «Plan y avance» de un paquete.":
+    "Join two bars of the Gantt, or do it in “Plan and progress” of a package.",
+  "Antes y después, en el tiempo": "Before and after, in time",
 };

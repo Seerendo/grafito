@@ -12,6 +12,7 @@ import type { PackagePatch } from "@/server/projects/packages";
 import { Dot, Labeled } from "../parts";
 import { FindPackage, Section } from "../work/PackageParts";
 import { Control } from "../work/StepDialog";
+import { NearLine } from "./NearLine";
 import { usePlanChange } from "./use-plan-change";
 
 const LIST = "divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface";
@@ -116,6 +117,7 @@ export function PackagePlan({
             )}
           </div>
         ) : null}
+        <NearLine pkg={pkg} onOpen={onOpen} />
         {sides.map((side) => (
           <div key={side.title} className="grid gap-1">
             <h3 className="text-sm text-muted">{side.title}</h3>

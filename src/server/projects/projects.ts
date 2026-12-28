@@ -158,7 +158,7 @@ export async function projectId(sql: Sql, ref: string): Promise<string> {
 
 export async function readProject(sql: Sql, actor: Actor, ref: string) {
   const id = await projectId(sql, ref);
-  await requireLevel(sql, actor.id, id, LEVEL.read);
+  const level = await requireLevel(sql, actor.id, id, LEVEL.read);
   const rows = await sql.query<
     Row & {
       description: string;
@@ -186,13 +186,16 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
   );
   const row = rows[0];
   if (!row) throw missing();
-  const [members, children, parent] = await Promise.all([
+  const [members, children, parent, begun] = await Promise.all([
     membersOf(sql, id),
     childrenOf(sql, actor.id, id),
     row.parent_id ? nameOf(sql, row.parent_id) : null,
+    level === LEVEL.manage ? begunIn(sql, id, row.org_id) : null,
   ]);
   return {
     ...listed(row),
+    /** For who runs it: what there is already in it, and so what is next. */
+    begun,
     orgId: row.org_id,
     leadId: row.lead_id,
     description: row.description,
@@ -214,6 +217,30 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
     /** They only get here because they pass every project: it is written in the audit. */
     passing: !row.given,
   };
+}
+
+async function begunIn(sql: Sql, id: string, orgId: string) {
+  const [row] = await sql<{
+    any: boolean;
+    assigned: boolean;
+    dated: boolean;
+    linked: boolean;
+    calendar: boolean;
+  }>`
+    with recursive above(id) as (
+      select ${orgId}::text union
+      select o.parent_id from app_org o join above on above.id = o.id where o.parent_id is not null)
+    select exists (select 1 from work_package where project_id = ${id} and deleted_at is null) as any,
+      exists (select 1 from work_package where project_id = ${id} and deleted_at is null
+        and assignee_id is not null) as assigned,
+      exists (select 1 from work_package where project_id = ${id} and deleted_at is null
+        and end_date is not null) as dated,
+      exists (select 1 from work_dependency d join work_package w on w.id = d.to_id
+        where w.project_id = ${id} and w.deleted_at is null) as linked,
+      exists (select 1 from work_calendar c where c.week is not null and (c.scope = 'instance'
+        or c.project_id = ${id} or c.org_id in (select id from above))) as calendar
+  `;
+  return row!;
 }
 
 export type ReadProject = Awaited<ReturnType<typeof readProject>>;
@@ -701,7 +728,8 @@ export async function namesOf(
       from work_package w join project_access(${actor.id}) a on a.project_id = w.project_id
       join project_code c on c.project_id = w.project_id and c.current
       where w.id in (select id from asked)
-        and (not w.reserved or work_reserved_for(w.id, ${actor.id}))
+        and ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut(${actor.id})))
+        or work_reserved_for(w.id, ${actor.id}))
     union all select v.id, v.name from project_version v
       join project_access(${actor.id}) a on a.project_id = v.project_id
       where v.id in (select id from asked)
