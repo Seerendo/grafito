@@ -646,3 +646,127 @@ test("a proposal moves one that the plan places", async () => {
   const [now] = await sql`select start_date::text as day from work_package where id = ${a.id}`;
   assert.equal(now!.day, "2027-01-18");
 });
+
+test("the ids it asks for can be read, and the organization goes by its name or that of the one above", async () => {
+  await sql`insert into app_org (id, name) values ('o2', 'Gestión  Interna'), ('o3', 'Ajena'), ('o4', 'Igual'), ('o5', 'igual')`;
+  await sql`insert into app_role (id, name) values ('solo', 'Solo mira')`;
+  await sql`insert into app_role_permission (role_id, permission_key) values ('solo', 'projects.use')`;
+  await person("dora", "jefe");
+  await person("eva", "solo");
+  await sql`insert into app_org_member (org_id, user_id)
+    values ('o1', 'dora'), ('o2', 'dora'), ('o4', 'dora'), ('o5', 'dora'), ('o1', 'eva')`;
+  const { run } = await assistant("dora");
+  const all = await run("list_project_options");
+  assert.deepEqual(all.organizations.map((one: any) => one.id).sort(), ["o1", "o2", "o4", "o5"]);
+  assert.deepEqual([all.can_create_projects, all.types, all.people], [true, undefined, undefined]);
+  const looking = await (await assistant("eva")).run("list_project_options");
+  assert.deepEqual([looking.can_create_projects, looking.organizations], [false, []]);
+
+  const none = await run("create_project", { name: "Sin decirla", code: "SINORG" });
+  assert.match(none.error, /puedes usar varias/);
+  const same = await run("create_project", { name: "X", code: "SAME", organization: "Igual" });
+  assert.match(same.error, /varias organizaciones con ese nombre/);
+  // One that is not theirs is answered as one that does not exist.
+  const [other, gone] = await Promise.all(
+    ["Ajena", "No existe"].map((organization) =>
+      run("create_project", { name: "X", code: "AJENA", organization }),
+    ),
+  );
+  assert.match(other.error, /list_project_options/);
+  assert.equal(other.error, gone.error);
+
+  const top = await run("create_project", {
+    name: "Cronogramas",
+    code: "CRO",
+    kind: "program",
+    organization: "gestión interna",
+  });
+  assert.equal(top.isError, false, top.error);
+  const under = await run("create_project", { name: "Pies", code: "PIES", parent: "CRO" });
+  assert.equal(under.isError, false, under.error);
+  const [row] = await sql`select org_id, parent_id from project where id = ${under.id}`;
+  assert.deepEqual({ ...row }, { org_id: "o2", parent_id: top.id });
+
+  const inside = await run("list_project_options", { project: "PIES" });
+  assert.ok(inside.types.some((one: any) => one.id === "task"));
+  assert.ok(inside.priorities.length && inside.resolutions.length);
+  assert.deepEqual(
+    inside.people.map((one: any) => one.id),
+    ["dora"],
+  );
+  // Of others, or of a level kept from assistants, it does not exist.
+  const { run: ana } = await assistant("ana");
+  const missing = (await ana("list_project_options", { project: "NADA" })).error;
+  assert.equal((await ana("list_project_options", { project: "PIES" })).error, missing);
+  await sql`update project set level = 'restricted' where id = ${under.id}`;
+  assert.equal((await run("list_project_options", { project: "PIES" })).error, missing);
+});
+
+test("a schedule made elsewhere is brought whole: tree, dates, hours, order and what is done", async () => {
+  await person("fede", "jefe");
+  await sql`insert into app_org_member (org_id, user_id) values ('o1', 'fede')`;
+  const { run } = await assistant("fede");
+  const good = async (name: string, args: Record<string, unknown>) => {
+    const got = await run(name, args);
+    assert.equal(got.isError, false, `${name} ${JSON.stringify(args)}: ${JSON.stringify(got)}`);
+    return got;
+  };
+  await good("create_project", { name: "Traído", code: "TRAE" });
+  const of = async (title: string, more: Record<string, unknown> = {}) =>
+    (await good("create_work_package", { project: "TRAE", title, id: randomUUID(), ...more })).ref;
+  const top = await of("Módulo", { start_date: "2027-01-04", end_date: "2027-01-29" });
+  const refs: string[] = [];
+  // One after another, as «follows» left them; one starts the very day the one before ends.
+  for (const [start_date, end_date] of [
+    ["2027-01-04", "2027-01-08"],
+    ["2027-01-11", "2027-01-15"],
+    ["2027-01-15", "2027-01-20"],
+    ["2027-01-25", "2027-01-29"],
+  ] as const)
+    refs.push(
+      await of(`Tarea ${start_date}`, {
+        parent: top,
+        start_date,
+        end_date,
+        estimated_hours: 8,
+        labels: "Funcionalidad",
+        assignee: "me",
+      }),
+    );
+  const links = [];
+  for (let n = 1; n < refs.length; n += 1)
+    links.push(
+      await run("link_work_packages", { ref: refs[n], other: refs[n - 1], kind: "depends_on" }),
+    );
+  // The dates it came with are the ones it keeps: nothing waits for a person.
+  assert.deepEqual(
+    links.map((one) => [one.isError, one.written]),
+    [
+      [false, true],
+      [false, true],
+      [false, true],
+    ],
+  );
+  const kept = await sql<{ day: string; until: string }>`
+    select w.start_date::text as day, w.end_date::text as until from work_package w
+    join project_code c on c.project_id = w.project_id where c.code = 'TRAE' order by w.number`;
+  assert.deepEqual(
+    kept.map((one) => `${one.day} ${one.until}`),
+    [
+      "2027-01-04 2027-01-29",
+      "2027-01-04 2027-01-08",
+      "2027-01-11 2027-01-15",
+      "2027-01-15 2027-01-20",
+      "2027-01-25 2027-01-29",
+    ],
+  );
+  const read = await good("read_work_package", { ref: refs[0] });
+  const finish = read.transitions.find((one: any) => one.id === "finish");
+  await good("transition_work_package", {
+    ref: refs[0],
+    version: read.version,
+    transition: finish.id,
+  });
+  const all = await good("list_work_packages", { project: "TRAE", closed: "all" });
+  assert.deepEqual([all.total, all.packages.filter((one: any) => one.closed).length], [5, 1]);
+});

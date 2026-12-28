@@ -897,7 +897,8 @@ export const enMcp: Record<string, string> = {
   "Espera una aprobación: la deciden otras personas en Grafito.":
     "It waits for an approval: other people decide it in Grafito.",
   "Usa project, program o portfolio.": "Use project, program or portfolio.",
-  "Elige la organización: puedes usar varias.": "Choose the organization: you may use several.",
+  "Elige la organización: puedes usar varias. Mira cuáles con list_project_options.":
+    "Choose the organization: you may use several. See which with list_project_options.",
   "Usa depends_on o un tipo de relación: blocks, relates, duplicates, implements, fixes, verifies, replaces, causes, affects, requires o delivers.":
     "Use depends_on or a kind of relation: blocks, relates, duplicates, implements, fixes, verifies, replaces, causes, affects, requires or delivers.",
   "Usa reference, deliverable o evidence.": "Use reference, deliverable or evidence.",
@@ -922,7 +923,18 @@ export const enMcp: Record<string, string> = {
   "version que dio read_work_package: si otro cambió lo mismo, se rechaza":
     "version given by read_work_package: if somebody else changed the same, it is refused",
   "Paquete de encima (id o referencia)": "Package above (id or reference)",
-  "Asignado a (id de persona o me)": "Assigned to (id of a person or me)",
+  "Los ids que piden las demás herramientas de proyectos. Sin project: las organizaciones donde la persona puede crear proyectos. Con project: además, los tipos de paquete, las prioridades, las resoluciones y los equipos de ese proyecto, y las personas a las que se puede asignar algo en él.":
+    "The ids the other project tools ask for. Without project: the organizations where the person may create projects. With project: also the types of package, the priorities, the resolutions and the teams of that project, and the people something may be assigned to in it.",
+  "No leyó las opciones de los proyectos": "Did not read the options of the projects",
+  "Leyó las opciones de los proyectos": "Read the options of the projects",
+  "Hay varias organizaciones con ese nombre: usa su id, que da list_project_options.":
+    "There are several organizations with that name: use its id, given by list_project_options.",
+  "No puedes poner proyectos en esa organización. Mira cuáles puedes usar con list_project_options.":
+    "You cannot put projects in that organization. See which you may use with list_project_options.",
+  "No tienes ninguna organización donde crear proyectos.":
+    "You have no organization to create projects in.",
+  "Asignado a (id de persona, de list_project_options, o me)":
+    "Assigned to (id of a person, from list_project_options, or me)",
   "Responsable (id de persona o me)": "Responsible (id of a person or me)",
   "Id del equipo": "Id of the team",
   "Id de la prioridad": "Id of the priority",
@@ -936,13 +948,13 @@ export const enMcp: Record<string, string> = {
   "Código: de 2 a 10 mayúsculas o cifras, empieza por letra":
     "Code: 2 to 10 capital letters or digits, starting with a letter",
   "project (por defecto), program o portfolio": "project (default), program or portfolio",
-  "Id de la organización; si solo puede usar una, no hace falta":
-    "Id of the organization; not needed if they can use only one",
+  "Id o nombre de la organización (list_project_options). Sin ella, la del proyecto de encima, o la única que pueda usar":
+    "Id or name of the organization (list_project_options). Without it, that of the project above, or the only one they may use",
   "Id o código del proyecto de encima": "Id or code of the project above",
   "Crea un paquete de trabajo (tarea, incidencia, hito…) en un proyecto de Grafito. Con id (un UUID), mandarlo dos veces crea uno solo.":
     "Creates a work package (task, issue, milestone…) in a Grafito project. With id (a UUID), sending it twice creates only one.",
-  "Id del tipo: task por defecto; milestone, un hito":
-    "Id of the type: task by default; milestone, a milestone",
+  "Id del tipo: task por defecto; milestone, un hito; los demás, en list_project_options":
+    "Id of the type: task by default; milestone; the others, in list_project_options",
   "UUID nuevo, para que repetirlo no cree otro":
     "A new UUID, so that repeating it creates no other",
   "Cambia campos de un paquete de trabajo de Grafito; «none» vacía uno. Si sus fechas las pone el plan y el cambio mueve otros paquetes, no escribe nada: devuelve lo que se movería para que una persona lo acepte en Grafito.":

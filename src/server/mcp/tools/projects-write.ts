@@ -374,6 +374,47 @@ const isRelation = (value: string): value is RelationKind =>
 const isPurpose = (value: string): value is Purpose =>
   (PURPOSES as readonly string[]).includes(value);
 
+/** The organization of a new project, by its id or its name; not said, that of the one above. */
+async function orgFor(
+  { context: { sql, actor } }: Opened,
+  asked: string | null | undefined,
+  parentId: string | null,
+): Promise<string> {
+  // Without it, that is what is missing, whichever it is.
+  if (!actor.creates) throw new ProjectError("Tu rol no permite crear proyectos.", "forbidden");
+  const orgs = await orgsForProjects(sql, actor);
+  if (asked) {
+    const plain = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+    const byId = orgs.find((org) => org.id === asked);
+    const named = byId ? [byId] : orgs.filter((org) => plain(org.name) === plain(asked));
+    if (named.length > 1)
+      throw wrong(
+        "organization",
+        "Hay varias organizaciones con ese nombre: usa su id, que da list_project_options.",
+      );
+    if (!named[0])
+      throw wrong(
+        "organization",
+        "No puedes poner proyectos en esa organización. Mira cuáles puedes usar con list_project_options.",
+      );
+    return named[0].id;
+  }
+  if (parentId) {
+    const [above] = await sql<{ org_id: string }>`
+      select org_id from project where id = ${parentId}
+    `;
+    if (above && orgs.some((org) => org.id === above.org_id)) return above.org_id;
+  }
+  if (orgs.length !== 1)
+    throw wrong(
+      "organization",
+      orgs.length
+        ? "Elige la organización: puedes usar varias. Mira cuáles con list_project_options."
+        : "No tienes ninguna organización donde crear proyectos.",
+    );
+  return orgs[0]!.id;
+}
+
 const ref = { type: "string", description: "Id o referencia del paquete" } as const;
 const version = {
   type: "number",
@@ -384,7 +425,10 @@ const fields = {
   description: { type: "string", description: "Descripción" },
   acceptance: { type: "string", description: "Criterios de aceptación" },
   parent: { type: "string", description: "Paquete de encima (id o referencia)" },
-  assignee: { type: "string", description: "Asignado a (id de persona o me)" },
+  assignee: {
+    type: "string",
+    description: "Asignado a (id de persona, de list_project_options, o me)",
+  },
   responsible: { type: "string", description: "Responsable (id de persona o me)" },
   team: { type: "string", description: "Id del equipo" },
   priority: { type: "string", description: "Id de la prioridad" },
@@ -420,7 +464,8 @@ export const projectWriteTools: Tool[] = [
           kind: { type: "string", description: "project (por defecto), program o portfolio" },
           organization: {
             type: "string",
-            description: "Id de la organización; si solo puede usar una, no hace falta",
+            description:
+              "Id o nombre de la organización (list_project_options). Sin ella, la del proyecto de encima, o la única que pueda usar",
           },
           parent: { type: "string", description: "Id o código del proyecto de encima" },
         },
@@ -437,10 +482,7 @@ export const projectWriteTools: Tool[] = [
         if (!isKind(kind)) throw wrong("kind", "Usa project, program o portfolio.");
         const parent = said(args, "parent");
         const parentId = parent ? (await reachable(opened, parent, "project")).id : null;
-        const orgs = await orgsForProjects(sql, actor);
-        const orgId = said(args, "organization") ?? (orgs.length === 1 ? orgs[0]!.id : "");
-        if (!orgId && orgs.length > 1)
-          throw wrong("organization", "Elige la organización: puedes usar varias.");
+        const orgId = await orgFor(opened, said(args, "organization"), parentId);
         const id = await createProject(sql, actor, {
           name,
           code,
@@ -469,7 +511,8 @@ export const projectWriteTools: Tool[] = [
           project: { type: "string", description: "Id o código del proyecto" },
           type: {
             type: "string",
-            description: "Id del tipo: task por defecto; milestone, un hito",
+            description:
+              "Id del tipo: task por defecto; milestone, un hito; los demás, en list_project_options",
           },
           ...fields,
           id: { type: "string", description: "UUID nuevo, para que repetirlo no cree otro" },

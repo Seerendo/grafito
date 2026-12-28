@@ -6,9 +6,21 @@ import { extensionActive } from "@/server/extensions";
 import { readUserProfile } from "@/server/profile";
 import { missing, ProjectError } from "@/server/projects/access";
 import { notePassing, noteReading, type Context } from "@/server/projects/door";
-import { packageHistory, readPackage, type ReadPackage } from "@/server/projects/package-parts";
+import { peopleIn } from "@/server/projects/members";
+import {
+  packageChoices,
+  packageHistory,
+  readPackage,
+  type ReadPackage,
+} from "@/server/projects/package-parts";
 import { missingPackage, type ListedPackage } from "@/server/projects/packages";
-import { listProjects, readProject, type ListedProject } from "@/server/projects/projects";
+import {
+  listProjects,
+  orgsForProjects,
+  projectId,
+  readProject,
+  type ListedProject,
+} from "@/server/projects/projects";
 import { countWork, findWork, type FoundPackage } from "@/server/projects/query";
 import { actorOf } from "@/server/projects/door";
 import { listAsk, type ListParam } from "@/server/projects/rest";
@@ -249,6 +261,55 @@ export const projectTools: Tool[] = [
             },
           },
           event: { label: "Leyó un proyecto", ok: true, docId: found.id },
+        };
+      }),
+  },
+  {
+    permission: PERMISSION.projectsUse,
+    extension: "proyectos",
+    spec: {
+      name: "list_project_options",
+      description:
+        "Los ids que piden las demás herramientas de proyectos. Sin project: las organizaciones donde la persona puede crear proyectos. Con project: además, los tipos de paquete, las prioridades, las resoluciones y los equipos de ese proyecto, y las personas a las que se puede asignar algo en él.",
+      parameters: { type: "object", properties: { project }, required: [] },
+    },
+    run: (_vault, args, tool) =>
+      attempt("No leyó las opciones de los proyectos", tool, async ({ context, levels }) => {
+        const { sql, actor } = context;
+        const asked = text(args, "project").trim();
+        const id = asked && (await projectId(sql, asked));
+        if (asked) {
+          const [row] = await sql<{ level: Level }>`select level from project where id = ${id}`;
+          if (!row || !levels.includes(row.level)) throw missing();
+        }
+        const orgs = actor.creates ? await orgsForProjects(sql, actor) : [];
+        const names = new Map(orgs.map((one) => [one.id, one.name]));
+        // The door of each says whether the person is in it.
+        const [form, people] = id
+          ? await Promise.all([packageChoices(sql, actor, id), peopleIn(sql, actor, id)])
+          : [null, null];
+        if (id) await noteReading(context, id);
+        const choices = (kind: string) =>
+          form?.choices
+            .filter((one) => one.kind === kind)
+            .map((one) => ({ id: one.id, name: one.name }));
+        return {
+          result: {
+            can_create_projects: actor.creates,
+            organizations: orgs.map((one) => ({
+              id: one.id,
+              name: one.name,
+              inside: (one.parentId && names.get(one.parentId)) || undefined,
+            })),
+            types: form?.types
+              .filter((one) => one.creates)
+              .map((one) => ({ id: one.id, name: one.name })),
+            priorities: choices("priority"),
+            resolutions: choices("resolution"),
+            teams: form?.teams,
+            people: people?.map((one) => ({ id: one.id, name: one.name })),
+          },
+          event: { label: "Leyó las opciones de los proyectos", ok: true },
         };
       }),
   },

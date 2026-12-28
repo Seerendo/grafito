@@ -17,7 +17,13 @@ let fn: Functions;
 let mcp: Tools;
 let forget: () => void;
 let profileOf: (sql: unknown, id: string) => Promise<any>;
-const NAMES = ["list_projects", "read_project", "list_work_packages", "read_work_package"];
+const NAMES = [
+  "list_projects",
+  "read_project",
+  "list_project_options",
+  "list_work_packages",
+  "read_work_package",
+];
 
 before(async () => {
   projects = await loadFunctions("projects.functions.ts");
