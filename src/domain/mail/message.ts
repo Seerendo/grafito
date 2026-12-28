@@ -53,20 +53,48 @@ export function specialUseOf(
   return "";
 }
 
+/** What these hold is not for reading. */
+const UNSEEN = new Set(["script", "style", "head", "title"]);
+const BREAKS = /^(?:br|\/(?:p|div|li|tr|h[1-6]|blockquote))$/;
+
+/**
+ * HTML without its tags. In one pass and never looking back: whoever writes a mail chooses what is
+ * in it, and tags that are never closed must not cost more than the others.
+ */
+function withoutTags(html: string): string {
+  const out: string[] = [];
+  const unclosed = new Set<string>();
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf("<", at);
+    const end = open < 0 ? -1 : html.indexOf(">", open + 1);
+    if (end < 0) break;
+    out.push(html.slice(at, open));
+    at = end + 1;
+    const name = /^\/?[a-z][a-z0-9]*/i.exec(html.slice(open + 1, Math.min(end, open + 20)))?.[0];
+    const tag = name?.toLowerCase() ?? "";
+    if (UNSEEN.has(tag) && !unclosed.has(tag)) {
+      const close = new RegExp(`</${tag}\\s*>`, "gi");
+      close.lastIndex = at;
+      if (close.exec(html)) at = close.lastIndex;
+      else unclosed.add(tag);
+    }
+    out.push(BREAKS.test(tag) ? "\n" : end === open + 1 ? "<>" : " ");
+  }
+  out.push(html.slice(at));
+  return out.join("");
+}
+
 /** Plain text from HTML, for snippets and search when a message has no text part. */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|head|title)[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+  return withoutTags(html)
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code) % 0x110000))
+    .replace(/&#(\d{1,7});/g, (_, code: string) => String.fromCodePoint(Number(code) % 0x110000))
     .replace(/[ \t\f\v]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n\s*\n\s*/g, "\n\n")

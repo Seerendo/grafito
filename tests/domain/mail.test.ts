@@ -110,6 +110,15 @@ test("los roles de carpeta salen de lo que declara el servidor y, si no, del nom
   assert.equal(specialUseOf("Proyectos/2026", null), "");
 });
 
+test("text from HTML costs the same however badly it is written", () => {
+  const started = Date.now();
+  for (const bad of ["<script>", "<", "<style ", "<head><", "</script "])
+    htmlToText(bad.repeat(400_000));
+  assert.ok(Date.now() - started < 5000, "in one pass");
+  assert.equal(htmlToText("a<br/>b<SCRIPT>no</Script >c<header>d</header>"), "a\nb c d");
+  assert.equal(htmlToText("2 < 3 y &#99999999999999999999;"), "2 < 3 y &#99999999999999999999;");
+});
+
 test("texto, fragmento y nombres de archivo seguros", () => {
   assert.equal(
     htmlToText("<p>Hola&nbsp;<b>Ana</b></p><script>x()</script><p>Fin</p>"),
