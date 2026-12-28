@@ -20,7 +20,7 @@ import {
   type ViewKind,
   type WorkQuery,
 } from "@/domain/projects/query";
-import { toXlsx, type XlsxCell } from "@/domain/projects/xlsx";
+import { toXlsx, type XlsxCell, type XlsxRow } from "@/domain/projects/xlsx";
 import { toCsv } from "@/domain/vault/table";
 import type { Column, FoundPackage, WorkOptions } from "@/server/projects/query";
 import { workExport } from "@/server/work-views.functions";
@@ -524,7 +524,57 @@ function workbookCell(
   return cellText(item, column, fields, names).replace(/^—$/, "");
 }
 
+const hoursOf = (minutes: number | null) =>
+  minutes === null ? null : Math.round((minutes / 60) * 100) / 100;
+
 export type FileFormat = "csv" | "xlsx";
+
+/** In a workbook an effort is a number of hours, which can be added up. */
+const HOUR_COLUMNS = new Set(["estimatedMinutes", "remainingMinutes"]);
+/** What makes sense added up: neither days nor percentages. */
+const SUMMED = new Set([...HOUR_COLUMNS, "storyPoints"]);
+const isSummed = (column: string, fields: Fields) =>
+  SUMMED.has(column) ||
+  fields.some(
+    (one) => `fields.${one.id}` === column && NUMBER_FIELDS.has(one.type) && one.type !== "percent",
+  );
+
+type Going = { key: string; cells: XlsxCell[] };
+
+/** The same list to be read: its groups with how many and how much, and the total. */
+function reportOf(
+  going: readonly Going[],
+  head: XlsxCell[],
+  sums: readonly boolean[],
+  name: ((key: string) => string) | null,
+  title: string,
+): { rows: XlsxCell[][]; kinds: Map<number, XlsxRow> } {
+  const line = (label: string, some: readonly Going[]) =>
+    head.map((_, at): XlsxCell => {
+      // The first one says what it is.
+      if (at === 0) return `${label} (${some.length})`;
+      if (!sums[at]) return null;
+      const all = some.map(({ cells }) => cells[at]).filter((one) => typeof one === "number");
+      return all.length ? Math.round(all.reduce((sum, one) => sum + one, 0) * 100) / 100 : null;
+    });
+  const rows: XlsxCell[][] = [[title], [showDay(localDay())], [], head];
+  const kinds = new Map<number, XlsxRow>([
+    [0, "title"],
+    [3, "head"],
+  ]);
+  const groups = new Map<string, Going[]>();
+  for (const one of going) groups.set(one.key, [...(groups.get(one.key) ?? []), one]);
+  for (const [key, some] of groups) {
+    if (name) {
+      kinds.set(rows.length, "group");
+      rows.push(line(name(key), some));
+    }
+    rows.push(...some.map(({ cells }) => cells));
+  }
+  kinds.set(rows.length, "total");
+  rows.push(line(t("Total"), going));
+  return { rows, kinds };
+}
 
 /** Everything the question finds, page by page; how many went, and how many could not go out. */
 export async function toFile(
@@ -532,9 +582,20 @@ export async function toFile(
   options: WorkOptions,
   title: string,
   format: FileFormat,
+  /** With its groups and what they add up to, instead of a row for each package and no more. */
+  report = false,
 ): Promise<{ total: number; left: number } | { error: string }> {
-  const { columns } = view.layout;
-  const rows: XlsxCell[][] = [columns.map((column) => nameOfField(column, options.fields))];
+  const { columns, group } = view.layout;
+  const inHours = (column: string) => format === "xlsx" && HOUR_COLUMNS.has(column);
+  const head = columns.map((column) =>
+    inHours(column)
+      ? t("{0} (h)", { 0: nameOfField(column, options.fields) })
+      : nameOfField(column, options.fields),
+  );
+  const going: Going[] = [];
+  const names: Record<string, string> = {};
+  // What it is grouped by is data too, if no column says it.
+  const extra = group && !columns.includes(group) && !report ? group : null;
   let after: string | null = null;
   let counts = { total: 0, left: 0 };
   do {
@@ -542,29 +603,55 @@ export async function toFile(
       data: {
         query: view.query,
         today: localDay(),
-        group: view.layout.group,
-        fields: ownOf(columns),
+        group,
+        fields: ownOf(group ? [...columns, group] : columns),
         after,
       },
     }).catch(() => null);
     if (!page?.ok) return { error: page?.error ?? "No se pudo completar." };
     if (!after) counts = { total: page.total, left: page.left };
+    Object.assign(names, namesIn(page.packages), page.names);
     for (const item of page.packages)
-      rows.push(columns.map((column) => workbookCell(item, column, options.fields, page.names)));
+      going.push({
+        key: group ? keyOf(item, group) : "",
+        cells: columns.map((column) =>
+          inHours(column)
+            ? hoursOf(item[column as "estimatedMinutes"])
+            : workbookCell(item, column, options.fields, page.names),
+        ),
+      });
     after = page.next;
   } while (after);
-  saveFile(rows, title, format);
-  return { total: rows.length - 1, left: counts.left };
+  const nameOf = group ? (key: string) => groupName(group, key, options, names) : null;
+  if (report) {
+    const sums = columns.map((column) => isSummed(column, options.fields));
+    const { rows, kinds } = reportOf(going, head, sums, nameOf, title);
+    saveFile(rows, t("Informe de {0}", { 0: title }), format, kinds);
+  } else {
+    const rows = going.map(({ key, cells }) => (extra ? [nameOf!(key), ...cells] : cells));
+    saveFile(
+      [extra ? [nameOfField(extra, options.fields), ...head] : head, ...rows],
+      title,
+      format,
+    );
+  }
+  return { total: going.length, left: counts.left };
 }
 
 /** Rows to the person's computer; nothing is kept on the server. */
-export function saveFile(rows: XlsxCell[][], title: string, format: FileFormat): void {
+export function saveFile(
+  rows: XlsxCell[][],
+  title: string,
+  format: FileFormat,
+  /** Which rows are not data: the first one says what each column is. */
+  kinds: ReadonlyMap<number, XlsxRow> = new Map([[0, "head"]]),
+): void {
   // A day goes in a CSV as every program reads it.
   const text = (value: XlsxCell) =>
     value === null ? "" : typeof value === "object" ? value.day : String(value);
   const blob =
     format === "xlsx"
-      ? new Blob([toXlsx(rows, title)], {
+      ? new Blob([toXlsx(rows, title, kinds)], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         })
       : new Blob([toCsv(rows.map((row) => row.map(text)))], { type: "text/csv;charset=utf-8" });

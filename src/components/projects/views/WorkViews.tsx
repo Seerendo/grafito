@@ -172,9 +172,9 @@ export function WorkViews({
     setText(next.query.text);
     show(next, item?.id ?? "");
   };
-  const download = async (format: FileFormat) => {
+  const download = async (format: FileFormat, report = false) => {
     setSending(true);
-    const done = await toFile({ ...view, query }, options, title, format);
+    const done = await toFile({ ...view, query }, options, title, format, report);
     setSending(false);
     if ("error" in done) return toast(t(done.error), "danger");
     toast(
@@ -256,8 +256,9 @@ export function WorkViews({
       ...(view.kind === "timeline" || sending
         ? []
         : [
-            { label: t("Descargar CSV"), onClick: () => void download("csv") },
-            { label: t("Descargar XLSX"), onClick: () => void download("xlsx") },
+            { label: t("Datos en CSV"), onClick: () => void download("csv") },
+            { label: t("Datos en XLSX"), onClick: () => void download("xlsx") },
+            { label: t("Informe en XLSX"), onClick: () => void download("xlsx", true) },
           ]),
       ...(keeps ? [{ label: t("Guardar vista"), onClick: () => setDialog("save") }] : []),
       ...also,

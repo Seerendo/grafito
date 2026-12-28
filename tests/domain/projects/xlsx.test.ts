@@ -34,6 +34,48 @@ test("texts, numbers and days come back as they went", () => {
   });
 });
 
+test("a heading stays in sight, columns are as wide as they need, and groups are told apart", () => {
+  const long = "Un título bastante largo que antes se cortaba en la hoja";
+  const { zip, text } = partsOf(
+    toXlsx(
+      [["Informe"], ["Título", "Horas"], ["En revisión (1)", 2.5], [long, 2.5], ["Total (1)", 2.5]],
+      "Informe",
+      new Map([
+        [0, "title"],
+        [1, "head"],
+        [2, "group"],
+        [4, "total"],
+      ]),
+    ),
+  );
+  const sheet = text("xl/worksheets/sheet1.xml");
+  assert.match(sheet, /<pane ySplit="2" topLeftCell="A3"/);
+  assert.match(sheet, new RegExp(`<col min="1" max="1" width="${long.length + 2}"`));
+  assert.ok(!sheet.includes("<autoFilter"), "a filter would take the groups apart");
+  assert.deepEqual(
+    [...sheet.matchAll(/<c r="A(\d)" s="(\d)"/g)].map((one) => [one[1], one[2]]),
+    [
+      ["1", "2"],
+      ["2", "3"],
+      ["3", "4"],
+      ["5", "5"],
+    ],
+  );
+  for (const name of zip.names) assert.equal(XMLValidator.validate(text(name)), true, name);
+  assert.deepEqual(readXlsx(zip).rows[2], ["En revisión (1)", 2.5]);
+  const plain = partsOf(
+    toXlsx(
+      [
+        ["A", "B"],
+        ["1", 2],
+      ],
+      "Datos",
+      new Map([[0, "head"]]),
+    ),
+  );
+  assert.match(plain.text("xl/worksheets/sheet1.xml"), /<autoFilter ref="A1:B2"\/>/);
+});
+
 test("a cell that looks like a formula goes as an inline string, never as one", () => {
   const dangerous = ['=HYPERLINK("http://x","y")', "\n=1+1", "＝1+1", "@SUM(A1)", "+1+1"];
   const { zip, text } = partsOf(toXlsx([dangerous], "Hoja"));

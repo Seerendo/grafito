@@ -2721,4 +2721,9 @@ export const enProjects: Record<string, string> = {
   "descripción, prioridad, a quién se asigna, fechas…":
     "description, priority, who it is assigned to, dates…",
   "Asignación y prioridad": "Assignment and priority",
+  "Datos en CSV": "Data as CSV",
+  "Datos en XLSX": "Data as XLSX",
+  "Informe en XLSX": "Report as XLSX",
+  "Informe de {0}": "Report of {0}",
+  "{0} (h)": "{0} (h)",
 };

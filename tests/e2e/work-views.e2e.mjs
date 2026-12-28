@@ -302,13 +302,24 @@ for (const engine of engines)
       await shot(blas, "tabla-grupos");
       const [download] = await Promise.all([
         blas.waitForEvent("download"),
-        workMenu(blas, "Descargar CSV"),
+        workMenu(blas, "Datos en CSV"),
       ]);
       const { readFile } = await import("node:fs/promises");
       const file = await readFile(await download.path(), "utf8");
       assert.match(file, /Referencia,Título,Estado/);
       assert.equal(file.trim().split("\r\n").length, 4);
       assert.match(file, /Preparar la sala/);
+      const [report] = await Promise.all([
+        blas.waitForEvent("download"),
+        workMenu(blas, "Informe en XLSX"),
+      ]);
+      assert.match(report.suggestedFilename(), /^Informe de .+\.xlsx$/);
+      const { openZip } = await import("../../src/server/imports/zip.ts");
+      const { readXlsx } = await import("../../src/domain/imports/sheet.ts");
+      const { rows } = readXlsx(openZip(new Uint8Array(await readFile(await report.path()))));
+      const first = rows.map((row) => String(row[0] ?? ""));
+      assert.equal(first.at(-1), "Total (3)");
+      assert.ok(first.filter((text) => /\(\d+\)$/.test(text)).length > 1, "its groups");
     });
 
     test("no errors on the pages", () => assert.deepEqual(errors, []));
