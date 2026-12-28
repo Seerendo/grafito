@@ -24,6 +24,7 @@ import { Tabs } from "./ProjectsScreen";
 import { SprintsTab } from "./sprints/SprintsTab";
 import { VersionsTab } from "./versions/VersionsTab";
 import { Dot } from "./parts";
+import { FirstSteps } from "./FirstSteps";
 import { Counts } from "./views/Counts";
 import { NewPackage } from "./work/NewPackage";
 import { WorkList } from "./work/WorkList";
@@ -244,13 +245,7 @@ export function ProjectPage({
         ) : chosen === "ajustes" ? (
           <ProjectSettings part={part} project={project} onChange={load} onGone={onBack} />
         ) : (
-          <Summary
-            project={project}
-            me={me}
-            onOpen={onOpen}
-            onWork={onWork}
-            onViews={() => onTab("trabajo")}
-          />
+          <Summary project={project} me={me} onOpen={onOpen} onWork={onWork} onTab={onTab} />
         )}
       </div>
     </>
@@ -262,13 +257,13 @@ function Summary({
   me,
   onOpen,
   onWork,
-  onViews,
+  onTab,
 }: {
   project: ReadProject;
   me: string;
   onOpen: (id: string) => void;
   onWork: (ref: string) => void;
-  onViews: () => void;
+  onTab: (tab: string) => void;
 }) {
   const [making, setMaking] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -297,10 +292,16 @@ function Summary({
         <ProjectProgress projectId={project.id} />
         <Counts
           projectId={project.id}
-          onOpen={onViews}
+          onOpen={() => onTab("trabajo")}
+          empty={<FirstSteps project={project} onCreate={() => setAdding(true)} onTab={onTab} />}
           create={
             project.level >= 2 && !project.archived ? (
-              <button type="button" onClick={() => setAdding(true)} className={PLAIN}>
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                title={t("Crear una tarea, una incidencia u otro trabajo")}
+                className={PLAIN}
+              >
                 <Plus className="size-4" />
                 {t("Nuevo paquete")}
               </button>
@@ -332,11 +333,18 @@ function Summary({
             </section>
           ))
         ) : (
-          <p className="rounded-xl border border-dashed border-line p-6 text-sm text-muted">
-            {project.level === 3
-              ? t("Cuenta en Ajustes para qué es, qué se busca y hasta dónde llega.")
-              : t("Todavía no tiene descripción.")}
-          </p>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-4 text-sm text-muted">
+            <p className="min-w-0 flex-1 basis-60">
+              {project.level === 3 && !project.archived
+                ? t("Falta contar para qué es, qué se busca y hasta dónde llega.")
+                : t("Todavía no tiene descripción.")}
+            </p>
+            {project.level === 3 && !project.archived ? (
+              <button type="button" onClick={() => onTab("ajustes:datos")} className={PLAIN}>
+                {t("Escribirlo en Ajustes")}
+              </button>
+            ) : null}
+          </div>
         )}
         {project.children.length || holds ? (
           <section>

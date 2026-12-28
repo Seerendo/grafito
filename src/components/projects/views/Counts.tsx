@@ -31,15 +31,21 @@ export function Counts({
   projectId,
   onOpen,
   create = null,
+  empty,
 }: {
   projectId: string;
   onOpen: () => void;
   /** To start, from here. */
   create?: ReactNode;
+  /** Instead of the figures, in a project where there has been nothing. */
+  empty: ReactNode;
 }) {
   const [counts, setCounts] = useState<number[] | null>(null);
   const load = useCallback(async () => {
-    const queries = COUNTS.map(({ where }) => querySchema.parse({ projects: [projectId], where }));
+    // The last one is all there is, open or closed.
+    const queries = [...COUNTS.map(({ where }) => where), []].map((where) =>
+      querySchema.parse({ projects: [projectId], where }),
+    );
     const answer = await workCounts({ data: { queries, today: localDay() } }).catch(() => null);
     if (answer?.ok) setCounts(answer.counts);
   }, [projectId]);
@@ -48,13 +54,14 @@ export function Counts({
     (event) => event.projectId === projectId,
     () => void load(),
   );
+  if (counts?.at(-1) === 0) return empty;
   return (
     <section aria-label={t("Cómo va el trabajo")} data-ui="work-counts">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold">{t("Cómo va el trabajo")}</h2>
         {create}
       </div>
-      {counts?.every((count) => !count) ? (
+      {counts?.slice(0, -1).every((count) => !count) ? (
         <p className="mb-2 text-sm text-muted">
           {t("Todavía no hay trabajo abierto en este proyecto.")}
         </p>
