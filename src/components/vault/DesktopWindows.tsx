@@ -408,9 +408,7 @@ export function WindowDesktop({
           >
             <Search className="size-4 shrink-0" />
             {phone ? null : <span className="truncate">{t("Buscar")}</span>}
-            <span className="ml-auto hidden text-xs text-muted xl:inline">
-              {t("Ctrl K")}
-            </span>
+            <span className="ml-auto hidden text-xs text-muted xl:inline">{t("Ctrl K")}</span>
           </button>
         ) : null}
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
