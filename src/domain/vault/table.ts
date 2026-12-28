@@ -615,8 +615,11 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Generate comma-separated CSV with necessary quoting for Excel and LibreOffice. */
-/** Text a spreadsheet would run as a formula; a phone or a signed number is not. */
-const FORMULA_START = /^(?:[=@\t\r]|[+-](?![\d\s().,-]*$))/;
+/**
+ * Text a spreadsheet would run as a formula; a phone or a signed number is not. A line feed and
+ * the full-width ＝＋－＠ count too: some spreadsheets read them as the plain ones (OWASP).
+ */
+const FORMULA_START = /^(?:[=@\t\r\n＝＋－＠]|[+-](?![\d\s().,-]*$))/;
 
 /**
  * Anybody can fill a public form, so a cell that starts like a formula goes with an apostrophe in

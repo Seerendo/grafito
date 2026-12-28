@@ -2,6 +2,7 @@ import {
   ChartGantt,
   Columns3,
   Download,
+  FileSpreadsheet,
   Filter,
   Kanban,
   ListTree,
@@ -28,6 +29,7 @@ import {
   viewOf,
   withClosed,
   type Closed,
+  type FileFormat,
   type View,
 } from "@/app/projects/views";
 import { failed } from "@/app/projects/work";
@@ -149,9 +151,9 @@ export function WorkViews({
     setText(next.query.text);
     show(next, item?.id ?? "");
   };
-  const download = async () => {
+  const download = async (format: FileFormat) => {
     setSending(true);
-    const done = await toFile({ ...view, query }, options, title);
+    const done = await toFile({ ...view, query }, options, title, format);
     setSending(false);
     if ("error" in done) return toast(t(done.error), "danger");
     toast(
@@ -298,9 +300,22 @@ export function WorkViews({
             </Tool>
           ) : null}
           {view.kind === "timeline" ? null : (
-            <Tool label={t("Descargar CSV")} disabled={sending} onClick={() => void download()}>
-              <Download className="size-4" />
-            </Tool>
+            <>
+              <Tool
+                label={t("Descargar CSV")}
+                disabled={sending}
+                onClick={() => void download("csv")}
+              >
+                <Download className="size-4" />
+              </Tool>
+              <Tool
+                label={t("Descargar XLSX")}
+                disabled={sending}
+                onClick={() => void download("xlsx")}
+              >
+                <FileSpreadsheet className="size-4" />
+              </Tool>
+            </>
           )}
           {keeps ? (
             <Tool label={t("Guardar vista")} onClick={() => setDialog("save")}>

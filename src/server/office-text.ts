@@ -1,64 +1,25 @@
-import { inflateRawSync } from "node:zlib";
+import { openZip, type Zip, type ZipLimits } from "./imports/zip.ts";
 
 /**
  * Dependency-free Office/OpenDocument text extraction from ZIP/XML using a minimal reader.
  * Supports Word, Excel and PowerPoint; relative imports permit Node tests.
  */
 
-/** Decompressed-entry size limit guards against ZIP bombs. */
-const MAX_ENTRY = 24 * 1024 * 1024;
+/**
+ * Each part is held to 24 MB unpacked, as a guard against ZIP bombs; the whole and the ratio are
+ * not, since a document is read once and its text is cut afterwards.
+ */
+const OFFICE_LIMITS: ZipLimits = {
+  entries: 0xffff,
+  unpacked: Infinity,
+  entry: 24 * 1024 * 1024,
+  ratio: Infinity,
+};
 
-type Entry = { name: string; method: number; size: number; compressed: number; offset: number };
-
-function entries(zip: Uint8Array): Map<string, Entry> {
-  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-  const found = new Map<string, Entry>();
-  // Locate end-of-central-directory signature 0x06054b50 within the final 64 KB.
-  let end = -1;
-  for (let index = zip.byteLength - 22; index >= Math.max(0, zip.byteLength - 65_557); index -= 1) {
-    if (view.getUint32(index, true) === 0x06054b50) {
-      end = index;
-      break;
-    }
-  }
-  if (end < 0) return found;
-  const count = view.getUint16(end + 10, true);
-  let cursor = view.getUint32(end + 16, true);
-  const decoder = new TextDecoder();
-  for (let index = 0; index < count && cursor + 46 <= zip.byteLength; index += 1) {
-    if (view.getUint32(cursor, true) !== 0x02014b50) break;
-    const method = view.getUint16(cursor + 10, true);
-    const compressed = view.getUint32(cursor + 20, true);
-    const size = view.getUint32(cursor + 24, true);
-    const nameLength = view.getUint16(cursor + 28, true);
-    const extraLength = view.getUint16(cursor + 30, true);
-    const commentLength = view.getUint16(cursor + 32, true);
-    const offset = view.getUint32(cursor + 42, true);
-    const name = decoder.decode(zip.subarray(cursor + 46, cursor + 46 + nameLength));
-    found.set(name, { name, method, size, compressed, offset });
-    cursor += 46 + nameLength + extraLength + commentLength;
-  }
-  return found;
-}
-
-function read(zip: Uint8Array, entry: Entry): string | null {
-  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-  if (entry.offset + 30 > zip.byteLength || view.getUint32(entry.offset, true) !== 0x04034b50)
-    return null;
-  const start =
-    entry.offset +
-    30 +
-    view.getUint16(entry.offset + 26, true) +
-    view.getUint16(entry.offset + 28, true);
-  const data = zip.subarray(start, start + entry.compressed);
-  if (entry.size > MAX_ENTRY) return null;
+/** The text of a part, or null when it is missing or cannot be read. */
+function read(zip: Zip, name: string): string | null {
   try {
-    const bytes =
-      entry.method === 0
-        ? data
-        : entry.method === 8
-          ? inflateRawSync(data, { maxOutputLength: MAX_ENTRY })
-          : null;
+    const bytes = zip.read(name);
     return bytes ? new TextDecoder().decode(bytes) : null;
   } catch {
     return null;
@@ -87,7 +48,7 @@ function plain(xml: string, breaks: RegExp, tabs?: RegExp): string {
     .trim();
 }
 
-function numbered(names: string[], pattern: RegExp): string[] {
+function numbered(names: readonly string[], pattern: RegExp): string[] {
   return names
     .map((name) => ({ name, number: Number(pattern.exec(name)?.[1]) }))
     .filter((item) => Number.isFinite(item.number) && pattern.test(item.name))
@@ -95,27 +56,25 @@ function numbered(names: string[], pattern: RegExp): string[] {
     .map((item) => item.name);
 }
 
-function word(zip: Uint8Array, files: Map<string, Entry>): string | null {
-  const body = files.get("word/document.xml");
-  const xml = body ? read(zip, body) : null;
+function word(zip: Zip): string | null {
+  const xml = read(zip, "word/document.xml");
   return xml ? plain(xml, /<\/w:p>|<w:br\/>/g, /<w:tab\/>/g) : null;
 }
 
-function slides(zip: Uint8Array, files: Map<string, Entry>): string | null {
-  const names = numbered([...files.keys()], /^ppt\/slides\/slide(\d+)\.xml$/);
+function slides(zip: Zip): string | null {
+  const names = numbered(zip.names, /^ppt\/slides\/slide(\d+)\.xml$/);
   if (names.length === 0) return null;
   return names
     .map((name, index) => {
-      const xml = read(zip, files.get(name)!);
+      const xml = read(zip, name);
       return `— Diapositiva ${index + 1} —\n${xml ? plain(xml, /<\/a:p>/g) : ""}`;
     })
     .join("\n\n");
 }
 
-function sheets(zip: Uint8Array, files: Map<string, Entry>): string | null {
+function sheets(zip: Zip): string | null {
   const shared: string[] = [];
-  const strings = files.get("xl/sharedStrings.xml");
-  const stringsXml = strings ? read(zip, strings) : null;
+  const stringsXml = read(zip, "xl/sharedStrings.xml");
   if (stringsXml) {
     for (const item of stringsXml.match(/<si>[\s\S]*?<\/si>/g) ?? []) {
       shared.push(
@@ -127,16 +86,15 @@ function sheets(zip: Uint8Array, files: Map<string, Entry>): string | null {
       );
     }
   }
-  const workbook = files.get("xl/workbook.xml");
-  const workbookXml = workbook ? read(zip, workbook) : null;
+  const workbookXml = read(zip, "xl/workbook.xml");
   const titles = [...(workbookXml?.matchAll(/<sheet[^>]*name="([^"]*)"/g) ?? [])].map((match) =>
     decode(match[1] ?? ""),
   );
-  const names = numbered([...files.keys()], /^xl\/worksheets\/sheet(\d+)\.xml$/);
+  const names = numbered(zip.names, /^xl\/worksheets\/sheet(\d+)\.xml$/);
   if (names.length === 0) return null;
   return names
     .map((name, index) => {
-      const xml = read(zip, files.get(name)!) ?? "";
+      const xml = read(zip, name) ?? "";
       const rows = (xml.match(/<row[\s\S]*?<\/row>/g) ?? []).map((row) =>
         (row.match(/<c\b[\s\S]*?(?:\/>|<\/c>)/g) ?? [])
           .map((cell) => {
@@ -155,9 +113,8 @@ function sheets(zip: Uint8Array, files: Map<string, Entry>): string | null {
     .join("\n\n");
 }
 
-function openDocument(zip: Uint8Array, files: Map<string, Entry>): string | null {
-  const content = files.get("content.xml");
-  const xml = content ? read(zip, content) : null;
+function openDocument(zip: Zip): string | null {
+  const xml = read(zip, "content.xml");
   return xml
     ? plain(
         xml,
@@ -172,10 +129,15 @@ export function officeText(name: string, bytes: Uint8Array): string | null {
   const extension = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
   if (!["docx", "docm", "pptx", "xlsx", "xlsm", "odt", "ods", "odp"].includes(extension))
     return null;
-  const files = entries(bytes);
-  if (files.size === 0) return null;
-  if (extension.startsWith("doc")) return word(bytes, files);
-  if (extension === "pptx") return slides(bytes, files);
-  if (extension.startsWith("xls")) return sheets(bytes, files);
-  return openDocument(bytes, files);
+  let zip: Zip;
+  try {
+    zip = openZip(bytes, OFFICE_LIMITS);
+  } catch {
+    return null;
+  }
+  if (zip.names.length === 0) return null;
+  if (extension.startsWith("doc")) return word(zip);
+  if (extension === "pptx") return slides(zip);
+  if (extension.startsWith("xls")) return sheets(zip);
+  return openDocument(zip);
 }

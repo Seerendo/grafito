@@ -20,6 +20,7 @@ import {
   type ViewKind,
   type WorkQuery,
 } from "@/domain/projects/query";
+import { toXlsx, type XlsxCell } from "@/domain/projects/xlsx";
 import { toCsv } from "@/domain/vault/table";
 import type { Column, FoundPackage, WorkOptions } from "@/server/projects/query";
 import { workExport } from "@/server/work-views.functions";
@@ -485,14 +486,41 @@ const DAY_COLUMNS = new Set([
   "actualStart",
   "actualEnd",
 ]);
+const NUMBER_COLUMNS = new Set(["durationDays", "storyPoints"]);
+const NUMBER_FIELDS = new Set(["integer", "decimal", "percent", "money"]);
+
+/** A cell as it goes to a workbook: days and amounts as such, the rest as the screen reads it. */
+function workbookCell(
+  item: FoundPackage,
+  column: string,
+  fields: Fields,
+  names: Record<string, string>,
+): XlsxCell {
+  if (DAY_COLUMNS.has(column)) {
+    const day = column === "due" ? (item.deadline ?? item.endDate) : item[column as "startDate"];
+    return day ? { day } : null;
+  }
+  if (NUMBER_COLUMNS.has(column)) return item[column as "storyPoints"];
+  const field = column.startsWith("fields.")
+    ? fields.find((one) => `fields.${one.id}` === column)
+    : undefined;
+  const value = field && item.fields[field.id];
+  if (field && NUMBER_FIELDS.has(field.type) && typeof value === "number") return value;
+  if (field?.type === "date" && typeof value === "string") return { day: value.slice(0, 10) };
+  return cellText(item, column, fields, names).replace(/^—$/, "");
+}
+
+export type FileFormat = "csv" | "xlsx";
+
 /** Everything the question finds, page by page; how many went, and how many could not go out. */
 export async function toFile(
   view: View,
   options: WorkOptions,
   title: string,
+  format: FileFormat,
 ): Promise<{ total: number; left: number } | { error: string }> {
   const { columns } = view.layout;
-  const rows = [columns.map((column) => nameOfField(column, options.fields))];
+  const rows: XlsxCell[][] = [columns.map((column) => nameOfField(column, options.fields))];
   let after: string | null = null;
   let counts = { total: 0, left: 0 };
   do {
@@ -508,24 +536,30 @@ export async function toFile(
     if (!page?.ok) return { error: page?.error ?? "No se pudo completar." };
     if (!after) counts = { total: page.total, left: page.left };
     for (const item of page.packages)
-      rows.push(
-        columns.map((column) =>
-          // A day goes as every program reads it.
-          DAY_COLUMNS.has(column)
-            ? ((column === "due" ? (item.deadline ?? item.endDate) : item[column as "startDate"]) ??
-              "")
-            : cellText(item, column, options.fields, page.names).replace(/^—$/, ""),
-        ),
-      );
+      rows.push(columns.map((column) => workbookCell(item, column, options.fields, page.names)));
     after = page.next;
   } while (after);
-  const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
+  saveFile(rows, title, format);
+  return { total: rows.length - 1, left: counts.left };
+}
+
+/** Rows to the person's computer; nothing is kept on the server. */
+export function saveFile(rows: XlsxCell[][], title: string, format: FileFormat): void {
+  // A day goes in a CSV as every program reads it.
+  const text = (value: XlsxCell) =>
+    value === null ? "" : typeof value === "object" ? value.day : String(value);
+  const blob =
+    format === "xlsx"
+      ? new Blob([toXlsx(rows, title)], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        })
+      : new Blob([toCsv(rows.map((row) => row.map(text)))], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${title}.csv`;
+  link.download = `${title}.${format}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return { total: rows.length - 1, left: counts.left };
 }
 
 // ── A board ──────────────────────────────────────────────────────────────────

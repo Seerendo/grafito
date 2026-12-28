@@ -1,11 +1,15 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Download, FileSpreadsheet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { t } from "@/app/i18n";
 import { PLAIN, showDay } from "@/app/projects/look";
+import { saveFile, type FileFormat } from "@/app/projects/views";
 import { failed, localDay, showMinutes } from "@/app/projects/work";
+import { toast } from "@/app/toast";
 import { addDays, dayNumber, weekday } from "@/domain/calendar/time";
+import type { XlsxCell } from "@/domain/projects/xlsx";
 import type { MyEntry } from "@/server/projects/time";
 import { myTime } from "@/server/time.functions";
+import { workLeave } from "@/server/work-views.functions";
 import { WorkCalendarEditor } from "../setup/Calendar";
 import { LoadBoard } from "./LoadBoard";
 
@@ -39,6 +43,7 @@ function MyHours({ onOpen }: { onOpen: (ref: string) => void }) {
   const [from, setFrom] = useState(() => addDays(today, -weekday(dayNumber(today))));
   const [read, setRead] = useState<Hours | null>(null);
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
   const to = addDays(from, 6);
   useEffect(() => {
     let live = true;
@@ -59,6 +64,50 @@ function MyHours({ onOpen }: { onOpen: (ref: string) => void }) {
   );
   const count = (list: { minutes: number }[]) => list.reduce((all, one) => all + one.minutes, 0);
   const counted = (read?.entries ?? []).filter((one) => one.state !== "rejected");
+  /** The week to a file, without the packages whose classification does not let them out. */
+  const download = async (hours: Hours, format: FileFormat) => {
+    setSending(true);
+    const ids = [...new Set(hours.entries.map((one) => one.packageId))];
+    const answer = await workLeave({ data: { ids } }).catch(() => null);
+    setSending(false);
+    if (!answer?.ok) return toast(t(failed(answer).error), "danger");
+    const may = new Set(answer.ids);
+    const going = hours.entries.filter((one) => may.has(one.packageId));
+    const lines: { day: string; cells: XlsxCell[] }[] = [
+      ...going.map((one) => ({
+        day: one.day,
+        cells: [
+          one.minutes,
+          one.ref,
+          one.title,
+          one.projectName,
+          one.note,
+          one.state === "open" ? "" : one.state === "approved" ? t("Aprobada") : t("Rechazada"),
+        ],
+      })),
+      ...hours.other.map((one) => ({ day: one.day, cells: [one.minutes, "", t("Otro trabajo")] })),
+    ].sort((a, b) => a.day.localeCompare(b.day));
+    const rows = lines.map(({ day, cells }) => [{ day }, ...cells]);
+    const head = [
+      t("Día"),
+      t("Minutos"),
+      t("Referencia"),
+      t("Paquete"),
+      t("Proyecto"),
+      t("Nota"),
+      t("Estado"),
+    ];
+    saveFile([head, ...rows], t("Horas del {0} al {1}", { 0: from, 1: to }), format);
+    const left = hours.entries.length - going.length;
+    toast(
+      left
+        ? t("{total} en el archivo. {left} no salen por su clasificación.", {
+            total: rows.length,
+            left,
+          })
+        : t("{total} en el archivo.", { total: rows.length }),
+    );
+  };
   return (
     <section data-ui="my-hours" className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -83,6 +132,30 @@ function MyHours({ onOpen }: { onOpen: (ref: string) => void }) {
         >
           <ArrowRight aria-hidden="true" className="size-4" />
         </button>
+        {read && days.length ? (
+          <>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void download(read, "csv")}
+              aria-label={t("Descargar CSV")}
+              title={t("Descargar CSV")}
+              className={PLAIN}
+            >
+              <Download aria-hidden="true" className="size-4" />
+            </button>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void download(read, "xlsx")}
+              aria-label={t("Descargar XLSX")}
+              title={t("Descargar XLSX")}
+              className={PLAIN}
+            >
+              <FileSpreadsheet aria-hidden="true" className="size-4" />
+            </button>
+          </>
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-sm text-danger">

@@ -184,6 +184,14 @@ test("a cell that starts like a formula leaves as text and comes back the same",
   assert.deepEqual(marked.map(csvCell), cells);
 });
 
+test("a line feed or a full-width sign before a formula is caught too (OWASP)", () => {
+  const cells = ["\n=1+1", '\r\n=HYPERLINK("x")', "＝1+1", "＋1+1", "－1+1", "＠SUM(A1)"];
+  const [marked] = parseCsv(toCsv([cells]));
+  for (const cell of marked) assert.match(cell, /^'/);
+  assert.deepEqual(marked.map(csvCell), cells);
+  assert.deepEqual(parseCsv(toCsv([["+34 600 111 222", "-12,5"]])), [["+34 600 111 222", "-12,5"]]);
+});
+
 test("people and events are kept by their ids, once each", () => {
   const ana = { userId: "u1", name: "Ana", email: "ana@x.test" };
   assert.deepEqual(cleanCell("user", [ana, { userId: "u1" }, { userId: "" }, "Ana"]), [
