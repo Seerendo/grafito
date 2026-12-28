@@ -148,3 +148,25 @@ test("la caducidad retira avisos y llegadas pendientes sin afectar otras investi
   ]);
   assert.equal((await sql`select * from discovery_alert where user_id='ana'`).length, 1);
 });
+test("ceder un archivo no transfiere el seguimiento ni bloquea el cambio de dueño", async () => {
+  const { transferItems } = (await loadFunctions(
+    "transfer.ts",
+  )) as unknown as typeof import("../../src/server/transfer.ts");
+  const give = (id: string) =>
+    transferItems(sql, { from: "ana", to: "eve", items: { documents: [id], portfolios: [] } });
+  await updateWatch(sql, "ana", watch);
+  await add("ana", "fresh", base);
+  await add("ana", "pending", base, false);
+  await add("ana", "keep", base);
+  assert.equal((await readInbox(sql, "ana")).alerts.length, 2);
+  await give("fresh");
+  await give("pending");
+  const feed = await readInbox(sql, "ana");
+  assert.deepEqual(feed.watches, ["base"]);
+  assert.deepEqual(feed.alerts, [{ source: "base", target: "keep", kind: "same" }]);
+  await give("base");
+  assert.equal((await sql`select 1 from discovery_watch`).length, 0);
+  assert.equal((await sql`select 1 from discovery_alert`).length, 0);
+  assert.equal((await sql`select 1 from vault_doc where user_id='eve' and not deleted`).length, 3);
+  assert.equal((await readInbox(sql, "eve")).watches.length, 0);
+});

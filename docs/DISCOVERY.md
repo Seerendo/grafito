@@ -30,7 +30,7 @@ Above 49,152 indexed characters, Grafito compares three samples of 16,384 charac
 
 ### Research alerts
 
-Choose a personal reference document and press **Seguir investigación**. For example, follow a surveillance bulletin and upload a revised bulletin under a new name. When indexing finishes, open the research badge in the taskbar to see the pair in the graph. The check mark dismisses an alert. **Investigaciones seguidas** lists the references. Select one and press **Dejar de seguir** to remove its subscription and pending or unread alerts. Files and links stay intact.
+Choose a personal reference document and press **Seguir investigación**. For example, follow a surveillance bulletin and upload a revised bulletin under a new name. When indexing finishes, open the research badge in the taskbar to see the pair in the graph. The check mark dismisses an alert. **Investigaciones seguidas** lists the references. Select one and press **Dejar de seguir** to remove its subscription and pending or unread alerts. Files and links stay intact. Transferring a document to another owner removes its private subscriptions and any alerts about it, including pending arrivals.
 
 Following is optional and limited to 12 references per account. Only new document inserts after following enter the queue. An edit, index rebuild or older document cannot create a new arrival. Grafito checks the queue on opening the vault, while it is visible (normally every 30 seconds), after document changes and on manual refresh. It compares up to six arrivals for one reference per request. An offline user sees results after returning to Grafito. Alerts stay inside the app.
 

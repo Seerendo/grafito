@@ -223,6 +223,17 @@ async function transfer(
       where user_id = ${to}
         and id = any(string_to_array(${list(tops.map((id) => folderIds.get(id)!))}, ${NEW_LINE}))
     `;
+  // Remove private references before changing the owner. Unfollowing clears the
+  // source's queue by cascade. Another watch can still point at a departing target.
+  const all = list(docs.map((doc) => doc.id));
+  if (docs.length) {
+    await sql`delete from discovery_watch where user_id=${from}
+      and source=any(string_to_array(${all},${NEW_LINE}))`;
+    await sql`delete from discovery_alert where user_id=${from}
+      and target=any(string_to_array(${all},${NEW_LINE}))`;
+    await sql`delete from vault_derivation where user_id=${from}
+      and (child=any(string_to_array(${all},${NEW_LINE})) or parent=any(string_to_array(${all},${NEW_LINE})))`;
+  }
   for (const doc of docs) {
     const top = !moving.has(doc.portfolio_id ?? "");
     let title = doc.title;
@@ -231,8 +242,6 @@ async function transfer(
     else if (top) title = names.file(doc.title);
     const fileName = doc.file_name && top ? names.fileName(doc.file_name) : doc.file_name;
     if (top) titles.push(title);
-    // Private lineage belongs to the original owner and does not travel to another account.
-    await sql`delete from vault_derivation where user_id=${from} and (child=${doc.id} or parent=${doc.id})`;
     await sql`
       update vault_doc set user_id = ${to}, id = ${docIds.get(doc.id)!}, title = ${title},
         file_name = ${fileName}, portfolio_id = ${top ? (into?.folderId ?? null) : folderIds.get(doc.portfolio_id!)!},
@@ -245,7 +254,6 @@ async function transfer(
     `;
   }
 
-  const all = list(docs.map((doc) => doc.id));
   for (const [table, , column] of READ_AGAIN)
     await sql.query(
       `delete from ${table} where ${ownerOf(table)} = $1 and ${column} = any(string_to_array($2, E'\\n'))`,
