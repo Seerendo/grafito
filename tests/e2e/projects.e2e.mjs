@@ -193,6 +193,36 @@ for (const engine of engines)
       await dialog.getByPlaceholder("Buscar personas").fill(people.blas.login);
       await dialog.getByRole("button", { name: people.blas.login }).first().click();
       await page.locator(`[data-member="${people.blas.login}"]`).waitFor();
+      // By some of their names, in any order and without accents; and who may not, with why.
+      const [was] = await query('select name from "user" where id = $1', [people.carla.userId]);
+      const long = `Óscar Guillermo Paredes ${stamp}`;
+      await query('update "user" set name = $1 where id = $2', [long, people.carla.userId]);
+      const [{ role_id: role }] = await query(
+        "select role_id from app_user_role where user_id = $1",
+        [people.carla.userId],
+      );
+      const search = dialog.getByPlaceholder("Buscar personas");
+      await search.fill(`paredes oscar ${stamp}`);
+      await dialog.getByRole("button", { name: long }).waitFor();
+      await query("insert into app_role (id, name) values ($1, $1)", [`nada-${stamp}`]);
+      await query("update app_user_role set role_id = $1 where user_id = $2", [
+        `nada-${stamp}`,
+        people.carla.userId,
+      ]);
+      await dialog.getByRole("button", { name: "Listo" }).click();
+      await page.getByRole("button", { name: "Añadir participante" }).click();
+      await search.fill(`oscar paredes ${stamp}`);
+      const off = dialog.locator("[data-off]").filter({ hasText: long });
+      await off.getByText("Su rol no permite usar los proyectos").waitFor();
+      assert.equal(await dialog.getByRole("button", { name: long }).count(), 0);
+      await shot(page, "participantes-sin-permiso");
+      await query("update app_user_role set role_id = $1 where user_id = $2", [
+        role,
+        people.carla.userId,
+      ]);
+      await query("delete from app_role where id = $1", [`nada-${stamp}`]);
+      await query('update "user" set name = $1 where id = $2', [was.name, people.carla.userId]);
+      await search.fill("");
       await field(dialog, "Qué añadir").selectOption("team");
       await field(dialog, "Con el papel de").selectOption({ label: "Integrante · Trabajar" });
       await dialog.getByRole("button", { name: `Equipo ${stamp}` }).click();

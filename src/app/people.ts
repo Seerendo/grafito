@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { nameKey, nameWords } from "@/domain/people";
 
-export type Person = { id: string; name: string; loginName: string };
+/** `off`: why they cannot be chosen, when they are shown all the same. */
+export type Person = { id: string; name: string; loginName: string; off?: string };
 
 /** How many names a list of people or organizations shows at once; the rest come by searching. */
 export const SHOWN_PEOPLE = 100;
 
-const matches = (person: Person, needle: string) =>
-  person.name.toLowerCase().includes(needle) || person.loginName.toLowerCase().includes(needle);
+const matches = (person: Person, needle: string) => {
+  const key = nameKey(`${person.name} ${person.loginName}`);
+  return nameWords(needle).every((word) => key.includes(word));
+};
 
 /**
  * People to choose from. The server gives the first ones and those already chosen (`keep`);
@@ -56,7 +60,7 @@ export function usePeople(
     if (!found) return null;
     const list = [...found.values()]
       .filter((person) => !needle || matches(person, needle))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => Number(!!a.off) - Number(!!b.off) || a.name.localeCompare(b.name));
     if (!list.length && searching) return null;
     return list.slice(0, SHOWN_PEOPLE + keep.size);
   }, [found, needle, searching, keep]);

@@ -29,7 +29,7 @@ export function PeopleList({
       <div className="flex">
         <SearchField value={query} onChange={setQuery} placeholder={t("Buscar personas")} />
       </div>
-      <ul data-ui="chat-people" className={`mt-2 overflow-y-auto ${height}`}>
+      <ul data-ui="chat-people" className={`mt-2 space-y-[3px] overflow-y-auto ${height}`}>
         {!shown ? (
           <li className="p-2 text-sm text-faint">{t("Cargando…")}</li>
         ) : shown.length === 0 ? (
@@ -37,14 +37,21 @@ export function PeopleList({
         ) : (
           shown.map((person) => (
             <li key={person.id}>
-              <button
-                type="button"
-                onClick={() => onPick(person)}
-                className="flex w-full items-baseline gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-elevated"
-              >
-                <span className="truncate text-fg">{person.name}</span>
-                <span className="truncate text-xs text-faint">{person.loginName}</span>
-              </button>
+              {person.off ? (
+                <p data-off className="px-3 py-2 text-sm text-muted">
+                  {person.name} <span className="text-xs text-faint">{person.loginName}</span>
+                  <span className="block text-xs">{person.off}</span>
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onPick(person)}
+                  className="flex w-full items-baseline gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-elevated"
+                >
+                  <span className="truncate text-fg">{person.name}</span>
+                  <span className="truncate text-xs text-faint">{person.loginName}</span>
+                </button>
+              )}
             </li>
           ))
         )}

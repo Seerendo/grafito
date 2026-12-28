@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { Sql } from "../../src/lib/db.ts";
 import {
   PAGE,
@@ -18,7 +20,7 @@ import {
 
 /** The administration's lists: searched, by pages, and with the same sums as one by one. */
 
-const db = new PGlite();
+const db = new PGlite({ extensions: { pg_trgm } });
 const query = async (text: string, values: unknown[] = []) => (await db.query(text, values)).rows;
 const sql = Object.assign(
   (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -70,6 +72,9 @@ await db.exec(`
   insert into space_user values ('p001', 500);
   insert into space_portfolio values ('p001', 'a', 77);
 `);
+await db.exec(
+  await readFile(new URL("../../migrations/0133_people_key.sql", import.meta.url), "utf8"),
+);
 
 const ask = (text = "", page = 0) => ({ query: text, page });
 

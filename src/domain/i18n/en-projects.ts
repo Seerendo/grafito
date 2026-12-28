@@ -190,6 +190,8 @@ export const enProjects: Record<string, string> = {
   "Ya no está en el proyecto.": "They are no longer in the project.",
   "Es quien queda dirigiendo el proyecto: antes pon a alguien más con ese papel.":
     "Nobody else is left managing the project: give somebody else that role first.",
+  "Su rol no permite usar los proyectos: se cambia en Administración.":
+    "Their role does not allow using the projects: it is changed in Administration.",
   "No puedes poner proyectos en esa organización.": "You cannot put projects in that organization.",
   "Un proyecto no puede estar dentro de sí mismo.": "A project cannot be inside itself.",
   "Ese proyecto está archivado.": "That project is archived.",

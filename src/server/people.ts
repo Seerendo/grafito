@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nameWords } from "../domain/people.ts";
 import type { Sql } from "@/lib/db";
 import { sightOf } from "./guests.ts";
 
@@ -32,16 +33,18 @@ export const containing = (text: string) =>
     .toLowerCase()
     .replace(/[\\%_]/g, "\\$&")}%`;
 
-/** Those whose name or login has `query` in it; everybody when it is empty. */
-async function named(sql: Sql, query: string): Promise<Condition[]> {
-  if (!query.trim()) return [];
-  const like = containing(query);
+/** Those whose name or login has every word of `query`, in any order; everybody when it is empty. */
+const named = async (sql: Sql, query: string): Promise<Condition[]> =>
+  (await Promise.all(nameWords(query).map((word) => withWord(sql, word)))).flat();
+
+async function withWord(sql: Sql, word: string): Promise<Condition[]> {
+  const like = containing(word);
   const found = await sql.query<{ id: string }>(
-    `(select id from "user" where lower(name) like $1 limit ${FEW + 1})
+    `(select id from "user" where people_key(name) like $1 limit ${FEW + 1})
      union
-     (select user_id from app_user_role where lower(login_name) like $1 limit ${FEW + 1})
+     (select user_id from app_user_role where people_key(login_name) like $1 limit ${FEW + 1})
      union
-     (select user_id from app_admin where lower(login_name) like $1)`,
+     (select user_id from app_admin where people_key(login_name) like $1)`,
     [like],
   );
   if (found.length <= FEW) {
@@ -51,9 +54,9 @@ async function named(sql: Sql, query: string): Promise<Condition[]> {
   return [
     (param) => {
       const text = param(like);
-      return `(lower(u.name) like ${text}
-        or exists (select 1 from app_user_role r where r.user_id = u.id and lower(r.login_name) like ${text})
-        or exists (select 1 from app_admin a where a.user_id = u.id and lower(a.login_name) like ${text}))`;
+      return `(people_key(u.name) like ${text}
+        or exists (select 1 from app_user_role r where r.user_id = u.id and people_key(r.login_name) like ${text})
+        or exists (select 1 from app_admin a where a.user_id = u.id and people_key(a.login_name) like ${text}))`;
     },
   ];
 }
@@ -155,12 +158,14 @@ export async function peopleAllowed(
   permission: string,
   query: string,
   asker: string,
+  /** Those of a role without it instead. */
+  without = false,
 ): Promise<string[]> {
   const sight = await sightOf(sql, asker);
   return idsOf(
     sql,
     [
-      (param) => `(exists (
+      (param) => `${without ? "not " : ""}(exists (
           select 1 from app_user_role r join app_role_permission p on p.role_id = r.role_id
           where r.user_id = u.id and p.permission_key = ${param(permission)})
         or exists (select 1 from app_admin a where a.user_id = u.id))`,

@@ -247,7 +247,16 @@ async function teamsFor(
   `;
 }
 
-export type Candidate = { kind: MemberKind; id: string; name: string; detail: string };
+/** `off`: found, but of a role that may not use the projects. */
+export type Candidate = {
+  kind: MemberKind;
+  id: string;
+  name: string;
+  detail: string;
+  off?: boolean;
+};
+/** Of those, how many are told of. */
+const MOST_OFF = 10;
 
 /** Who may be put in a project, by name. */
 export async function memberCandidates(
@@ -268,13 +277,23 @@ export async function memberCandidates(
       `
     ).map((org) => ({ kind, ...org, detail: "" }));
   const people = await peopleNames(sql, await peopleAllowed(sql, "projects.use", query, actor.id));
+  // Who is looked for by name and is missing: it is said why. Guests are told apart below.
+  const without = query.trim()
+    ? (await peopleAllowed(sql, "projects.use", query, actor.id, true)).slice(0, MOST_OFF + 20)
+    : [];
   const guests = await sql<{ id: string; name: string }>`
     select u.id, u.name from "user" u join app_user_role r on r.user_id = u.id
     where r.source = ${GUEST_SOURCE} and lower(u.name) like ${containing(query)}
     order by lower(u.name), u.id limit 20
   `;
+  const outside = await Promise.all(without.map((id) => guestName(sql, id)));
+  const off = await peopleNames(
+    sql,
+    without.filter((_, at) => outside[at] === null).slice(0, MOST_OFF),
+  );
   return [
     ...people.map(({ id, name, loginName }) => ({ kind, id, name, detail: loginName })),
+    ...off.map(({ id, name, loginName }) => ({ kind, id, name, detail: loginName, off: true })),
     ...guests.map((one) => ({ kind, ...one, detail: "" })),
   ];
 }

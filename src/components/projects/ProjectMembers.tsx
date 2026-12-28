@@ -171,7 +171,14 @@ function Add({
     async (query: string): Promise<Person[]> => {
       const answer = await projectCandidates({ data: { id: project.id, kind, query } });
       return answer.ok
-        ? answer.found.map((one) => ({ id: one.id, name: one.name, loginName: one.detail }))
+        ? answer.found.map((one) => ({
+            id: one.id,
+            name: one.name,
+            loginName: one.detail,
+            off: one.off
+              ? t("Su rol no permite usar los proyectos: se cambia en Administración.")
+              : "",
+          }))
         : [];
     },
     [project.id, kind],
