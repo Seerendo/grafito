@@ -131,7 +131,7 @@ export function Chooser({
         role="listbox"
         tabIndex={searches ? -1 : 0}
         {...(searches ? { "aria-label": label } : names)}
-        className="outline-none"
+        className="grid gap-[3px] outline-none"
       >
         {shown.map((one, index) => (
           <div

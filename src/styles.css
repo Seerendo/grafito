@@ -866,6 +866,11 @@ html[data-tone="dark"] .theme-moon {
     cursor: pointer;
   }
 
+  /* The background of the one pointed at does not touch that of the chosen one. */
+  select option:not(:first-child) {
+    margin-top: 3px;
+  }
+
   /* Hovered options receive background focus without the design's focus ring. */
   :is(html, html[data-design]) select option:is(:hover, :focus, :focus-visible) {
     background: var(--color-elevated);

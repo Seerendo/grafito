@@ -311,6 +311,23 @@ test("the first Escape closes only the list of a field, with what was written ke
       await page.keyboard.press("Escape");
       await form.waitFor({ state: "detached" });
     }
+  // Its options do not touch: what is pointed at is told from the one beside it.
+  await setup.getByRole("button", { name: "Filtros", exact: true }).click();
+  await add.click();
+  const opened = form.getByLabel("Campo", { exact: true }).last();
+  await opened.click();
+  await page.waitForTimeout(300);
+  const gaps = await opened.evaluate((one) => {
+    const boxes = [...one.options].map((option) => option.getBoundingClientRect());
+    return boxes.slice(1).map((box, at) => Math.round(box.top - boxes[at].bottom));
+  });
+  assert.ok(gaps.length > 3 && gaps.every((gap) => gap >= 2 && gap <= 6), `apart: ${gaps}`);
+  if (process.env.E2E_SHOTS)
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/selector-abierto.png` });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("Escape");
+  await form.waitFor({ state: "detached" });
   // One that was opened and left by choosing does not keep the next Escape.
   await setup.getByRole("button", { name: "Filtros", exact: true }).click();
   await add.click();

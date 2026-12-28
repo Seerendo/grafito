@@ -650,7 +650,7 @@ function Writer({
           role="listbox"
           aria-label={t("Personas, paquetes y documentos")}
           hidden={!open}
-          className={`absolute inset-x-0 z-10 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl ${foot ? "bottom-full mb-1" : "top-full mt-1"}`}
+          className={`absolute inset-x-0 z-10 max-h-72 space-y-[3px] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-2xl ${foot ? "bottom-full mb-1" : "top-full mt-1"}`}
         >
           {offers.map((one, index) => (
             <li
