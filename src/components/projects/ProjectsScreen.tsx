@@ -61,6 +61,7 @@ export function ProjectsScreen() {
   const go = (tab?: string) => setPlace({ kind: "projects", ...(tab ? { tab } : {}) });
   const open = (project: string, tab?: string) =>
     setPlace({ kind: "projects", project, ...(tab ? { tab } : {}) });
+  const around = (graph: string) => setPlace({ kind: "projects", graph });
   const screen = useRef<HTMLDivElement>(null);
   const origin = useOrigin(screen, place);
   const openWork = (work: string) => {
@@ -77,6 +78,17 @@ export function ProjectsScreen() {
       if (ref && (screen.current?.clientWidth ?? 0) < BESIDE) openWork(ref);
       else setBeside(ref ? { ref, at: here } : null);
     },
+    page: (ref, { onOpen, onClose, onWhole }) => (
+      <PackagePage
+        key={ref}
+        workRef={ref}
+        refreshed={seen}
+        onOpen={onOpen}
+        onProject={open}
+        onAround={around}
+        panel={{ onClose, onWhole }}
+      />
+    ),
   };
   /** What lists packages, with the detail of one at its side. */
   const withDetail = (page: ReactNode) => (
@@ -120,7 +132,6 @@ export function ProjectsScreen() {
     // Once for each link: `go` is another on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings]);
-  const around = (graph: string) => setPlace({ kind: "projects", graph });
   if (place?.work)
     return (
       <WindowScreen ref={screen}>
@@ -274,20 +285,23 @@ export function Tabs({
   tabs,
   more = [],
   chosen,
+  ui = "project-tabs",
   onChoose,
 }: {
   label: string;
-  tabs: { id: string; label: string }[];
+  /** `count` goes after its name, quieter. */
+  tabs: { id: string; label: string; count?: number }[];
   /** Those of now and then, in a menu; the one that is open is seen outside it. */
-  more?: { id: string; label: string }[];
+  more?: { id: string; label: string; count?: number }[];
   chosen: string;
+  ui?: string;
   onChoose: (id: string) => void;
 }) {
   const bar = useRef<HTMLElement>(null);
   const ruler = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<{ bar: number; more: number; of: number[] } | null>(null);
   const all = [...tabs, ...more];
-  const names = all.map((one) => one.label).join("\n");
+  const names = all.map((one) => `${one.label} ${one.count ?? ""}`).join("\n");
   useLayoutEffect(() => {
     const [nav, row] = [bar.current, ruler.current];
     if (!nav || !row) return;
@@ -314,7 +328,7 @@ export function Tabs({
     <nav
       ref={bar}
       aria-label={label}
-      data-ui="project-tabs"
+      data-ui={ui}
       className="relative flex shrink-0 border-b border-line bg-surface px-3"
     >
       <div className="flex min-w-0 gap-1">
@@ -331,6 +345,7 @@ export function Tabs({
             }`}
           >
             {tab.label}
+            <Count of={tab.count} />
           </button>
         ))}
       </div>
@@ -355,10 +370,15 @@ export function Tabs({
           {all.map((one) => (
             <span key={one.id} className={`${TAB} shrink-0 font-medium`}>
               {one.label}
+              <Count of={one.count} />
             </span>
           ))}
         </div>
       </div>
     </nav>
   );
+}
+
+function Count({ of }: { of?: number }) {
+  return of ? <span className="ml-1.5 text-xs text-muted tabular-nums">{of}</span> : null;
 }

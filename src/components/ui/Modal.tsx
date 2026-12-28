@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import { t } from "@/app/i18n";
 
 /** The dialogs that are open, the last one on top: Escape is only for that one. */
@@ -20,6 +21,7 @@ export function Modal({
   dirty,
   tall = false,
   footer,
+  closable = false,
 }: {
   title: string;
   onClose: () => void;
@@ -33,6 +35,8 @@ export function Modal({
   tall?: boolean;
   /** What stays in sight while the rest scrolls. */
   footer?: ReactNode;
+  /** With its own button to close it, for one without actions: it stays in sight. */
+  closable?: boolean;
 }) {
   const [from] = useState(() => (typeof document === "undefined" ? null : document.activeElement));
   const [leaving, setLeaving] = useState(false);
@@ -71,6 +75,17 @@ export function Modal({
   };
   const content = (
     <>
+      {closable ? (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("Cerrar")}
+          title={t("Cerrar")}
+          className="sticky top-0 z-20 float-right -mt-2 -mr-2 ml-2 grid size-11 place-items-center rounded-md bg-surface text-muted hover:bg-elevated hover:text-fg"
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      ) : null}
       {/* A file name may be one long word: it breaks anywhere, instead of widening the dialog. */}
       <h2
         title={title}

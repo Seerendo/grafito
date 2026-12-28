@@ -59,6 +59,7 @@ import type { PackagePatch, Step } from "@/server/projects/packages";
 import { MAX_CALL_NAME } from "@/domain/calls";
 import { projectPeople } from "@/server/projects.functions";
 import { Dot, Labeled } from "../parts";
+import { Tabs } from "../ProjectsScreen";
 import { PackagePlan } from "../plan/PackagePlan";
 import { usePlanChange } from "../plan/use-plan-change";
 import { Activity } from "./Activity";
@@ -78,16 +79,18 @@ import { PackageTime } from "./PackageTime";
 import { Control, StepDialog, Trouble } from "./StepDialog";
 import { Documents, FindPackage, People, Prose, Relations, Section } from "./PackageParts";
 
-/** The parts of a package, one at a time. In its own page the plan is with the rest of it. */
+/** The parts of a package, one at a time. In a page with room the plan is with the rest of it. */
 const PARTS = {
   detail: "Resumen",
-  talk: "Actividad",
   plan: "Plan y avance",
+  talk: "Actividad",
   files: "Archivos",
   links: "Relaciones",
   calls: "Videollamadas",
 };
 export type Part = keyof typeof PARTS;
+/** From here its data goes beside its texts (@4xl), in px. */
+const WIDE = 896;
 
 /** One work package: what it is, how it goes, who is in it and what was said. */
 export function PackagePage({
@@ -131,6 +134,15 @@ export function PackagePage({
   const [adding, setAdding] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const menu = useContextMenu();
+  const [narrow, setNarrow] = useState(false);
+  const watchWidth = useCallback((body: HTMLDivElement | null) => {
+    if (!body) return;
+    const measure = () => setNarrow(body.clientWidth < WIDE);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
   const plan = usePlanChange(() => void load());
   const load = useCallback(async () => {
     const answer = await packageState({ data: { ref: workRef } }).catch(() => null);
@@ -243,6 +255,14 @@ export function PackagePage({
     setTrashing(false);
     if (await tried(packageTrash({ data: { id: pkg.id, inside } }))) await load();
   };
+  /** In a narrow page these are in the menu, and leave the title its room. */
+  const folded = panel ? "" : "@max-lg:hidden";
+  const foldedActions = [
+    { label: pkg.watching ? t("Dejar de seguir") : t("Seguir"), onClick: () => void watch() },
+    { label: t("Ver sus relaciones"), onClick: () => onAround(`package:${pkg.id}`) },
+    { label: t("Copiar enlace"), onClick: share },
+    { label: t("Abrir el proyecto"), onClick: () => onProject(pkg.projectId) },
+  ];
   const actions = [
     ...(calls && pkg.may.comment && !pkg.deleted && !pkg.archived
       ? [{ label: t("Agendar una videollamada"), onClick: () => setCalling(true) }]
@@ -264,10 +284,13 @@ export function PackagePage({
       : []),
   ];
   // In a ticket what matters is what is said with whoever asked.
-  const part = picked ?? (ticket && !panel ? "talk" : "detail");
-  const inPart = (one: Part) => part === one || (!panel && one === "plan" && part === "detail");
+  const asked = picked ?? (ticket && !panel ? "talk" : "detail");
+  /** Its data and its plan do not fit side by side: each one is a part. */
+  const apart = panel !== undefined || narrow;
+  const part = asked === "plan" && !apart ? "detail" : asked;
+  const inPart = (one: Part) => part === one || (!apart && one === "plan" && part === "detail");
   const parts = (Object.keys(PARTS) as Part[]).filter(
-    (one) => (one !== "plan" || panel) && (one !== "calls" || calls),
+    (one) => (one !== "plan" || apart) && (one !== "calls" || calls),
   );
   const counts: Partial<Record<Part, number>> = {
     talk: pkg.comments.filter((one) => !one.deleted).length,
@@ -291,12 +314,17 @@ export function PackagePage({
             <ArrowLeft className="size-4" />
           </button>
         )}
-        <div className={`min-w-0 flex-1 ${panel ? "order-last basis-full px-1 pt-1" : "basis-60"}`}>
+        <div
+          className={`min-w-0 flex-1 ${panel ? "order-last basis-full px-1 pt-1" : "basis-0 @lg:basis-60"}`}
+        >
           {pkg.ancestors.length ? (
             <nav aria-label={t("Dentro de")} data-ui="work-path" className="text-sm text-muted">
               <ol className="flex flex-wrap items-center gap-x-1">
                 {pkg.ancestors.map((one) => (
-                  <li key={one.id} className="flex max-w-full min-w-0 items-center gap-1">
+                  <li
+                    key={one.id}
+                    className={`flex max-w-full min-w-0 items-center gap-1 ${panel ? "" : "@max-lg:not-last:hidden"}`}
+                  >
                     <button
                       type="button"
                       onClick={() => onOpen(one.ref)}
@@ -311,7 +339,10 @@ export function PackagePage({
               </ol>
             </nav>
           ) : null}
-          <h1 data-ui="work-title" className="text-lg font-semibold [overflow-wrap:anywhere]">
+          <h1
+            data-ui="work-title"
+            className="text-lg font-semibold [overflow-wrap:anywhere] @max-lg:text-base"
+          >
             {pkg.title}
           </h1>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
@@ -329,7 +360,7 @@ export function PackagePage({
             <button
               type="button"
               onClick={() => onProject(pkg.projectId)}
-              className="text-left underline-offset-4 hover:text-fg hover:underline"
+              className={`min-h-6 text-left underline-offset-4 hover:text-fg hover:underline ${folded}`}
             >
               {t("Del proyecto {0}", { 0: pkg.projectName })}
             </button>
@@ -342,7 +373,7 @@ export function PackagePage({
             aria-pressed={pkg.watching}
             aria-label={pkg.watching ? t("Dejar de seguir") : t("Seguir")}
             title={pkg.watching ? t("Dejar de seguir") : t("Seguir")}
-            className={round}
+            className={`${round} ${folded}`}
           >
             {pkg.watching ? <BellOff className="size-4" /> : <Bell className="size-4" />}
           </button>
@@ -351,7 +382,7 @@ export function PackagePage({
             onClick={() => onAround(`package:${pkg.id}`)}
             aria-label={t("Ver sus relaciones")}
             title={t("Ver sus relaciones")}
-            className={round}
+            className={`${round} ${folded}`}
           >
             <Waypoints className="size-4" />
           </button>
@@ -360,11 +391,11 @@ export function PackagePage({
             onClick={share}
             aria-label={t("Copiar enlace")}
             title={t("Copiar enlace")}
-            className={round}
+            className={`${round} ${folded}`}
           >
             <Link2 className="size-4" />
           </button>
-          {actions.length ? (
+          {actions.length || !panel ? (
             <button
               type="button"
               aria-haspopup="menu"
@@ -372,14 +403,16 @@ export function PackagePage({
               title={t("Más acciones")}
               onClick={(event) => {
                 const box = event.currentTarget.getBoundingClientRect();
-                menu.openAt(box.right, box.bottom, actions);
+                const apart = event.currentTarget.parentElement?.firstElementChild;
+                const hides = apart instanceof HTMLElement && apart.offsetParent === null;
+                menu.openAt(box.right, box.bottom, [...(hides ? foldedActions : []), ...actions]);
                 requestAnimationFrame(() =>
                   document
                     .querySelector<HTMLElement>('[data-ui="popover"] [role="menuitem"]')
                     ?.focus(),
                 );
               }}
-              className={round}
+              className={`${round} ${actions.length ? "" : "@lg:hidden"}`}
             >
               <MoreHorizontal className="size-4" />
             </button>
@@ -445,35 +478,15 @@ export function PackagePage({
           ) : null}
         </div>
       ) : null}
+      <Tabs
+        ui="work-parts"
+        label={t("Partes del detalle")}
+        tabs={parts.map((one) => ({ id: one, label: t(PARTS[one]), count: counts[one] }))}
+        chosen={part}
+        onChoose={(one) => setPart(one as Part)}
+      />
       <div
-        role="group"
-        data-ui="work-parts"
-        aria-label={t("Partes del detalle")}
-        className="flex shrink-0 flex-wrap border-b border-line bg-surface px-3 pt-2"
-      >
-        {parts.map((one) => {
-          const on = part === one;
-          return (
-            <button
-              key={one}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setPart(one)}
-              className={`h-11 shrink-0 border-b-2 px-2.5 text-sm ${
-                on
-                  ? "border-accent font-medium text-fg"
-                  : "border-transparent text-muted hover:text-fg"
-              }`}
-            >
-              {t(PARTS[one])}
-              {counts[one] ? (
-                <span className="ml-1.5 text-xs text-muted tabular-nums">{counts[one]}</span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-      <div
+        ref={watchWidth}
         data-ui="work-body"
         className="relative min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6"
       >
@@ -641,7 +654,7 @@ export function PackagePage({
           </div>
           {part === "detail" ? (
             <Facts
-              first={panel !== undefined}
+              first={apart}
               pkg={pkg}
               lists={lists}
               onSave={save}
@@ -1001,6 +1014,10 @@ function Facts({
       ? [{ field: "storyPoints", label: "Puntos de historia" }]
       : []),
   ];
+  // Beside a list or in a narrow page, who has it is what is looked for.
+  const inOrder = first
+    ? [...facts].sort((a, b) => Number(b.field === "assigneeId") - Number(a.field === "assigneeId"))
+    : facts;
   const named = (field: string, own?: Option) => {
     const value = valueOf(pkg, field);
     if (!value) return field === "classification" ? t("La del proyecto") : "—";
@@ -1019,7 +1036,7 @@ function Facts({
       className={`grid gap-4 ${first ? "order-first border-b border-line pb-5" : "rounded-xl border border-line bg-surface p-4"}`}
     >
       <div className="grid gap-3 text-sm">
-        {facts.map(({ field, label, own }) =>
+        {inOrder.map(({ field, label, own }) =>
           edits(field) ? (
             <Control
               key={field}

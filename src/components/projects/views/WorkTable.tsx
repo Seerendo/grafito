@@ -10,12 +10,13 @@ import {
   Lock,
   Pencil,
 } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { INK, PLAIN } from "@/app/projects/look";
 import { useWork } from "@/app/projects/use-work";
 import {
   cellText,
+  choicesOf,
   EDITS,
   groupName,
   isLate,
@@ -47,7 +48,16 @@ const DROP = {
   inside: "bg-elevated outline-2 -outline-offset-2 outline-accent",
 };
 
-/** The packages in rows; what can be changed, in its own cell, and several at once from its bar. */
+/** In a narrow row these are said under the title, or by its icon; they are changed from its menu. */
+const UNDER_TITLE = new Set(["ref", "typeId", "priorityId", "due"]);
+/** Always there in a narrow row, to be changed with one press; the others, when they say something. */
+const ALWAYS = new Set(["title", "statusId", "assigneeId", "progress"]);
+
+/**
+ * The packages in rows; what can be changed, in its own cell, and several at once from its bar.
+ * Without room for columns each one is a compact block: its title and reference, and under them
+ * its state, who has it and how far it is.
+ */
 export function WorkTable({
   view,
   options,
@@ -144,7 +154,7 @@ export function WorkTable({
       ["Sacar un nivel", "out"],
     ] as const;
     return [
-      { label: t("Ver el detalle al lado"), onClick: () => onInfo(item.ref) },
+      { label: t("Ver el detalle"), onClick: () => onInfo(item.ref) },
       { label: t("Abrir en su página"), onClick: () => onOpen(item.ref) },
       ...(item.works && columns.includes("title")
         ? [
@@ -154,6 +164,13 @@ export function WorkTable({
             },
           ]
         : []),
+      // What a narrow row does not show in its own place.
+      ...columns
+        .filter((column) => canEdit(item, column) && column !== "title" && !inSight(item, column))
+        .map((column) => ({
+          label: t("Cambiar {0}", { 0: nameOfField(column, fields) }),
+          onClick: () => setEditing({ id: item.id, column }),
+        })),
       ...(adds && item.works
         ? [
             {
@@ -173,6 +190,11 @@ export function WorkTable({
         : []),
     ];
   };
+  /** Whether there is something in it to be said. */
+  const says = (item: FoundPackage, column: string) =>
+    column === "severityId"
+      ? item.severity !== null
+      : cellText(item, column, fields, found.names) !== "";
   const width =
     columns.length + 1 + (found.packages.some((item) => item.works) ? 1 : 0) + (movable ? 1 : 0);
   const names = { ...namesIn(found.packages), ...found.names };
@@ -189,7 +211,7 @@ export function WorkTable({
   };
   /** Where there is no room, the reference goes under the title. */
   const both = columns.includes("title") && columns.includes("ref");
-  const refs = both ? "hidden @lg:table-cell" : "";
+  const refs = both ? "hidden @3xl:table-cell" : "";
   const [sorted] = view.query.sort;
   const sortBy = (name: string) =>
     onSort(
@@ -200,7 +222,7 @@ export function WorkTable({
           : [{ field: name, down: true }],
     );
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="@container grid min-w-0 grid-cols-1 gap-3">
       {picked.length ? (
         <ManyBar
           items={picked}
@@ -213,11 +235,12 @@ export function WorkTable({
         />
       ) : null}
       <div className="relative max-w-full overflow-x-auto rounded-xl border border-line bg-surface">
-        <table data-ui="work-table" className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-line text-left text-muted">
+        <table data-ui="work-table" className="w-full border-collapse text-sm @max-3xl:block">
+          {/* Narrow, it is only there to choose them all, once one is. */}
+          <thead className={picked.length ? "@max-3xl:block" : "@max-3xl:hidden"}>
+            <tr className="border-b border-line text-left text-muted @max-3xl:flex">
               {movable ? (
-                <th scope="col" className="hidden w-7 @lg:table-cell">
+                <th scope="col" className="hidden w-7 @3xl:table-cell">
                   <span className="sr-only">{t("Mover")}</span>
                 </th>
               ) : null}
@@ -241,7 +264,7 @@ export function WorkTable({
                     key={column}
                     scope="col"
                     aria-sort={on ? (sorted.down ? "descending" : "ascending") : undefined}
-                    className={`font-medium whitespace-nowrap ${column === "ref" ? refs : ""}`}
+                    className={`font-medium whitespace-nowrap @max-3xl:hidden ${column === "ref" ? refs : ""}`}
                   >
                     {sort ? (
                       <button
@@ -264,7 +287,7 @@ export function WorkTable({
                   </th>
                 );
               })}
-              <th scope="col" className={`${ENDS} bg-surface`}>
+              <th scope="col" className={`${ENDS} bg-surface @max-3xl:ml-auto`}>
                 {onColumns ? (
                   <button
                     type="button"
@@ -281,7 +304,7 @@ export function WorkTable({
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="@max-3xl:block">
             {rows.map(({ item, depth }, index) => {
               const key = group ? keyOf(item, group) : "";
               const before = rows[index - 1];
@@ -289,11 +312,11 @@ export function WorkTable({
               return (
                 <Fragment key={item.id}>
                   {heads ? (
-                    <tr className="border-b border-line bg-elevated">
+                    <tr className="border-b border-line bg-elevated @max-3xl:flex">
                       <th
                         scope="colgroup"
                         colSpan={width}
-                        className="h-10 px-3 text-left font-medium"
+                        className="h-10 px-3 text-left font-medium @max-3xl:py-2.5"
                       >
                         {groupName(group, key, options, names)}{" "}
                         <span className="font-normal text-muted tabular-nums">
@@ -307,12 +330,14 @@ export function WorkTable({
                     aria-selected={chosen.has(item.id) || undefined}
                     data-seen={seen === item.ref || undefined}
                     {...(moves ? drag.row(item) : {})}
-                    className={`group border-b border-line hover:bg-elevated aria-selected:bg-elevated data-seen:bg-elevated ${
+                    className={`group border-b border-line @max-3xl:flex @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:gap-x-3 ${
+                      changeable.length ? "@max-3xl:pl-11" : "@max-3xl:pl-3"
+                    } hover:bg-elevated aria-selected:bg-elevated data-seen:bg-elevated ${
                       drag.over?.id === item.id ? DROP[drag.over.spot] : ""
                     } ${drag.dragging?.id === item.id ? "opacity-50" : ""}`}
                   >
                     {movable ? (
-                      <td className="hidden w-7 @lg:table-cell">
+                      <td className="hidden w-7 @3xl:table-cell">
                         {item.works ? (
                           <span
                             {...drag.grip(item)}
@@ -326,7 +351,7 @@ export function WorkTable({
                       </td>
                     ) : null}
                     {changeable.length ? (
-                      <td className="w-11">
+                      <td className="w-11 @max-3xl:order-first @max-3xl:-mr-3 @max-3xl:-ml-11">
                         {item.works ? (
                           <Check
                             label={t("Elegir {0}", { 0: item.ref })}
@@ -337,17 +362,27 @@ export function WorkTable({
                       </td>
                     ) : null}
                     {columns.map((column) => {
-                      const edits =
-                        item.works &&
-                        EDITS.has(column) &&
-                        // That of one with others inside is worked out, and that of one closed is known.
-                        (column !== "progress" || (item.progress.own && !item.closed));
+                      const edits = canEdit(item, column);
                       const open = editing?.id === item.id && editing.column === column;
                       return (
                         <td
                           key={column}
                           data-column={column}
-                          className={`relative px-3 py-1 align-middle ${column === "statusId" ? "min-w-36" : ""} ${column === "ref" ? refs : ""}`}
+                          className={`px-3 py-1 align-middle @max-3xl:relative @max-3xl:p-0 ${column === "statusId" ? "@3xl:min-w-36" : ""} ${
+                            open
+                              ? `${choicesOf(column, options) || column === "statusId" ? "" : "@max-3xl:basis-full"} ${column === "title" ? "@max-3xl:order-first" : ""}`
+                              : column === "title"
+                                ? "@max-3xl:order-first @max-3xl:min-w-0 @max-3xl:flex-1 @max-3xl:basis-[calc(100%-6.25rem)]"
+                                : UNDER_TITLE.has(column) ||
+                                    !(ALWAYS.has(column) || says(item, column))
+                                  ? "@max-3xl:hidden"
+                                  : ""
+                          } ${
+                            // Moved sideways, which one it is stays; not while one is dragged, whose line it would cover.
+                            column === "title" && !drag.dragging
+                              ? "bg-surface group-hover:bg-elevated group-aria-selected:bg-elevated group-data-seen:bg-elevated @3xl:sticky @3xl:left-0 @3xl:z-[4]"
+                              : "relative"
+                          } ${column === "ref" ? refs : ""}`}
                         >
                           {/* What it says stays under what changes it: no column changes its width. */}
                           <div className={open ? "invisible" : ""}>
@@ -364,7 +399,17 @@ export function WorkTable({
                                     : null
                                 }
                                 tree={isTree}
-                                says={both}
+                                under={
+                                  both || columns.includes("priorityId") || columns.includes("due")
+                                    ? {
+                                        ref: both,
+                                        priority: columns.includes("priorityId"),
+                                        due: columns.includes("due")
+                                          ? cellText(item, "due", fields, found.names)
+                                          : "",
+                                      }
+                                    : null
+                                }
                                 onOpen={() => onOpen(item.ref)}
                               />
                             ) : column === "ref" ? (
@@ -380,7 +425,7 @@ export function WorkTable({
                                 type="button"
                                 title={t("Cambiar {0}", { 0: nameOfField(column, fields) })}
                                 onClick={() => setEditing({ id: item.id, column })}
-                                className="-mx-2 flex min-h-11 w-full min-w-20 items-center rounded-md px-2 text-left hover:bg-elevated [&>:first-child]:shrink-0"
+                                className="-mx-2 flex min-h-11 w-full min-w-20 items-center @max-3xl:max-w-44 rounded-md px-2 text-left hover:bg-elevated [&>:first-child]:shrink-0"
                               >
                                 <Cell
                                   item={item}
@@ -425,7 +470,7 @@ export function WorkTable({
                     {/* They stay in sight however many columns there are. */}
                     <td
                       data-ui="row-actions"
-                      className={`${ENDS} bg-surface group-hover:bg-elevated group-aria-selected:bg-elevated group-data-seen:bg-elevated`}
+                      className={`${ENDS} bg-surface group-hover:bg-elevated group-aria-selected:bg-elevated group-data-seen:bg-elevated @max-3xl:order-first`}
                     >
                       <Actions
                         item={item}
@@ -441,8 +486,12 @@ export function WorkTable({
                     </td>
                   </tr>
                   {inside?.id === item.id && projectId ? (
-                    <tr className="border-b border-line bg-elevated/50">
-                      <td colSpan={width} style={{ paddingLeft: `${(depth + 2) * 1.25}rem` }}>
+                    <tr className="border-b border-line bg-elevated/50 @max-3xl:block">
+                      <td
+                        className="@max-3xl:block"
+                        colSpan={width}
+                        style={{ paddingLeft: `${(depth + 2) * 1.25}rem` }}
+                      >
                         <QuickAdd
                           projectId={projectId}
                           types={makes}
@@ -483,8 +532,19 @@ export function WorkTable({
   );
 }
 
+/** That of one with others inside is worked out, and that of one closed is known. */
+const canEdit = (item: FoundPackage, column: string) =>
+  item.works && EDITS.has(column) && (column !== "progress" || (item.progress.own && !item.closed));
+/** Whether its cell is on the screen: a narrow row leaves some out. */
+const inSight = ({ ref }: FoundPackage, column: string) => {
+  const cell = document.querySelector<HTMLElement>(
+    `tr[data-work="${CSS.escape(ref)}"] td[data-column="${CSS.escape(column)}"]`,
+  );
+  return !cell || cell.getClientRects().length > 0;
+};
+
 /** The last cell of each row, which does not go away when it is scrolled sideways. */
-const ENDS = "sticky right-0 z-[5] w-px px-1";
+const ENDS = "sticky right-0 z-[5] w-px px-1 @max-3xl:w-auto";
 
 /** What dropping it there would do, before it is dropped. */
 function sayDrop(
@@ -530,7 +590,7 @@ function Title({
   depth,
   branch,
   tree,
-  says,
+  under,
   onOpen,
 }: {
   item: FoundPackage;
@@ -538,15 +598,15 @@ function Title({
   /** Only of one with others inside. */
   branch: { open: boolean; onTurn: () => void } | null;
   tree: boolean;
-  /** Whether it says its reference where that has no column. */
-  says: boolean;
+  /** What it says besides where those have no column of their own. */
+  under: { ref: boolean; priority: boolean; due: string } | null;
   onOpen: () => void;
 }) {
   const Icon = iconOf(item.type.icon);
   return (
     <div
-      style={{ paddingLeft: `${Math.min(depth, 8) * 1.25}rem` }}
-      className="flex min-w-40 items-center @lg:min-w-60 gap-1"
+      style={{ "--depth": Math.min(depth, 8) } as CSSProperties}
+      className="flex items-center gap-1 pl-[calc(min(var(--depth),4)*0.75rem)] @3xl:min-w-60 @3xl:pl-[calc(var(--depth)*1.25rem)]"
     >
       {branch ? (
         <button
@@ -563,7 +623,7 @@ function Title({
           {branch.open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         </button>
       ) : tree ? (
-        <span aria-hidden="true" className="w-6 shrink-0" />
+        <span aria-hidden="true" className="hidden w-6 shrink-0 @3xl:block" />
       ) : null}
       <span role="img" aria-label={t(item.type.name)} title={t(item.type.name)}>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted" />
@@ -579,10 +639,20 @@ function Title({
           </span>
         ) : null}
         <span className="min-w-0">
-          <span className="block">{item.title}</span>
-          {says ? (
-            <span className="block font-mono text-xs font-normal text-muted @lg:hidden">
-              {item.ref}
+          <span title={item.title} className="block @max-3xl:line-clamp-2">
+            {item.title}
+          </span>
+          {under ? (
+            <span className="flex flex-wrap gap-x-2 text-xs font-normal text-muted @3xl:hidden">
+              {under.ref ? <span className="font-mono whitespace-nowrap">{item.ref}</span> : null}
+              {under.priority && item.priority ? (
+                <span className="max-w-32 truncate">{t(item.priority.name)}</span>
+              ) : null}
+              {under.due ? (
+                <span className={`whitespace-nowrap ${isLate(item) ? "text-danger" : ""}`}>
+                  {under.due}
+                </span>
+              ) : null}
             </span>
           ) : null}
         </span>
@@ -611,7 +681,7 @@ function Actions({
         type="button"
         aria-pressed={seen}
         aria-label={t("Detalle de {0}", { 0: item.ref })}
-        title={t("Ver el detalle al lado")}
+        title={t("Ver el detalle")}
         onClick={onInfo}
         className={`grid size-9 shrink-0 place-items-center rounded-md hover:bg-line hover:text-fg ${seen ? "text-accent" : "text-muted"}`}
       >
@@ -623,7 +693,7 @@ function Actions({
           aria-label={t("Cambiar el título de {0}", { 0: item.ref })}
           title={t("Cambiar el título")}
           onClick={onEdit}
-          className="hidden size-9 shrink-0 place-items-center rounded-md text-faint group-hover:text-muted hover:bg-line hover:text-fg @lg:grid"
+          className="hidden size-9 shrink-0 place-items-center rounded-md text-faint group-hover:text-muted hover:bg-line hover:text-fg @3xl:grid"
         >
           <Pencil className="size-3.5" />
         </button>
@@ -666,12 +736,20 @@ function Cell({
     );
   if (column === "progress") return <Progress {...item.progress} />;
   const text = cellText(item, column, options.fields, names);
-  if (!text) return <span className="text-muted">—</span>;
+  if (!text)
+    return column === "assigneeId" ? (
+      <span className="text-muted">
+        <span className="@max-3xl:hidden">—</span>
+        <span className="hidden @max-3xl:inline">{t("Sin asignar")}</span>
+      </span>
+    ) : (
+      <span className="text-muted">—</span>
+    );
   const late = (column === "due" || column === "deadline" || column === "endDate") && isLate(item);
   return (
     <span
       title={text}
-      className={`block w-max max-w-64 truncate ${late ? "text-danger" : "text-muted"}`}
+      className={`block w-max max-w-64 truncate @max-3xl:max-w-28 @lg:@max-3xl:max-w-40 ${late ? "text-danger" : "text-muted"}`}
     >
       {text}
       {late ? <span className="sr-only"> ({t("Atrasado")})</span> : null}
@@ -684,7 +762,7 @@ export function Progress({ percent, own }: { percent: number; own: boolean }) {
   return (
     <span
       title={own ? undefined : t("Es la media de lo que tiene dentro.")}
-      className="flex min-w-24 items-center gap-2"
+      className="flex min-w-24 items-center gap-2 @max-3xl:min-w-20"
     >
       <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
         <span className="block h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />

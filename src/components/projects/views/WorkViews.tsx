@@ -8,6 +8,7 @@ import {
   Kanban,
   ListTree,
   Rows3,
+  SlidersHorizontal,
   Table2,
   X,
 } from "lucide-react";
@@ -158,6 +159,8 @@ export function WorkViews({
   const turn = side?.onTurn ?? turnOwn;
   const [named, setNamed] = useState("");
   const [sending, setSending] = useState(false);
+  /** Where there is no room: whether what searches and filters is unfolded. */
+  const [tools, setTools] = useState(false);
   const show = (next: View, id = savedId) => {
     setViewState(next);
     setSavedId(id);
@@ -378,6 +381,16 @@ export function WorkViews({
         : []),
     ];
   };
+  const search = (
+    <SearchField
+      value={text}
+      onChange={setText}
+      placeholder={t("Buscar por título o referencia")}
+      className={`h-11 @lg:w-auto @lg:min-w-48 @lg:flex-1 ${keeps ? "w-full" : "min-w-32 flex-1"}`}
+    />
+  );
+  /** What is asked that cannot be seen while the tools are folded. */
+  const asked = chips.length + (view.query.text ? 1 : 0);
   const board = (
     <div className="@container grid min-w-0 grid-cols-1 gap-4">
       {keeps && panel ? (
@@ -446,115 +459,142 @@ export function WorkViews({
             <ChevronDown aria-hidden="true" className="size-4" />
           </MenuButton>
         ) : null}
-        <SearchField
-          value={text}
-          onChange={setText}
-          placeholder={t("Buscar por título o referencia")}
-          className="h-11 w-full @lg:w-auto @lg:min-w-48 @lg:flex-1"
-        />
-        {base.some((item) => item.field === "closed") ? null : (
+        {keeps ? null : search}
+        <button
+          type="button"
+          aria-expanded={tools}
+          aria-label={t("Buscar y filtrar")}
+          title={t("Buscar y filtrar")}
+          onClick={() => setTools(!tools)}
+          className={`relative grid size-11 shrink-0 place-items-center rounded-md hover:bg-elevated hover:text-fg @lg:hidden ${tools ? "bg-elevated text-fg" : "text-muted"}`}
+        >
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          {asked ? (
+            <span className="absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.65rem] font-semibold text-accent-fg tabular-nums">
+              <span className="sr-only">{t("Filtros puestos:")} </span>
+              {asked}
+            </span>
+          ) : null}
+        </button>
+        {/* Without room they are folded, and the work begins sooner. */}
+        <div
+          data-ui="work-tools"
+          className={`${tools ? "flex" : "hidden"} order-last w-full flex-wrap items-center gap-2 @lg:contents`}
+        >
+          {keeps ? search : null}
+          {base.some((item) => item.field === "closed") ? null : (
+            <Select
+              label={t("Qué paquetes ver")}
+              value={closedIn(view.query)}
+              onChange={(value) =>
+                show({ ...view, query: withClosed(view.query, value as Closed) })
+              }
+              className="min-w-32 flex-1 text-sm @lg:w-36 @lg:flex-none"
+            >
+              {(Object.keys(CLOSED) as Closed[]).map((key) => (
+                <option key={key} value={key}>
+                  {t(CLOSED[key])}
+                </option>
+              ))}
+            </Select>
+          )}
           <Select
-            label={t("Qué paquetes ver")}
-            value={closedIn(view.query)}
-            onChange={(value) => show({ ...view, query: withClosed(view.query, value as Closed) })}
-            className="min-w-32 flex-1 text-sm @lg:w-36 @lg:flex-none"
+            label={
+              view.kind === "board"
+                ? t("Columnas por")
+                : view.kind === "timeline"
+                  ? t("Filas por")
+                  : t("Agrupar por")
+            }
+            value={group}
+            onChange={(value) => lay({ group: value || null, limits: {} })}
+            className="min-w-32 flex-1 text-sm @lg:w-48 @lg:flex-none"
           >
-            {(Object.keys(CLOSED) as Closed[]).map((key) => (
-              <option key={key} value={key}>
-                {t(CLOSED[key])}
+            {view.kind === "board" ? null : <option value="">{t("Sin agrupar")}</option>}
+            {groupFields(options, one).map((name) => (
+              <option key={name} value={name}>
+                {nameOfField(name, fields)}
               </option>
             ))}
           </Select>
-        )}
-        <Select
-          label={
-            view.kind === "board"
-              ? t("Columnas por")
-              : view.kind === "timeline"
-                ? t("Filas por")
-                : t("Agrupar por")
-          }
-          value={group}
-          onChange={(value) => lay({ group: value || null, limits: {} })}
-          className="min-w-32 flex-1 text-sm @lg:w-48 @lg:flex-none"
-        >
-          {view.kind === "board" ? null : <option value="">{t("Sin agrupar")}</option>}
-          {groupFields(options, one).map((name) => (
-            <option key={name} value={name}>
-              {nameOfField(name, fields)}
-            </option>
-          ))}
-        </Select>
-        <div role="group" aria-label={t("Cómo verlo")} className="flex gap-1.5">
-          <Tool
-            label={t("Tabla")}
-            pressed={view.kind === "table"}
-            onClick={() => show({ ...view, kind: "table" })}
-          >
-            <Table2 className="size-4" />
-          </Tool>
-          <Tool
-            label={t("Tablero")}
-            pressed={view.kind === "board"}
-            onClick={() =>
-              show({
-                ...view,
-                kind: "board",
-                // By state, those that end too: a card is taken there when it is done.
-                query: view.layout.group ? view.query : withClosed(view.query, "all"),
-                layout: { ...view.layout, group: view.layout.group ?? "statusId" },
-              })
-            }
-          >
-            <Kanban className="size-4" />
-          </Tool>
-          <Tool
-            label={t("Cronología")}
-            pressed={view.kind === "timeline"}
-            onClick={() =>
-              show({
-                ...view,
-                kind: "timeline",
-                // By person, or by project when there are several.
-                layout: {
-                  ...view.layout,
-                  group: view.layout.group ?? (one ? "assigneeId" : "projectId"),
-                },
-              })
-            }
-          >
-            <ChartGantt className="size-4" />
-          </Tool>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Tool label={t("Filtros")} onClick={() => setDialog("filters")}>
-            <Filter className="size-4" />
-          </Tool>
-          {/* Where there is no room, these are in the menu. */}
-          <div ref={extra} className="hidden gap-1.5 @lg:flex">
-            {columnsOf ? (
-              <Tool label={columnsOf} onClick={() => setDialog("columns")}>
-                <Columns3 className="size-4" />
-              </Tool>
-            ) : null}
-            {trees ? (
-              <Tool label={t("Ver como árbol")} pressed={view.layout.tree} onClick={turnTree}>
-                {view.layout.tree ? <ListTree className="size-4" /> : <Rows3 className="size-4" />}
-              </Tool>
-            ) : null}
+          <div role="group" aria-label={t("Cómo verlo")} className="flex gap-1.5">
+            <Tool
+              label={t("Tabla")}
+              pressed={view.kind === "table"}
+              onClick={() => show({ ...view, kind: "table" })}
+            >
+              <Table2 className="size-4" />
+            </Tool>
+            <Tool
+              label={t("Tablero")}
+              pressed={view.kind === "board"}
+              onClick={() =>
+                show({
+                  ...view,
+                  kind: "board",
+                  // By state, those that end too: a card is taken there when it is done.
+                  query: view.layout.group ? view.query : withClosed(view.query, "all"),
+                  layout: { ...view.layout, group: view.layout.group ?? "statusId" },
+                })
+              }
+            >
+              <Kanban className="size-4" />
+            </Tool>
+            <Tool
+              label={t("Cronología")}
+              pressed={view.kind === "timeline"}
+              onClick={() =>
+                show({
+                  ...view,
+                  kind: "timeline",
+                  // By person, or by project when there are several.
+                  layout: {
+                    ...view.layout,
+                    group: view.layout.group ?? (one ? "assigneeId" : "projectId"),
+                  },
+                })
+              }
+            >
+              <ChartGantt className="size-4" />
+            </Tool>
           </div>
-          <MenuButton
-            label={t("Más opciones")}
-            items={inMenu}
-            className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
-          >
-            <Ellipsis aria-hidden="true" className="size-4" />
-          </MenuButton>
+          <div className="flex flex-wrap gap-1.5">
+            <Tool label={t("Filtros")} onClick={() => setDialog("filters")}>
+              <Filter className="size-4" />
+            </Tool>
+            {/* Where there is no room, these are in the menu. */}
+            <div ref={extra} className="hidden gap-1.5 @lg:flex">
+              {columnsOf ? (
+                <Tool label={columnsOf} onClick={() => setDialog("columns")}>
+                  <Columns3 className="size-4" />
+                </Tool>
+              ) : null}
+              {trees ? (
+                <Tool label={t("Ver como árbol")} pressed={view.layout.tree} onClick={turnTree}>
+                  {view.layout.tree ? (
+                    <ListTree className="size-4" />
+                  ) : (
+                    <Rows3 className="size-4" />
+                  )}
+                </Tool>
+              ) : null}
+            </div>
+          </div>
         </div>
+        <MenuButton
+          label={t("Más opciones")}
+          items={inMenu}
+          className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        >
+          <Ellipsis aria-hidden="true" className="size-4" />
+        </MenuButton>
         {create}
       </div>
       {chips.length ? (
-        <ul aria-label={t("Filtros")} className="flex flex-wrap gap-2">
+        <ul
+          aria-label={t("Filtros")}
+          className={`flex-wrap gap-2 @lg:flex ${tools ? "flex" : "hidden"}`}
+        >
           {chips.map((condition) => {
             const said = sayCondition(condition, options);
             return (

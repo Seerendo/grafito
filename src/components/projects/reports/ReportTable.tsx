@@ -15,7 +15,8 @@ export function ReportTable({
   grid: Grid;
   /** Another one is being made. */
   stale: boolean;
-  onAsk: (ask: Condition[], count: string) => void;
+  /** With what it crosses, in words. */
+  onAsk: (ask: Condition[], count: string, said: string[]) => void;
   onOpen: (ref: string) => void;
 }) {
   const last = grid.head.length - 1;
@@ -48,7 +49,7 @@ export function ReportTable({
         <tbody>
           {grid.rows.map((row, line) => (
             <tr key={line} data-row={row.kind} className={`border-t border-line ${LOOK[row.kind]}`}>
-              {row.cells.map(({ text, ask, open }, at) => (
+              {row.cells.map(({ text, ask, said = [], open }, at) => (
                 <td
                   key={at}
                   style={
@@ -63,7 +64,7 @@ export function ReportTable({
                   {ask ? (
                     <button
                       type="button"
-                      onClick={() => onAsk(ask, text)}
+                      onClick={() => onAsk(ask, text, said)}
                       title={t("Ver esos paquetes")}
                       className={`-my-1.5 min-h-9 min-w-9 text-right ${LINK}`}
                     >

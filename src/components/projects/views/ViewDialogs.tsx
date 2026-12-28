@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
 import { FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/app/projects/views";
 import { failed, labelsOf } from "@/app/projects/work";
 import { Modal } from "@/components/ui/Modal";
+import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
 import { isDay, kindOf, type Condition, type Op, type ViewInput } from "@/domain/projects/query";
 import type { WorkOptions } from "@/server/projects/query";
@@ -124,23 +125,31 @@ export function FilterDialog({
   onDone: (where: Condition[]) => void;
 }) {
   const [list, setList] = useState(() => (where.length ? where : [startOf("statusId", options)]));
+  const form = useId();
   const save = (event: FormEvent) => {
     event.preventDefault();
     onDone(list.filter(says));
   };
   return (
-    <Modal title={t("Filtros")} onClose={onClose} wide keepOpen>
-      <form onSubmit={save} data-ui="work-filters" className="grid gap-4">
-        <p className="text-sm text-muted">{t("Se ven los paquetes que cumplen todos.")}</p>
-        <ConditionList list={list} options={options} one={one} onChange={setList} />
+    <Modal
+      title={t("Filtros")}
+      onClose={onClose}
+      wide
+      keepOpen
+      footer={
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} className={PLAIN}>
             {t("Cancelar")}
           </button>
-          <button type="submit" className={PRIMARY}>
+          <button type="submit" form={form} className={PRIMARY}>
             {t("Aplicar")}
           </button>
         </div>
+      }
+    >
+      <form id={form} onSubmit={save} data-ui="work-filters" className="grid gap-4">
+        <p className="text-sm text-muted">{t("Se ven los paquetes que cumplen todos.")}</p>
+        <ConditionList list={list} options={options} one={one} onChange={setList} />
       </form>
     </Modal>
   );
@@ -277,6 +286,9 @@ function ValueField({
   );
 }
 
+/** Without accents nor capitals, to find a field by its name. */
+const plain = (text: string) => text.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 /** Which columns there are, and in which order. */
 export function ColumnsDialog({
   title = t("Columnas"),
@@ -306,69 +318,14 @@ export function ColumnsDialog({
     });
   const arrow =
     "grid size-11 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg disabled:opacity-30";
+  const [looked, setLooked] = useState("");
+  const shown = all.filter((name) => plain(nameOfField(name, fields)).includes(plain(looked)));
   return (
-    <Modal title={title} onClose={onClose}>
-      <div data-ui="work-columns" className="@container grid gap-4">
-        <ul className="divide-y divide-line rounded-lg border border-line">
-          {list.map((name, index) => {
-            const said = nameOfField(name, fields);
-            return (
-              <li key={name} className="flex items-center gap-1 pl-3 text-sm">
-                <span className="min-w-0 flex-1 truncate">{said}</span>
-                <button
-                  type="button"
-                  aria-label={t("Subir {0}", { 0: said })}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                  className={arrow}
-                >
-                  <ArrowUp className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("Bajar {0}", { 0: said })}
-                  disabled={index === list.length - 1}
-                  onClick={() => move(index, 1)}
-                  className={arrow}
-                >
-                  <ArrowDown className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("Quitar {0}", { 0: said })}
-                  disabled={name === "title"}
-                  onClick={() => setList((before) => before.filter((one) => one !== name))}
-                  className={arrow}
-                >
-                  <X className="size-4" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        {all.some((name) => !list.includes(name)) ? (
-          <fieldset className="grid gap-1">
-            <legend className="mb-1 text-sm text-muted">{t("Marca los que quieras añadir")}</legend>
-            <div className="grid gap-x-4 @md:grid-cols-2">
-              {all
-                .filter((name) => !list.includes(name))
-                .map((name) => (
-                  <label
-                    key={name}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-elevated"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={false}
-                      onChange={() => setList((before) => [...before, name])}
-                      className="size-4 accent-[var(--color-accent)]"
-                    />
-                    <span className="min-w-0 truncate">{nameOfField(name, fields)}</span>
-                  </label>
-                ))}
-            </div>
-          </fieldset>
-        ) : null}
+    <Modal
+      title={title}
+      onClose={onClose}
+      wide
+      footer={
         <div className="flex flex-wrap justify-end gap-2">
           {usual ? (
             <button type="button" onClick={() => setList(usual)} className={`${PLAIN} mr-auto`}>
@@ -381,6 +338,90 @@ export function ColumnsDialog({
           <button type="button" onClick={() => onDone(list)} className={PRIMARY}>
             {t("Aplicar")}
           </button>
+        </div>
+      }
+    >
+      <div data-ui="work-columns" className="@container">
+        <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
+          {/* All of them, always in the same place: marking one moves nothing. */}
+          <fieldset className="grid min-w-0 content-start gap-2">
+            <legend className="mb-2 text-sm text-muted">{t("Marca los que quieras ver")}</legend>
+            <SearchField
+              value={looked}
+              onChange={setLooked}
+              placeholder={t("Buscar un campo")}
+              className="h-11"
+            />
+            <div
+              data-ui="work-columns-all"
+              className="h-[clamp(8.5rem,38dvh,24rem)] overflow-y-auto rounded-lg border border-line p-1"
+            >
+              {shown.map((name) => (
+                <label
+                  key={name}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-elevated"
+                >
+                  <input
+                    type="checkbox"
+                    checked={list.includes(name)}
+                    disabled={name === "title"}
+                    onChange={(event) => {
+                      const on = event.target.checked;
+                      setList((before) => [
+                        ...before.filter((one) => one !== name),
+                        ...(on ? [name] : []),
+                      ]);
+                    }}
+                    className="size-4 accent-[var(--color-accent)]"
+                  />
+                  <span className="min-w-0 truncate">{nameOfField(name, fields)}</span>
+                </label>
+              ))}
+              {shown.length ? null : (
+                <p className="p-2 text-sm text-muted">{t("Ningún campo se llama así.")}</p>
+              )}
+            </div>
+          </fieldset>
+          <section aria-label={t("Su orden")} className="grid min-w-0 content-start gap-2">
+            <h3 className="text-sm text-muted">{t("Su orden")}</h3>
+            <ul className="h-[clamp(8.5rem,38dvh,24rem)] @2xl:h-[calc(clamp(8.5rem,38dvh,24rem)+3.25rem)] divide-y divide-line overflow-y-auto rounded-lg border border-line">
+              {list.map((name, index) => {
+                const said = nameOfField(name, fields);
+                return (
+                  <li key={name} className="flex items-center gap-1 pl-3 text-sm">
+                    <span className="min-w-0 flex-1 truncate">{said}</span>
+                    <button
+                      type="button"
+                      aria-label={t("Subir {0}", { 0: said })}
+                      disabled={index === 0}
+                      onClick={() => move(index, -1)}
+                      className={arrow}
+                    >
+                      <ArrowUp className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("Bajar {0}", { 0: said })}
+                      disabled={index === list.length - 1}
+                      onClick={() => move(index, 1)}
+                      className={arrow}
+                    >
+                      <ArrowDown className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("Quitar {0}", { 0: said })}
+                      disabled={name === "title"}
+                      onClick={() => setList((before) => before.filter((one) => one !== name))}
+                      className={arrow}
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         </div>
       </div>
     </Modal>

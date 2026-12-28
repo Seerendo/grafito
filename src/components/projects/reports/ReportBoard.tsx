@@ -1,10 +1,13 @@
 import { ArrowDown, ArrowUp, Ellipsis, FileText, Filter, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { DetailContext } from "@/app/projects/detail";
+import { DetailContext, useDetail, type Detail } from "@/app/projects/detail";
 import { PLAIN, PRIMARY } from "@/app/projects/look";
 import {
   asking,
+  behindOf,
+  forgetBehind,
+  leaveBehind,
   leaveReport,
   leftReport,
   looksAtHours,
@@ -17,6 +20,7 @@ import {
   PRESETS,
   reportFile,
   type Asking,
+  type Behind,
   type Grid,
 } from "@/app/projects/report";
 import {
@@ -38,7 +42,7 @@ import type { ContextItem } from "@/components/ui/ContextMenu";
 import { MenuButton } from "@/components/ui/MenuButton";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
-import { layoutSchema, type Condition } from "@/domain/projects/query";
+import { layoutSchema } from "@/domain/projects/query";
 import { dayPart, ofHours, PERIODS } from "@/domain/projects/report";
 import { MOST_COLUMNS, MOST_ROWS, type Report } from "@/domain/projects/report-shape";
 import type { WorkOptions } from "@/server/projects/query";
@@ -86,7 +90,26 @@ export function ReportBoard({
   const [sending, setSending] = useState(false);
   const [setup, setSetup] = useState(false);
   const [dialog, setDialog] = useState<"filters" | "fields" | "save" | "remove" | null>(null);
-  const [behind, setBehind] = useState<{ ask: Condition[]; count: string } | null>(null);
+  const [behind, setBehind] = useState<Behind | null>(() => behindOf(place));
+  useEffect(() => forgetBehind(place), [place]);
+  const detail = useDetail();
+  const board = useRef<HTMLDivElement>(null);
+  const figures = () => [
+    ...(board.current?.querySelectorAll<HTMLElement>('[data-ui="report-table"] button') ?? []),
+  ];
+  /** Without it, back to the figure it was opened from. */
+  const toFigure = useRef(-1);
+  const closeBehind = () => {
+    toFigure.current = behind?.figure ?? -1;
+    setBehind(null);
+  };
+  // The table may still be on its way, when they came back from the page of a package.
+  useEffect(() => {
+    if (behind || !grid || toFigure.current < 0) return;
+    const at = toFigure.current;
+    toFigure.current = -1;
+    if (document.activeElement === document.body) figures()[at]?.focus();
+  }, [behind, grid]);
   const show = (asks: Asking, templateId = now.templateId) => {
     setNow({ asks, templateId });
     leaveReport(place, asks, templateId);
@@ -223,6 +246,7 @@ export function ReportBoard({
 
   return (
     <div
+      ref={board}
       data-ui="report"
       className="grid min-w-0 grid-cols-1 gap-4 @4xl:h-full @4xl:min-h-96 @4xl:grid-rows-[auto_minmax(0,1fr)]"
     >
@@ -454,7 +478,15 @@ export function ReportBoard({
                 <ReportTable
                   grid={grid}
                   stale={busy}
-                  onAsk={(ask, count) => setBehind({ ask, count })}
+                  onAsk={(ask, count, said) =>
+                    setBehind({
+                      ask,
+                      count,
+                      said,
+                      sort: asks.query.sort,
+                      figure: figures().indexOf(document.activeElement as HTMLElement),
+                    })
+                  }
                   onOpen={onOpen}
                 />
               ) : (
@@ -542,40 +574,57 @@ export function ReportBoard({
       ) : null}
       {behind ? (
         <Modal
-          title={t("{0} paquetes de esa cifra", { 0: behind.count })}
-          onClose={() => setBehind(null)}
+          title={t("Paquetes de esa cifra: {0}", { 0: behind.count })}
+          onClose={closeBehind}
           wide="full"
+          closable
         >
-          <DetailContext.Provider value={{ ref: null, show: (ref) => ref && onOpen(ref) }}>
-            <Behind
-              asks={asked}
-              ask={behind.ask}
-              options={options}
-              projectId={projectId}
-              onOpen={onOpen}
-            />
-          </DetailContext.Provider>
+          <BehindTable
+            asks={asked}
+            behind={behind}
+            about={grid?.about ?? []}
+            options={options}
+            projectId={projectId}
+            page={detail.page}
+            onSort={(sort) => setBehind({ ...behind, sort })}
+            onOpen={(ref) => {
+              leaveBehind(place, { ...behind, ref });
+              onOpen(ref);
+            }}
+          />
         </Modal>
       ) : null}
     </div>
   );
 }
 
-/** The packages a figure counts. */
-function Behind({
+/**
+ * The packages a figure counts, with what it crosses. The detail of one is beside them, or in
+ * their place where there is no room, and closing it goes back to them.
+ */
+function BehindTable({
   asks,
-  ask,
+  behind: { ask, said, sort, ref: last },
+  about,
   options,
   projectId,
+  page,
+  onSort,
   onOpen,
 }: {
   asks: Asking;
-  ask: Condition[];
+  behind: Behind;
+  about: string[];
   options: WorkOptions;
   projectId: string | null;
+  page: Detail["page"];
+  onSort: (sort: Behind["sort"]) => void;
   onOpen: (ref: string) => void;
 }) {
-  const [sort, setSort] = useState(asks.query.sort);
+  const [seen, setSeen] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const focus = (ref: string, button: string) =>
+    box.current?.querySelector<HTMLElement>(`[data-work="${CSS.escape(ref)}"] ${button}`)?.focus();
   const view = useMemo(
     () =>
       viewOf(
@@ -587,15 +636,71 @@ function Behind({
       ),
     [asks, ask, sort, projectId],
   );
+  // Back from the page of one, to its row, once it has been read again.
+  useEffect(() => {
+    if (!last) return;
+    let tries = 80;
+    const timer = setInterval(() => {
+      focus(last, '[data-column="title"] button:last-of-type');
+      const there = document.activeElement?.closest("[data-work]");
+      if (there || (tries -= 1) < 0) clearInterval(timer);
+    }, 50);
+    return () => clearInterval(timer);
+  }, [last]);
+  const close = () => {
+    const ref = seen;
+    setSeen(null);
+    if (ref) requestAnimationFrame(() => focus(ref, "button[aria-pressed]"));
+  };
   return (
-    <WorkTable
-      view={view}
-      options={options}
-      projectId={projectId}
-      nothing={<p className="text-sm text-muted">{t("Ninguno.")}</p>}
-      onSort={setSort}
-      onOpen={onOpen}
-    />
+    <DetailContext.Provider value={{ ref: seen, show: (ref) => (ref ? setSeen(ref) : close()) }}>
+      <div ref={box} data-ui="report-behind" className="@container clear-both">
+        <div className="mb-3 grid gap-1 text-sm">
+          <ul aria-label={t("Qué se ha elegido")} className="flex flex-wrap gap-2">
+            {(said.length ? said : [t("Todo el informe")]).map((one) => (
+              <li
+                key={one}
+                className="max-w-full rounded-full border border-line px-3 py-1 [overflow-wrap:anywhere]"
+              >
+                {one}
+              </li>
+            ))}
+          </ul>
+          {about.map((line) => (
+            <p key={line} className="text-muted">
+              {line}
+            </p>
+          ))}
+        </div>
+        <div className={seen ? "flex h-[max(24rem,calc(85dvh-12rem))] gap-4" : ""}>
+          <div className={`min-w-0 flex-1 ${seen ? "hidden overflow-y-auto @4xl:block" : ""}`}>
+            <WorkTable
+              view={view}
+              options={options}
+              projectId={projectId}
+              nothing={<p className="text-sm text-muted">{t("Ninguno.")}</p>}
+              onSort={onSort}
+              onOpen={onOpen}
+            />
+          </div>
+          {seen && page ? (
+            <aside
+              data-ui="work-detail"
+              aria-label={t("Detalle de {0}", { 0: seen })}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || event.defaultPrevented) return;
+                // Only this closes, not the dialog it is in.
+                event.preventDefault();
+                close();
+              }}
+              className="@container relative flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface @4xl:w-[clamp(22rem,38%,32rem)] @4xl:shrink-0"
+            >
+              {page(seen, { onOpen: setSeen, onClose: close, onWhole: () => onOpen(seen) })}
+            </aside>
+          ) : null}
+        </div>
+      </div>
+    </DetailContext.Provider>
   );
 }
 

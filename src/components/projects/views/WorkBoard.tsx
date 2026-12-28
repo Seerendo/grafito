@@ -507,7 +507,7 @@ function Card({
           type="button"
           aria-pressed={seen}
           aria-label={t("Detalle de {0}", { 0: item.ref })}
-          title={t("Ver el detalle al lado")}
+          title={t("Ver el detalle")}
           onClick={onInfo}
           className={`-my-2 grid size-11 shrink-0 place-items-center rounded-md hover:text-fg ${onMove ? "-mr-3" : "-mr-2"} ${seen ? "text-accent" : "text-faint"}`}
         >

@@ -1,4 +1,5 @@
 import { intl, t } from "@/app/i18n";
+import { cameBackFrom } from "@/app/projects/origin";
 import { showDay } from "@/app/projects/look";
 import { showMinutes } from "@/app/projects/work";
 import {
@@ -95,6 +96,25 @@ export const PRESETS: { id: string; name: string; asks: Asking }[] = [
 
 /** The report each place was left with: what is opened from a figure and closed finds it as it was. */
 const left = new Map<string, { asks: Asking; templateId: string }>();
+/** The packages of a figure that were open, to come back to them from the page of one. */
+export type Behind = {
+  ask: Condition[];
+  count: string;
+  said: string[];
+  sort: WorkQuery["sort"];
+  /** Which of the buttons of the table opened it, for the focus. */
+  figure: number;
+  /** The one whose page was opened. */
+  ref?: string;
+};
+const opened = new Map<string, Behind>();
+export const leaveBehind = (place: string, behind: Behind) => void opened.set(place, behind);
+/** Only for who comes back from that package; whoever comes another way finds the report alone. */
+export function behindOf(place: string): Behind | null {
+  const was = opened.get(place);
+  return was?.ref && was.ref === cameBackFrom() ? was : null;
+}
+export const forgetBehind = (place: string) => void opened.delete(place);
 export const leftReport = (place: string) => left.get(place);
 export const leaveReport = (place: string, asks: Asking, templateId = "") =>
   void left.set(place, { asks, templateId });
@@ -201,6 +221,8 @@ export type GridCell = {
   number?: boolean;
   /** The packages behind a figure, as a question; without it, they cannot be told. */
   ask?: Condition[] | null;
+  /** And what it crosses, in words: «Asignado: Ana». */
+  said?: string[];
   /** The one a cell opens. */
   open?: string;
 };
@@ -351,6 +373,14 @@ export function gridOf(
   const last = several
     ? [...heads, ...flat.map(({ measure }) => nameOfMeasure(measure, fields))]
     : [...heads, ...tops.pop()!.slice(labels)];
+  /** What a figure crosses, with the names the table shows. */
+  const crossed = (row: string[], column: string[]) => [
+    ...row.map((key, level) => `${nameOfPart(report.rows[level]!, fields)}: ${nameOf(level, key)}`),
+    ...column.map(
+      (key, level) =>
+        `${nameOfPart(report.columns[level]!, fields)}: ${nameOfKey(report.columns[level]!, key, options, names)}`,
+    ),
+  ];
   const figures = (row: string[], values: (number | null)[][]) =>
     table.columns.flatMap((column, at) =>
       report.measures.map((measure, which): GridCell => {
@@ -358,6 +388,7 @@ export function gridOf(
         return {
           ...figure(measure, value),
           number: true,
+          said: crossed(row, column),
           ask:
             value && measure === "count"
               ? askedBy([...report.rows, ...report.columns], row, column, report.rows.length)

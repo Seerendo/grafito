@@ -167,6 +167,71 @@ test("rows crossed with columns, with subtotals, and each figure opens its packa
   await page.keyboard.press("Escape");
 });
 
+test("the packages of a figure: what it crosses, one beside them, and back to the same", async () => {
+  const behind = page.getByRole("dialog", { name: "Paquetes de esa cifra: 2" });
+  const chosen = behind.getByRole("list", { name: "Qué se ha elegido" });
+  const figure = () =>
+    ui("report-table")
+      .getByRole("row", { name: new RegExp(blas.login ?? `rb-${stamp}`) })
+      .getByRole("button", { name: "2" })
+      .first();
+  const focused = (place) => place.evaluate((one) => one.contains(document.activeElement));
+  for (const [width, height, where] of [
+    [1536, 816, "?tab=informes"],
+    [768, 640, `?project=${CODE}&tab=informes`],
+    [382, 563, `?project=${CODE}&tab=informes`],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await go(where);
+    await template("Trabajo por persona y estado");
+    await figure().click();
+    await behind.locator("[data-work]").first().waitFor();
+    for (const text of [/^Asignado: .*rb-/, /^Estado: En curso$/])
+      await chosen.getByText(text).waitFor();
+    await behind.getByText(/Abiertos/).waitFor();
+    await shot(`desglose-${width}`);
+    // Its own way out, always in sight, and back to the figure.
+    const out = behind.getByRole("button", { name: "Cerrar", exact: true });
+    await until(async () => {
+      // Once the dialog has finished opening.
+      const box = await out.boundingBox();
+      return box.width >= 44 && box.height >= 44 && box.y >= 0 && box.x + box.width <= width;
+    }, `easy to press at ${width}`);
+    await out.click();
+    await behind.waitFor({ state: "detached" });
+    await until(() => focused(figure()), `the focus goes back to the figure at ${width}`);
+    // The detail does not leave the breakdown.
+    await page.keyboard.press("Enter");
+    const info = behind.getByRole("button", { name: `Detalle de ${CODE}-0002` });
+    await info.click();
+    const detail = behind.locator('[data-ui="work-detail"]');
+    await detail.locator('[data-ui="work-title"]').getByText("Revisión «2»").waitFor();
+    assert.equal(await info.isVisible(), width === 1536, "beside, or in its place without room");
+    await shot(`desglose-detalle-${width}`);
+    await detail.getByRole("button", { name: "Cerrar el detalle" }).click();
+    await detail.waitFor({ state: "detached" });
+    await until(() => focused(info), `the focus goes back to its row at ${width}`);
+    // To its page and back: the same breakdown, over the same report.
+    await behind.getByRole("button", { name: "Revisión «2»" }).first().click();
+    await behind.waitFor({ state: "detached" });
+    await page
+      .getByRole("button", { name: /^Volver/ })
+      .first()
+      .click();
+    await chosen.getByText("Estado: En curso").waitFor();
+    await until(() => focused(behind.locator(`[data-work="${CODE}-0002"]`)), "at the one opened");
+    assert.equal(await behind.locator("[data-work]").count(), 2);
+    await page.keyboard.press("Escape");
+    await behind.waitFor({ state: "detached" });
+    await until(() => focused(figure()), "and to its figure");
+  }
+  // Who comes another way finds the report alone.
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await go(`?project=${CODE}&tab=informes`);
+  await ui("report-table").waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+});
+
 test("down to its filters, the heads of the table and the files stay in sight", async () => {
   await page.setViewportSize({ width: 1536, height: 816 });
   await template("Paquetes por tipo y prioridad");

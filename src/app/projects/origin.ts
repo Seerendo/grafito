@@ -17,6 +17,10 @@ type Origin = {
 
 const LISTS = '[data-ui="work-views"], [data-ui="work-list"]';
 const BUTTONS = "button, a[href]";
+/** The package they have just come back from, for what opens over the page. */
+let returned: { ref: string; at: number } | null = null;
+export const cameBackFrom = () =>
+  returned && performance.now() - returned.at < 15_000 ? returned.ref : null;
 /** How long is waited for what was there to be read again. */
 const WAIT_MS = 4000;
 
@@ -65,6 +69,7 @@ export function useOrigin(screen: RefObject<HTMLDivElement | null>, place: Place
         else origin.current = null;
         return;
       }
+      returned = null;
       const root = screen.current;
       const row = root && rowOf(root, work);
       const active = document.activeElement;
@@ -90,6 +95,7 @@ export function useOrigin(screen: RefObject<HTMLDivElement | null>, place: Place
       return {
         onBack: () => {
           coming.current = from;
+          returned = { ref: from.ref, at: performance.now() };
           origin.current = null;
           go(from.place);
         },
