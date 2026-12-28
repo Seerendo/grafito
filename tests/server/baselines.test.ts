@@ -282,9 +282,11 @@ test("a reserved package is hidden, and nothing in the answer tells of it", asyn
   const theirs = await compare("blas", id, first);
   assert.equal(theirs.hidden, true);
   assert.deepEqual(theirs.counts, { changed: 0, same: 1, added: 0, gone: 0 });
-  const said = JSON.stringify(theirs);
-  for (const word of ["Secreto", "secreto", secret, other, "0002", "0003"])
-    assert.ok(!said.includes(word), word);
+  const whole = JSON.stringify(theirs);
+  for (const id of [secret, other]) assert.ok(!whole.includes(id), id);
+  // The other ids are made at random: one may have a number of these in it.
+  const said = whole.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "");
+  for (const word of ["Secreto", "secreto", "0002", "0003"]) assert.ok(!said.includes(word), word);
   const mine = await compare("ana", id, first);
   assert.equal(mine.hidden, false);
   assert.deepEqual(mine.counts, { changed: 1, same: 1, added: 1, gone: 0 });
