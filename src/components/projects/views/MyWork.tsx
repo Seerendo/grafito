@@ -72,6 +72,7 @@ export function MyWork({
 }) {
   const [{ who, list, moment }, setState] = useState(kept);
   const [options, setOptions] = useState<WorkOptions | null>(null);
+  const [failedCounts, setFailedCounts] = useState(false);
   const [counts, setCounts] = useState<Partial<Record<string, number>>>({});
   const put = (next: Partial<typeof kept>) => {
     kept = { ...kept, ...next };
@@ -107,6 +108,7 @@ export function MyWork({
         today: localDay(),
       },
     }).catch(() => null);
+    setFailedCounts(!answer?.ok);
     if (answer?.ok)
       setCounts(Object.fromEntries(asked.map(([key], index) => [key, answer.counts[index]])));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the lists follow from who it is
@@ -132,6 +134,8 @@ export function MyWork({
     [list],
   );
   const known = lists.every((one) => counts[one] !== undefined);
+  // Until it is known whether there is anything, nothing is drawn that may have to go away.
+  if (!known && !failedCounts) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
   const count = (key: string) => counts[key] || "";
   const projects = (
     <button type="button" onClick={onProjects} className={PLAIN}>

@@ -12,10 +12,12 @@ import { WorkList } from "./WorkList";
 export function WorkTab({
   project,
   me,
+  onReport,
   onOpen,
 }: {
   project: ReadProject;
   me: string;
+  onReport: () => void;
   onOpen: (ref: string) => void;
 }) {
   const [trash, setTrash] = useState(false);
@@ -27,7 +29,10 @@ export function WorkTab({
       viewOf(
         "table",
         { where: [{ field: "closed", op: "is", value: false }] },
-        { columns: ["ref", "title", "statusId", "priorityId", "assigneeId", "due"], tree: true },
+        {
+          columns: ["ref", "title", "statusId", "progress", "priorityId", "assigneeId", "due"],
+          tree: true,
+        },
       ),
     [],
   );
@@ -58,6 +63,8 @@ export function WorkTab({
         first={first}
         blank={{ text: t("Todavía no hay trabajo abierto en este proyecto.") }}
         create={create}
+        adds={create !== null}
+        onReport={onReport}
         also={
           works ? [{ label: t("Papelera de paquetes"), onClick: () => setTrash(true) }] : undefined
         }

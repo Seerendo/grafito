@@ -186,11 +186,14 @@ for (const engine of engines)
         await until(async () => (await titles(blas)).length === 4, "all four");
         const line = ui(blas, "work-table").locator(`[data-work="${CODE}-0004"]`);
         await line.locator('[data-column="priorityId"] button').click();
-        await line.getByLabel("Prioridad").selectOption({ label: "Alta" });
+        await blas
+          .getByRole("listbox", { name: "Prioridad" })
+          .getByText("Alta", { exact: true })
+          .click();
         await until(async () => (await row(4)).priority_id === "priority-high", "the priority");
         await line.getByRole("button", { name: /^Cambiar el título de/ }).click();
-        await line.getByLabel("Título").fill("Escribir el manual de uso");
-        await line.getByLabel("Título").press("Enter");
+        await line.getByLabel("Título", { exact: true }).fill("Escribir el manual de uso");
+        await line.getByLabel("Título", { exact: true }).press("Enter");
         await until(async () => (await row(4)).title === "Escribir el manual de uso", "the title");
         await line.getByText("Escribir el manual de uso").waitFor();
         await shot(blas, "tabla");

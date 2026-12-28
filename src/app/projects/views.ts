@@ -27,7 +27,7 @@ import { workExport } from "@/server/work-views.functions";
 
 /** How the views of the work are named, and what each column of a table shows. */
 
-export type View = { kind: Exclude<ViewKind, "list">; query: WorkQuery; layout: Layout };
+export type View = { kind: Exclude<ViewKind, "list" | "report">; query: WorkQuery; layout: Layout };
 export const viewOf = (kind: View["kind"], query: AskedQuery = {}, layout = {}): View => ({
   kind,
   query: querySchema.parse(query),
@@ -380,6 +380,7 @@ export const columnFields = (options: WorkOptions, one: boolean): string[] => [
   ...(one ? [] : ["projectId"]),
   "typeId",
   "statusId",
+  "progress",
   "priorityId",
   "severityId",
   "assigneeId",
@@ -419,6 +420,7 @@ export const EDITS = new Set([
   "assigneeId",
   "responsibleId",
   "teamId",
+  "due",
   "startDate",
   "endDate",
   "deadline",
@@ -432,7 +434,12 @@ export const EDITS = new Set([
   "targetVersionId",
   "sprintId",
   "storyPoints",
+  "progress",
 ]);
+
+/** What is written when a cell is: «Para cuándo» shows its deadline or, without one, its end. */
+export const writtenIn = (item: FoundPackage, column: string) =>
+  column !== "due" ? column : item.deadline ? "deadline" : "endDate";
 
 const effort = (minutes: number | null) => (minutes === null ? "" : showMinutes(minutes));
 
@@ -473,6 +480,7 @@ export function cellText(
     labels: () => item.labels.join(", "),
     targetVersionId: () => item.targetVersion?.name ?? "",
     sprintId: () => item.sprint?.name ?? "",
+    progress: () => `${item.progress.percent} %`,
     storyPoints: () => (item.storyPoints === null ? "" : String(item.storyPoints)),
     classification: () => t(LEVEL_LABEL[item.classification]),
     createdAt: () => showTime(item.createdAt),
@@ -504,7 +512,7 @@ const NUMBER_COLUMNS = new Set(["durationDays", "storyPoints"]);
 const NUMBER_FIELDS = new Set(["integer", "decimal", "percent", "money"]);
 
 /** A cell as it goes to a workbook: days and amounts as such, the rest as the screen reads it. */
-function workbookCell(
+export function workbookCell(
   item: FoundPackage,
   column: string,
   fields: Fields,
@@ -514,6 +522,7 @@ function workbookCell(
     const day = column === "due" ? (item.deadline ?? item.endDate) : item[column as "startDate"];
     return day ? { day } : null;
   }
+  if (column === "progress") return item.progress.percent;
   if (NUMBER_COLUMNS.has(column)) return item[column as "storyPoints"];
   const field = column.startsWith("fields.")
     ? fields.find((one) => `fields.${one.id}` === column)

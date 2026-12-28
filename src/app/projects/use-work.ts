@@ -28,7 +28,12 @@ export function useWork(view: View, projectId: string | null) {
   const turn = useRef(0);
   const count = useRef(0);
   count.current = found?.packages.length ?? 0;
-  const key = JSON.stringify([query, layout.group, ownOf([...layout.columns, layout.group])]);
+  const key = JSON.stringify([
+    query,
+    layout.group,
+    ownOf([...layout.columns, layout.group]),
+    layout.tree && !layout.group,
+  ]);
   const latest = useRef({ query, layout, key });
   latest.current = { query, layout, key };
   if (found) were.set(key, found.packages.length);
@@ -50,10 +55,12 @@ export function useWork(view: View, projectId: string | null) {
     async (again = true) => {
       const mine = (turn.current += 1);
       const { query, layout, key } = latest.current;
-      const first = Math.min(MOST, Math.max(STEP, were.get(key) ?? 0));
+      // Of a tree, as many as can be: one is seen under what it is in only if both came.
+      const step = layout.tree && !layout.group ? MOST : STEP;
+      const first = Math.min(MOST, Math.max(step, were.get(key) ?? 0));
       const [page, groups] = await Promise.all([
         // As many as there were, so that the list does not get shorter under the pointer.
-        read(null, again ? Math.min(MOST, Math.max(STEP, count.current)) : first),
+        read(null, again ? Math.min(MOST, Math.max(step, count.current)) : first),
         layout.group
           ? workGroups({ data: { query, today: localDay(), group: layout.group } }).catch(
               () => null,

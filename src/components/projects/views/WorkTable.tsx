@@ -1,4 +1,14 @@
-import { ArrowDown, ArrowUp, Lock, Pencil } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Ellipsis,
+  GripVertical,
+  Info,
+  Lock,
+  Pencil,
+} from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { PLAIN } from "@/app/projects/look";
@@ -14,6 +24,9 @@ import {
   sortOf,
   type View,
 } from "@/app/projects/views";
+import type { ContextItem } from "@/components/ui/ContextMenu";
+import { MenuButton } from "@/components/ui/MenuButton";
+import { useDetail } from "@/app/projects/detail";
 import { iconOf } from "@/app/projects/work";
 import { treeOf } from "@/domain/projects/package";
 import type { WorkQuery } from "@/domain/projects/query";
@@ -21,6 +34,17 @@ import type { FoundPackage, WorkOptions } from "@/server/projects/query";
 import { Dot } from "../parts";
 import { CellEditor } from "./CellEditor";
 import { ManyBar } from "./ManyBar";
+import { QuickAdd } from "./QuickAdd";
+import { useTreeDrag } from "./use-tree-drag";
+
+/** The branches that were left closed: coming back finds them so. */
+const shut = new Set<string>();
+/** What drops on a row shows: a line over or under it, or all of it when it goes inside. */
+const DROP = {
+  before: "shadow-[inset_0_2px_0_var(--color-accent)]",
+  after: "shadow-[inset_0_-2px_0_var(--color-accent)]",
+  inside: "bg-elevated outline-2 -outline-offset-2 outline-accent",
+};
 
 /** The packages in rows; what can be changed, in its own cell, and several at once from its bar. */
 export function WorkTable({
@@ -28,6 +52,7 @@ export function WorkTable({
   options,
   projectId,
   nothing,
+  adds = false,
   onSort,
   onOpen,
 }: {
@@ -36,6 +61,8 @@ export function WorkTable({
   projectId: string | null;
   /** What to say when there is none. */
   nothing: ReactNode;
+  /** Whether one can be made here with only its title. */
+  adds?: boolean;
   onSort: (sort: WorkQuery["sort"]) => void;
   onOpen: (ref: string) => void;
 }) {
@@ -44,6 +71,28 @@ export function WorkTable({
   const [editing, setEditing] = useState<{ id: string; column: string } | null>(null);
   const { columns, group, tree } = view.layout;
   const { fields } = options;
+  /** The one whose detail is beside. */
+  const { ref: seen, show: onInfo } = useDetail();
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set(shut));
+  const [inside, setInside] = useState<{ id: string; ref: string } | null>(null);
+  const isTree = tree && !group;
+  const all = isTree
+    ? treeOf(found?.packages ?? [])
+    : (found?.packages ?? []).map((item) => ({ item, depth: 0 }));
+  const drag = useTreeDrag(
+    all.map(({ item }) => item),
+    view.query.sort.length > 0,
+    () => void load(),
+  );
+  const quick =
+    adds && projectId ? (
+      <QuickAdd
+        projectId={projectId}
+        types={options.types}
+        parent={null}
+        onMade={() => void load()}
+      />
+    ) : null;
   if (error)
     return (
       <p role="alert" className="text-sm text-danger">
@@ -51,9 +100,73 @@ export function WorkTable({
       </p>
     );
   if (!found) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
-  if (!found.packages.length) return nothing;
-  const rows =
-    tree && !group ? treeOf(found.packages) : found.packages.map((item) => ({ item, depth: 0 }));
+  if (!found.packages.length)
+    return (
+      <div className="grid gap-3">
+        {nothing}
+        {quick ? <div className="rounded-xl border border-line bg-surface">{quick}</div> : null}
+      </div>
+    );
+  const parents = new Set(isTree ? all.map(({ item }) => item.parentId) : []);
+  /** Under one that is closed, as deep as it is. */
+  let under = Infinity;
+  const rows = all.filter(({ item, depth }) => {
+    if (depth > under) return false;
+    under = isTree && closed.has(item.id) && parents.has(item.id) ? depth : Infinity;
+    return true;
+  });
+  const fold = (ids: string[], on: boolean) => {
+    for (const id of ids)
+      if (on) shut.add(id);
+      else shut.delete(id);
+    setClosed(new Set(shut));
+  };
+  /** Back to its cell, unless they went on to something else. */
+  const close = ({ id, ref }: FoundPackage, column: string) => {
+    // One that is saved late does not close the one they are in now.
+    setEditing((now) => (now?.id === id && now.column === column ? null : now));
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document
+        .querySelector<HTMLElement>(
+          `tr[data-work="${CSS.escape(ref)}"] td[data-column="${CSS.escape(column)}"] button`,
+        )
+        ?.focus({ preventScroll: true });
+    });
+  };
+  const moves = isTree && projectId !== null;
+  const movable = moves && found.packages.some((item) => item.works);
+  const menuOf = (item: FoundPackage): ContextItem[] => {
+    const steps = [
+      ["Subir un puesto", "up"],
+      ["Bajar un puesto", "down"],
+      ["Meter dentro del de arriba", "in"],
+      ["Sacar un nivel", "out"],
+    ] as const;
+    return [
+      { label: t("Ver el detalle al lado"), onClick: () => onInfo(item.ref) },
+      { label: t("Abrir en su página"), onClick: () => onOpen(item.ref) },
+      ...(adds && item.works
+        ? [
+            {
+              label: t("Añadir una subtarea"),
+              onClick: () => {
+                fold([item.id], false);
+                setInside({ id: item.id, ref: item.ref });
+              },
+            },
+          ]
+        : []),
+      ...(moves && item.works
+        ? steps.flatMap(([label, way]) => {
+            const go = drag.step(item, way);
+            return go ? [{ label: t(label), onClick: go }] : [];
+          })
+        : []),
+    ];
+  };
+  const width =
+    columns.length + (found.packages.some((item) => item.works) ? 1 : 0) + (movable ? 1 : 0);
   const names = { ...namesIn(found.packages), ...found.names };
   const counts = new Map(found.groups.map((one) => [one.key, one.count]));
   const changeable = found.packages.filter((item) => item.works);
@@ -92,6 +205,11 @@ export function WorkTable({
         <table data-ui="work-table" className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-line text-left text-muted">
+              {movable ? (
+                <th scope="col" className="w-7">
+                  <span className="sr-only">{t("Mover")}</span>
+                </th>
+              ) : null}
               {changeable.length ? (
                 <th scope="col" className="w-11">
                   <Check
@@ -148,7 +266,7 @@ export function WorkTable({
                     <tr className="border-b border-line bg-elevated">
                       <th
                         scope="colgroup"
-                        colSpan={columns.length + (changeable.length ? 1 : 0)}
+                        colSpan={width}
                         className="h-10 px-3 text-left font-medium"
                       >
                         {groupName(group, key, options, names)}{" "}
@@ -161,8 +279,26 @@ export function WorkTable({
                   <tr
                     data-work={item.ref}
                     aria-selected={chosen.has(item.id) || undefined}
-                    className="border-b border-line last:border-b-0 hover:bg-elevated/50 aria-selected:bg-elevated"
+                    data-seen={seen === item.ref || undefined}
+                    {...(moves ? drag.row(item) : {})}
+                    className={`border-b border-line hover:bg-elevated/50 aria-selected:bg-elevated data-seen:bg-elevated ${
+                      drag.over?.id === item.id ? DROP[drag.over.spot] : ""
+                    } ${drag.dragging?.id === item.id ? "opacity-50" : ""}`}
                   >
+                    {movable ? (
+                      <td className="w-7">
+                        {item.works ? (
+                          <span
+                            {...drag.grip(item)}
+                            data-ui="grip"
+                            title={t("Arrástralo para ordenarlo o meterlo dentro de otro")}
+                            className="grid h-11 w-7 cursor-grab place-items-center text-faint hover:text-fg"
+                          >
+                            <GripVertical aria-hidden="true" className="size-4" />
+                          </span>
+                        ) : null}
+                      </td>
+                    ) : null}
                     {changeable.length ? (
                       <td className="w-11">
                         {item.works ? (
@@ -175,72 +311,124 @@ export function WorkTable({
                       </td>
                     ) : null}
                     {columns.map((column) => {
-                      const edits = item.works && EDITS.has(column);
+                      const edits =
+                        item.works &&
+                        EDITS.has(column) &&
+                        // That of one with others inside is worked out, and that of one closed is known.
+                        (column !== "progress" || (item.progress.own && !item.closed));
                       const open = editing?.id === item.id && editing.column === column;
                       return (
-                        <td key={column} data-column={column} className="px-3 py-1 align-middle">
-                          {open ? (
-                            <CellEditor
-                              item={item}
-                              column={column}
-                              options={options}
-                              projectId={projectId}
-                              onClose={() => setEditing(null)}
-                              onDone={() => {
-                                setEditing(null);
-                                void load();
-                              }}
-                            />
-                          ) : column === "title" ? (
-                            <Title
-                              item={item}
-                              depth={depth}
-                              onOpen={() => onOpen(item.ref)}
-                              onEdit={edits ? () => setEditing({ id: item.id, column }) : null}
-                            />
-                          ) : column === "ref" ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpen(item.ref)}
-                              className="flex min-h-11 items-center font-mono text-xs whitespace-nowrap text-muted hover:underline"
-                            >
-                              {item.ref}
-                            </button>
-                          ) : edits ? (
-                            <button
-                              type="button"
-                              title={t("Cambiar {0}", { 0: nameOfField(column, fields) })}
-                              onClick={() => setEditing({ id: item.id, column })}
-                              className="-mx-2 flex min-h-11 w-full min-w-20 items-center rounded-md px-2 text-left hover:bg-elevated"
-                            >
+                        <td
+                          key={column}
+                          data-column={column}
+                          className={`relative px-3 py-1 align-middle ${column === "statusId" ? "min-w-36" : ""}`}
+                        >
+                          {/* What it says stays under what changes it: no column changes its width. */}
+                          <div className={open ? "invisible" : ""}>
+                            {column === "title" ? (
+                              <Title
+                                item={item}
+                                depth={depth}
+                                branch={
+                                  parents.has(item.id)
+                                    ? {
+                                        open: !closed.has(item.id),
+                                        onTurn: () => fold([item.id], !closed.has(item.id)),
+                                      }
+                                    : null
+                                }
+                                tree={isTree}
+                                seen={seen === item.ref}
+                                menu={() => menuOf(item)}
+                                onInfo={() => onInfo(seen === item.ref ? null : item.ref)}
+                                onOpen={() => onOpen(item.ref)}
+                                onEdit={edits ? () => setEditing({ id: item.id, column }) : null}
+                              />
+                            ) : column === "ref" ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpen(item.ref)}
+                                className="flex min-h-11 items-center font-mono text-xs whitespace-nowrap text-muted hover:underline"
+                              >
+                                {item.ref}
+                              </button>
+                            ) : edits ? (
+                              <button
+                                type="button"
+                                title={t("Cambiar {0}", { 0: nameOfField(column, fields) })}
+                                onClick={() => setEditing({ id: item.id, column })}
+                                className="-mx-2 flex min-h-11 w-full min-w-20 items-center rounded-md px-2 text-left hover:bg-elevated"
+                              >
+                                <Cell
+                                  item={item}
+                                  column={column}
+                                  options={options}
+                                  names={found.names}
+                                />
+                                <span className="sr-only">
+                                  {t("Cambiar {0}", { 0: nameOfField(column, fields) })}
+                                </span>
+                              </button>
+                            ) : (
                               <Cell
                                 item={item}
                                 column={column}
                                 options={options}
                                 names={found.names}
                               />
-                              <span className="sr-only">
-                                {t("Cambiar {0}", { 0: nameOfField(column, fields) })}
-                              </span>
-                            </button>
-                          ) : (
-                            <Cell
-                              item={item}
-                              column={column}
-                              options={options}
-                              names={found.names}
-                            />
-                          )}
+                            )}
+                          </div>
+                          {open ? (
+                            <div
+                              data-ui="cell-editor"
+                              className="absolute inset-0 z-10 flex items-center px-3"
+                            >
+                              <CellEditor
+                                item={item}
+                                column={column}
+                                options={options}
+                                projectId={projectId}
+                                onClose={() => close(item, column)}
+                                onDone={() => {
+                                  close(item, column);
+                                  void load();
+                                }}
+                              />
+                            </div>
+                          ) : null}
                         </td>
                       );
                     })}
                   </tr>
+                  {inside?.id === item.id && projectId ? (
+                    <tr className="border-b border-line bg-elevated/50">
+                      <td colSpan={width} style={{ paddingLeft: `${(depth + 2) * 1.25}rem` }}>
+                        <QuickAdd
+                          projectId={projectId}
+                          types={options.types}
+                          parent={inside}
+                          onMade={() => void load()}
+                          onClose={() => setInside(null)}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
                 </Fragment>
               );
             })}
           </tbody>
         </table>
+        {quick ? <div className="sticky left-0 border-t border-line">{quick}</div> : null}
       </div>
+      {drag.dragging ? (
+        <p
+          role="status"
+          data-ui="tree-change"
+          className="sticky bottom-0 z-10 justify-self-start rounded-lg border border-accent/60 bg-surface px-4 py-2 text-sm shadow-lg"
+        >
+          {sayDrop(drag.dragging, drag.over, found.packages)}
+        </p>
+      ) : null}
       {found.next ? (
         <button
           type="button"
@@ -253,6 +441,21 @@ export function WorkTable({
       ) : null}
     </div>
   );
+}
+
+/** What dropping it there would do, before it is dropped. */
+function sayDrop(
+  item: FoundPackage,
+  over: { id: string; spot: "before" | "inside" | "after" } | null,
+  all: readonly FoundPackage[],
+): string {
+  const other = over && all.find((one) => one.id === over.id);
+  if (!other) return t("Suéltalo sobre otro para meterlo dentro, o en su borde para ordenarlo.");
+  if (over.spot === "inside")
+    return t("{0} quedará dentro de {1}", { 0: item.ref, 1: `${other.ref} ${other.title}` });
+  return over.spot === "before"
+    ? t("{0} quedará antes de {1}", { 0: item.ref, 1: other.ref })
+    : t("{0} quedará después de {1}", { 0: item.ref, 1: other.ref });
 }
 
 const chosenIds = (items: FoundPackage[]) => items.map((item) => item.id);
@@ -282,27 +485,55 @@ function Check({
 function Title({
   item,
   depth,
+  branch,
+  tree,
+  seen,
+  menu,
+  onInfo,
   onOpen,
   onEdit,
 }: {
   item: FoundPackage;
   depth: number;
+  /** Only of one with others inside. */
+  branch: { open: boolean; onTurn: () => void } | null;
+  tree: boolean;
+  seen: boolean;
+  menu: () => ContextItem[];
+  onInfo: () => void;
   onOpen: () => void;
   onEdit: (() => void) | null;
 }) {
   const Icon = iconOf(item.type.icon);
   return (
     <div
-      style={{ paddingLeft: `${Math.min(depth, 6) * 1.25}rem` }}
-      className="group flex min-w-56 items-center gap-2"
+      style={{ paddingLeft: `${Math.min(depth, 8) * 1.25}rem` }}
+      className="group flex min-w-72 items-center gap-1"
     >
+      {branch ? (
+        <button
+          type="button"
+          aria-expanded={branch.open}
+          aria-label={
+            branch.open
+              ? t("Plegar lo que hay dentro de {0}", { 0: item.ref })
+              : t("Ver lo que hay dentro de {0}", { 0: item.ref })
+          }
+          onClick={branch.onTurn}
+          className="-ml-2 grid h-11 w-8 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+        >
+          {branch.open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+        </button>
+      ) : tree ? (
+        <span aria-hidden="true" className="w-6 shrink-0" />
+      ) : null}
       <span role="img" aria-label={t(item.type.name)} title={t(item.type.name)}>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted" />
       </span>
       <button
         type="button"
         onClick={onOpen}
-        className={`flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left [overflow-wrap:anywhere] hover:underline ${item.closed ? "text-muted" : "font-medium"}`}
+        className={`ml-1 flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left [overflow-wrap:anywhere] hover:underline ${item.closed ? "text-muted" : "font-medium"}`}
       >
         {item.reserved ? (
           <span role="img" aria-label={t("Reservado")} title={t("Reservado")}>
@@ -310,6 +541,16 @@ function Title({
           </span>
         ) : null}
         <span className="min-w-0">{item.title}</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={seen}
+        aria-label={t("Detalle de {0}", { 0: item.ref })}
+        title={t("Ver el detalle al lado")}
+        onClick={onInfo}
+        className={`grid size-9 shrink-0 place-items-center rounded-md hover:bg-elevated hover:text-fg ${seen ? "text-accent" : "text-muted"}`}
+      >
+        <Info className="size-4" />
       </button>
       {onEdit ? (
         <button
@@ -322,6 +563,13 @@ function Title({
           <Pencil className="size-3.5" />
         </button>
       ) : null}
+      <MenuButton
+        label={t("Más acciones de {0}", { 0: item.ref })}
+        items={menu}
+        className="grid size-9 shrink-0 place-items-center rounded-md text-faint group-hover:text-muted hover:bg-elevated hover:text-fg"
+      >
+        <Ellipsis aria-hidden="true" className="size-4" />
+      </MenuButton>
     </div>
   );
 }
@@ -341,6 +589,7 @@ function Cell({
     column
   ];
   if (tag) return <Dot tag={tag} />;
+  if (column === "progress") return <Progress {...item.progress} />;
   const text = cellText(item, column, options.fields, names);
   if (!text) return <span className="text-muted">—</span>;
   const late = (column === "due" || column === "deadline" || column === "endDate") && isLate(item);
@@ -350,6 +599,23 @@ function Cell({
     >
       {text}
       {late ? <span className="sr-only"> ({t("Atrasado")})</span> : null}
+    </span>
+  );
+}
+
+/** How far one is: a bar and its figure; that of one with others inside says where it comes from. */
+export function Progress({ percent, own }: { percent: number; own: boolean }) {
+  return (
+    <span
+      title={own ? undefined : t("Es la media de lo que tiene dentro.")}
+      className="flex min-w-24 items-center gap-2"
+    >
+      <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+        <span className="block h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+      </span>
+      <span className={`w-10 text-right tabular-nums ${own ? "text-muted" : "font-medium"}`}>
+        {percent} %
+      </span>
     </span>
   );
 }

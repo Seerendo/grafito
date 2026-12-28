@@ -19,6 +19,7 @@ import { ProjectSettings } from "./ProjectSettings";
 import { DeskTab } from "./desk/DeskTab";
 import { ImportTab } from "./imports/ImportTab";
 import { FindingsTab } from "./findings/FindingsTab";
+import { ReportBoard } from "./reports/ReportBoard";
 import { RulesTab } from "./rules/RulesTab";
 import { Tabs } from "./ProjectsScreen";
 import { SprintsTab } from "./sprints/SprintsTab";
@@ -105,6 +106,7 @@ export function ProjectPage({
     { id: "sprints", label: t("Sprints") },
     { id: "versiones", label: t("Versiones") },
     { id: "tracker", label: t("Tracker") },
+    { id: "informes", label: t("Informes") },
   ];
   // What is not of every day waits under «Más».
   const more = [
@@ -211,13 +213,21 @@ export function ProjectPage({
           </p>
         ) : null}
         {chosen === "trabajo" ? (
-          <WorkTab project={project} me={me} onOpen={onWork} />
+          <WorkTab project={project} me={me} onReport={() => onTab("informes")} onOpen={onWork} />
         ) : chosen === "plan" ? (
           <PlanTab projectId={project.id} doors={doors} onOpen={onWork} />
         ) : chosen === "gantt" ? (
           <GanttTab project={project} doors={doors} onOpen={onWork} />
         ) : chosen === "sprints" ? (
           <SprintsTab project={project} onOpen={onWork} />
+        ) : chosen === "informes" ? (
+          <ReportBoard
+            place={`project ${project.id}`}
+            projectId={project.id}
+            manages={project.level === 3 && !project.archived}
+            title={project.name}
+            onOpen={onWork}
+          />
         ) : chosen === "versiones" ? (
           <VersionsTab project={project} onOpen={onWork} />
         ) : chosen === "tracker" ? (

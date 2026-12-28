@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
+import { DetailContext, type Detail } from "@/app/projects/detail";
 import { useOrigin } from "@/app/projects/origin";
 import { MenuButton } from "@/components/ui/MenuButton";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
@@ -10,9 +11,11 @@ import { AroundBoard } from "./around/AroundBoard";
 import { ConfigBoard } from "./ConfigBoard";
 import { LoadBoard } from "./load/LoadBoard";
 import { MyTime } from "./load/MyTime";
+import { NoProjects } from "./NoProjects";
 import { NoticesTab } from "./NoticesTab";
 import { ProjectList } from "./ProjectList";
 import { ProjectPage } from "./ProjectPage";
+import { ReportBoard } from "./reports/ReportBoard";
 import { TeamsBoard } from "./TeamsBoard";
 import { MyWork } from "./views/MyWork";
 import { WorkViews } from "./views/WorkViews";
@@ -25,8 +28,14 @@ type Reach = {
   load: boolean;
   teams: boolean;
   me: string;
+  /** They are in no project: there is nothing to show of any. */
+  none: boolean;
 };
 
+/** What only says something of the projects there are. */
+const OF_PROJECTS = new Set(["tareas", "vistas", "informes", "tiempo", "relaciones", "carga"]);
+/** From this width there is room for the detail of a package beside its list. */
+const BESIDE = 860;
 const PEOPLE = { kind: "people", query: "" } as const;
 
 /** The window of the projects: their list, one of them, and what is common to all. */
@@ -37,7 +46,10 @@ export function ProjectsScreen() {
   const [seen, setSeen] = useState(0);
   const load = useCallback(async () => {
     const answer = await projectsList({ data: {} }).catch(() => null);
-    if (answer?.ok) setReach({ ...answer.may, teams: answer.teams, me: answer.me });
+    if (answer?.ok) {
+      const none = !answer.projects.length;
+      setReach({ ...answer.may, teams: answer.teams, me: answer.me, none });
+    }
     setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
   }, []);
   useEffect(() => void load(), [load]);
@@ -56,6 +68,49 @@ export function ProjectsScreen() {
     origin.leave(place?.work ? null : (place ?? { kind: "projects" }), work, place?.work);
     setPlace({ kind: "projects", work });
   };
+  // The detail is of what was being looked at: it goes away with it.
+  const here = `${place?.project ?? ""} ${place?.tab ?? ""}`;
+  const [beside, setBeside] = useState<{ ref: string; at: string } | null>(null);
+  const detail: Detail = {
+    ref: beside?.at === here ? beside.ref : null,
+    show: (ref) => {
+      if (ref && (screen.current?.clientWidth ?? 0) < BESIDE) openWork(ref);
+      else setBeside(ref ? { ref, at: here } : null);
+    },
+  };
+  /** What lists packages, with the detail of one at its side. */
+  const withDetail = (page: ReactNode) => (
+    <DetailContext.Provider value={detail}>
+      <WindowScreen ref={screen}>
+        <div className="flex min-h-0 flex-1">
+          <div className="@container relative flex min-w-0 flex-1 flex-col">{page}</div>
+          {detail.ref ? (
+            <aside
+              data-ui="work-detail"
+              aria-label={t("Detalle de {0}", { 0: detail.ref })}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.defaultPrevented) setBeside(null);
+              }}
+              className="@container relative flex w-[clamp(22rem,36%,32rem)] shrink-0 flex-col border-l border-line bg-surface"
+            >
+              <PackagePage
+                key={detail.ref}
+                workRef={detail.ref}
+                refreshed={seen}
+                onOpen={(ref) => setBeside({ ref, at: here })}
+                onProject={open}
+                onAround={around}
+                panel={{
+                  onClose: () => setBeside(null),
+                  onWhole: () => openWork(detail.ref!),
+                }}
+              />
+            </aside>
+          ) : null}
+        </div>
+      </WindowScreen>
+    </DetailContext.Provider>
+  );
   const around = (graph: string) => setPlace({ kind: "projects", graph });
   if (place?.work)
     return (
@@ -72,21 +127,19 @@ export function ProjectsScreen() {
       </WindowScreen>
     );
   if (place?.project)
-    return (
-      <WindowScreen ref={screen}>
-        <ProjectPage
-          key={place.project}
-          projectRef={place.project}
-          refreshed={seen}
-          tab={place.tab ?? "resumen"}
-          onTab={(tab) => open(place.project!, tab)}
-          onOpen={open}
-          onWork={openWork}
-          onAround={around}
-          onBack={() => go()}
-          onCalendar={reach?.configure ? () => go("configuracion:calendario") : null}
-        />
-      </WindowScreen>
+    return withDetail(
+      <ProjectPage
+        key={place.project}
+        projectRef={place.project}
+        refreshed={seen}
+        tab={place.tab ?? "resumen"}
+        onTab={(tab) => open(place.project!, tab)}
+        onOpen={open}
+        onWork={openWork}
+        onAround={around}
+        onBack={() => go()}
+        onCalendar={reach?.configure ? () => go("configuracion:calendario") : null}
+      />,
     );
   if (place?.graph)
     return (
@@ -112,6 +165,7 @@ export function ProjectsScreen() {
     { id: "proyectos", label: t("Proyectos") },
     { id: "tareas", label: t("Mis tareas") },
     { id: "vistas", label: t("Todo el trabajo") },
+    { id: "informes", label: t("Informes") },
     { id: "tiempo", label: t("Mi tiempo") },
     { id: "relaciones", label: t("Relaciones") },
     { id: "avisos", label: t("Avisos") },
@@ -123,8 +177,8 @@ export function ProjectsScreen() {
   // A part of the configuration comes after its name: «configuracion:calendario».
   const [asked = "", part] = (place?.tab ?? "").split(":");
   const tab = tabs.some((one) => one.id === asked) ? asked : "proyectos";
-  return (
-    <WindowScreen ref={screen}>
+  return withDetail(
+    <>
       <Tabs label={t("Proyectos")} tabs={tabs} chosen={tab} onChoose={go} />
       <div key={`${tab}-${seen}`} className="relative min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
         {error ? (
@@ -133,10 +187,25 @@ export function ProjectsScreen() {
           </p>
         ) : !reach ? (
           <p className="text-sm text-muted">{t("Cargando…")}</p>
+        ) : reach.none && OF_PROJECTS.has(tab) ? (
+          <NoProjects create={reach.create} onProjects={() => go()} />
         ) : tab === "tareas" ? (
           <MyWork onOpen={openWork} onProjects={() => go()} />
         ) : tab === "vistas" ? (
-          <WorkViews place="all" projectId={null} title={t("Todo el trabajo")} onOpen={openWork} />
+          <WorkViews
+            place="all"
+            projectId={null}
+            title={t("Todo el trabajo")}
+            onReport={() => go("informes")}
+            onOpen={openWork}
+          />
+        ) : tab === "informes" ? (
+          <ReportBoard
+            place="all"
+            projectId={null}
+            title={t("Todo el trabajo")}
+            onOpen={openWork}
+          />
         ) : tab === "tiempo" ? (
           <MyTime me={reach.me} onOpen={openWork} />
         ) : tab === "relaciones" ? (
@@ -158,7 +227,7 @@ export function ProjectsScreen() {
           <ProjectList reach={reach} templates={tab === "plantillas"} onOpen={open} />
         )}
       </div>
-    </WindowScreen>
+    </>,
   );
 }
 

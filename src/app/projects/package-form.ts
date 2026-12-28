@@ -20,7 +20,7 @@ export const DAYS = new Set([
   "actualEnd",
 ]);
 const MINUTES = new Set(["estimatedMinutes", "remainingMinutes"]);
-const NUMBERS = new Set(["durationDays", "allocationPercent", "storyPoints"]);
+const NUMBERS = new Set(["durationDays", "allocationPercent", "storyPoints", "progress"]);
 /** Who says the dates of a package, and what its duration comes from. */
 export const PLAN_CHOICES: Record<string, Record<string, string>> = {
   scheduleMode: { manual: "Manual", auto: "Automática" },
@@ -117,7 +117,8 @@ export const hasNaN = (patch: PackagePatch) =>
 export function patchOf(field: string, value: string): PackagePatch {
   if (field === "labels") return { labels: labelsOf(value) };
   if (MINUTES.has(field)) return { [field]: readMinutes(value) };
-  if (NUMBERS.has(field)) return { [field]: value.trim() ? Number(value) : null };
+  if (NUMBERS.has(field))
+    return { [field]: value.trim() ? Number(value.replace(/%\s*$/, "")) : null };
   const written = field === "title" || LONG.has(field) || field === "typeId";
   return { [field]: written ? value : value || null };
 }

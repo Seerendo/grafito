@@ -3,11 +3,14 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  ChevronRight,
   Link2,
   Lock,
+  Maximize2,
   MoreHorizontal,
   Plus,
   Waypoints,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
@@ -72,6 +75,15 @@ import { PackageTime } from "./PackageTime";
 import { Control, StepDialog, Trouble } from "./StepDialog";
 import { Documents, FindPackage, People, Prose, Relations, Section } from "./PackageParts";
 
+/** The parts of a package, one at a time where it is seen beside a list. */
+const PARTS = {
+  detail: "Detalle",
+  plan: "Plan y avance",
+  links: "Relaciones y archivos",
+  talk: "Actividad",
+};
+type Part = keyof typeof PARTS;
+
 /** One work package: what it is, how it goes, who is in it and what was said. */
 export function PackagePage({
   workRef,
@@ -81,6 +93,7 @@ export function PackagePage({
   onAround,
   onBack,
   backTo,
+  panel,
 }: {
   workRef: string;
   refreshed: number;
@@ -90,7 +103,10 @@ export function PackagePage({
   /** Where it was opened from, as it was left; without it, its project. */
   onBack?: () => void;
   backTo?: string;
+  /** Beside a list: narrower, in parts, with its way out and to its whole page. */
+  panel?: { onClose: () => void; onWhole: () => void };
 }) {
+  const [part, setPart] = useState<Part>("detail");
   const [found, setFound] = useState<{ pkg: ReadPackage; me: string; pass: string } | null>(null);
   const [error, setError] = useState("");
   /** Goes up each time it is read, for what hangs from it. */
@@ -151,7 +167,13 @@ export function PackagePage({
         <p role={error ? "alert" : "status"} className="text-sm text-muted">
           {error ? t(error) : t("Cargando…")}
         </p>
-        {error && /^[A-Z0-9]+-\d+$/.test(workRef) ? (
+        {panel ? (
+          error ? (
+            <button type="button" onClick={panel.onClose} className={PLAIN}>
+              {t("Cerrar")}
+            </button>
+          ) : null
+        ) : error && /^[A-Z0-9]+-\d+$/.test(workRef) ? (
           <button
             type="button"
             onClick={onBack ?? (() => onProject(workRef.replace(/-\d+$/, ""), "trabajo"))}
@@ -228,22 +250,44 @@ export function PackagePage({
         ]
       : []),
   ];
+  const inPart = (one: Part) => !panel || part === one;
   const round =
     "grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";
 
   return (
     <>
       <header className="flex shrink-0 flex-wrap items-start gap-x-2 bg-surface px-3 pt-3">
-        <button
-          type="button"
-          onClick={back}
-          aria-label={backTo ?? t("Volver al proyecto")}
-          title={backTo ?? t("Volver al proyecto")}
-          className={round}
-        >
-          <ArrowLeft className="size-4" />
-        </button>
-        <div className="min-w-0 flex-1 basis-60">
+        {panel ? null : (
+          <button
+            type="button"
+            onClick={back}
+            aria-label={backTo ?? t("Volver al proyecto")}
+            title={backTo ?? t("Volver al proyecto")}
+            className={round}
+          >
+            <ArrowLeft className="size-4" />
+          </button>
+        )}
+        <div className={`min-w-0 flex-1 ${panel ? "order-last basis-full px-1 pt-1" : "basis-60"}`}>
+          {pkg.ancestors.length ? (
+            <nav aria-label={t("Dentro de")} data-ui="work-path" className="text-sm text-muted">
+              <ol className="flex flex-wrap items-center gap-x-1">
+                {pkg.ancestors.map((one) => (
+                  <li key={one.id} className="flex max-w-full min-w-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(one.ref)}
+                      title={`${one.ref} ${one.title}`}
+                      className="min-h-8 max-w-64 min-w-0 truncate underline-offset-4 hover:text-fg hover:underline"
+                    >
+                      {one.title}
+                    </button>
+                    <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-faint" />
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          ) : null}
           <h1 data-ui="work-title" className="text-lg font-semibold [overflow-wrap:anywhere]">
             {pkg.title}
           </h1>
@@ -317,6 +361,28 @@ export function PackagePage({
               <MoreHorizontal className="size-4" />
             </button>
           ) : null}
+          {panel ? (
+            <>
+              <button
+                type="button"
+                onClick={panel.onWhole}
+                aria-label={t("Abrir en su página")}
+                title={t("Abrir en su página")}
+                className={round}
+              >
+                <Maximize2 className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={panel.onClose}
+                aria-label={t("Cerrar el detalle")}
+                title={t("Cerrar el detalle")}
+                className={round}
+              >
+                <X className="size-4" />
+              </button>
+            </>
+          ) : null}
         </div>
       </header>
       {pkg.archived ? (
@@ -356,10 +422,33 @@ export function PackagePage({
           ) : null}
         </div>
       ) : null}
+      {panel ? (
+        <div
+          role="group"
+          aria-label={t("Partes del detalle")}
+          className="mt-2 flex shrink-0 overflow-x-auto border-b border-line bg-surface px-3"
+        >
+          {(Object.keys(PARTS) as Part[]).map((one) => (
+            <button
+              key={one}
+              type="button"
+              aria-pressed={part === one}
+              onClick={() => setPart(one)}
+              className={`h-11 shrink-0 border-b-2 px-2.5 text-sm ${
+                part === one
+                  ? "border-accent font-medium text-fg"
+                  : "border-transparent text-muted hover:text-fg"
+              }`}
+            >
+              {t(PARTS[one])}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="relative min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6">
         <div>
           <Approval pkg={pkg} onChange={() => void load()} />
-          {pkg.steps.length ? (
+          {pkg.steps.length && inPart("detail") ? (
             <div data-ui="work-steps" className="mb-4 flex flex-wrap gap-2">
               {pkg.steps.map((one) => (
                 <button
@@ -392,104 +481,129 @@ export function PackagePage({
         </div>
         <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @7xl:grid-cols-[minmax(0,1fr)_26rem]">
           <div className="grid min-w-0 gap-6">
-            <Texts pkg={pkg} onReload={load} />
-            <PackageFields
-              pkg={pkg}
-              part="long"
-              lists={fieldLists}
-              onSave={(fields) => change({ fields })}
-              onTrouble={setTrouble}
-            />
-            {pkg.children.length || pkg.may.change ? (
-              <Section
-                title={t("Subtareas")}
-                action={
-                  pkg.may.change ? (
-                    <button type="button" onClick={() => setAdding(true)} className={PLAIN}>
-                      <Plus className="size-4" />
-                      {t("Añadir")}
-                    </button>
-                  ) : null
-                }
-              >
-                {pkg.children.length ? (
-                  <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                    {pkg.children.map((child) => {
-                      const Icon = iconOf(child.type.icon);
-                      return (
-                        <li key={child.id}>
-                          <button
-                            type="button"
-                            data-work={child.ref}
-                            onClick={() => onOpen(child.ref)}
-                            className="flex min-h-12 w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-left text-sm hover:bg-elevated"
-                          >
-                            <span role="img" aria-label={t(child.type.name)}>
-                              <Icon aria-hidden="true" className="size-4 text-muted" />
-                            </span>
-                            <span className="font-mono text-xs text-muted">{child.ref}</span>
-                            <span
-                              className={`min-w-32 flex-1 [overflow-wrap:anywhere] ${child.closed ? "text-muted" : ""}`}
-                            >
-                              {child.title}
-                            </span>
-                            <Dot tag={child.status} />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted">{t("Ninguno.")}</p>
-                )}
-              </Section>
+            {inPart("detail") ? (
+              <>
+                <Texts pkg={pkg} onReload={load} />
+                <PackageFields
+                  pkg={pkg}
+                  part="long"
+                  lists={fieldLists}
+                  onSave={(fields) => change({ fields })}
+                  onTrouble={setTrouble}
+                />
+              </>
             ) : null}
-            <PackagePlan
-              pkg={pkg}
-              onOpen={onOpen}
-              onChange={() => void load()}
-              onTrouble={setTrouble}
-            />
-            <OwnProgress packageId={pkg.id} stamp={pkg.version} onSave={save} />
-            <PackageTime
-              packageId={pkg.id}
-              projectId={pkg.projectId}
-              may={{ work: pkg.may.change, manage: pkg.may.manage }}
-              remaining={pkg.remainingMinutes}
-              onRemaining={(remainingMinutes) => void save({ remainingMinutes })}
-            />
-            <PackageFindings packageId={pkg.id} stamp={stamp} />
-            <PackageCode packageId={pkg.id} stamp={stamp} />
-            <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
-            <Citations packageId={pkg.id} stamp={stamp} />
-            <Documents pkg={pkg} onChange={() => void load()} />
-            <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />
-            {ticket ? (
-              <Requester
-                ticket={ticket}
-                projectId={pkg.projectId}
-                manages={pkg.may.manage}
-                onChange={() => void load()}
-              />
+            {inPart("plan") ? (
+              <>
+                {pkg.children.length || pkg.may.change ? (
+                  <Section
+                    title={t("Subtareas")}
+                    action={
+                      pkg.may.change ? (
+                        <button type="button" onClick={() => setAdding(true)} className={PLAIN}>
+                          <Plus className="size-4" />
+                          {t("Añadir")}
+                        </button>
+                      ) : null
+                    }
+                  >
+                    {pkg.children.length ? (
+                      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                        {pkg.children.map((child) => {
+                          const Icon = iconOf(child.type.icon);
+                          return (
+                            <li key={child.id}>
+                              <button
+                                type="button"
+                                data-work={child.ref}
+                                onClick={() => onOpen(child.ref)}
+                                className="flex min-h-12 w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-left text-sm hover:bg-elevated"
+                              >
+                                <span role="img" aria-label={t(child.type.name)}>
+                                  <Icon aria-hidden="true" className="size-4 text-muted" />
+                                </span>
+                                <span className="font-mono text-xs text-muted">{child.ref}</span>
+                                <span
+                                  className={`min-w-32 flex-1 [overflow-wrap:anywhere] ${child.closed ? "text-muted" : ""}`}
+                                >
+                                  {child.title}
+                                </span>
+                                <Dot tag={child.status} />
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-muted">{t("Ninguno.")}</p>
+                    )}
+                  </Section>
+                ) : null}
+                <PackagePlan
+                  pkg={pkg}
+                  onOpen={onOpen}
+                  onChange={() => void load()}
+                  onTrouble={setTrouble}
+                />
+                <OwnProgress packageId={pkg.id} stamp={pkg.version} onSave={save} />
+                <PackageTime
+                  packageId={pkg.id}
+                  projectId={pkg.projectId}
+                  may={{ work: pkg.may.change, manage: pkg.may.manage }}
+                  remaining={pkg.remainingMinutes}
+                  onRemaining={(remainingMinutes) => void save({ remainingMinutes })}
+                />
+              </>
             ) : null}
-            <Comments
-              pkg={pkg}
-              me={me}
-              people={people}
-              ticket={ticket}
-              onChange={() => void load()}
-            />
-            <PackageHistory id={pkg.id} manages={pkg.may.manage} stamp={stamp} />
+            {inPart("links") ? (
+              <>
+                <PackageFindings packageId={pkg.id} stamp={stamp} />
+                <PackageCode packageId={pkg.id} stamp={stamp} />
+                <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
+                <Citations packageId={pkg.id} stamp={stamp} />
+                <Documents pkg={pkg} onChange={() => void load()} />
+                <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />
+              </>
+            ) : null}
+            {inPart("talk") ? (
+              <>
+                {ticket ? (
+                  <Requester
+                    ticket={ticket}
+                    projectId={pkg.projectId}
+                    manages={pkg.may.manage}
+                    onChange={() => void load()}
+                  />
+                ) : null}
+                <Comments
+                  pkg={pkg}
+                  me={me}
+                  people={people}
+                  ticket={ticket}
+                  onChange={() => void load()}
+                />
+                <PackageHistory id={pkg.id} manages={pkg.may.manage} stamp={stamp} />
+              </>
+            ) : null}
           </div>
-          <Facts pkg={pkg} lists={lists} onSave={save} onOpen={onOpen} onChange={load}>
-            <PackageFields
+          {inPart("detail") ? (
+            <Facts
+              first={panel !== undefined}
               pkg={pkg}
-              part="short"
-              lists={fieldLists}
-              onSave={(fields) => change({ fields })}
-              onTrouble={setTrouble}
-            />
-          </Facts>
+              lists={lists}
+              onSave={save}
+              onOpen={onOpen}
+              onChange={load}
+            >
+              <PackageFields
+                pkg={pkg}
+                part="short"
+                lists={fieldLists}
+                onSave={(fields) => change({ fields })}
+                onTrouble={setTrouble}
+              />
+            </Facts>
+          ) : null}
         </div>
       </div>
       {menu.element}
@@ -737,6 +851,7 @@ function Texts({
 
 /** The data of the package: each one is saved by itself, on the version that is seen. */
 function Facts({
+  first,
   pkg,
   lists,
   onSave,
@@ -744,6 +859,8 @@ function Facts({
   onChange,
   children,
 }: {
+  /** Before the texts: beside a list, it is what is looked for. */
+  first: boolean;
   pkg: ReadPackage;
   lists: Lists;
   onSave: (patch: PackagePatch) => Promise<void>;
@@ -760,7 +877,7 @@ function Facts({
   const tag = (one: Option | null): Option | undefined =>
     one ? { id: one.id, name: t(one.name) } : undefined;
   const facts: { field: string; label: string; own?: Option }[] = [
-    { field: "typeId", label: "Tipo" },
+    { field: "typeId", label: "Tipo", own: { id: pkg.typeId, name: t(pkg.typeName) } },
     { field: "priorityId", label: "Prioridad", own: tag(pkg.priority) },
     ...(pkg.issue || pkg.severityId
       ? [{ field: "severityId", label: "Gravedad", own: tag(pkg.severity) }]
@@ -825,7 +942,10 @@ function Facts({
     pkg.datesFrom !== null && (field === "startDate" || field === "endDate");
   const edits = (field: string) => pkg.may.change && !isLocked(pkg, field) && !planned(field);
   return (
-    <aside className="grid gap-4 rounded-xl border border-line bg-surface p-4">
+    <aside
+      aria-label={t("Datos")}
+      className={`grid gap-4 ${first ? "order-first border-b border-line pb-5" : "rounded-xl border border-line bg-surface p-4"}`}
+    >
       <div className="grid gap-3 text-sm">
         {facts.map(({ field, label, own }) =>
           edits(field) ? (

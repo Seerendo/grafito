@@ -59,6 +59,58 @@ const sideways = (of = page) =>
     return wide.map((one) => `${one.tagName} ${one.dataset.ui ?? one.className}`);
   });
 
+/**
+ * Boxes whose corners are not those of the one they fill: a square one that comes out of a rounded
+ * frame, or a rounded one inside a square frame. Also what is only painted under the pointer.
+ */
+const corners = (of = page) =>
+  of.evaluate(() => {
+    const screen = document.querySelector('[data-ui="window-screen"]');
+    const painted = (one, style) =>
+      !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(style.backgroundColor) ||
+      parseFloat(style.borderTopWidth) + parseFloat(style.borderLeftWidth) > 1;
+    const SIDES = [
+      ["TopLeft", "left", "top"],
+      ["TopRight", "right", "top"],
+      ["BottomLeft", "left", "bottom"],
+      ["BottomRight", "right", "bottom"],
+    ];
+    const found = new Set();
+    for (const one of screen.querySelectorAll("*")) {
+      if (one.closest("svg, [aria-hidden=true]")) continue;
+      const style = getComputedStyle(one);
+      const box = one.getBoundingClientRect();
+      if (box.width < 12 || box.height < 12) continue;
+      if (!painted(one, style) && !/hover:bg/.test(String(one.className))) continue;
+      for (const [corner, x, y] of SIDES) {
+        const own = Math.min(parseFloat(style[`border${corner}Radius`]), box.height / 2);
+        let clipped = false;
+        for (let at = one.parentElement; at && at !== screen; at = at.parentElement) {
+          const frame = getComputedStyle(at);
+          const edge = at.getBoundingClientRect();
+          const near = (side) => Math.abs(edge[side] - box[side]) <= 3;
+          const clips = frame.overflowX !== "visible" && frame.overflowY !== "visible";
+          // As wide as its frame, or in its corner.
+          if (!(near("left") && near("right")) && !(near(x) && near(y))) break;
+          if (!painted(at, frame)) {
+            clipped ||= clips;
+            continue;
+          }
+          // Half way down it is a band: its sides are straight.
+          const radius = near(x) && near(y) ? parseFloat(frame[`border${corner}Radius`]) : 0;
+          if (radius - own > 4 && !clips && !clipped) found.add(`square ${say(one)} in ${say(at)}`);
+          if (own - radius > 4) found.add(`rounded ${say(one)} in ${say(at)}`);
+          break;
+        }
+      }
+    }
+    function say(one) {
+      const text = (one.getAttribute("aria-label") ?? one.textContent).trim().slice(0, 24);
+      return `${one.tagName.toLowerCase()} «${text}»`;
+    }
+    return [...found];
+  });
+
 before(async () => {
   browser = await playwright.chromium.launch({ channel: "chrome" });
   await query("update app_plugin set enabled = true where id = 'proyectos'");
@@ -190,10 +242,30 @@ test("a workflow: the actions stay, the matrix or the drawing, and nothing to pu
   for (const [width, height] of [
     [1536, 816],
     [1024, 640],
+    // A browser at 150%.
+    [1024, 486],
     [382, 640],
   ]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(500);
+    if (width > 382) {
+      // As it is left by the new size, without touching anything: lines and names too.
+      const out = await ui("flow-drawing").evaluate((one) => {
+        const box = one.querySelector("svg[data-scale]").getBoundingClientRect();
+        return [...one.querySelectorAll("[data-pair], [data-status], [data-transition]")].filter(
+          (piece) => {
+            const at = piece.getBoundingClientRect();
+            return at.top < box.top - 1 || at.bottom > box.bottom + 1 || at.left < box.left - 1;
+          },
+        ).length;
+      });
+      const scale = Number(
+        await ui("flow-drawing").locator("svg[data-scale]").getAttribute("data-scale"),
+      );
+      await shot(`flujo-diagrama-${width}x${height}`);
+      assert.equal(out, 0, `nothing cut at ${width}x${height}`);
+      assert.ok(scale >= 0.7, `it can be read at ${width}x${height}: ${scale}`);
+    }
     await zoom("Ajustar todo").click();
     assert.equal((await inside()).length, all, `all of it at ${width}`);
     await shot(`flujo-diagrama-${width}`);
@@ -217,7 +289,8 @@ test("a workflow: the actions stay, the matrix or the drawing, and nothing to pu
 
 test("My tasks with nothing says so, and nothing else; also when narrow", async () => {
   await go("?tab=tareas", other);
-  await other.getByText(/^No tienes nada asignado/).waitFor();
+  // Without a project there is nothing to be given yet: it says where to begin.
+  await other.locator('[data-ui="no-projects"]').waitFor();
   assert.equal(await other.locator("[data-list], [data-moment]").count(), 0);
   await other.setViewportSize({ width: 382, height: 563 });
   assert.deepEqual(await sideways(other), []);
@@ -690,16 +763,50 @@ test("every page uses the room there is and nothing goes out of it", async () =>
     [`?work=${CODE}-0001`, "paquete"],
   ];
   const wrong = [];
+  // It sees what it looks for.
+  await go(pages[0][0]);
+  await ui("window-screen").evaluate((screen) =>
+    screen.insertAdjacentHTML(
+      "beforeend",
+      `<div data-trial style="border:1px solid red;border-radius:16px;width:200px">
+        <button class="hover:bg" style="display:block;width:100%;height:40px">square</button>
+        <button class="hover:bg" style="display:block;width:100%;height:40px;border-radius:12px">band</button>
+        <p>End</p></div>`,
+    ),
+  );
+  const trial = (await corners()).join();
+  assert.ok(/square button «square»/.test(trial) && /rounded button «band»/.test(trial), trial);
   // A page for each width, at the same time.
   const look = async ([width, height]) => {
     const own = await page.context().newPage();
     own.on("pageerror", (error) => errors.push(String(error)));
     await own.setViewportSize({ width, height });
+    // One of them with a theme of straight corners.
+    const straight = width === 1090;
+    if (straight)
+      await own.addInitScript(() => {
+        localStorage.setItem("grafito.theme", "terminal");
+        localStorage.setItem("grafito.design", "classic");
+      });
     for (const [where, name] of pages) {
       await go(where, own);
       await own.waitForTimeout(900);
       const wide = await sideways(own);
       if (wide.length) wrong.push(`${name} at ${width}: ${wide.join(", ")}`);
+      const odd = await corners(own);
+      if (straight)
+        odd.push(
+          ...(await own.evaluate(() =>
+            [...document.querySelectorAll('[data-ui="window-screen"] *')]
+              .filter((one) => {
+                const box = one.getBoundingClientRect();
+                const { borderTopLeftRadius: radius } = getComputedStyle(one);
+                return box.width > 160 && box.height > 60 && parseFloat(radius) > 0;
+              })
+              .map((one) => `round with a straight theme: ${one.className}`),
+          )),
+        );
+      if (odd.length) wrong.push(`${name} at ${width}, corners: ${odd.join(", ")}`);
       if (width === 1536) {
         const used = await own.evaluate(() => {
           const screen = document.querySelector('[data-ui="window-screen"]');
@@ -724,10 +831,222 @@ test("every page uses the room there is and nothing goes out of it", async () =>
   assert.deepEqual(wrong, []);
 });
 
+const cell = (number, column) =>
+  ui("work-table").locator(`[data-work="${CODE}-${number}"] [data-column="${column}"]`);
+const made = async (title) =>
+  (
+    await query(
+      "select id, number, parent_id, position, progress, status_id, assignee_id, end_date::text from work_package where project_id = $1 and title = $2",
+      [project, title],
+    )
+  )[0];
+
+test("a table where one writes, chooses, folds, drags and sees the detail beside", async () => {
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await go(`?project=${CODE}&tab=trabajo`);
+  const table = ui("work-table");
+  await table.waitFor();
+  // Made with only a title, one after another.
+  const add = page.getByLabel("Título del nuevo paquete");
+  for (const title of [`Padre ${stamp}`, `Uno ${stamp}`, `Dos ${stamp}`]) {
+    await add.fill(title);
+    await add.press("Enter");
+    await until(async () => (await made(title)) !== undefined, title);
+    await until(async () => (await add.inputValue()) === "", "ready for the next one");
+  }
+  const number = async (title) => String((await made(title)).number).padStart(4, "0");
+  const [father, one, two] = await Promise.all(
+    ["Padre", "Uno", "Dos"].map((name) => number(`${name} ${stamp}`)),
+  );
+  const row = (of) => table.locator(`[data-work="${CODE}-${of}"]`);
+  /** How wide each column is. */
+  const widths = () =>
+    table
+      .locator("thead th")
+      .evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().width)));
+  const before = await widths();
+  // One press opens the list, and another closes it, with nothing moving under the pointer.
+  const list = page.getByRole("listbox", { name: "Estado" });
+  await cell(one, "statusId").getByRole("button").click();
+  await list.waitFor();
+  assert.deepEqual(await widths(), before, "choosing moves no column");
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "detached" });
+  // With the keyboard alone.
+  await cell(one, "statusId").getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  await list.waitFor();
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "detached" });
+  await until(
+    async () =>
+      page.evaluate(() => document.activeElement?.closest("td")?.dataset.column === "statusId"),
+    "back to its cell",
+  );
+  // One press opens the list, one more chooses.
+  await cell(one, "statusId").getByRole("button").click();
+  await page
+    .getByRole("listbox", { name: "Estado" })
+    .getByRole("option", { name: /^En curso/ })
+    .click();
+  await until(
+    async () => (await made(`Uno ${stamp}`)).status_id === "status-doing",
+    "its state changed",
+  );
+  await cell(one, "assigneeId").getByRole("button").click();
+  await page.getByRole("listbox", { name: "Asignado" }).waitFor();
+  await shot("tabla-elegir");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await until(async () => (await made(`Uno ${stamp}`)).assignee_id !== null, "somebody has it");
+  const dated = await widths();
+  await cell(one, "due").getByRole("button").click();
+  assert.deepEqual(await widths(), dated, "nor does writing a day");
+  await cell(one, "due").getByLabel("Para cuándo").fill("2027-02-10");
+  await page.keyboard.press("Enter");
+  await until(async () => (await made(`Uno ${stamp}`)).end_date === "2027-02-10", "its day");
+  await cell(one, "progress").getByRole("button").click();
+  await cell(one, "progress").getByLabel("Avance (%)").fill("60");
+  await page.keyboard.press("Enter");
+  await until(async () => (await made(`Uno ${stamp}`)).progress === 60, "how far it is");
+  // Dropped in the middle of another, it goes inside; the parent is the mean.
+  const father_id = (await made(`Padre ${stamp}`)).id;
+  await row(one)
+    .locator('[data-ui="grip"]')
+    .dragTo(row(father), {
+      targetPosition: { x: 300, y: (await row(father).boundingBox()).height / 2 },
+    });
+  await until(async () => (await made(`Uno ${stamp}`)).parent_id === father_id, "it is inside");
+  // A page that is still moving closes its menus.
+  await row(two).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await row(two)
+    .getByRole("button", { name: `Más acciones de ${CODE}-${two}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Meter dentro del de arriba" }).click();
+  await until(async () => (await made(`Dos ${stamp}`)).parent_id !== null, "the other one too");
+  await until(
+    async () => /30 %/.test(await cell(father, "progress").innerText()),
+    "the mean of both",
+  );
+  assert.equal(await cell(father, "progress").getByRole("button").count(), 0, "nobody writes it");
+  await shot("tabla-arbol");
+  // Over the edge of its brother, before it.
+  await row(two)
+    .locator('[data-ui="grip"]')
+    .dragTo(row(one), { targetPosition: { x: 300, y: 3 } });
+  await until(
+    async () => (await made(`Dos ${stamp}`)).position < (await made(`Uno ${stamp}`)).position,
+    "its new place",
+  );
+  await row(father)
+    .getByRole("button", { name: /^Plegar/ })
+    .click();
+  await row(one).waitFor({ state: "detached" });
+  await row(father)
+    .getByRole("button", { name: /^Ver lo que hay/ })
+    .click();
+  await row(one).waitFor();
+  // The detail beside, without leaving the list.
+  await row(one)
+    .getByRole("button", { name: `Detalle de ${CODE}-${one}` })
+    .click();
+  const detail = ui("work-detail");
+  await detail.locator('[data-ui="work-title"]').getByText(`Uno ${stamp}`).waitFor();
+  assert.ok(await table.isVisible(), "the list stays");
+  await shot("tabla-detalle");
+  // What it is inside of, over its title.
+  await detail
+    .locator('[data-ui="work-path"]')
+    .getByRole("button", { name: `Padre ${stamp}` })
+    .waitFor();
+  await detail.getByRole("button", { name: "Plan y avance" }).click();
+  await detail.getByLabel("Avance (%)").waitFor();
+  await shot("tabla-detalle-plan");
+  await press(detail, "Cerrar el detalle");
+  await detail.waitFor({ state: "detached" });
+  // With no room beside, its own page.
+  await page.setViewportSize({ width: 382, height: 640 });
+  await row(one)
+    .getByRole("button", { name: `Detalle de ${CODE}-${one}` })
+    .click();
+  await page.locator('[data-ui="work-title"]').waitFor();
+  assert.equal(await ui("work-detail").count(), 0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test("the dates of the diagram are looked at again when corrected", async () => {
+  await go(`?project=${CODE}&tab=gantt`);
+  const grid = page.getByRole("treegrid");
+  await grid.waitFor();
+  await grid.getByText("Paquete 2", { exact: true }).first().click();
+  await page.getByRole("button", { name: "Cambiar fechas de Paquete 2", exact: true }).click();
+  const [from, to] = [dialog().getByLabel("Comienzo"), dialog().getByLabel("Fin", { exact: true })];
+  await from.fill("2027-03-19");
+  await to.fill("2027-03-15");
+  await press(dialog(), "Guardar");
+  const said = dialog().getByText("El fin no puede ser anterior al comienzo.");
+  await said.waitFor();
+  await to.fill("2027-03-23");
+  await to.press("Tab");
+  await said.waitFor({ state: "detached" });
+  await press(dialog(), "Guardar");
+  await until(async () => (await made("Paquete 2")).end_date === "2027-03-23", "its dates");
+});
+
+test("the summary says what its figure counts, and that closing is something else", async () => {
+  await go(`?project=${CODE}&tab=resumen`);
+  await ui("project-progress")
+    .getByText(/\d+ de \d+ tareas sin subtareas, terminadas/)
+    .waitFor();
+  await ui("project-progress").getByText("Cerrar un paquete es aparte").waitFor();
+  await shot("resumen-avance");
+});
+
+test("without any project no tab shows, not even for a moment, what there would be with one", async () => {
+  const nobody = await member(`nadie-${stamp}`);
+  const { page: own } = await signIn(browser, nobody);
+  await go("", own);
+  await own.evaluate(() => {
+    window.seen = new Set();
+    new MutationObserver(() => {
+      for (const name of ["my-work", "work-views", "work-around"])
+        if (document.querySelector(`[data-ui="${name}"]`)) window.seen.add(name);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  for (const tab of ["Mis tareas", "Todo el trabajo", "Mi tiempo", "Relaciones"]) {
+    await openTab(own, tab);
+    await ui("no-projects", own).waitFor();
+  }
+  assert.deepEqual(await own.evaluate(() => [...window.seen]), []);
+  await shot("sin-proyectos", own);
+  await own.context().close();
+});
+
+test("the custom fields on a narrow screen: one under another, with a menu", async () => {
+  const id = randomUUID();
+  await query(
+    "insert into work_field (id, name, type, options, position) values ($1, $2, 'text', '{}', 1)",
+    [id, `Número de expediente ${stamp}`],
+  );
+  await page.setViewportSize({ width: 382, height: 563 });
+  await go("?tab=configuracion:campos");
+  const line = ui("work-fields").locator(`[data-field="${id}"]`);
+  await line.scrollIntoViewIfNeeded();
+  assert.deepEqual(await sideways(), []);
+  await line.getByRole("button", { name: /^Acciones de/ }).click();
+  await shot("campos-estrecho");
+  await page.getByRole("menuitem", { name: "Archivar" }).click();
+  await line.getByText("Archivado").waitFor();
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
 // It opens another window, that stays.
 test("the settings of the projects are in the administration too", async () => {
+  await page.setViewportSize({ width: 1536, height: 816 });
   await page.goto(`${base}/admin`);
-  const panes = ui("panes").filter({ hasText: "Extensiones" });
+  // Only its own window: that of the projects is behind, with a tab of the same name.
+  const panes = ui("window").and(page.locator('[data-kind="admin"]'));
   await panes.getByRole("button", { name: "Proyectos", exact: true }).first().click();
   await panes.getByRole("button", { name: "Campos propios", exact: true }).first().click();
   await ui("work-fields").waitFor();

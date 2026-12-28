@@ -11,12 +11,11 @@ import {
   OP_SAYS,
   opsOf,
   says,
-  type View,
 } from "@/app/projects/views";
 import { failed, labelsOf } from "@/app/projects/work";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
-import { isDay, kindOf, type Condition, type Op } from "@/domain/projects/query";
+import { isDay, kindOf, type Condition, type Op, type ViewInput } from "@/domain/projects/query";
 import type { WorkOptions } from "@/server/projects/query";
 import type { SavedView } from "@/server/projects/views";
 import { workViewSave } from "@/server/work-views.functions";
@@ -280,12 +279,14 @@ function ValueField({
 
 /** Which columns there are, and in which order. */
 export function ColumnsDialog({
+  title = t("Columnas"),
   chosen,
   all,
   fields,
   onClose,
   onDone,
 }: {
+  title?: string;
   chosen: string[];
   all: string[];
   fields: WorkOptions["fields"];
@@ -303,7 +304,7 @@ export function ColumnsDialog({
   const arrow =
     "grid size-11 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg disabled:opacity-30";
   return (
-    <Modal title={t("Columnas")} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <div data-ui="work-columns" className="grid gap-4">
         <ul className="divide-y divide-line rounded-lg border border-line">
           {list.map((name, index) => {
@@ -376,10 +377,12 @@ export function SaveDialog({
   projectId,
   manages,
   saved,
+  title = t("Guardar vista"),
   onClose,
   onSaved,
 }: {
-  view: View;
+  title?: string;
+  view: Pick<ViewInput, "kind" | "query" | "layout">;
   projectId: string | null;
   manages: boolean;
   /** The one that is open, if it can be changed. */
@@ -411,7 +414,7 @@ export function SaveDialog({
     else setError(failed(answer).error);
   };
   return (
-    <Modal title={t("Guardar vista")} onClose={onClose} keepOpen>
+    <Modal title={title} onClose={onClose} keepOpen>
       <form onSubmit={(event) => void save(event)} data-ui="work-save-view" className="grid gap-4">
         <p className="text-sm text-muted">
           {t("Se guarda la pregunta, no lo que encuentra: cada persona ve solo lo que puede ver.")}

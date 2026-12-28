@@ -4,13 +4,14 @@ import { FIELD, PLAIN } from "@/app/projects/look";
 import { packageProgress } from "@/server/progress.functions";
 import type { PackageProgressRead } from "@/server/projects/progress";
 import { Labeled } from "../parts";
+import { Progress } from "../views/WorkTable";
 import { Section } from "./PackageParts";
 
 export type ProgressPatch = { progress?: number; weight?: number };
 
 const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : null);
 
-/** Only where it counts: a project that weighs its packages. `stamp` changes with the package. */
+/** How far it is; its weight, only where the project weighs them. `stamp` changes with the package. */
 export function OwnProgress({
   packageId,
   stamp,
@@ -30,7 +31,7 @@ export function OwnProgress({
       live = false;
     };
   }, [packageId, stamp]);
-  return read?.method === "weighted" ? <PackageProgress {...read} onChange={onSave} /> : null;
+  return read ? <PackageProgress {...read} onChange={onSave} /> : null;
 }
 
 /**
@@ -40,10 +41,15 @@ export function OwnProgress({
 function PackageProgress({
   value,
   weight,
+  method,
+  inside,
   closed,
   may,
   onChange,
 }: {
+  method: PackageProgressRead["method"];
+  /** With others inside: the mean of theirs. */
+  inside: number | null;
   value: number;
   weight: number;
   closed: boolean;
@@ -75,38 +81,48 @@ function PackageProgress({
     await Promise.resolve(onChange(patch)).catch(() => undefined);
     setBusy(false);
   };
+  const weighs = method === "weighted";
   return (
     <Section title={t("Avance")}>
-      {writes ? (
+      {inside !== null ? (
+        <div className="max-w-xs text-sm">
+          <Progress percent={inside} own={false} />
+        </div>
+      ) : null}
+      {writes && (inside === null || weighs) ? (
         <form onSubmit={(event) => void save(event)} className="grid gap-3">
           <div className="flex flex-wrap items-end gap-3">
-            <Labeled label={t("Avance (%)")}>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={99}
-                step={1}
-                value={progress}
-                aria-invalid={wrongProgress || undefined}
-                aria-describedby={hint}
-                onChange={(event) => setProgress(event.target.value)}
-                className={`${FIELD} w-28`}
-              />
-            </Labeled>
-            <Labeled label={t("Peso")}>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={10_000}
-                step={1}
-                value={heavy}
-                aria-invalid={wrongWeight || undefined}
-                onChange={(event) => setHeavy(event.target.value)}
-                className={`${FIELD} w-28`}
-              />
-            </Labeled>
+            {inside === null ? (
+              <Labeled label={t("Avance (%)")}>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={99}
+                  step={1}
+                  value={progress}
+                  aria-invalid={wrongProgress || undefined}
+                  aria-describedby={hint}
+                  onChange={(event) => setProgress(event.target.value)}
+                  className={`${FIELD} w-28`}
+                />
+              </Labeled>
+            ) : null}
+            {weighs ? (
+              <Labeled label={t("Peso")}>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={10_000}
+                  step={1}
+                  value={heavy}
+                  aria-invalid={wrongWeight || undefined}
+                  onChange={(event) => setHeavy(event.target.value)}
+                  className={`${FIELD} w-28`}
+                />
+              </Labeled>
+            ) : null}
             <button
               type="submit"
               disabled={busy || !dirty || wrongProgress || wrongWeight}
@@ -125,7 +141,7 @@ function PackageProgress({
             </p>
           ) : null}
         </form>
-      ) : (
+      ) : inside === null || closed || weighs ? (
         <p className="text-sm">
           {closed ? (
             <>
@@ -133,16 +149,22 @@ function PackageProgress({
               <span className="text-muted">{t("Se había escrito {0} %.", { 0: value })}</span>
             </>
           ) : (
-            `${value} %`
+            `${inside ?? value} %`
           )}
-          <span className="text-muted">
-            {" · "}
-            {t("peso {0}", { 0: weight })}
-          </span>
+          {weighs ? (
+            <span className="text-muted">
+              {" · "}
+              {t("peso {0}", { 0: weight })}
+            </span>
+          ) : null}
         </p>
-      )}
+      ) : null}
       <p id={hint} className="text-xs text-muted">
-        {t("El proyecto pondera el avance de cada paquete por su peso.")}
+        {inside !== null
+          ? t("Es la media de lo que tiene dentro.")
+          : weighs
+            ? t("El proyecto pondera el avance de cada paquete por su peso.")
+            : t("Al terminarlo pasa a 100 %; el que lo contiene toma la media de los suyos.")}
       </p>
     </Section>
   );

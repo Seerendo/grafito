@@ -1,8 +1,9 @@
-import { Gauge, Lock, MoveRight, X } from "lucide-react";
+import { Gauge, Info, Lock, MoveRight, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { pointsText } from "@/app/projects/sprints";
 import { DOT, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
+import { useDetail } from "@/app/projects/detail";
 import { patchOf } from "@/app/projects/package-form";
 import {
   boardColumns,
@@ -87,6 +88,7 @@ export function WorkBoard({
   const [taking, setTaking] = useState<Taking | null>(null);
   const [limiting, setLimiting] = useState<BoardColumn | null>(null);
   const menu = useContextMenu();
+  const detail = useDetail();
   const turn = useRef(0);
   const key = JSON.stringify([view.query, group, ownOf([...view.layout.columns, group]), each]);
   const latest = useRef({ view, group, each });
@@ -377,6 +379,8 @@ export function WorkBoard({
                       shown={shown}
                       options={options}
                       names={found.names}
+                      seen={detail.ref === item.ref}
+                      onInfo={() => detail.show(detail.ref === item.ref ? null : item.ref)}
                       onOpen={() => onOpen(item.ref)}
                       onMove={
                         item.works && (drops || orders)
@@ -475,6 +479,8 @@ function Card({
   shown,
   options,
   names,
+  seen,
+  onInfo,
   onOpen,
   onMove,
 }: {
@@ -482,6 +488,9 @@ function Card({
   shown: string[];
   options: WorkOptions;
   names: Record<string, string>;
+  /** Whether its detail is beside. */
+  seen: boolean;
+  onInfo: () => void;
   onOpen: () => void;
   onMove: ((at: DOMRect) => void) | null;
 }) {
@@ -494,6 +503,16 @@ function Card({
           <Icon aria-hidden="true" className="size-4 text-muted" />
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{item.ref}</span>
+        <button
+          type="button"
+          aria-pressed={seen}
+          aria-label={t("Detalle de {0}", { 0: item.ref })}
+          title={t("Ver el detalle al lado")}
+          onClick={onInfo}
+          className={`-my-2 grid size-11 shrink-0 place-items-center rounded-md hover:text-fg ${onMove ? "-mr-3" : "-mr-2"} ${seen ? "text-accent" : "text-faint"}`}
+        >
+          <Info className="size-4" />
+        </button>
         {onMove ? (
           <button
             type="button"

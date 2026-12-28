@@ -1,4 +1,4 @@
-import { Pencil, Plus } from "lucide-react";
+import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
 import { FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
@@ -17,6 +17,7 @@ import {
   type Setup,
 } from "@/app/projects/setup";
 import { failed, type Failure } from "@/app/projects/work";
+import { MenuButton } from "@/components/ui/MenuButton";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import {
@@ -44,6 +45,12 @@ const saving = (draft: FieldDraft, archived = draft.archived) => ({
 export function Fields({ setup, reload }: { setup: Setup; reload: () => Promise<unknown> }) {
   const { busy, send } = useSender(reload);
   const [editing, setEditing] = useState<FieldDraft | null>(null);
+  const file = (field: Setup["fields"][number]) => {
+    if (busy === null)
+      void send(field.id, () =>
+        workFieldSave({ data: saving(fieldDraft(field), !field.archived) }),
+      );
+  };
   return (
     <section data-ui="work-fields" className={SECTION}>
       <div className="flex flex-wrap items-center gap-2">
@@ -61,72 +68,84 @@ export function Fields({ setup, reload }: { setup: Setup; reload: () => Promise<
       {setup.fields.length === 0 ? (
         <p className="text-sm text-muted">{t("Todavía no hay ninguno.")}</p>
       ) : (
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-xl border-collapse text-left text-sm">
-            <thead className="text-xs text-muted">
-              <tr className="border-b border-line">
-                <th className="py-2 pr-4 font-medium">{t("Campo")}</th>
-                <th className="py-2 pr-4 font-medium">{t("Dónde se usa")}</th>
-                <th className="py-2 font-medium">
-                  <span className="sr-only">{t("Acciones")}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {setup.fields.map((field) => (
-                <tr key={field.id} data-field={field.id} className="align-top">
-                  <td className="py-3 pr-4">
-                    <p
-                      className={`[overflow-wrap:anywhere] ${field.archived ? "text-muted" : "text-fg"}`}
+        // Narrow, each field is a block: its name, its format and where it is used, one under another.
+        <table className="block w-full border-collapse text-left text-sm @xl:table">
+          <thead className="sr-only text-xs text-muted @xl:not-sr-only @xl:table-header-group">
+            <tr className="border-b border-line">
+              <th className="py-2 pr-4 font-medium">{t("Campo")}</th>
+              <th className="py-2 pr-4 font-medium">{t("Dónde se usa")}</th>
+              <th className="py-2 font-medium">
+                <span className="sr-only">{t("Acciones")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="block divide-y divide-line @xl:table-row-group">
+            {setup.fields.map((field) => (
+              <tr
+                key={field.id}
+                data-field={field.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start py-2 align-top @xl:table-row"
+              >
+                <td className="min-w-0 py-1 pr-2 @xl:py-3 @xl:pr-4">
+                  <p
+                    className={`[overflow-wrap:anywhere] ${field.archived ? "text-muted" : "text-fg"}`}
+                  >
+                    {t(field.name)}
+                    {field.archived ? <span className="ml-2 text-xs">{t("Archivado")}</span> : null}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {t(FIELD_TYPE[field.type])}
+                    {field.multiple ? ` · ${t("Varios valores")}` : ""}
+                  </p>
+                </td>
+                <td className="col-span-2 row-start-2 min-w-0 py-1 @xl:py-3 @xl:pr-4">
+                  <span className="block text-xs text-muted @xl:hidden">{t("Dónde se usa")}</span>
+                  <Uses setup={setup} fieldId={field.id} />
+                </td>
+                <td className="py-1">
+                  <MenuButton
+                    label={t("Acciones de {0}", { 0: t(field.name) })}
+                    items={() => [
+                      { label: t("Editar"), onClick: () => setEditing(fieldDraft(field)) },
+                      {
+                        label: field.archived ? t("Recuperar") : t("Archivar"),
+                        onClick: () => file(field),
+                      },
+                    ]}
+                    className="flex h-11 items-center gap-1 rounded-md border border-line px-3 text-sm @xl:hidden"
+                  >
+                    {busy === field.id ? t("Guardando…") : t("Acciones")}
+                    <ChevronDown aria-hidden="true" className="size-4" />
+                  </MenuButton>
+                  <div className="hidden justify-end @xl:flex">
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => setEditing(fieldDraft(field))}
+                      aria-label={t("Editar {0}", { 0: t(field.name) })}
+                      className={QUIET}
                     >
-                      {t(field.name)}
-                      {field.archived ? (
-                        <span className="ml-2 text-xs">{t("Archivado")}</span>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-muted">
-                      {t(FIELD_TYPE[field.type])}
-                      {field.multiple ? ` · ${t("Varios valores")}` : ""}
-                    </p>
-                  </td>
-                  <td className="py-3 pr-4">
-                    <Uses setup={setup} fieldId={field.id} />
-                  </td>
-                  <td className="py-1">
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => setEditing(fieldDraft(field))}
-                        aria-label={t("Editar {0}", { 0: t(field.name) })}
-                        className={QUIET}
-                      >
-                        <Pencil className="size-4" />
-                        <span className="hidden @xl:inline">{t("Editar")}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() =>
-                          void send(field.id, () =>
-                            workFieldSave({ data: saving(fieldDraft(field), !field.archived) }),
-                          )
-                        }
-                        className={QUIET}
-                      >
-                        {busy === field.id
-                          ? t("Guardando…")
-                          : field.archived
-                            ? t("Recuperar")
-                            : t("Archivar")}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                      <Pencil className="size-4" />
+                      {t("Editar")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => file(field)}
+                      className={QUIET}
+                    >
+                      {busy === field.id
+                        ? t("Guardando…")
+                        : field.archived
+                          ? t("Recuperar")
+                          : t("Archivar")}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       {editing ? (
         <FieldDialog

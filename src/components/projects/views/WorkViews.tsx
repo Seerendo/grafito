@@ -31,6 +31,7 @@ import {
   type FileFormat,
   type View,
 } from "@/app/projects/views";
+import { asking, leaveReport } from "@/app/projects/report";
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
@@ -71,7 +72,9 @@ export function WorkViews({
   blank,
   create,
   also = NO_MORE,
+  adds = false,
   onUnask,
+  onReport,
   onOpen,
 }: {
   /** Where it is, to find it as it was left. */
@@ -90,8 +93,12 @@ export function WorkViews({
   create?: ReactNode;
   /** What else is done now and then, in the menu. */
   also?: ContextItem[];
+  /** Whether the table lets one be made with only its title. */
+  adds?: boolean;
   /** Takes away what is asked besides, if that too is a filter for who looks. */
   onUnask?: () => void;
+  /** Goes to the reports, with what is asked here. */
+  onReport?: () => void;
   onOpen: (ref: string) => void;
 }) {
   const start = () =>
@@ -120,7 +127,8 @@ export function WorkViews({
 
   const readSaved = async () => {
     const answer = await workViews({ data: { projectId } }).catch(() => null);
-    if (answer?.ok) setSaved(answer.views.filter((one) => one.kind !== "list"));
+    if (answer?.ok)
+      setSaved(answer.views.filter((one) => one.kind !== "list" && one.kind !== "report"));
   };
   useEffect(() => {
     let live = true;
@@ -260,6 +268,24 @@ export function WorkViews({
             { label: t("Datos en XLSX"), onClick: () => void download("xlsx") },
             { label: t("Informe en XLSX"), onClick: () => void download("xlsx", true) },
           ]),
+      ...(onReport
+        ? [
+            {
+              label: t("Hacer un informe con esto"),
+              onClick: () => {
+                leaveReport(
+                  place,
+                  asking(query, {
+                    form: view.kind === "table" ? "list" : "cross",
+                    rows: [view.layout.group ?? "statusId"],
+                    fields: view.layout.columns,
+                  }),
+                );
+                onReport();
+              },
+            },
+          ]
+        : []),
       ...(keeps ? [{ label: t("Guardar vista"), onClick: () => setDialog("save") }] : []),
       ...also,
       ...(chosen && (chosen.mine || manages)
@@ -499,6 +525,7 @@ export function WorkViews({
           options={options}
           projectId={projectId}
           nothing={nothing}
+          adds={adds}
           onSort={(sort) => ask({ sort })}
           onOpen={onOpen}
         />

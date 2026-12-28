@@ -22,14 +22,10 @@ function countedOf(read: Read): string {
       1: read.counted + read.missing,
     });
   if (read.method === "deliverables")
-    return plural(read.counted, "{0} entregable", "{0} entregables");
+    return t("{0} de {1} entregables aprobados", { 0: read.finished, 1: read.counted });
   if (read.method === "weighted")
     return plural(read.counted, "{0} paquete con peso", "{0} paquetes con peso");
-  return plural(
-    read.counted,
-    "{0} paquete, sin hitos ni cancelados",
-    "{0} paquetes, sin hitos ni cancelados",
-  );
+  return t("{0} de {1} tareas sin subtareas, terminadas", { 0: read.finished, 1: read.counted });
 }
 
 /** How far the project is: the figure always with its method and what it counted. */
@@ -80,6 +76,14 @@ export function ProjectProgress({ projectId }: { projectId: string }) {
           {countedOf(read)}
         </span>
       </p>
+      {read.method !== "manual" && read.open > read.counted - read.finished ? (
+        <p className="text-sm text-muted">
+          {t(
+            "El avance mira las tareas que no tienen otras dentro, sin hitos ni cancelados. Cerrar un paquete es aparte: quedan {0} abiertos, también los que agrupan a otros.",
+            { 0: read.open },
+          )}
+        </p>
+      ) : null}
       {read.hidden ? (
         <p className="text-sm text-muted">
           {t("Falta algo: hay trabajo dentro que no puedes ver, y aquí no cuenta.")}
