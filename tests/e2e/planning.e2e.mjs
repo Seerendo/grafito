@@ -190,9 +190,7 @@ for (const engine of engines)
         await plan(ana);
         await ana.getByText("Las fechas escritas a mano se ven y valen.").waitFor();
         await shot(ana, "plan-1-sin-calendario");
-        await ana.goto(`${base}/projects`);
-        await openTab(ana, "Configuración");
-        await openTab(ana, "Calendario laboral");
+        await ana.goto(`${base}/projects?tab=configuracion:calendario`);
         const part = ui(ana, "work-calendars");
         await part.getByText("Esto es una propuesta").waitFor();
         await press(part, "Añadir periodo");
@@ -305,9 +303,7 @@ for (const engine of engines)
         assert.ok(await fits(ana), title);
         await shot(ana, title);
       }
-      await ana.goto(`${base}/projects`);
-      await openTab(ana, "Configuración");
-      await openTab(ana, "Calendario laboral");
+      await ana.goto(`${base}/projects?tab=configuracion:calendario`);
       await ui(ana, "work-calendars").scrollIntoViewIfNeeded();
       assert.ok(await fits(ana), "calendar");
       await shot(ana, "plan-10-movil-calendario");

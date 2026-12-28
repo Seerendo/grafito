@@ -4197,14 +4197,15 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 
 `tests/server/type-rights.test.ts` and `near-line.test.ts` in Node; `projects-ux.e2e.mjs`, `projects.e2e.mjs` and `hooks.e2e.mjs` in Chrome.
 
-| Test                                                                                                            | Result |
-| --------------------------------------------------------------------------------------------------------------- | ------ |
-| A type a role only reads: not changed, made, commented nor turned into; the other types stay as they were       | ✅     |
-| Only one's own: made by, given to, or taking part                                                               | ✅     |
-| One that is not seen is in no list, page nor report; who takes part in it and who runs the project see it       | ✅     |
-| With several roles, the most any of them gives; who runs a project cannot be given less                         | ✅     |
-| The settings are in the administration and only there; the old links open them                                  | ✅     |
-| «Lo siguiente» leads to each step and goes away when told; a package shows on a line what goes before and after | ✅     |
+| Test                                                                                                                                          | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A type a role only reads: not changed, made, commented nor turned into; the other types stay as they were                                     | ✅     |
+| Only one's own: made by, given to, or taking part                                                                                             | ✅     |
+| One that is not seen is in no list, page nor report; who takes part in it and who runs the project see it                                     | ✅     |
+| With several roles, the most any of them gives; who runs a project cannot be given less                                                       | ✅     |
+| The settings are in the administration and only there; the old links open them                                                                | ✅     |
+| The actions of a row are at its end, in sight at 382 px too; the columns chosen are there after loading again; the tools of the bar are apart | ✅     |
+| «Lo siguiente» leads to each step and goes away when told; a package shows on a line what goes before and after                               | ✅     |
 
 ## Useful commands
 

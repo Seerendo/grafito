@@ -223,7 +223,7 @@ test("from a view: the same question, as a list with its properties and groups",
   await shows((rows) => rows.some((row) => /^En curso \(2\)$/.test(row[0])), "grouped by state");
   await shows((rows) => rows.some((row) => row.includes("Revisión «3»")), "with its packages");
   await press(page, "Elegir propiedades");
-  await page.getByLabel("Añadir columna").selectOption({ label: `Presupuesto ${stamp}` });
+  await page.locator('[data-ui="work-columns"]').getByLabel(`Presupuesto ${stamp}`).click();
   await press(page.getByRole("dialog"), "Aplicar");
   await shows((rows) => total(rows).at(-1) === "400", "added up in its column");
   await shot("informe-lista");

@@ -1061,6 +1061,47 @@ test("the custom fields on a narrow screen: one under another, with a menu", asy
 });
 
 // It opens another window, that stays.
+test("the table: its actions at the end, its columns chosen and kept, its tools apart", async () => {
+  await page.setViewportSize({ width: 1536, height: 816 });
+  await go(`?project=${CODE}&tab=trabajo`);
+  const table = ui("work-table");
+  const heads = () => table.locator("thead th").allTextContents();
+  const row = table.locator("tbody tr[data-work]").first();
+  const last = row.locator("td").last();
+  await last.getByRole("button", { name: /^Detalle de/ }).waitFor();
+  await last.getByRole("button", { name: /^Cambiar el título de/ }).click();
+  await row.getByLabel("Título", { exact: true }).press("Escape");
+
+  const tools = ui("work-views").getByRole("group", { name: "Cómo verlo" }).getByRole("button");
+  const boxes = await Promise.all((await tools.all()).map((one) => one.boundingBox()));
+  for (const [index, box] of boxes.entries())
+    if (index) assert.ok(box.x - (boxes[index - 1].x + boxes[index - 1].width) >= 5, "apart");
+
+  assert.ok(!(await heads()).some((one) => one.includes("Etiquetas")));
+  await press(table, "Elegir columnas");
+  await shot("columnas");
+  await ui("work-columns").getByLabel("Etiquetas", { exact: true }).click();
+  await press(ui("work-columns"), "Quitar Prioridad");
+  await press(dialog(), "Aplicar");
+  const right = (said) =>
+    said.some((one) => one.includes("Etiquetas")) && !said.some((one) => one.includes("Prioridad"));
+  await until(async () => right(await heads()), "the ones chosen");
+  await page.reload();
+  await until(async () => right(await heads()), "also another day");
+  await shot("tabla-final");
+
+  await page.setViewportSize({ width: 382, height: 816 });
+  const info = last.getByRole("button", { name: /^Detalle de/ });
+  const box = await info.boundingBox();
+  assert.ok(box.x > 0 && box.x + box.width <= 382, "in sight without scrolling");
+  await shot("tabla-estrecha");
+  await page.setViewportSize({ width: 1536, height: 816 });
+  await press(table, "Elegir columnas");
+  await press(ui("work-columns"), "Volver a los de siempre");
+  await press(dialog(), "Aplicar");
+  await until(async () => !right(await heads()), "those of always");
+});
+
 test("what is next in a project, and what goes before and after a package", async () => {
   await page.setViewportSize({ width: 1536, height: 816 });
   await go(`?project=${CODE}`);

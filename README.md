@@ -1906,6 +1906,8 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
   comments, relations and documents. Moved to another project it takes a new number, and every one it
   had goes on leading to it. Two people may change different things of one at once; of the same one, the
   second is told who changed it.
+- **Columns of the table.** With the button at the end of its heading one chooses which properties are seen, own fields too, and their order. They stay
+  for the next day in that browser; to take them elsewhere or give them to the project, the view is saved.
 - **Permissions by type** (**Administración → Proyectos → Papeles → Permisos por tipo**). For each role and type of package: whether
   they see all of them or only their own, change all, their own or none, and whether they make, comment and delete them. A person gets a role in
   the project; with several roles, the most any of them gives. Who runs the project may do everything. One that is not seen is not in lists,

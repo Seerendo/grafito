@@ -136,9 +136,7 @@ for (const engine of engines)
 
     step("a workflow that asks for an approval, drawn and published", async () => {
       const { ana } = pages;
-      await ana.goto(`${base}/projects`);
-      await openTab(ana, "Configuración");
-      await openTab(ana, "Estados y flujos");
+      await ana.goto(`${base}/projects?tab=configuracion:flujos`);
       await press(ui(ana, "work-flows"), "Nuevo flujo");
       await field(ana.getByRole("dialog"), "Nombre").fill(FLOW);
       await press(ana.getByRole("dialog"), "Crear");
@@ -336,9 +334,7 @@ for (const engine of engines)
         assert.ok(await fits(ana), name);
         await shot(ana, name);
       }
-      await ana.goto(`${base}/projects`);
-      await openTab(ana, "Configuración");
-      await openTab(ana, "Estados y flujos");
+      await ana.goto(`${base}/projects?tab=configuracion:flujos`);
       await press(ui(ana, "work-flows"), `Editar ${FLOW}`);
       await ui(ana, "flow-editor").waitFor();
       await shot(ana, "flujo-movil");
