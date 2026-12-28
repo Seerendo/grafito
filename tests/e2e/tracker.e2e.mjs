@@ -11,16 +11,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import {
-  base,
-  engines,
-  member,
-  playwright,
-  query,
-  signIn,
-  until,
-  openTab,
-} from "./vault-harness.mjs";
+import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `T${stamp.slice(-6).toUpperCase()}`;
@@ -174,13 +165,13 @@ for (const engine of engines)
 
     step("a field, a type and its form", async () => {
       const { ana } = pages;
-      await openTab(ana, "Campos propios");
+      await ana.goto(`${base}/projects?tab=configuracion:campos`);
       await press(ui(ana, "work-fields"), "Nuevo campo");
       const dialog = ana.getByRole("dialog");
       await field(dialog, "Nombre").fill(FIELD);
       await press(dialog, "Guardar");
       await dialog.waitFor({ state: "detached" });
-      await openTab(ana, "Tipos y formularios");
+      await ana.goto(`${base}/projects?tab=configuracion:tipos`);
       await press(ui(ana, "work-types"), "Nuevo tipo");
       await field(dialog, "Nombre").fill(TYPE);
       await dialog.getByLabel("Sale en el tracker").check();

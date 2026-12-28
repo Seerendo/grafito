@@ -331,7 +331,8 @@ test("who sees what: each one theirs, who manages all with names, the rest the t
   assert.deepEqual([member.everyone, member.total, member.own], [false, 420, 240]);
   assert.equal(member.entries.length, 1);
   assert.equal(member.entries[0].name, null);
-  const told = JSON.stringify(member);
+  // The ids are made at random: one may have the number in it.
+  const told = JSON.stringify(member).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "");
   for (const secret of ["Eva Secreta", "eva", "Nota de Eva", "180"])
     assert.ok(!told.includes(secret), `${secret} in ${told}`);
   const reader = await read("carla", a);

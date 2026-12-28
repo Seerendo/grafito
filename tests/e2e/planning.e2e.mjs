@@ -194,9 +194,9 @@ for (const engine of engines)
         const part = ui(ana, "work-calendars");
         await part.getByText("Esto es una propuesta").waitFor();
         await press(part, "Añadir periodo");
-        await field(ana, "Desde").fill(day(2));
-        await field(ana, "Hasta").fill(day(2));
-        await field(ana, "Nombre").last().fill("Fiesta del barrio");
+        await field(part, "Desde").fill(day(2));
+        await field(part, "Hasta").fill(day(2));
+        await field(part, "Nombre").last().fill("Fiesta del barrio");
         await shot(ana, "plan-2-calendario");
         await press(part, "Guardar esta propuesta");
         await part.getByText("Guardado el").waitFor();
@@ -260,8 +260,8 @@ for (const engine of engines)
         await openTab(ana, "Ajustes");
         const part = ui(ana, "project-calendar");
         await press(part, "Añadir periodo");
-        await field(ana, "Desde").fill(day(0));
-        await field(ana, "Hasta").fill(day(0));
+        await field(part, "Desde").fill(day(0));
+        await field(part, "Hasta").fill(day(0));
         await press(part, "Guardar");
         await part.getByText("Guardado el").waitFor();
         assert.deepEqual(await dates(1), [day(0), day(3)], "a holiday moves nothing by itself");
