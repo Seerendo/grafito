@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reportSchema } from "./report-shape.ts";
 import type { FieldType, Problem } from "./fields.ts";
 import { ZOOMS, type DaySpan } from "./gantt.ts";
 
@@ -335,7 +336,7 @@ export function timelineOf<Item extends Dated>(
 
 // ── Saved views ──────────────────────────────────────────────────────────────
 
-export const VIEW_KINDS = ["list", "table", "board", "timeline"] as const;
+export const VIEW_KINDS = ["list", "table", "board", "timeline", "report"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 /** How many fit in a column of a board; `hard`, one more is refused and not only marked. */
 const limit = z.strictObject({ most: z.number().int().min(1).max(9999), hard: z.boolean() });
@@ -347,6 +348,8 @@ export const layoutSchema = z.strictObject({
   limits: z.record(z.string().max(80), limit).default({}),
   /** The scale of a timeline. */
   zoom: z.enum(ZOOMS).default("week"),
+  /** Of a template of a report, what it adds up. */
+  report: reportSchema.optional(),
 });
 export type Layout = z.infer<typeof layoutSchema>;
 export const viewSchema = z.strictObject({

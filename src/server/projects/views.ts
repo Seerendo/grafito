@@ -9,6 +9,7 @@ import {
   type ViewKind,
   type WorkQuery,
 } from "@/domain/projects/query";
+import { checkReport } from "@/domain/projects/report";
 import type { Sql } from "@/lib/db";
 import { storableText } from "@/domain/storable";
 import { LEVEL, levelIn, ProjectError, requireLevel, writeChange, type Actor } from "./access.ts";
@@ -95,7 +96,17 @@ export function saveView(
       throw new ProjectError("No se puede agrupar por ese campo.");
     const owner = mine ? actor.id : null;
     // Only a board has limits: elsewhere they would come back to one made from it.
-    const layout = ask.view.kind === "board" ? ask.view.layout : { ...ask.view.layout, limits: {} };
+    const { report, ...rest } = ask.view.layout;
+    const layout = {
+      ...rest,
+      limits: ask.view.kind === "board" ? rest.limits : {},
+      ...(ask.view.kind === "report" && { report }),
+    };
+    if (ask.view.kind === "report") {
+      const wrong = report ? checkReport(report, known) : [{ field: "rows", message: "Falta." }];
+      if (wrong.length)
+        throw new ProjectError("El informe tiene algo que corregir.", "invalid", wrong);
+    }
     const saved = [name, ask.view.kind, JSON.stringify(query), JSON.stringify(layout)] as const;
     let done: { id: string; version: number } | undefined;
     if (ask.id) {

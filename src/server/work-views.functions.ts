@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { LEVELS } from "@/domain/classification";
 import { querySchema, viewSchema } from "@/domain/projects/query";
+import { reportSchema } from "@/domain/projects/report-shape";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { logActivity } from "@/server/audit";
 import { readPolicy } from "@/server/classification";
@@ -23,6 +24,7 @@ import {
   findWork,
   mayLeave,
   optionsFor,
+  reportOf,
   type Reader,
 } from "@/server/projects/query";
 import { day, id, packagePatch, text } from "@/server/projects/shapes";
@@ -135,6 +137,41 @@ export const workExport = createServerFn({ method: "POST" })
         message: `Exporta ${total} paquetes`,
       });
       return { ...page, total, left: all - total };
+    }),
+  );
+
+const reportShape = z.object({
+  ...asked,
+  report: reportSchema,
+  /** It goes to a file or to paper: without what its classification does not let out. */
+  file: z.boolean().default(false),
+});
+export const workReport = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => reportShape.parse(input))
+  .handler(
+    door(reportShape, async (context, { query, today, report, file }) => {
+      const reader = readerOf(context, today);
+      if (!file) {
+        const answer = await reportOf(reader, query, report);
+        await noteAll(context, query.projects);
+        return { ...answer, left: 0 };
+      }
+      const policy = await readPolicy(context.sql);
+      const levels = LEVELS.filter((level) => policy[level].download);
+      const [answer, all, total] = await Promise.all([
+        reportOf({ ...reader, levels }, query, report),
+        countWork(reader, query),
+        countWork({ ...reader, levels }, query),
+      ]);
+      await noteAll(context, query.projects);
+      logActivity(context.sql, {
+        actorId: context.actor.id,
+        actorName: context.actor.loginName,
+        area: "Proyectos",
+        message: `Exporta un informe de ${total} paquetes`,
+      });
+      return { ...answer, left: all - total };
     }),
   );
 

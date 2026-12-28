@@ -19,6 +19,14 @@ import {
   type Condition,
   type WorkQuery,
 } from "@/domain/projects/query";
+import {
+  checkReport,
+  dayPart,
+  MOST_CELLS,
+  ofHours,
+  type ReportCell,
+} from "@/domain/projects/report";
+import type { Report } from "@/domain/projects/report-shape";
 import { parseRef } from "@/domain/projects/refs";
 import type { Sql } from "@/lib/db";
 import { containing } from "../people.ts";
@@ -36,6 +44,7 @@ import {
   type PackageType,
   type Row,
 } from "./packages.ts";
+import { progressAmong } from "./progress.ts";
 
 /**
  * The one place that turns a question about the work (domain/projects/query.ts) into SQL. Nothing
@@ -75,6 +84,8 @@ export type FoundPackage = ListedPackage & {
   actualEnd: string | null;
   estimatedMinutes: number | null;
   remainingMinutes: number | null;
+  /** 0 to 100; of one with others inside, the mean of theirs, which nobody writes (`own`: false). */
+  progress: { percent: number; own: boolean };
   fields: FieldValues;
 };
 
@@ -491,8 +502,13 @@ type MoreRow = Row & {
   estimated_minutes: number | null;
   remaining_minutes: number | null;
 };
-const found = (row: MoreRow, fields: ReadonlySet<string>): FoundPackage => ({
+const found = (
+  row: MoreRow,
+  fields: ReadonlySet<string>,
+  progress: Awaited<ReturnType<typeof progressAmong>>,
+): FoundPackage => ({
   ...listed(row),
+  progress: progress.get(row.id) ?? { percent: 0, own: true },
   projectName: row.project_name,
   responsibleId: row.responsible_id,
   responsibleName: row.responsible_name ?? "",
@@ -559,7 +575,11 @@ export async function findWork(
     asked.values,
   );
   const shown = rows.slice(0, limit);
-  const packages = shown.map((row) => found(row, new Set(ask.fields)));
+  const progress = await progressAmong(
+    reader.sql,
+    shown.map((row) => row.id),
+  );
+  const packages = shown.map((row) => found(row, new Set(ask.fields), progress));
   return {
     packages,
     names: ask.fields?.length ? await namesIn(reader, packages, asked.known) : {},
@@ -702,10 +722,14 @@ export async function boardOf(
   );
   const fields = new Set(ask.fields);
   const columns = new Map<string, Column>();
+  const progress = await progressAmong(
+    reader.sql,
+    rows.map((row) => row.id),
+  );
   for (const row of rows) {
     const { key: id } = row;
     const column = columns.get(id) ?? { key: id, count: Number(row.count), packages: [] };
-    column.packages.push(found(row, fields));
+    column.packages.push(found(row, fields, progress));
     columns.set(id, column);
   }
   const all = [...columns.values()].slice(0, LANES);
@@ -719,6 +743,169 @@ export async function boardOf(
           asked.known,
         )
       : {},
+  };
+}
+
+const NUMBER_OF: Record<string, string> = {
+  estimatedMinutes: "w.estimated_minutes",
+  remainingMinutes: "w.remaining_minutes",
+  storyPoints: "w.story_points",
+};
+export type ReportAnswer = {
+  cells: ReportCell[];
+  /** The keys of each thing it is divided by, in their order. */
+  order: Record<string, string[]>;
+  names: Record<string, string>;
+  /** Some hours are of others, who only those who manage their project see: they are not in it. */
+  onlyMine: boolean;
+};
+
+/**
+ * What a report adds up, each level by itself. Hours are personal data (time.ts): with who logged
+ * them or when, each one gets theirs and whoever manages a project gets all of it; without, the
+ * total of each package, which everybody who sees it may know.
+ */
+export async function reportOf(
+  reader: Reader,
+  query: WorkQuery,
+  report: Report,
+): Promise<ReportAnswer> {
+  const asked = await ready(reader, query);
+  /** Those of the question alone. */
+  const plain = [...asked.values];
+  const problems = checkReport(report, asked.known);
+  if (problems.length)
+    throw new ProjectError("El informe tiene algo que corregir.", "invalid", problems);
+  const by = [...report.rows, ...report.columns];
+  const hours = by.some(ofHours);
+  const personal = hours || !!report.from || !!report.to;
+  const time = [
+    "e.package_id = w.id and e.state <> 'rejected'",
+    ...(report.from ? [`e.spent_on >= ${asked.add(report.from)}::date`] : []),
+    ...(report.to ? [`e.spent_on <= ${asked.add(report.to)}::date`] : []),
+  ].join(" and ");
+  const theirs = personal ? "(e.user_id = $1 or r.level >= 3)" : "true";
+  const keyOf = (name: string): string => {
+    if (name === "person") return "coalesce(e.user_id, '~' || e.user_name)";
+    if (name === "activity") return "e.kind";
+    const part = dayPart(name);
+    if (!part) return groupSql(name, asked);
+    const day =
+      part.field === "spentOn"
+        ? "e.spent_on"
+        : MOMENT[part.field]
+          ? `to_timestamp(${MOMENT[part.field]} / 1000.0) at time zone 'UTC'`
+          : COLUMN[part.field]!;
+    return `to_char(date_trunc('${part.period}', (${day})::timestamp), 'YYYY-MM-DD')`;
+  };
+  const valueOf = (name: string): string => {
+    if (name === "count") return "null::numeric";
+    if (name === "loggedMinutes")
+      return hours
+        ? "e.minutes::numeric"
+        : `(select sum(e.minutes) from work_time_entry e where ${time} and ${theirs})::numeric`;
+    if (NUMBER_OF[name]) return `${NUMBER_OF[name]}::numeric`;
+    const at = asked.add(name.slice(7));
+    return `(case when jsonb_typeof(w.fields -> ${at}) = 'number' then (w.fields ->> ${at})::numeric end)`;
+  };
+  // Those of each level of the rows with those of each level of the columns.
+  const levels = (count: number, first: number) =>
+    Array.from({ length: count + 1 }, (_, level) =>
+      Array.from({ length: level }, (_, at) => `k${first + at}`),
+    );
+  const sets = levels(report.rows.length, 0).flatMap((row) =>
+    levels(report.columns.length, report.rows.length).map(
+      (column) => `(${[...row, ...column].join(", ")})`,
+    ),
+  );
+  const keys = by.map((_, at) => `k${at}`);
+  const from = `from work_package w join reach r on r.project_id = w.project_id${
+    hours ? ` join work_time_entry e on ${time} and ${theirs}` : ""
+  } where ${asked.where}`;
+  const base = `${asked.reach}, base as materialized (select w.id, w.project_id, r.level as reach_level${by
+    .map((name, at) => `, coalesce(${keyOf(name)}, '') as k${at}`)
+    .join(
+      "",
+    )}${report.measures.map((name, at) => `, ${valueOf(name)} as v${at}`).join("")} ${from})`;
+  const rows = await reader.sql.query<Record<string, unknown>>(
+    `${base} select ${keys
+      .map((key) => `${key}, grouping(${key}) as g${key.slice(1)}, `)
+      .join("")}${report.measures
+      .map((name, at) =>
+        name === "count" ? `count(distinct id) as v${at}` : `sum(v${at}) as v${at}`,
+      )
+      .join(", ")}
+     from base group by grouping sets (${sets.join(", ")}) limit ${MOST_CELLS + 1}`,
+    asked.values,
+  );
+  if (rows.length > MOST_CELLS)
+    throw new ProjectError("Salen demasiadas cifras: quita un nivel, o filtra más.");
+  const cells = rows.map((row): ReportCell => {
+    const path = (first: number, count: number) =>
+      Array.from({ length: count }, (_, at) => first + at)
+        .filter((at) => Number(row[`g${at}`]) === 0)
+        .map((at) => String(row[`k${at}`]));
+    return {
+      row: path(0, report.rows.length),
+      column: path(report.rows.length, report.columns.length),
+      values: report.measures.map((_, at) =>
+        row[`v${at}`] === null ? null : Number(row[`v${at}`]),
+      ),
+    };
+  });
+  const found = by.map((_, at) => [
+    ...new Set(
+      rows.filter((row) => Number(row[`g${at}`]) === 0).map((row) => String(row[`k${at}`])),
+    ),
+  ]);
+  const { names, places } = await namesOfKeys(reader.sql, found.flat());
+  const order = Object.fromEntries(
+    by.map((name, at) => [
+      name,
+      found[at]!.sort((a, b) => {
+        // Without a value, the last.
+        if (!a || !b) return a ? -1 : b ? 1 : 0;
+        if (dayPart(name)) return a < b ? -1 : 1;
+        if (name === "category") return CATEGORIES.indexOf(a) - CATEGORIES.indexOf(b);
+        const [one, two] = [places.get(a), places.get(b)];
+        if (one !== undefined && two !== undefined && one !== two) return one - two;
+        return (names[a] ?? a).localeCompare(names[b] ?? b, "es") || (a < b ? -1 : 1);
+      }),
+    ]),
+  );
+  let onlyMine = false;
+  if (personal && report.measures.length) {
+    const [more] = await reader.sql.query<{ yes: boolean }>(
+      `${asked.reach} select exists (select 1 from work_package w join reach r on r.project_id = w.project_id
+         where ${asked.where} and r.level < 3) as yes`,
+      plain,
+    );
+    onlyMine = more!.yes;
+  }
+  return { cells, order, names, onlyMine };
+}
+const CATEGORIES = ["open", "active", "done", "cancelled"];
+
+/** What the keys of a report are called, and which goes first where somebody ordered them. */
+async function namesOfKeys(sql: Sql, keys: readonly string[]) {
+  const ids = keys.join("\n");
+  const rows = await sql<{ id: string; name: string; place: number | null }>`
+    with asked as (select unnest(string_to_array(${ids}, E'\\n')) as id)
+    select id, name, null::bigint as place from "user" where id in (select id from asked)
+    union all select id, name, null from work_team where id in (select id from asked)
+    union all select id, name, null from project where id in (select id from asked)
+    union all select id, name, created_at from project_version where id in (select id from asked)
+    union all select id, name, created_at from project_sprint where id in (select id from asked)
+    union all select id, name, position from work_choice where id in (select id from asked)
+    union all select id, name, position from work_type where id in (select id from asked)
+  `;
+  const names = Object.fromEntries(rows.map((row) => [row.id, row.name]));
+  for (const key of keys) if (key.startsWith("~")) names[key] = key.slice(1);
+  return {
+    names,
+    places: new Map(
+      rows.flatMap((row) => (row.place === null ? [] : [[row.id, Number(row.place)] as const])),
+    ),
   };
 }
 
