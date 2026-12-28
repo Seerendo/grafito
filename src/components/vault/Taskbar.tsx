@@ -44,7 +44,7 @@ export function StartMenu({
       <button
         type="button"
         data-ui="start"
-        aria-label={t("Inicio")}
+        aria-label={`${t("Grafito")}: ${t("Inicio")}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}

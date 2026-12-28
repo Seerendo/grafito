@@ -53,7 +53,7 @@ export function ChromeHeader() {
         >
           <Search className="size-4 shrink-0" />
           <span className="truncate">{t("Buscar")}</span>
-          <span className="ml-auto hidden text-xs text-faint lg:inline">{t("Ctrl K")}</span>
+          <span className="ml-auto hidden text-xs text-muted lg:inline">{t("Ctrl K")}</span>
         </button>
         <AccountMenu />
       </header>

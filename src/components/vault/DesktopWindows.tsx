@@ -399,7 +399,8 @@ export function WindowDesktop({
           <button
             type="button"
             data-ui="taskbar-search"
-            aria-label={t("Buscar")}
+            aria-label={phone ? t("Buscar") : undefined}
+            aria-keyshortcuts="Control+K"
             onClick={onSearch}
             className={`flex h-10 shrink-0 items-center gap-2 rounded-full bg-inset px-3 text-left text-sm text-muted hover:text-fg ${
               phone ? "" : "w-56 lg:w-72"
@@ -407,7 +408,9 @@ export function WindowDesktop({
           >
             <Search className="size-4 shrink-0" />
             {phone ? null : <span className="truncate">{t("Buscar")}</span>}
-            <span className="ml-auto hidden text-xs text-faint xl:inline">{t("Ctrl K")}</span>
+            <span className="ml-auto hidden text-xs text-muted xl:inline">
+              {t("Ctrl K")}
+            </span>
           </button>
         ) : null}
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
@@ -462,7 +465,7 @@ export function WindowDesktop({
           className={
             phone
               ? "grid size-10 shrink-0 place-items-center rounded-md text-muted"
-              : "h-10 w-2 shrink-0 rounded-sm border-l border-line hover:bg-elevated"
+              : "h-10 w-6 shrink-0 rounded-sm border-l border-line hover:bg-elevated"
           }
         >
           {phone ? <Monitor className="size-5" /> : null}
