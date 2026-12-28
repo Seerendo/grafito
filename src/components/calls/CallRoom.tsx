@@ -48,7 +48,7 @@ import { clock, runsCall, type Call } from "@/domain/calls";
 import { PERMISSION } from "@/domain/permissions";
 import { callEnd, callStopRecord } from "@/server/calls.functions";
 import { Devices } from "./Devices";
-import { PLAIN, PRIMARY } from "./Lobby";
+import { PLAIN, PRIMARY } from "./look";
 import { RecordDialog } from "./Record";
 import { CallChat, Invite, Panel, People } from "./Side";
 import { Stage } from "./Stage";

@@ -2,6 +2,7 @@ import { ArrowLeft, Link2, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { choose, useChoices } from "@/app/calls/choices";
 import { useCallsLive } from "@/app/calls/live";
+import { usePlans } from "@/app/calls/plans";
 import { reaches } from "@/app/calls/reach";
 import { canCapture, deviceProblem, enter } from "@/app/calls/session";
 import { intl, t } from "@/app/i18n";
@@ -11,11 +12,8 @@ import { callInLink, clock, MAX_CALL_NAME } from "@/domain/calls";
 import { callBefore, callsList, callStart } from "@/server/calls.functions";
 import type { ListedCall } from "@/server/calls";
 import { Devices } from "./Devices";
-
-export const PRIMARY =
-  "flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-50";
-export const PLAIN =
-  "flex h-11 items-center justify-center gap-2 rounded-md border border-line px-4 text-sm text-fg hover:bg-elevated disabled:opacity-50";
+import { PLAIN, PRIMARY } from "./look";
+import { PlanButton, PlanRows } from "./Plans";
 
 /** How often it is looked at which calls there are, while the window shows them. */
 const LOOK_MS = 20_000;
@@ -31,6 +29,7 @@ export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
+  const planned = usePlans({});
   const load = useCallback(async () => {
     const answer = await callsList().catch(() => null);
     if (answer?.ok) {
@@ -87,6 +86,7 @@ export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
             </button>
           </form>
         )}
+        {guest === false ? <PlanButton /> : null}
         <form
           onSubmit={follow}
           className={`grid gap-3 ${guest === false ? "border-t border-line pt-6" : ""}`}
@@ -141,6 +141,12 @@ export function Lobby({ onPick }: { onPick: (callId: string) => void }) {
             </p>
           )}
         </section>
+        {planned.plans?.length ? (
+          <section data-ui="calls-planned">
+            <h2 className="mb-3 text-base font-semibold">{t("Agendadas")}</h2>
+            <PlanRows plans={planned.plans} />
+          </section>
+        ) : null}
         {over.length ? (
           <section>
             <h2 className="mb-3 text-base font-semibold">{t("Recientes")}</h2>

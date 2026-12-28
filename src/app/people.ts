@@ -68,8 +68,8 @@ export function shownOf<T extends { id: string }>(list: T[], chosen: ReadonlySet
 }
 
 /** Those picked from such a list. */
-export function useChosen() {
-  const [people, setPeople] = useState<Person[]>([]);
+export function useChosen(first: Person[] = []) {
+  const [people, setPeople] = useState(first);
   const ids = useMemo(() => new Set(people.map((person) => person.id)), [people]);
   return {
     people,

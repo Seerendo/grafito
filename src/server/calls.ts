@@ -40,6 +40,8 @@ const GONE = "Esa videollamada ya terminó o no existe.";
 const KEEP_MS = 30 * 86_400_000;
 /** A call with nobody in it, and no room in LiveKit, is over after this. */
 const EMPTY_MS = 90_000;
+/** One that was planned waits longer for the first to enter. */
+const PLANNED_EMPTY_MS = 10 * 60_000;
 /** Messages kept of one call. */
 const MAX_MESSAGES = 1000;
 
@@ -306,7 +308,7 @@ export async function callOf(
 // ── Starting and entering ────────────────────────────────────────────────────
 
 /** Those of `ids` whose role lets them use calls. */
-async function allowedAmong(sql: Sql, ids: readonly string[]): Promise<string[]> {
+export async function allowedAmong(sql: Sql, ids: readonly string[]): Promise<string[]> {
   if (!ids.length) return [];
   const rows = await sql<{ id: string }>`
     select u.id from "user" u where u.id = any(string_to_array(${list(ids)}, E'\\n')) and (
@@ -317,7 +319,7 @@ async function allowedAmong(sql: Sql, ids: readonly string[]): Promise<string[]>
   return rows.map((row) => row.id);
 }
 
-const nameOf = (text: string) =>
+export const nameOf = (text: string) =>
   text.replaceAll("\0", "").replace(/\s+/g, " ").trim().slice(0, MAX_CALL_NAME);
 
 /** Call some people: those who are not in it already. */
@@ -340,6 +342,38 @@ async function ring(sql: Sql, room: Room, actor: Actor, ids: readonly string[]):
   return rows.length;
 }
 
+/** What counts the calls or the places in them goes one at a time. */
+export const holdCalls = (tx: Sql) =>
+  tx`select pg_advisory_xact_lock(hashtextextended('calls', 0))`;
+
+/** A new room, while there is place for one more, with who runs it. Within holdCalls. */
+export async function roomForCall(
+  tx: Sql,
+  name: string,
+  hostId: string,
+  conversationId: string | null = null,
+): Promise<string> {
+  const limits = await readLimits(tx);
+  const [count] = await tx<{ n: number }>`
+    select count(*)::int as n from call_room where ended_at is null
+  `;
+  if (Number(count?.n) >= limits.calls)
+    throw new CallError(
+      "Ahora mismo hay demasiadas videollamadas en curso. Inténtalo dentro de un rato.",
+    );
+  const id = randomUUID();
+  const now = Date.now();
+  await tx`
+    insert into call_room (id, name, host_id, conversation_id, created_at, seen_at)
+    values (${id}, ${name}, ${hostId}, ${conversationId}, ${now}, ${now})
+  `;
+  await tx`
+    insert into call_person (call_id, user_id, role, state, state_at)
+    values (${id}, ${hostId}, 'host', 'out', ${now})
+  `;
+  return id;
+}
+
 /** Start a call, or give the one its conversation already has. */
 export async function createCall(
   sql: Sql,
@@ -353,9 +387,6 @@ export async function createCall(
     throw new CallError(
       "Las personas de otras instancias llaman desde una conversación en la que estén.",
     );
-  const limits = await readLimits(sql);
-  const now = Date.now();
-  const id = randomUUID();
   const name =
     nameOf(input.name ?? "") ||
     // Whom a direct one is with depends on who looks: it goes by who calls.
@@ -363,7 +394,7 @@ export async function createCall(
       ? nameOf(conversation.name)
       : `Videollamada de ${actor.name}`.slice(0, MAX_CALL_NAME));
   const made = await sql.transaction(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtextextended('calls', 0))`;
+    await holdCalls(tx);
     if (conversation) {
       const there = await tx<Room>`
         select * from call_room where conversation_id = ${conversation.id} and ended_at is null
@@ -371,23 +402,8 @@ export async function createCall(
       if (there[0]) return { room: there[0], started: false };
       requirePosting(conversation);
     }
-    const count = await tx<{ n: number }>`
-      select count(*)::int as n from call_room where ended_at is null
-    `;
-    if (Number(count[0]?.n) >= limits.calls)
-      throw new CallError(
-        "Ahora mismo hay demasiadas videollamadas en curso. Inténtalo dentro de un rato.",
-      );
-    const rows = await tx<Room>`
-      insert into call_room (id, name, host_id, conversation_id, created_at, seen_at)
-      values (${id}, ${name}, ${actor.id}, ${conversation?.id ?? null}, ${now}, ${now})
-      returning *
-    `;
-    await tx`
-      insert into call_person (call_id, user_id, role, state, state_at)
-      values (${id}, ${actor.id}, 'host', 'out', ${now})
-    `;
-    return { room: rows[0]!, started: true };
+    const id = await roomForCall(tx, name, actor.id, conversation?.id);
+    return { room: await going(tx, id), started: true };
   });
   if (!made.started) return { id: made.room.id, started: false };
   if (conversation) {
@@ -408,7 +424,7 @@ export async function createCall(
     }
   }
   if (input.people?.length) await ring(sql, made.room, actor, input.people.slice(0, MAX_INVITED));
-  return { id, started: true };
+  return { id: made.room.id, started: true };
 }
 
 async function writeNote(
@@ -464,7 +480,7 @@ export async function enterCall(
   }
   const limits = await readLimits(sql);
   await sql.transaction(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtextextended('calls', 0))`;
+    await holdCalls(tx);
     const now = Date.now();
     const rows = await tx<{ call_id: string; n: number }>`
       select p.call_id, count(*)::int as n from call_person p join call_room c on c.id = p.call_id
@@ -796,12 +812,16 @@ export async function tendCalls(
 ): Promise<void> {
   const now = Date.now();
   await sql`delete from call_room where ended_at < ${now - KEEP_MS}`;
-  const calls = await sql<Room>`select * from call_room where ended_at is null`;
+  const calls = await sql<Room & { planned: unknown }>`
+    select r.*, exists (select 1 from call_plan c where c.call_id = r.id) as planned
+    from call_room r where r.ended_at is null
+  `;
   if (!calls.length) return;
   const rooms = await media.rooms();
   for (const call of calls) {
     if (!rooms.has(call.id)) {
-      if (Number(call.seen_at) < now - EMPTY_MS) await finish(sql, call);
+      const wait = flag(call.planned) ? PLANNED_EMPTY_MS : EMPTY_MS;
+      if (Number(call.seen_at) < now - wait) await finish(sql, call);
       continue;
     }
     const inside = await media.inside(call.id);

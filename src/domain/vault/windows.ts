@@ -43,8 +43,8 @@ export type CalendarPlace = { view?: string; date?: string };
 /** What the chat shows: a conversation, or only their list. */
 export type ChatPlace = { conversation?: string };
 
-/** What the video calls show: one of them, or their list. */
-export type CallsPlace = { call?: string };
+/** What the video calls show: one of them, one that is planned, or their list. */
+export type CallsPlace = { call?: string; plan?: string };
 
 /** What the projects show: a work package, a project and its tab, what is around one, or a part of the list. */
 export type ProjectsPlace = {
@@ -266,8 +266,12 @@ export function parseChatPlace(raw: Record<string, unknown>): ChatPlace {
 
 /** A place of the video calls from storage or the address. */
 export function parseCallsPlace(raw: Record<string, unknown>): CallsPlace {
-  const { call } = raw;
-  return typeof call === "string" && id.test(call) ? { call } : {};
+  const place: CallsPlace = {};
+  for (const key of ["call", "plan"] as const) {
+    const value = raw[key];
+    if (typeof value === "string" && id.test(value)) place[key] = value;
+  }
+  return place;
 }
 
 /** A place of the projects from storage or the address: an id or a code. */

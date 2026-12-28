@@ -12,12 +12,14 @@ export function PeopleList({
   load,
   nobody,
   onPick,
+  height = "max-h-72",
 }: {
   load: (query: string) => Promise<Person[]>;
   /** Said when there are none. */
   nobody: string;
   without?: ReadonlySet<string>;
   onPick: (person: Person) => void;
+  height?: string;
 }) {
   const [query, setQuery] = useState("");
   const people = usePeople(load, query, NOBODY);
@@ -27,7 +29,7 @@ export function PeopleList({
       <div className="flex">
         <SearchField value={query} onChange={setQuery} placeholder={t("Buscar personas")} />
       </div>
-      <ul data-ui="chat-people" className="mt-2 max-h-72 overflow-y-auto">
+      <ul data-ui="chat-people" className={`mt-2 overflow-y-auto ${height}`}>
         {!shown ? (
           <li className="p-2 text-sm text-faint">{t("Cargando…")}</li>
         ) : shown.length === 0 ? (

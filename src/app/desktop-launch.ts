@@ -23,6 +23,7 @@ const KEYS = [
   "section",
   "conversation",
   "call",
+  "plan",
   "project",
   "work",
   "tab",

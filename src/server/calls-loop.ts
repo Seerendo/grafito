@@ -18,6 +18,10 @@ export function startCalls(): void {
         if (!(await claimJob(sql, "calls", EVERY_MS - 5_000))) return;
         const { tendCalls } = await import("@/server/calls");
         await tendCalls(sql).catch((error: unknown) => console.error("[calls]", error));
+        const { extensionActive } = await import("@/server/extensions");
+        const { tellSoon } = await import("@/server/call-plans");
+        if (await extensionActive(sql, "videollamadas"))
+          await tellSoon(sql).catch((error: unknown) => console.error("[calls]", error));
         const { tendRecordings } = await import("@/server/call-recordings");
         const { callVault } = await import("@/server/call-storage");
         await tendRecordings(sql, callVault);

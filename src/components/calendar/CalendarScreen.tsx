@@ -13,6 +13,7 @@ import {
   Repeat,
   Search,
   Send,
+  Video,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -32,12 +33,14 @@ import {
 } from "@/app/calendar/dates";
 import { colorOutside, useCalendarsElsewhere, type OutsideEvent } from "@/app/calendar/elsewhere";
 import { ownColor, type Entry } from "@/app/calendar/entry";
+import { usePlannedCalls } from "@/app/calendar/planned-calls";
 import { asDays, useWorkDates, WORK_KIND, type ShownWork } from "@/app/calendar/work-dates";
 import { whenWords } from "@/app/calendar/words";
 import { t } from "@/app/i18n";
 import type { MenuEvent } from "@/app/touch";
 import { toast } from "@/app/toast";
 import { useWindowInfo, useWindowRefresh, useWindowView } from "@/app/window-context";
+import { PlanForm } from "@/components/calls/PlanForm";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { EventDialog as MailEventDialog } from "@/components/mail/Agenda";
 import { EventIcons } from "@/components/mail/meeting";
@@ -45,6 +48,7 @@ import { ScheduledCard } from "@/components/mail/Scheduled";
 import type { ContextItem } from "@/components/ui/ContextMenu";
 import { Modal } from "@/components/ui/Modal";
 import { useContextMenu } from "@/components/ui/use-context-menu";
+import { CALLS_CALENDAR, type PlannedCall } from "@/domain/call-plans";
 import { agendaRange, agendaTargets } from "@/domain/calendar/agenda";
 import { parseRule } from "@/domain/calendar/rule";
 import {
@@ -66,6 +70,7 @@ import { DateJump } from "./DateJump";
 import { EventCard } from "./EventCard";
 import { EventForm, ScopeDialog } from "./EventForm";
 import { OutsideCalendars, OutsideCard } from "./OutsideCalendars";
+import { CallsCalendar, PlanCard } from "./PlannedCalls";
 import { WorkCalendars, WorkCard } from "./WorkCalendars";
 import {
   ListView,
@@ -96,6 +101,7 @@ type Source =
   | { kind: "mail"; event: MailEvent }
   | { kind: "outside"; shown: OutsideEvent }
   | { kind: "work"; shown: ShownWork }
+  | { kind: "call"; plan: PlannedCall }
   | { kind: "scheduled"; message: ScheduledView };
 
 const POLL_MS = 120_000;
@@ -167,6 +173,9 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
   const { reload: reloadOutside, events: outsideEvents } = outside;
   const work = useWorkDates(from, to);
   const { reload: reloadWork, dates: workDates } = work;
+  const planned = usePlannedCalls(from, to);
+  const { reload: reloadPlanned, calls: plannedCalls } = planned;
+  const [planning, setPlanning] = useState<number | null>(null);
   const [calendars, setCalendars] = useState<ShownCalendar[] | null>(null);
   const [problem, setProblem] = useState("");
   const [mailProblems, setMailProblems] = useState<string[]>([]);
@@ -281,6 +290,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
     void refresh();
     void reloadOutside();
     void reloadWork();
+    void reloadPlanned();
   };
   useWindowRefresh(syncNow);
 
@@ -447,8 +457,35 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
         mark: <FolderKanban aria-label={t("Proyectos")} className="size-3 shrink-0 text-muted" />,
       });
     }
+    for (const plan of plannedCalls) {
+      const id = `call:${plan.id}`;
+      sources.set(id, { kind: "call", plan });
+      entries.push({
+        key: id,
+        title: plan.name,
+        color: ownColor(CALLS_CALENDAR),
+        allDay: false,
+        start: plan.start,
+        end: plan.end,
+        startDate: "",
+        endDate: "",
+        detail: [plan.host.name, plan.project?.name].filter(Boolean).join(" · "),
+        look: plan.me === "no" ? "declined" : plan.me === "none" ? "unanswered" : "plain",
+        mark: <Video aria-label={t("Videollamada")} className="size-3.5 shrink-0" />,
+      });
+    }
     return { entries, sources };
-  }, [seen, mailEvents, outsideEvents, workDates, calendars, colorOf, canEdit, compact]);
+  }, [
+    seen,
+    mailEvents,
+    outsideEvents,
+    workDates,
+    plannedCalls,
+    calendars,
+    colorOf,
+    canEdit,
+    compact,
+  ]);
 
   // ── What is open ───────────────────────────────────────────────────────────────
   const [opened, setOpened] = useState<{ source: Source; anchor: DOMRect } | null>(null);
@@ -545,6 +582,9 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
     );
   };
 
+  // Whoever comes from another instance is told so when they save it.
+  const mayPlan = planned.shown !== null;
+
   /** A right click: what can be done with an event, or a new one at that hour or day. */
   const openMenu = (event: MenuEvent, spot: Spot) => {
     const items: ContextItem[] = [];
@@ -574,6 +614,11 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
           { label: label(t("Nuevo evento")), onClick: () => createIn(slot) },
           { label: label(t("Nuevo recordatorio")), onClick: () => createIn(slot, "reminder") },
         );
+      if (mayPlan)
+        items.push({
+          label: label(t("Agendar videollamada")),
+          onClick: () => setPlanning(slot.allDay ? at(slot.day, "09:00") : slot.start),
+        });
       if (mode !== "day")
         items.push({
           label: t("Ver el día"),
@@ -653,6 +698,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
   const mailEvent = opened?.source.kind === "mail" ? opened.source.event : null;
   const there = opened?.source.kind === "outside" ? opened.source.shown : null;
   const dated = opened?.source.kind === "work" ? opened.source.shown : null;
+  const called = opened?.source.kind === "call" ? opened.source.plan : null;
   const iconButton = "grid size-9 shrink-0 place-items-center rounded-md hover:bg-elevated";
 
   const sidebar = (
@@ -687,6 +733,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
           onReload={() => void reload()}
         />
       ) : null}
+      <CallsCalendar {...planned} />
       <WorkCalendars {...work} />
       <OutsideCalendars {...outside} />
     </aside>
@@ -855,7 +902,23 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
       </div>
 
       {adding ? (
-        <NewMenu anchor={adding} onClose={() => setAdding(null)} onPick={(kind) => create(kind)} />
+        <NewMenu
+          anchor={adding}
+          onClose={() => setAdding(null)}
+          onPick={(kind) => create(kind)}
+          onCall={
+            mayPlan
+              ? () => {
+                  setAdding(null);
+                  const next = Math.ceil(Date.now() / 1_800_000) * 1_800_000;
+                  const today = anchor.getTime() <= next && next < addDays(anchor, 1).getTime();
+                  setPlanning(
+                    today || anchor.getTime() < next ? next : at(dateKey(anchor), "09:00"),
+                  );
+                }
+              : null
+          }
+        />
       ) : null}
       {menu.element}
       {jumping ? (
@@ -909,6 +972,10 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
             void reload();
           }}
         />
+      ) : null}
+      {called ? <PlanCard plan={called} anchor={opened!.anchor} onClose={close} /> : null}
+      {planning !== null ? (
+        <PlanForm seed={{ start: planning }} onClose={() => setPlanning(null)} />
       ) : null}
       {dated ? <WorkCard shown={dated} anchor={opened!.anchor} onClose={close} /> : null}
       {there ? (
@@ -1006,10 +1073,13 @@ function NewMenu({
   anchor,
   onClose,
   onPick,
+  onCall,
 }: {
   anchor: DOMRect;
   onClose: () => void;
   onPick: (kind: "event" | "reminder") => void;
+  /** Null when the calls are not for them. */
+  onCall: (() => void) | null;
 }) {
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -1048,6 +1118,17 @@ function NewMenu({
           {t(label)}
         </button>
       ))}
+      {onCall ? (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={onCall}
+          className="flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-left hover:bg-elevated"
+        >
+          <Video className="size-4 text-faint" />
+          {t("Videollamada")}
+        </button>
+      ) : null}
     </div>
   );
 }

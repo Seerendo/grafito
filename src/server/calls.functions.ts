@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { MAX_PLAN_PACKAGES, MAX_PLAN_TEXT } from "@/domain/call-plans";
 import { MAX_CALL_NAME, MAX_CALL_TEXT, MAX_INVITED } from "@/domain/calls";
 import { PERMISSION, type PermissionKey } from "@/domain/permissions";
 import type { Sql } from "@/lib/db";
@@ -9,6 +10,18 @@ import { logActivity, recordAudit } from "@/server/audit";
 import { blobBackend } from "@/server/blobs";
 import { recorderUrl, startRecording, stopRecording } from "@/server/call-recordings";
 import { callVault } from "@/server/call-storage";
+import {
+  answerPlan,
+  cancelPlan,
+  changePlan,
+  createPlan,
+  openPlan,
+  plansInCalendar,
+  readPlan,
+  readPlans,
+  showPlans,
+  type Asks,
+} from "@/server/call-plans";
 import {
   answerDoor,
   CallError,
@@ -340,6 +353,153 @@ export const callPeople = createServerFn({ method: "GET" })
       const { sql } = await openCalls(context.userId);
       const ids = await peopleAllowed(sql, PERMISSION.callsUse, data.query, context.userId);
       return { ok: true as const, people: await peopleNames(sql, ids) };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+// ── For a day and an hour ─────────────────────────────────────────────────────
+
+/** The projects are said only to whom they are for: without them a call has no project or work. */
+async function openPlans(userId: string): Promise<{ sql: Sql; actor: Actor; asks: Asks }> {
+  const { sql, actor } = await openCalls(userId);
+  const [grants, active] = await Promise.all([
+    readPermissionGrants(sql, userId),
+    extensionActive(sql, "proyectos"),
+  ]);
+  return {
+    sql,
+    actor,
+    asks: { id: userId, projects: active && allows(grants, PERMISSION.projectsUse) },
+  };
+}
+
+const moment = z.number().int().min(0).max(8_640_000_000_000_000);
+const planShape = z.object({
+  name: z.string().max(MAX_CALL_NAME),
+  description: z.string().max(MAX_PLAN_TEXT),
+  start: moment,
+  end: moment,
+  alert: z.number().int().min(0).max(10_080).nullable(),
+  projectId: id.nullable(),
+  people,
+  packages: z.array(id).max(MAX_PLAN_PACKAGES),
+});
+
+/** Those to come, or those that were: one's own, or those of a project or a package. */
+export const plansList = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({ projectId: id.optional(), packageId: id.optional(), past: z.boolean().optional() })
+      .parse(input),
+  )
+  .handler(async ({ context, data: { past, ...data } }) => {
+    try {
+      const { sql, asks } = await openPlans(context.userId);
+      const now = Date.now();
+      return {
+        ok: true as const,
+        plans: await readPlans(sql, asks, {
+          ...data,
+          ...(past ? { to: now, last: true } : { from: now }),
+        }),
+      };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+export const planRead = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, asks } = await openPlans(context.userId);
+      return { ok: true as const, plan: await readPlan(sql, asks, data.id) };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+/** Plan one or, with its id, change it. `left`: those who may not be in it. */
+export const planSave = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({ was: z.object({ id, version: z.number().int() }).nullable(), plan: planShape })
+      .parse(input),
+  )
+  .handler(async ({ context, data: { was, plan } }) => {
+    try {
+      const { sql, actor, asks } = await openPlans(context.userId);
+      notTooFast(context.userId);
+      const done = was
+        ? { id: was.id, ...(await changePlan(sql, actor, asks, was.id, was.version, plan)) }
+        : await createPlan(sql, actor, asks, plan);
+      const left = await peopleNames(sql, done.left);
+      return { ok: true as const, id: done.id, left: left.map((one) => one.name) };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+export const planDo = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z.object({ id, what: z.enum(["yes", "no", "cancel"]) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor, asks } = await openPlans(context.userId);
+      notTooFast(context.userId);
+      if (data.what === "cancel") await cancelPlan(sql, actor, asks, data.id);
+      else await answerPlan(sql, context.userId, data.id, data.what);
+      return { ok: true as const };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+/** The call of a planned one, to enter it like any other. */
+export const planEnter = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ id }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, actor } = await openCalls(context.userId);
+      notTooFast(context.userId);
+      return { ok: true as const, ...(await openPlan(sql, actor, data.id)) };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+export const callsInCalendar = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({ from: moment, to: moment })
+      .refine(({ from, to }) => to - from <= 400 * 86_400_000)
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql, asks } = await openPlans(context.userId);
+      return { ok: true as const, ...(await plansInCalendar(sql, asks, data.from, data.to)) };
+    } catch (error) {
+      return callFailure(error);
+    }
+  });
+
+export const callsCalendarShow = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ shown: z.boolean() }).parse(input))
+  .handler(async ({ context, data }) => {
+    try {
+      const { sql } = await openCalls(context.userId);
+      await showPlans(sql, context.userId, data.shown);
+      return { ok: true as const };
     } catch (error) {
       return callFailure(error);
     }

@@ -22,7 +22,7 @@ import { Chosen, PeopleList } from "@/components/ui/PeopleList";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { MAX_CALL_TEXT, runsCall, type Call, type CallPerson } from "@/domain/calls";
 import { callInvite, callPeople } from "@/server/calls.functions";
-import { PRIMARY } from "./Lobby";
+import { PRIMARY } from "./look";
 
 const ICON =
   "grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";

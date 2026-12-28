@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { countLabel, noticeText, type Notice } from "@/domain/notices";
 import { useDesktopWindows } from "@/app/desktop-windows";
-import { t } from "@/app/i18n";
+import { intl, t } from "@/app/i18n";
 import { toast } from "@/app/toast";
 import { noticeClear, noticeList, noticeOpen } from "@/server/notices.functions";
 
@@ -23,7 +23,9 @@ export const useNotices = create<State>(() => ({ unread: 0, list: null, fresh: [
 const FRESH_MS = 7000;
 
 export const saysNotice = (notice: Notice) => {
-  const { text, values } = noticeText(notice);
+  const { text, values } = noticeText(notice, (at) =>
+    new Date(at).toLocaleString(intl(), { dateStyle: "medium", timeStyle: "short" }),
+  );
   return t(text, values);
 };
 

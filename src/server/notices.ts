@@ -19,6 +19,7 @@ type Input = {
   people: readonly string[];
   target: NoticeTarget;
   conversationId?: string;
+  when?: number;
   /** Said again within ten minutes and not read yet, it is not said twice. */
   once?: boolean;
 };
@@ -37,7 +38,7 @@ export async function notice(sql: Sql, input: Input): Promise<void> {
     const rows = await sql<{ user_id: string }>`
       insert into notice (user_id, id, kind, actor_name, title, target, conversation_id, created_at)
       select u.id, ${id}, ${input.kind}, ${input.actor}, ${title},
-        ${JSON.stringify(input.target)}::jsonb, ${conversationId}, ${now}::bigint
+        ${JSON.stringify(input.when ? { ...input.target, when: input.when } : input.target)}::jsonb, ${conversationId}, ${now}::bigint
       from "user" u where u.id = any(string_to_array(${people.join("\n")}, E'\\n'))
         and not (${input.once ?? false}::boolean and exists (select 1 from notice n
           where n.user_id = u.id and n.read_at is null and n.kind = ${input.kind}
@@ -54,6 +55,7 @@ export async function notice(sql: Sql, input: Input): Promise<void> {
           kind: input.kind,
           actor: input.actor,
           title,
+          ...(input.when ? { when: input.when } : {}),
           conversationId,
           at: now,
           read: false,
@@ -72,6 +74,15 @@ export async function unreadNotices(sql: Sql, userId: string): Promise<number> {
   return Number(rows[0]?.n ?? 0);
 }
 
+/** As it is kept: some drivers give it as its text. */
+type Kept = (NoticeTarget & { when?: number }) | string | null;
+const keptOf = (kept: Kept) =>
+  typeof kept === "string" ? (JSON.parse(kept) as NoticeTarget & { when?: number }) : kept;
+const whenOf = (kept: Kept) => {
+  const when = keptOf(kept)?.when;
+  return when ? { when } : {};
+};
+
 export async function listNotices(sql: Sql, userId: string): Promise<Notice[]> {
   const rows = await sql<{
     id: string;
@@ -81,8 +92,9 @@ export async function listNotices(sql: Sql, userId: string): Promise<Notice[]> {
     conversation_id: string | null;
     created_at: number;
     read_at: number | null;
+    target: Kept;
   }>`
-    select id, kind, actor_name, title, conversation_id, created_at, read_at from notice
+    select id, kind, actor_name, title, conversation_id, created_at, read_at, target from notice
     where user_id = ${userId} order by created_at desc, id limit ${SHOWN}
   `;
   return rows.map((row) => ({
@@ -90,6 +102,7 @@ export async function listNotices(sql: Sql, userId: string): Promise<Notice[]> {
     kind: row.kind,
     actor: row.actor_name,
     title: row.title,
+    ...whenOf(row.target),
     conversationId: row.conversation_id,
     at: Number(row.created_at),
     read: row.read_at !== null,
@@ -120,11 +133,10 @@ export async function clearNotices(sql: Sql, userId: string): Promise<void> {
 }
 
 export async function targetOf(sql: Sql, userId: string, id: string): Promise<NoticeTarget | null> {
-  const rows = await sql<{ target: NoticeTarget | string | null }>`
+  const rows = await sql<{ target: Kept }>`
     select target from notice where user_id = ${userId} and id = ${id}
   `;
-  const target = rows[0]?.target ?? null;
-  return typeof target === "string" ? (JSON.parse(target) as NoticeTarget) : target;
+  return keptOf(rows[0]?.target ?? null);
 }
 
 export async function sweepNotices(sql: Sql, now = Date.now()): Promise<void> {

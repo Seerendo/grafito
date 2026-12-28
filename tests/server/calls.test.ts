@@ -98,6 +98,7 @@ await db.exec(`
   create table api_token (id text);
   create table file_blob (key text primary key, data bytea not null default ''::bytea,
     created_at timestamptz not null default now());
+  create table call_plan (call_id text);
   create table workspace (org_id text primary key, owner_id text, share_id text);
   create table share_grant (share_id text, user_id text, access text, expires_at bigint);
   insert into "user" values ${[...PEOPLE, "sin", "ws"].map((id) => `('${id}','${id}')`).join(",")};

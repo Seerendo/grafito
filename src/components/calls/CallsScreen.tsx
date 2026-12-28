@@ -7,7 +7,9 @@ import { t } from "@/app/i18n";
 import { useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { CallRoom } from "./CallRoom";
-import { Before, Lobby, PLAIN, PRIMARY, Recorded } from "./Lobby";
+import { Before, Lobby, Recorded } from "./Lobby";
+import { PLAIN, PRIMARY } from "./look";
+import { PlanPage } from "./Plans";
 
 /** The window of the video calls: choosing one, the look before entering, and the call. */
 export function CallsScreen() {
@@ -113,7 +115,9 @@ export function CallsScreen() {
     );
   return (
     <WindowScreen>
-      {wanted ? (
+      {place?.plan && !wanted ? (
+        <PlanPage key={place.plan} id={place.plan} onBack={() => setPlace({ kind: "calls" })} />
+      ) : wanted ? (
         <Before key={wanted} callId={wanted} onBack={back} />
       ) : (
         <Lobby onPick={(id) => setPlace({ kind: "calls", call: id })} />

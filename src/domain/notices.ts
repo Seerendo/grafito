@@ -19,6 +19,11 @@ export const NOTICE_KINDS = [
   "recording",
   "recording-cut",
   "recording-lost",
+  "call-planned",
+  "call-moved",
+  "call-off",
+  "call-out",
+  "call-soon",
   "federation",
   "update-new",
   "update-soon",
@@ -57,6 +62,8 @@ export type Notice = {
   actor: string;
   /** The document, the group or whatever it is about. */
   title: string;
+  /** The hour of what is told, to be said in that of whoever reads. */
+  when?: number;
   conversationId: string | null;
   at: number;
   read: boolean;
@@ -76,6 +83,11 @@ const SAYS: Record<NoticeKind, string> = {
   recording: "La grabación «{1}» está guardada",
   "recording-cut": "La grabación «{1}» se detuvo antes de tiempo. Lo grabado está guardado",
   "recording-lost": "No se pudo guardar la grabación «{1}»",
+  "call-planned": "{0} te convoca a la videollamada «{1}»: {2}",
+  "call-moved": "{0} cambió la hora de la videollamada «{1}»: {2}",
+  "call-off": "{0} canceló la videollamada «{1}»: {2}",
+  "call-out": "Ya no estás entre los convocados a la videollamada «{1}»: {2}",
+  "call-soon": "La videollamada «{1}» va a empezar: {2}",
   federation: "Federación: revisa «{1}»",
   "update-new": "Hay una versión nueva de Grafito: {1}",
   "update-soon": "Mañana toca actualizar Grafito a la versión {1}",
@@ -100,15 +112,25 @@ const SAYS: Record<NoticeKind, string> = {
   "work-rule-paused": "Se ha parado la regla «{1}». Mira por qué en las reglas del proyecto",
 };
 
-/** The sentence of a notice, to be translated with its two values. */
-export function noticeText(notice: Pick<Notice, "kind" | "actor" | "title">): {
+/** The sentence of a notice, to be translated with its values. */
+export function noticeText(
+  notice: Pick<Notice, "kind" | "actor" | "title" | "when">,
+  hour: (at: number) => string = (at) => new Date(at).toISOString(),
+): {
   text: string;
   values: Record<string, string>;
 } {
   // Between two people there is no name to give.
   if (notice.kind === "mention" && !notice.title)
     return { text: "{0} te mencionó", values: { 0: notice.actor } };
-  return { text: SAYS[notice.kind], values: { 0: notice.actor, 1: notice.title } };
+  return {
+    text: SAYS[notice.kind],
+    values: {
+      0: notice.actor,
+      1: notice.title,
+      ...(notice.when ? { 2: hour(notice.when) } : {}),
+    },
+  };
 }
 
 /** How many there are, as it is written on an icon. */

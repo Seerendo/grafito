@@ -143,6 +143,15 @@ const SUBJECTS: Subject[] = [
       from call_person p join call_room c on c.id = p.call_id where p.user_id = $1 order by c.created_at`,
   },
   {
+    file: "videollamadas-agendadas",
+    query: `select c.name, c.description, c.start_at, c.end_at, c.host_id = $1 as host,
+        (select p.answer from call_plan_person p where p.plan_id = c.id and p.user_id = $1) as answer,
+        c.cancelled_at, c.created_at
+      from call_plan c where c.host_id = $1 or exists (
+        select 1 from call_plan_person p where p.plan_id = c.id and p.user_id = $1)
+      order by c.start_at`,
+  },
+  {
     file: "proyectos/participa",
     query: `select c.code, p.name, r.name as role, m.added_at from project_member m
       join project p on p.id = m.project_id join project_role r on r.id = m.role_id

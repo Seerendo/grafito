@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/Select";
 import type { Call } from "@/domain/calls";
 import { callPlaces, callRecord } from "@/server/calls.functions";
 import type { PickerFolder, PickerPlace } from "@/server/vault-choices";
-import { PLAIN, PRIMARY } from "./Lobby";
+import { PLAIN, PRIMARY } from "./look";
 
 /** The folders of a place in the order of a tree, each with how deep it is. */
 function treeOf(folders: PickerFolder[]): { folder: PickerFolder; depth: number }[] {
