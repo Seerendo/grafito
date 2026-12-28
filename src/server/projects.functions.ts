@@ -11,6 +11,7 @@ import {
   readCatalog,
   saveChoice,
   saveRole,
+  saveRoleRights,
   setProjectOrgs,
 } from "@/server/projects/catalog";
 import { audit, configured, door, notePassing, noteReading } from "@/server/projects/door";
@@ -361,6 +362,32 @@ export const projectRoleSave = createServerFn({ method: "POST" })
       const role = await saveRole(context.sql, context.actor, data);
       await configured(context, `Papel ${data.name.trim()}: nivel ${data.level}`);
       return { id: role };
+    }),
+  );
+
+const rightsShape = z.object({
+  roleId: id,
+  rights: z
+    .array(
+      z.object({
+        typeId: id,
+        sees: z.number().int().min(0).max(1),
+        edits: z.number().int().min(0).max(2),
+        creates: z.boolean(),
+        comments: z.boolean(),
+        deletes: z.boolean(),
+      }),
+    )
+    .max(500),
+});
+export const projectRoleRightsSave = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => rightsShape.parse(input))
+  .handler(
+    door(rightsShape, async (context, data) => {
+      const name = await saveRoleRights(context.sql, context.actor, data.roleId, data.rights);
+      await configured(context, `Papel ${name}: permisos por tipo`);
+      return {};
     }),
   );
 

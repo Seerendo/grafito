@@ -124,7 +124,7 @@ export async function flushWorkMail(sql: Sql, now = Date.now()): Promise<number>
         coalesce(w.level, p.level) as level, p.level as project_level, w.reserved,
         exists (select 1 from project_access(m.user_id) a where a.project_id = p.id)
           and (m.package_id is null or (w.deleted_at is null and w.project_id = m.project_id
-            and (not w.reserved or work_reserved_for(w.id, m.user_id)))) as seen
+            and work_seen(w.id, m.user_id))) as seen
       from work_mail m join project p on p.id = m.project_id
       join project_code c on c.project_id = p.id and c.current
       left join work_package w on w.id = m.package_id
@@ -223,7 +223,7 @@ export async function tellDates(sql: Sql, now = Date.now()): Promise<void> {
           and ${addDays(today, 1)}::date
         and coalesce(w.deadline, w.end_date) <> ${today}::date
         and exists (select 1 from project_access(u.id) a where a.project_id = p.id)
-        and (not w.reserved or work_reserved_for(w.id, u.id))
+        and work_seen(w.id, u.id)
       order by w.number
     `;
     for (const row of rows) {

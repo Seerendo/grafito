@@ -173,7 +173,6 @@ export type Ticket = {
 export async function ticketOf(sql: Sql, actor: Actor, packageId: string): Promise<Ticket | null> {
   const [row] = await sql<{
     project_id: string;
-    reserved: boolean;
     queue_id: string | null;
     queue: string;
     requester_id: string;
@@ -186,7 +185,7 @@ export async function ticketOf(sql: Sql, actor: Actor, packageId: string): Promi
     rating: number | null;
     rating_note: string;
   }>`
-    select w.project_id, w.reserved, t.queue_id, q.name as queue, r.id as requester_id,
+    select w.project_id, t.queue_id, q.name as queue, r.id as requester_id,
       r.name as requester, r.email, t.channel, t.verified, t.opened_at, t.first_reply_at, t.rating,
       t.rating_note
     from work_package w left join desk_ticket t on t.package_id = w.id
@@ -194,7 +193,7 @@ export async function ticketOf(sql: Sql, actor: Actor, packageId: string): Promi
     where w.id = ${packageId}
   `;
   if (!row || !(await levelIn(sql, actor.id, row.project_id))) throw missingPackage();
-  await requireSeen(sql, actor, { id: packageId, reserved: row.reserved });
+  await requireSeen(sql, actor, { id: packageId });
   if (!row.queue_id) return null;
   const mails = await sql<{ kind: string; outcome: string; reason: string; at: number }>`
     select kind, outcome, reason, at from desk_mail
@@ -302,7 +301,8 @@ export async function listTickets(
       and (${ask.queueId}::text is null or t.queue_id = ${ask.queueId})
       and (${ask.query.trim()} = '' or lower(w.title) like ${like} or lower(r.name) like ${like}
         or r.email like ${like} or lower(c.code || '-' || lpad(w.number::text, 4, '0')) like ${like})
-      and (not w.reserved or work_reserved_for(w.id, ${actor.id}))
+      and ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut(${actor.id})))
+        or work_reserved_for(w.id, ${actor.id}))
     order by (t.first_reply_at is not null or w.closed_at is not null), t.opened_at desc, w.id
     limit ${LISTED + 1}
   `;

@@ -142,27 +142,33 @@ const SHOWS = `${COLUMNS}${FROM}`;
 
 /** What the person reaches; and of what is reserved in it, what is theirs, asked once for all the rows. */
 export const reachOf = (access: string) => `with recursive reach as materialized (${access}),
+  shut as materialized (select project_id, type_id from work_types_shut($1)),
   theirs as materialized (
     select w.id from work_package w join reach r on r.project_id = w.project_id
-    where w.reserved and (r.level = 3 or $1 in (w.author_id, w.assignee_id, w.responsible_id)
+    where (w.reserved or (w.project_id, w.type_id) in (select project_id, type_id from shut)) and (r.level = 3 or $1 in (w.author_id, w.assignee_id, w.responsible_id)
       or exists (select 1 from work_person x
         where x.package_id = w.id and x.user_id = $1 and x.role <> 'watcher')
       or exists (select 1 from work_team_member t join work_team g on g.id = t.team_id
         where t.team_id = w.team_id and t.user_id = $1 and g.archived_at is null)))`;
 const REACH = reachOf("select project_id, level from project_access($1)");
 
-/** Of a reserved one, only for its people and who manages: goes wherever packages are read. The same as work_reserved_for(). */
-export const SEEN = "(not w.reserved or w.id in (select id from theirs))";
+/**
+ * A reserved one, or one of a type the person's roles do not show, is only for its people and who
+ * manages: goes wherever packages are read. The same as work_seen().
+ */
+export const seenIn = (row: string) =>
+  `((not ${row}.reserved and (${row}.project_id, ${row}.type_id) not in (select project_id, type_id from shut))
+    or ${row}.id in (select id from theirs))`;
+export const SEEN = seenIn("w");
 
 /** The same for one that was read already. */
 export async function requireSeen(
   sql: Sql,
   actor: Pick<Actor, "id">,
-  row: { id: string; reserved: unknown },
+  row: { id: string },
 ): Promise<void> {
-  if (!row.reserved) return;
   const [seen] = await sql<{ yes: boolean }>`
-    select work_reserved_for(${row.id}, ${actor.id}) as yes
+    select work_seen(${row.id}, ${actor.id}) as yes
   `;
   if (!seen?.yes) throw missingPackage();
 }
@@ -341,6 +347,46 @@ export const holdLinks = (tx: Sql) =>
 export const holdTree = (tx: Sql, projectId: string) =>
   tx`select pg_advisory_xact_lock(hashtext(${`grafito packages ${projectId}`}))`;
 
+/** What somebody may do with a package because of its type; who manages the project, everything. */
+export type Right = "sees" | "edits" | "comments" | "deletes";
+export type Rights = Record<Right, boolean>;
+
+export async function rightsIn(
+  sql: Sql,
+  actor: Pick<Actor, "id">,
+  row: { id: string; project_id: string; type_id: string },
+): Promise<Rights> {
+  const [told] = await sql<{ edits: boolean; comments: boolean; deletes: boolean }>`
+    select r.edits = 2 or (r.edits = 1 and work_reserved_for(${row.id}, ${actor.id})) as edits,
+      r.comments, r.deletes
+    from work_type_rights(${actor.id}) r
+    where r.project_id = ${row.project_id} and r.type_id = ${row.type_id}
+  `;
+  return { sees: true, ...(told ?? { edits: true, comments: true, deletes: true }) };
+}
+
+/** The types this person does not make in a project. */
+export const notMadeBy = async (sql: Sql, personId: string, projectId: string) =>
+  new Set(
+    (
+      await sql<{ type_id: string }>`
+        select type_id from work_type_rights(${personId})
+        where project_id = ${projectId} and not creates
+      `
+    ).map((row) => row.type_id),
+  );
+
+export async function requireCreates(
+  sql: Sql,
+  actor: Pick<Actor, "id">,
+  projectId: string,
+  typeIds: readonly string[],
+): Promise<void> {
+  const not = await notMadeBy(sql, actor.id, projectId);
+  if (typeIds.some((id) => not.has(id)))
+    throw new ProjectError("Tu papel no crea paquetes de ese tipo en el proyecto.", "forbidden");
+}
+
 /**
  * Hold a package while something in it changes: first its project, so that it is not archived nor
  * anybody taken out meanwhile (those hold it `for update`; making others does not wait for this),
@@ -355,7 +401,8 @@ export async function holdPackage(
     deleted = false,
     tree = false,
     links = false,
-  }: { deleted?: boolean; tree?: boolean; links?: boolean } = {},
+    right = "edits",
+  }: { deleted?: boolean; tree?: boolean; links?: boolean; right?: Right } = {},
 ): Promise<Held> {
   await tx`savepoint before_holding`;
   for (let tries = 0; tries < 3; tries += 1) {
@@ -375,8 +422,10 @@ export async function holdPackage(
     if (!project || !row || row.project_id !== at.project_id) continue;
     const mine = await levelIn(tx, actor.id, at.project_id);
     if (!mine) throw missingPackage();
-    await requireSeen(tx, actor, { id, reserved: row.reserved });
+    await requireSeen(tx, actor, { id });
     if (mine < level) throw new ProjectError("Tu papel en el proyecto no lo permite.", "forbidden");
+    if (level === LEVEL.work && mine < LEVEL.manage && !(await rightsIn(tx, actor, row))[right])
+      throw new ProjectError("Tu papel no lo permite con este tipo de paquete.", "forbidden");
     if (project.archived_at !== null)
       throw new ProjectError("El proyecto está archivado: recupéralo para cambiarlo.");
     if ((row.deleted_at !== null) !== deleted)
@@ -724,6 +773,8 @@ export async function createPackage(
       where u.project_id = ${projectId} and u.type_id = ${input.typeId}
     `;
     if (!type) throw new ProjectError("Ese tipo no se usa en este proyecto.");
+    // What somebody without an account asks for (server/desk) is made for them.
+    if (actor.via !== "desk") await requireCreates(tx, actor, projectId, [input.typeId]);
     const next = cleanPatch(input, type.planning);
     const given = PACKAGE_FIELDS.filter(
       (field) => next[field] != null && next[field] !== "" && next[field] !== false,
@@ -918,7 +969,10 @@ export async function applyChange(
       locked.map((field) => ({ field, message: "En este estado no se puede cambiar." })),
     );
   await checkPatch(tx, row.project_id, next, changed, row.id);
-  if (changed.has("typeId")) await checkType(tx, row, next.typeId!);
+  if (changed.has("typeId")) {
+    await requireCreates(tx, actor, row.project_id, [next.typeId!]);
+    await checkType(tx, row, next.typeId!);
+  }
   if (changed.has("classification")) {
     const was = stricter(row.level ?? row.project_level, row.project_level);
     const will = stricter(next.classification ?? row.project_level, row.project_level);

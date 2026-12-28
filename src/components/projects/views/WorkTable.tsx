@@ -84,14 +84,10 @@ export function WorkTable({
     view.query.sort.length > 0,
     () => void load(),
   );
+  const makes = options.types.filter((type) => !options.notMade.includes(type.id));
   const quick =
     adds && projectId ? (
-      <QuickAdd
-        projectId={projectId}
-        types={options.types}
-        parent={null}
-        onMade={() => void load()}
-      />
+      <QuickAdd projectId={projectId} types={makes} parent={null} onMade={() => void load()} />
     ) : null;
   if (error)
     return (
@@ -405,7 +401,7 @@ export function WorkTable({
                       <td colSpan={width} style={{ paddingLeft: `${(depth + 2) * 1.25}rem` }}>
                         <QuickAdd
                           projectId={projectId}
-                          types={options.types}
+                          types={makes}
                           parent={inside}
                           onMade={() => void load()}
                           onClose={() => setInside(null)}

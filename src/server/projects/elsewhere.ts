@@ -25,13 +25,13 @@ export async function readCitations(
   actor: Actor,
   id: string,
 ): Promise<{ projectId: string; may: boolean; citations: Citation[] }> {
-  const [row] = await sql<{ project_id: string; reserved: boolean; open: boolean }>`
-    select w.project_id, w.reserved, w.deleted_at is null and p.archived_at is null as open
+  const [row] = await sql<{ project_id: string; open: boolean }>`
+    select w.project_id, w.deleted_at is null and p.archived_at is null as open
     from work_package w join project p on p.id = w.project_id where w.id = ${id}
   `;
   const level = row && (await levelIn(sql, actor.id, row.project_id));
   if (!level) throw missingPackage();
-  await requireSeen(sql, actor, { id, reserved: row.reserved });
+  await requireSeen(sql, actor, { id });
   const rows = await sql<Citation>`
     select c.instance_id as "instanceId", coalesce(f.name, '') as instance,
       c.remote_project_id as "projectId", c.remote_package_id as "packageId",

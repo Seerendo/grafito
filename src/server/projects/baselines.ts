@@ -295,7 +295,8 @@ async function readBaseline(
        coalesce(w.start_date, w.end_date) as start, w.end_date as finish,
        w.estimated_minutes as minutes, w.deleted_at is not null as trashed,
        (w.project_id in (select project_id from reach)
-         and (not w.reserved or work_reserved_for(w.id, $1))) as seen
+         and ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut($1)))
+        or work_reserved_for(w.id, $1))) as seen
      from work_package w join work_type t on t.id = w.type_id
      join project_code c on c.project_id = w.project_id and c.current
      where (w.project_id = $2 and w.deleted_at is null)

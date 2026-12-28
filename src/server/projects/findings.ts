@@ -146,8 +146,8 @@ export async function findingsOf(
   actor: Pick<Actor, "id">,
   packageId: string,
 ): Promise<FindingListed[]> {
-  const [row] = await sql<{ id: string; project_id: string; reserved: boolean }>`
-    select id, project_id, reserved from work_package where id = ${packageId}
+  const [row] = await sql<{ id: string; project_id: string }>`
+    select id, project_id from work_package where id = ${packageId}
   `;
   if (!row) throw new ProjectError("Ese paquete no existe o no puedes verlo.", "missing");
   await requireLevel(sql, actor.id, row.project_id, LEVEL.read);

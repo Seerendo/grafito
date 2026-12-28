@@ -93,6 +93,7 @@ test("the extension comes off, and while it is off no door opens for anybody", a
     query: "",
     subjectId: "x",
     roleId: "direccion",
+    rights: [],
     memberId: "x",
     userId: "x",
     member: true,

@@ -237,7 +237,8 @@ export async function namesOfLinks(
         || ' ' || w.title
       from work_package w join project_access(${personId}) a on a.project_id = w.project_id
       join project_code c on c.project_id = w.project_id and c.current
-      where w.deleted_at is null and (not w.reserved or work_reserved_for(w.id, ${personId}))
+      where w.deleted_at is null and ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut(${personId})))
+        or work_reserved_for(w.id, ${personId}))
         and w.id = any(string_to_array(${ids("package")}, E'\\n'))
   `;
   for (const row of rows) names.set(row.id, row.name);

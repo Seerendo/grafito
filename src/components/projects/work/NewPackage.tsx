@@ -69,7 +69,7 @@ export function NewPackage({
   const [more, setMore] = useState(false);
   const secret = useSecretCheck();
   const formId = useId();
-  const types = (form?.types ?? []).filter((one) => !issues || one.issue);
+  const types = (form?.types ?? []).filter((one) => one.creates && (!issues || one.issue));
   const type = types.find((one) => one.id === typeId);
   const milestone = type?.planning === "milestone";
   const backwards = !milestone && !!startDate && !!endDate && endDate < startDate;
@@ -100,7 +100,7 @@ export function NewPackage({
       .then((answer) => {
         if (!answer?.ok) return setTrouble(failed(answer));
         setForm(answer);
-        const usable = answer.types.filter((one) => !issues || one.issue);
+        const usable = answer.types.filter((one) => one.creates && (!issues || one.issue));
         if (usable[0]) choose(usable[0].id, usable);
       });
     void projectPeople({ data: { id: projectId } })

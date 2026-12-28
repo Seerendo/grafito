@@ -131,7 +131,7 @@ export function vote(
   if (!ask.approves && !note) throw new ProjectError("Di por qué lo rechazas.");
   return sql.transaction(async (tx) => {
     // The last vote makes the step, which is part of the plan.
-    const row = await holdPackage(tx, actor, packageId, LEVEL.work, { tree: true });
+    const row = await holdPackage(tx, actor, packageId, LEVEL.work, { tree: true, right: "sees" });
     const waiting = await waitingOf(tx, packageId);
     const step = waiting && stepOf(row, waiting);
     if (!step?.approval || waiting.id !== ask.approvalId)
@@ -200,7 +200,7 @@ export function withdraw(
   approvalId: string,
 ): Promise<{ projectId: string }> {
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, packageId);
+    const row = await holdPackage(tx, actor, packageId, LEVEL.work, { right: "sees" });
     const waiting = await waitingOf(tx, packageId);
     if (waiting?.id !== approvalId)
       throw new ProjectError("Eso ya no espera aprobación: mira cómo está ahora.", "conflict");
@@ -256,8 +256,7 @@ export async function votersOf(sql: Sql, packageId: string): Promise<string[]> {
   for (const { id } of people) {
     if (may.length >= 100) break;
     const [seen] = await sql<{ yes: boolean }>`
-      select not reserved or work_reserved_for(id, ${id}) as yes from work_package
-      where id = ${packageId}
+      select work_seen(${packageId}, ${id}) as yes
     `;
     if (!seen?.yes) continue;
     const mine = await levelIn(sql, id, row.project_id);
@@ -292,7 +291,8 @@ export async function approvableBy(sql: Sql, personId: string): Promise<string[]
     where a.state = 'waiting' and a.asked_by is distinct from ${personId}
       and not exists (select 1 from work_approval_vote v
         where v.approval_id = a.id and v.user_id = ${personId})
-      and (not w.reserved or work_reserved_for(w.id, ${personId}))
+      and ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut(${personId})))
+        or work_reserved_for(w.id, ${personId}))
     order by a.asked_at limit 1000
   `;
   const roles = new Map(

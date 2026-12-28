@@ -14,7 +14,7 @@ import {
   type Actor,
   type Change,
 } from "./access.ts";
-import { holdPackage, missingPackage, type Held } from "./packages.ts";
+import { holdPackage, missingPackage, type Held, requireCreates } from "./packages.ts";
 
 /** Taking packages to another project, to the trash and back, and starting them from a template. */
 
@@ -89,6 +89,15 @@ export async function movePackage(
         "Ya está en marcha y allí sigue otro flujo: solo lo mueve quien dirige el proyecto.",
         "forbidden",
       );
+    const types = await tx<{ type_id: string }>`
+      select distinct type_id from work_package where id = any(string_to_array(${ids}, E'\\n'))
+    `;
+    await requireCreates(
+      tx,
+      actor,
+      to.id,
+      types.map((one) => one.type_id),
+    );
     const ticket = await tx`
       select 1 from desk_ticket where package_id = any(string_to_array(${ids}, E'\\n')) limit 1
     `;
@@ -238,7 +247,7 @@ export async function trashPackage(
   inside: "with" | "up",
 ): Promise<{ projectId: string }> {
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, id, LEVEL.work, { tree: true });
+    const row = await holdPackage(tx, actor, id, LEVEL.work, { tree: true, right: "deletes" });
     const within = (await treeOf(tx, row.project_id, id))
       .map((one) => one.id)
       .filter((one) => one !== id);
@@ -295,6 +304,7 @@ export async function restorePackage(
       deleted: true,
       tree: true,
       links: true,
+      right: "deletes",
     });
     if (row.mine < LEVEL.manage && row.author_id !== actor.id)
       throw new ProjectError("Tu papel en el proyecto no lo permite.", "forbidden");

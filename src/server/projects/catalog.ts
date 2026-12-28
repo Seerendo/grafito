@@ -27,12 +27,25 @@ export type CatalogRole = {
   /** In how many projects somebody has it. */
   projects: number;
 };
+/** What a role may do with one type of package, when it is not all its level says. */
+export type RoleRights = {
+  roleId: string;
+  typeId: string;
+  sees: number;
+  edits: number;
+  creates: boolean;
+  comments: boolean;
+  deletes: boolean;
+};
 export type CatalogChoice = Tag & { kind: ChoiceKind; archived: boolean };
 
-export async function readCatalog(
-  sql: Sql,
-): Promise<{ roles: CatalogRole[]; choices: CatalogChoice[]; orgIds: string[] }> {
-  const [roles, choices, orgs] = await Promise.all([
+export async function readCatalog(sql: Sql): Promise<{
+  roles: CatalogRole[];
+  rights: RoleRights[];
+  choices: CatalogChoice[];
+  orgIds: string[];
+}> {
+  const [roles, choices, orgs, rights] = await Promise.all([
     sql<CatalogRole>`
       select r.id, r.name, r.level, r.archived,
         (select count(distinct m.project_id)::int from project_member m where m.role_id = r.id) as projects
@@ -43,8 +56,12 @@ export async function readCatalog(
       order by kind, archived, position, id
     `,
     sql<{ org_id: string }>`select org_id from project_org_enabled order by org_id`,
+    sql<RoleRights>`
+      select role_id as "roleId", type_id as "typeId", sees, edits, creates, comments, deletes
+      from project_role_type order by role_id, type_id
+    `,
   ]);
-  return { roles, choices, orgIds: orgs.map((org) => org.org_id) };
+  return { roles, rights, choices, orgIds: orgs.map((org) => org.org_id) };
 }
 
 export function requireConfigures(actor: Actor): void {
@@ -102,6 +119,38 @@ export async function saveRole(
         "Hay proyectos que solo dirige gente con ese papel: dales otro antes.",
       );
     return id;
+  });
+}
+
+/** What a role may do with each type. All of it is not written: it is what the level says already. */
+export async function saveRoleRights(
+  sql: Sql,
+  actor: Actor,
+  roleId: string,
+  rights: readonly Omit<RoleRights, "roleId">[],
+): Promise<string> {
+  requireConfigures(actor);
+  return sql.transaction(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('grafito project roles'))`;
+    const [role] = await tx<{ name: string; level: number }>`
+      select name, level from project_role where id = ${roleId}
+    `;
+    if (!role) throw new ProjectError("Ese papel no existe.", "missing");
+    if (Number(role.level) === 3)
+      throw new ProjectError("Quien dirige el proyecto lo puede todo: no se le quita por tipos.");
+    await tx`delete from project_role_type where role_id = ${roleId}`;
+    for (const one of rights) {
+      const all = one.sees === 1 && one.edits === 2 && one.creates && one.comments && one.deletes;
+      if (all) continue;
+      const made = await tx`
+        insert into project_role_type (role_id, type_id, sees, edits, creates, comments, deletes)
+        select ${roleId}, id, ${one.sees}::int, ${one.edits}::int, ${one.creates}::boolean,
+          ${one.comments}::boolean, ${one.deletes}::boolean from work_type where id = ${one.typeId}
+        on conflict do nothing returning type_id
+      `;
+      if (!made[0]) throw new ProjectError("Ese tipo ya no existe.", "missing");
+    }
+    return role.name;
   });
 }
 

@@ -43,6 +43,8 @@ import {
   type ListedPackage,
   type PackageType,
   type Row,
+  seenIn,
+  notMadeBy,
 } from "./packages.ts";
 import { progressAmong } from "./progress.ts";
 
@@ -99,7 +101,7 @@ const DUE = "coalesce(w.deadline, w.end_date)";
 const BLOCKED = `(w.closed_at is null and exists (select 1 from work_relation l
   join work_package b on b.id = l.from_id where l.to_id = w.id and l.kind = 'blocks'
     and b.closed_at is null and b.deleted_at is null and b.project_id in (select project_id from reach)
-    and (not b.reserved or b.id in (select id from theirs))
+    and ${seenIn("b")}
     and ${levelOf("b")} in (select level from open_levels)))`;
 
 const COLUMN: Record<string, string> = {
@@ -955,6 +957,19 @@ export async function optionsFor(sql: Sql, actor: Actor, projectId: string | nul
           order by lower(u.name), u.id limit 500`,
     readFields(sql),
   ]);
-  return { projects, types, choices, teams, versions, sprints, people, fields, me: actor.id };
+  /** The types they do not make in this project. */
+  const notMade = projectId ? [...(await notMadeBy(sql, actor.id, projectId))] : [];
+  return {
+    projects,
+    types,
+    notMade,
+    choices,
+    teams,
+    versions,
+    sprints,
+    people,
+    fields,
+    me: actor.id,
+  };
 }
 export type WorkOptions = Awaited<ReturnType<typeof optionsFor>>;

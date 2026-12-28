@@ -93,7 +93,8 @@ export async function loadPlan(
       w.schedule_mode, w.duration_days, w.duration_from, w.not_before, w.actual_start, w.actual_end,
       w.estimated_minutes, w.allocation_percent, w.assignee_id, w.start_date, w.end_date,
       w.deadline, w.closed_at,
-      (not w.reserved or work_reserved_for(w.id, ${actor.id})) as seen
+      ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut(${actor.id})))
+        or work_reserved_for(w.id, ${actor.id})) as seen
     from work_package w join work_type t on t.id = w.type_id join work_choice s on s.id = w.status_id
     where w.project_id = ${projectId} and w.deleted_at is null order by w.position, w.number
   `;

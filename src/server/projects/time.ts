@@ -202,7 +202,7 @@ async function holdEntry(tx: Sql, actor: Actor, id: string) {
     select package_id from work_time_entry where id = ${id}
   `;
   if (!at) throw gone();
-  const row = await holdPackage(tx, actor, at.package_id, LEVEL.work);
+  const row = await holdPackage(tx, actor, at.package_id, LEVEL.work, { right: "sees" });
   const [entry] = await tx<EntryRow>`
     select * from work_time_entry where id = ${id} and package_id = ${row.id} for update
   `;
@@ -272,7 +272,7 @@ export async function addTime(sql: Sql, actor: Actor, ask: NewTime): Promise<Log
   if (!UUID.test(id)) throw wrong("id", "El id debe ser un UUID.");
   requireMinutes(ask.minutes);
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, ask.packageId, LEVEL.work);
+    const row = await holdPackage(tx, actor, ask.packageId, LEVEL.work, { right: "sees" });
     await holdDays(tx, actor.id, [ask.day]);
     // Whose it is, or where, is not said.
     const [before] = await tx<{ user_id: string | null; package_id: string; version: number }>`
@@ -479,14 +479,13 @@ export async function timeOf(
 ): Promise<PackageTime> {
   const [at] = await sql<{
     project_id: string;
-    reserved: boolean;
     deleted: boolean;
     estimated: number | null;
     remaining: number | null;
     archived: boolean;
     approves: boolean;
   }>`
-    select w.project_id, w.reserved, w.deleted_at is not null as deleted,
+    select w.project_id, w.deleted_at is not null as deleted,
       w.estimated_minutes as estimated, w.remaining_minutes as remaining,
       p.archived_at is not null as archived, p.approves_time as approves
     from work_package w join project p on p.id = w.project_id where w.id = ${packageId}
@@ -494,7 +493,7 @@ export async function timeOf(
   const mine = at ? await levelIn(sql, actor.id, at.project_id) : 0;
   // In the trash, as the package: only for who could bring it back.
   if (!at || !mine || (at.deleted && mine < LEVEL.work)) throw missingPackage();
-  await requireSeen(sql, actor, { id: packageId, reserved: at.reserved });
+  await requireSeen(sql, actor, { id: packageId });
   const everyone = mine >= LEVEL.manage;
   const [sums] = await sql<{ total: number; own: number }>`
     select coalesce(sum(minutes) filter (where state <> 'rejected'), 0)::int as total,

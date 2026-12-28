@@ -287,7 +287,7 @@ export async function progressOfPackage(
   if (!row) throw missingPackage();
   const level = await levelIn(sql, actor.id, row.project_id);
   if (!level) throw missingPackage();
-  await requireSeen(sql, actor, { id: packageId, reserved: row.reserved });
+  await requireSeen(sql, actor, { id: packageId });
   const figure = (await progressAmong(sql, [packageId])).get(packageId);
   return {
     inside: figure && !figure.own ? figure.percent : null,

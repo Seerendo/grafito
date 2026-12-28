@@ -38,6 +38,9 @@ import {
   voidApproval,
   type Held,
   type ListedPackage,
+  notMadeBy,
+  rightsIn,
+  type Rights,
 } from "./packages.ts";
 import { approvalOf } from "./approvals.ts";
 import { filesOf } from "./files.ts";
@@ -110,7 +113,7 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
   const mine = row ? await levelIn(sql, actor.id, row.project_id) : 0;
   // In the trash, only for who could bring it back.
   if (!row || !mine || (row.deleted_at !== null && mine < LEVEL.work)) throw missingPackage();
-  await requireSeen(sql, actor, { id, reserved: row.reserved });
+  await requireSeen(sql, actor, { id });
   row.mine = mine;
   const [basic] = await sql<{
     responsible: string | null;
@@ -163,7 +166,9 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     [id, ...children.map((child) => child.id), ...above.map((one) => one.id)],
     id,
   );
-  const changes = mine >= LEVEL.work && !row.archived;
+  const works = mine >= LEVEL.work && !row.archived;
+  const rights: Rights = await rightsIn(sql, actor, row);
+  const changes = works && rights.edits;
   const form = await formFor(sql, row.type_id, row.project_id, row.flow);
   const flow = readFlow(row.flow);
   const [links, files, approval] = await Promise.all([
@@ -263,9 +268,13 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     steps: changes && row.deleted_at === null && !approval ? await stepsFor(sql, actor, row) : [],
     may: {
       change: changes && row.deleted_at === null,
+      comment: works && rights.comments && row.deleted_at === null,
       manage: mine >= LEVEL.manage && !row.archived,
       reserve: changes && (mine >= LEVEL.manage || row.author_id === actor.id),
-      remove: changes && (mine >= LEVEL.manage || (row.author_id === actor.id && !children.length)),
+      remove:
+        works &&
+        rights.deletes &&
+        (mine >= LEVEL.manage || (row.author_id === actor.id && !children.length)),
     },
   };
 }
@@ -527,7 +536,7 @@ export async function addComment(
   const body = longText(ask.body);
   if (!body) throw new ProjectError("Escribe un comentario.");
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, id);
+    const row = await holdPackage(tx, actor, id, LEVEL.work, { right: "comments" });
     // An answer to an answer goes with the first one: there is one level.
     const [first] = ask.replyTo
       ? await tx<{ id: string }>`
@@ -572,7 +581,7 @@ export async function setComment(
   text: string | null,
 ): Promise<{ projectId: string }> {
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, id);
+    const row = await holdPackage(tx, actor, id, LEVEL.work, { right: "comments" });
     const [comment] = await tx<{ author_id: string | null; body: string }>`
       select author_id, body from work_comment
       where id = ${commentId} and package_id = ${id} and deleted_at is null for update
@@ -719,12 +728,12 @@ export async function packageHistory(
   id: string,
   before?: number,
 ): Promise<{ changes: ProjectChange[]; more: boolean; projectId: string }> {
-  const [at] = await sql<{ project_id: string; deleted: boolean; reserved: boolean }>`
-    select project_id, reserved, deleted_at is not null as deleted from work_package where id = ${id}
+  const [at] = await sql<{ project_id: string; deleted: boolean }>`
+    select project_id, deleted_at is not null as deleted from work_package where id = ${id}
   `;
   const mine = at ? await levelIn(sql, actor.id, at.project_id) : 0;
   if (!at || !mine || (at.deleted && mine < LEVEL.work)) throw missingPackage();
-  await requireSeen(sql, actor, { id, reserved: at.reserved });
+  await requireSeen(sql, actor, { id });
   const rows = await sql<{
     id: number;
     at: number;
@@ -821,7 +830,7 @@ export async function redactChange(
 /** What the forms of a project choose from. */
 export async function packageChoices(sql: Sql, actor: Actor, projectId: string) {
   await requireLevel(sql, actor.id, projectId, LEVEL.read);
-  const [types, choices, teams, versions, sprints, fields, rows] = await Promise.all([
+  const [types, choices, teams, versions, sprints, fields, rows, notMade] = await Promise.all([
     sql<ListedPackage["type"] & { template: string; flow: unknown }>`
       select t.id, t.name, t.icon, t.color, t.planning, t.issue, t.template, f.definition as flow
       from project_type u join work_type t on t.id = u.type_id
@@ -848,6 +857,7 @@ export async function packageChoices(sql: Sql, actor: Actor, projectId: string) 
     `,
     readFields(sql),
     readFormRows(sql, projectId),
+    notMadeBy(sql, actor.id, projectId),
   ]);
   return {
     choices,
@@ -858,7 +868,11 @@ export async function packageChoices(sql: Sql, actor: Actor, projectId: string) 
     types: types.map(({ flow, ...type }) => {
       const read = readFlow(flow);
       const needed = read ? neededFields(read) : undefined;
-      return { ...type, form: formOf(fields, rows, { typeId: type.id, projectId, needed }) };
+      return {
+        ...type,
+        creates: !notMade.has(type.id),
+        form: formOf(fields, rows, { typeId: type.id, projectId, needed }),
+      };
     }),
   };
 }

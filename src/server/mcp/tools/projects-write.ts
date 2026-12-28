@@ -73,16 +73,15 @@ export async function reachable(
     project_id: string;
     level: Level | null;
     project_level: Level;
-    reserved: boolean;
     deleted: boolean;
   }>`
-    select w.project_id, w.level, p.level as project_level, w.reserved,
+    select w.project_id, w.level, p.level as project_level,
       w.deleted_at is not null as deleted
     from work_package w join project p on p.id = w.project_id where w.id = ${id}
   `;
   if (!row || row.deleted || !(await levelIn(sql, actor.id, row.project_id)))
     throw missingPackage();
-  await requireSeen(sql, actor, { id, reserved: row.reserved });
+  await requireSeen(sql, actor, { id });
   if (!levels.includes(stricter(row.level ?? row.project_level, row.project_level)))
     throw missingPackage();
   await noteReading(context, row.project_id);

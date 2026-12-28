@@ -50,7 +50,7 @@ export function Comments({
   };
   const one = (comment: PackageComment) => {
     const own = comment.authorId === me;
-    const live = pkg.may.change && !comment.deleted;
+    const live = pkg.may.comment && !comment.deleted;
     return (
       <article key={comment.id} data-comment={comment.id} className="grid gap-1 text-sm">
         <header className="flex flex-wrap items-baseline gap-x-2">
@@ -155,7 +155,7 @@ export function Comments({
         ) : (
           <p className="text-sm text-muted">{t("Todavía no hay comentarios.")}</p>
         )}
-        {pkg.may.change ? (
+        {pkg.may.comment ? (
           <Writer
             people={people}
             action={t("Comentar")}

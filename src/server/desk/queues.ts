@@ -103,7 +103,8 @@ export async function readQueues(sql: Sql, actor: Actor, projectId: string) {
     left join mail_account a on a.id = q.mail_account_id
     left join desk_ticket t on t.queue_id = q.id
     left join work_package w on w.id = t.package_id and w.deleted_at is null and w.closed_at is null
-      and (not w.reserved or work_reserved_for(w.id, ${actor.id}))
+      and ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut(${actor.id})))
+        or work_reserved_for(w.id, ${actor.id}))
     where q.project_id = ${projectId}
     group by q.id, u.name, a.email order by lower(q.name), q.id
   `;

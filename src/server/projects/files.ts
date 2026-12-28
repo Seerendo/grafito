@@ -149,7 +149,8 @@ export async function fileToOpen(
     join project p on p.id = w.project_id
     join project_access(${personId}) a on a.project_id = w.project_id
     where f.id = ${id} and (w.deleted_at is null or a.level >= ${LEVEL.work}::integer)
-      and (not w.reserved or work_reserved_for(w.id, ${personId}))
+      and ((not w.reserved and (w.project_id, w.type_id) not in (select project_id, type_id from work_types_shut(${personId})))
+        or work_reserved_for(w.id, ${personId}))
   `;
   if (!row) return null;
   const level = stricter(row.level ?? row.project_level, row.project_level);
