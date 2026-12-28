@@ -234,6 +234,20 @@ Compared in December 2026 with OpenProject 18.0 installed on the same computer. 
 | **19. Hours for reports**          | Rows and columns one chooses, by project, date and person, to a spreadsheet and to PDF, with the permissions of the hours                                                                                                                                                                 |
 | **20. Before changing a workflow** | Types, roles and projects reached by a workflow, with filters, before it is changed or archived. Today it says the types and how many projects, and asks before archiving                                                                                                                 |
 
+**Reports, in detail** (phase 19). OpenProject has them in «Time and costs»: filters, axes of rows and columns, and units. Grafito has **no equivalent page**.
+
+| What                     | Grafito today                                                                                                       | Missing                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Properties one chooses   | Yes, the columns of a view, custom fields too, in their order                                                       | —                                                                                     |
+| Data to a file           | «Datos en CSV» and «Datos en XLSX»: a row for each package, its group as a column, a heading that stays and filters | —                                                                                     |
+| A report to a file       | «Informe en XLSX»: the groups of the view with how many, sums of estimated and remaining hours, points and amounts  | Seen before it is saved; PDF                                                          |
+| Groups                   | One, by rows                                                                                                        | A second one, and columns: a table that crosses two properties                        |
+| Hours that were logged   | Each one's own, to CSV and XLSX, and those of a package in its page                                                 | Those of a project by person, day, week or month, for who may see the hours of others |
+| Kept for another day     | The saved view keeps columns, group and filters                                                                     | Templates of reports, of one's own or of the project                                  |
+| What its access lets out | Yes: only what one sees, less what its classification does not let out, and it says how many are left               | The same rule for the table on the screen                                             |
+
+Proposed: one page, «Informes», opened from the project and from a view («Hacer un informe», with its filters and columns already in it). One chooses rows, columns and what is measured (how many, estimated, remaining or logged hours, points, an amount); the table is made on the server, with subtotals and a total, and each figure opens the list that makes it. It is saved as a template, and goes to XLSX and, through the print of the browser, to PDF. In three deliveries: 19.1 the table and its access, 19.2 logged hours, 19.3 templates and paper.
+
 **Smaller, for the next round.** Custom fields when narrow: name, format and use one under the other in each row, with a menu of actions named after its field, instead of a table that is moved sideways.
 
 OpenProject says that its boards other than the basic one are an add-on of its paid edition; here there would be no difference.

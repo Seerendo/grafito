@@ -4150,6 +4150,19 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | «Ajustar al proyecto» shows the bar, and the wheel over the drawing takes back to what is above         | ✅     |
 | The notice of the calendar folds and unfolds; when narrow it starts folded                              | ✅     |
 
+## Round 212: diagrams, a new package and a project with nothing
+
+`tests/e2e/projects-ux.e2e.mjs` and `work-views.e2e.mjs` in Chrome; `flow-drawing.test.ts` and `xlsx.test.ts` in Node.
+
+| Test                                                                                                                          | Result |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------ |
+| The drawing of a workflow has the transitions of its matrix, no more and no less, across and down; no state over another      | ✅     |
+| «Ajustar todo» shows every state at 1536, 1024 and 382 px; bigger three times, a state is still whole; tools and actions stay | ✅     |
+| A new package: assignment, priority and dates in sight without moving at 1536 px; one under the other at 382 px               | ✅     |
+| A project with nothing: who runs it gets its first steps and the way to its settings; who reads, and one archived, no button  | ✅     |
+| Relations at 1536 and 382 px: letters of 11 px or more, 44 px to press, ties with their name, the detail one press away       | ✅     |
+| A workbook has a heading that stays, columns as wide as they need and its group; the report, its groups and its total         | ✅     |
+
 ## Useful commands
 
 ```bash
