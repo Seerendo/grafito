@@ -344,9 +344,9 @@ The MCP server (`/api/mcp`) has these tools:
 
 - **To read**: `list_projects`, `read_project`, `list_project_options` (the ids of organizations,
   types, priorities, teams and people that the others ask for), `list_work_packages`, `read_work_package`,
-  `read_project_schedule`, `read_workload` (figures of the plan, not of how anybody works) and
+  `read_project_schedule`, `read_work_calendar`, `read_workload` (figures of the plan, not of how anybody works) and
   `simulate_schedule_change`, which writes nothing.
-- **To write**, as the person and with `via: mcp` in the history: `create_project`,
+- **To write**, as the person and with `via: mcp` in the history: `set_work_calendar`, `set_project_member`, `create_project`,
   `create_work_package`, `update_work_package`, `transition_work_package`, `comment_work_package`,
   `link_work_packages`, `link_project_document` and `log_work_time`. A read-only key does not get
   them. A change that would move other packages of the plan is answered as a preview, with
@@ -354,10 +354,19 @@ The MCP server (`/api/mcp`) has these tools:
 - **To propose**: `propose_work_plan` leaves a list of packages, changes and dependencies. A person
   sees in **Planificación** what it would do, and applies all of it or discards it.
 
-`create_project` takes the organization by its id or its name; without it, that of the project above.
-A package is only assigned to somebody who is already in the project: a person adds them in Grafito.
+`set_work_calendar` writes the working days, the time zone and the holidays of the installation or of an
+organization, for whoever configures the projects, or of a project, for whoever runs it. What is not
+said stays, and no package moves. The calendars of people are not reached.
 
-None deletes, approves, gives access or changes a level.
+`create_project` takes the organization by its id or its name; without it, that of the project above.
+A package is only assigned to somebody who is already in the project.
+
+`set_project_member` puts a person, a team or an organization in a project with a role, or gives them
+another, for whoever runs it. It wants an exact name, login or id: otherwise it writes nothing and
+answers who it may be. It takes nobody out, does not change one's own role and leaves out people of
+other instances.
+
+None deletes, approves or changes a level.
 
 They need `projects.use` and the extension on.
 Assistants of other instances do not get them. What the classification keeps from assistants is not

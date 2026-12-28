@@ -4261,6 +4261,20 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | A tree of packages with dates, hours and labels, its dependencies and what is done: no date changes                                    | ✅     |
 | Rehearsal, not kept, on the local stack: a program with 4 projects, 306 packages and 211 dependencies, with no error and no date moved | ✅     |
 
+## Round 220: the work calendar and who is in a project, through MCP
+
+`mcp-projects-write.test.ts`; `mcp.e2e.mjs`, `projects.e2e.mjs` and `planning.e2e.mjs`.
+
+| Test                                                                                                                                                          | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `read_work_calendar` and `set_work_calendar`: of the installation and of an organization, only whoever configures the projects; of a project, whoever runs it | ✅     |
+| What is not said stays, a holiday sent twice is one, and an old version is a conflict                                                                         | ✅     |
+| Without a calendar a dependency is refused and says why; set from the assistant, it goes in                                                                   | ✅     |
+| `set_project_member`: only whoever runs the project, and only an exact name, login or id; otherwise who it may be, and nothing written                        | ✅     |
+| Adding a participant: found by any of their names, in any order and without accents; who may not use the projects is shown with why                           | ✅     |
+| The options of a list are apart from each other, the one pointed at from the chosen one                                                                       | ✅     |
+| One's own role, people of no projects and a project of others are refused; the history says `mcp`                                                             | ✅     |
+
 ## Useful commands
 
 ```bash

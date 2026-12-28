@@ -1246,6 +1246,8 @@ become sixteen: filters of one list, not tools.
 | `comment_work_package`, `link_work_packages`, `link_project_document` | 10    | comment, relate, link a document                         |
 | `log_work_time`                                                       | 10    | One's own time                                           |
 | `read_project_schedule`, `read_workload`, `simulate_schedule_change`  | 10    | schedule, critical path, load                            |
+| `read_work_calendar`, `set_work_calendar`                             | 14    | Working days, not of people                              |
+| `set_project_member`                                                  | 14    | A role in a project, by who runs it                      |
 | `propose_work_plan`                                                   | 10    | Plans that a person applies                              |
 
 - Schedule, critical path, workload and proposals belong to [scheduling](PROJECTS-SCHEDULING.md). A proposal is saved
@@ -1255,7 +1257,7 @@ become sixteen: filters of one list, not tools.
 - The policy `mcp` of the level is applied **in the query**, so it also holds for counts.
 - `vaultTools` filters by permission, not by extension. It needs a small change so these do not appear
   while Proyectos is off. Each one checks it when it runs as well.
-- `create` takes an `id` too. No tool deletes, adds members, changes roles or levels, or approves:
+- `create` takes an `id` too. No tool deletes, takes members out, changes levels or approves:
   **an assistant does not vote**. History says `via: mcp`.
 - Visitors of other instances have a closed list of tools (`visitor.tools`), so they do not get these.
 
