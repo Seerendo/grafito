@@ -130,6 +130,25 @@ for (const engine of engines)
       await calendars.getByRole("checkbox", { name: "Mis tareas" }).uncheck();
       await calendars.getByRole("checkbox", { name: `Taller ${stamp}` }).uncheck();
       await shown.waitFor({ state: "detached" });
+      // With a slow server, two boxes one after another: none of them comes back, not for a moment.
+      const mine = calendars.getByRole("checkbox", { name: "Mis tareas" });
+      const project = calendars.getByRole("checkbox", { name: `Taller ${stamp}` });
+      await root.route("**/_serverFn/**", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        await route.continue().catch(() => null);
+      });
+      await mine.check();
+      await project.check();
+      for (let i = 0; i < 25; i++) {
+        assert.deepEqual([await mine.isChecked(), await project.isChecked()], [true, true]);
+        await root.waitForTimeout(100);
+      }
+      await root.unroute("**/_serverFn/**");
+      await root.reload();
+      await mine.waitFor();
+      assert.deepEqual([await mine.isChecked(), await project.isChecked()], [true, true]);
+      await mine.uncheck();
+      await project.uncheck();
     });
 
     step("a chat is linked, a rule writes there and its reference opens the package", async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ownColor } from "@/app/calendar/entry";
+import { chosenFirst } from "@/app/calendar/saves";
 import { askPlace, type Failed } from "@/app/elsewhere";
 import {
   asksFor,
@@ -83,10 +84,17 @@ export function useCalendarsElsewhere(from: number, to: number) {
   const running = useRef<AbortController | null>(null);
   const key = `${from}-${to}`;
 
-  const readPlaces = useCallback(async () => {
-    const found = await placesToLook().catch(() => null);
-    if (found) setPlaces(found);
-  }, []);
+  const [{ read, save }] = useState(chosenFirst);
+  const readPlaces = useCallback(
+    () =>
+      read(
+        () => placesToLook().catch(() => null),
+        (found) => {
+          if (found) setPlaces(found);
+        },
+      ),
+    [read],
+  );
   useEffect(() => {
     void readPlaces();
   }, [readPlaces]);
@@ -215,8 +223,10 @@ export function useCalendarsElsewhere(from: number, to: number) {
           : one,
       ),
     );
-    await calendarPreference({ data: { id: calendar.key, shown: see } }).catch(() => null);
-    await readPlaces();
+    await save(
+      () => calendarPreference({ data: { id: calendar.key, shown: see } }).catch(() => null),
+      readPlaces,
+    );
   };
   const reload = useCallback(async () => {
     await Promise.all([readPlaces(), load()]);
