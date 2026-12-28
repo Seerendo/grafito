@@ -12,6 +12,7 @@ import { eligible, unchanged } from "./eligibility";
 import { preparePassages } from "./passage-store";
 import { citePassages, passageMatches, selectPassages } from "./passage-search";
 import { connectPassages, connectionCandidates } from "./passage-connections";
+import { classify } from "./discovery";
 import { documentsEnabled } from "./run";
 
 export const noTopics = (state: TopicResult["state"]): TopicResult => ({
@@ -26,12 +27,13 @@ export async function topicMatches(
   sql: Sql,
   owner: string,
   request: TopicRequest,
-  mode: "explore" | "filing" = "explore",
+  mode: "explore" | "filing" | { targets: string[] } = "explore",
 ): Promise<TopicResult> {
   if (!(await documentsEnabled(sql))) return noTopics("off");
   const source = "source" in request ? request.source : "";
   const model = encoder();
-  const recent = await recentIds(sql, owner);
+  const batch = typeof mode === "object" ? mode.targets : undefined;
+  const recent = batch ? { ids: batch, limited: false } : await recentIds(sql, owner);
   const ids = source ? [source, ...recent.ids.filter((id) => id !== source)] : recent.ids;
   const rows = await eligible(sql, owner, ids);
   if (source && rows[0]?.id !== source) return noTopics("absent");
@@ -45,9 +47,9 @@ export async function topicMatches(
         : undefined
       : ready.get(source)?.vector;
   const anchor = "source" in request ? request.anchor : undefined;
-  const pending = mode === "explore" && (await preparePassages(sql, owner, rows, model));
+  const pending = mode !== "filing" && (await preparePassages(sql, owner, rows, model));
   const probe =
-    source && mode === "explore"
+    source && mode !== "filing"
       ? await connectionCandidates(
           sql,
           owner,
@@ -55,6 +57,7 @@ export async function topicMatches(
           ready.get(source)!,
           !!endpoint() && !model.failed(),
           anchor,
+          batch,
         )
       : undefined;
   if (anchor && !probe?.parts.length) return noTopics("absent");
@@ -102,7 +105,10 @@ export async function topicMatches(
   if (anchor && !connected?.focus) return noTopics("absent");
   const paired = connected?.matches ?? [];
   const pairedIds = new Set(paired.map((hit) => hit.id));
-  const visible = [...paired, ...matches.filter((hit) => !pairedIds.has(hit.id))].slice(
+  const ranked = [...paired, ...matches.filter((hit) => !pairedIds.has(hit.id))];
+  if (source && !anchor && mode !== "filing")
+    await classify(sql, owner, source, rows, ranked, corpus, !!batch);
+  const visible = (batch ? ranked.filter((hit) => hit.finding) : ranked).slice(
     0,
     source ? 12 : 500,
   );

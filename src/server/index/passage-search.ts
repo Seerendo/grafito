@@ -32,8 +32,10 @@ export async function passageCandidates(
   keys: string[],
   semantic: boolean,
   exclude?: string,
+  targets?: string[],
 ) {
   if (!keys.length) return [];
+  const restrict = targets ? JSON.stringify(targets) : null;
   return sql<Hit>`
     with probe as (select array(select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb)) as keys),
     targeted as (
@@ -42,10 +44,12 @@ export async function passageCandidates(
          where k=any(probe.keys)) as weight
       from discovery_passage s cross join probe
       where s.user_id=${owner} and s.buckets && probe.keys and s.doc_id is distinct from ${exclude ?? null}
+      and (${restrict}::jsonb is null or s.doc_id in(select jsonb_array_elements_text(${restrict}::jsonb)))
       order by weight desc,s.seq,s.doc_id limit ${LIMIT + 1}
     ), sample as (
       select doc_id,seq,0 as weight from discovery_passage
       where ${semantic} and user_id=${owner} and embedding is not null and doc_id is distinct from ${exclude ?? null}
+      and (${restrict}::jsonb is null or doc_id in(select jsonb_array_elements_text(${restrict}::jsonb)))
       order by doc_id,seq limit 513
     ), picked as (
       select doc_id,seq,max(weight) as weight from

@@ -60,6 +60,7 @@ export async function connectionCandidates(
   profile: Profile,
   semantic: boolean,
   anchor?: PassageAnchor,
+  targets?: string[],
 ) {
   const { parts, limited } = await sourceParts(sql, owner, source, profile, semantic, anchor);
   // Round-robin vocabulary sampling lets the final page contribute even for large files.
@@ -77,7 +78,7 @@ export async function connectionCandidates(
   const wordLimit = 768;
   for (const word of [...words].slice(0, wordLimit)) keys.add(word);
   const withVectors = semantic && parts.some((p) => !!p.vector);
-  const hits = await passageCandidates(sql, owner, [...keys], withVectors, source.id);
+  const hits = await passageCandidates(sql, owner, [...keys], withVectors, source.id, targets);
   return {
     parts,
     keys: [...keys],
