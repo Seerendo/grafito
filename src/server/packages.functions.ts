@@ -331,12 +331,19 @@ export const packageUnrelate = createServerFn({ method: "POST" })
   );
 
 const mentions = z.array(id).max(50).default([]);
+const itemShape = z.object({
+  kind: z.enum(["document", "portfolio"]),
+  id: z.string().min(1).max(200),
+  shareId: z.string().min(1).max(200).nullable(),
+});
 const commentShape = z.object({
   id,
   body: text,
   replyTo: id.nullable().default(null),
   mentions,
   public: z.boolean().default(false),
+  files: z.array(id).max(20).default([]),
+  documents: z.array(itemShape).max(20).default([]),
 });
 export const packageComment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -366,11 +373,7 @@ export const packageCommentSet = createServerFn({ method: "POST" })
 
 const documentShape = z.object({
   id,
-  pick: z.object({
-    kind: z.enum(["document", "portfolio"]),
-    id: z.string().min(1).max(200),
-    shareId: z.string().min(1).max(200).nullable(),
-  }),
+  pick: itemShape,
   purpose: z.enum(PURPOSES).default("reference"),
 });
 export const packageDocument = createServerFn({ method: "POST" })

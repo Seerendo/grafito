@@ -79,7 +79,13 @@ export async function tellPeople(
       rows.map((one) => one.user_id).filter((id) => id !== actor.id && !except.includes(id)),
       { projectId: row.project_id, packageIds: [packageId], actor: actor.name },
     ),
-    target: { view: { kind: "projects", work: ref } },
+    target: {
+      view: {
+        kind: "projects",
+        work: ref,
+        ...(why === "comment" || why === "mention" ? { tab: "actividad" } : {}),
+      },
+    },
     once: true,
   });
 }

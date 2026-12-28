@@ -17,10 +17,10 @@ const answered = (error: unknown): never => {
 };
 
 /** Refuse before the bytes are sent, and again before they are kept. */
-export async function workFileDoor(userId: string, packageId: string): Promise<void> {
+export async function workFileDoor(userId: string, packageId: string, talk = false): Promise<void> {
   try {
     const { sql, actor } = await openProjects(userId);
-    await mayPutFile(sql, actor, packageId);
+    await mayPutFile(sql, actor, packageId, talk);
   } catch (error) {
     answered(error);
   }

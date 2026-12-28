@@ -69,6 +69,7 @@ export function MarkdownView({
   onTag,
   noteExists,
   onToggleTask,
+  onLink,
   resolveFile,
   externalImages = true,
   variant = "app",
@@ -80,6 +81,8 @@ export function MarkdownView({
   noteExists: (title: string) => boolean;
   /** Without this callback, checkboxes render but cannot be toggled. */
   onToggleTask?: (line: number) => void;
+  /** A link of its own: whether it was opened here. */
+  onLink?: (href: string) => boolean;
   /** A file of the vault by name, for ![images](foto.png) and ![[embeds]]. */
   resolveFile?: (name: string) => Document | null;
   /** Images from other sites; off in shared views (they would tell those sites who reads). */
@@ -177,6 +180,13 @@ export function MarkdownView({
           } else if (link.dataset.tag) {
             event.preventDefault();
             onTag(link.dataset.tag);
+          } else if (
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey &&
+            onLink?.(link.getAttribute("href") ?? "")
+          ) {
+            event.preventDefault();
           }
         }}
       />

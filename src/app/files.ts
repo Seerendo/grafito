@@ -98,12 +98,19 @@ export async function uploadVaultFile(
     /** A file sent in the chat: its conversation, and its measures when it is a picture. */
     chat?: { conversationId: string; width: number | null; height: number | null };
     /** A file put in a work package. */
-    work?: { packageId: string; evidence: boolean };
+    work?: { packageId: string; evidence: boolean; talk?: boolean };
     onSent?: (bytes: number) => void;
     /** Stopped by signal, the parts sent stay here and the next call goes on after them. */
     held?: HeldUpload;
   } = {},
-): Promise<{ key: string; size: number; doc?: Document; revision?: number; file?: ChatFile }> {
+): Promise<{
+  key: string;
+  size: number;
+  doc?: Document;
+  revision?: number;
+  file?: ChatFile;
+  work?: { id: string };
+}> {
   const signal = options.signal;
   const name = options.name ?? file.name;
   // Every request of one import carries its id, so the server's events can be followed.
@@ -127,7 +134,7 @@ export async function uploadVaultFile(
         size: file.size,
         ...target,
         ...(chat ? { chat: chat.conversationId } : {}),
-        ...(options.work ? { work: options.work.packageId } : {}),
+        ...(options.work ? { work: options.work.packageId, talk: options.work.talk } : {}),
       }),
       signal,
     });

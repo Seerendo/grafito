@@ -34,6 +34,8 @@ const start = z.object({
   shareId: z.string().min(1).max(80).nullable().optional(),
   chat: z.string().min(1).max(80).optional(),
   work: z.string().min(1).max(80).optional(),
+  /** The file of a package goes with a comment. */
+  talk: z.boolean().optional(),
 });
 
 function megabytes(bytes: number): string {
@@ -67,7 +69,7 @@ export const Route = createFileRoute("/api/files/uploads")({
             return apiError(413, scanTooLarge(body.data.name));
           const { chat, work } = body.data;
           if (chat && work) return apiError(400, "Un archivo va a un solo sitio.");
-          if (work) await workFileDoor(userId, work);
+          if (work) await workFileDoor(userId, work, body.data.talk);
           if (chat) {
             requirePermission(profile, PERMISSION.chatUse, "No tienes permiso para usar el chat.");
             await requireConversation(sql, userId, chat, true);

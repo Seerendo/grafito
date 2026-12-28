@@ -1,13 +1,16 @@
 import { FileText, Folder, Lock, Paperclip, Plus, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { t } from "@/app/i18n";
+import { useWorkCodes } from "@/app/projects/codes";
+import { openItem } from "@/app/projects/items";
 import { PLAIN } from "@/app/projects/look";
 import { PERSON_LABEL, PURPOSE_LABEL, RELATION_CHOICES, tried } from "@/app/projects/work";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
 import { VaultPicker } from "@/components/vault/VaultPicker";
 import { PURPOSES, RELATIONS, type PersonRole, type Purpose } from "@/domain/projects/package";
+import { withRefs } from "@/domain/projects/refs";
 import {
   packageDocument,
   packageDocuments,
@@ -31,15 +34,22 @@ const LIST = "divide-y divide-line overflow-hidden rounded-xl border border-line
 
 /** A text of a package, written in Markdown. */
 export function Prose({ source, title }: { source: string; title: string }) {
+  const known = useWorkCodes();
+  const linked = useMemo(() => withRefs(source, known), [source, known]);
   return (
     <Suspense fallback={<p className="text-sm whitespace-pre-wrap">{source}</p>}>
       <MarkdownView
-        source={source}
+        source={linked}
         title={title}
         onWiki={() => undefined}
         onTag={() => undefined}
         noteExists={() => false}
         externalImages={false}
+        onLink={(href) => {
+          const ref = /^\/projects\?work=([\w-]+)$/.exec(href)?.[1];
+          if (ref) useDesktopWindows.getState().open({ kind: "projects", work: ref });
+          return Boolean(ref);
+        }}
       />
     </Suspense>
   );
@@ -75,7 +85,7 @@ export function FindPackage({
   label: string;
   /** Only of this project. */
   projectId?: string;
-  not: string;
+  not?: string;
   onPick: (found: ListedPackage) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -277,10 +287,7 @@ export function Documents({ pkg, onChange }: { pkg: ReadPackage; onChange: () =>
                 {view ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (view.view) useDesktopWindows.getState().open(view.view);
-                      else if (view.href) window.open(view.href, "_blank", "noopener");
-                    }}
+                    onClick={() => openItem(view)}
                     className="min-h-11 min-w-32 flex-1 py-2 text-left [overflow-wrap:anywhere] hover:underline"
                   >
                     {view.title}

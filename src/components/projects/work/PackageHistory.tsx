@@ -1,15 +1,14 @@
-import { ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
 import { t } from "@/app/i18n";
-import { PLAIN, showDay, showTime } from "@/app/projects/look";
+import { showDay, showTime } from "@/app/projects/look";
 import { CODE_EVENT } from "@/app/projects/code-look";
 import { DAYS, PLAN_CHOICES } from "@/app/projects/package-form";
 import { fieldLabel, PURPOSE_LABEL, showMinutes, tried } from "@/app/projects/work";
 import { Sure } from "@/components/chat/Sure";
 import { LEVEL_LABEL } from "@/domain/classification";
+import { diffLines } from "@/domain/diff";
 import type { CodeEvent } from "@/domain/projects/code";
 import type { PersonRole, Purpose } from "@/domain/projects/package";
-import { packageChanges, packageRedact } from "@/server/packages.functions";
+import { packageRedact } from "@/server/packages.functions";
 import type { ProjectChange } from "@/server/projects/projects";
 
 const SAYS: Record<string, string> = {
@@ -90,36 +89,16 @@ function shown(field: string, value: Value): string {
     : String(value);
 }
 
-/** What happened in a package, the latest first. Folded until it is opened. */
-export function PackageHistory({
-  id,
+/** One thing that happened: who, when, and each field from what to what. */
+export function ChangeEntry({
+  entry,
   manages,
-  stamp,
+  onEmpty,
 }: {
-  id: string;
+  entry: ProjectChange;
   manages: boolean;
-  /** Changes when the package is read again. */
-  stamp: number;
+  onEmpty: (id: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [changes, setChanges] = useState<ProjectChange[] | null>(null);
-  const [more, setMore] = useState(false);
-  const [error, setError] = useState("");
-  const [emptying, setEmptying] = useState<number | null>(null);
-  const load = useCallback(
-    async (before?: number) => {
-      const answer = await packageChanges({ data: { id, before } }).catch(() => null);
-      setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
-      if (!answer?.ok) return;
-      setChanges((old) => (before && old ? [...old, ...answer.changes] : answer.changes));
-      setMore(answer.more);
-    },
-    [id],
-  );
-  useEffect(() => {
-    if (open) void load();
-  }, [open, load, stamp]);
-
   const said = (entry: ProjectChange) => {
     const value = (field: string) => {
       const change = entry.changes.find((one) => one.field === field);
@@ -160,93 +139,104 @@ export function PackageHistory({
     if (change.field === "approval") return t("La aprobación que esperaba dejó de valer");
     const label =
       change.field === "comment" ? t("Comentario") : (change.label ?? t(fieldLabel(change.field)));
-    return LONG.has(change.field)
-      ? label
-      : `${label}: ${shown(change.field, change.from)} → ${shown(change.field, change.to)}`;
+    return LONG.has(change.field) ? (
+      label
+    ) : (
+      <>
+        <span className="font-medium text-fg">{label}</span>:{" "}
+        <del className="no-underline opacity-80">{shown(change.field, change.from)}</del> →{" "}
+        <span className="text-fg">{shown(change.field, change.to)}</span>
+      </>
+    );
   };
   return (
-    <details
-      data-ui="work-history"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="group/history"
+    <article
+      data-change={entry.kind}
+      className="relative pl-12 text-sm before:absolute before:top-2.5 before:left-5 before:h-px before:w-5 before:bg-line"
     >
-      <summary className="flex h-11 cursor-pointer list-none items-center gap-1 text-base font-semibold">
-        <ChevronRight
-          aria-hidden="true"
-          className="size-4 text-muted group-open/history:rotate-90"
-        />
-        {t("Historial")}
-      </summary>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {t(error)}
-        </p>
-      ) : !changes ? (
-        <p className="text-sm text-muted">{t("Cargando…")}</p>
-      ) : (
-        <div className="grid gap-4">
-          <ol className="grid gap-4">
-            {changes.map((entry) => (
-              <li key={entry.id} className="border-l-2 border-line pl-4 text-sm">
-                <p>{said(entry)}</p>
-                <time className="text-xs text-muted">{showTime(entry.at)}</time>
-                {listed(entry).length ? (
-                  <ul className="mt-1 grid gap-0.5 text-muted">
-                    {listed(entry).map((change) => (
-                      <li key={change.field} className="[overflow-wrap:anywhere]">
-                        {line(change)}
-                        {LONG.has(change.field) && change.from ? (
-                          <details className="mt-1">
-                            <summary className="flex h-11 cursor-pointer items-center text-xs">
-                              {t("Ver el antes")}
-                            </summary>
-                            <p className="rounded-md bg-inset p-3 text-xs whitespace-pre-wrap">
-                              {String(change.from)}
-                            </p>
-                          </details>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {noteOf(entry) ? (
-                  <p className="mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
-                    {noteOf(entry)}
-                  </p>
-                ) : null}
-                {manages && entry.changes.some((one) => holdsText(one.field)) ? (
-                  <button
-                    type="button"
-                    onClick={() => setEmptying(entry.id)}
-                    className="mt-1 h-11 rounded-md px-3 text-xs text-muted hover:bg-elevated hover:text-danger"
-                  >
-                    {t("Vaciar esta entrada")}
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-          {more ? (
-            <button type="button" onClick={() => void load(changes.at(-1)?.id)} className={PLAIN}>
-              {t("Ver anteriores")}
-            </button>
-          ) : null}
-        </div>
-      )}
-      {emptying !== null ? (
-        <Sure
-          title={t("Vaciar esta entrada")}
-          text={t(
-            "Se borra lo que dice, para siempre: sirve para lo que no debió escribirse, como una contraseña. Queda escrito quién la vació.",
-          )}
-          action={t("Vaciar")}
-          onClose={() => setEmptying(null)}
-          onYes={async () => {
-            if (await tried(packageRedact({ data: { id, changeId: emptying } }))) await load();
-            setEmptying(null);
-          }}
-        />
+      <p className="[overflow-wrap:anywhere]">
+        {said(entry)} <time className="ml-1 text-xs text-muted">{showTime(entry.at)}</time>
+      </p>
+      {listed(entry).length ? (
+        <ul className="mt-1 grid gap-0.5 text-muted">
+          {listed(entry).map((change) => (
+            <li key={change.field} className="[overflow-wrap:anywhere]">
+              {line(change)}
+              {LONG.has(change.field) && (change.from || change.to) ? (
+                <Compared from={change.from} to={change.to} />
+              ) : null}
+            </li>
+          ))}
+        </ul>
       ) : null}
+      {noteOf(entry) ? (
+        <p className="mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+          {noteOf(entry)}
+        </p>
+      ) : null}
+      {manages && entry.changes.some((one) => holdsText(one.field)) ? (
+        <button
+          type="button"
+          onClick={() => onEmpty(entry.id)}
+          className="mt-1 h-11 rounded-md px-3 text-xs text-muted hover:bg-elevated hover:text-danger"
+        >
+          {t("Vaciar esta entrada")}
+        </button>
+      ) : null}
+    </article>
+  );
+}
+
+/** A long text, line by line: what it lost and what it gained. */
+function Compared({ from, to }: { from: Value; to: Value }) {
+  const lines = diffLines(String(from ?? ""), String(to ?? "")).filter((one) => one.text.trim());
+  return (
+    <details className="mt-1">
+      <summary className="flex min-h-9 cursor-pointer items-center text-xs">
+        {t("Ver qué cambió")}
+      </summary>
+      <div className="max-h-80 overflow-y-auto rounded-md bg-inset p-3 text-xs whitespace-pre-wrap">
+        {lines.map((one, index) =>
+          one.kind === "same" ? (
+            <p key={index}>{one.text}</p>
+          ) : one.kind === "added" ? (
+            <ins key={index} className="block bg-accent/15 text-fg no-underline">
+              + {one.text}
+            </ins>
+          ) : (
+            <del key={index} className="block bg-danger/15 text-fg no-underline">
+              − {one.text}
+            </del>
+          ),
+        )}
+      </div>
     </details>
+  );
+}
+
+export function EmptyChange({
+  id,
+  changeId,
+  onClose,
+  onDone,
+}: {
+  id: string;
+  changeId: number;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  return (
+    <Sure
+      title={t("Vaciar esta entrada")}
+      text={t(
+        "Se borra lo que dice, para siempre: sirve para lo que no debió escribirse, como una contraseña. Queda escrito quién la vació.",
+      )}
+      action={t("Vaciar")}
+      onClose={onClose}
+      onYes={async () => {
+        if (await tried(packageRedact({ data: { id, changeId } }))) await onDone();
+        onClose();
+      }}
+    />
   );
 }

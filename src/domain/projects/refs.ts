@@ -95,3 +95,24 @@ export function proposeCode(name: string, taken: ReadonlySet<string> = new Set()
   for (let n = 2; taken.has(code); n++) code = base.slice(0, MAX_CODE - `${n}`.length) + n;
   return code;
 }
+
+/** What is code, a link or an address already is left as it is. */
+const APART = /(```[\s\S]*?(?:```|$)|`[^`\n]*`|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/\S+)/;
+
+/** The packages a text names, as links. */
+export function withRefs(source: string, known: ReadonlySet<string>): string {
+  if (!known.size) return source;
+  return source
+    .split(APART)
+    .map((part, index) => {
+      if (index % 2) return part;
+      let out = "";
+      let at = 0;
+      for (const found of findRefs(part, known)) {
+        out += `${part.slice(at, found.index)}[${found.text}](/projects?work=${formatRef(found.code, found.number)})`;
+        at = found.index + found.text.length;
+      }
+      return out + part.slice(at);
+    })
+    .join("");
+}

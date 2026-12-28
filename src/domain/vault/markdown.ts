@@ -631,6 +631,9 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): Ren
           const anchor = slugify(decode(href.slice(1)));
           return `<a href="#${escapeHtml(anchor)}" data-goto="${escapeHtml(anchor)}"${titleAttr}>${text}</a>`;
         }
+        // A work package of Grafito itself (domain/projects/refs.ts), not a note.
+        if (/^\/projects\?work=[\w-]+$/.test(href))
+          return `<a href="${href}"${titleAttr} target="_blank" rel="noopener">${text}</a>`;
         const note = noteTarget(href);
         if (note) {
           const exists = options.noteExists ? options.noteExists(note.name) : true;

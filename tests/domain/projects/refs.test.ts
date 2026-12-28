@@ -8,6 +8,7 @@ import {
   parseRef,
   proposeCode,
   refsIn,
+  withRefs,
 } from "../../../src/domain/projects/refs.ts";
 
 const names = (text: string, codes?: Set<string>) =>
@@ -128,4 +129,17 @@ test("a code that was used gets a number and still is a code", () => {
     assert.ok(isCode(code) && !taken.has(code), code);
     taken.add(code);
   }
+});
+
+test("in a text they become links, but not in code, links or addresses", () => {
+  const known = new Set(["MPI"]);
+  assert.equal(withRefs("Ver MPI-42.", known), "Ver [MPI-42](/projects?work=MPI-0042).");
+  for (const same of [
+    "`MPI-42`",
+    "```\nMPI-42\n```",
+    "[MPI-42](https://x.test)",
+    "https://x.test/MPI-42",
+    "ABC-42",
+  ])
+    assert.equal(withRefs(same, known), same);
 });

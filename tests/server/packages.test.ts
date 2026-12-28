@@ -8,11 +8,13 @@ import { closeDatabase, loadFunctions, person, sql } from "./server-functions.ts
 type Functions = Awaited<ReturnType<typeof loadFunctions>>;
 let projects: Functions;
 let fn: Functions;
+let files: typeof import("../../src/server/projects/files.ts");
 let extensions: { forgetExtensionChoice: (id?: string) => void };
 
 before(async () => {
   projects = await loadFunctions("projects.functions.ts");
   fn = await loadFunctions("packages.functions.ts");
+  files = (await loadFunctions("projects/files.ts")) as never;
   extensions = (await loadFunctions("extensions.ts")) as never;
   await sql`insert into app_role (id, name) values ('jefe', 'Jefe')`;
   await sql`insert into app_role_permission (role_id, permission_key)
@@ -312,6 +314,58 @@ test("comments: one's own are corrected, others' are only taken out by who runs 
   assert.equal((await redact("ana")).ok, true);
   assert.doesNotMatch(JSON.stringify(await history()), /clave/);
   assert.ok((await history()).some((item) => item.id === entry.id && item.kind === "redacted"));
+});
+
+test("a comment brings files and documents, and each sees of them what they may", async () => {
+  const { id } = await project();
+  const { id: one } = await make("ana", id);
+  const { id: other } = await make("ana", id);
+  const put = (as: string, packageId: string, key: string) =>
+    files.keepWorkFile(sql as never, { id: as, name: as } as never, {
+      packageId,
+      key: `work/${as}/${key}`,
+      name: `${key}.png`,
+      mime: "image/png",
+      size: 5,
+      evidence: false,
+      talk: true,
+    });
+  const say = (as: string, more: Record<string, unknown>) =>
+    fn.packageComment!({ as, data: { id: one, body: "", replyTo: null, ...more } });
+  // Who only reads sends none; nobody brings what another sent, or what is of another package.
+  await assert.rejects(put("carla", one, "c1"));
+  const mine = (await put("blas", one, "b1")).file.id;
+  const elsewhere = (await put("blas", other, "b2")).file.id;
+  assert.equal((await say("ana", { files: [mine] })).ok, false);
+  assert.equal((await say("blas", { files: [elsewhere] })).ok, false);
+  assert.equal((await say("blas", {})).ok, false);
+  assert.equal((await say("blas", { files: [mine] })).ok, true);
+
+  await sql`insert into vault_state (user_id, revision) values ('ana', 1) on conflict do nothing`;
+  await sql`
+    insert into vault_doc (user_id, id, title, kind, content, created_at, updated_at, rev, deleted)
+    values ('ana', 'acta', 'Acta reservada', 'markdown', '', ${Date.now()}, ${Date.now()}, 1, false)
+  `;
+  const acta = { kind: "document", id: "acta", shareId: null };
+  assert.equal((await say("blas", { body: "x", documents: [acta] })).ok, false);
+  const cited = await say("ana", { body: "Mira", documents: [acta] });
+  assert.equal(cited.ok, true, cited.error ?? "");
+  // Cited again it is the same one.
+  assert.equal((await say("ana", { body: "Otra vez", documents: [acta] })).ok, true);
+  const forBlas = await seen("blas", one);
+  assert.doesNotMatch(JSON.stringify(forBlas), /reservada/);
+  assert.deepEqual(
+    [forBlas.documents.length, forBlas.documents[0].view, forBlas.comments.length],
+    [1, null, 3],
+  );
+  const [first, second] = forBlas.comments;
+  assert.deepEqual([first.files, first.documents], [[mine], []]);
+  assert.deepEqual(second.documents, [forBlas.documents[0].id]);
+
+  // A comment that is taken out leaves its file in the package.
+  await fn.packageCommentSet!({ as: "blas", data: { id: one, partId: first.id, body: null } });
+  const left = await seen("ana", one);
+  assert.deepEqual([left.comments[0].files, left.files.length], [[], 1]);
 });
 
 test("relations are seen from both ends, and one out of reach is not shown nor counted", async () => {

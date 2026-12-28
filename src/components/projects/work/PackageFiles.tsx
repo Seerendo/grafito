@@ -2,6 +2,7 @@ import { Download, Loader2, Paperclip, Upload, X } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { uploadVaultFile, useUploads } from "@/app/files";
 import { t } from "@/app/i18n";
+import { fileLink, isPicture } from "@/app/projects/items";
 import { PLAIN, showTime } from "@/app/projects/look";
 import { tried, useSecretCheck } from "@/app/projects/work";
 import { Sure } from "@/components/chat/Sure";
@@ -13,9 +14,6 @@ import type { PackageFile } from "@/server/projects/files";
 import type { ReadPackage } from "@/server/projects/package-parts";
 import { Section } from "./PackageParts";
 
-/** A picture is shown small; a bigger one, or an SVG, only by its name. */
-const PICTURE = /^image\/(?!svg)/i;
-const MAX_PICTURE = 8 * 1024 * 1024;
 const ICON_BUTTON =
   "grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";
 
@@ -76,8 +74,7 @@ export function PackageFiles({
     setOver(false);
     if (pkg.may.change) void send([...event.dataTransfer.files]);
   };
-  const link = (file: PackageFile) =>
-    `/api/projects/files/${encodeURIComponent(file.id)}?t=${encodeURIComponent(pass)}`;
+  const link = (file: PackageFile) => fileLink(file, pass);
   /** How much of one has gone up, from what the uploads tell (by name and size). */
   const sentOf = (one: Going) => {
     const upload = uploads.find((item) => item.name === one.name && item.total === one.size);
@@ -91,7 +88,7 @@ export function PackageFiles({
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
             {pkg.files.map((file) => (
               <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                {PICTURE.test(file.mime) && file.size <= MAX_PICTURE && pass ? (
+                {isPicture(file) && pass ? (
                   <a
                     href={link(file)}
                     target="_blank"

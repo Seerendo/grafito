@@ -25,9 +25,14 @@ export type PackageFile = {
 };
 
 /** Before the bytes are sent: that they will be taken. */
-export const mayPutFile = (sql: Sql, actor: Actor, packageId: string): Promise<void> =>
+export const mayPutFile = (
+  sql: Sql,
+  actor: Actor,
+  packageId: string,
+  talk = false,
+): Promise<void> =>
   sql.transaction(async (tx) => {
-    await holdPackage(tx, actor, packageId);
+    await holdPackage(tx, actor, packageId, LEVEL.work, { right: talk ? "comments" : "edits" });
   });
 
 /** Write down a file whose bytes are stored and passed the antivirus. */
@@ -41,10 +46,15 @@ export function keepWorkFile(
     mime: string;
     size: number;
     evidence: boolean;
+    /** Sent with a comment: whoever may comment may send it, and it changes nothing approved. */
+    talk?: boolean;
   },
 ): Promise<{ file: PackageFile; projectId: string }> {
   return sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, file.packageId);
+    if (file.talk && file.evidence) throw new ProjectError("Una evidencia no va en un comentario.");
+    const row = await holdPackage(tx, actor, file.packageId, LEVEL.work, {
+      right: file.talk ? "comments" : "edits",
+    });
     // The same upload finished twice, because the first answer was lost: it is there already.
     await tx`select pg_advisory_xact_lock(hashtext(${file.key}))`;
     const twin = (await filesOf(tx, row.id, file.key))[0];
@@ -62,7 +72,7 @@ export function keepWorkFile(
       values (${id}, ${row.id}, ${uploaderId}, ${actor.name}, ${file.key}, ${file.name}, ${file.mime},
         ${file.size}::bigint, ${file.evidence}, ${at}::bigint)
     `;
-    await voidApproval(tx, row.id);
+    if (!file.talk) await voidApproval(tx, row.id);
     await writeChange(
       tx,
       row.project_id,

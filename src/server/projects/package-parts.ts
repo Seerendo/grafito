@@ -61,6 +61,9 @@ export type PackageComment = {
   /** In a ticket: whoever asked reads it too, or wrote it. */
   public: boolean;
   requester: boolean;
+  /** What it brings, by their ids among those of the package. */
+  files: string[];
+  documents: string[];
 };
 export type PackageRelation = {
   id: string;
@@ -498,8 +501,15 @@ async function commentsOf(sql: Sql, id: string): Promise<PackageComment[]> {
     deleted_at: number | null;
     public: boolean;
     requester_id: string | null;
+    files: string[] | null;
+    documents: string[] | null;
   }>`
-    select * from (
+    select last.*,
+      (select array_agg(i.file_id) from work_comment_item i
+        where i.comment_id = last.id and i.file_id is not null) as files,
+      (select array_agg(i.document_id) from work_comment_item i
+        where i.comment_id = last.id and i.document_id is not null) as documents
+    from (
       select c.id, reply_to, author_id, coalesce(r.name, author_name) as author_name, body,
         c.created_at, edited_at, deleted_at, public, requester_id
       from work_comment c left join desk_requester r on r.id = c.requester_id
@@ -517,6 +527,8 @@ async function commentsOf(sql: Sql, id: string): Promise<PackageComment[]> {
     deleted: row.deleted_at !== null,
     public: row.public,
     requester: row.requester_id !== null,
+    files: row.files ?? [],
+    documents: row.documents ?? [],
   }));
 }
 
@@ -531,10 +543,19 @@ export async function addComment(
     public?: boolean;
     /** Written by whoever asked (server/desk). */
     requesterId?: string;
+    /** Files that were sent for it, by whoever writes it. */
+    files?: readonly string[];
+    documents?: readonly ItemPick[];
   },
 ): Promise<{ projectId: string; commentId: string }> {
   const body = longText(ask.body);
-  if (!body) throw new ProjectError("Escribe un comentario.");
+  const { files = [], documents = [] } = ask;
+  const brings = files.length + documents.length > 0;
+  if (!body && !brings) throw new ProjectError("Escribe un comentario.");
+  if (brings && ask.public)
+    throw new ProjectError("Los archivos y los documentos solo van en comentarios internos.");
+  const cited: Item[] = [];
+  for (const pick of documents) cited.push(await itemOf(sql, actor, pick));
   return sql.transaction(async (tx) => {
     const row = await holdPackage(tx, actor, id, LEVEL.work, { right: "comments" });
     // An answer to an answer goes with the first one: there is one level.
@@ -565,6 +586,22 @@ export async function addComment(
         ${actor.via === "mcp" ? `${actor.name} (MCP)` : actor.name}, ${body}, ${now}::bigint,
         ${ask.public ?? false}, ${ask.requesterId ?? null})
     `;
+    if (files.length) {
+      const rows = await tx`
+        insert into work_comment_item (comment_id, file_id)
+        select ${commentId}, f.id from work_file f where f.package_id = ${id}
+          and f.uploader_id = ${actor.id} and f.id = any(string_to_array(${files.join("\n")}, E'\\n'))
+        on conflict do nothing returning file_id
+      `;
+      if (rows.length !== new Set(files).size)
+        throw new ProjectError("Ese archivo ya no está.", "missing");
+    }
+    for (const item of cited)
+      await tx`
+        insert into work_comment_item (comment_id, document_id)
+        values (${commentId}, ${await cite(tx, actor, row, item, "reference")})
+        on conflict do nothing
+      `;
     if (ask.public && !ask.requesterId)
       await queueMail(tx, { packageId: id, kind: "reply", commentId });
     return { projectId: row.project_id, commentId };
@@ -594,6 +631,8 @@ export async function setComment(
       await tx`
         update work_comment set body = '', deleted_at = ${Date.now()}::bigint where id = ${commentId}
       `;
+      // What it brought stays in the package, where it is taken out.
+      await tx`delete from work_comment_item where comment_id = ${commentId}`;
       // Also what it said before each time it was corrected.
       await tx`
         update work_change set kind = 'redacted', changes = '[]'::jsonb
@@ -604,7 +643,10 @@ export async function setComment(
       return { projectId: row.project_id };
     }
     const body = longText(text);
-    if (!body) throw new ProjectError("Escribe un comentario.");
+    const [item] = await tx`
+      select 1 from work_comment_item where comment_id = ${commentId} limit 1
+    `;
+    if (!body && !item) throw new ProjectError("Escribe un comentario.");
     if (body === comment.body) return { projectId: row.project_id };
     await tx`
       update work_comment set body = ${body}, edited_at = ${Date.now()}::bigint where id = ${commentId}
@@ -665,35 +707,60 @@ export async function addDocument(
   id: string,
   { pick, purpose }: { pick: ItemPick; purpose: Purpose },
 ): Promise<void> {
+  const item = await itemOf(sql, actor, pick);
+  await sql.transaction(async (tx) => {
+    await cite(tx, actor, await holdPackage(tx, actor, id), item, purpose);
+  });
+}
+
+type Item = { kind: ItemPick["kind"]; ownerId: string; id: string };
+
+/** What somebody chose, when they may open it. */
+async function itemOf(sql: Sql, actor: Actor, pick: ItemPick): Promise<Item> {
   const ownerId = pick.shareId
     ? (await shareForUser(sql, actor.id, pick.shareId))?.ownerId
     : actor.id;
   const item = ownerId ? { kind: pick.kind, ownerId, id: pick.id } : null;
   if (!item || !(await viewItems(sql, actor.id, [item]))[0])
     throw new ProjectError("Ese documento ya no está, o no puedes abrirlo.", "missing");
-  await sql.transaction(async (tx) => {
-    const row = await holdPackage(tx, actor, id);
-    const made = await tx`
-      insert into work_document (id, project_id, package_id, owner_id, kind, doc_id, purpose,
-        added_by, added_at, stamp)
-      values (${randomUUID()}, ${row.project_id}, ${id}, ${item.ownerId}, ${item.kind}, ${item.id},
-        ${purpose}, ${actor.id}, ${Date.now()}::bigint,
-        case when ${purpose} = 'evidence' then coalesce(work_stamp(${item.ownerId}, ${item.id}), '')
-          else '' end)
-      on conflict do nothing returning id
+  return item;
+}
+
+/** Write it in a package that is held, once; which one it is there. */
+async function cite(
+  tx: Sql,
+  actor: Actor,
+  row: { id: string; project_id: string },
+  item: Item,
+  purpose: Purpose,
+): Promise<string> {
+  const [made] = await tx<{ id: string }>`
+    insert into work_document (id, project_id, package_id, owner_id, kind, doc_id, purpose,
+      added_by, added_at, stamp)
+    values (${randomUUID()}, ${row.project_id}, ${row.id}, ${item.ownerId}, ${item.kind}, ${item.id},
+      ${purpose}, ${actor.id}, ${Date.now()}::bigint,
+      case when ${purpose} = 'evidence' then coalesce(work_stamp(${item.ownerId}, ${item.id}), '')
+        else '' end)
+    on conflict do nothing returning id
+  `;
+  if (!made) {
+    const [there] = await tx<{ id: string }>`
+      select id from work_document where project_id = ${row.project_id} and package_id = ${row.id}
+        and owner_id = ${item.ownerId} and doc_id = ${item.id} and purpose = ${purpose}
     `;
-    // Its title is not written: who reads the history may not be allowed to know it.
-    if (made[0] && purpose === "evidence") await voidApproval(tx, id);
-    if (made[0])
-      await writeChange(
-        tx,
-        row.project_id,
-        actor,
-        "document-added",
-        [{ field: "purpose", to: purpose }],
-        { packageId: id },
-      );
-  });
+    return there!.id;
+  }
+  // Its title is not written: who reads the history may not be allowed to know it.
+  if (purpose === "evidence") await voidApproval(tx, row.id);
+  await writeChange(
+    tx,
+    row.project_id,
+    actor,
+    "document-added",
+    [{ field: "purpose", to: purpose }],
+    { packageId: row.id },
+  );
+  return made.id;
 }
 
 export async function removeDocument(

@@ -61,6 +61,7 @@ const finish = z.object({
       name: z.string().min(1).max(MAX_FILE_NAME),
       mime: z.string().max(120),
       evidence: z.boolean().default(false),
+      talk: z.boolean().default(false),
     })
     .optional(),
 });
@@ -89,7 +90,7 @@ async function completeUpload(request: Request): Promise<Response> {
       if (Boolean(work) !== isWorkKey(body.data.key) || (work && body.data.doc))
         return apiError(400, "Un archivo de un paquete se guarda en él.");
       if (work)
-        await workFileDoor(userId, work.packageId).catch(async (error: unknown) => {
+        await workFileDoor(userId, work.packageId, work.talk).catch(async (error: unknown) => {
           // What was sent is of nobody: it does not stay in the storage.
           await abortUpload(sql, body.data.key, body.data.uploadId).catch(() => undefined);
           throw error;
