@@ -1,8 +1,10 @@
 import { ArrowLeft, Crosshair, ExternalLink, Plus, Waypoints } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "@/app/i18n";
 import { AROUND_LOOK, EDGE_NAME } from "@/app/projects/around";
+import { showInPage } from "@/app/projects/in-page";
 import { PLAIN } from "@/app/projects/look";
+import { toast } from "@/app/toast";
 import {
   AROUND,
   joined,
@@ -40,6 +42,7 @@ export function AroundBoard({
   const [closed, setClosed] = useState(false);
   const [selected, setSelected] = useState(center);
   const [busy, setBusy] = useState(false);
+  const detail = useRef<HTMLDivElement>(null);
   const ask = useCallback(
     async (key: string) => {
       const what = parseCenter(key);
@@ -66,10 +69,17 @@ export function AroundBoard({
     const more = await ask(key);
     setBusy(false);
     setError(more.error);
-    if (more.found)
-      setFound((now) =>
-        now ? { ...now, ...joined(now, more.found!), more: now.more || more.found!.more } : now,
-      );
+    if (!more.found || !found) return;
+    const all = joined(found, more.found);
+    const added = all.nodes.length - found.nodes.length;
+    setFound({ ...found, ...all, more: found.more || more.found.more });
+    toast(
+      added === 0
+        ? t("No tiene nada que no estuviera ya en el dibujo.")
+        : added === 1
+          ? t("Se añadió 1 elemento al dibujo.")
+          : t("Se añadieron {0} elementos al dibujo.", { 0: added }),
+    );
   };
   const node = found?.nodes.find((one) => one.key === selected) ?? null;
   const title = found?.nodes.find((one) => one.key === center);
@@ -125,8 +135,13 @@ export function AroundBoard({
               center={center}
               selected={selected}
               onSelect={setSelected}
+              onDetail={() => {
+                if (!detail.current) return;
+                showInPage(detail.current, 8);
+                detail.current.focus({ preventScroll: true });
+              }}
             />
-            <div className="grid min-w-0 gap-4">
+            <div ref={detail} tabIndex={-1} className="grid min-w-0 gap-4 outline-none">
               {node ? (
                 <Detail
                   node={node}
@@ -151,6 +166,14 @@ export function AroundBoard({
     </div>
   );
 }
+
+/** What «Añadir sus relaciones» brings into the drawing. */
+const WIDENS: Partial<Record<AroundNode["kind"], string>> = {
+  project: "Suma al dibujo sus paquetes, participantes, versiones y proyectos relacionados.",
+  package: "Suma al dibujo sus personas, su proyecto y los paquetes con los que se relaciona.",
+  person: "Suma al dibujo sus proyectos, equipos y los paquetes que lleva.",
+  team: "Suma al dibujo sus personas, proyectos y los paquetes que lleva.",
+};
 
 function NodeButton({
   node,
@@ -241,10 +264,16 @@ function Detail({
         {onWiden ? (
           <button type="button" disabled={busy} onClick={onWiden} className={PLAIN}>
             <Plus className="size-4" />
-            {t("Añadir lo suyo")}
+            {t("Añadir sus relaciones")}
           </button>
         ) : null}
       </div>
+      {onWiden ? (
+        <p className="text-xs text-muted">
+          {t(WIDENS[node.kind] ?? "Suma al dibujo lo que está unido a esto.")}{" "}
+          {t("Lo que ya está dibujado se queda.")}
+        </p>
+      ) : null}
       {[...groups].map(([name, nodes]) => (
         <div key={name}>
           <p className="text-xs text-muted">

@@ -90,6 +90,8 @@ export function placeAround(
     degree[b]! += 1;
   }
   const middle = index.get(center);
+  // Few of them leave room for the name of what ties them.
+  const apart = nodes.length <= 12 ? 170 : 90;
   const TURNS = 220;
   for (let turn = 0; turn < TURNS; turn += 1) {
     const heat = 14 * (1 - turn / TURNS) + 0.5;
@@ -109,7 +111,7 @@ export function placeAround(
       const x = at[b]!.x - at[a]!.x;
       const y = at[b]!.y - at[a]!.y;
       const far = Math.sqrt(x * x + y * y) + 0.01;
-      const pull = ((far - 90) * 0.12) / Math.sqrt(Math.min(degree[a]!, degree[b]!) || 1);
+      const pull = ((far - apart) * 0.12) / Math.sqrt(Math.min(degree[a]!, degree[b]!) || 1);
       push[a]!.x += (x / far) * pull;
       push[a]!.y += (y / far) * pull;
       push[b]!.x -= (x / far) * pull;
