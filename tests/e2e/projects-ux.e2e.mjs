@@ -10,6 +10,7 @@ import {
   base,
   hasTab,
   member,
+  openPart,
   openTab,
   openView,
   playwright,
@@ -390,7 +391,9 @@ test("a board with a filter: a card that leaves it says where it went, and back 
   await page.setViewportSize({ width: 382, height: 563 });
   await page.waitForTimeout(500);
   const board = await ui("work-board").boundingBox();
-  assert.ok(board.y < 400, `the columns begin at ${board.y}`);
+  assert.ok(board.y < 300, `the columns begin at ${board.y}`);
+  assert.equal(await ui("work-tools").isVisible(), false, "what filters is folded");
+  await press(ui("work-views"), "Buscar y filtrar");
   for (const label of ["Vista guardada", "Qué paquetes ver", "Columnas por"])
     assert.ok((await ui("work-views").getByLabel(label).boundingBox()).width >= 120, label);
   await shot("382-modificada");
@@ -399,6 +402,7 @@ test("a board with a filter: a card that leaves it says where it went, and back 
     await page.getByRole("menuitem", { name, exact: true }).waitFor();
   await shot("382-opciones");
   await page.keyboard.press("Escape");
+  await press(ui("work-views"), "Buscar y filtrar");
   await page.setViewportSize({ width: 1536, height: 816 });
   await changed.click();
   await page.getByRole("menuitem", { name: "Restablecer" }).click();
@@ -1044,6 +1048,127 @@ test("a table where one writes, chooses, folds, drags and sees the detail beside
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
+test("in a narrow window: compact rows that are changed there, and a way straight to the plan", async () => {
+  const [parent, child] = await query(
+    "select id, number, title, parent_id, end_date::text, assignee_id, progress from work_package where project_id = $1 and deleted_at is null and closed_at is null order by number limit 2",
+    [project],
+  );
+  const long = "Revisar con el proveedor las condiciones del contrato de mantenimiento anual";
+  await query(
+    "update work_package set parent_id = $2, title = $3, end_date = '2027-03-19', assignee_id = null where id = $1",
+    [child.id, parent.id, long],
+  );
+  const ref = `${CODE}-${String(child.number).padStart(4, "0")}`;
+  const line = ui("work-table").locator(`[data-work="${ref}"]`);
+  const own = (column) => line.locator(`[data-column="${column}"]`);
+  try {
+    for (const [width, height, rows] of [
+      [382, 563, 2],
+      [768, 640, 3],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await go(`?project=${CODE}&tab=trabajo`);
+      await line.waitFor();
+      await page.waitForTimeout(500);
+      await shot(`trabajo-${width}`);
+      const table = ui("work-table");
+      const seen = await table.locator("[data-work]").evaluateAll((all) => {
+        const foot = all[0].closest('[data-ui="window-screen"]').getBoundingClientRect().bottom;
+        return all.filter((one) => one.getBoundingClientRect().bottom <= foot).length;
+      });
+      assert.ok(seen >= rows, `${seen} rows in sight at ${width}`);
+      assert.deepEqual(await sideways(), [], `nothing goes out at ${width}`);
+      assert.ok(
+        await table.evaluate(
+          (one) => one.parentElement.scrollWidth <= one.parentElement.clientWidth,
+        ),
+        "nor is it moved sideways",
+      );
+      assert.equal(await table.locator("thead").isVisible(), false, "no piece of a head");
+      await line.scrollIntoViewIfNeeded();
+      for (const text of [long, ref])
+        await inSight(line.getByText(text).locator("visible=true"), `${text} at ${width}`);
+      assert.ok((await line.getByText(long).boundingBox()).height <= 44, "two lines at most");
+      const [name, info] = [
+        await line.getByText(long).evaluate((one) => {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+          return range.getBoundingClientRect().toJSON();
+        }),
+        await line.getByRole("button", { name: `Detalle de ${ref}` }).boundingBox(),
+      ];
+      assert.ok(name.x + name.width <= info.x, "the title is not under the buttons");
+      for (const column of ["statusId", "assigneeId", "progress"]) {
+        const box = await own(column).getByRole("button").boundingBox();
+        assert.ok(box.height >= 44 && box.width >= 44, `${column} is easy to press`);
+      }
+    }
+    await page.setViewportSize({ width: 382, height: 563 });
+    // Who has it and how far it is, there; what is not shown, from its menu.
+    await own("assigneeId").getByRole("button").click();
+    await page.getByRole("listbox", { name: "Asignado" }).waitFor();
+    await page.keyboard.press("Escape");
+    await own("progress").getByRole("button").click();
+    await line.getByLabel("Avance (%)").fill("101");
+    await page.keyboard.press("Enter");
+    await inSight(ui("cell-trouble"), "why it is not saved");
+    await inSight(line.getByLabel("Avance (%)"), "where it is written");
+    await shot("trabajo-382-avance");
+    await line.getByLabel("Avance (%)").fill("35");
+    await page.keyboard.press("Enter");
+    const saved = async (what) =>
+      (await query(`select ${what}::text as it from work_package where id = $1`, [child.id]))[0].it;
+    await until(async () => (await saved("progress")) === "35", "saved from the narrow row");
+    await until(async () => /35 %/.test(await own("progress").innerText()), "and seen");
+    await line.getByRole("button", { name: `Más acciones de ${ref}` }).click();
+    await page.getByRole("menuitem", { name: "Cambiar Para cuándo" }).click();
+    await line.getByLabel("Para cuándo").fill("2027-04-02");
+    await page.keyboard.press("Enter");
+    await until(async () => (await saved("end_date")) === "2027-04-02", "its day too");
+    // Its tools, only when they are asked for.
+    await press(ui("work-views"), "Buscar y filtrar");
+    await ui("work-views").getByLabel("Buscar por título o referencia").fill("proveedor");
+    await until(async () => (await ui("work-table").locator("[data-work]").count()) === 1, "found");
+    await press(ui("work-views"), "Buscar y filtrar");
+    assert.equal(await ui("work-tools").isVisible(), false);
+    await ui("work-views").getByText("Filtros puestos:").waitFor({ state: "attached" });
+    await shot("trabajo-382-buscado");
+
+    for (const [width, height] of [
+      [382, 563],
+      [768, 640],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await go(`?project=${CODE}&tab=trabajo`);
+      await line.getByRole("button", { name: `Detalle de ${ref}` }).click();
+      const parts = ui("work-parts");
+      await parts.getByRole("button", { name: "Plan y avance" }).waitFor();
+      await inSight(field("Asignado"), `who has it at ${width}`);
+      await shot(`paquete-${width}`);
+      const bar = await parts.boundingBox();
+      assert.ok(bar.height <= 48, "its parts, in one line");
+      assert.ok(bar.y + bar.height <= 260, `the head ends at ${bar.y + bar.height}`);
+      for (const one of await parts.getByRole("button").all())
+        assert.ok((await one.boundingBox()).height >= 44, "easy to press");
+      await parts.getByRole("button", { name: "Plan y avance" }).click();
+      await page.getByLabel("Avance (%)").scrollIntoViewIfNeeded();
+      await shot(`paquete-plan-${width}`);
+      assert.deepEqual(await sideways(), []);
+    }
+    await page.setViewportSize({ width: 382, height: 563 });
+    await press(page, "Más acciones");
+    for (const name of ["Seguir", "Copiar enlace", "Abrir el proyecto"])
+      await page.getByRole("menuitem", { name, exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+  } finally {
+    await query(
+      "update work_package set parent_id = $2, title = $3, end_date = $4::date, assignee_id = $5, progress = $6 where id = $1",
+      [child.id, child.parent_id, child.title, child.end_date, child.assignee_id, child.progress],
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+});
+
 test("the dates of the diagram are looked at again when corrected", async () => {
   await go(`?project=${CODE}&tab=gantt`);
   const grid = page.getByRole("treegrid");
@@ -1130,7 +1255,18 @@ test("the table: its actions at the end, its columns chosen and kept, its tools 
   assert.ok(!(await heads()).some((one) => one.includes("Etiquetas")));
   await press(table, "Elegir columnas");
   await shot("columnas");
-  await ui("work-columns").getByLabel("Etiquetas", { exact: true }).click();
+  // Marking one moves none of them, and the actions are always in sight.
+  const labels = ui("work-columns").getByLabel("Etiquetas", { exact: true });
+  await labels.scrollIntoViewIfNeeded();
+  const placed = await labels.boundingBox();
+  await labels.click();
+  assert.deepEqual(await labels.boundingBox(), placed, "it stays under the pointer");
+  assert.ok(await labels.isChecked());
+  await inSight(dialog().getByRole("button", { name: "Aplicar" }), "what applies it");
+  await ui("work-columns").getByLabel("Buscar un campo").fill("limite");
+  await ui("work-columns").getByLabel("Fecha límite", { exact: true }).waitFor();
+  assert.equal(await labels.count(), 0, "only those that are looked for");
+  await ui("work-columns").getByLabel("Buscar un campo").fill("");
   await press(ui("work-columns"), "Quitar Prioridad");
   await press(dialog(), "Aplicar");
   const right = (said) =>
@@ -1149,7 +1285,7 @@ test("the table: its actions at the end, its columns chosen and kept, its tools 
   await shot("tabla-estrecha");
   await page.setViewportSize({ width: 1536, height: 816 });
   await press(table, "Elegir columnas");
-  await press(ui("work-columns"), "Volver a los de siempre");
+  await press(dialog(), "Volver a los de siempre");
   await press(dialog(), "Aplicar");
   await until(async () => !right(await heads()), "those of always");
   assert.ok(
@@ -1176,6 +1312,12 @@ test("a very long name stays on its line, and is read whole over it", async () =
     for (const width of [1536, 1100, 382]) {
       await page.setViewportSize({ width, height: 816 });
       await page.waitForTimeout(400);
+      if (width === 382) {
+        // There its icon says it, with its whole name over it.
+        await table.getByRole("img", { name: long }).first().waitFor();
+        assert.equal(await cell.isVisible(), false);
+        break;
+      }
       const box = await cell.boundingBox();
       assert.ok(box.height < 24 && box.width <= 200, `one line at ${width}: ${box.height}`);
       assert.ok(
@@ -1225,6 +1367,7 @@ test("what is next in a project, and what goes before and after a package", asyn
     for (const width of [1536, 382]) {
       await page.setViewportSize({ width, height: 816 });
       await go(`?work=${CODE}-${String(second.number).padStart(4, "0")}`);
+      if (width === 382) await openPart(page, "Plan y avance");
       const line = ui("near-line");
       await line.scrollIntoViewIfNeeded();
       assert.equal(await line.getByRole("listitem").count(), 2);

@@ -293,7 +293,7 @@ for (const engine of engines)
       await form.getByLabel("Campo").selectOption({ label: "Asignado" });
       await form.getByLabel("Valor").selectOption({ label: "Yo" });
       await shot(blas, "filtros");
-      await press(form, "Aplicar");
+      await press(ui(blas, "dialog-actions"), "Aplicar");
       await until(async () => (await titles(blas)).length === 3, "only his");
       await ui(blas, "work-views").getByLabel("Agrupar por").selectOption({ label: "Prioridad" });
       await until(

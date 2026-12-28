@@ -553,9 +553,21 @@ export async function hasTab(page, name) {
   return found > 0;
 }
 
-/** A part of a package: «Resumen», «Actividad», «Archivos»… */
-export const openPart = (page, name) =>
-  page.locator('[data-ui="work-parts"]').getByRole("button", { name }).click();
+/** A part of a package: «Resumen», «Actividad», «Archivos»…; under «Más» what does not fit. */
+export async function openPart(page, name) {
+  const bar = page.locator('[data-ui="work-parts"]');
+  const part = bar.getByRole("button", { name });
+  await until(async () => {
+    if (await part.count()) return (await part.first().click(), true);
+    const more = bar.locator('[aria-haspopup="menu"]');
+    if (!(await more.count())) return false;
+    await more.click();
+    const item = page.getByRole("menuitem", { name });
+    if (await item.count()) return (await item.click(), true);
+    await page.keyboard.press("Escape");
+    return false;
+  }, `the part ${name}`);
+}
 
 /** A list of the work, a saved view or one of the usual: in the panel, or in its choice when narrow. */
 export async function openView(page, name) {

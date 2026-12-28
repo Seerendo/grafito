@@ -18,6 +18,7 @@ import {
   query,
   signIn,
   until,
+  openPart,
   openTab,
 } from "./vault-harness.mjs";
 
@@ -168,6 +169,8 @@ for (const engine of engines)
       ui(page, "plan").locator(`[data-planned="${CODE}-000${number}"]`);
     const open = async (page, number) => {
       await page.goto(`${base}/projects?work=${CODE}-000${number}`);
+      // With no room for it beside the rest, it is a part of its own.
+      if (page.viewportSize().width < 896) await openPart(page, "Plan y avance");
       await ui(page, "work-plan").waitFor();
     };
     const plan = async (page) => {

@@ -4224,6 +4224,21 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | Near its hour those invited enter without ringing nor knocking, all in the same call; anybody else asks                             | ✅     |
 | Each one sees only the packages they may see; without the projects, nothing is said of them                                         | ✅     |
 
+### Round 217 — Projects in a narrow window, and the packages behind a figure
+
+`projects-ux.e2e.mjs` and `work-reports.e2e.mjs` in Chrome, at 382×563, 768×640 and 1536×816.
+
+| Test                                                                                                         | Result |
+| ------------------------------------------------------------------------------------------------------------ | ------ |
+| A number out of its range says so in its cell, which stays open with the focus; Escape leaves it as it was   | ✅     |
+| Narrow, each package is a compact row: title, reference, state, who has it and how far it is, changed there  | ✅     |
+| Narrow, what searches and filters is folded, and says how many are on                                        | ✅     |
+| A package in a narrow page: its plan is a part of its own, its parts are in one line, who has it comes first | ✅     |
+| The fields of a report: marking one moves none, they are found by name, and the actions stay in sight        | ✅     |
+| Reports: the heads of the table and its files stay in sight down to the filters                              | ✅     |
+| The packages of a figure say what it crosses, and have their own button to close, back to the figure         | ✅     |
+| The detail of one opens beside them; from its whole page, back to the same packages                          | ✅     |
+
 ## Useful commands
 
 ```bash
