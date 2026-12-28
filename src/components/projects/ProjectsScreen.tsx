@@ -125,8 +125,9 @@ export function ProjectsScreen() {
     return (
       <WindowScreen ref={screen}>
         <PackagePage
-          key={place.work}
+          key={`${place.work} ${place.tab ?? ""}`}
           workRef={place.work}
+          first={place.tab === "actividad" ? "talk" : undefined}
           refreshed={seen}
           onOpen={openWork}
           onProject={open}

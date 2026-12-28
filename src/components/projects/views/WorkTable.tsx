@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { PLAIN } from "@/app/projects/look";
+import { INK, PLAIN } from "@/app/projects/look";
 import { useWork } from "@/app/projects/use-work";
 import {
   cellText,
@@ -380,7 +380,7 @@ export function WorkTable({
                                 type="button"
                                 title={t("Cambiar {0}", { 0: nameOfField(column, fields) })}
                                 onClick={() => setEditing({ id: item.id, column })}
-                                className="-mx-2 flex min-h-11 w-full min-w-20 items-center rounded-md px-2 text-left hover:bg-elevated"
+                                className="-mx-2 flex min-h-11 w-full min-w-20 items-center rounded-md px-2 text-left hover:bg-elevated [&>:first-child]:shrink-0"
                               >
                                 <Cell
                                   item={item}
@@ -654,13 +654,24 @@ function Cell({
     column
   ];
   if (tag) return <Dot tag={tag} />;
+  const color = column === "typeId" && options.types.find((one) => one.id === item.type.id)?.color;
+  if (color)
+    return (
+      <span
+        title={t(item.type.name)}
+        className={`block w-max max-w-48 truncate text-xs font-semibold tracking-wide uppercase ${INK[color] ?? INK.slate}`}
+      >
+        {t(item.type.name)}
+      </span>
+    );
   if (column === "progress") return <Progress {...item.progress} />;
   const text = cellText(item, column, options.fields, names);
   if (!text) return <span className="text-muted">—</span>;
   const late = (column === "due" || column === "deadline" || column === "endDate") && isLate(item);
   return (
     <span
-      className={`line-clamp-2 max-w-80 [overflow-wrap:anywhere] ${late ? "text-danger" : "text-muted"}`}
+      title={text}
+      className={`block w-max max-w-64 truncate ${late ? "text-danger" : "text-muted"}`}
     >
       {text}
       {late ? <span className="sr-only"> ({t("Atrasado")})</span> : null}

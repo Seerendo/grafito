@@ -1,7 +1,9 @@
 import { Archive, ArrowLeft, Link2, MessagesSquare, Plus, Waypoints } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallsAvailable } from "@/app/calls/available";
 import { t } from "@/app/i18n";
 import { KINDS, METHOD_NAME, PLAIN, showDay, showTime } from "@/app/projects/look";
+import { usePanel } from "@/app/projects/panel";
 import { toast } from "@/app/toast";
 import { openChat } from "@/app/chat/open";
 import { projectChat } from "@/server/links.functions";
@@ -9,7 +11,9 @@ import { copyText } from "@/lib/clipboard";
 import { LEVEL_LABEL } from "@/domain/classification";
 import { projectChanges, projectState } from "@/server/projects.functions";
 import type { ProjectChange, ReadProject } from "@/server/projects/projects";
+import { ProjectPlans } from "@/components/calls/Plans";
 import { NewProject } from "./NewProject";
+import { ProjectMenu } from "./ProjectMenu";
 import { ProjectMembers } from "./ProjectMembers";
 import { ProjectProgress } from "./ProjectProgress";
 import { LoadBoard } from "./load/LoadBoard";
@@ -31,6 +35,10 @@ import { NextSteps } from "./NextSteps";
 import { NewPackage } from "./work/NewPackage";
 import { WorkList } from "./work/WorkList";
 import { WorkTab } from "./work/WorkTab";
+
+const PANEL_KEY = "grafito.projects.menu.panel";
+/** Those with lists of their own, that take the place of the menu while they are seen. */
+const LISTED = new Set(["trabajo", "tableros"]);
 
 const MarkdownView = lazy(() =>
   import("@/components/vault/MarkdownView").then((part) => ({ default: part.MarkdownView })),
@@ -61,6 +69,10 @@ export function ProjectPage({
 }) {
   const [found, setFound] = useState<{ project: ReadProject; me: string } | null>(null);
   const [error, setError] = useState("");
+  const calls = useCallsAvailable();
+  const [panel, turn] = usePanel(PANEL_KEY);
+  /** The menu was asked for from the lists of the work. */
+  const [menu, setMenu] = useState(false);
   const load = useCallback(async () => {
     const answer = await projectState({ data: { ref: projectRef } }).catch(() => null);
     if (answer?.ok) setFound({ project: answer.project, me: answer.me });
@@ -102,6 +114,7 @@ export function ProjectPage({
   const tabs = [
     { id: "resumen", label: t("Resumen") },
     { id: "trabajo", label: t("Trabajo") },
+    { id: "tableros", label: t("Tableros") },
     { id: "plan", label: t("Planificación") },
     { id: "gantt", label: t("Gantt") },
     { id: "sprints", label: t("Sprints") },
@@ -113,6 +126,7 @@ export function ProjectPage({
   const more = [
     ...(manages ? [{ id: "carga", label: t("Carga") }] : []),
     ...(manages || project.desk ? [{ id: "soporte", label: t("Soporte") }] : []),
+    ...(calls ? [{ id: "videollamadas", label: t("Videollamadas") }] : []),
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },
     ...(manages ? [{ id: "reglas", label: t("Reglas") }] : []),
@@ -125,6 +139,8 @@ export function ProjectPage({
   const [name = "", part] = tab.split(":");
   const asked = name === "vistas" ? "trabajo" : name;
   const chosen = [...tabs, ...more].some((one) => one.id === asked) ? asked : "resumen";
+  const lists = LISTED.has(chosen) && panel && !menu;
+  const side = lists ? { onBack: () => setMenu(true), onTurn: turn } : null;
   const doors = { all: onCalendar, own: manages ? () => onTab("ajustes:calendario") : null };
   const share = () => {
     const link = `${window.location.origin}/projects?project=${project.code}`;
@@ -206,58 +222,94 @@ export function ProjectPage({
           )}
         </p>
       ) : null}
-      <Tabs label={project.name} tabs={tabs} more={more} chosen={chosen} onChoose={onTab} />
-      <div className="relative min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
-        {error ? (
-          <p role="alert" className="mb-4 text-sm text-danger">
-            {t(error)}
-          </p>
-        ) : null}
-        {chosen === "trabajo" ? (
-          <WorkTab project={project} me={me} onReport={() => onTab("informes")} onOpen={onWork} />
-        ) : chosen === "plan" ? (
-          <PlanTab projectId={project.id} doors={doors} onOpen={onWork} />
-        ) : chosen === "gantt" ? (
-          <GanttTab project={project} doors={doors} onOpen={onWork} />
-        ) : chosen === "sprints" ? (
-          <SprintsTab project={project} onOpen={onWork} />
-        ) : chosen === "informes" ? (
-          <ReportBoard
-            place={`project ${project.id}`}
-            projectId={project.id}
-            manages={project.level === 3 && !project.archived}
-            title={project.name}
-            onOpen={onWork}
+      <div className="hidden h-3 shrink-0 bg-surface @5xl:block" />
+      <div className="@5xl:hidden">
+        <Tabs label={project.name} tabs={tabs} more={more} chosen={chosen} onChoose={onTab} />
+      </div>
+      <div className="flex min-h-0 flex-1 border-line @5xl:border-t">
+        {lists ? null : (
+          <ProjectMenu
+            label={t("Menú de {0}", { 0: project.name })}
+            places={[...tabs, ...more]}
+            chosen={chosen}
+            open={panel}
+            onTurn={turn}
+            onChoose={(id) => {
+              setMenu(false);
+              onTab(id);
+            }}
           />
-        ) : chosen === "versiones" ? (
-          <VersionsTab project={project} onOpen={onWork} />
-        ) : chosen === "tracker" ? (
-          <WorkList
-            project={project}
-            me={me}
-            tracker
-            onAll={() => onTab("trabajo")}
-            onOpen={onWork}
-          />
-        ) : chosen === "carga" ? (
-          <LoadBoard scope={{ kind: "project", projectId: project.id }} onOpen={onWork} />
-        ) : chosen === "reglas" ? (
-          <RulesTab project={project} onOpen={onWork} />
-        ) : chosen === "soporte" ? (
-          <DeskTab project={project} onOpen={onWork} />
-        ) : chosen === "importar" ? (
-          <ImportTab project={project} onOpen={onWork} />
-        ) : chosen === "hallazgos" ? (
-          <FindingsTab project={project} onOpen={onWork} />
-        ) : chosen === "participantes" ? (
-          <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
-        ) : chosen === "historial" ? (
-          <History key={project.version} id={project.id} />
-        ) : chosen === "ajustes" ? (
-          <ProjectSettings part={part} project={project} onChange={load} onGone={onBack} />
-        ) : (
-          <Summary project={project} me={me} onOpen={onOpen} onWork={onWork} onTab={onTab} />
         )}
+        <div className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
+          {error ? (
+            <p role="alert" className="mb-4 text-sm text-danger">
+              {t(error)}
+            </p>
+          ) : null}
+          {chosen === "trabajo" ? (
+            <WorkTab
+              project={project}
+              me={me}
+              side={side}
+              onReport={() => onTab("informes")}
+              onOpen={onWork}
+            />
+          ) : chosen === "tableros" ? (
+            <WorkTab
+              key="board"
+              board
+              project={project}
+              me={me}
+              side={side}
+              onReport={() => onTab("informes")}
+              onOpen={onWork}
+            />
+          ) : chosen === "plan" ? (
+            <PlanTab projectId={project.id} doors={doors} onOpen={onWork} />
+          ) : chosen === "gantt" ? (
+            <GanttTab project={project} doors={doors} onOpen={onWork} />
+          ) : chosen === "sprints" ? (
+            <SprintsTab project={project} onOpen={onWork} />
+          ) : chosen === "informes" ? (
+            <ReportBoard
+              place={`project ${project.id}`}
+              projectId={project.id}
+              manages={project.level === 3 && !project.archived}
+              title={project.name}
+              onOpen={onWork}
+            />
+          ) : chosen === "versiones" ? (
+            <VersionsTab project={project} onOpen={onWork} />
+          ) : chosen === "tracker" ? (
+            <WorkList
+              project={project}
+              me={me}
+              tracker
+              onAll={() => onTab("trabajo")}
+              onOpen={onWork}
+            />
+          ) : chosen === "carga" ? (
+            <LoadBoard scope={{ kind: "project", projectId: project.id }} onOpen={onWork} />
+          ) : chosen === "reglas" ? (
+            <RulesTab project={project} onOpen={onWork} />
+          ) : chosen === "soporte" ? (
+            <DeskTab project={project} onOpen={onWork} />
+          ) : chosen === "importar" ? (
+            <ImportTab project={project} onOpen={onWork} />
+          ) : chosen === "hallazgos" ? (
+            <FindingsTab project={project} onOpen={onWork} />
+          ) : chosen === "videollamadas" ? (
+            <ProjectPlans project={project} may={project.level >= 2 && !project.archived} />
+          ) : chosen === "participantes" ? (
+            <ProjectMembers project={project} me={me} onChange={load} onLeft={onBack} />
+          ) : chosen === "historial" ? (
+            <History key={project.version} id={project.id} />
+          ) : chosen === "ajustes" ? (
+            <ProjectSettings part={part} project={project} onChange={load} onGone={onBack} />
+          ) : (
+            <Summary project={project} me={me} onOpen={onOpen} onWork={onWork} onTab={onTab} />
+          )}
+        </div>
       </div>
     </>
   );

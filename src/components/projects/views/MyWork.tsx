@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "@/app/i18n";
 import { PLAIN } from "@/app/projects/look";
+import { usePanel } from "@/app/projects/panel";
 import { viewOf } from "@/app/projects/views";
 import { localDay, useWorkNews } from "@/app/projects/work";
 import { Select } from "@/components/ui/Select";
@@ -15,6 +16,7 @@ import {
 import type { WorkOptions } from "@/server/projects/query";
 import { workCounts, workOptions } from "@/server/work-views.functions";
 import { Nothing } from "./Nothing";
+import { PanelGroup, PanelRow, SidePanel } from "./SidePanel";
 import { WorkViews } from "./WorkViews";
 
 const LISTS: Record<MyList, string> = {
@@ -40,9 +42,9 @@ const MOMENT: Record<Moment, string> = {
   late: "Atrasadas",
   blocked: "Bloqueadas",
 };
-/** With room, all of them at sight; narrow, each group is a choice of a list. */
-const ROW = "hidden min-w-0 flex-wrap gap-2 @3xl:flex";
+/** With room, all of them in a panel at the left; narrow, each group is a choice of a list. */
 const PICK = "w-full min-w-0 text-sm @lg:w-auto @lg:flex-1 @3xl:hidden";
+const PANEL_KEY = "grafito.projects.mine.panel";
 let kept: { who: string; list: MyList; moment: Moment | "" } = {
   who: "",
   list: "assigned",
@@ -74,6 +76,7 @@ export function MyWork({
   const [options, setOptions] = useState<WorkOptions | null>(null);
   const [failedCounts, setFailedCounts] = useState(false);
   const [counts, setCounts] = useState<Partial<Record<string, number>>>({});
+  const [panel, turn] = usePanel(PANEL_KEY);
   const put = (next: Partial<typeof kept>) => {
     kept = { ...kept, ...next };
     setState(kept);
@@ -148,134 +151,162 @@ export function MyWork({
   const named = (label: string, key: string) =>
     counts[key] ? `${t(label)} (${counts[key]})` : t(label);
   const others = options?.people.filter((one) => one.id !== options.me) ?? [];
-  const chip = (on: boolean) =>
-    `flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm ${
-      on ? "border-accent font-medium text-fg" : "border-line text-muted hover:text-fg"
-    }`;
-  return (
-    <div data-ui="my-work" className="grid min-w-0 grid-cols-1 gap-4">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {others.length || options?.teams.length ? (
-          <Select
-            label={t("De quién")}
-            value={who}
-            onChange={(next) => put({ who: next, list: "assigned", moment: "" })}
-            className="w-full text-sm @lg:w-56"
-          >
-            <option value="">{t("Mis tareas")}</option>
-            {others.length ? (
-              <optgroup label={t("Personas")}>
-                {others.map((one) => (
-                  <option key={one.id} value={`user:${one.id}`}>
-                    {one.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            {options?.teams.length ? (
-              <optgroup label={t("Equipos")}>
-                {options.teams.map((one) => (
-                  <option key={one.id} value={`team:${one.id}`}>
-                    {one.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-          </Select>
+  const word = (one: MyList) => t((who ? THEIRS : LISTS)[one] ?? LISTS[one]);
+  const whose =
+    others.length || options?.teams.length ? (
+      <Select
+        label={t("De quién")}
+        value={who}
+        onChange={(next) => put({ who: next, list: "assigned", moment: "" })}
+        className="w-full text-sm"
+      >
+        <option value="">{t("Mis tareas")}</option>
+        {others.length ? (
+          <optgroup label={t("Personas")}>
+            {others.map((one) => (
+              <option key={one.id} value={`user:${one.id}`}>
+                {one.name}
+              </option>
+            ))}
+          </optgroup>
         ) : null}
-        {nothing ? null : (
-          <Select
-            label={t("Lista")}
-            value={list}
-            onChange={(next) => put({ list: next as MyList, moment: "" })}
-            className={PICK}
-          >
-            {lists.map((one) => (
-              <option key={one} value={one}>
-                {named((who ? THEIRS : LISTS)[one] ?? LISTS[one], one)}
+        {options?.teams.length ? (
+          <optgroup label={t("Equipos")}>
+            {options.teams.map((one) => (
+              <option key={one.id} value={`team:${one.id}`}>
+                {one.name}
               </option>
             ))}
-          </Select>
-        )}
-        {nothing || !moments ? null : (
-          <Select
-            label={t("Plazo")}
-            value={moment}
-            onChange={(next) => put({ moment: next as Moment | "" })}
-            className={PICK}
-          >
-            <option value="">{t("Cualquier plazo")}</option>
-            {(Object.keys(MOMENTS) as Moment[]).map((one) => (
-              <option key={one} value={one}>
-                {named(MOMENT[one], `${list}/${one}`)}
-              </option>
-            ))}
-          </Select>
-        )}
-        {nothing ? null : (
-          <div role="group" aria-label={t("Qué lista")} className={ROW}>
-            {lists.map((one) => (
-              <button
-                key={one}
-                type="button"
-                data-list={one}
-                aria-pressed={list === one}
-                onClick={() => put({ list: one, moment: "" })}
-                className={chip(list === one)}
+          </optgroup>
+        ) : null}
+      </Select>
+    ) : null;
+  return (
+    <div
+      data-ui="my-work"
+      className={`grid min-w-0 grid-cols-1 items-start gap-4 @3xl:gap-6 ${
+        nothing
+          ? ""
+          : panel
+            ? "@3xl:grid-cols-[14rem_minmax(0,1fr)]"
+            : "@3xl:grid-cols-[auto_minmax(0,1fr)]"
+      }`}
+    >
+      {nothing ? (
+        <div className="@lg:w-56">{whose}</div>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-wrap items-center gap-2 @3xl:hidden">
+            {whose}
+            <Select
+              label={t("Lista")}
+              value={list}
+              onChange={(next) => put({ list: next as MyList, moment: "" })}
+              className={PICK}
+            >
+              {lists.map((one) => (
+                <option key={one} value={one}>
+                  {named((who ? THEIRS : LISTS)[one] ?? LISTS[one], one)}
+                </option>
+              ))}
+            </Select>
+            {moments ? (
+              <Select
+                label={t("Plazo")}
+                value={moment}
+                onChange={(next) => put({ moment: next as Moment | "" })}
+                className={PICK}
               >
-                {t((who ? THEIRS : LISTS)[one] ?? LISTS[one])}
-                <span className="tabular-nums">{count(one)}</span>
-              </button>
-            ))}
+                <option value="">{t("Cualquier plazo")}</option>
+                {(Object.keys(MOMENTS) as Moment[]).map((one) => (
+                  <option key={one} value={one}>
+                    {named(MOMENT[one], `${list}/${one}`)}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
           </div>
+          <SidePanel
+            ui="my-work-panel"
+            label={t("Qué lista")}
+            head={whose ?? <span className="text-sm font-semibold">{t("Mis tareas")}</span>}
+            open={panel}
+            onTurn={turn}
+            className="hidden @3xl:grid"
+          >
+            <PanelGroup name={t("Listas")}>
+              {lists.map((one) => (
+                <PanelRow
+                  key={one}
+                  data={{ "data-list": one }}
+                  on={list === one}
+                  label={word(one)}
+                  count={count(one)}
+                  onClick={() => put({ list: one, moment: "" })}
+                />
+              ))}
+            </PanelGroup>
+            {moments ? (
+              <PanelGroup name={t("Plazo")}>
+                <PanelRow
+                  data={{ "data-moment": "" }}
+                  on={moment === ""}
+                  label={t("Cualquier plazo")}
+                  count={count(list)}
+                  onClick={() => put({ moment: "" })}
+                />
+                {(Object.keys(MOMENTS) as Moment[]).map((one) => (
+                  <PanelRow
+                    key={one}
+                    data={{ "data-moment": one }}
+                    on={moment === one}
+                    label={t(MOMENT[one])}
+                    count={count(`${list}/${one}`)}
+                    onClick={() => put({ moment: one })}
+                  />
+                ))}
+              </PanelGroup>
+            ) : null}
+          </SidePanel>
+        </>
+      )}
+      <div className="@container grid min-w-0 grid-cols-1 gap-4">
+        {nothing ? null : (
+          <h2 className="hidden text-lg font-semibold @2xl:block">
+            {word(list)}
+            {moment ? <span className="text-muted"> · {t(MOMENT[moment])}</span> : null}
+          </h2>
+        )}
+        {who ? (
+          <p className="text-sm text-muted">
+            {t("Solo lo de los proyectos en los que tú también participas.")}
+          </p>
+        ) : null}
+        {nothing ? (
+          <Nothing
+            onClear={null}
+            blank={{
+              text: who
+                ? t("No tiene nada en los proyectos en los que tú también participas.")
+                : t("No tienes nada asignado, ni sigues ni has creado ningún paquete todavía."),
+              action: projects,
+            }}
+          />
+        ) : (
+          <WorkViews
+            key={`${who} ${list} ${moment}`}
+            place={`mine ${who} ${list} ${moment}`}
+            projectId={null}
+            title={t("Mis tareas")}
+            base={base}
+            first={first}
+            keeps={false}
+            blank={{ text: t("No hay nada en esta lista."), action: projects }}
+            onUnask={moment ? () => put({ moment: "" }) : undefined}
+            onOpen={onOpen}
+          />
         )}
       </div>
-      {who ? (
-        <p className="text-sm text-muted">
-          {t("Solo lo de los proyectos en los que tú también participas.")}
-        </p>
-      ) : null}
-      {moments ? (
-        <div role="group" aria-label={t("Para cuándo")} className={ROW}>
-          {(Object.keys(MOMENTS) as Moment[]).map((one) => (
-            <button
-              key={one}
-              type="button"
-              data-moment={one}
-              aria-pressed={moment === one}
-              onClick={() => put({ moment: moment === one ? "" : one })}
-              className={chip(moment === one)}
-            >
-              {t(MOMENT[one])}
-              <span className="tabular-nums">{count(`${list}/${one}`)}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {nothing ? (
-        <Nothing
-          onClear={null}
-          blank={{
-            text: who
-              ? t("No tiene nada en los proyectos en los que tú también participas.")
-              : t("No tienes nada asignado, ni sigues ni has creado ningún paquete todavía."),
-            action: projects,
-          }}
-        />
-      ) : (
-        <WorkViews
-          key={`${who} ${list} ${moment}`}
-          place={`mine ${who} ${list} ${moment}`}
-          projectId={null}
-          title={t("Mis tareas")}
-          base={base}
-          first={first}
-          keeps={false}
-          blank={{ text: t("No hay nada en esta lista."), action: projects }}
-          onUnask={moment ? () => put({ moment: "" }) : undefined}
-          onOpen={onOpen}
-        />
-      )}
     </div>
   );
 }

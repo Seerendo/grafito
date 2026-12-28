@@ -41,6 +41,16 @@ export const DOT: Record<string, string> = {
   violet: "bg-violet-500",
 };
 
+/** The same colors for words: nearer to that of the text, to be read on any background. */
+export const INK: Record<string, string> = {
+  slate: "text-muted",
+  blue: "text-[color-mix(in_oklab,var(--color-blue-500)_65%,var(--color-fg))]",
+  green: "text-[color-mix(in_oklab,var(--color-green-500)_65%,var(--color-fg))]",
+  amber: "text-[color-mix(in_oklab,var(--color-amber-500)_65%,var(--color-fg))]",
+  red: "text-[color-mix(in_oklab,var(--color-red-500)_65%,var(--color-fg))]",
+  violet: "text-[color-mix(in_oklab,var(--color-violet-500)_65%,var(--color-fg))]",
+};
+
 /** A day without an hour, written as the person's language does: never moved by a time zone. */
 export const showDay = (day: string | null) =>
   day

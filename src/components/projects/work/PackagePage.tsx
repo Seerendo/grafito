@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallsAvailable } from "@/app/calls/available";
 import { t } from "@/app/i18n";
 import { AREA, FIELD, PLAIN, PRIMARY, showDay } from "@/app/projects/look";
 import {
@@ -39,6 +40,8 @@ import {
 import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
 import { Modal } from "@/components/ui/Modal";
+import { PlanForm } from "@/components/calls/PlanForm";
+import { PackagePlans } from "@/components/calls/Plans";
 import { useContextMenu } from "@/components/ui/use-context-menu";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -53,15 +56,16 @@ import {
 } from "@/server/packages.functions";
 import type { ReadPackage } from "@/server/projects/package-parts";
 import type { PackagePatch, Step } from "@/server/projects/packages";
+import { MAX_CALL_NAME } from "@/domain/calls";
 import { projectPeople } from "@/server/projects.functions";
 import { Dot, Labeled } from "../parts";
 import { PackagePlan } from "../plan/PackagePlan";
 import { usePlanChange } from "../plan/use-plan-change";
+import { Activity } from "./Activity";
 import { Approval } from "./Approval";
 import { Requester } from "../desk/Requester";
 import { useTicket } from "../desk/use-ticket";
 import { Citations } from "./Citations";
-import { Comments } from "./Comments";
 import { Locked, PackageFields } from "./CustomFields";
 import { Duplicate } from "./Duplicate";
 import { MovePackage } from "./MovePackage";
@@ -69,20 +73,21 @@ import { NewPackage } from "./NewPackage";
 import { PackageCode } from "./PackageCode";
 import { PackageFindings } from "./PackageFindings";
 import { PackageFiles } from "./PackageFiles";
-import { PackageHistory } from "./PackageHistory";
 import { OwnProgress } from "./PackageProgress";
 import { PackageTime } from "./PackageTime";
 import { Control, StepDialog, Trouble } from "./StepDialog";
 import { Documents, FindPackage, People, Prose, Relations, Section } from "./PackageParts";
 
-/** The parts of a package, one at a time where it is seen beside a list. */
+/** The parts of a package, one at a time. In its own page the plan is with the rest of it. */
 const PARTS = {
-  detail: "Detalle",
-  plan: "Plan y avance",
-  links: "Relaciones y archivos",
+  detail: "Resumen",
   talk: "Actividad",
+  plan: "Plan y avance",
+  files: "Archivos",
+  links: "Relaciones",
+  calls: "Videollamadas",
 };
-type Part = keyof typeof PARTS;
+export type Part = keyof typeof PARTS;
 
 /** One work package: what it is, how it goes, who is in it and what was said. */
 export function PackagePage({
@@ -94,6 +99,7 @@ export function PackagePage({
   onBack,
   backTo,
   panel,
+  first,
 }: {
   workRef: string;
   refreshed: number;
@@ -105,8 +111,12 @@ export function PackagePage({
   backTo?: string;
   /** Beside a list: narrower, in parts, with its way out and to its whole page. */
   panel?: { onClose: () => void; onWhole: () => void };
+  /** The part it opens in. */
+  first?: Part;
 }) {
-  const [part, setPart] = useState<Part>("detail");
+  const [picked, setPart] = useState(first);
+  const calls = useCallsAvailable();
+  const [calling, setCalling] = useState(false);
   const [found, setFound] = useState<{ pkg: ReadPackage; me: string; pass: string } | null>(null);
   const [error, setError] = useState("");
   /** Goes up each time it is read, for what hangs from it. */
@@ -234,6 +244,9 @@ export function PackagePage({
     if (await tried(packageTrash({ data: { id: pkg.id, inside } }))) await load();
   };
   const actions = [
+    ...(calls && pkg.may.comment && !pkg.deleted && !pkg.archived
+      ? [{ label: t("Agendar una videollamada"), onClick: () => setCalling(true) }]
+      : []),
     ...(pkg.issue && pkg.steps.some((one) => one.closes)
       ? [{ label: t("Es un duplicado de…"), onClick: () => setDuplicating(true) }]
       : []),
@@ -250,7 +263,17 @@ export function PackagePage({
         ]
       : []),
   ];
-  const inPart = (one: Part) => !panel || part === one;
+  // In a ticket what matters is what is said with whoever asked.
+  const part = picked ?? (ticket && !panel ? "talk" : "detail");
+  const inPart = (one: Part) => part === one || (!panel && one === "plan" && part === "detail");
+  const parts = (Object.keys(PARTS) as Part[]).filter(
+    (one) => (one !== "plan" || panel) && (one !== "calls" || calls),
+  );
+  const counts: Partial<Record<Part, number>> = {
+    talk: pkg.comments.filter((one) => !one.deleted).length,
+    files: pkg.files.length + pkg.documents.length,
+    links: pkg.relations.length,
+  };
   const round =
     "grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg";
 
@@ -422,30 +445,38 @@ export function PackagePage({
           ) : null}
         </div>
       ) : null}
-      {panel ? (
-        <div
-          role="group"
-          aria-label={t("Partes del detalle")}
-          className="mt-2 flex shrink-0 overflow-x-auto border-b border-line bg-surface px-3"
-        >
-          {(Object.keys(PARTS) as Part[]).map((one) => (
+      <div
+        role="group"
+        data-ui="work-parts"
+        aria-label={t("Partes del detalle")}
+        className="flex shrink-0 flex-wrap border-b border-line bg-surface px-3 pt-2"
+      >
+        {parts.map((one) => {
+          const on = part === one;
+          return (
             <button
               key={one}
               type="button"
-              aria-pressed={part === one}
+              aria-pressed={on}
               onClick={() => setPart(one)}
               className={`h-11 shrink-0 border-b-2 px-2.5 text-sm ${
-                part === one
+                on
                   ? "border-accent font-medium text-fg"
                   : "border-transparent text-muted hover:text-fg"
               }`}
             >
               {t(PARTS[one])}
+              {counts[one] ? (
+                <span className="ml-1.5 text-xs text-muted tabular-nums">{counts[one]}</span>
+              ) : null}
             </button>
-          ))}
-        </div>
-      ) : null}
-      <div className="relative min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6">
+          );
+        })}
+      </div>
+      <div
+        data-ui="work-body"
+        className="relative min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6"
+      >
         <div>
           <Approval pkg={pkg} onChange={() => void load()} />
           {pkg.steps.length && inPart("detail") ? (
@@ -479,7 +510,9 @@ export function PackagePage({
             </p>
           ) : null}
         </div>
-        <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @7xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <div
+          className={`grid items-start gap-6 ${part === "detail" ? "@4xl:grid-cols-[minmax(0,1fr)_20rem] @7xl:grid-cols-[minmax(0,1fr)_26rem]" : ""}`}
+        >
           <div className="grid min-w-0 gap-6">
             {inPart("detail") ? (
               <>
@@ -561,6 +594,25 @@ export function PackagePage({
                 <PackageCode packageId={pkg.id} stamp={stamp} />
                 <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
                 <Citations packageId={pkg.id} stamp={stamp} />
+              </>
+            ) : null}
+            {inPart("calls") ? (
+              <>
+                {pkg.may.comment && !pkg.deleted && !pkg.archived ? (
+                  <button
+                    type="button"
+                    onClick={() => setCalling(true)}
+                    className={`${PLAIN} justify-self-start`}
+                  >
+                    <Plus className="size-4" />
+                    {t("Agendar videollamada")}
+                  </button>
+                ) : null}
+                <PackagePlans key={String(calling)} packageId={pkg.id} />
+              </>
+            ) : null}
+            {inPart("files") ? (
+              <>
                 <Documents pkg={pkg} onChange={() => void load()} />
                 <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />
               </>
@@ -575,18 +627,19 @@ export function PackagePage({
                     onChange={() => void load()}
                   />
                 ) : null}
-                <Comments
+                <Activity
                   pkg={pkg}
                   me={me}
                   people={people}
                   ticket={ticket}
+                  pass={pass}
+                  stamp={stamp}
                   onChange={() => void load()}
                 />
-                <PackageHistory id={pkg.id} manages={pkg.may.manage} stamp={stamp} />
               </>
             ) : null}
           </div>
-          {inPart("detail") ? (
+          {part === "detail" ? (
             <Facts
               first={panel !== undefined}
               pkg={pkg}
@@ -656,6 +709,25 @@ export function PackagePage({
               );
             onOpen(ref);
           }}
+        />
+      ) : null}
+      {calling ? (
+        <PlanForm
+          seed={{
+            name: `${pkg.ref} ${pkg.title}`.slice(0, MAX_CALL_NAME),
+            project: { id: pkg.projectId, name: pkg.projectName },
+            people: [
+              ...new Map([
+                [pkg.assigneeId, pkg.assigneeName],
+                [pkg.responsibleId, pkg.responsibleName],
+                ...pkg.people
+                  .filter((one) => one.role !== "watcher")
+                  .map((one) => [one.userId, one.name] as const),
+              ]),
+            ].flatMap(([id, name]) => (id && id !== me ? [{ id, name }] : [])),
+            packages: [{ id: pkg.id, ref: pkg.ref, title: pkg.title }],
+          }}
+          onClose={() => setCalling(false)}
         />
       ) : null}
       {trashing ? (

@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { t } from "@/app/i18n";
 import { PRIMARY } from "@/app/projects/look";
 import { viewOf } from "@/app/projects/views";
@@ -12,11 +12,16 @@ import { WorkList } from "./WorkList";
 export function WorkTab({
   project,
   me,
+  board = false,
+  side,
   onReport,
   onOpen,
 }: {
   project: ReadProject;
   me: string;
+  /** As a board, in a place of its own. */
+  board?: boolean;
+  side: ComponentProps<typeof WorkViews>["side"];
   onReport: () => void;
   onOpen: (ref: string) => void;
 }) {
@@ -26,15 +31,26 @@ export function WorkTab({
   // What is inside each one, under it, until they choose otherwise.
   const first = useMemo(
     () =>
-      viewOf(
-        "table",
-        { where: [{ field: "closed", op: "is", value: false }] },
-        {
-          columns: ["ref", "title", "statusId", "progress", "priorityId", "assigneeId", "due"],
-          tree: true,
-        },
-      ),
-    [],
+      board
+        ? viewOf("board", {}, { group: "statusId" })
+        : viewOf(
+            "table",
+            { where: [{ field: "closed", op: "is", value: false }] },
+            {
+              columns: [
+                "ref",
+                "title",
+                "typeId",
+                "statusId",
+                "assigneeId",
+                "priorityId",
+                "due",
+                "progress",
+              ],
+              tree: true,
+            },
+          ),
+    [board],
   );
   if (trash)
     return (
@@ -56,7 +72,9 @@ export function WorkTab({
   return (
     <>
       <WorkViews
-        place={`project ${project.id}`}
+        place={`${board ? "board" : "project"} ${project.id}`}
+        side={side}
+        only={board ? "board" : undefined}
         projectId={project.id}
         manages={project.level === 3 && !project.archived}
         title={project.name}

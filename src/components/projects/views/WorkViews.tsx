@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ChartGantt,
   Columns3,
   ChevronDown,
@@ -33,6 +34,7 @@ import {
   type FileFormat,
   type View,
 } from "@/app/projects/views";
+import { usePanel } from "@/app/projects/panel";
 import { asking, leaveReport } from "@/app/projects/report";
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
@@ -41,7 +43,7 @@ import type { ContextItem } from "@/components/ui/ContextMenu";
 import { MenuButton } from "@/components/ui/MenuButton";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
-import { UNDATED, type Condition } from "@/domain/projects/query";
+import { MOMENTS, MY_LISTS, querySchema, UNDATED, type Condition } from "@/domain/projects/query";
 import type { WorkOptions } from "@/server/projects/query";
 import type { SavedView } from "@/server/projects/views";
 import {
@@ -51,11 +53,37 @@ import {
   workViewSave,
 } from "@/server/work-views.functions";
 import { Nothing, type Blank } from "./Nothing";
+import { PanelGroup, PanelRow, SidePanel } from "./SidePanel";
 import { ColumnsDialog, FilterDialog, SaveDialog } from "./ViewDialogs";
 import { WorkBoard } from "./WorkBoard";
 import { WorkTable } from "./WorkTable";
 import { WorkTimeline } from "./WorkTimeline";
 
+const OPEN: Condition = { field: "closed", op: "is", value: false };
+/** The questions there always are, before anybody keeps one. */
+const USUAL: { id: string; name: string; where: Condition[]; sort: View["query"]["sort"] }[] = [
+  { id: "open", name: "Todo abierto", where: [OPEN], sort: [] },
+  {
+    id: "recent",
+    name: "Actividad reciente",
+    where: [OPEN],
+    sort: [{ field: "updatedAt", down: true }],
+  },
+  {
+    id: "new",
+    name: "Creado recientemente",
+    where: [OPEN],
+    sort: [{ field: "createdAt", down: true }],
+  },
+  { id: "late", name: "Vencido", where: MOMENTS.late, sort: [{ field: "due", down: false }] },
+  { id: "all", name: "Todos, también los cerrados", where: [], sort: [] },
+  { id: "created", name: "Creado por mí", where: MY_LISTS.created, sort: [] },
+  { id: "assigned", name: "Asignado a mí", where: MY_LISTS.assigned, sort: [] },
+];
+const questionOf = ({ where, sort }: Pick<View["query"], "where" | "sort">) =>
+  JSON.stringify([querySchema.parse({ where }).where, sort]);
+/** With room, the lists are in a panel at the left; narrow, they are a choice of a list. */
+const PANEL_KEY = "grafito.projects.work.panel";
 const NOTHING: Condition[] = [];
 const NO_MORE: ContextItem[] = [];
 
@@ -71,6 +99,8 @@ export function WorkViews({
   base = NOTHING,
   first,
   keeps = true,
+  side,
+  only,
   blank,
   create,
   also = NO_MORE,
@@ -89,6 +119,13 @@ export function WorkViews({
   first?: View;
   /** Whether views can be saved here. */
   keeps?: boolean;
+  /**
+   * The lists at the left where there is room: they lead back to what holds this, and null is
+   * without them. Left out, they are its own.
+   */
+  side?: { onBack: () => void; onTurn: (on: boolean) => void } | null;
+  /** The saved views offered: only those seen in this way. */
+  only?: View["kind"];
   /** What it says when there is nothing, and no filter to blame. */
   blank?: Blank;
   /** What is done from here, at the end of the bar. */
@@ -116,6 +153,10 @@ export function WorkViews({
   const [error, setError] = useState("");
   const [text, setText] = useState(view.query.text);
   const [dialog, setDialog] = useState<"filters" | "columns" | "save" | "remove" | null>(null);
+  const [ownPanel, turnOwn] = usePanel(PANEL_KEY);
+  const panel = side === undefined ? ownPanel : side !== null;
+  const turn = side?.onTurn ?? turnOwn;
+  const [named, setNamed] = useState("");
   const [sending, setSending] = useState(false);
   const show = (next: View, id = savedId) => {
     setViewState(next);
@@ -134,7 +175,11 @@ export function WorkViews({
   const readSaved = async () => {
     const answer = await workViews({ data: { projectId } }).catch(() => null);
     if (answer?.ok)
-      setSaved(answer.views.filter((one) => one.kind !== "list" && one.kind !== "report"));
+      setSaved(
+        answer.views.filter((one) =>
+          only ? one.kind === only : one.kind !== "list" && one.kind !== "report",
+        ),
+      );
   };
   useEffect(() => {
     let live = true;
@@ -200,6 +245,40 @@ export function WorkViews({
   const group = view.layout.group ?? "";
   const shared = saved.filter((item) => !item.mine);
   const own = saved.filter((item) => item.mine);
+  const usual = savedId
+    ? undefined
+    : USUAL.find((one) => questionOf(one) === questionOf(view.query));
+  const goUsual = ({ where, sort }: (typeof USUAL)[number]) => {
+    const now = savedId ? start() : view;
+    setText("");
+    show({ ...now, query: { ...now.query, text: "", where, sort } }, "");
+  };
+  const byName = (name: string) => name.toLowerCase().includes(named.trim().toLowerCase());
+  const groups = [
+    {
+      name: t("Por defecto"),
+      rows: USUAL.map((one) => ({
+        id: one.id,
+        name: t(one.name),
+        on: usual === one,
+        go: () => goUsual(one),
+      })),
+    },
+    ...[
+      { name: projectId ? t("Del proyecto") : t("Compartidas"), of: shared },
+      { name: t("Mías"), of: own },
+    ].map(({ name, of }) => ({
+      name,
+      rows: of.map((item) => ({
+        id: item.id,
+        name: item.name,
+        on: item.id === savedId,
+        go: () => open(item),
+      })),
+    })),
+  ]
+    .map((group) => ({ ...group, rows: group.rows.filter((row) => byName(row.name)) }))
+    .filter((group) => group.rows.length);
   const shown = { ...view, query };
   const changed = chosen !== undefined && !sameView(view, chosen);
   const update = async () => {
@@ -299,17 +378,33 @@ export function WorkViews({
         : []),
     ];
   };
-  return (
-    <div data-ui="work-views" className="grid min-w-0 grid-cols-1 gap-4">
+  const board = (
+    <div className="@container grid min-w-0 grid-cols-1 gap-4">
+      {keeps && panel ? (
+        <h2 className="hidden text-lg font-semibold [overflow-wrap:anywhere] @4xl/views:block">
+          {chosen?.name ?? (usual ? t(usual.name) : t("Sin guardar"))}
+        </h2>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        {keeps && saved.length ? (
+        {keeps ? (
           <Select
             label={t("Vista guardada")}
-            value={savedId}
-            onChange={(id) => open(saved.find((item) => item.id === id))}
-            className="min-w-32 flex-1 text-sm @lg:w-52 @lg:flex-none"
+            value={savedId || (usual ? `usual:${usual.id}` : "")}
+            onChange={(id) => {
+              const one = USUAL.find((item) => `usual:${item.id}` === id);
+              if (one) goUsual(one);
+              else open(saved.find((item) => item.id === id));
+            }}
+            className={`min-w-32 flex-1 text-sm @lg:w-52 @lg:flex-none ${panel ? "@4xl/views:hidden" : ""}`}
           >
-            <option value="">{t("Sin guardar")}</option>
+            {savedId || usual ? null : <option value="">{t("Sin guardar")}</option>}
+            <optgroup label={t("Por defecto")}>
+              {USUAL.map((item) => (
+                <option key={item.id} value={`usual:${item.id}`}>
+                  {t(item.name)}
+                </option>
+              ))}
+            </optgroup>
             {shared.length ? (
               <optgroup label={t("Del proyecto")}>
                 {shared.map((item) => (
@@ -554,7 +649,7 @@ export function WorkViews({
           chosen={view.layout.columns}
           all={columnFields(options, one)}
           fields={fields}
-          usual={viewOf("table", {}).layout.columns}
+          usual={(first ?? viewOf("table", {})).layout.columns}
           onClose={() => setDialog(null)}
           onDone={(columns) => {
             lay({ columns });
@@ -600,6 +695,71 @@ export function WorkViews({
           }}
         />
       ) : null}
+    </div>
+  );
+  return (
+    <div data-ui="work-views" className="@container/views min-w-0">
+      {keeps ? (
+        <div
+          className={`grid min-w-0 grid-cols-1 items-start gap-4 ${
+            panel
+              ? "@4xl/views:grid-cols-[15rem_minmax(0,1fr)]"
+              : side === null
+                ? ""
+                : "@4xl/views:grid-cols-[auto_minmax(0,1fr)]"
+          }`}
+        >
+          {side === null ? null : (
+            <SidePanel
+              ui="work-panel"
+              label={t("Qué lista")}
+              head={
+                side ? (
+                  <button
+                    type="button"
+                    onClick={side.onBack}
+                    title={t("Volver al menú del proyecto")}
+                    className="flex min-h-10 w-full items-center gap-2 rounded-md px-1.5 text-left text-sm font-semibold hover:bg-elevated"
+                  >
+                    <ArrowLeft aria-hidden="true" className="size-4 shrink-0 text-muted" />
+                    {only === "board" ? t("Tableros") : t("Paquetes de trabajo")}
+                  </button>
+                ) : (
+                  <span className="text-sm font-semibold">{t("Paquetes de trabajo")}</span>
+                )
+              }
+              open={panel}
+              onTurn={turn}
+              className="hidden @4xl/views:grid"
+            >
+              {saved.length ? (
+                <SearchField
+                  value={named}
+                  onChange={setNamed}
+                  placeholder={t("Buscar por nombre")}
+                  className="h-10"
+                />
+              ) : null}
+              {groups.map((group) => (
+                <PanelGroup key={group.name} name={group.name}>
+                  {group.rows.map((row) => (
+                    <PanelRow
+                      key={row.id}
+                      data={{ "data-view": row.id }}
+                      on={row.on}
+                      label={row.name}
+                      onClick={row.go}
+                    />
+                  ))}
+                </PanelGroup>
+              ))}
+            </SidePanel>
+          )}
+          {board}
+        </div>
+      ) : (
+        board
+      )}
     </div>
   );
 }

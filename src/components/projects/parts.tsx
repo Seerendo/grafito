@@ -5,7 +5,7 @@ import { DOT } from "@/app/projects/look";
 /** A state or a priority: its name says it, and the colour helps. */
 export function Dot({ tag }: { tag: { name: string; color: string } }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-2">
+    <span title={t(tag.name)} className="inline-flex max-w-56 min-w-0 items-center gap-2">
       <span
         aria-hidden="true"
         className={`size-2.5 shrink-0 rounded-full ${DOT[tag.color] ?? DOT.slate}`}
