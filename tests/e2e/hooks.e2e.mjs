@@ -157,7 +157,7 @@ for (const engine of engines)
     step("the address is approved, its secret shown once, and it is tried", async () => {
       const { root } = pages;
       await root.goto(`${base}/projects?tab=configuracion`);
-      await root.getByRole("button", { name: "Webhooks", exact: true }).click();
+      await openTab(root, "Webhooks");
       await press(ui(root, "work-hooks"), "Nuevo webhook");
       const form = ui(root, "hook-form");
       await form.getByLabel("Nombre", { exact: true }).fill(NAME);
@@ -229,7 +229,7 @@ for (const engine of engines)
       const { root } = pages;
       await root.setViewportSize({ width: 390, height: 844 });
       await root.goto(`${base}/projects?tab=configuracion`);
-      await root.getByRole("button", { name: "Webhooks", exact: true }).click();
+      await openTab(root, "Webhooks");
       await root.locator(`[data-hook="${NAME}"]`).waitFor();
       assert.ok(
         await root.evaluate(() => {

@@ -4128,6 +4128,17 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | Undoing an import leaves what others commented; an archived project pauses it                                    | ✅     |
 | Another server that never ends, or answers nonsense, is given up and its key is not kept                         | ✅     |
 
+## Round 210: what does not move in a project
+
+`tests/e2e/projects-ux.e2e.mjs`, in Chrome.
+
+| Test                                                                                                                                                          | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Every link of the index of the settings moves only the page: header, tabs and foot stay, archived and active, at 382, 768 and 1536 px, restored and maximized | ✅     |
+| No tab is cut at 382, 768, 1090 and 1536 px: what has no room is in «Más»                                                                                     | ✅     |
+| At 382 × 563, with a changed view and a filter, the columns of the board are in sight                                                                         | ✅     |
+| The menus open with the keyboard, take the focus and give it back                                                                                             | ✅     |
+
 ## Useful commands
 
 ```bash

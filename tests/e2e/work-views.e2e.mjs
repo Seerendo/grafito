@@ -19,6 +19,7 @@ import {
   signIn,
   until,
   openTab,
+  workMenu,
 } from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
@@ -163,7 +164,7 @@ for (const engine of engines)
       assert.equal((await titles(blas)).length, 1);
       await shot(blas, "mis-tareas");
       await blas.setViewportSize({ width: 375, height: 760 });
-      assert.ok(await fits(blas), "it fits a phone");
+      await until(() => fits(blas), "it fits a phone");
       await shot(blas, "mis-tareas-movil");
       await blas.setViewportSize({ width: 1280, height: 800 });
     });
@@ -249,7 +250,7 @@ for (const engine of engines)
       await until(async () => (await titles(blas)).length === 4, "the table of Blas");
       await ui(blas, "work-table").getByText("En curso").first().waitFor();
       await ana.setViewportSize({ width: 375, height: 760 });
-      assert.ok(await fits(ana), "it fits a phone");
+      await until(() => fits(ana), "it fits a phone");
       await shot(ana, "tablero-movil");
       await ana.setViewportSize({ width: 1280, height: 800 });
     });
@@ -262,7 +263,7 @@ for (const engine of engines)
       await field(limit, "Si se pasa").selectOption("hard");
       await shot(ana, "limite");
       await press(limit, "Aplicar");
-      await press(ui(ana, "work-views"), "Guardar vista");
+      await workMenu(ana, "Guardar vista");
       const save = ui(ana, "work-save-view");
       await field(save, "Nombre").fill("Tablero del equipo");
       await field(save, "Para quién").selectOption("all");
@@ -301,7 +302,7 @@ for (const engine of engines)
       await shot(blas, "tabla-grupos");
       const [download] = await Promise.all([
         blas.waitForEvent("download"),
-        press(ui(blas, "work-views"), "Descargar CSV"),
+        workMenu(blas, "Descargar CSV"),
       ]);
       const { readFile } = await import("node:fs/promises");
       const file = await readFile(await download.path(), "utf8");

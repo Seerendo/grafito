@@ -51,7 +51,7 @@ const sideways = (of = page) =>
       return (
         one.scrollWidth > one.clientWidth + 1 &&
         /auto|scroll/.test(style.overflowX) &&
-        !one.matches('[role="treegrid"], [data-ui="tabs-slide"], [data-ui="settings-index"] *') &&
+        !one.matches('[role="treegrid"], [data-ui="settings-index"] *') &&
         !one.querySelector(":scope > table") &&
         one.dataset.ui !== "work-board"
       );
@@ -228,9 +228,32 @@ test("a board with a filter: a card that leaves it says where it went, and back 
   await shot("fuera-del-filtro");
   await press(gone, "Quitar el filtro");
   await gone.waitFor({ state: "detached" });
-  const changed = ui("work-view-changed");
-  await changed.getByText("Modificada").waitFor();
-  await press(changed, "Restablecer");
+  const changed = ui("work-views").getByRole("button", { name: "Modificada" });
+  await changed.focus();
+  await page.keyboard.press("Enter");
+  await until(
+    () => page.evaluate(() => document.activeElement?.textContent === "Restablecer"),
+    "in the menu",
+  );
+  await page.keyboard.press("Escape");
+  assert.ok(await changed.evaluate((one) => one === document.activeElement), "back to its button");
+
+  // On a phone, with all of that, the board is in sight.
+  await page.setViewportSize({ width: 382, height: 563 });
+  await page.waitForTimeout(500);
+  const board = await ui("work-board").boundingBox();
+  assert.ok(board.y < 400, `the columns begin at ${board.y}`);
+  for (const label of ["Vista guardada", "Qué paquetes ver", "Columnas por"])
+    assert.ok((await ui("work-views").getByLabel(label).boundingBox()).width >= 120, label);
+  await shot("382-modificada");
+  await press(ui("work-views"), "Más opciones");
+  for (const name of ["Datos de las tarjetas", "Papelera de paquetes", "Quitar esta vista"])
+    await page.getByRole("menuitem", { name, exact: true }).waitFor();
+  await shot("382-opciones");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1536, height: 816 });
+  await changed.click();
+  await page.getByRole("menuitem", { name: "Restablecer" }).click();
   await changed.waitFor({ state: "detached" });
 });
 
@@ -268,6 +291,108 @@ test("the plan opens where it is, says what is out of sight and fits", async () 
     return at && at.y < 500;
   }, "at the calendar");
   await shot("ajustes");
+});
+
+/** What is moved though nobody can move it back: boxes that hide what goes out of them. */
+const lost = () =>
+  page.evaluate(() => {
+    const out = [];
+    for (
+      let one = document.querySelector('[data-ui="window-screen"]');
+      one;
+      one = one.parentElement
+    )
+      if (one.scrollTop) out.push(`${one.tagName} ${one.dataset.ui ?? one.className}`);
+    return out;
+  });
+const inSight = async (place, what) => {
+  const [at, screen] = [await place.boundingBox(), await ui("window-screen").boundingBox()];
+  assert.ok(at && at.y >= screen.y - 1 && at.y + at.height <= screen.y + screen.height + 1, what);
+};
+
+test("the index of the settings moves only what is under the tabs", async () => {
+  for (const archived of [true, false]) {
+    await query("update project set archived_at = $2 where id = $1", [
+      project,
+      archived ? 1 : null,
+    ]);
+    for (const [width, height, restored] of [
+      [382, 640],
+      [768, 640],
+      [1536, 816],
+      [1536, 816, true],
+    ]) {
+      await page.setViewportSize({ width: 382, height });
+      await go(`?project=${CODE}`);
+      await openTab(page, "Ajustes");
+      const index = ui("settings-index").getByRole("button");
+      await index.first().waitFor();
+      await page.setViewportSize({ width, height });
+      if (restored)
+        await page
+          .locator("[data-window]")
+          .getByRole("button", { name: "Restaurar" })
+          .first()
+          .click();
+      await page.waitForTimeout(700);
+      const where = `${archived ? "archived" : "active"} at ${width}${restored ? " restored" : ""}`;
+      for (const name of await index.allTextContents()) {
+        await index.getByText(name, { exact: true }).click();
+        assert.deepEqual(await lost(), [], `${name}, ${where}`);
+        await inSight(page.getByRole("button", { name: "Volver a proyectos" }), `back, ${where}`);
+        await inSight(ui("project-tabs"), `tabs, ${where}`);
+        const [body, screen] = [
+          await ui("settings-index").evaluate((one) => {
+            for (let at = one; at; at = at.parentElement)
+              if (getComputedStyle(at).overflowY === "auto")
+                return at.getBoundingClientRect().toJSON();
+          }),
+          await ui("window-screen").boundingBox(),
+        ];
+        assert.ok(Math.abs(body.y + body.height - screen.y - screen.height) < 2, `foot, ${where}`);
+      }
+      await shot(
+        `indice-${width}-${archived ? "archivado" : "activo"}${restored ? "-restaurado" : ""}`,
+      );
+      if (restored) {
+        const window = page.locator("[data-window]");
+        await window.getByRole("button", { name: "Maximizar" }).first().click();
+        await page.waitForTimeout(300);
+        await inSight(ui("project-tabs"), `tabs, ${where}, and maximized again`);
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1536, height: 816 });
+});
+
+test("no tab is cut: what has no room is in «Más»", async () => {
+  for (const where of [
+    "?tab=tareas",
+    "",
+    `?project=${CODE}`,
+    `?project=${CODE}&tab=historial`,
+    "?tab=configuracion:campos",
+  ])
+    for (const width of [382, 768, 1090, 1536]) {
+      await page.setViewportSize({ width, height: 640 });
+      await go(where);
+      await page.waitForTimeout(500);
+      const cut = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-ui="project-tabs"]')].flatMap((bar) => {
+          const box = bar.getBoundingClientRect();
+          return [...bar.querySelectorAll("button")]
+            .filter((one) => {
+              const at = one.getBoundingClientRect();
+              return at.width && (at.left < box.left - 1 || at.right > box.right + 1);
+            })
+            .map((one) => one.textContent);
+        }),
+      );
+      assert.deepEqual(cut, [], `${where} at ${width}`);
+      for (const bar of await ui("project-tabs").all())
+        assert.equal(await bar.locator('[aria-current="page"]').count(), 1, `${where} at ${width}`);
+    }
+  await page.setViewportSize({ width: 1536, height: 816 });
 });
 
 test("the tracker says which types it holds", async () => {
@@ -316,20 +441,18 @@ test("every page uses the room there is and nothing goes out of it", async () =>
     [`?work=${CODE}-0001`, "paquete"],
   ];
   const wrong = [];
-  for (const [width, height] of [
-    [1536, 816],
-    [1090, 760],
-    [768, 900],
-    [382, 640],
-  ]) {
-    await page.setViewportSize({ width, height });
+  // A page for each width, at the same time.
+  const look = async ([width, height]) => {
+    const own = await page.context().newPage();
+    own.on("pageerror", (error) => errors.push(String(error)));
+    await own.setViewportSize({ width, height });
     for (const [where, name] of pages) {
-      await go(where);
-      await page.waitForTimeout(900);
-      const wide = await sideways();
+      await go(where, own);
+      await own.waitForTimeout(900);
+      const wide = await sideways(own);
       if (wide.length) wrong.push(`${name} at ${width}: ${wide.join(", ")}`);
       if (width === 1536) {
-        const used = await page.evaluate(() => {
+        const used = await own.evaluate(() => {
           const screen = document.querySelector('[data-ui="window-screen"]');
           const body = [...screen.children].at(-1);
           const first = body.firstElementChild;
@@ -337,9 +460,18 @@ test("every page uses the room there is and nothing goes out of it", async () =>
         });
         if (used < 0.9) wrong.push(`${name}: uses ${Math.round(used * 100)} %`);
       }
-      await shot(`${width}-${name}`);
+      await shot(`${width}-${name}`, own);
     }
-  }
+    await own.close();
+  };
+  await Promise.all(
+    [
+      [1536, 816],
+      [1090, 760],
+      [768, 900],
+      [382, 640],
+    ].map(look),
+  );
   assert.deepEqual(wrong, []);
 });
 

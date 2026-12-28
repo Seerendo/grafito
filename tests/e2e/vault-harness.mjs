@@ -514,23 +514,39 @@ export async function copiedWithoutHttps(page, click) {
 
 /** The tabs of a project, or of the projects: those of now and then wait under «Más». */
 export async function openTab(page, name) {
-  const bar = page.locator('[data-ui="project-tabs"]');
-  const tab = bar.getByRole("button", { name, exact: true }).first();
-  const more = bar.getByRole("button", { name: "Más", exact: true });
-  await tab.or(more).first().waitFor();
-  if (await tab.count()) return tab.click();
-  await more.click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  const bars = page.locator('[data-ui="project-tabs"]');
+  const tab = bars.getByRole("button", { name, exact: true });
+  const more = bars.locator('[aria-haspopup="menu"]');
+  // The inner bar comes with its page: until one of the menus has it, all are looked at again.
+  await until(async () => {
+    if (await tab.count()) return (await tab.first().click(), true);
+    for (const menu of (await more.all()).reverse()) {
+      await menu.click();
+      const item = page.getByRole("menuitem", { name, exact: true });
+      if (await item.count()) return (await item.click(), true);
+      await page.keyboard.press("Escape");
+    }
+    return false;
+  }, `the tab ${name}`);
 }
 
 /** Whether a project has a tab for who looks. */
 export async function hasTab(page, name) {
-  const bar = page.locator('[data-ui="project-tabs"]');
-  await bar.getByRole("button", { name: "Más", exact: true }).click();
+  const bar = page.locator('[data-ui="project-tabs"]').first();
+  await bar.locator('[aria-haspopup="menu"]').click();
   await page.getByRole("menuitem").first().waitFor();
   const found =
     (await page.getByRole("menuitem", { name, exact: true }).count()) +
     (await bar.getByRole("button", { name, exact: true }).count());
   await page.keyboard.press("Escape");
   return found > 0;
+}
+
+/** What is in the menu of the work of a project. */
+export async function workMenu(page, name) {
+  await page
+    .locator('[data-ui="work-views"]')
+    .getByRole("button", { name: "Más opciones", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
 }
