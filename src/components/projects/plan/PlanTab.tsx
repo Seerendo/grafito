@@ -10,6 +10,7 @@ import type { PlannedRow } from "@/server/projects/planning";
 import { Labeled } from "../parts";
 import { Warnings } from "./Preview";
 import { Proposals } from "./Proposals";
+import { NoCalendar, type CalendarDoors } from "./NoCalendar";
 import { usePlan } from "./use-plan";
 import { usePlanChange } from "./use-plan-change";
 
@@ -31,9 +32,11 @@ const shows: Record<Show, (row: PlannedRow) => boolean> = {
 /** The plan of a project: when it ends, what cannot slip, and what has to be planned again. */
 export function PlanTab({
   projectId,
+  doors,
   onOpen,
 }: {
   projectId: string;
+  doors: CalendarDoors;
   onOpen: (ref: string) => void;
 }) {
   const { plan, error, load } = usePlan(projectId);
@@ -62,14 +65,8 @@ export function PlanTab({
     [t("Planificado"), plan.plannedAt ? showTime(plan.plannedAt) : t("Nunca")],
   ];
   return (
-    <div data-ui="plan" className="mx-auto grid max-w-6xl gap-4">
-      {plan.noCalendar ? (
-        <p role="status" className="rounded-xl border border-line p-4 text-sm">
-          {t(
-            "Nadie ha dicho todavía qué días se trabaja, y sin eso no se calcula ninguna fecha. Se dice en Configuración, para todos, o en los Ajustes del proyecto.",
-          )}
-        </p>
-      ) : null}
+    <div data-ui="plan" className="grid grid-cols-1 gap-4">
+      {plan.noCalendar ? <NoCalendar doors={doors} /> : null}
       {plan.problem ? (
         <div role="alert" className="grid gap-1 rounded-xl border border-danger/40 p-4 text-sm">
           <p className="text-danger">{t(plan.problem.message)}</p>

@@ -225,7 +225,7 @@ export function WorkCalendarEditor({
       {readOnly ? null : (
         <Actions>
           {read.own.version > 0 ? (
-            <span className="mr-auto self-center text-xs text-faint">
+            <span className="mr-auto self-center text-xs text-muted">
               {t("Guardado el {0}", { 0: showTime(read.own.updatedAt) })}
             </span>
           ) : null}
@@ -295,7 +295,7 @@ function WeekPart({
               </li>
             ))}
           </ul>
-          <p className="text-xs text-faint">
+          <p className="text-xs text-muted">
             {t(
               "Un final a las 00:00 es la medianoche al acabar el día. Un día sin tramos no se trabaja.",
             )}
@@ -374,7 +374,7 @@ function DayEditor({
         <span aria-hidden="true" className="flex-1 text-sm font-medium">
           {dayName(day)}
         </span>
-        <span className="text-xs text-faint">
+        <span className="text-xs text-muted">
           {spans.length ? lengthText(minutes) : t("No se trabaja")}
         </span>
         <button
@@ -543,7 +543,7 @@ function ExceptionsPart({
       <h3 className="text-sm font-semibold">
         {person ? t("Días sin trabajar o con otras horas") : t("Festivos y días distintos")}
       </h3>
-      <p className="text-xs text-faint">
+      <p className="text-xs text-muted">
         {person
           ? t(
               "De una persona no se guarda el porqué: solo las fechas y si trabaja o con qué horas.",
@@ -595,7 +595,7 @@ function ExceptionsPart({
                   {periodText(item.from, item.to)}
                   {item.label ? <span className="text-muted"> · {item.label}</span> : null}
                 </span>
-                <span className="text-xs text-faint">{spansText(item.hours)}</span>
+                <span className="text-xs text-muted">{spansText(item.hours)}</span>
               </li>
             ))}
           </ul>

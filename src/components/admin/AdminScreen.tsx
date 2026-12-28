@@ -1,10 +1,12 @@
 import {
   Activity,
   Building2,
+  CalendarDays,
   ChevronRight,
   FileClock,
   FileSearch,
   Waypoints,
+  FolderKanban,
   FolderOpen,
   Handshake,
   PieChart,
@@ -16,15 +18,20 @@ import {
   Database,
   HardDrive,
   KeyRound,
+  ListOrdered,
   Lock,
   Puzzle,
   RefreshCw,
   ScrollText,
+  Shapes,
   Tags,
+  TextCursorInput,
   Timer,
   Upload,
   Users,
   Video,
+  Webhook,
+  Workflow,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { setAccountProfile } from "@/app/account-profile";
@@ -52,6 +59,8 @@ import {
 } from "@/server/admin.functions";
 import { federationSection } from "@/server/federation.functions";
 import { setSessionTtl, storageReport } from "@/server/session.functions";
+import { CONFIG_PARTS, type ConfigPart } from "@/app/projects/config-parts";
+import { ConfigBoard } from "@/components/projects/ConfigBoard";
 import { AuditBoard } from "./AuditBoard";
 import {
   GraphBoard,
@@ -85,8 +94,10 @@ type Section =
   | "plugins"
   | "sesion"
   | "monitor"
+  | "proyectos"
   | "federacion";
 type Leaf =
+  | ConfigPart
   | "usuarios"
   | "roles"
   | "organizaciones"
@@ -143,6 +154,8 @@ const NAV: { id: Section; label: string; icon: typeof Users; need?: string[] }[]
   { id: "correo", label: "Correo electrónico", icon: Mail, need: ["mail.manage"] },
   { id: "seguridad", label: "Seguridad", icon: Shield, need: ["security.manage"] },
   { id: "plugins", label: "Extensiones", icon: Puzzle, need: ["plugins.manage"] },
+  // What the projects have in common; the extension itself is switched in Extensiones.
+  { id: "proyectos", label: "Proyectos", icon: FolderKanban, need: ["projects.admin"] },
   { id: "sesion", label: "Sesión", icon: Clock, need: ["session.manage"] },
   {
     id: "monitor",
@@ -153,6 +166,17 @@ const NAV: { id: Section; label: string; icon: typeof Users; need?: string[] }[]
   // Only with FEDERATION_MODE, and for the system's administrators.
   { id: "federacion", label: "Federación", icon: Handshake },
 ];
+
+const PART_ICONS: Record<ConfigPart, typeof Users> = {
+  papeles: KeyRound,
+  tipos: Shapes,
+  campos: TextCursorInput,
+  flujos: Workflow,
+  listas: ListOrdered,
+  calendario: CalendarDays,
+  organizaciones: Building2,
+  webhooks: Webhook,
+};
 
 const NAV_KEY = "grafito.admin.nav";
 
@@ -175,6 +199,7 @@ function readNav(): { section: Section | null; leaf: Leaf | null; roleId: string
 const WITHOUT_DOCUMENTS = new Set<Section | Leaf>([
   "seguridad",
   "plugins",
+  "proyectos",
   "cuotas",
   "cuotas-portafolio",
   "espacios-trabajo",
@@ -234,6 +259,8 @@ function allLeaves(
       { id: "limpieza", label: "Limpieza automática", icon: Timer },
     ];
   }
+  if (section === "proyectos")
+    return CONFIG_PARTS.map(({ id, label }) => ({ id, label, icon: PART_ICONS[id] }));
   if (section === "monitor") {
     return [
       ...(allowed(view, "monitor.view")
@@ -265,11 +292,14 @@ function allowed(view: AdminView, key: string) {
 
 type Federation = Awaited<ReturnType<typeof federationSection>>;
 
-function visibleNav(view: AdminView, federation: Federation) {
+function visibleNav(view: Extract<State, { isAdmin: true }>, federation: Federation) {
+  const projects = view.plugins.some((plugin) => plugin.id === "proyectos" && plugin.active);
   return NAV.filter((item) => !view.light || !WITHOUT_DOCUMENTS.has(item.id)).filter((item) =>
     item.id === "federacion"
       ? federation
-      : !item.need || item.need.some((key) => allowed(view, key)),
+      : item.id === "proyectos" && !projects
+        ? false
+        : !item.need || item.need.some((key) => allowed(view, key)),
   );
 }
 
@@ -339,7 +369,7 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
     if (!focused) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector("[role=menu], [cmdk-root]")) return;
+      if (document.querySelector("[role=menu], [cmdk-root], [data-ui=overlay]")) return;
       const target = event.target;
       if (
         target instanceof HTMLElement &&
@@ -568,6 +598,10 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
                     }}
                   />
                 ) : null}
+                {current?.id === "proyectos" && !leaf ? (
+                  <OptionGrid items={leavesOf(view, "proyectos")} onPick={(id) => setLeaf(id)} />
+                ) : null}
+                {current?.id === "proyectos" && leaf ? <ConfigBoard part={leaf} /> : null}
                 {current?.id === "correo" ? <MailBoard /> : null}
                 {current?.id === "seguridad" && !leaf ? (
                   <OptionGrid items={leavesOf(view, "seguridad")} onPick={(id) => setLeaf(id)} />

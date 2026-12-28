@@ -121,13 +121,13 @@ export function FlowMoves({
                     ? t(use.typeName)
                     : t("{0} en {1}", { 0: t(use.typeName), 1: use.projectName })}
                 </p>
-                <p className="text-xs text-faint">
+                <p className="text-xs text-muted">
                   {use.flowId === use.next.flowId
                     ? t("Va con la versión {0} de {1}.", { 0: use.number, 1: use.next.name })
                     : t("Su tipo usa ahora el flujo {0}.", { 0: use.next.name })}
                 </p>
                 {use.lost.length ? (
-                  <p className="text-xs text-faint">
+                  <p className="text-xs text-muted">
                     {t("Hay que decir a dónde van algunos estados.")}
                   </p>
                 ) : null}

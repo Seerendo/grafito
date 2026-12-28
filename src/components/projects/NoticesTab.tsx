@@ -60,7 +60,7 @@ export function NoticesTab() {
     toast(t(failed(answer).error));
   };
   return (
-    <div data-ui="work-notices" className="grid max-w-3xl gap-4">
+    <div data-ui="work-notices" className="grid grid-cols-1 gap-4">
       <h2 className="text-base font-semibold">{t("De qué quieres enterarte")}</h2>
       <p className="max-w-prose text-sm text-muted">
         {t(

@@ -19,9 +19,16 @@ import {
 import { failed, type Failure } from "@/app/projects/work";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
-import { allowsMany, FIELD_TYPES, type FieldType } from "@/domain/projects/fields";
+import {
+  allowsMany,
+  FIELD_TYPES,
+  isLink,
+  type FieldType,
+  type FieldValue,
+} from "@/domain/projects/fields";
 import { workFieldSave } from "@/server/work-setup.functions";
 import { Labeled } from "../parts";
+import { FieldInput } from "../work/CustomFields";
 import { Actions, Alert, Check } from "./Bits";
 
 const saving = (draft: FieldDraft, archived = draft.archived) => ({
@@ -46,55 +53,80 @@ export function Fields({ setup, reload }: { setup: Setup; reload: () => Promise<
           {t("Nuevo campo")}
         </button>
       </div>
+      <p className="max-w-prose text-sm text-muted">
+        {t(
+          "Aquí se crean los campos. Dónde se piden, y si son obligatorios, se dice en el formulario de cada tipo; un proyecto puede cambiarlo en sus Ajustes. Todos sirven para filtrar las vistas.",
+        )}
+      </p>
       {setup.fields.length === 0 ? (
         <p className="text-sm text-muted">{t("Todavía no hay ninguno.")}</p>
       ) : (
-        <ul className="divide-y divide-line">
-          {setup.fields.map((field) => (
-            <li
-              key={field.id}
-              data-field={field.id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
-            >
-              <div className="min-w-0 flex-1 basis-40">
-                <p className={`truncate ${field.archived ? "text-faint" : "text-fg"}`}>
-                  {t(field.name)}
-                  {field.archived ? <span className="ml-2 text-xs">{t("Archivado")}</span> : null}
-                </p>
-                <p className="text-xs text-faint">
-                  {t(FIELD_TYPE[field.type])}
-                  {field.multiple ? ` · ${t("Varios valores")}` : ""}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() => setEditing(fieldDraft(field))}
-                aria-label={t("Editar {0}", { 0: t(field.name) })}
-                className={QUIET}
-              >
-                <Pencil className="size-4" />
-                <span className="hidden @xl:inline">{t("Editar")}</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() =>
-                  void send(field.id, () =>
-                    workFieldSave({ data: saving(fieldDraft(field), !field.archived) }),
-                  )
-                }
-                className={QUIET}
-              >
-                {busy === field.id
-                  ? t("Guardando…")
-                  : field.archived
-                    ? t("Recuperar")
-                    : t("Archivar")}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-xl border-collapse text-left text-sm">
+            <thead className="text-xs text-muted">
+              <tr className="border-b border-line">
+                <th className="py-2 pr-4 font-medium">{t("Campo")}</th>
+                <th className="py-2 pr-4 font-medium">{t("Dónde se usa")}</th>
+                <th className="py-2 font-medium">
+                  <span className="sr-only">{t("Acciones")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {setup.fields.map((field) => (
+                <tr key={field.id} data-field={field.id} className="align-top">
+                  <td className="py-3 pr-4">
+                    <p
+                      className={`[overflow-wrap:anywhere] ${field.archived ? "text-muted" : "text-fg"}`}
+                    >
+                      {t(field.name)}
+                      {field.archived ? (
+                        <span className="ml-2 text-xs">{t("Archivado")}</span>
+                      ) : null}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {t(FIELD_TYPE[field.type])}
+                      {field.multiple ? ` · ${t("Varios valores")}` : ""}
+                    </p>
+                  </td>
+                  <td className="py-3 pr-4">
+                    <Uses setup={setup} fieldId={field.id} />
+                  </td>
+                  <td className="py-1">
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => setEditing(fieldDraft(field))}
+                        aria-label={t("Editar {0}", { 0: t(field.name) })}
+                        className={QUIET}
+                      >
+                        <Pencil className="size-4" />
+                        <span className="hidden @xl:inline">{t("Editar")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          void send(field.id, () =>
+                            workFieldSave({ data: saving(fieldDraft(field), !field.archived) }),
+                          )
+                        }
+                        className={QUIET}
+                      >
+                        {busy === field.id
+                          ? t("Guardando…")
+                          : field.archived
+                            ? t("Recuperar")
+                            : t("Archivar")}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {editing ? (
         <FieldDialog
@@ -109,6 +141,58 @@ export function Fields({ setup, reload }: { setup: Setup; reload: () => Promise<
     </section>
   );
 }
+
+/** The types that ask for a field and in how many projects; the names, only of those one may see. */
+function Uses({ setup, fieldId }: { setup: Setup; fieldId: string }) {
+  const uses = setup.uses.filter((one) => one.fieldId === fieldId && (one.everywhere || one.count));
+  if (!uses.length) return <span className="text-muted">{t("En ningún formulario todavía.")}</span>;
+  return (
+    <ul className="grid gap-1">
+      {uses.map((one) => (
+        <li key={one.typeId}>
+          <details>
+            <summary className="cursor-pointer">
+              {t(setup.types.find((type) => type.id === one.typeId)?.name ?? one.typeId)}
+              <span className="text-muted">
+                {" · "}
+                {one.count === 1 ? t("1 proyecto") : t("{0} proyectos", { 0: one.count })}
+                {one.required ? ` · ${t("Obligatorio")}` : ""}
+                {one.everywhere ? "" : ` · ${t("Solo donde se añadió")}`}
+              </span>
+            </summary>
+            <p className="py-1 pl-4 text-xs text-muted [overflow-wrap:anywhere]">
+              {one.projects.map((project) => project.name).join(", ")}
+              {one.count > one.projects.length
+                ? ` ${t("Y {0} más.", { 0: one.count - one.projects.length })}`
+                : ""}
+            </p>
+          </details>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const HELP: Record<FieldType, string> = {
+  text: "Una línea: un nombre, un número de serie.",
+  long: "Varios párrafos, con formato.",
+  integer: "Sin decimales; puedes ponerle mínimo y máximo.",
+  decimal: "Con los decimales que digas.",
+  percent: "Un número con el signo %.",
+  money: "Una cantidad en la moneda que elijas; la moneda no se cambia después.",
+  date: "Un día del calendario.",
+  datetime: "Un día y una hora; cada persona la ve en la suya.",
+  boolean: "Una casilla: sí o no.",
+  select: "Se elige de una lista tuya; con «Varios valores», más de una.",
+  user: "Alguien que participa en el proyecto.",
+  team: "Uno de los equipos.",
+  project: "Enlaza otro proyecto que la persona pueda ver.",
+  package: "Enlaza otro paquete de trabajo.",
+  document: "Enlaza un documento de Grafito.",
+  url: "Una dirección web que se abre con un toque.",
+  email: "Una dirección de correo.",
+  minutes: "Un tiempo, escrito como 1h 30m.",
+};
 
 function FieldDialog({
   draft,
@@ -154,7 +238,12 @@ function FieldDialog({
     </Labeled>
   );
   return (
-    <Modal title={draft.id ? t("Editar campo") : t("Nuevo campo")} onClose={onClose} keepOpen>
+    <Modal
+      title={draft.id ? t("Editar campo") : t("Nuevo campo")}
+      onClose={onClose}
+      keepOpen
+      dirty={JSON.stringify(next) !== JSON.stringify(draft)}
+    >
       <form onSubmit={(event) => void submit(event)} className="grid gap-3">
         <Labeled label={t("Nombre")}>
           <input
@@ -183,8 +272,9 @@ function FieldDialog({
             </Select>
           )}
           {draft.id ? (
-            <span className="text-xs text-faint">{t("El tipo de un campo no se cambia.")}</span>
+            <span className="text-xs text-muted">{t("El tipo de un campo no se cambia.")}</span>
           ) : null}
+          <span className="text-xs text-muted">{t(HELP[type])}</span>
         </Labeled>
         {allowsMany(type) ? (
           <Check
@@ -263,6 +353,7 @@ function FieldDialog({
           </fieldset>
         ) : null}
         <Initial draft={next} onChange={(value) => set("initial", value)} />
+        <Preview key={`${type} ${next.multiple}`} draft={next} />
         <Alert text={failure?.error ?? ""} />
         <Actions>
           <button type="button" onClick={onClose} className={QUIET}>
@@ -274,6 +365,44 @@ function FieldDialog({
         </Actions>
       </form>
     </Modal>
+  );
+}
+
+const NOBODY = { people: [], teams: [], me: "" };
+
+/** The field as a package will ask for it; what is written here goes nowhere. */
+function Preview({ draft }: { draft: FieldDraft }) {
+  const [value, setValue] = useState<FieldValue | null>(null);
+  const label = draft.name.trim() || t("Nombre del campo");
+  return (
+    <fieldset
+      data-ui="field-preview"
+      className="grid gap-2 rounded-lg border border-dashed border-line p-3"
+      // What is tried here is not a change of the field.
+      onInput={(event) => event.stopPropagation()}
+    >
+      <legend className="px-1 text-xs text-muted">{t("Así se verá")}</legend>
+      {isLink(draft.type) ? (
+        <p className="text-sm text-muted">
+          {label}: {t("se elige de una lista que se busca al escribir.")}
+        </p>
+      ) : (
+        <FieldInput
+          field={{
+            id: "preview",
+            name: label,
+            type: draft.type,
+            multiple: allowsMany(draft.type) && draft.multiple,
+            options: optionsOf(draft),
+            archived: false,
+          }}
+          label={label}
+          value={value}
+          onChange={setValue}
+          lists={NOBODY}
+        />
+      )}
+    </fieldset>
   );
 }
 

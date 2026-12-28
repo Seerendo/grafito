@@ -1,5 +1,5 @@
-import { CalendarOff, ListTodo } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CalendarOff } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { intl, t } from "@/app/i18n";
 import { PLAIN } from "@/app/projects/look";
 import { useAllWork } from "@/app/projects/use-work";
@@ -27,6 +27,7 @@ export function WorkTimeline({
   options,
   projectId,
   title,
+  nothing,
   onLayout,
   onOpen,
   onUndated,
@@ -35,6 +36,8 @@ export function WorkTimeline({
   options: WorkOptions;
   projectId: string | null;
   title: string;
+  /** What to say when there is none. */
+  nothing: ReactNode;
   onLayout: (layout: Partial<Layout>) => void;
   onOpen: (ref: string) => void;
   /** The table, with those that have no dates. */
@@ -85,13 +88,7 @@ export function WorkTimeline({
         {read ? t("Cargando… {0}", { 0: many(read) }) : t("Cargando…")}
       </p>
     );
-  if (!found.packages.length)
-    return (
-      <div className="grid justify-items-center gap-3 rounded-xl border border-dashed border-line p-10 text-center">
-        <ListTodo aria-hidden="true" className="size-9 text-faint" />
-        <p className="max-w-md text-sm text-muted">{t("No hay ningún paquete así.")}</p>
-      </div>
-    );
+  if (!found.packages.length) return nothing;
 
   const open = (id: string) => {
     const ref = drawn.refs.get(id);

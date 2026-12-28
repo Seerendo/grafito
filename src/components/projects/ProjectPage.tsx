@@ -25,8 +25,9 @@ import { SprintsTab } from "./sprints/SprintsTab";
 import { VersionsTab } from "./versions/VersionsTab";
 import { Dot } from "./parts";
 import { Counts } from "./views/Counts";
-import { WorkViews } from "./views/WorkViews";
+import { NewPackage } from "./work/NewPackage";
 import { WorkList } from "./work/WorkList";
+import { WorkTab } from "./work/WorkTab";
 
 const MarkdownView = lazy(() =>
   import("@/components/vault/MarkdownView").then((part) => ({ default: part.MarkdownView })),
@@ -42,6 +43,7 @@ export function ProjectPage({
   onWork,
   onAround,
   onBack,
+  onCalendar,
 }: {
   projectRef: string;
   refreshed: number;
@@ -51,6 +53,8 @@ export function ProjectPage({
   onWork: (ref: string) => void;
   onAround: (center: string) => void;
   onBack: () => void;
+  /** The working days of all, for who configures the projects. */
+  onCalendar: (() => void) | null;
 }) {
   const [found, setFound] = useState<{ project: ReadProject; me: string } | null>(null);
   const [error, setError] = useState("");
@@ -95,12 +99,14 @@ export function ProjectPage({
   const tabs = [
     { id: "resumen", label: t("Resumen") },
     { id: "trabajo", label: t("Trabajo") },
-    { id: "vistas", label: t("Tabla y tablero") },
     { id: "plan", label: t("Planificación") },
     { id: "gantt", label: t("Gantt") },
     { id: "sprints", label: t("Sprints") },
     { id: "versiones", label: t("Versiones") },
     { id: "tracker", label: t("Tracker") },
+  ];
+  // What is not of every day waits under «Más».
+  const more = [
     ...(manages ? [{ id: "carga", label: t("Carga") }] : []),
     ...(manages || project.desk ? [{ id: "soporte", label: t("Soporte") }] : []),
     { id: "participantes", label: t("Participantes") },
@@ -110,7 +116,12 @@ export function ProjectPage({
     ...(manages ? [{ id: "importar", label: t("Importar") }] : []),
     ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
   ];
-  const chosen = tabs.some((one) => one.id === tab) ? tab : "resumen";
+  // «vistas» was a tab of its own: its links still open the work.
+  // A part comes after the name: «ajustes:calendario».
+  const [name = "", part] = tab.split(":");
+  const asked = name === "vistas" ? "trabajo" : name;
+  const chosen = [...tabs, ...more].some((one) => one.id === asked) ? asked : "resumen";
+  const doors = { all: onCalendar, own: manages ? () => onTab("ajustes:calendario") : null };
   const share = () => {
     const link = `${window.location.origin}/projects?project=${project.code}`;
     void copyText(link).then((done) => toast(done ? t("Enlace copiado") : link));
@@ -191,7 +202,7 @@ export function ProjectPage({
           )}
         </p>
       ) : null}
-      <Tabs label={project.name} tabs={tabs} chosen={chosen} onChoose={onTab} />
+      <Tabs label={project.name} tabs={tabs} more={more} chosen={chosen} onChoose={onTab} />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
         {error ? (
           <p role="alert" className="mb-4 text-sm text-danger">
@@ -199,25 +210,23 @@ export function ProjectPage({
           </p>
         ) : null}
         {chosen === "trabajo" ? (
-          <WorkList key="trabajo" project={project} me={me} onOpen={onWork} />
-        ) : chosen === "vistas" ? (
-          <WorkViews
-            place={`project ${project.id}`}
-            projectId={project.id}
-            manages={manages && !project.archived}
-            title={project.name}
-            onOpen={onWork}
-          />
+          <WorkTab project={project} me={me} onOpen={onWork} />
         ) : chosen === "plan" ? (
-          <PlanTab projectId={project.id} onOpen={onWork} />
+          <PlanTab projectId={project.id} doors={doors} onOpen={onWork} />
         ) : chosen === "gantt" ? (
-          <GanttTab project={project} onOpen={onWork} />
+          <GanttTab project={project} doors={doors} onOpen={onWork} />
         ) : chosen === "sprints" ? (
           <SprintsTab project={project} onOpen={onWork} />
         ) : chosen === "versiones" ? (
           <VersionsTab project={project} onOpen={onWork} />
         ) : chosen === "tracker" ? (
-          <WorkList key="tracker" project={project} me={me} tracker onOpen={onWork} />
+          <WorkList
+            project={project}
+            me={me}
+            tracker
+            onAll={() => onTab("trabajo")}
+            onOpen={onWork}
+          />
         ) : chosen === "carga" ? (
           <LoadBoard scope={{ kind: "project", projectId: project.id }} onOpen={onWork} />
         ) : chosen === "reglas" ? (
@@ -233,9 +242,15 @@ export function ProjectPage({
         ) : chosen === "historial" ? (
           <History key={project.version} id={project.id} />
         ) : chosen === "ajustes" ? (
-          <ProjectSettings project={project} onChange={load} onGone={onBack} />
+          <ProjectSettings part={part} project={project} onChange={load} onGone={onBack} />
         ) : (
-          <Summary project={project} onOpen={onOpen} onViews={() => onTab("vistas")} />
+          <Summary
+            project={project}
+            me={me}
+            onOpen={onOpen}
+            onWork={onWork}
+            onViews={() => onTab("trabajo")}
+          />
         )}
       </div>
     </>
@@ -244,14 +259,19 @@ export function ProjectPage({
 
 function Summary({
   project,
+  me,
   onOpen,
+  onWork,
   onViews,
 }: {
   project: ReadProject;
+  me: string;
   onOpen: (id: string) => void;
+  onWork: (ref: string) => void;
   onViews: () => void;
 }) {
   const [making, setMaking] = useState(false);
+  const [adding, setAdding] = useState(false);
   const facts: [string, React.ReactNode][] = [
     [t("Qué es"), t(KINDS[project.kind])],
     [t("Organización"), project.orgName],
@@ -272,13 +292,32 @@ function Summary({
   ].filter((part) => part.text);
   const holds = project.level === 3 && !project.template && !project.archived;
   return (
-    <div className="mx-auto grid max-w-6xl items-start gap-6 @4xl:grid-cols-[1fr_20rem]">
+    <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @7xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="grid min-w-0 gap-6">
         <ProjectProgress projectId={project.id} />
-        <Counts projectId={project.id} onOpen={onViews} />
+        <Counts
+          projectId={project.id}
+          onOpen={onViews}
+          create={
+            project.level >= 2 && !project.archived ? (
+              <button type="button" onClick={() => setAdding(true)} className={PLAIN}>
+                <Plus className="size-4" />
+                {t("Nuevo paquete")}
+              </button>
+            ) : null
+          }
+        />
+        {adding ? (
+          <NewPackage
+            projectId={project.id}
+            me={me}
+            onClose={() => setAdding(false)}
+            onMade={onWork}
+          />
+        ) : null}
         {texts.length ? (
           texts.map((part) => (
-            <section key={part.title}>
+            <section key={part.title} className="max-w-[90ch]">
               <h2 className="mb-2 text-base font-semibold">{part.title}</h2>
               <Suspense fallback={<p className="text-sm whitespace-pre-wrap">{part.text}</p>}>
                 <MarkdownView
@@ -485,7 +524,7 @@ function History({ id }: { id: string }) {
     );
   if (!changes) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
   return (
-    <div className="mx-auto grid max-w-3xl gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <ol data-ui="project-history" className="grid gap-4">
         {changes.map((entry) => (
           <li key={entry.id} className="border-l-2 border-line pl-4 text-sm">
@@ -495,7 +534,7 @@ function History({ id }: { id: string }) {
                 ...varsOf(entry),
               })}
             </p>
-            <time className="text-xs text-faint">{showTime(entry.at)}</time>
+            <time className="text-xs text-muted">{showTime(entry.at)}</time>
             {entry.kind === "updated" ? (
               <ul className="mt-1 grid gap-0.5 text-muted">
                 {entry.changes.map((change) => (

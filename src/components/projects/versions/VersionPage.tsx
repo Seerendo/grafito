@@ -61,7 +61,7 @@ export function VersionPage({
   const { version, groups, documents } = read;
   const filled = RELEASE_GROUPS.filter((group) => groups[group].length);
   return (
-    <div data-ui="version" className="mx-auto grid w-full max-w-4xl gap-6">
+    <div data-ui="version" className="grid w-full grid-cols-1 gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {back}
         {read.may ? (

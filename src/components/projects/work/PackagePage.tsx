@@ -21,6 +21,7 @@ import {
   useSecretCheck,
   useWorkNews,
   type Failure,
+  stepName,
 } from "@/app/projects/work";
 import {
   asks,
@@ -78,12 +79,17 @@ export function PackagePage({
   onOpen,
   onProject,
   onAround,
+  onBack,
+  backTo,
 }: {
   workRef: string;
   refreshed: number;
   onOpen: (ref: string) => void;
   onProject: (projectId: string, tab?: string) => void;
   onAround: (center: string) => void;
+  /** Where it was opened from, as it was left; without it, its project. */
+  onBack?: () => void;
+  backTo?: string;
 }) {
   const [found, setFound] = useState<{ pkg: ReadPackage; me: string; pass: string } | null>(null);
   const [error, setError] = useState("");
@@ -148,11 +154,11 @@ export function PackagePage({
         {error && /^[A-Z0-9]+-\d+$/.test(workRef) ? (
           <button
             type="button"
-            onClick={() => onProject(workRef.replace(/-\d+$/, ""), "trabajo")}
+            onClick={onBack ?? (() => onProject(workRef.replace(/-\d+$/, ""), "trabajo"))}
             className={PLAIN}
           >
             <ArrowLeft className="size-4" />
-            {t("Volver al proyecto")}
+            {backTo ?? t("Volver al proyecto")}
           </button>
         ) : null}
       </div>
@@ -160,7 +166,7 @@ export function PackagePage({
   const { pkg, me, pass } = found;
   const lists = { form, people };
   const fieldLists = { people, teams: form?.teams ?? [], me };
-  const back = () => onProject(pkg.projectId, "trabajo");
+  const back = onBack ?? (() => onProject(pkg.projectId, "trabajo"));
   /** Saves on the version that is seen; null when it went well. */
   const change = async (patch: PackagePatch): Promise<Failure | null> => {
     setTrouble(null);
@@ -231,8 +237,8 @@ export function PackagePage({
         <button
           type="button"
           onClick={back}
-          aria-label={t("Volver al proyecto")}
-          title={t("Volver al proyecto")}
+          aria-label={backTo ?? t("Volver al proyecto")}
+          title={backTo ?? t("Volver al proyecto")}
           className={round}
         >
           <ArrowLeft className="size-4" />
@@ -255,7 +261,7 @@ export function PackagePage({
             ) : null}
             <button
               type="button"
-              onClick={back}
+              onClick={() => onProject(pkg.projectId)}
               className="text-left underline-offset-4 hover:text-fg hover:underline"
             >
               {t("Del proyecto {0}", { 0: pkg.projectName })}
@@ -351,7 +357,7 @@ export function PackagePage({
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6">
-        <div className="mx-auto max-w-6xl">
+        <div>
           <Approval pkg={pkg} onChange={() => void load()} />
           {pkg.steps.length ? (
             <div data-ui="work-steps" className="mb-4 flex flex-wrap gap-2">
@@ -363,7 +369,7 @@ export function PackagePage({
                   title={t("Pasa a {0}", { 0: t(one.to.name) })}
                   className={PLAIN}
                 >
-                  {t(one.name)}
+                  {stepName(one)}
                 </button>
               ))}
             </div>
@@ -384,7 +390,7 @@ export function PackagePage({
             </p>
           ) : null}
         </div>
-        <div className="mx-auto grid max-w-6xl items-start gap-6 @4xl:grid-cols-[1fr_20rem]">
+        <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @7xl:grid-cols-[minmax(0,1fr)_26rem]">
           <div className="grid min-w-0 gap-6">
             <Texts pkg={pkg} onReload={load} />
             <PackageFields
@@ -396,7 +402,7 @@ export function PackagePage({
             />
             {pkg.children.length || pkg.may.change ? (
               <Section
-                title={t("Lo de dentro")}
+                title={t("Subtareas")}
                 action={
                   pkg.may.change ? (
                     <button type="button" onClick={() => setAdding(true)} className={PLAIN}>
@@ -840,7 +846,7 @@ function Facts({
                 <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{named(field, own)}</dd>
               </dl>
               {planned(field) ? (
-                <span className="text-xs text-faint">
+                <span className="text-xs text-muted">
                   {pkg.datesFrom === "plan"
                     ? t("La calcula el plan.")
                     : t("Es la de lo que tiene dentro.")}
@@ -943,7 +949,7 @@ function Facts({
         ) : null}
       </div>
       <People pkg={pkg} people={lists.people} onChange={() => void onChange()} />
-      <p className="text-xs text-faint">
+      <p className="text-xs text-muted">
         {t("Lo creó {0}", { 0: pkg.authorName || t("Alguien") })}
         {pkg.cameFrom ? (
           <span data-ui="came-from" className="block">

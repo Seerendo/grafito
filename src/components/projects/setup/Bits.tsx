@@ -30,7 +30,7 @@ export function Check({
       />
       <span className="min-w-0 flex-1">
         {label}
-        {hint ? <span className="block text-xs text-faint">{hint}</span> : null}
+        {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
       </span>
     </label>
   );

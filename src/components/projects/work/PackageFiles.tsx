@@ -119,7 +119,7 @@ export function PackageFiles({
                   >
                     {file.name}
                   </a>
-                  <span className="text-xs text-faint">
+                  <span className="text-xs text-muted">
                     {t("{0} · {1} · {2}", {
                       0: formatBytes(file.size),
                       1: file.uploaderName || t("Alguien"),

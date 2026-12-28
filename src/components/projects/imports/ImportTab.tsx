@@ -114,7 +114,7 @@ export function ImportTab({
       />
     );
   return (
-    <div data-ui="imports" className="grid max-w-5xl gap-4">
+    <div data-ui="imports" className="grid grid-cols-1 gap-4">
       <Alert text={error} />
       {project.archived ? null : (
         <section className={SECTION}>

@@ -56,7 +56,7 @@ export function FindingsTab({
   const listed = findings.filter((one) => (one.goneAt !== null) === gone);
   const locked = project.archived;
   return (
-    <div data-ui="findings" className="grid max-w-4xl gap-4">
+    <div data-ui="findings" className="grid grid-cols-1 gap-4">
       <section data-ui="finding-sources" className={SECTION}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="flex-1 text-base font-semibold">{t("Analizadores")}</h2>

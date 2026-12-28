@@ -91,7 +91,7 @@ export function Prepare({ id, onClose }: { id: string; onClose: () => void }) {
   const table = read.source === "table";
   const coming = checked ? checked.fresh : 0;
   return (
-    <div data-ui="import-prepare" className="grid max-w-5xl gap-4">
+    <div data-ui="import-prepare" className="grid grid-cols-1 gap-4">
       {back}
       <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{read.label}</h2>
       {read.missed.length ? (

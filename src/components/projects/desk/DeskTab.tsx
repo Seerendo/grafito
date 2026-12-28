@@ -56,7 +56,7 @@ export function DeskTab({
   const manages = desk.may.manage && !project.archived;
   const on = desk.queues.filter((queue) => queue.state === "on");
   return (
-    <div data-ui="desk" className="grid max-w-5xl gap-4">
+    <div data-ui="desk" className="grid grid-cols-1 gap-4">
       <section data-ui="desk-queues" className={SECTION}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="flex-1 text-base font-semibold">{t("Colas")}</h2>

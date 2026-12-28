@@ -83,6 +83,7 @@ export function FlowEditor({
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<"publish" | "drop" | "leave" | null>(null);
   const [drawing, setDrawing] = useState(false);
+  const [large, setLarge] = useState(false);
   const [adding, setAdding] = useState("");
   const dirty = name !== saved.name || JSON.stringify(flow) !== JSON.stringify(saved.flow);
   const late = failure?.code === "conflict";
@@ -248,8 +249,11 @@ export function FlowEditor({
         <button
           type="button"
           onClick={() => make(from, to)}
-          aria-label={t("Nueva transición")}
-          title={t("Nueva transición")}
+          aria-label={t("Añadir transición de {0} a {1}", {
+            0: statusName(from),
+            1: statusName(to),
+          })}
+          title={t("Añadir transición de {0} a {1}", { 0: statusName(from), 1: statusName(to) })}
           className={`${ICON_BUTTON} ${here.length ? "" : "opacity-40 hover:opacity-100 focus:opacity-100"}`}
         >
           <Plus className="size-4" />
@@ -274,9 +278,106 @@ export function FlowEditor({
 
   return (
     <>
-      <Modal title={t("Flujo «{0}»", { 0: saved.name })} onClose={leave} wide keepOpen>
+      <Modal
+        title={t("Flujo «{0}»", { 0: saved.name })}
+        onClose={leave}
+        wide="full"
+        keepOpen
+        dirty={false}
+        footer={
+          <div className="grid gap-3">
+            <div className="grid max-h-[30vh] gap-3 overflow-y-auto empty:hidden">
+              {review ? (
+                <section
+                  aria-live="polite"
+                  className="grid gap-2 rounded-md border border-line p-3"
+                >
+                  {review.stops.length + review.warns.length === 0 ? (
+                    <p className="text-sm">
+                      {dirty
+                        ? t("Flujo válido. Guarda el borrador para poder publicarlo.")
+                        : saved.stamp === null
+                          ? t("Flujo válido. Sin cambios para publicar.")
+                          : t("Todo en orden: se puede publicar.")}
+                    </p>
+                  ) : null}
+                  <ProblemList
+                    title={t("Hay que corregir")}
+                    list={review.stops}
+                    text={problemText}
+                    go={go}
+                    danger
+                  />
+                  <ProblemList
+                    title={t("Conviene mirar")}
+                    list={review.warns}
+                    text={problemText}
+                    go={go}
+                  />
+                </section>
+              ) : null}
+
+              <div role={failure ? "alert" : undefined} className="grid gap-2">
+                <Alert text={failure?.error ?? ""} />
+                {failure && !late && failure.fields.length ? (
+                  <ProblemList title="" list={failure.fields} text={problemText} go={go} danger />
+                ) : null}
+                {late ? (
+                  <button
+                    type="button"
+                    onClick={() => void again()}
+                    className={`${PLAIN} justify-self-start`}
+                  >
+                    {t("Ver cómo está ahora")}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <Actions>
+              {saved.stamp !== null ? (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => setAsking("drop")}
+                  className="mr-auto min-h-11 rounded-md px-3 text-sm text-danger hover:bg-elevated disabled:opacity-50"
+                >
+                  {t("Descartar borrador")}
+                </button>
+              ) : null}
+              <button type="button" onClick={leave} className={QUIET}>
+                {t("Cerrar")}
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null || !flow.statuses.length}
+                onClick={() => void check()}
+                className={PLAIN}
+              >
+                {busy === "check" ? t("Comprobando…") : t("Comprobar")}
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null || !dirty || !name.trim()}
+                onClick={() => void save()}
+                className={PLAIN}
+              >
+                {busy === "save" ? t("Guardando…") : t("Guardar borrador")}
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null || dirty || saved.stamp === null}
+                title={dirty ? t("Guarda el borrador antes de publicarlo.") : undefined}
+                onClick={() => setAsking("publish")}
+                className={PRIMARY}
+              >
+                {t("Publicar")}
+              </button>
+            </Actions>
+          </div>
+        }
+      >
         <div data-ui="flow-editor" className="grid gap-4 @container">
-          <p className="text-xs text-faint">
+          <p className="text-xs text-muted">
             {saved.number === null
               ? t("Todavía no está publicado.")
               : saved.stamp === null
@@ -356,192 +457,151 @@ export function FlowEditor({
 
           {flow.statuses.length ? (
             <section className="grid gap-2">
-              <h3 className="text-sm font-semibold">{t("Transiciones")}</h3>
-              <div className="hidden max-h-[60vh] overflow-auto rounded-md border border-line @3xl:block">
-                <table className="text-sm">
-                  <thead>
-                    <tr>
-                      <th
-                        scope="col"
-                        className="sticky top-0 left-0 z-20 bg-surface p-2 text-left text-xs font-normal text-faint"
-                      >
-                        {t("Desde ↓ · hacia →")}
-                      </th>
-                      {flow.statuses.map((to) => (
-                        <th
-                          key={to}
-                          scope="col"
-                          className="sticky top-0 z-10 min-w-32 bg-surface p-2 text-left font-medium"
-                        >
-                          {statusName(to)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {flow.statuses.map((from) => (
-                      <tr key={from} className="border-t border-line">
-                        <th
-                          scope="row"
-                          className="sticky left-0 z-10 bg-surface p-2 text-left font-medium"
-                        >
-                          <span className="flex items-center gap-1">
-                            <span className="min-w-0 flex-1">{statusName(from)}</span>
-                            {lockButton(from)}
-                          </span>
-                        </th>
-                        {flow.statuses.map((to) => (
-                          <td key={to} className="border-l border-line p-1 align-top">
-                            {from === to ? (
-                              <span aria-hidden="true" className="px-2 text-faint">
-                                —
-                              </span>
-                            ) : (
-                              cell(from, to)
-                            )}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="mr-auto text-sm font-semibold">{t("Transiciones")}</h3>
+                {drawing ? (
+                  <button
+                    type="button"
+                    aria-pressed={large}
+                    onClick={() => setLarge(!large)}
+                    className={QUIET}
+                  >
+                    {large ? t("Ajustar al ancho") : t("Ampliar")}
+                  </button>
+                ) : null}
+                <div
+                  role="group"
+                  aria-label={t("Cómo ver las transiciones")}
+                  className="flex gap-1"
+                >
+                  {[false, true].map((one) => (
+                    <button
+                      key={String(one)}
+                      type="button"
+                      aria-pressed={drawing === one}
+                      onClick={() => setDrawing(one)}
+                      className={`h-11 rounded-md border px-4 text-sm ${
+                        drawing === one
+                          ? "border-accent font-medium text-fg"
+                          : "border-line text-muted hover:text-fg"
+                      }`}
+                    >
+                      {one ? t("Diagrama") : t("Matriz")}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <ul className="grid gap-3 @3xl:hidden">
-                {flow.statuses.map((from) => {
-                  const leaving = flow.transitions.filter((item) => item.from.includes(from));
-                  return (
-                    <li key={from} className="grid gap-1 rounded-md border border-line p-2">
-                      <h4 className="flex items-center gap-1 text-sm font-medium">
-                        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                          {statusName(from)}
-                        </span>
-                        {lockButton(from)}
-                      </h4>
-                      <ul className="grid gap-1">
-                        {leaving.map((item) => (
-                          <li key={item.id}>
-                            <button
-                              type="button"
-                              onClick={() => open(item)}
-                              aria-label={t("{0}, hacia {1}", {
-                                0: item.name,
-                                1: statusName(item.to),
-                              })}
-                              className={`flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-md px-2 text-left text-sm hover:bg-elevated ${
-                                faultsAt(`transition:${item.id}`).length ? "text-danger" : ""
-                              }`}
+              {drawing ? (
+                <div
+                  data-ui="flow-drawing"
+                  className="overflow-auto rounded-md border border-line p-3"
+                >
+                  <div className={large ? "w-[200%] [&_svg]:w-full [&_svg]:!max-w-none" : ""}>
+                    <MermaidDiagram chart={flowChart(flow, statusName, closed)} />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto rounded-md border border-line @3xl:block">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr>
+                          <th
+                            scope="col"
+                            className="sticky top-0 left-0 z-20 bg-surface p-2 text-left text-xs font-normal text-muted"
+                          >
+                            {t("Desde ↓ · hacia →")}
+                          </th>
+                          {flow.statuses.map((to) => (
+                            <th
+                              key={to}
+                              scope="col"
+                              className="sticky top-0 z-10 min-w-32 bg-surface p-2 text-left font-medium"
                             >
-                              <span className="[overflow-wrap:anywhere]">{item.name}</span>
-                              <span aria-hidden="true" className="text-faint">
-                                → {statusName(item.to)}
+                              {statusName(to)}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {flow.statuses.map((from) => (
+                          <tr key={from} className="border-t border-line">
+                            <th
+                              scope="row"
+                              className="sticky left-0 z-10 bg-surface p-2 text-left font-medium"
+                            >
+                              <span className="flex items-center gap-1">
+                                <span className="min-w-0 flex-1">{statusName(from)}</span>
+                                {lockButton(from)}
                               </span>
-                            </button>
-                          </li>
+                            </th>
+                            {flow.statuses.map((to) => (
+                              <td key={to} className="border-l border-line p-1 align-top">
+                                {from === to ? (
+                                  <span aria-hidden="true" className="px-2 text-faint">
+                                    —
+                                  </span>
+                                ) : (
+                                  cell(from, to)
+                                )}
+                              </td>
+                            ))}
+                          </tr>
                         ))}
-                      </ul>
-                      <button
-                        type="button"
-                        onClick={() => make(from)}
-                        className={`${QUIET} justify-self-start`}
-                      >
-                        <Plus className="size-4" />
-                        {t("Nueva transición desde {0}", { 0: statusName(from) })}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+                      </tbody>
+                    </table>
+                  </div>
+                  <ul className="grid gap-3 @3xl:hidden">
+                    {flow.statuses.map((from) => {
+                      const leaving = flow.transitions.filter((item) => item.from.includes(from));
+                      return (
+                        <li key={from} className="grid gap-1 rounded-md border border-line p-2">
+                          <h4 className="flex items-center gap-1 text-sm font-medium">
+                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                              {statusName(from)}
+                            </span>
+                            {lockButton(from)}
+                          </h4>
+                          <ul className="grid gap-1">
+                            {leaving.map((item) => (
+                              <li key={item.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => open(item)}
+                                  aria-label={t("{0}, hacia {1}", {
+                                    0: item.name,
+                                    1: statusName(item.to),
+                                  })}
+                                  className={`flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-md px-2 text-left text-sm hover:bg-elevated ${
+                                    faultsAt(`transition:${item.id}`).length ? "text-danger" : ""
+                                  }`}
+                                >
+                                  <span className="[overflow-wrap:anywhere]">{item.name}</span>
+                                  <span aria-hidden="true" className="text-faint">
+                                    → {statusName(item.to)}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                          <button
+                            type="button"
+                            onClick={() => make(from)}
+                            className={`${QUIET} justify-self-start`}
+                          >
+                            <Plus className="size-4" />
+                            {t("Nueva transición desde {0}", { 0: statusName(from) })}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
             </section>
           ) : (
             <p className="text-sm text-muted">{t("Añade los estados del flujo para empezar.")}</p>
           )}
-
-          <div>
-            <button type="button" onClick={() => setDrawing(!drawing)} className={QUIET}>
-              {drawing ? t("Ocultar dibujo") : t("Ver dibujo")}
-            </button>
-            {drawing && flow.statuses.length ? (
-              <MermaidDiagram chart={flowChart(flow, statusName, closed)} />
-            ) : null}
-          </div>
-
-          {review ? (
-            <section aria-live="polite" className="grid gap-2 rounded-md border border-line p-3">
-              {review.stops.length + review.warns.length === 0 ? (
-                <p className="text-sm">{t("Todo en orden: se puede publicar.")}</p>
-              ) : null}
-              <ProblemList
-                title={t("Hay que corregir")}
-                list={review.stops}
-                text={problemText}
-                go={go}
-                danger
-              />
-              <ProblemList
-                title={t("Conviene mirar")}
-                list={review.warns}
-                text={problemText}
-                go={go}
-              />
-            </section>
-          ) : null}
-
-          <div role={failure ? "alert" : undefined} className="grid gap-2">
-            <Alert text={failure?.error ?? ""} />
-            {failure && !late && failure.fields.length ? (
-              <ProblemList title="" list={failure.fields} text={problemText} go={go} danger />
-            ) : null}
-            {late ? (
-              <button
-                type="button"
-                onClick={() => void again()}
-                className={`${PLAIN} justify-self-start`}
-              >
-                {t("Ver cómo está ahora")}
-              </button>
-            ) : null}
-          </div>
-
-          <Actions>
-            {saved.stamp !== null ? (
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() => setAsking("drop")}
-                className="mr-auto min-h-11 rounded-md px-3 text-sm text-danger hover:bg-elevated disabled:opacity-50"
-              >
-                {t("Descartar borrador")}
-              </button>
-            ) : null}
-            <button type="button" onClick={leave} className={QUIET}>
-              {t("Cerrar")}
-            </button>
-            <button
-              type="button"
-              disabled={busy !== null || !flow.statuses.length}
-              onClick={() => void check()}
-              className={PLAIN}
-            >
-              {busy === "check" ? t("Comprobando…") : t("Comprobar")}
-            </button>
-            <button
-              type="button"
-              disabled={busy !== null || !dirty || !name.trim()}
-              onClick={() => void save()}
-              className={PLAIN}
-            >
-              {busy === "save" ? t("Guardando…") : t("Guardar borrador")}
-            </button>
-            <button
-              type="button"
-              disabled={busy !== null || dirty || saved.stamp === null}
-              title={dirty ? t("Guarda el borrador antes de publicarlo.") : undefined}
-              onClick={() => setAsking("publish")}
-              className={PRIMARY}
-            >
-              {t("Publicar")}
-            </button>
-          </Actions>
         </div>
       </Modal>
 

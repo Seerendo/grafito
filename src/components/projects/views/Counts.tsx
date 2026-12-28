@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { leaveView, viewOf } from "@/app/projects/views";
 import { localDay, useWorkNews } from "@/app/projects/work";
@@ -27,7 +27,16 @@ const COUNTS: { id: string; label: string; where: Condition[] }[] = [
 ];
 
 /** How a project goes, in numbers; each one opens the packages it counts. */
-export function Counts({ projectId, onOpen }: { projectId: string; onOpen: () => void }) {
+export function Counts({
+  projectId,
+  onOpen,
+  create = null,
+}: {
+  projectId: string;
+  onOpen: () => void;
+  /** To start, from here. */
+  create?: ReactNode;
+}) {
   const [counts, setCounts] = useState<number[] | null>(null);
   const load = useCallback(async () => {
     const queries = COUNTS.map(({ where }) => querySchema.parse({ projects: [projectId], where }));
@@ -41,7 +50,15 @@ export function Counts({ projectId, onOpen }: { projectId: string; onOpen: () =>
   );
   return (
     <section aria-label={t("Cómo va el trabajo")} data-ui="work-counts">
-      <h2 className="mb-2 text-base font-semibold">{t("Cómo va el trabajo")}</h2>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">{t("Cómo va el trabajo")}</h2>
+        {create}
+      </div>
+      {counts?.every((count) => !count) ? (
+        <p className="mb-2 text-sm text-muted">
+          {t("Todavía no hay trabajo abierto en este proyecto.")}
+        </p>
+      ) : null}
       <ul className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
         {COUNTS.map(({ id, label, where }, index) => (
           <li key={id}>

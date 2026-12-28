@@ -16,6 +16,8 @@ type Found = {
 const STEP = 50;
 /** As many as one question answers. */
 const MOST = 200;
+/** How many of each question were on the screen: coming back finds as many. */
+const were = new Map<string, number>();
 
 export function useWork(view: View, projectId: string | null) {
   const { query, layout } = view;
@@ -27,8 +29,9 @@ export function useWork(view: View, projectId: string | null) {
   const count = useRef(0);
   count.current = found?.packages.length ?? 0;
   const key = JSON.stringify([query, layout.group, ownOf([...layout.columns, layout.group])]);
-  const latest = useRef({ query, layout });
-  latest.current = { query, layout };
+  const latest = useRef({ query, layout, key });
+  latest.current = { query, layout, key };
+  if (found) were.set(key, found.packages.length);
 
   const read = useCallback(async (after: string | null, limit: number) => {
     const { query, layout } = latest.current;
@@ -46,10 +49,11 @@ export function useWork(view: View, projectId: string | null) {
   const load = useCallback(
     async (again = true) => {
       const mine = (turn.current += 1);
-      const { query, layout } = latest.current;
+      const { query, layout, key } = latest.current;
+      const first = Math.min(MOST, Math.max(STEP, were.get(key) ?? 0));
       const [page, groups] = await Promise.all([
         // As many as there were, so that the list does not get shorter under the pointer.
-        read(null, again ? Math.min(MOST, Math.max(STEP, count.current)) : STEP),
+        read(null, again ? Math.min(MOST, Math.max(STEP, count.current)) : first),
         layout.group
           ? workGroups({ data: { query, today: localDay(), group: layout.group } }).catch(
               () => null,

@@ -21,6 +21,7 @@ import {
   labelOf,
   useSecretCheck,
   type Failure,
+  stepName,
 } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
@@ -217,7 +218,7 @@ export function StepDialog({
       .join(" ") ?? "";
   const beside = [...missing, ...custom.map((item) => nameOf(item.field.id))];
   return (
-    <Modal title={t(step.name)} onClose={onClose} keepOpen>
+    <Modal title={stepName(step)} onClose={onClose} keepOpen>
       <form onSubmit={(event) => void go(event)} data-ui="work-step" className="grid gap-4">
         {step.approval ? (
           <p className="text-sm text-muted">{t("Otras personas tienen que aprobarlo.")}</p>
@@ -303,7 +304,7 @@ export function StepDialog({
             disabled={busy || (step.comment && !comment.trim())}
             className={PRIMARY}
           >
-            {t(step.name)}
+            {stepName(step)}
           </button>
         </div>
       </form>

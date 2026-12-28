@@ -40,6 +40,20 @@ export const leftView = (place: string) => left.get(place);
 export const leaveView = (place: string, view: View, savedId = "") =>
   void left.set(place, { view, savedId });
 
+/** In one order, whatever the one its keys came in. */
+const inOrder = (_: string, value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : value;
+const said = (view: { kind: ViewKind; query: AskedQuery; layout: Partial<Layout> }) =>
+  JSON.stringify(
+    [view.kind, querySchema.parse(view.query), layoutSchema.parse(view.layout)],
+    inOrder,
+  );
+/** Whether a view asks for and shows the same as a saved one. */
+export const sameView = (view: View, saved: Parameters<typeof said>[0]) =>
+  said(view) === said(saved);
+
 const LABEL: Partial<Record<string, string>> = {
   projectId: "Proyecto",
   category: "Clase de estado",

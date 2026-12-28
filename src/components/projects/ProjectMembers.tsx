@@ -56,7 +56,7 @@ export function ProjectMembers({
     else await onChange();
   };
   return (
-    <div className="mx-auto grid max-w-3xl gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {manages ? (
         <button
           type="button"

@@ -30,6 +30,15 @@ const sum = (cell: LoadCell) => cell.here + cell.other;
 const isOver = (cell: LoadCell, unit: LoadUnit, person: PersonLoad) =>
   unit !== "day" && !person.noCalendar && sum(cell) > cell.capacity;
 
+/** Who is counted, and how somebody comes to be here. */
+const WHO: Record<LoadScope["kind"], string> = {
+  me: "Sale lo que tienes asignado en los proyectos en los que participas.",
+  project:
+    "Salen las personas que participan en este proyecto y pueden trabajar en él. Quien lo dirige las añade en Participantes.",
+  people:
+    "Salen las personas de las organizaciones cuya carga puedes ver y que participan en algún proyecto. Se añaden en Participantes, dentro de cada proyecto; quien administra las cuentas decide en qué organización está cada una.",
+};
+
 type Asked = { person: PersonLoad; period: { from: string; to: string } | null };
 
 /**
@@ -198,7 +207,13 @@ export function LoadBoard({
         </div>
       ) : null}
       {load.people.length === 0 ? (
-        <p className="text-sm text-muted">{t("No hay nadie.")}</p>
+        <div
+          data-ui="load-empty"
+          className="grid max-w-prose gap-2 rounded-xl border border-dashed border-line p-6 text-sm"
+        >
+          <p>{query ? t("Nadie se llama así.") : t("Todavía no sale nadie.")}</p>
+          <p className="text-muted">{t(WHO[base.kind])}</p>
+        </div>
       ) : by === "project" ? (
         <ByProject load={load} onAsk={(person) => setAsked({ person, period: null })} />
       ) : (
@@ -236,7 +251,7 @@ export function LoadBoard({
           </ul>
         </section>
       ) : null}
-      <p className="max-w-3xl text-xs text-muted">
+      <p className="max-w-[90ch] text-xs text-muted">
         {t(
           "Lo que queda por hacer se reparte entre hoy y el fin de cada paquete según las horas de cada día: es una suposición, y por eso el exceso se avisa por semanas o meses, no por días. Solo cuenta para quien lo tiene asignado.",
         )}{" "}
@@ -508,7 +523,7 @@ function ByProject({ load, onAsk }: { load: Load; onAsk: (person: PersonLoad) =>
                         <span className="block text-xs text-muted">{showMinutes(one.minutes)}</span>
                       </>
                     ) : (
-                      <span className="text-faint">—</span>
+                      <span className="text-muted">—</span>
                     )}
                   </td>
                 );

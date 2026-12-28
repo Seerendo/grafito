@@ -187,7 +187,7 @@ function Dialog({
                           </span>
                         ) : null}
                       </p>
-                      <p className="text-xs text-faint">
+                      <p className="text-xs text-muted">
                         {t("{0} · {1}", {
                           0: showTime(baseline.at),
                           1: baseline.by || t("Alguien"),

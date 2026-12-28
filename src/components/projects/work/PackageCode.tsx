@@ -74,7 +74,7 @@ export function PackageCode({ packageId, stamp }: { packageId: string; stamp: nu
                 ) : (
                   one.title || one.key
                 )}
-                <span className="block text-xs text-faint">
+                <span className="block text-xs text-muted">
                   {one.repo} · {showTime(one.at)}
                 </span>
               </span>

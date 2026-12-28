@@ -48,7 +48,7 @@ export function ProjectList({
   }, [query, which, templates]);
   const rows = useMemo(() => asTree(found?.projects ?? []), [found]);
   return (
-    <div data-ui="project-list" className="mx-auto grid max-w-6xl gap-4">
+    <div data-ui="project-list" className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <SearchField
           value={query}

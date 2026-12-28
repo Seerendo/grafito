@@ -129,7 +129,7 @@ export function NewProject({
             aria-describedby="project-code-says"
             className={`${FIELD} font-mono`}
           />
-          <span id="project-code-says" className="text-xs text-faint">
+          <span id="project-code-says" className="text-xs text-muted">
             {t("Irá delante de cada tarea, como en {0}. Es único en toda la instalación.", {
               0: `${code || "MPI"}-0042`,
             })}

@@ -70,6 +70,10 @@ export const iconOf = (icon: string): LucideIcon => ICONS[icon] ?? CircleDot;
 export const SHOWS = { open: "Abiertos", all: "Todos", trash: "Papelera" } as const;
 export type Show = keyof typeof SHOWS;
 
+/** What a step is called: «Cancelar» alone, beside a form, would seem to be about the form. */
+export const stepName = (step: { name: string; to: { category: string | null } }): string =>
+  step.to.category === "cancelled" && step.name === "Cancelar" ? t("Cancelar tarea") : t(step.name);
+
 export const PERSON_LABEL: Record<PersonRole, string> = {
   collaborator: "Colaboradores",
   reviewer: "Revisores",

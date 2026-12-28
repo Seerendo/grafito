@@ -1,6 +1,7 @@
 import { Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { CONFIG_PARTS, isConfigPart, type ConfigPart } from "@/app/projects/config-parts";
 import { DOT, FIELD, LEVELS, PLAIN, PRIMARY } from "@/app/projects/look";
 import { withPaths } from "@/domain/orgs";
 import {
@@ -45,12 +46,18 @@ const levelName = (level: number) => t(LEVELS[level] ?? "");
 
 const inProjects = (n: number) => (n === 1 ? t("En 1 proyecto") : t("En {0} proyectos", { 0: n }));
 
-/** What is common to every project: roles, lists, organizations, and how packages are set up. */
-export function ConfigBoard() {
+/** What is common to every project, a part at a time; `onPart` draws the bar to go through them. */
+export function ConfigBoard({
+  part: asked,
+  onPart,
+}: {
+  part?: string;
+  onPart?: (part: ConfigPart) => void;
+}) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState("");
-  const [part, setPart] = useState("general");
   const { setup, error: setupError, load: loadSetup } = useSetup(null);
+  const part = isConfigPart(asked) ? asked : "papeles";
   const load = useCallback(async () => {
     const answer = await projectChoices({ data: {} }).catch(() => FAILED);
     if (answer.ok) setCatalog(answer);
@@ -71,12 +78,6 @@ export function ConfigBoard() {
     ) : (
       <p className="text-sm text-muted">{t("Cargando…")}</p>
     );
-  const parts = [
-    { id: "general", label: t("General") },
-    { id: "types", label: t("Tipos y campos") },
-    { id: "flows", label: t("Flujos") },
-    { id: "hooks", label: t("Webhooks") },
-  ];
   const lists = (kind: Kind) => <Choices kind={kind} choices={catalog.choices} reload={loadAll} />;
   const waiting = setup ? null : setupError ? (
     <p className="text-sm text-danger">{t(setupError)}</p>
@@ -84,35 +85,42 @@ export function ConfigBoard() {
     <p className="text-sm text-muted">{t("Cargando…")}</p>
   );
   return (
-    <div data-ui="project-config" className="grid max-w-5xl gap-4">
-      <Tabs label={t("Configuración")} tabs={parts} chosen={part} onChoose={setPart} />
-      {part === "general" ? (
-        <div className="grid max-w-3xl gap-4">
-          <Roles roles={catalog.roles} reload={load} />
-          {lists("project_state")}
+    <div data-ui="project-config" data-part={part} className="@container grid grid-cols-1 gap-4">
+      {onPart ? (
+        <Tabs
+          label={t("Configuración")}
+          tabs={CONFIG_PARTS.map((one) => ({ id: one.id, label: t(one.label) }))}
+          chosen={part}
+          onChoose={(id) => isConfigPart(id) && onPart(id)}
+        />
+      ) : null}
+      {part === "papeles" ? (
+        <Roles roles={catalog.roles} reload={load} />
+      ) : part === "listas" ? (
+        <div className="grid items-start gap-4 @4xl:grid-cols-2">
           {lists("priority")}
           {lists("severity")}
           {lists("resolution")}
-          <Orgs
-            key={catalog.orgIds.join("\n")}
-            orgIds={catalog.orgIds}
-            orgs={catalog.orgs}
-            reload={load}
-          />
-          <WorkCalendars orgs={catalog.orgs} />
+          {lists("project_state")}
         </div>
-      ) : part === "hooks" ? (
+      ) : part === "organizaciones" ? (
+        <Orgs
+          key={catalog.orgIds.join("\n")}
+          orgIds={catalog.orgIds}
+          orgs={catalog.orgs}
+          reload={load}
+        />
+      ) : part === "calendario" ? (
+        <WorkCalendars orgs={catalog.orgs} />
+      ) : part === "webhooks" ? (
         <Hooks />
-      ) : part === "types" ? (
-        (waiting ?? (
-          <div className="grid gap-4">
-            <Types setup={setup!} reload={loadSetup} />
-            <Fields setup={setup!} reload={loadSetup} />
-          </div>
-        ))
+      ) : part === "tipos" ? (
+        (waiting ?? <Types setup={setup!} reload={loadSetup} />)
+      ) : part === "campos" ? (
+        (waiting ?? <Fields setup={setup!} reload={loadSetup} />)
       ) : (
         (waiting ?? (
-          <div className="grid gap-4">
+          <div className="grid items-start gap-4 @5xl:grid-cols-2">
             <Flows
               setup={setup!}
               reload={loadSetup}
@@ -156,11 +164,11 @@ function Roles({ roles, reload }: { roles: Role[]; reload: () => Promise<void> }
         {roles.map((role) => (
           <li key={role.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
             <div className="min-w-0 flex-1 basis-40">
-              <p className={`truncate ${role.archived ? "text-faint" : "text-fg"}`}>
+              <p className={`truncate ${role.archived ? "text-muted" : "text-fg"}`}>
                 {role.name}
                 {role.archived ? <span className="ml-2 text-xs">{t("Archivado")}</span> : null}
               </p>
-              <p className="text-xs text-faint">
+              <p className="text-xs text-muted">
                 {levelName(role.level)} · {inProjects(role.projects)}
               </p>
             </div>
@@ -366,12 +374,12 @@ function Choices({
                 className={`size-3 shrink-0 rounded-full ${DOT[choice.color] ?? DOT.slate}`}
               />
               <div className="min-w-0 flex-1 basis-32">
-                <p className={`truncate ${choice.archived ? "text-faint" : "text-fg"}`}>
+                <p className={`truncate ${choice.archived ? "text-muted" : "text-fg"}`}>
                   {choice.name}
                   {choice.archived ? <span className="ml-2 text-xs">{t("Archivado")}</span> : null}
                 </p>
                 {states ? (
-                  <p className="text-xs text-faint">{categoryName(choice.category)}</p>
+                  <p className="text-xs text-muted">{categoryName(choice.category)}</p>
                 ) : null}
               </div>
               <button
@@ -520,7 +528,7 @@ function Orgs({
               })}
       </p>
       {unseen ? (
-        <p className="text-xs text-faint">
+        <p className="text-xs text-muted">
           {t("{0} de las elegidas no se ven desde aquí y siguen elegidas.", { 0: unseen })}
         </p>
       ) : null}

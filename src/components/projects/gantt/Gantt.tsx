@@ -1,4 +1,14 @@
-import { CalendarDays, ChartGantt, List, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Crosshair,
+  Maximize2,
+  CalendarDays,
+  ChartGantt,
+  List,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -15,6 +25,7 @@ import { t } from "@/app/i18n";
 import { Select } from "@/components/ui/Select";
 import { dayNumber } from "@/domain/calendar/time";
 import {
+  DAY_WIDTH,
   boxOf,
   diamondOf,
   dragged,
@@ -74,6 +85,10 @@ const TOOL =
  * The plan of a project: a tree with its columns, and beside it the same drawn in time. Only
  * what is in view exists in the page. It decides no date: it asks, and shows what comes back.
  */
+const NO_AWAY = { before: 0, after: 0, last: -Infinity, next: Infinity };
+const AWAY =
+  "absolute bottom-4 z-20 flex h-11 items-center gap-2 rounded-full border border-line bg-elevated px-4 text-sm text-fg shadow-lg";
+
 export function Gantt({
   label,
   rows,
@@ -106,6 +121,8 @@ export function Gantt({
   /** The day in the middle of the drawing: it stays there when the scale changes. */
   const centre = useRef<number | null>(null);
   const wantsFocus = useRef(false);
+  /** Bars that are only before, or only after, what is seen, and the nearest one of each side. */
+  const [away, setAway] = useState(NO_AWAY);
 
   const narrow = box.width < NARROW;
   const asList = narrow && !drawn;
@@ -138,6 +155,22 @@ export function Gantt({
     }
     return timeScale(dates, zoom, box.width);
   }, [rows, today, zoom, box.width]);
+
+  const spans = useMemo(
+    () =>
+      list.flatMap(({ row }) => {
+        const span = spanOf(row);
+        return span ? [{ from: dayNumber(span.start), to: dayNumber(span.finish) + 1 }] : [];
+      }),
+    [list],
+  );
+  /** Where it opens: today, or the nearest day with something if the plan is not there. */
+  const start = useMemo(() => {
+    const now = dayNumber(today);
+    let [low, high] = [Infinity, -Infinity];
+    for (const span of spans) [low, high] = [Math.min(low, span.from), Math.max(high, span.to)];
+    return low > high ? now : Math.max(low, Math.min(high, now));
+  }, [spans, today]);
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -185,7 +218,27 @@ export function Gantt({
         ? was
         : next,
     );
-  }, [list.length, pane, scale]);
+    const left = scale.first + scrollLeft / scale.day;
+    const right = left + (clientWidth - pane) / scale.day;
+    const seen = { ...NO_AWAY };
+    for (const { from, to } of spans) {
+      if (to <= left) {
+        seen.before += 1;
+        seen.last = Math.max(seen.last, to);
+      } else if (from >= right) {
+        seen.after += 1;
+        seen.next = Math.min(seen.next, from);
+      }
+    }
+    setAway((was) =>
+      was.before === seen.before &&
+      was.after === seen.after &&
+      was.last === seen.last &&
+      was.next === seen.next
+        ? was
+        : seen,
+    );
+  }, [list.length, pane, scale, spans]);
 
   const onScroll = () => {
     const element = scroller.current;
@@ -209,9 +262,9 @@ export function Gantt({
   // Another scale, or more dates before the first one: the same day stays in the middle.
   useLayoutEffect(() => {
     if (asList || box.width === 0) return;
-    showDay(centre.current ?? dayNumber(today));
+    showDay(centre.current ?? start);
     look();
-  }, [asList, box, showDay, look, today]);
+  }, [asList, box, showDay, look, start]);
 
   // Rows and links change with the plan; the part is only valid for as many as there are.
   const first = Math.min(part.first, list.length);
@@ -257,6 +310,18 @@ export function Gantt({
   const showBar = (row: GanttRow) => {
     const span = spanOf(row);
     if (span) showDay(dayNumber(span.start));
+  };
+
+  /** The closest scale in which all of it is seen at once, and its middle. */
+  const fit = () => {
+    if (!spans.length) return;
+    const low = Math.min(...spans.map((span) => span.from));
+    const high = Math.max(...spans.map((span) => span.to));
+    const room = box.width - pane - 48;
+    const next = ZOOMS.find((one) => (high - low) * DAY_WIDTH[one] <= room) ?? ZOOMS.at(-1)!;
+    centre.current = (low + high) / 2;
+    if (next === zoom) showDay(centre.current);
+    else onZoom(next);
   };
 
   const propose = async (proposal: GanttProposal, span?: DaySpan): Promise<string | null> => {
@@ -487,6 +552,30 @@ export function Gantt({
             <button type="button" className={TOOL} onClick={() => showDay(dayNumber(today))}>
               {t("Hoy")}
             </button>
+            <button
+              type="button"
+              className={TOOL}
+              disabled={!spans.length}
+              onClick={fit}
+              aria-label={t("Ajustar al proyecto")}
+              title={t("Ajustar al proyecto")}
+            >
+              <Maximize2 aria-hidden="true" className="size-4" />
+              {box.width < 900 ? null : t("Ajustar al proyecto")}
+            </button>
+            {list[active] ? (
+              <button
+                type="button"
+                className={TOOL}
+                disabled={!spanOf(list[active].row)}
+                onClick={() => showBar(list[active]!.row)}
+                aria-label={t("Ir a la tarea {0}", { 0: list[active].row.title })}
+                title={`${t("Ir a la tarea elegida")} (${t("barra espaciadora")})`}
+              >
+                <Crosshair aria-hidden="true" className="size-4" />
+                {box.width < 900 ? null : t("Ir a la tarea")}
+              </button>
+            ) : null}
             {onChange && list[active] ? (
               <button
                 type="button"
@@ -689,6 +778,30 @@ export function Gantt({
               </div>
             </div>
           </div>
+          {away.before ? (
+            <button
+              type="button"
+              data-ui="gantt-before"
+              style={{ left: pane + 12 }}
+              onClick={() => showDay(away.last)}
+              className={AWAY}
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {away.before === 1 ? t("1 tarea antes") : t("{0} tareas antes", { 0: away.before })}
+            </button>
+          ) : null}
+          {away.after ? (
+            <button
+              type="button"
+              data-ui="gantt-after"
+              style={{ right: 20 }}
+              onClick={() => showDay(away.next)}
+              className={AWAY}
+            >
+              {away.after === 1 ? t("1 tarea después") : t("{0} tareas después", { 0: away.after })}
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </button>
+          ) : null}
           {narrow ? null : (
             <div
               role="separator"

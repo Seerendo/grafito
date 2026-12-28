@@ -189,7 +189,7 @@ export function PackageHistory({
             {changes.map((entry) => (
               <li key={entry.id} className="border-l-2 border-line pl-4 text-sm">
                 <p>{said(entry)}</p>
-                <time className="text-xs text-faint">{showTime(entry.at)}</time>
+                <time className="text-xs text-muted">{showTime(entry.at)}</time>
                 {listed(entry).length ? (
                   <ul className="mt-1 grid gap-0.5 text-muted">
                     {listed(entry).map((change) => (

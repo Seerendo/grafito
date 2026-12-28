@@ -64,9 +64,9 @@ export function Comments({
               {comment.requester ? t("Quien lo pide") : t("Pública")}
             </span>
           ) : null}
-          <time className="text-xs text-faint">{showTime(comment.at)}</time>
+          <time className="text-xs text-muted">{showTime(comment.at)}</time>
           {comment.edited && !comment.deleted ? (
-            <span className="text-xs text-faint">{t("editado")}</span>
+            <span className="text-xs text-muted">{t("editado")}</span>
           ) : null}
         </header>
         {comment.deleted ? (
@@ -329,7 +329,7 @@ function Writer({
         </ul>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <span id={help} className="mr-auto text-xs text-faint">
+        <span id={help} className="mr-auto text-xs text-muted">
           {t("Ctrl+Intro para enviar. Con @ mencionas a alguien.")}
         </span>
         {onCancel ? (

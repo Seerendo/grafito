@@ -1,12 +1,12 @@
 import { ListTodo, Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "@/app/i18n";
-import { PRIMARY, showDay } from "@/app/projects/look";
+import { PLAIN, PRIMARY, showDay } from "@/app/projects/look";
 import { iconOf, ONLY, SHOWS, useWorkNews, type Only, type Show } from "@/app/projects/work";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
 import { treeOf } from "@/domain/projects/package";
-import { packagesList } from "@/server/packages.functions";
+import { packageForm, packagesList } from "@/server/packages.functions";
 import type { ListedPackage } from "@/server/projects/packages";
 import type { ReadProject } from "@/server/projects/projects";
 import { Dot } from "../parts";
@@ -20,16 +20,24 @@ export function WorkList({
   project,
   me,
   tracker = false,
+  trash = false,
+  onBack,
+  onAll,
   onOpen,
 }: {
   project: ReadProject;
   me: string;
   tracker?: boolean;
+  /** Only what was thrown away. */
+  trash?: boolean;
+  onBack?: () => void;
+  /** All the work, not only that of the tracker. */
+  onAll?: () => void;
   onOpen: (ref: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [asked, setAsked] = useState("");
-  const [show, setShow] = useState<Show>("open");
+  const [show, setShow] = useState<Show>(trash ? "trash" : "open");
   const [only, setOnly] = useState<Only>("issues");
   const [found, setFound] = useState<{ packages: ListedPackage[]; more: boolean } | null>(null);
   const [error, setError] = useState("");
@@ -48,6 +56,25 @@ export function WorkList({
   }, [project.id, show, asked, tracker, only]);
   useEffect(() => void load(), [load]);
   useWorkNews((event) => event.projectId === project.id, load);
+  const [issueTypes, setIssueTypes] = useState<{ name: string }[] | null>(null);
+  useEffect(() => {
+    if (!tracker) return;
+    let live = true;
+    void packageForm({ data: { projectId: project.id } })
+      .catch(() => null)
+      .then(
+        (answer) => live && answer?.ok && setIssueTypes(answer.types.filter((one) => one.issue)),
+      );
+    return () => {
+      live = false;
+    };
+  }, [tracker, project.id]);
+  // With one type it is called by its name; with several, by what they have in common.
+  const makes = !tracker
+    ? t("Nuevo paquete")
+    : issueTypes?.length === 1
+      ? t("Crear {0}", { 0: t(issueTypes[0]!.name).toLowerCase() })
+      : t("Crear incidencia");
   const rows = useMemo(
     () =>
       tracker
@@ -66,7 +93,7 @@ export function WorkList({
           : t("No hay nada en el tracker.");
 
   return (
-    <div data-ui={tracker ? "work-tracker" : "work-list"} className="mx-auto grid max-w-6xl gap-4">
+    <div data-ui={tracker ? "work-tracker" : "work-list"} className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <SearchField
           value={query}
@@ -88,24 +115,31 @@ export function WorkList({
             ))}
           </Select>
         ) : null}
-        <Select
-          label={t("Qué paquetes ver")}
-          value={show}
-          onChange={(value) => setShow(value as Show)}
-          className="w-full text-sm @lg:w-44"
-        >
-          {(Object.keys(SHOWS) as Show[])
-            .filter((one) => one !== "trash" || works)
-            .map((one) => (
-              <option key={one} value={one}>
-                {t(SHOWS[one])}
-              </option>
-            ))}
-        </Select>
-        {works && !project.archived ? (
+        {onBack ? (
+          <button type="button" onClick={onBack} className={PLAIN}>
+            {t("Volver al trabajo")}
+          </button>
+        ) : null}
+        {trash ? null : (
+          <Select
+            label={t("Qué paquetes ver")}
+            value={show}
+            onChange={(value) => setShow(value as Show)}
+            className="w-full text-sm @lg:w-44"
+          >
+            {(Object.keys(SHOWS) as Show[])
+              .filter((one) => one !== "trash" || works)
+              .map((one) => (
+                <option key={one} value={one}>
+                  {t(SHOWS[one])}
+                </option>
+              ))}
+          </Select>
+        )}
+        {works && !project.archived && !trash && !(tracker && issueTypes?.length === 0) ? (
           <button type="button" onClick={() => setMaking(true)} className={PRIMARY}>
             <Plus className="size-4" />
-            {t("Nuevo paquete")}
+            {makes}
           </button>
         ) : null}
       </div>
@@ -130,6 +164,22 @@ export function WorkList({
         <div className="grid justify-items-center gap-3 rounded-xl border border-dashed border-line p-10 text-center">
           <ListTodo aria-hidden="true" className="size-9 text-faint" />
           <p className="max-w-md text-sm text-muted">{empty}</p>
+          {tracker && issueTypes ? (
+            <p className="max-w-md text-sm text-muted">
+              {issueTypes.length
+                ? t("Aquí salen solo estos tipos: {0}. Lo demás está en Trabajo.", {
+                    0: issueTypes.map((one) => t(one.name)).join(", "),
+                  })
+                : t(
+                    "Este proyecto no usa ningún tipo que salga en el tracker. Se eligen en Ajustes.",
+                  )}
+            </p>
+          ) : null}
+          {tracker && onAll ? (
+            <button type="button" onClick={onAll} className={PLAIN}>
+              {t("Ver todo el trabajo")}
+            </button>
+          ) : null}
         </div>
       )}
       {found?.more ? (

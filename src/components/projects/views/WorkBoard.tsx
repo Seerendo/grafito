@@ -1,5 +1,5 @@
-import { Gauge, Lock, MoveRight } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Gauge, Lock, MoveRight, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { pointsText } from "@/app/projects/sprints";
 import { DOT, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
@@ -15,7 +15,7 @@ import {
   type BoardColumn,
   type View,
 } from "@/app/projects/views";
-import { failed, iconOf, localDay, useWorkNews } from "@/app/projects/work";
+import { failed, iconOf, localDay, stepName, useWorkNews } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -32,6 +32,8 @@ const NOWHERE: Near = { after: null, before: null };
 type Taking = { item: FoundPackage; stepId: string; key: string; near: Near };
 const FIRST = 50;
 const MOST = 200;
+/** How many of each column were asked for: coming back finds as many. */
+const were = new Map<string, number>();
 
 const stepsOf = async (id: string): Promise<Step[]> => {
   const answer = await workSteps({ data: { id } }).catch(() => null);
@@ -50,6 +52,8 @@ export function WorkBoard({
   projectId,
   savedId,
   limits: mayLimit,
+  nothing,
+  onUnfilter,
   onLayout,
   onOpen,
 }: {
@@ -59,6 +63,10 @@ export function WorkBoard({
   /** The saved view it is, whose limits the server keeps. */
   savedId: string;
   limits: boolean;
+  /** What to say when there is none. */
+  nothing?: ReactNode;
+  /** Takes away the filters of some fields; without them, all. */
+  onUnfilter?: (of?: ReadonlySet<string>) => void;
   onLayout: (layout: Partial<Layout>) => void;
   onOpen: (ref: string) => void;
 }) {
@@ -69,7 +77,10 @@ export function WorkBoard({
     names: Record<string, string>;
   } | null>(null);
   const [error, setError] = useState("");
-  const [each, setEach] = useState(FIRST);
+  const [each, setEach] = useState(() => were.get(JSON.stringify(view.query)) ?? FIRST);
+  were.set(JSON.stringify(view.query), each);
+  /** One that was moved, and that the filters leave out where it is now. */
+  const [gone, setGone] = useState<{ ref: string; to: string } | null>(null);
   const [dragging, setDragging] = useState<FoundPackage | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -92,11 +103,13 @@ export function WorkBoard({
         fields: ownOf([...view.layout.columns, group]),
       },
     }).catch(() => null);
-    if (mine !== turn.current) return;
+    if (mine !== turn.current) return undefined;
     setFound(answer?.ok ? answer : null);
     setError(answer?.ok ? "" : failed(answer).error);
+    return answer?.ok ? answer.columns : undefined;
   }, []);
   useEffect(() => void load(), [load, key]);
+  useEffect(() => setGone(null), [key]);
   useWorkNews(
     (event) => projectId === null || event.projectId === projectId || view.query.inside,
     () => void load(),
@@ -121,6 +134,22 @@ export function WorkBoard({
   // By hand only when nothing else orders them, and in one project: a place is among its packages.
   const orders = projectId !== null && !view.query.sort.length;
   const { limits } = view.layout;
+  /** After a move: if the filters no longer let it be seen, that is said instead of just losing it. */
+  const settle = async (item: FoundPackage, to: string) => {
+    const name = columns.find((column) => column.key === to)?.name ?? "";
+    const now = await load();
+    if (!now) return;
+    const here = now.some(
+      (column) =>
+        column.packages.some((one) => one.id === item.id) ||
+        (column.key === to && column.count > column.packages.length),
+    );
+    setGone(here ? null : { ref: item.ref, to: name });
+  };
+  const unfilter = () => {
+    const own = new Set(group === "statusId" ? ["statusId", "category", "closed"] : [group]);
+    onUnfilter?.(view.query.where.some((one) => own.has(one.field)) ? own : undefined);
+  };
 
   const drop = async (item: FoundPackage, from: string, to: string, near: Near) => {
     const moves = from !== to;
@@ -152,7 +181,8 @@ export function WorkBoard({
       const { error, fields } = failed(answer);
       toast(t(fields[0]?.message ?? error, fields[0]?.vars), "danger");
     }
-    void load();
+    if (answer?.ok && moves) void settle(item, to);
+    else void load();
   };
   const pick = (item: FoundPackage) => {
     setDragging(item);
@@ -173,7 +203,7 @@ export function WorkBoard({
     const goes =
       group === "statusId"
         ? (await stepsOf(item.id)).map((step) => ({
-            label: t("{0} → {1}", { 0: t(step.name), 1: t(step.to.name) }),
+            label: t("{0} → {1}", { 0: stepName(step), 1: t(step.to.name) }),
             onClick: () => setTaking({ item, stepId: step.id, key: step.to.id, near: NOWHERE }),
           }))
         : drops
@@ -229,6 +259,36 @@ export function WorkBoard({
 
   return (
     <>
+      {gone ? (
+        <div
+          role="status"
+          data-ui="work-gone"
+          // The card may have been far down: it is said where one is looking.
+          className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-accent/60 bg-surface py-1 pr-1 pl-4 text-sm shadow-lg"
+        >
+          <span className="min-w-0 flex-1 basis-60">
+            {t("{0}: movida a {1}, fuera del filtro.", { 0: gone.ref, 1: gone.to })}
+          </span>
+          <button type="button" onClick={() => onOpen(gone.ref)} className={PLAIN}>
+            {t("Ver tarea")}
+          </button>
+          {onUnfilter ? (
+            <button type="button" onClick={unfilter} className={PLAIN}>
+              {t("Quitar el filtro")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-label={t("Cerrar")}
+            onClick={() => setGone(null)}
+            className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:text-fg"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : found.columns.every((column) => !column.count) ? (
+        nothing
+      ) : null}
       <div data-ui="work-board" className="flex min-w-0 snap-x gap-3 overflow-x-auto pb-3">
         {columns.map((column) => {
           const limit = limits[column.key];
@@ -287,6 +347,14 @@ export function WorkBoard({
                   </button>
                 ) : null}
               </header>
+              {over === column.key && dragging && column.key !== from ? (
+                <p role="status" data-ui="board-change" className="px-3 pb-2 text-xs text-accent">
+                  {t("{0} pasará a «{1}»", {
+                    0: nameOfField(group, options?.fields ?? []),
+                    1: column.name,
+                  })}
+                </p>
+              ) : null}
               <ul className="grid min-h-16 content-start gap-2 px-2 pb-2">
                 {column.packages.map((item, index) => (
                   <li
@@ -360,8 +428,10 @@ export function WorkBoard({
           onClose={() => setTaking(null)}
           onDone={(waiting) => {
             setTaking(null);
-            if (waiting) toast(t("Queda esperando a que lo aprueben"));
-            void load();
+            if (waiting) {
+              toast(t("Queda esperando a que lo aprueben"));
+              void load();
+            } else void settle(taking.item, taking.key);
           }}
         />
       ) : null}

@@ -417,7 +417,7 @@ export function FieldShown({
 
 export function Locked() {
   return (
-    <span className="flex items-center gap-1.5 text-xs text-faint">
+    <span className="flex items-center gap-1.5 text-xs text-muted">
       <Lock aria-hidden="true" className="size-3.5 shrink-0" />
       {t("En este estado no se puede cambiar.")}
     </span>

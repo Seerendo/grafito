@@ -11,6 +11,7 @@ import {
   type SetupFlow,
 } from "@/app/projects/setup";
 import { failed, type Failure } from "@/app/projects/work";
+import { Sure } from "@/components/chat/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { flowSave } from "@/server/work-setup.functions";
@@ -48,9 +49,24 @@ export function Flows({
   const { busy, send } = useSender(reload);
   const [editing, setEditing] = useState<SetupFlow | null>(null);
   const [making, setMaking] = useState(false);
+  const [archiving, setArchiving] = useState<SetupFlow | null>(null);
+  const typesOf = (flow: SetupFlow) =>
+    setup.types.filter((type) => type.flowId === flow.id).map((type) => t(type.name));
+  const archive = (flow: SetupFlow) =>
+    send(flow.id, () =>
+      flowSave({
+        data: {
+          id: flow.id,
+          name: flow.name,
+          definition: null,
+          stamp: null,
+          archived: !flow.archived,
+        },
+      }),
+    );
   const statusName = (id: string) => t(statuses.find((one) => one.id === id)?.name ?? id);
   return (
-    <>
+    <div className="grid min-w-0 gap-4">
       <section data-ui="work-flows" className={SECTION}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="flex-1 text-base font-semibold">{t("Flujos de trabajo")}</h2>
@@ -73,18 +89,23 @@ export function Flows({
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
               >
                 <div className="min-w-0 flex-1 basis-48">
-                  <p className={`truncate ${flow.archived ? "text-faint" : "text-fg"}`}>
+                  <p className={`truncate ${flow.archived ? "text-muted" : "text-fg"}`}>
                     {flow.name}
                     {flow.archived ? <span className="ml-2 text-xs">{t("Archivado")}</span> : null}
                   </p>
-                  <p className="text-xs text-faint">
+                  <p className="text-xs text-muted">
                     {flow.number === null
                       ? t("Sin publicar")
                       : t("Publicada la versión {0}", { 0: flow.number })}
                     {flow.draft ? ` · ${t("Con borrador")}` : ""}
                   </p>
+                  <p className="text-xs text-muted">
+                    {typesOf(flow).length
+                      ? t("Lo usan: {0}", { 0: typesOf(flow).join(", ") })
+                      : t("Ningún tipo lo usa.")}
+                  </p>
                   {flow.uses.length ? (
-                    <ul className="text-xs text-faint">
+                    <ul className="text-xs text-muted">
                       {flow.uses.map((use) => (
                         <li key={use.number}>{usesText(use.number, use.projects)}</li>
                       ))}
@@ -105,17 +126,9 @@ export function Flows({
                   type="button"
                   disabled={busy !== null}
                   onClick={() =>
-                    void send(flow.id, () =>
-                      flowSave({
-                        data: {
-                          id: flow.id,
-                          name: flow.name,
-                          definition: null,
-                          stamp: null,
-                          archived: !flow.archived,
-                        },
-                      }),
-                    )
+                    flow.archived || !(typesOf(flow).length || flow.uses.length)
+                      ? void archive(flow)
+                      : setArchiving(flow)
                   }
                   className={QUIET}
                 >
@@ -135,6 +148,21 @@ export function Flows({
         key={setup.flows.map((flow) => `${flow.id}:${flow.number}`).join()}
         statusName={statusName}
       />
+      {archiving ? (
+        <Sure
+          title={t("¿Archivar «{0}»?", { 0: archiving.name })}
+          text={t("Lo usan los tipos {0}, en {1} proyectos.", {
+            0: typesOf(archiving).join(", ") || "—",
+            1: archiving.uses.reduce((all, use) => all + use.projects, 0),
+          })}
+          action={t("Archivar")}
+          onClose={() => setArchiving(null)}
+          onYes={async () => {
+            await archive(archiving);
+            setArchiving(null);
+          }}
+        />
+      ) : null}
       {making ? (
         <NewFlow
           setup={setup}
@@ -158,7 +186,7 @@ export function Flows({
           onClose={() => setEditing(null)}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 

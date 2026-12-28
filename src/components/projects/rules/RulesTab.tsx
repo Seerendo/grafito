@@ -65,7 +65,7 @@ export function RulesTab({
     void load();
   };
   return (
-    <div data-ui="rules" className="grid max-w-4xl gap-4">
+    <div data-ui="rules" className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="mr-auto text-base font-semibold">{t("Reglas")}</h2>
         {project.archived ? null : (

@@ -175,7 +175,7 @@ function TeamList({
               }`}
             >
               <span className="truncate font-medium text-fg">{team.name}</span>
-              <span className="truncate text-xs text-faint">
+              <span className="truncate text-xs text-muted">
                 {team.orgName} · {count(team.people.length, "person")} ·{" "}
                 {count(team.projects, "project")}
               </span>
@@ -231,7 +231,7 @@ function TeamDetail({ team, reload }: { team: Team; reload: () => Promise<void> 
   return (
     <div className="grid gap-4">
       <div className="grid gap-3 rounded-lg border border-line bg-surface p-4">
-        <p className="text-xs text-faint">{team.orgName}</p>
+        <p className="text-xs text-muted">{team.orgName}</p>
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
@@ -271,7 +271,7 @@ function TeamDetail({ team, reload }: { team: Team; reload: () => Promise<void> 
           </Select>
         </label>
         {team.people.length === 0 ? (
-          <p className="text-xs text-faint">
+          <p className="text-xs text-muted">
             {t("Pon personas en el equipo para elegir quién lo lidera.")}
           </p>
         ) : null}
@@ -309,7 +309,7 @@ function TeamDetail({ team, reload }: { team: Team; reload: () => Promise<void> 
                 <span className="min-w-0 flex-1 truncate">
                   {person.name}
                   {person.id === team.leadId ? (
-                    <span className="ml-2 text-xs text-faint">{t("Lo lidera")}</span>
+                    <span className="ml-2 text-xs text-muted">{t("Lo lidera")}</span>
                   ) : null}
                 </span>
                 <button

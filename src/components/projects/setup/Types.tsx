@@ -81,11 +81,11 @@ export function Types({ setup, reload }: { setup: Setup; reload: () => Promise<u
                 <Icon className="size-4" />
               </span>
               <div className="min-w-0 flex-1 basis-40">
-                <p className={`truncate ${type.archived ? "text-faint" : "text-fg"}`}>
+                <p className={`truncate ${type.archived ? "text-muted" : "text-fg"}`}>
                   {t(type.name)}
                   {type.archived ? <span className="ml-2 text-xs">{t("Archivado")}</span> : null}
                 </p>
-                <p className="text-xs text-faint">
+                <p className="text-xs text-muted">
                   {t(PLANNING[type.planning])} · {flowName(type.flowId)}
                   {type.issue ? ` · ${t("Sale en el tracker")}` : ""}
                 </p>
@@ -184,7 +184,12 @@ function TypeDialog({
     else setFailure(failed(answer));
   };
   return (
-    <Modal title={draft.id ? t("Editar tipo") : t("Nuevo tipo")} onClose={onClose} keepOpen>
+    <Modal
+      title={draft.id ? t("Editar tipo") : t("Nuevo tipo")}
+      onClose={onClose}
+      keepOpen
+      dirty={JSON.stringify(next) !== JSON.stringify(draft)}
+    >
       <form onSubmit={(event) => void submit(event)} className="grid gap-3">
         <Labeled label={t("Nombre")}>
           <input

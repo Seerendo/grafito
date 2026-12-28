@@ -175,8 +175,8 @@ export function SprintsTab({
           {t("Repartir el trabajo")}
         </h2>
         <p className="text-sm text-muted">
-          {t("En el backlog: {0} abiertos, {1} sin puntos.", {
-            0: backlog.packages,
+          {t("En el backlog: {0}, {1} sin puntos.", {
+            0: backlog.packages === 1 ? t("1 abierto") : t("{0} abiertos", { 0: backlog.packages }),
             1: backlog.unpointed,
           })}{" "}
           {may.work

@@ -48,8 +48,8 @@ export function ProjectTypes({ projectId, locked }: { projectId: string; locked:
                 <Icon className="size-4" />
               </span>
               <div className="min-w-0 flex-1 basis-40">
-                <p className={`truncate ${use ? "text-fg" : "text-faint"}`}>{name}</p>
-                <p className="text-xs text-faint">
+                <p className={`truncate ${use ? "text-fg" : "text-muted"}`}>{name}</p>
+                <p className="text-xs text-muted">
                   {use
                     ? t("Versión {0} de {1}", { 0: use.number, 1: flowName(use.flowId) })
                     : t("No se usa en este proyecto")}

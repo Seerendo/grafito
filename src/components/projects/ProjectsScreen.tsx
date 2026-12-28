@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
+import { useOrigin } from "@/app/projects/origin";
+import { useContextMenu } from "@/components/ui/use-context-menu";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { projectsList } from "@/server/projects.functions";
 import { AroundBoard } from "./around/AroundBoard";
@@ -46,11 +49,17 @@ export function ProjectsScreen() {
   const go = (tab?: string) => setPlace({ kind: "projects", ...(tab ? { tab } : {}) });
   const open = (project: string, tab?: string) =>
     setPlace({ kind: "projects", project, ...(tab ? { tab } : {}) });
-  const openWork = (work: string) => setPlace({ kind: "projects", work });
+  const screen = useRef<HTMLDivElement>(null);
+  const origin = useOrigin(screen, place);
+  const openWork = (work: string) => {
+    // From one package to another, the way back is still that of the first.
+    origin.leave(place?.work ? null : (place ?? { kind: "projects" }), work, place?.work);
+    setPlace({ kind: "projects", work });
+  };
   const around = (graph: string) => setPlace({ kind: "projects", graph });
   if (place?.work)
     return (
-      <WindowScreen>
+      <WindowScreen ref={screen}>
         <PackagePage
           key={place.work}
           workRef={place.work}
@@ -58,12 +67,13 @@ export function ProjectsScreen() {
           onOpen={openWork}
           onProject={open}
           onAround={around}
+          {...origin.back(place.work, (to) => setPlace(to))}
         />
       </WindowScreen>
     );
   if (place?.project)
     return (
-      <WindowScreen>
+      <WindowScreen ref={screen}>
         <ProjectPage
           key={place.project}
           projectRef={place.project}
@@ -74,12 +84,13 @@ export function ProjectsScreen() {
           onWork={openWork}
           onAround={around}
           onBack={() => go()}
+          onCalendar={reach?.configure ? () => go("configuracion:calendario") : null}
         />
       </WindowScreen>
     );
   if (place?.graph)
     return (
-      <WindowScreen>
+      <WindowScreen ref={screen}>
         <div className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
           <AroundBoard
             key={`${place.graph}-${seen}`}
@@ -109,9 +120,11 @@ export function ProjectsScreen() {
     ...(reach?.teams ? [{ id: "equipos", label: t("Equipos") }] : []),
     ...(reach?.configure ? [{ id: "configuracion", label: t("Configuración") }] : []),
   ];
-  const tab = tabs.some((one) => one.id === place?.tab) ? place!.tab! : "proyectos";
+  // A part of the configuration comes after its name: «configuracion:calendario».
+  const [asked = "", part] = (place?.tab ?? "").split(":");
+  const tab = tabs.some((one) => one.id === asked) ? asked : "proyectos";
   return (
-    <WindowScreen>
+    <WindowScreen ref={screen}>
       <Tabs label={t("Proyectos")} tabs={tabs} chosen={tab} onChoose={go} />
       <div key={`${tab}-${seen}`} className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
         {error ? (
@@ -121,7 +134,7 @@ export function ProjectsScreen() {
         ) : !reach ? (
           <p className="text-sm text-muted">{t("Cargando…")}</p>
         ) : tab === "tareas" ? (
-          <MyWork onOpen={openWork} />
+          <MyWork onOpen={openWork} onProjects={() => go()} />
         ) : tab === "vistas" ? (
           <WorkViews place="all" projectId={null} title={t("Todo el trabajo")} onOpen={openWork} />
         ) : tab === "tiempo" ? (
@@ -140,7 +153,7 @@ export function ProjectsScreen() {
         ) : tab === "equipos" ? (
           <TeamsBoard />
         ) : tab === "configuracion" ? (
-          <ConfigBoard />
+          <ConfigBoard part={part} onPart={(next) => go(`configuracion:${next}`)} />
         ) : (
           <ProjectList reach={reach} templates={tab === "plantillas"} onOpen={open} />
         )}
@@ -153,35 +166,69 @@ export function ProjectsScreen() {
 export function Tabs({
   label,
   tabs,
+  more = [],
   chosen,
   onChoose,
 }: {
   label: string;
   tabs: { id: string; label: string }[];
+  /** Those of now and then, in a menu; the one that is open is seen outside it. */
+  more?: { id: string; label: string }[];
   chosen: string;
   onChoose: (id: string) => void;
 }) {
+  const menu = useContextMenu();
+  const bar = useRef<HTMLDivElement>(null);
+  // Narrow, the bar slides: the one that is open is in sight.
+  useEffect(() => {
+    const nav = bar.current;
+    const open = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && open)
+      nav.scrollLeft = open.offsetLeft - nav.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
+  }, [chosen]);
+  const extra = more.find((one) => one.id === chosen);
   return (
     <nav
       aria-label={label}
       data-ui="project-tabs"
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface px-3"
+      className="flex shrink-0 border-b border-line bg-surface px-3"
     >
-      {tabs.map((tab) => (
+      <div ref={bar} data-ui="tabs-slide" className="flex min-w-0 gap-1 overflow-x-auto">
+        {[...tabs, ...(extra ? [extra] : [])].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-current={tab.id === chosen ? "page" : undefined}
+            onClick={() => onChoose(tab.id)}
+            className={`h-11 shrink-0 border-b-2 px-3 text-sm ${
+              tab.id === chosen
+                ? "border-accent font-medium text-fg"
+                : "border-transparent text-muted hover:text-fg"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {more.length ? (
         <button
-          key={tab.id}
           type="button"
-          aria-current={tab.id === chosen ? "page" : undefined}
-          onClick={() => onChoose(tab.id)}
-          className={`h-11 shrink-0 border-b-2 px-3 text-sm ${
-            tab.id === chosen
-              ? "border-accent font-medium text-fg"
-              : "border-transparent text-muted hover:text-fg"
-          }`}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const at = event.currentTarget.getBoundingClientRect();
+            menu.openAt(
+              at.left,
+              at.bottom,
+              more.map((one) => ({ label: one.label, onClick: () => onChoose(one.id) })),
+            );
+          }}
+          className="flex h-11 shrink-0 items-center gap-1 border-b-2 border-transparent px-3 text-sm text-muted hover:text-fg"
         >
-          {tab.label}
+          {t("Más")}
+          <ChevronDown aria-hidden="true" className="size-4" />
         </button>
-      ))}
+      ) : null}
+      {menu.element}
     </nav>
   );
 }

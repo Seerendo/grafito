@@ -1,5 +1,5 @@
 import { Lock } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { AREA, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
 import {
@@ -67,9 +67,11 @@ export function NewPackage({
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const secret = useSecretCheck();
+  const formId = useId();
   const types = (form?.types ?? []).filter((one) => !issues || one.issue);
   const type = types.find((one) => one.id === typeId);
   const milestone = type?.planning === "milestone";
+  const backwards = !milestone && !!startDate && !!endDate && endDate < startDate;
 
   /** Another type: its template, if what is written is empty or another one's; its defaults. */
   const choose = (id: string, all = types) => {
@@ -146,7 +148,8 @@ export function NewPackage({
 
   const make = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !type) return;
+    if (busy || !type || !title.trim()) return;
+    if (backwards) return setMore(true);
     if (!(await secret.check([title, description], "save"))) return;
     setBusy(true);
     setTrouble(null);
@@ -223,8 +226,30 @@ export function NewPackage({
       title={parent ? t("Nuevo paquete en {0}", { 0: parent.ref }) : t("Nuevo paquete")}
       onClose={onClose}
       keepOpen
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={onClose} className={PLAIN}>
+            {t("Cancelar")}
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            disabled={busy || !title.trim() || !typeId}
+            className={PRIMARY}
+          >
+            {t("Crear")}
+          </button>
+        </div>
+      }
     >
-      <form onSubmit={(event) => void make(event)} data-ui="work-new" className="grid gap-4">
+      {/* Its faults are said by the page, in the person's language, and not by the browser. */}
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(event) => void make(event)}
+        data-ui="work-new"
+        className="grid gap-4"
+      >
         <Labeled label={t("Tipo")}>
           <Select value={typeId} onChange={(id) => choose(id)}>
             {types.map((one) => (
@@ -303,7 +328,6 @@ export function NewPackage({
                     <input
                       type="date"
                       value={startDate}
-                      max={endDate || undefined}
                       onChange={(event) => setStartDate(event.target.value)}
                       className={FIELD}
                     />
@@ -312,10 +336,16 @@ export function NewPackage({
                     <input
                       type="date"
                       value={endDate}
-                      min={startDate || undefined}
+                      aria-invalid={backwards || undefined}
+                      aria-describedby={backwards ? `${formId}-dates` : undefined}
                       onChange={(event) => setEndDate(event.target.value)}
                       className={FIELD}
                     />
+                    {backwards ? (
+                      <span id={`${formId}-dates`} role="alert" className="text-xs text-danger">
+                        {t("Termina antes de empezar: revisa las fechas.")}
+                      </span>
+                    ) : null}
                   </Labeled>
                 </>
               )}
@@ -356,14 +386,6 @@ export function NewPackage({
             ))}
           </div>
         ) : null}
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={onClose} className={PLAIN}>
-            {t("Cancelar")}
-          </button>
-          <button type="submit" disabled={busy || !title.trim() || !typeId} className={PRIMARY}>
-            {t("Crear")}
-          </button>
-        </div>
       </form>
       {secret.element}
     </Modal>

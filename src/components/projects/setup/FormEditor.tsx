@@ -135,7 +135,13 @@ export function FormEditor({
 
   return (
     <>
-      <Modal title={title} onClose={() => (dirty ? setLeaving(true) : onClose())} wide keepOpen>
+      <Modal
+        title={title}
+        onClose={() => (dirty ? setLeaving(true) : onClose())}
+        wide
+        keepOpen
+        dirty={false}
+      >
         <div data-ui="work-form" className="grid gap-4 @container">
           {projectId ? (
             <section className="grid gap-2">
@@ -153,7 +159,7 @@ export function FormEditor({
                       <li key={above.fieldId} className="grid gap-1 p-3">
                         <p className="text-sm">
                           {field ? t(field.name) : above.fieldId}
-                          <span className="ml-2 text-xs text-faint">
+                          <span className="ml-2 text-xs text-muted">
                             {field ? t(FIELD_TYPE[field.type]) : ""}
                             {above.section ? ` · ${above.section}` : ""}
                           </span>
@@ -198,7 +204,7 @@ export function FormEditor({
                     <div className="flex items-center gap-1">
                       <p className="min-w-0 flex-1 text-sm">
                         <span className="[overflow-wrap:anywhere]">{name}</span>
-                        <span className="ml-2 text-xs text-faint">
+                        <span className="ml-2 text-xs text-muted">
                           {field ? t(FIELD_TYPE[field.type]) : ""}
                         </span>
                       </p>

@@ -16,8 +16,8 @@ import { LoadBoard } from "./LoadBoard";
 /** One's own time: what is ahead, the hours logged and the days one works. */
 export function MyTime({ me, onOpen }: { me: string; onOpen: (ref: string) => void }) {
   return (
-    <div data-ui="my-time" className="mx-auto grid max-w-5xl gap-8">
-      <p className="text-sm text-muted">
+    <div data-ui="my-time" className="grid grid-cols-1 gap-8">
+      <p className="max-w-[90ch] text-sm text-muted">
         {t(
           "Esto es tuyo. Quien dirige un proyecto ve tu carga y tus horas en ese proyecto, cuánto tienes libre y qué días no estás; y quien lleva la carga de tu organización, la de todos tus proyectos, sin los nombres de los que no alcanza.",
         )}
@@ -26,11 +26,13 @@ export function MyTime({ me, onOpen }: { me: string; onOpen: (ref: string) => vo
         <h2 className="text-base font-semibold">{t("Lo que tienes por delante")}</h2>
         <LoadBoard scope={{ kind: "me" }} onOpen={onOpen} />
       </section>
-      <MyHours onOpen={onOpen} />
-      <section className="grid gap-3">
-        <h2 className="text-base font-semibold">{t("Tus horas de trabajo y tus ausencias")}</h2>
-        <WorkCalendarEditor scope="person" ownerId={me} />
-      </section>
+      <div className="grid items-start gap-8 @5xl:grid-cols-2">
+        <MyHours onOpen={onOpen} />
+        <section className="grid min-w-0 gap-3">
+          <h2 className="text-base font-semibold">{t("Tus horas de trabajo y tus ausencias")}</h2>
+          <WorkCalendarEditor scope="person" ownerId={me} />
+        </section>
+      </div>
     </div>
   );
 }

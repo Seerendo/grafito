@@ -66,14 +66,14 @@ export function Versions({ projectId, locked }: { projectId: string; locked: boo
               <div className="min-w-0 flex-1 basis-48">
                 <p className="[overflow-wrap:anywhere]">
                   {version.name}
-                  <span className="ml-2 text-xs text-faint">{t(VERSION_STATE[version.state])}</span>
+                  <span className="ml-2 text-xs text-muted">{t(VERSION_STATE[version.state])}</span>
                 </p>
-                <p className="text-xs text-faint">
+                <p className="text-xs text-muted">
                   {version.dueDate
                     ? t("Prevista para el {0}", { 0: showDay(version.dueDate) })
                     : t("Sin fecha prevista")}
                 </p>
-                <p className="text-xs text-faint">{countText(version)}</p>
+                <p className="text-xs text-muted">{countText(version)}</p>
               </div>
               <button
                 type="button"

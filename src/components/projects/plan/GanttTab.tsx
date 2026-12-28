@@ -14,6 +14,7 @@ import { GanttExport } from "../gantt/Export";
 import { Gantt } from "../gantt/Gantt";
 import type { GanttProposal, GanttRow } from "../gantt/types";
 import { Baselines } from "./Baselines";
+import { NoCalendar, type CalendarDoors } from "./NoCalendar";
 import { usePlan } from "./use-plan";
 import { usePlanChange } from "./use-plan-change";
 
@@ -80,9 +81,11 @@ const NOTHING = () => undefined;
 /** The plan of a project drawn in time. What is done in it is asked of the server, that decides. */
 export function GanttTab({
   project,
+  doors,
   onOpen,
 }: {
   project: ReadProject;
+  doors: CalendarDoors;
   onOpen: (ref: string) => void;
 }) {
   const projectId = project.id;
@@ -180,13 +183,7 @@ export function GanttTab({
 
   return (
     <div data-ui="gantt" className="flex h-full min-h-96 flex-col gap-3">
-      {plan.noCalendar ? (
-        <p role="status" className="rounded-xl border border-line p-3 text-sm">
-          {t(
-            "Nadie ha dicho todavía qué días se trabaja, y sin eso no se calcula ninguna fecha. Se dice en Configuración, para todos, o en los Ajustes del proyecto.",
-          )}
-        </p>
-      ) : null}
+      {plan.noCalendar ? <NoCalendar doors={doors} /> : null}
       {plan.problem ? (
         <p role="alert" className="text-sm text-danger">
           {t(plan.problem.message)} <span className="font-mono text-xs">{plan.problem.path}</span>

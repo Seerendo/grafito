@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowUp, ListTodo, Lock, Pencil } from "lucide-react";
-import { Fragment, useState } from "react";
+import { ArrowDown, ArrowUp, Lock, Pencil } from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { PLAIN } from "@/app/projects/look";
 import { useWork } from "@/app/projects/use-work";
@@ -27,12 +27,15 @@ export function WorkTable({
   view,
   options,
   projectId,
+  nothing,
   onSort,
   onOpen,
 }: {
   view: View;
   options: WorkOptions;
   projectId: string | null;
+  /** What to say when there is none. */
+  nothing: ReactNode;
   onSort: (sort: WorkQuery["sort"]) => void;
   onOpen: (ref: string) => void;
 }) {
@@ -48,13 +51,7 @@ export function WorkTable({
       </p>
     );
   if (!found) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
-  if (!found.packages.length)
-    return (
-      <div className="grid justify-items-center gap-3 rounded-xl border border-dashed border-line p-10 text-center">
-        <ListTodo aria-hidden="true" className="size-9 text-faint" />
-        <p className="max-w-md text-sm text-muted">{t("No hay ningún paquete así.")}</p>
-      </div>
-    );
+  if (!found.packages.length) return nothing;
   const rows =
     tree && !group ? treeOf(found.packages) : found.packages.map((item) => ({ item, depth: 0 }));
   const names = { ...namesIn(found.packages), ...found.names };
@@ -345,7 +342,7 @@ function Cell({
   ];
   if (tag) return <Dot tag={tag} />;
   const text = cellText(item, column, options.fields, names);
-  if (!text) return <span className="text-faint">—</span>;
+  if (!text) return <span className="text-muted">—</span>;
   const late = (column === "due" || column === "deadline" || column === "endDate") && isLate(item);
   return (
     <span

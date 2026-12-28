@@ -387,9 +387,10 @@ export function SaveDialog({
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
-  const [name, setName] = useState(saved?.name ?? "");
-  const [over, setOver] = useState(saved !== undefined);
-  const [mine, setMine] = useState(saved?.mine ?? true);
+  const [name, setName] = useState("");
+  // As another one, unless they say so: what others may be using is not written over by habit.
+  const [over, setOver] = useState(false);
+  const [mine, setMine] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const save = async (event: FormEvent) => {
@@ -419,11 +420,14 @@ export function SaveDialog({
           <Select
             label={t("Qué hacer")}
             value={over ? "over" : "new"}
-            onChange={(value) => setOver(value === "over")}
+            onChange={(value) => {
+              setOver(value === "over");
+              setName(value === "over" ? saved.name : "");
+            }}
             className="text-sm"
           >
-            <option value="over">{t("Cambiar «{0}»", { 0: saved.name })}</option>
             <option value="new">{t("Guardar como otra")}</option>
+            <option value="over">{t("Cambiar «{0}»", { 0: saved.name })}</option>
           </Select>
         ) : null}
         <Labeled label={t("Nombre")}>

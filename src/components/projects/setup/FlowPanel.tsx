@@ -81,7 +81,7 @@ export function TransitionPanel({
         </div>
         <section className="grid gap-2">
           <h3 className="text-sm font-semibold">{t("Quién puede")}</h3>
-          <p className="text-xs text-faint">
+          <p className="text-xs text-muted">
             {t("Si no eliges a nadie, cualquiera que trabaje en el proyecto.")}
           </p>
           <div className="grid gap-4 @2xl:grid-cols-2">

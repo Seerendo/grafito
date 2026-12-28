@@ -24,6 +24,7 @@ import {
   leaveView,
   leftView,
   nameOfField,
+  sameView,
   sayCondition,
   toFile,
   viewOf,
@@ -40,7 +41,13 @@ import { Select } from "@/components/ui/Select";
 import { UNDATED, type Condition } from "@/domain/projects/query";
 import type { WorkOptions } from "@/server/projects/query";
 import type { SavedView } from "@/server/projects/views";
-import { workOptions, workViewRemove, workViews } from "@/server/work-views.functions";
+import {
+  workOptions,
+  workViewRemove,
+  workViews,
+  workViewSave,
+} from "@/server/work-views.functions";
+import { Nothing, type Blank } from "./Nothing";
 import { ColumnsDialog, FilterDialog, SaveDialog } from "./ViewDialogs";
 import { WorkBoard } from "./WorkBoard";
 import { WorkTable } from "./WorkTable";
@@ -60,6 +67,9 @@ export function WorkViews({
   base = NOTHING,
   first,
   keeps = true,
+  blank,
+  create,
+  onUnask,
   onOpen,
 }: {
   /** Where it is, to find it as it was left. */
@@ -72,6 +82,12 @@ export function WorkViews({
   first?: View;
   /** Whether views can be saved here. */
   keeps?: boolean;
+  /** What it says when there is nothing, and no filter to blame. */
+  blank?: Blank;
+  /** What is done from here, at the end of the bar. */
+  create?: ReactNode;
+  /** Takes away what is asked besides, if that too is a filter for who looks. */
+  onUnask?: () => void;
   onOpen: (ref: string) => void;
 }) {
   const start = () =>
@@ -166,8 +182,53 @@ export function WorkViews({
   const shared = saved.filter((item) => !item.mine);
   const own = saved.filter((item) => item.mine);
   const shown = { ...view, query };
+  const changed = chosen !== undefined && !sameView(view, chosen);
+  const update = async () => {
+    if (!chosen) return;
+    setSending(true);
+    const answer = await workViewSave({
+      data: {
+        id: chosen.id,
+        version: chosen.version,
+        projectId,
+        mine: chosen.mine,
+        view: { name: chosen.name, kind: view.kind, query: view.query, layout: view.layout },
+      },
+    }).catch(() => null);
+    setSending(false);
+    if (!answer?.ok) return toast(t(failed(answer).error), "danger");
+    toast(t("Vista actualizada"));
+    await readSaved();
+  };
+  /** Without filters nor words; of those of a field, only those. */
+  const clear = (of?: ReadonlySet<string>) => {
+    const gone = (condition: Condition) =>
+      of ? of.has(condition.field) : chips.includes(condition);
+    if (!of) setText("");
+    show({
+      ...view,
+      query: {
+        ...view.query,
+        text: of ? view.query.text : "",
+        where: view.query.where.filter((item) => !gone(item)),
+      },
+    });
+  };
+  const nothing = (
+    <Nothing
+      onClear={
+        chips.length || view.query.text || onUnask
+          ? () => {
+              clear();
+              onUnask?.();
+            }
+          : null
+      }
+      blank={blank}
+    />
+  );
   return (
-    <div data-ui="work-views" className="grid min-w-0 gap-4">
+    <div data-ui="work-views" className="grid min-w-0 grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {keeps && saved.length ? (
           <Select
@@ -328,7 +389,33 @@ export function WorkViews({
             </Tool>
           ) : null}
         </div>
+        {create}
       </div>
+      {changed ? (
+        <div data-ui="work-view-changed" className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="rounded-full bg-elevated px-3 py-1 font-medium">{t("Modificada")}</span>
+          <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
+            {t("Lo que ves ya no es lo guardado en «{0}».", { 0: chosen.name })}
+          </span>
+          <button type="button" onClick={() => open(chosen)} className={PLAIN}>
+            {t("Restablecer")}
+          </button>
+          {chosen.mine || manages ? (
+            <button
+              type="button"
+              disabled={sending}
+              title={chosen.mine ? undefined : t("Cambia para todo el proyecto")}
+              onClick={() => void update()}
+              className={PLAIN}
+            >
+              {t("Actualizar")}
+            </button>
+          ) : null}
+          <button type="button" onClick={() => setDialog("save")} className={PLAIN}>
+            {t("Guardar como…")}
+          </button>
+        </div>
+      ) : null}
       {chips.length ? (
         <ul aria-label={t("Filtros")} className="flex flex-wrap gap-2">
           {chips.map((condition) => {
@@ -353,13 +440,7 @@ export function WorkViews({
             );
           })}
           <li>
-            <button
-              type="button"
-              onClick={() =>
-                ask({ where: view.query.where.filter((item) => !chips.includes(item)) })
-              }
-              className={PLAIN}
-            >
+            <button type="button" onClick={() => clear()} className={PLAIN}>
               {t("Quitar los filtros")}
             </button>
           </li>
@@ -371,6 +452,7 @@ export function WorkViews({
           options={options}
           projectId={projectId}
           title={chosen?.name ?? title}
+          nothing={nothing}
           onLayout={lay}
           onOpen={onOpen}
           onUndated={() =>
@@ -396,6 +478,8 @@ export function WorkViews({
           projectId={projectId}
           savedId={savedId}
           limits={!chosen || chosen.mine || manages}
+          nothing={nothing}
+          onUnfilter={clear}
           onLayout={lay}
           onOpen={onOpen}
         />
@@ -404,6 +488,7 @@ export function WorkViews({
           view={shown}
           options={options}
           projectId={projectId}
+          nothing={nothing}
           onSort={(sort) => ask({ sort })}
           onOpen={onOpen}
         />
