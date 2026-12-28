@@ -356,7 +356,7 @@ export function PackagePage({
           ) : null}
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6">
+      <div className="relative min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-3 pb-4 @3xl:px-6">
         <div>
           <Approval pkg={pkg} onChange={() => void load()} />
           {pkg.steps.length ? (

@@ -2662,4 +2662,9 @@ export const enProjects: Record<string, string> = {
     "It stopped because of an unexpected failure that repeats.",
   "La hoja «{0}» tiene demasiado texto: pártela en varias.":
     "The sheet “{0}” has too much text: split it into several.",
+  "Actualizar para todo el proyecto": "Update for the whole project",
+  "Ver sin árbol": "Show without the tree",
+  "Quitar esta vista": "Remove this view",
+  "Papelera de paquetes": "Trash of packages",
+  "Más de {0}": "More of {0}",
 };

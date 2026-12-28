@@ -8,7 +8,7 @@ export function Part({ id, label, children }: { id: string; label: string; child
       data-part={id}
       data-label={label}
       tabIndex={-1}
-      className="min-w-0 scroll-mt-4 outline-none empty:hidden"
+      className="min-w-0 outline-none empty:hidden"
     >
       {children}
     </div>
@@ -18,10 +18,16 @@ export function Part({ id, label, children }: { id: string; label: string; child
 const partsIn = (root: HTMLElement) => [
   ...root.querySelectorAll<HTMLElement>(":scope > [data-part]:not(:empty)"),
 ];
+/** Only the page under the tabs moves: `scrollIntoView` moves also what is around it. */
 const go = (part: HTMLElement | null | undefined) => {
-  part?.scrollIntoView({ block: "start" });
-  part?.focus({ preventScroll: true });
+  if (!part) return;
+  let page = part.parentElement;
+  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
+  if (page)
+    page.scrollTop += part.getBoundingClientRect().top - page.getBoundingClientRect().top - GAP;
+  part.focus({ preventScroll: true });
 };
+const GAP = 16;
 /** Parts read what they show by themselves: until then, the one that was asked for moves. */
 const SETTLE_MS = 1500;
 
@@ -68,7 +74,7 @@ export function SettingsIndex({ start, children }: { start?: string; children: R
         data-ui="settings-index"
         className="@4xl:sticky @4xl:top-0"
       >
-        <ul className="flex gap-1 overflow-x-auto @4xl:grid">
+        <ul className="relative flex gap-1 overflow-x-auto @4xl:grid">
           {parts.map((one) => (
             <li key={one.id} className="shrink-0">
               <button

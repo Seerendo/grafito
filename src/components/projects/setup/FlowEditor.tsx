@@ -502,7 +502,7 @@ export function FlowEditor({
                 </div>
               ) : (
                 <>
-                  <div className="hidden overflow-x-auto rounded-md border border-line @3xl:block">
+                  <div className="relative hidden overflow-x-auto rounded-md border border-line @3xl:block">
                     <table className="w-full text-sm">
                       <thead>
                         <tr>

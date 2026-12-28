@@ -203,7 +203,7 @@ export function ProjectPage({
         </p>
       ) : null}
       <Tabs label={project.name} tabs={tabs} more={more} chosen={chosen} onChoose={onTab} />
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
+      <div className="relative min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
         {error ? (
           <p role="alert" className="mb-4 text-sm text-danger">
             {t(error)}

@@ -289,7 +289,7 @@ export function WorkBoard({
       ) : found.columns.every((column) => !column.count) ? (
         nothing
       ) : null}
-      <div data-ui="work-board" className="flex min-w-0 snap-x gap-3 overflow-x-auto pb-3">
+      <div data-ui="work-board" className="relative flex min-w-0 snap-x gap-3 overflow-x-auto pb-3">
         {columns.map((column) => {
           const limit = limits[column.key];
           const full = limit !== undefined && column.count > limit.most;

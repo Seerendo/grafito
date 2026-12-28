@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { useOrigin } from "@/app/projects/origin";
-import { useContextMenu } from "@/components/ui/use-context-menu";
+import { MenuButton } from "@/components/ui/MenuButton";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { projectsList } from "@/server/projects.functions";
 import { AroundBoard } from "./around/AroundBoard";
@@ -91,7 +91,7 @@ export function ProjectsScreen() {
   if (place?.graph)
     return (
       <WindowScreen ref={screen}>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
+        <div className="relative min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
           <AroundBoard
             key={`${place.graph}-${seen}`}
             center={place.graph}
@@ -126,7 +126,7 @@ export function ProjectsScreen() {
   return (
     <WindowScreen ref={screen}>
       <Tabs label={t("Proyectos")} tabs={tabs} chosen={tab} onChoose={go} />
-      <div key={`${tab}-${seen}`} className="min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
+      <div key={`${tab}-${seen}`} className="relative min-h-0 flex-1 overflow-y-auto p-4 @3xl:p-6">
         {error ? (
           <p role="alert" className="text-sm text-danger">
             {t(error)}
@@ -162,6 +162,37 @@ export function ProjectsScreen() {
   );
 }
 
+const TAB = "h-11 border-b-2 px-3 text-sm whitespace-nowrap";
+const MORE = "flex shrink-0 items-center gap-1";
+/** Between one and the next. */
+const TAB_GAP = 4;
+
+/** The tabs there is room for, in their order; the open one is always there, at the end if it has to. */
+function fitting<One extends { id: string }>(
+  all: One[],
+  /** How many are of every day; those after them are seen only when open. */
+  usual: number,
+  chosen: string,
+  room: { bar: number; more: number; of: number[] },
+): One[] {
+  const wide = (index: number) => (room.of[index] ?? 0) + TAB_GAP;
+  const open = all.findIndex((one) => one.id === chosen);
+  const wanted = all.map((_, index) => index).filter((index) => index < usual || index === open);
+  const total = wanted.reduce((sum, index) => sum + wide(index), 0);
+  if (total + (wanted.length < all.length ? room.more : 0) <= room.bar)
+    return wanted.map((index) => all[index]!);
+  let left = room.bar - room.more - (open < 0 ? 0 : wide(open));
+  const kept: number[] = [];
+  for (const index of wanted) {
+    if (index === open) continue;
+    if (wide(index) > left) break;
+    left -= wide(index);
+    kept.push(index);
+  }
+  if (open >= 0) kept.push(open);
+  return kept.sort((a, b) => a - b).map((index) => all[index]!);
+}
+
 /** Places of a screen: links of a bar, not tabs of the browser's kind, so Tab goes through them. */
 export function Tabs({
   label,
@@ -177,58 +208,82 @@ export function Tabs({
   chosen: string;
   onChoose: (id: string) => void;
 }) {
-  const menu = useContextMenu();
-  const bar = useRef<HTMLDivElement>(null);
-  // Narrow, the bar slides: the one that is open is in sight.
-  useEffect(() => {
-    const nav = bar.current;
-    const open = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (nav && open)
-      nav.scrollLeft = open.offsetLeft - nav.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
-  }, [chosen]);
-  const extra = more.find((one) => one.id === chosen);
+  const bar = useRef<HTMLElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<{ bar: number; more: number; of: number[] } | null>(null);
+  const all = [...tabs, ...more];
+  const names = all.map((one) => one.label).join("\n");
+  useLayoutEffect(() => {
+    const [nav, row] = [bar.current, ruler.current];
+    if (!nav || !row) return;
+    const measure = () => {
+      const [last, ...of] = [...row.children].map((one) => one.getBoundingClientRect().width);
+      const style = getComputedStyle(nav);
+      const inside =
+        nav.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const next = { bar: inside, more: last ?? 0, of };
+      setRoom((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+    };
+    measure();
+    // The row also changes when the letters come.
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [names]);
+  const shown = room
+    ? fitting(all, tabs.length, chosen, room)
+    : [...tabs, ...more.filter((one) => one.id === chosen)];
+  const rest = all.filter((one) => !shown.includes(one));
   return (
     <nav
+      ref={bar}
       aria-label={label}
       data-ui="project-tabs"
-      className="flex shrink-0 border-b border-line bg-surface px-3"
+      className="relative flex shrink-0 border-b border-line bg-surface px-3"
     >
-      <div ref={bar} data-ui="tabs-slide" className="flex min-w-0 gap-1 overflow-x-auto">
-        {[...tabs, ...(extra ? [extra] : [])].map((tab) => (
+      <div className="flex min-w-0 gap-1">
+        {shown.map((tab) => (
           <button
             key={tab.id}
             type="button"
             aria-current={tab.id === chosen ? "page" : undefined}
             onClick={() => onChoose(tab.id)}
-            className={`h-11 shrink-0 border-b-2 px-3 text-sm ${
+            className={`${TAB} ${
               tab.id === chosen
-                ? "border-accent font-medium text-fg"
-                : "border-transparent text-muted hover:text-fg"
+                ? "min-w-0 truncate border-accent font-medium text-fg"
+                : "shrink-0 border-transparent text-muted hover:text-fg"
             }`}
           >
             {tab.label}
           </button>
         ))}
       </div>
-      {more.length ? (
-        <button
-          type="button"
-          aria-haspopup="menu"
-          onClick={(event) => {
-            const at = event.currentTarget.getBoundingClientRect();
-            menu.openAt(
-              at.left,
-              at.bottom,
-              more.map((one) => ({ label: one.label, onClick: () => onChoose(one.id) })),
-            );
-          }}
-          className="flex h-11 shrink-0 items-center gap-1 border-b-2 border-transparent px-3 text-sm text-muted hover:text-fg"
+      {rest.length ? (
+        <MenuButton
+          // Two bars may be on the screen, each with its own.
+          label={t("Más de {0}", { 0: label })}
+          items={() => rest.map((one) => ({ label: one.label, onClick: () => onChoose(one.id) }))}
+          className={`${TAB} ${MORE} border-transparent text-muted hover:text-fg`}
         >
           {t("Más")}
           <ChevronDown aria-hidden="true" className="size-4" />
-        </button>
+        </MenuButton>
       ) : null}
-      {menu.element}
+      {/* What each one takes, to know which ones there is room for. */}
+      <div aria-hidden="true" className="invisible absolute inset-0 overflow-hidden">
+        <div ref={ruler} className="flex w-max">
+          <span className={`${TAB} ${MORE}`}>
+            {t("Más")}
+            <ChevronDown className="size-4" />
+          </span>
+          {all.map((one) => (
+            <span key={one.id} className={`${TAB} shrink-0 font-medium`}>
+              {one.label}
+            </span>
+          ))}
+        </div>
+      </div>
     </nav>
   );
 }

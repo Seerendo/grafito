@@ -1,7 +1,7 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { t } from "@/app/i18n";
-import { PLAIN, PRIMARY } from "@/app/projects/look";
+import { PRIMARY } from "@/app/projects/look";
 import { viewOf } from "@/app/projects/views";
 import type { ReadProject } from "@/server/projects/projects";
 import { WorkViews } from "../views/WorkViews";
@@ -37,9 +37,14 @@ export function WorkTab({
     );
   const create =
     works && !project.archived ? (
-      <button type="button" onClick={() => setMaking(true)} className={PRIMARY}>
+      <button
+        type="button"
+        onClick={() => setMaking(true)}
+        aria-label={t("Nuevo paquete")}
+        className={`${PRIMARY} ml-auto`}
+      >
         <Plus className="size-4" />
-        {t("Nuevo paquete")}
+        <span className="hidden @sm:inline">{t("Nuevo paquete")}</span>
       </button>
     ) : null;
   return (
@@ -51,21 +56,9 @@ export function WorkTab({
         title={project.name}
         first={first}
         blank={{ text: t("Todavía no hay trabajo abierto en este proyecto.") }}
-        create={
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            {works ? (
-              <button
-                type="button"
-                onClick={() => setTrash(true)}
-                aria-label={t("Papelera")}
-                title={t("Papelera")}
-                className={PLAIN}
-              >
-                <Trash2 className="size-4" />
-              </button>
-            ) : null}
-            {create}
-          </div>
+        create={create}
+        also={
+          works ? [{ label: t("Papelera de paquetes"), onClick: () => setTrash(true) }] : undefined
         }
         onOpen={onOpen}
       />

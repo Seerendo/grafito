@@ -310,7 +310,7 @@ function ByTime({
   onCalendar: (person: PersonLoad) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+    <div className="relative overflow-x-auto rounded-xl border border-line bg-surface">
       <table className={TABLE}>
         <caption className="sr-only">{t("Carga de cada persona")}</caption>
         <thead>
@@ -483,7 +483,7 @@ function ByProject({ load, onAsk }: { load: Load; onAsk: (person: PersonLoad) =>
   if (!columns.length)
     return <p className="text-sm text-muted">{t("Nadie tiene trabajo abierto que veas.")}</p>;
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+    <div className="relative overflow-x-auto rounded-xl border border-line bg-surface">
       <table className={TABLE}>
         <caption className="sr-only">{t("Trabajo de cada persona en cada proyecto")}</caption>
         <thead>

@@ -61,7 +61,7 @@ export function Fields({ setup, reload }: { setup: Setup; reload: () => Promise<
       {setup.fields.length === 0 ? (
         <p className="text-sm text-muted">{t("Todavía no hay ninguno.")}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-xl border-collapse text-left text-sm">
             <thead className="text-xs text-muted">
               <tr className="border-b border-line">

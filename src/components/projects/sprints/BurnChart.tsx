@@ -289,7 +289,7 @@ export function BurnChart({ read, first }: { read: SprintRead; first: Unit }) {
         <summary className="min-h-11 cursor-pointer content-center text-muted hover:text-fg">
           {t("Ver como tabla")}
         </summary>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-left tabular-nums">
             <thead className="text-xs text-muted">
               <tr>

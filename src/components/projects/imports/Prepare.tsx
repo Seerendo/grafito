@@ -277,7 +277,7 @@ export function Prepare({ id, onClose }: { id: string; onClose: () => void }) {
               .join(" · ")}
           </p>
           {checked.sample.length ? (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full min-w-xl text-left text-sm">
                 <caption className="sr-only">{t("Los primeros, como quedarían")}</caption>
                 <thead className="text-xs text-muted">

@@ -1,15 +1,13 @@
 import {
   ChartGantt,
   Columns3,
-  Download,
-  FileSpreadsheet,
+  ChevronDown,
+  Ellipsis,
   Filter,
   Kanban,
   ListTree,
   Rows3,
-  Save,
   Table2,
-  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -36,6 +34,8 @@ import {
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
+import type { ContextItem } from "@/components/ui/ContextMenu";
+import { MenuButton } from "@/components/ui/MenuButton";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
 import { UNDATED, type Condition } from "@/domain/projects/query";
@@ -54,6 +54,7 @@ import { WorkTable } from "./WorkTable";
 import { WorkTimeline } from "./WorkTimeline";
 
 const NOTHING: Condition[] = [];
+const NO_MORE: ContextItem[] = [];
 
 /**
  * The work seen as a table or as a board: of a project, or of all those that were given to them.
@@ -69,6 +70,7 @@ export function WorkViews({
   keeps = true,
   blank,
   create,
+  also = NO_MORE,
   onUnask,
   onOpen,
 }: {
@@ -86,6 +88,8 @@ export function WorkViews({
   blank?: Blank;
   /** What is done from here, at the end of the bar. */
   create?: ReactNode;
+  /** What else is done now and then, in the menu. */
+  also?: ContextItem[];
   /** Takes away what is asked besides, if that too is a filter for who looks. */
   onUnask?: () => void;
   onOpen: (ref: string) => void;
@@ -110,6 +114,7 @@ export function WorkViews({
   const lay = (layout: Partial<View["layout"]>) =>
     show({ ...view, layout: { ...view.layout, ...layout } });
 
+  const extra = useRef<HTMLDivElement>(null);
   const latest = useRef({ view, ask });
   latest.current = { view, ask };
 
@@ -227,6 +232,40 @@ export function WorkViews({
       blank={blank}
     />
   );
+  // A timeline has its columns, and its own way out: «Imprimir y exportar».
+  const columnsOf =
+    view.kind === "timeline"
+      ? null
+      : view.kind === "board"
+        ? t("Datos de las tarjetas")
+        : t("Columnas");
+  const trees = view.kind === "table" && !view.layout.group;
+  const turnTree = () => lay({ tree: !view.layout.tree });
+  const inMenu = (): ContextItem[] => {
+    const narrow = extra.current?.offsetParent === null;
+    return [
+      ...(narrow && columnsOf ? [{ label: columnsOf, onClick: () => setDialog("columns") }] : []),
+      ...(narrow && trees
+        ? [
+            {
+              label: view.layout.tree ? t("Ver sin árbol") : t("Ver como árbol"),
+              onClick: turnTree,
+            },
+          ]
+        : []),
+      ...(view.kind === "timeline" || sending
+        ? []
+        : [
+            { label: t("Descargar CSV"), onClick: () => void download("csv") },
+            { label: t("Descargar XLSX"), onClick: () => void download("xlsx") },
+          ]),
+      ...(keeps ? [{ label: t("Guardar vista"), onClick: () => setDialog("save") }] : []),
+      ...also,
+      ...(chosen && (chosen.mine || manages)
+        ? [{ label: t("Quitar esta vista"), danger: true, onClick: () => setDialog("remove") }]
+        : []),
+    ];
+  };
   return (
     <div data-ui="work-views" className="grid min-w-0 grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -235,7 +274,7 @@ export function WorkViews({
             label={t("Vista guardada")}
             value={savedId}
             onChange={(id) => open(saved.find((item) => item.id === id))}
-            className="w-full text-sm @lg:w-52"
+            className="min-w-32 flex-1 text-sm @lg:w-52 @lg:flex-none"
           >
             <option value="">{t("Sin guardar")}</option>
             {shared.length ? (
@@ -258,18 +297,39 @@ export function WorkViews({
             ) : null}
           </Select>
         ) : null}
+        {changed ? (
+          <MenuButton
+            title={t("Lo que ves ya no es lo guardado en «{0}».", { 0: chosen.name })}
+            items={() => [
+              { label: t("Restablecer"), onClick: () => open(chosen) },
+              ...(chosen.mine || manages
+                ? [
+                    {
+                      label: chosen.mine ? t("Actualizar") : t("Actualizar para todo el proyecto"),
+                      onClick: () => void update(),
+                    },
+                  ]
+                : []),
+              { label: t("Guardar como…"), onClick: () => setDialog("save") },
+            ]}
+            className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-elevated pr-3 pl-4 text-sm font-medium text-fg"
+          >
+            {t("Modificada")}
+            <ChevronDown aria-hidden="true" className="size-4" />
+          </MenuButton>
+        ) : null}
         <SearchField
           value={text}
           onChange={setText}
           placeholder={t("Buscar por título o referencia")}
-          className="h-11 min-w-48 flex-1"
+          className="h-11 w-full @lg:w-auto @lg:min-w-48 @lg:flex-1"
         />
         {base.some((item) => item.field === "closed") ? null : (
           <Select
             label={t("Qué paquetes ver")}
             value={closedIn(view.query)}
             onChange={(value) => show({ ...view, query: withClosed(view.query, value as Closed) })}
-            className="w-36 text-sm"
+            className="min-w-32 flex-1 text-sm @lg:w-36 @lg:flex-none"
           >
             {(Object.keys(CLOSED) as Closed[]).map((key) => (
               <option key={key} value={key}>
@@ -288,7 +348,7 @@ export function WorkViews({
           }
           value={group}
           onChange={(value) => lay({ group: value || null, limits: {} })}
-          className="w-48 text-sm"
+          className="min-w-32 flex-1 text-sm @lg:w-48 @lg:flex-none"
         >
           {view.kind === "board" ? null : <option value="">{t("Sin agrupar")}</option>}
           {groupFields(options, one).map((name) => (
@@ -342,80 +402,29 @@ export function WorkViews({
           <Tool label={t("Filtros")} onClick={() => setDialog("filters")}>
             <Filter className="size-4" />
           </Tool>
-          {/* A timeline has its columns, and its own way out: «Imprimir y exportar». */}
-          {view.kind === "timeline" ? null : (
-            <Tool
-              label={view.kind === "board" ? t("Datos de las tarjetas") : t("Columnas")}
-              onClick={() => setDialog("columns")}
-            >
-              <Columns3 className="size-4" />
-            </Tool>
-          )}
-          {view.kind === "table" && !view.layout.group ? (
-            <Tool
-              label={t("Ver como árbol")}
-              pressed={view.layout.tree}
-              onClick={() => lay({ tree: !view.layout.tree })}
-            >
-              {view.layout.tree ? <ListTree className="size-4" /> : <Rows3 className="size-4" />}
-            </Tool>
-          ) : null}
-          {view.kind === "timeline" ? null : (
-            <>
-              <Tool
-                label={t("Descargar CSV")}
-                disabled={sending}
-                onClick={() => void download("csv")}
-              >
-                <Download className="size-4" />
+          {/* Where there is no room, these are in the menu. */}
+          <div ref={extra} className="hidden @lg:flex">
+            {columnsOf ? (
+              <Tool label={columnsOf} onClick={() => setDialog("columns")}>
+                <Columns3 className="size-4" />
               </Tool>
-              <Tool
-                label={t("Descargar XLSX")}
-                disabled={sending}
-                onClick={() => void download("xlsx")}
-              >
-                <FileSpreadsheet className="size-4" />
+            ) : null}
+            {trees ? (
+              <Tool label={t("Ver como árbol")} pressed={view.layout.tree} onClick={turnTree}>
+                {view.layout.tree ? <ListTree className="size-4" /> : <Rows3 className="size-4" />}
               </Tool>
-            </>
-          )}
-          {keeps ? (
-            <Tool label={t("Guardar vista")} onClick={() => setDialog("save")}>
-              <Save className="size-4" />
-            </Tool>
-          ) : null}
-          {chosen && (chosen.mine || manages) ? (
-            <Tool label={t("Quitar vista")} onClick={() => setDialog("remove")}>
-              <Trash2 className="size-4" />
-            </Tool>
-          ) : null}
+            ) : null}
+          </div>
+          <MenuButton
+            label={t("Más opciones")}
+            items={inMenu}
+            className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
+          >
+            <Ellipsis aria-hidden="true" className="size-4" />
+          </MenuButton>
         </div>
         {create}
       </div>
-      {changed ? (
-        <div data-ui="work-view-changed" className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="rounded-full bg-elevated px-3 py-1 font-medium">{t("Modificada")}</span>
-          <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
-            {t("Lo que ves ya no es lo guardado en «{0}».", { 0: chosen.name })}
-          </span>
-          <button type="button" onClick={() => open(chosen)} className={PLAIN}>
-            {t("Restablecer")}
-          </button>
-          {chosen.mine || manages ? (
-            <button
-              type="button"
-              disabled={sending}
-              title={chosen.mine ? undefined : t("Cambia para todo el proyecto")}
-              onClick={() => void update()}
-              className={PLAIN}
-            >
-              {t("Actualizar")}
-            </button>
-          ) : null}
-          <button type="button" onClick={() => setDialog("save")} className={PLAIN}>
-            {t("Guardar como…")}
-          </button>
-        </div>
-      ) : null}
       {chips.length ? (
         <ul aria-label={t("Filtros")} className="flex flex-wrap gap-2">
           {chips.map((condition) => {

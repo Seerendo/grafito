@@ -88,7 +88,7 @@ export function WorkTable({
           }}
         />
       ) : null}
-      <div className="max-w-full overflow-x-auto rounded-xl border border-line bg-surface">
+      <div className="relative max-w-full overflow-x-auto rounded-xl border border-line bg-surface">
         <table data-ui="work-table" className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-line text-left text-muted">
