@@ -620,8 +620,9 @@ error. The figures say nothing about whether the Gantt supports that many.
 
 - A **deliverable** is a package of a type with the deliverable icon. It is approved when it is finished and, if a step of its flow into that state
   asks for an approval, that approval was what finished it.
-- A package's own progress is typed, from 0 to 99 while it is open, and shown only where the project weighs its packages. It is **not** taken from
-  the remaining effort. Opened again with 100, it goes to 99.
+- A package's own progress is typed, from 0 to 99 while it is open, and shown everywhere. It is **not** taken from the remaining effort. Opened again
+  with 100, it goes to 99. One with others inside has the mean of theirs by their weight, level by level, without the cancelled ones: nobody types it.
+- The summary says how many of the tasks counted are finished and, apart, how many packages are still open: finishing what is inside does not close a parent.
 - The figure says when there is a subproject that the reader does not reach, not how much is missing. It does not say how many archived ones are out.
 - Nobody approves their own hours unless they are the only one who manages the project. Rejected ones do not count.
 - A package with hours cannot be deleted for good while its project exists.

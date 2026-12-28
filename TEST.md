@@ -4163,6 +4163,36 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | Relations at 1536 and 382 px: letters of 11 px or more, 44 px to press, ties with their name, the detail one press away       | ✅     |
 | A workbook has a heading that stays, columns as wide as they need and its group; the report, its groups and its total         | ✅     |
 
+## Round 213: the table of the work, its tree and the detail beside
+
+`tests/e2e/projects-ux.e2e.mjs` and the other ten suites of the module in Chrome; `tree-move.test.ts`, `progress.test.ts` and `work-report.test.ts` in Node.
+
+| Test                                                                                                        | Result |
+| ----------------------------------------------------------------------------------------------------------- | ------ |
+| A cell opens its options with one press, or with Enter; no column changes its width; one more press chooses | ✅     |
+| A package made with only its title; dropped inside another, before its brother, and the same from the menu  | ✅     |
+| The progress of a parent is the mean of what it has inside, and nobody writes it                            | ✅     |
+| The detail opens beside the list; without room, its own page. What it is inside of goes over its title      | ✅     |
+| Without any project no tab draws, not even for a moment, what there would be with one                       | ✅     |
+| No round box inside a straight one, in the default look and in a straight one                               | ✅     |
+| The custom fields at 382 px: one under another, with a menu for each                                        | ✅     |
+| A workflow at 1024×640 and 1024×486, left by the new size: nothing cut, and its names can be read           | ✅     |
+| The dates of the diagram: the notice goes away as soon as what is written is right                          | ✅     |
+| The summary says «n of m tasks without subtasks» and, apart, how many packages are still open               | ✅     |
+
+## Round 214: reports
+
+`tests/e2e/work-reports.e2e.mjs` in Chrome; `report.test.ts` and `work-report.test.ts` in Node.
+
+| Test                                                                                                                            | Result |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Rows of two levels crossed with columns: subtotals, the total, a field of one's own; a figure opens as many packages as it says | ✅     |
+| What is reserved does not count for who may not see it; who is not in the project gets nothing                                  | ✅     |
+| Hours by person and by week: all for who manages, one's own for the rest, and it says so                                        | ✅     |
+| A template for the project is there for the others; one that makes no sense is refused                                          | ✅     |
+| The workbook has hours as numbers; the PDF has its text, its accents and its pages                                              | ✅     |
+| From a view, with its question, its properties and its groups; at 382 px nothing goes out of the screen                         | ✅     |
+
 ## Useful commands
 
 ```bash

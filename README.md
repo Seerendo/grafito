@@ -1924,8 +1924,16 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
   its own, and the ones that cannot change say why. A card dragged to another state takes the step of its
   workflow, which may ask for something; with the keyboard or a finger, from its button. A column may
   have a limit that warns or that takes no more.
+  In the table of a project the packages go one inside another, as deep as needed: they are dragged, or moved from their
+  menu, and one with others inside shows the mean of their progress. The (i) of each one opens its detail beside the list.
 - **Saved views** keep the question and not its answer: a view shared with a project shows each person
   only what they may see. The table goes to a CSV file, without what its classification keeps in.
+- **Reports** (**Informes**), of a project, of all of them, or from any view (**Hacer un informe con esto**). Up to three levels of
+  rows crossed with two of columns, by state, person, type, sprint, a field of one's own or a day by week, month or year; or the packages themselves under their groups with
+  the properties chosen. It adds up packages, estimated, remaining and logged hours, points and own numbers, with subtotals and the total, and
+  a count opens its packages. Hours by person or by day are shown as in the rest: all of them to who manages the project, one's own to the
+  others, and the report says so. It is kept as a template, for oneself or the project, and goes to XLSX, CSV and PDF without what its
+  classification keeps in.
 - **Planning** (**Planificación**). First say which days and hours are worked: **Configuración →
   Calendario laboral** for the whole installation or an organization, and the settings of a project for its own. Until one is
   saved nothing is calculated, and dates by hand keep working. A package is manual (a person writes its dates) or automatic (the
