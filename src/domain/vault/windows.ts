@@ -12,7 +12,7 @@ export type WindowView =
   | { kind: "document"; docId: string }
   | { kind: "shared-doc"; shareId: string; docId: string }
   | { kind: "trash" }
-  | { kind: "admin" }
+  | ({ kind: "admin" } & AdminPlace)
   | ({ kind: "mail" } & MailPlace)
   | ({ kind: "calendar" } & CalendarPlace)
   | ({ kind: "chat" } & ChatPlace)
@@ -21,6 +21,9 @@ export type WindowView =
   | { kind: "account"; section: string | null }
   /** The graph of the personal vault, or of a shared portfolio or workspace. */
   | { kind: "graph"; shareId: string | null };
+
+/** What the administration is asked to open: a part of the settings of the projects. */
+export type AdminPlace = { projects?: string };
 
 /** Where the mail window is: a mailbox or a folder, or the Agenda with its view and date. */
 export type MailPlace = {

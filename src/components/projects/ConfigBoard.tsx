@@ -1,7 +1,14 @@
-import { Pencil, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Pencil, Plus, ShieldCheck } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+} from "react";
 import { t } from "@/app/i18n";
-import { CONFIG_PARTS, isConfigPart, type ConfigPart } from "@/app/projects/config-parts";
+import { isConfigPart } from "@/app/projects/config-parts";
 import { DOT, FIELD, LEVELS, PLAIN, PRIMARY } from "@/app/projects/look";
 import { withPaths } from "@/domain/orgs";
 import {
@@ -24,14 +31,15 @@ import {
   projectChoices,
   projectChoiceSave,
   projectOrgsSave,
+  projectRoleRightsSave,
   projectRoleSave,
 } from "@/server/projects.functions";
-import { Tabs } from "./ProjectsScreen";
 import { ColorPick } from "./setup/Bits";
 import { WorkCalendarEditor } from "./setup/Calendar";
 import { Fields } from "./setup/Fields";
 import { Flows } from "./setup/Flows";
 import { Hooks } from "./setup/Hooks";
+import { RoleRights } from "./setup/RoleRights";
 import { Types } from "./setup/Types";
 
 type Catalog = Extract<Awaited<ReturnType<typeof projectChoices>>, { ok: true }>;
@@ -46,14 +54,8 @@ const levelName = (level: number) => t(LEVELS[level] ?? "");
 
 const inProjects = (n: number) => (n === 1 ? t("En 1 proyecto") : t("En {0} proyectos", { 0: n }));
 
-/** What is common to every project, a part at a time; `onPart` draws the bar to go through them. */
-export function ConfigBoard({
-  part: asked,
-  onPart,
-}: {
-  part?: string;
-  onPart?: (part: ConfigPart) => void;
-}) {
+/** What is common to every project, a part at a time, in Administración. */
+export function ConfigBoard({ part: asked }: { part?: string }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState("");
   const { setup, error: setupError, load: loadSetup } = useSetup(null);
@@ -86,16 +88,13 @@ export function ConfigBoard({
   );
   return (
     <div data-ui="project-config" data-part={part} className="@container grid grid-cols-1 gap-4">
-      {onPart ? (
-        <Tabs
-          label={t("Configuración")}
-          tabs={CONFIG_PARTS.map((one) => ({ id: one.id, label: t(one.label) }))}
-          chosen={part}
-          onChoose={(id) => isConfigPart(id) && onPart(id)}
-        />
-      ) : null}
       {part === "papeles" ? (
-        <Roles roles={catalog.roles} reload={load} />
+        <Roles
+          roles={catalog.roles}
+          rights={catalog.rights}
+          types={setup?.types ?? []}
+          reload={load}
+        />
       ) : part === "listas" ? (
         <div className="grid items-start gap-4 @4xl:grid-cols-2">
           {lists("priority")}
@@ -139,7 +138,18 @@ export function ConfigBoard({
 
 type RoleDraft = { id?: string; name: string; level: number; archived: boolean };
 
-function Roles({ roles, reload }: { roles: Role[]; reload: () => Promise<void> }) {
+function Roles({
+  roles,
+  rights,
+  types,
+  reload,
+}: {
+  roles: Role[];
+  rights: Catalog["rights"];
+  types: ComponentProps<typeof RoleRights>["types"];
+  reload: () => Promise<void>;
+}) {
+  const [byType, setByType] = useState<Role | null>(null);
   const { busy, send } = useSender(reload);
   const [editing, setEditing] = useState<RoleDraft | null>(null);
   const save = (draft: RoleDraft, what: string) =>
@@ -158,7 +168,9 @@ function Roles({ roles, reload }: { roles: Role[]; reload: () => Promise<void> }
         </button>
       </div>
       <p className="text-sm text-muted">
-        {t("Lo que puede hacer en un proyecto cada persona que está en él.")}
+        {t(
+          "Lo que puede hacer en un proyecto cada persona que está en él. A cada persona se le da un papel en Participantes, dentro del proyecto; para darle otros permisos, crea un papel y di qué puede con cada tipo de paquete.",
+        )}
       </p>
       <ul className="divide-y divide-line">
         {roles.map((role) => (
@@ -170,8 +182,23 @@ function Roles({ roles, reload }: { roles: Role[]; reload: () => Promise<void> }
               </p>
               <p className="text-xs text-muted">
                 {levelName(role.level)} · {inProjects(role.projects)}
+                {role.level < 3 && rights.some((one) => one.roleId === role.id)
+                  ? ` · ${t("Con permisos por tipo")}`
+                  : ""}
               </p>
             </div>
+            {role.level < 3 && types.length ? (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => setByType(role)}
+                aria-label={t("Permisos de {0} por tipo", { 0: role.name })}
+                className={QUIET}
+              >
+                <ShieldCheck className="size-4" />
+                <span className="hidden @xl:inline">{t("Permisos por tipo")}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               disabled={busy !== null}
@@ -193,6 +220,21 @@ function Roles({ roles, reload }: { roles: Role[]; reload: () => Promise<void> }
           </li>
         ))}
       </ul>
+      {byType ? (
+        <RoleRights
+          role={byType}
+          types={types}
+          rights={rights}
+          busy={busy === "rights"}
+          onClose={() => setByType(null)}
+          onSave={async (lines) => {
+            const saved = await send("rights", () =>
+              projectRoleRightsSave({ data: { roleId: byType.id, rights: lines } }),
+            );
+            if (saved) setByType(null);
+          }}
+        />
+      ) : null}
       {editing ? (
         <RoleDialog
           draft={editing}

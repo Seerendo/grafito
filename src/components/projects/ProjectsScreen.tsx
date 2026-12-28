@@ -3,12 +3,12 @@ import { ChevronDown } from "lucide-react";
 import { t } from "@/app/i18n";
 import { useWindowRefresh, useWindowView } from "@/app/window-context";
 import { DetailContext, type Detail } from "@/app/projects/detail";
+import { openProjectSettings } from "@/app/projects/settings";
 import { useOrigin } from "@/app/projects/origin";
 import { MenuButton } from "@/components/ui/MenuButton";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { projectsList } from "@/server/projects.functions";
 import { AroundBoard } from "./around/AroundBoard";
-import { ConfigBoard } from "./ConfigBoard";
 import { LoadBoard } from "./load/LoadBoard";
 import { MyTime } from "./load/MyTime";
 import { NoProjects } from "./NoProjects";
@@ -111,6 +111,15 @@ export function ProjectsScreen() {
       </WindowScreen>
     </DetailContext.Provider>
   );
+  // The settings were a tab here: its links open them where they are now.
+  const settings = reach?.configure && /^configuracion(:|$)/.test(place?.tab ?? "");
+  useEffect(() => {
+    if (!settings) return;
+    openProjectSettings(place?.tab?.split(":")[1] ?? "");
+    go();
+    // Once for each link: `go` is another on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings]);
   const around = (graph: string) => setPlace({ kind: "projects", graph });
   if (place?.work)
     return (
@@ -138,7 +147,7 @@ export function ProjectsScreen() {
         onWork={openWork}
         onAround={around}
         onBack={() => go()}
-        onCalendar={reach?.configure ? () => go("configuracion:calendario") : null}
+        onCalendar={reach?.configure ? () => openProjectSettings("calendario") : null}
       />,
     );
   if (place?.graph)
@@ -172,10 +181,8 @@ export function ProjectsScreen() {
     ...(reach?.load ? [{ id: "carga", label: t("Carga") }] : []),
     { id: "plantillas", label: t("Plantillas") },
     ...(reach?.teams ? [{ id: "equipos", label: t("Equipos") }] : []),
-    ...(reach?.configure ? [{ id: "configuracion", label: t("Configuración") }] : []),
   ];
-  // A part of the configuration comes after its name: «configuracion:calendario».
-  const [asked = "", part] = (place?.tab ?? "").split(":");
+  const asked = place?.tab ?? "";
   const tab = tabs.some((one) => one.id === asked) ? asked : "proyectos";
   return withDetail(
     <>
@@ -221,8 +228,6 @@ export function ProjectsScreen() {
           <LoadBoard scope={PEOPLE} onOpen={openWork} />
         ) : tab === "equipos" ? (
           <TeamsBoard />
-        ) : tab === "configuracion" ? (
-          <ConfigBoard part={part} onPart={(next) => go(`configuracion:${next}`)} />
         ) : (
           <ProjectList reach={reach} templates={tab === "plantillas"} onOpen={open} />
         )}

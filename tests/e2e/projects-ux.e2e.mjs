@@ -38,8 +38,26 @@ const shot = (title, of = page) =>
   process.env.E2E_SHOTS
     ? of.screenshot({ path: join(process.env.E2E_SHOTS, `ux-${title}.png`) })
     : null;
+const pane = (kind, of = page) => ui("window", of).and(of.locator(`[data-kind="${kind}"]`));
+/** Close a window that is behind, or that came back with the page. */
+const shut = async (kind, of) => {
+  const one = pane(kind, of);
+  if (!(await one.count())) return;
+  await one
+    .getByRole("button", { name: "Cerrar ventana", exact: true })
+    .evaluate((button) => button.click());
+  await one.waitFor({ state: "detached" });
+};
 const go = async (where, of = page) => {
   await of.goto(`${base}/projects${where}`);
+  if (where.startsWith("?tab=configuracion")) {
+    // The settings are in the administration, whose window comes to the front.
+    await pane("admin", of).locator('[data-ui="project-config"]').waitFor();
+    await shut("projects", of);
+  } else {
+    await pane("projects", of).waitFor();
+    await shut("admin", of);
+  }
   await ui("window-screen", of).waitFor();
 };
 /** Which elements scroll sideways without being made to: a table or a drawing is. */
@@ -186,7 +204,7 @@ test("Escape closes the dialog on top, asks for what was written and gives the f
   await page.keyboard.press("Escape");
   await dialog().waitFor({ state: "detached" });
 
-  await openTab(page, "Campos propios");
+  await go("?tab=configuracion:campos");
   await press(page, "Nuevo campo");
   await field("Nombre", dialog()).fill("A medias");
   await page.keyboard.press("Escape");
@@ -807,7 +825,8 @@ test("every page uses the room there is and nothing goes out of it", async () =>
           )),
         );
       if (odd.length) wrong.push(`${name} at ${width}, corners: ${odd.join(", ")}`);
-      if (width === 1536) {
+      // Those of the administration have its index beside.
+      if (width === 1536 && !name.startsWith("config-")) {
         const used = await own.evaluate(() => {
           const screen = document.querySelector('[data-ui="window-screen"]');
           const body = [...screen.children].at(-1);
@@ -1042,15 +1061,116 @@ test("the custom fields on a narrow screen: one under another, with a menu", asy
 });
 
 // It opens another window, that stays.
-test("the settings of the projects are in the administration too", async () => {
+test("what is next in a project, and what goes before and after a package", async () => {
   await page.setViewportSize({ width: 1536, height: 816 });
-  await page.goto(`${base}/admin`);
-  // Only its own window: that of the projects is behind, with a tab of the same name.
-  const panes = ui("window").and(page.locator('[data-kind="admin"]'));
-  await panes.getByRole("button", { name: "Proyectos", exact: true }).first().click();
-  await panes.getByRole("button", { name: "Campos propios", exact: true }).first().click();
+  await go(`?project=${CODE}`);
+  const next = ui("next-steps");
+  await next.waitFor();
+  await shot("lo-siguiente");
+  await next.getByRole("button", { name: /^Decir qué va antes de qué/ }).click();
+  await ui("gantt").first().waitFor();
+
+  const [first, second] = await query(
+    `select id, number from work_package where project_id = $1 and deleted_at is null
+       and parent_id is null order by number limit 2`,
+    [project],
+  );
+  const kept = await query(
+    "select id, start_date::text, end_date::text from work_package where id in ($1, $2)",
+    [first.id, second.id],
+  );
+  await query(
+    "update work_package set start_date = '2027-05-03', end_date = '2027-05-07' where id = $1",
+    [first.id],
+  );
+  await query(
+    "update work_package set start_date = '2027-05-10', end_date = '2027-05-14' where id = $1",
+    [second.id],
+  );
+  await query(
+    `insert into work_dependency (id, from_id, to_id, type, lag, lag_unit, created_at)
+     values ($1, $2, $3, 'FS', 0, 'working', 0)`,
+    [randomUUID(), first.id, second.id],
+  );
+  try {
+    for (const width of [1536, 382]) {
+      await page.setViewportSize({ width, height: 816 });
+      await go(`?work=${CODE}-${String(second.number).padStart(4, "0")}`);
+      const line = ui("near-line");
+      await line.scrollIntoViewIfNeeded();
+      assert.equal(await line.getByRole("listitem").count(), 2);
+      assert.deepEqual(await sideways(), []);
+      await line.screenshot(
+        process.env.E2E_SHOTS
+          ? { path: join(process.env.E2E_SHOTS, `ux-antes-despues-${width}.png`) }
+          : {},
+      );
+    }
+    await page.setViewportSize({ width: 1536, height: 816 });
+  } finally {
+    await query("delete from work_dependency where to_id = $1", [second.id]);
+    for (const one of kept)
+      await query("update work_package set start_date = $2, end_date = $3 where id = $1", [
+        one.id,
+        one.start_date,
+        one.end_date,
+      ]);
+  }
+
+  await go(`?project=${CODE}`);
+  await press(next, "No mostrar más estos pasos");
+  await next.waitFor({ state: "detached" });
+  await page.reload();
+  await ui("work-counts").waitFor();
+  assert.equal(await next.count(), 0);
+});
+
+test("the settings of the projects are in the administration, and only there", async () => {
+  await page.setViewportSize({ width: 1536, height: 816 });
+  await go("");
+  assert.equal(await page.getByRole("tab", { name: "Configuración", exact: true }).count(), 0);
+  await press(pane("projects"), "Configurar proyectos");
+  const admin = pane("admin");
+  await admin.getByRole("button", { name: "Campos propios", exact: true }).first().click();
   await ui("work-fields").waitFor();
   await shot("administracion");
+  // Already open somewhere else, it goes where it is asked to.
+  await go("?tab=configuracion:calendario");
+  await ui("work-calendars").waitFor();
+});
+
+test("the rights of a role by type of package are said, kept and obeyed", async () => {
+  await go("?tab=configuracion:papeles");
+  const row = ui("project-config").getByRole("button", { name: "Permisos de Integrante por tipo" });
+  try {
+    await row.click();
+    await shot("permisos");
+    const line = ui("role-rights").getByRole("group", { name: "Incidente", exact: true });
+    await field("Cambiar", line).selectOption("0");
+    await line.getByLabel("Crear").uncheck();
+    await line.getByLabel("Comentar").uncheck();
+    await press(dialog(), "Guardar");
+    await dialog().waitFor({ state: "detached" });
+    await ui("project-config").getByText("Con permisos por tipo").waitFor();
+    await query(
+      `insert into project_member (id, project_id, role_id, user_id, added_at)
+       values ($1, $2, 'integrante', $3, 0)`,
+      [randomUUID(), project, blas.userId],
+    );
+    await go(`?project=${CODE}&tab=trabajo`, other);
+    await other.getByRole("button", { name: "Nuevo paquete", exact: true }).first().click();
+    const types = field("Tipo", other.getByRole("dialog"));
+    await types.waitFor();
+    const said = await types.locator("option").allTextContents();
+    assert.ok(said.includes("Tarea"), said.join());
+    assert.ok(!said.includes("Incidente"), said.join());
+  } finally {
+    await query("delete from project_member where project_id = $1 and user_id = $2", [
+      project,
+      blas.userId,
+    ]);
+    await query("delete from project_role_type where role_id = 'integrante'");
+  }
 });
 
 test("no page failed", () => assert.deepEqual(errors, []));

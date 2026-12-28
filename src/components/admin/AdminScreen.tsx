@@ -59,7 +59,8 @@ import {
 } from "@/server/admin.functions";
 import { federationSection } from "@/server/federation.functions";
 import { setSessionTtl, storageReport } from "@/server/session.functions";
-import { CONFIG_PARTS, type ConfigPart } from "@/app/projects/config-parts";
+import { CONFIG_PARTS, isConfigPart, type ConfigPart } from "@/app/projects/config-parts";
+import { useWindowView } from "@/app/window-context";
 import { ConfigBoard } from "@/components/projects/ConfigBoard";
 import { AuditBoard } from "./AuditBoard";
 import {
@@ -312,6 +313,18 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
   const [section, setSection] = useState<Section | null>(() => readNav().section ?? start);
   const [leaf, setLeaf] = useState<Leaf | null>(() => readNav().leaf);
   const [roleId, setRoleId] = useState<string | null>(() => readNav().roleId);
+  // From the projects, straight to a part of their settings; from there one goes where one wants.
+  const [place, setPlace] = useWindowView("admin");
+  const asked = place?.projects;
+  useEffect(() => {
+    if (asked === undefined) return;
+    setSection("proyectos");
+    setLeaf(isConfigPart(asked) ? asked : null);
+    setRoleId(null);
+    setPlace({ kind: "admin" });
+    // Only when something is asked for; the setter is another on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
   const autoMenu = useAutoContextMenu();
   // Each board reads its own data when it opens: drawing it again reads it again.
   const [round, setRound] = useState(0);

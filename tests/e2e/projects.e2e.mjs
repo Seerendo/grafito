@@ -289,7 +289,8 @@ for (const engine of engines)
 
     step("what is common: a priority, a role and the organizations", async () => {
       const page = pages.ana;
-      await openTab(page, "Configuración");
+      await page.getByRole("button", { name: "Configurar proyectos", exact: true }).click();
+      await page.getByRole("button", { name: "Papeles", exact: true }).first().click();
       const config = page.locator('[data-ui="project-config"]');
       await config.getByText("Dirección", { exact: true }).waitFor();
       await shot(page, "configuracion");

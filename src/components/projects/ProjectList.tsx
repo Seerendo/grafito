@@ -1,7 +1,8 @@
-import { FolderKanban, Plus } from "lucide-react";
+import { FolderKanban, Plus, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { t } from "@/app/i18n";
-import { KINDS, PRIMARY, showDay, asTree } from "@/app/projects/look";
+import { KINDS, PLAIN, PRIMARY, showDay, asTree } from "@/app/projects/look";
+import { openProjectSettings } from "@/app/projects/settings";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
 import { projectsList } from "@/server/projects.functions";
@@ -16,7 +17,7 @@ export function ProjectList({
   templates,
   onOpen,
 }: {
-  reach: { create: boolean; all: boolean };
+  reach: { create: boolean; all: boolean; configure: boolean };
   templates: boolean;
   onOpen: (id: string) => void;
 }) {
@@ -67,6 +68,17 @@ export function ProjectList({
           <option value="archived">{t("Archivados")}</option>
           {reach.all ? <option value="all-archived">{t("Todos los archivados")}</option> : null}
         </Select>
+        {reach.configure ? (
+          <button
+            type="button"
+            title={t("Tipos, campos, flujos y permisos, en Administración")}
+            onClick={() => openProjectSettings("")}
+            className={PLAIN}
+          >
+            <Settings className="size-4" />
+            {t("Configurar proyectos")}
+          </button>
+        ) : null}
         {reach.create ? (
           <button type="button" onClick={() => setMaking(true)} className={PRIMARY}>
             <Plus className="size-4" />
