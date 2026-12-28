@@ -41,6 +41,11 @@ import { useTreeDrag } from "./use-tree-drag";
 
 /** The branches that were left closed: coming back finds them so. */
 const shut = new Set<string>();
+/** How far in each level goes in a narrow row, in rem. */
+const NARROW_STEP = 0.875;
+/** And its lines, one for each level, that come down from the arrow of what it is inside of. */
+const GUIDE =
+  "@max-3xl:before:pointer-events-none @max-3xl:before:absolute @max-3xl:before:-inset-y-px @max-3xl:before:left-[calc(var(--start)+0.5rem)] @max-3xl:before:w-[var(--in)] @max-3xl:before:bg-[repeating-linear-gradient(to_right,var(--color-faint)_0_1px,transparent_1px_0.875rem)] @max-3xl:before:content-['']";
 /** What drops on a row shows: a line over or under it, or all of it when it goes inside. */
 const DROP = {
   before: "shadow-[inset_0_2px_0_var(--color-accent)]",
@@ -118,6 +123,7 @@ export function WorkTable({
       </div>
     );
   const parents = new Set(isTree ? all.map(({ item }) => item.parentId) : []);
+  const branches = all.some(({ item }) => parents.has(item.id));
   /** Under one that is closed, as deep as it is. */
   let under = Infinity;
   const rows = all.filter(({ item, depth }) => {
@@ -330,8 +336,9 @@ export function WorkTable({
                     aria-selected={chosen.has(item.id) || undefined}
                     data-seen={seen === item.ref || undefined}
                     {...(moves ? drag.row(item) : {})}
-                    className={`group border-b border-line @max-3xl:flex @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:gap-x-3 ${
-                      changeable.length ? "@max-3xl:pl-11" : "@max-3xl:pl-3"
+                    style={{ "--in": `${Math.min(depth, 3) * NARROW_STEP}rem` } as CSSProperties}
+                    className={`group border-b border-line ${depth ? GUIDE : ""} @max-3xl:relative @max-3xl:pl-[calc(var(--start)+var(--in))] @max-3xl:flex @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:gap-x-3 ${
+                      changeable.length ? "[--start:2.75rem]" : "[--start:0.75rem]"
                     } hover:bg-elevated aria-selected:bg-elevated data-seen:bg-elevated ${
                       drag.over?.id === item.id ? DROP[drag.over.spot] : ""
                     } ${drag.dragging?.id === item.id ? "opacity-50" : ""}`}
@@ -351,7 +358,7 @@ export function WorkTable({
                       </td>
                     ) : null}
                     {changeable.length ? (
-                      <td className="w-11 @max-3xl:order-first @max-3xl:-mr-3 @max-3xl:-ml-11">
+                      <td className="w-11 @max-3xl:order-first @max-3xl:mr-[calc(var(--in)-0.75rem)] @max-3xl:-ml-[calc(2.75rem+var(--in))]">
                         {item.works ? (
                           <Check
                             label={t("Elegir {0}", { 0: item.ref })}
@@ -399,6 +406,7 @@ export function WorkTable({
                                     : null
                                 }
                                 tree={isTree}
+                                branches={branches}
                                 under={
                                   both || columns.includes("priorityId") || columns.includes("due")
                                     ? {
@@ -590,6 +598,7 @@ function Title({
   depth,
   branch,
   tree,
+  branches,
   under,
   onOpen,
 }: {
@@ -598,6 +607,8 @@ function Title({
   /** Only of one with others inside. */
   branch: { open: boolean; onTurn: () => void } | null;
   tree: boolean;
+  /** Whether any of them has others inside: all leave the room of its arrow, in line. */
+  branches: boolean;
   /** What it says besides where those have no column of their own. */
   under: { ref: boolean; priority: boolean; due: string } | null;
   onOpen: () => void;
@@ -606,7 +617,7 @@ function Title({
   return (
     <div
       style={{ "--depth": Math.min(depth, 8) } as CSSProperties}
-      className="flex items-center gap-1 pl-[calc(min(var(--depth),4)*0.75rem)] @3xl:min-w-60 @3xl:pl-[calc(var(--depth)*1.25rem)]"
+      className="flex items-center gap-1 @3xl:min-w-60 @3xl:pl-[calc(var(--depth)*1.25rem)]"
     >
       {branch ? (
         <button
@@ -623,9 +634,14 @@ function Title({
           {branch.open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         </button>
       ) : tree ? (
-        <span aria-hidden="true" className="hidden w-6 shrink-0 @3xl:block" />
+        <span aria-hidden="true" className={`w-6 shrink-0 ${branches ? "" : "@max-3xl:hidden"}`} />
       ) : null}
-      <span role="img" aria-label={t(item.type.name)} title={t(item.type.name)}>
+      <span
+        role="img"
+        aria-label={t(item.type.name)}
+        title={t(item.type.name)}
+        className={under ? "@max-3xl:hidden" : ""}
+      >
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted" />
       </span>
       <button
@@ -644,6 +660,15 @@ function Title({
           </span>
           {under ? (
             <span className="flex flex-wrap gap-x-2 text-xs font-normal text-muted @3xl:hidden">
+              {/* Here its type leaves its room to the title. */}
+              <span
+                role="img"
+                aria-label={t(item.type.name)}
+                title={t(item.type.name)}
+                className="flex items-center"
+              >
+                <Icon aria-hidden="true" className="size-3.5" />
+              </span>
               {under.ref ? <span className="font-mono whitespace-nowrap">{item.ref}</span> : null}
               {under.priority && item.priority ? (
                 <span className="max-w-32 truncate">{t(item.priority.name)}</span>
