@@ -145,7 +145,10 @@ for (const engine of engines)
       );
       await form.locator("input.font-mono").fill(CODE.toLowerCase());
       assert.equal(await form.locator("input.font-mono").inputValue(), CODE);
-      await field(form, "Organización").selectOption(org);
+      await form.locator('[data-ui="org-field"]').click();
+      const orgs = page.getByRole("listbox", { name: "Organización" });
+      await shot(page, "elegir-organizacion");
+      await orgs.getByText(`Delegación ${stamp}`).click();
       await shot(page, "nuevo");
       await form.getByRole("button", { name: "Crear", exact: true }).click();
       await page.locator('[data-ui="project-name"]').getByText(name).waitFor();

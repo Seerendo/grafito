@@ -8,7 +8,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, openTab } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  openPart,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `F${stamp.slice(-6).toUpperCase()}`;
@@ -162,6 +171,7 @@ for (const engine of engines)
       await list.getByRole("button", { name: `${CODE}-0006` }).click();
       await ui(root, "work-title").getByText("CVE-2026-1000").waitFor();
       assert.ok(await root.getByRole("switch", { name: /Reservado/ }).isChecked());
+      await openPart(root, "Relaciones");
       await ui(root, "work-findings").scrollIntoViewIfNeeded();
       await shot(root, "hallazgo-paquete");
     });
@@ -170,8 +180,10 @@ for (const engine of engines)
       const { root } = pages;
       assert.equal((await (await send(report())).json()).gone, 2);
       await root.getByText("Ya no aparece, pero eso no lo cierra").waitFor();
-      await ui(root, "work-history").locator("summary").click();
+      const parts = ui(root, "work-parts");
+      await parts.getByRole("button", { name: "Actividad" }).click();
       await root.getByText("Grype ya no lo ve").waitFor();
+      await parts.getByRole("button", { name: "Relaciones" }).click();
       const [row] = await query(
         "select closed_at from work_package where project_id = $1 and number = 6",
         [project],

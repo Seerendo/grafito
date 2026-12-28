@@ -8,7 +8,16 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, openTab } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  playwright,
+  query,
+  signIn,
+  openPart,
+  openTab,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `G${stamp.slice(-6).toUpperCase()}`;
@@ -153,6 +162,7 @@ for (const engine of engines)
         assert.equal((await fetch(hook, { method: "POST", body: "{}" })).status, 401);
         assert.equal((await send("push", push, "otra")).status, 401);
         assert.equal((await send("push", push)).status, 202);
+        await openPart(root, "Relaciones");
         const code = ui(root, "work-code");
         await code.getByRole("link", { name: `${CODE}-0001: Implementar búsqueda` }).waitFor();
         const pull = (action, more) => ({
@@ -171,8 +181,10 @@ for (const engine of engines)
         await code.getByText("Abierta", { exact: true }).waitFor();
         await send("pull_request", pull("closed", { state: "closed", merged: true }));
         await code.getByText("Integrada", { exact: true }).waitFor();
-        await ui(root, "work-history").locator("summary").click();
+        const parts = ui(root, "work-parts");
+        await parts.getByRole("button", { name: "Actividad" }).click();
         await root.getByText("Se integra una petición de cambios: ").waitFor();
+        await parts.getByRole("button", { name: "Relaciones" }).click();
         await code.scrollIntoViewIfNeeded();
         await shot(root, "codigo");
       },
@@ -209,6 +221,7 @@ for (const engine of engines)
       assert.ok(await fits());
       await shot(root, "repositorios-movil");
       await root.goto(`${base}/projects?work=${CODE}-0001`);
+      await openPart(root, "Relaciones");
       await ui(root, "work-code").scrollIntoViewIfNeeded();
       assert.ok(await fits());
       await shot(root, "codigo-movil");

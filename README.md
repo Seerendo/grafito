@@ -1788,6 +1788,11 @@ permission.
   link.
 - **Coming in.** Whoever was called or is in the conversation enters directly. Anybody else with the
   link asks, and whoever runs the call lets them in or not.
+- **For a day and an hour** (**Agendar videollamada**, from the calls, the calendar, a project or a package). It has a name, a
+  description, how long it lasts, who is invited and, when it is of the projects, its project and work packages. Those invited are told in the
+  bell, again if its hour changes or it is cancelled, and a while before it begins, as much as one chooses. Each one sees it in their calendar,
+  says whether they will come, and enters directly from 15 minutes before. A project shows its own in **Más → Videollamadas**, but only those
+  invited may enter, and each sees only the packages they may see. They do not repeat, and nobody is told by mail.
 - **In the call:** the bar at the bottom has the microphone (`M`) and the camera (`V`), each with an
   arrow to choose the device, people (`P`), chat (`C`), sharing the screen, where the browser can (not
   on phones), raising the hand (`H`) and recording. On a narrow window what does not fit is in **Más**.
@@ -1987,6 +1992,11 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an
   assistant reads projects and packages and works in them as you, but never deletes, approves nor gives access; what the policy of a classification
   closes to assistants does not exist for them, not even in a count.
+- **Moving around.** With room, the places of a project are in a menu at its left, that folds into its icons; in a narrow window they are
+  tabs. In **Trabajo** and **Tableros** the menu gives way to the lists: the usual ones (open, late, recent, mine) and the saved views.
+- **Activity** (**Actividad**, in each package). What is said and every change, together or apart: who, when, and each field from what to
+  what; of a long text, the lines that changed. A comment brings pictures and files, dropped or pasted, that are kept with those of the package,
+  and `@` names people of the project, packages and documents. Whoever may not open a document only sees that there is one.
 - **Files** (screenshots, logs) go with the package: whoever sees it opens them. There is a warning when
   one looks like it carries a password; it does not catch them all.
 - **Reserved packages** are seen only by their own people and by who manages the project.
@@ -2149,7 +2159,8 @@ The bell of the taskbar says how many you have not seen, and keeps the last 50:
   form, a calendar or a folder of a workspace;
 - somebody commented on a document of yours, or on one you had commented on;
 - you were added to a group of the chat;
-- a recording of a video call was saved, or could not be.
+- a recording of a video call was saved, or could not be;
+- you were invited to a video call for a day and an hour, it changed or was cancelled, or it is about to begin.
 
 They arrive at once in an open Grafito and wait there for whoever is away. A click opens what it
 is about, if you may still open it. Editing a document never notifies in the bell. They

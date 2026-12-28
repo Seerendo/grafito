@@ -45,6 +45,9 @@ for (const engine of engines)
         .locator("input, select, textarea");
     const list = (page) => page.locator('[data-ui="work-views"]');
     const title = (page) => page.locator('[data-ui="work-title"]');
+    /** What is said and what happened are in a part of their own. */
+    const part = (page, name) =>
+      page.locator('[data-ui="work-parts"]').getByRole("button", { name }).click();
     const row = async (ref) => {
       const [found] = await query(
         `select w.* from work_package w join project_code c on c.project_id = w.project_id
@@ -150,6 +153,7 @@ for (const engine of engines)
 
     step("comments with somebody mentioned, who is told", async () => {
       const { blas } = pages;
+      await part(blas, "Actividad");
       const comments = blas.locator('[data-ui="work-comments"]');
       const box = comments.locator("textarea").last();
       await box.fill("Listo para **ver** @pa");
@@ -171,8 +175,50 @@ for (const engine of engines)
       assert.ok(await fits(blas));
     });
 
+    step("a comment brings a file, and names another package", async () => {
+      const { ana, blas } = pages;
+      const comments = blas.locator('[data-ui="work-comments"]');
+      const box = comments.locator("textarea").first();
+      await comments
+        .locator('input[type="file"]')
+        .first()
+        .setInputFiles({
+          name: "plano.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "base64",
+          ),
+        });
+      await comments.locator('[data-ui="comment-attached"]').getByText("plano.png").waitFor();
+      await box.fill("Va antes @cimien");
+      await comments.getByRole("option", { name: /Cimientos/ }).click();
+      await shot(blas, "paquete-escribir");
+      // The one before may be on its way still.
+      await comments.getByRole("button", { name: "Comentar", exact: true }).click();
+      const items = comments.locator('[data-ui="comment-items"]');
+      const picture = items.locator('img[alt="plano.png"]');
+      await picture.waitFor();
+      await blas.waitForFunction(
+        () => document.querySelector('[data-ui="comment-items"] img')?.naturalWidth > 0,
+      );
+      await comments.locator(`a[href="/projects?work=${CODE}-0001"]`).first().waitFor();
+      // It is one more of the files of the package.
+      const [kept] = await query(
+        "select f.evidence from work_file f join work_comment_item i on i.file_id = f.id where f.package_id = $1",
+        [(await row(`${CODE}-0002`)).id],
+      );
+      assert.equal(kept.evidence, false);
+      await part(ana, "Actividad");
+      await ana.locator('[data-ui="comment-items"] img').waitFor();
+      await shot(ana, "paquete-actividad");
+      assert.ok(await fits(ana));
+      await part(ana, "Resumen");
+    });
+
     step("finish it with a comment, and read its history", async () => {
       const { ana, blas } = pages;
+      await part(blas, "Resumen");
       await blas
         .locator('[data-ui="work-steps"]')
         .getByRole("button", { name: "Terminar" })
@@ -181,9 +227,10 @@ for (const engine of engines)
       await dialog.locator("textarea").first().fill("Excavado");
       await dialog.getByRole("button", { name: "Terminar" }).click();
       await until(async () => (await row(`${CODE}-0002`)).closed_at, "closed", FAST);
+      await part(ana, "Actividad");
+      const activity = ana.locator('[data-ui="work-activity"]');
+      await activity.getByRole("button", { name: "Cambios", exact: true }).click();
       const history = ana.locator('[data-ui="work-history"]');
-      if (!(await history.locator("li").count()))
-        await ana.getByText("Historial", { exact: true }).first().click();
       await history.getByText("Terminado").first().waitFor();
       await shot(ana, "paquete-historial");
     });

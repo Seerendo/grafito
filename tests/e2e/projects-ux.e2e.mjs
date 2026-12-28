@@ -11,6 +11,7 @@ import {
   hasTab,
   member,
   openTab,
+  openView,
   playwright,
   query,
   signIn,
@@ -336,7 +337,7 @@ test("a board with a filter: a card that leaves it says where it went, and back 
     ],
   );
   await go(`?project=${CODE}&tab=trabajo`);
-  await ui("work-views").getByLabel("Vista guardada").selectOption({ label: "En curso" });
+  await openView(page, "En curso");
   const card = page.locator(`[data-work="${CODE}-0024"]`);
   const more = page.getByRole("button", { name: "Ver más" });
   await card.or(more).first().waitFor();
@@ -352,8 +353,8 @@ test("a board with a filter: a card that leaves it says where it went, and back 
   assert.ok(Math.abs(now.y - before.y) < 3, `scrolled back: ${before.y} → ${now.y}`);
   assert.ok(await card.evaluate((one) => one.contains(document.activeElement)), "focus");
   assert.equal(
-    await ui("work-views").getByLabel("Vista guardada").inputValue(),
-    `v-${stamp}`,
+    await ui("work-panel").locator('[aria-pressed="true"]').textContent(),
+    "En curso",
     "the same view",
   );
 
@@ -599,7 +600,7 @@ test("the diagram has room for its rows however short the window is", async () =
       assert.deepEqual(await lost(), [], where);
       if (width < 640) {
         // With no more than that press.
-        await inSight(ui("project-tabs"), `tabs, ${where}`);
+        await inSight(places(), `tabs, ${where}`);
         await inSight(plan.getByRole("button", { name: "Hoy", exact: true }), `tools, ${where}`);
         await inSight(plan.locator('[role="row"][data-row="0"]'), `the row, ${where}`);
         await inSight(plan.locator('[data-part="bar"]').first(), `the bar, ${where}`);
@@ -645,6 +646,8 @@ const lost = () =>
       if (one.scrollTop) out.push(`${one.tagName} ${one.dataset.ui ?? one.className}`);
     return out;
   });
+const places = () =>
+  page.locator('[data-ui="project-tabs"]:visible, [data-ui="project-menu"]:visible').first();
 const inSight = async (place, what) => {
   const [at, screen] = [await place.boundingBox(), await ui("window-screen").boundingBox()];
   assert.ok(at && at.y >= screen.y - 1 && at.y + at.height <= screen.y + screen.height + 1, what);
@@ -680,7 +683,7 @@ test("the index of the settings moves only what is under the tabs", async () => 
         await index.getByText(name, { exact: true }).click();
         assert.deepEqual(await lost(), [], `${name}, ${where}`);
         await inSight(page.getByRole("button", { name: "Volver a proyectos" }), `back, ${where}`);
-        await inSight(ui("project-tabs"), `tabs, ${where}`);
+        await inSight(places(), `tabs, ${where}`);
         const [body, screen] = [
           await ui("settings-index").evaluate((one) => {
             for (let at = one; at; at = at.parentElement)
@@ -698,7 +701,7 @@ test("the index of the settings moves only what is under the tabs", async () => 
         const window = page.locator("[data-window]");
         await window.getByRole("button", { name: "Maximizar" }).first().click();
         await page.waitForTimeout(300);
-        await inSight(ui("project-tabs"), `tabs, ${where}, and maximized again`);
+        await inSight(places(), `tabs, ${where}, and maximized again`);
       }
     }
   }
@@ -1102,6 +1105,42 @@ test("the table: its actions at the end, its columns chosen and kept, its tools 
   await press(ui("work-columns"), "Volver a los de siempre");
   await press(dialog(), "Aplicar");
   await until(async () => !right(await heads()), "those of always");
+  assert.ok(
+    await table
+      .locator('td[data-column="due"] button > span:first-child')
+      .evaluateAll((all) => all.every((one) => one.scrollWidth <= one.clientWidth)),
+    "no date is cut",
+  );
+});
+
+test("a very long name stays on its line, and is read whole over it", async () => {
+  await page.setViewportSize({ width: 1536, height: 816 });
+  const [type] = await query(
+    "select t.id, t.name from work_type t join work_package w on w.type_id = t.id where w.project_id = $1 order by w.number limit 1",
+    [project],
+  );
+  const long = "Funcionalidad de integración con servicios externos de facturación electrónica";
+  await query("update work_type set name = $2 where id = $1", [type.id, long]);
+  try {
+    await go(`?project=${CODE}&tab=trabajo`);
+    const table = ui("work-table");
+    const cell = table.locator('td[data-column="typeId"]').getByTitle(long).first();
+    await cell.waitFor();
+    for (const width of [1536, 1100, 382]) {
+      await page.setViewportSize({ width, height: 816 });
+      await page.waitForTimeout(400);
+      const box = await cell.boundingBox();
+      assert.ok(box.height < 24 && box.width <= 200, `one line at ${width}: ${box.height}`);
+      assert.ok(
+        await ui("window-screen").evaluate((one) => one.scrollWidth <= one.clientWidth),
+        `nothing out at ${width}`,
+      );
+      await shot(`nombre-largo-${width}`);
+    }
+  } finally {
+    await query("update work_type set name = $2 where id = $1", [type.id, type.name]);
+    await page.setViewportSize({ width: 1536, height: 816 });
+  }
 });
 
 test("what is next in a project, and what goes before and after a package", async () => {

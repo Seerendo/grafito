@@ -19,6 +19,7 @@ import {
   signIn,
   until,
   openTab,
+  openView,
   workMenu,
 } from "./vault-harness.mjs";
 
@@ -271,10 +272,10 @@ for (const engine of engines)
       await field(save, "Nombre").fill("Tablero del equipo");
       await field(save, "Para quién").selectOption("all");
       await press(save, "Guardar");
-      await ana.getByText("Vista guardada").first().waitFor();
+      await ana.getByText("Vista guardada").locator("visible=true").first().waitFor();
       await blas.reload();
       await blas.goto(`${base}/projects?project=${CODE}&tab=vistas`);
-      await blas.getByLabel("Vista guardada").selectOption({ label: "Tablero del equipo" });
+      await openView(blas, "Tablero del equipo");
       await until(async () => (await cards(blas, "status-doing").count()) === 2, "the same board");
       await cards(blas, "status-new")
         .first()
@@ -309,7 +310,7 @@ for (const engine of engines)
       ]);
       const { readFile } = await import("node:fs/promises");
       const file = await readFile(await download.path(), "utf8");
-      assert.match(file, /Referencia,Título,Estado/);
+      assert.match(file, /Referencia,Título,Tipo,Estado/);
       assert.equal(file.trim().split("\r\n").length, 4);
       assert.match(file, /Preparar la sala/);
       const [report] = await Promise.all([

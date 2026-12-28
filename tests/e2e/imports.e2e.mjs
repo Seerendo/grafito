@@ -143,7 +143,7 @@ for (const engine of engines)
     step("its page says where it came from, and its history too", async () => {
       await page.goto(`${base}/projects?work=${CODE}-0002`);
       await ui("came-from").getByText("Vino de «tareas.csv», donde era 2").waitFor();
-      await page.getByText("Historial", { exact: true }).last().click();
+      await ui("work-parts").getByRole("button", { name: "Actividad" }).click();
       await page.getByText("lo trajo de otra herramienta", { exact: false }).waitFor();
     });
 

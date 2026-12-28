@@ -11,7 +11,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { base, engines, member, playwright, query, signIn, until } from "./vault-harness.mjs";
+import {
+  base,
+  engines,
+  member,
+  openPart,
+  playwright,
+  query,
+  signIn,
+  until,
+} from "./vault-harness.mjs";
 
 const stamp = Date.now().toString(36);
 const CODE = `T${stamp.slice(-6).toUpperCase()}`;
@@ -231,11 +240,13 @@ for (const engine of engines)
       await blas.goto(`${base}/projects?work=${CODE}-0001`);
       const steps = ui(blas, "work-steps");
       await press(steps, "Empezar");
+      await openPart(blas, "Archivos");
       await ui(blas, "work-files").getByLabel("Es una evidencia").check();
       await ui(blas, "work-files")
         .locator("input[type=file]")
         .setInputFiles({ name: "prueba.txt", mimeType: "text/plain", buffer: Buffer.from("ok") });
       await ui(blas, "work-files").getByRole("link", { name: "prueba.txt", exact: true }).waitFor();
+      await openPart(blas, "Resumen");
       await steps.getByRole("button", { name: "Terminar" }).click();
       const dialog = blas.getByRole("dialog");
       // It may ask before it is taken; if it does, there is nothing to fill in here.
@@ -263,6 +274,7 @@ for (const engine of engines)
       assert.match(told.title, /No se guarda/);
 
       await ana.goto(`${base}/projects?work=${CODE}-0001`);
+      await openPart(ana, "Archivos");
       const [popup] = await Promise.all([
         ana.waitForEvent("popup"),
         ui(ana, "work-files").getByRole("link", { name: "prueba.txt", exact: true }).click(),

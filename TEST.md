@@ -4207,6 +4207,23 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | The actions of a row are at its end, in sight at 382 px too; the columns chosen are there after loading again; the tools of the bar are apart | ✅     |
 | «Lo siguiente» leads to each step and goes away when told; a package shows on a line what goes before and after                               | ✅     |
 
+## Round 216: activity of a package, and planned video calls
+
+`tests/server/call-plans.test.ts` and `packages.test.ts` in Node; `planned-calls.e2e.mjs`, `packages.e2e.mjs`, `projects.e2e.mjs` and `work-views.e2e.mjs` in Chrome.
+
+| Test                                                                                                                                | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| **Mis tareas**: lists and dates in a panel at the left, that can be hidden; in a narrow window, two lists to choose from            | ✅     |
+| A project has its places in a menu at the left, that folds; **Trabajo** and **Tableros**, their lists and saved views; narrow, tabs | ✅     |
+| A package in parts: summary, activity, files, relations and calls; its comments as cards on a line of time, with a bar of format    | ✅     |
+| The organization of a new project is chosen in the tree they are, or by writing part of its name                                    | ✅     |
+| A comment brings a picture and a document, and names a package; who may only read sends no file, and nobody brings that of another  | ✅     |
+| A document cited in a comment: who may not open it does not learn its title, there nor in the history                               | ✅     |
+| A call planned from a package: those invited are told, see it in their calendar and answer; moved or cancelled, they are told       | ✅     |
+| They are reminded once before it begins, but not who said no                                                                        | ✅     |
+| Near its hour those invited enter without ringing nor knocking, all in the same call; anybody else asks                             | ✅     |
+| Each one sees only the packages they may see; without the projects, nothing is said of them                                         | ✅     |
+
 ## Useful commands
 
 ```bash

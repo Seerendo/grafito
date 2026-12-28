@@ -123,6 +123,8 @@ before(async () => {
   ({ page: other } = await signIn(browser, blas));
   for (const one of [page, other]) one.on("pageerror", (error) => errors.push(String(error)));
   await page.setViewportSize({ width: 1440, height: 860 });
+  // The switch is kept for 5 s in the server.
+  await new Promise((resolve) => setTimeout(resolve, 6000));
 });
 after(async () => {
   await browser?.close();

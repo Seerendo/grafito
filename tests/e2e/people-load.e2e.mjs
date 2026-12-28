@@ -233,7 +233,11 @@ for (const engine of engines)
       });
       await shot(blas, "gente-2-mi-tiempo");
       await open(blas, `project=${CODE}`);
-      await ui(blas, "project-tabs").waitFor();
+      await blas
+        .locator(`[data-ui="project-menu"], [data-ui="project-tabs"]`)
+        .locator("visible=true")
+        .first()
+        .waitFor();
       assert.equal(
         await hasTab(blas, "Carga"),
         false,

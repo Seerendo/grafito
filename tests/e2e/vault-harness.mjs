@@ -512,14 +512,20 @@ export async function copiedWithoutHttps(page, click) {
   });
 }
 
-/** The tabs of a project, or of the projects: those of now and then wait under «Más». */
+/**
+ * The places of a project, or of the projects: in its menu at the left with room, which waits
+ * behind the lists of the work; in tabs without it, those of now and then under «Más».
+ */
 export async function openTab(page, name) {
   const bars = page.locator('[data-ui="project-tabs"]');
-  const tab = bars.getByRole("button", { name, exact: true });
-  const more = bars.locator('[aria-haspopup="menu"]');
+  const menus = page.locator('[data-ui="project-menu"]');
+  const place = bars.or(menus).getByRole("button", { name, exact: true });
+  const back = page.getByTitle("Volver al menú del proyecto").locator("visible=true");
+  const more = bars.locator('[aria-haspopup="menu"]:visible');
   // The inner bar comes with its page: until one of the menus has it, all are looked at again.
   await until(async () => {
-    if (await tab.count()) return (await tab.first().click(), true);
+    if (await place.count()) return (await place.first().click(), true);
+    if (await back.count()) return (await back.first().click(), false);
     for (const menu of (await more.all()).reverse()) {
       await menu.click();
       const item = page.getByRole("menuitem", { name, exact: true });
@@ -530,9 +536,14 @@ export async function openTab(page, name) {
   }, `the tab ${name}`);
 }
 
-/** Whether a project has a tab for who looks. */
+/** Whether a project has a place for who looks. */
 export async function hasTab(page, name) {
-  const bar = page.locator('[data-ui="project-tabs"]').first();
+  const back = page.getByTitle("Volver al menú del proyecto").locator("visible=true");
+  if (await back.count()) await back.first().click();
+  const menu = page.locator('[data-ui="project-menu"]:visible');
+  if (await menu.count())
+    return (await menu.getByRole("button", { name, exact: true }).count()) > 0;
+  const bar = page.locator('[data-ui="project-tabs"]:visible').first();
   await bar.locator('[aria-haspopup="menu"]').click();
   await page.getByRole("menuitem").first().waitFor();
   const found =
@@ -540,6 +551,24 @@ export async function hasTab(page, name) {
     (await bar.getByRole("button", { name, exact: true }).count());
   await page.keyboard.press("Escape");
   return found > 0;
+}
+
+/** A part of a package: «Resumen», «Actividad», «Archivos»… */
+export const openPart = (page, name) =>
+  page.locator('[data-ui="work-parts"]').getByRole("button", { name }).click();
+
+/** A list of the work, a saved view or one of the usual: in the panel, or in its choice when narrow. */
+export async function openView(page, name) {
+  const row = page
+    .locator('[data-ui="work-panel"]:visible')
+    .getByRole("button", { name, exact: true });
+  const pick = page.locator('[data-ui="work-views"]').getByLabel("Vista guardada");
+  await until(async () => {
+    if (await row.count()) return (await row.click(), true);
+    if (!(await pick.isVisible().catch(() => false))) return false;
+    if (!(await pick.locator("option").allTextContents()).includes(name)) return false;
+    return (await pick.selectOption({ label: name }), true);
+  }, `the view ${name}`);
 }
 
 /** What is in the menu of the work of a project. */
