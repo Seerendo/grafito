@@ -2826,7 +2826,7 @@ export const enProjects: Record<string, string> = {
   "Horas apuntadas": "Logged hours",
   "Sin indicar": "Not said",
   "Sin fecha": "Without a date",
-  "T{0} {1}": "Q{0} {1}",
+  "Trimestre {0} de {1}": "Quarter {0} of {1}",
   "Semana del {0}": "Week of {0}",
   "Horas desde el {0}": "Hours since {0}",
   "Horas hasta el {0}": "Hours until {0}",

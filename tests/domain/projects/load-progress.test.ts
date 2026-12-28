@@ -51,9 +51,27 @@ test("the example of the design: three methods, three figures", () => {
     item({ state: "cancelled", estimated: 1800, remaining: 1800 }),
   ];
   const said = (method: Parameters<typeof progressOf>[1]) => progressOf(items, method);
-  assert.deepEqual(said("packages"), { method: "packages", percent: 33, counted: 3, finished: 1, missing: 0 });
-  assert.deepEqual(said("weighted"), { method: "weighted", percent: 50, counted: 3, finished: 1, missing: 0 });
-  assert.deepEqual(said("effort"), { method: "effort", percent: 83, counted: 2, finished: 1, missing: 1 });
+  assert.deepEqual(said("packages"), {
+    method: "packages",
+    percent: 33,
+    counted: 3,
+    finished: 1,
+    missing: 0,
+  });
+  assert.deepEqual(said("weighted"), {
+    method: "weighted",
+    percent: 50,
+    counted: 3,
+    finished: 1,
+    missing: 0,
+  });
+  assert.deepEqual(said("effort"), {
+    method: "effort",
+    percent: 83,
+    counted: 2,
+    finished: 1,
+    missing: 1,
+  });
   assert.equal(said("deliverables").percent, null);
 });
 

@@ -140,7 +140,10 @@ function nameOfKey(name: string, key: string, options: WorkOptions, names: Answe
     new Date(`${key}T00:00:00Z`).toLocaleDateString(intl(), { ...how, timeZone: "UTC" });
   if (part.period === "year") return key.slice(0, 4);
   if (part.period === "quarter")
-    return t("T{0} {1}", { 0: Math.floor(Number(key.slice(5, 7)) / 3 + 0.7), 1: key.slice(0, 4) });
+    return t("Trimestre {0} de {1}", {
+      0: Math.floor(Number(key.slice(5, 7)) / 3 + 0.7),
+      1: key.slice(0, 4),
+    });
   if (part.period === "month") return date({ month: "short", year: "numeric" });
   return part.period === "week" ? t("Semana del {0}", { 0: showDay(key) }) : showDay(key);
 }
