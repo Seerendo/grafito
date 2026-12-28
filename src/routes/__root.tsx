@@ -3,6 +3,7 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { useEffect, useSyncExternalStore } from "react";
 import { installBlankClickGuard } from "@/app/blank-click";
 import { installInputModality } from "@/app/input-modality";
+import { installSelectEscape } from "@/app/select-escape";
 import { applyLocale, getLocale, LOCALE_COOKIE, localeFromCookie, useLocale } from "@/app/i18n";
 import { themeBootScript } from "@/app/theme";
 import { SessionSync } from "@/components/session/SessionSync";
@@ -93,6 +94,7 @@ function RootDocument() {
   // Prevent stray carets on blank-space and label clicks; see app/blank-click.ts.
   useEffect(() => installBlankClickGuard(), []);
   useEffect(() => installInputModality(), []);
+  useEffect(() => installSelectEscape(), []);
 
   return (
     <html
