@@ -15,6 +15,7 @@ import { Gantt } from "../gantt/Gantt";
 import type { GanttProposal, GanttRow } from "../gantt/types";
 import { Baselines } from "./Baselines";
 import { NoCalendar, type CalendarDoors } from "./NoCalendar";
+import { NoDates } from "./NoDates";
 import { usePlan } from "./use-plan";
 import { usePlanChange } from "./use-plan-change";
 
@@ -264,6 +265,13 @@ export function GanttTab({
           </>
         )}
       </div>
+      {plan.may.change && rows.length && !rows.some((row) => row.start || row.finish) ? (
+        <NoDates>
+          {t(
+            "Elige una fila y pulsa «Cambiar fechas»: pones su comienzo y su fin y, en «Predecesoras», a cuáles espera. Los automáticos se colocan solos detrás.",
+          )}
+        </NoDates>
+      ) : null}
       {trouble ? (
         <p role="alert" className="text-sm text-danger">
           {t(trouble)}
@@ -357,7 +365,7 @@ function rowsOf(
       baseline: were.get(row.id) ?? null,
       days,
       float: row.float,
-      progress: null,
+      progress: row.progress,
       critical: row.critical,
       blocked: row.blocked,
       done: row.done,

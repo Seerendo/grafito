@@ -11,6 +11,7 @@ import { Labeled } from "../parts";
 import { Warnings } from "./Preview";
 import { Proposals } from "./Proposals";
 import { NoCalendar, type CalendarDoors } from "./NoCalendar";
+import { NoDates } from "./NoDates";
 import { usePlan } from "./use-plan";
 import { usePlanChange } from "./use-plan-change";
 
@@ -72,6 +73,9 @@ export function PlanTab({
           <p className="text-danger">{t(plan.problem.message)}</p>
           {plan.problem.path ? <p className="font-mono text-xs">{plan.problem.path}</p> : null}
         </div>
+      ) : null}
+      {plan.may.change && plan.rows.length && !plan.rows.some((row) => row.finish) ? (
+        <NoDates />
       ) : null}
       <Proposals projectId={projectId} onDone={() => void load()} />
       <dl className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">

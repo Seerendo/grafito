@@ -31,14 +31,14 @@ export function NoCalendar({ doors }: { doors: CalendarDoors }) {
       ref={box}
       role="status"
       data-ui="no-calendar"
-      className="shrink-0 rounded-xl border border-line text-sm"
+      className="shrink-0 overflow-hidden rounded-xl border border-line text-sm"
     >
       <button
         type="button"
         aria-expanded={open}
         aria-controls={body}
         onClick={() => setChosen((kept = !open))}
-        className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left hover:bg-elevated"
+        className="flex min-h-11 w-full items-center gap-2 px-3 text-left -outline-offset-2 hover:bg-elevated"
       >
         <CalendarOff aria-hidden="true" className="size-4 shrink-0 text-muted" />
         <span className="min-w-0 flex-1 font-medium">{t("Sin calendario laboral")}</span>
@@ -50,7 +50,7 @@ export function NoCalendar({ doors }: { doors: CalendarDoors }) {
       <div
         id={body}
         hidden={!open}
-        className={open ? "flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-3" : undefined}
+        className={open ? "flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pt-1 pb-3" : undefined}
       >
         {open ? (
           <>

@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type ChangeEvent, type FormEvent } from "react";
 import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -34,8 +34,20 @@ export function DatesDialog({
   const [start, setStart] = useState((auto ? row.notBefore : row.start) ?? "");
   const [finish, setFinish] = useState(row.finish ?? "");
   const [error, setError] = useState<string | null>(null);
+  /** It was asked once: from then on it is looked at as it is written. */
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const errorId = useId();
+
+  const begins = auto ? row.start : start || row.start;
+  const backwards =
+    row.resizable && !milestone && !!finish && finish !== row.finish && !!begins && finish < begins;
+  const said = tried && backwards ? t("El fin no puede ser anterior al comienzo.") : error;
+  /** What was refused was what there was before. */
+  const write = (put: (day: string) => void) => (event: ChangeEvent<HTMLInputElement>) => {
+    put(event.target.value);
+    setError(null);
+  };
 
   const ask = async (proposal: GanttProposal) => {
     setBusy(true);
@@ -53,9 +65,8 @@ export function DatesDialog({
     if (row.movable && !auto && start && start !== row.start) proposal.start = start;
     if (row.resizable && !milestone && finish && finish !== row.finish) proposal.finish = finish;
     if (!("notBefore" in proposal || proposal.start || proposal.finish)) return onClose();
-    const begins = proposal.start ?? row.start;
-    if (proposal.finish && begins && proposal.finish < begins)
-      return setError(t("El fin no puede ser anterior al comienzo."));
+    setTried(true);
+    if (backwards) return;
     // Later than where it is, it will start on that day; earlier, that is for the plan to say.
     if (proposal.finish)
       proposal.since = [proposal.notBefore, row.start]
@@ -67,7 +78,7 @@ export function DatesDialog({
 
   return (
     <Modal title={row.title} onClose={busy ? () => {} : onClose}>
-      <form onSubmit={(event) => void save(event)} aria-describedby={error ? errorId : undefined}>
+      <form onSubmit={(event) => void save(event)} aria-describedby={said ? errorId : undefined}>
         {row.movable ? (
           <label className="block text-sm">
             <span className="text-muted">
@@ -77,7 +88,7 @@ export function DatesDialog({
               type="date"
               autoFocus
               value={start}
-              onChange={(event) => setStart(event.target.value)}
+              onChange={write(setStart)}
               className={FIELD}
             />
           </label>
@@ -94,7 +105,8 @@ export function DatesDialog({
               type="date"
               autoFocus={!row.movable}
               value={finish}
-              onChange={(event) => setFinish(event.target.value)}
+              aria-invalid={(tried && backwards) || undefined}
+              onChange={write(setFinish)}
               className={FIELD}
             />
           </label>
@@ -105,7 +117,7 @@ export function DatesDialog({
           </p>
         ) : null}
         <p id={errorId} role="alert" className="mt-2 text-sm text-danger empty:hidden">
-          {error}
+          {said}
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onClose} className={BUTTON}>
