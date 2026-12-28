@@ -18,7 +18,7 @@ const WEEK = [DAY, DAY, DAY, DAY, DAY, [], []];
 
 type Answer = Awaited<ReturnType<Functions[string]>>;
 const ok = (answer: Answer): any => {
-  assert.equal(answer.ok, true, answer.error);
+  assert.equal(answer.ok, true, answer.error ?? "");
   return answer;
 };
 const save = async (as: string, data: Record<string, unknown>) =>
