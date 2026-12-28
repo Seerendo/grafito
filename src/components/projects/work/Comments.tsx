@@ -266,7 +266,11 @@ function Writer({
   return (
     <div className="grid gap-2">
       {ticket && !ticket.erased ? (
-        <fieldset data-ui="comment-for" className="flex flex-wrap items-center gap-x-4 text-sm">
+        <fieldset
+          disabled={busy}
+          data-ui="comment-for"
+          className="flex flex-wrap items-center gap-x-4 text-sm"
+        >
           <legend className="sr-only">{t("Para quién es")}</legend>
           {[false, true].map((one) => (
             <label key={String(one)} className="flex min-h-11 cursor-pointer items-center gap-2">
