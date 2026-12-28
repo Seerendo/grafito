@@ -2668,4 +2668,57 @@ export const enProjects: Record<string, string> = {
   "Papelera de paquetes": "Trash of packages",
   "Más de {0}": "More of {0}",
   "Sin calendario laboral": "No working calendar",
+  "Tamaño del dibujo": "Size of the drawing",
+  "Ajustar todo": "Fit everything",
+  "Añadir a quien participa": "Add who takes part",
+  "Cada persona, con su papel en el proyecto.": "Each person, with their role in the project.",
+  "Decir qué días se trabaja": "Say which days are worked",
+  "Sin eso no se calculan las fechas automáticas.":
+    "Without it, automatic dates are not worked out.",
+  "Traer trabajo de otro sitio": "Bring work from somewhere else",
+  "Desde una hoja de cálculo o desde otro programa.": "From a spreadsheet or from another program.",
+  "Primeros pasos": "First steps",
+  "Sin trabajo todavía": "No work yet",
+  "El trabajo se apunta en paquetes: cada uno es una tarea, una incidencia u otra cosa por hacer.":
+    "Work is written down in packages: each one is a task, an issue or something else to do.",
+  "Se archivó sin ningún paquete de trabajo.": "It was archived without any work package.",
+  "Lo crean quienes trabajan en el proyecto.": "Those who work in the project create it.",
+  "Crear la primera tarea o incidencia": "Create the first task or issue",
+  "Crear una tarea, una incidencia u otro trabajo": "Create a task, an issue or other work",
+  "Falta contar para qué es, qué se busca y hasta dónde llega.":
+    "What it is for, what is sought and how far it goes is still to be told.",
+  "Escribirlo en Ajustes": "Write it in Settings",
+  "No tiene nada que no estuviera ya en el dibujo.":
+    "It has nothing that was not already in the drawing.",
+  "Se añadió 1 elemento al dibujo.": "1 item was added to the drawing.",
+  "Se añadieron {0} elementos al dibujo.": "{0} items were added to the drawing.",
+  "Añadir sus relaciones": "Add its relations",
+  "Lo que ya está dibujado se queda.": "What is already drawn stays.",
+  "Suma al dibujo lo que está unido a esto.": "Adds to the drawing what is tied to this.",
+  "Suma al dibujo sus paquetes, participantes, versiones y proyectos relacionados.":
+    "Adds its packages, participants, versions and related projects to the drawing.",
+  "Suma al dibujo sus personas, su proyecto y los paquetes con los que se relaciona.":
+    "Adds its people, its project and the packages it is related to.",
+  "Suma al dibujo sus proyectos, equipos y los paquetes que lleva.":
+    "Adds their projects, teams and the packages they carry.",
+  "Suma al dibujo sus personas, proyectos y los paquetes que lleva.":
+    "Adds its people, projects and the packages it carries.",
+  "No se pudo dibujar. La matriz dice lo mismo.":
+    "It could not be drawn. The matrix says the same.",
+  "Dibujo del flujo: la matriz dice lo mismo": "Drawing of the workflow: the matrix says the same",
+  "Llega desde:": "Comes from:",
+  "Sale hacia:": "Goes to:",
+  "Elige un estado para ver de dónde se llega y a dónde sale; o una transición, para abrirla.":
+    "Choose a state to see where it comes from and goes to; or a transition, to open it.",
+  Final: "End",
+  "{0}, de {1} a {2}": "{0}, from {1} to {2}",
+  "Nombre, inicio y estados": "Name, start and states",
+  "1 estado": "1 state",
+  "{0} estados": "{0} states",
+  "empieza en {0}": "starts in {0}",
+  "Un paquete es algo por hacer. Aquí puede ser: {0}.":
+    "A package is something to do. Here it can be: {0}.",
+  "descripción, prioridad, a quién se asigna, fechas…":
+    "description, priority, who it is assigned to, dates…",
+  "Asignación y prioridad": "Assignment and priority",
 };

@@ -41,6 +41,7 @@ export function WorkTab({
         type="button"
         onClick={() => setMaking(true)}
         aria-label={t("Nuevo paquete")}
+        title={t("Crear una tarea, una incidencia u otro trabajo")}
         className={`${PRIMARY} ml-auto`}
       >
         <Plus className="size-4" />

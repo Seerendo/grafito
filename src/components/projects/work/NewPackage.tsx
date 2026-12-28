@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { AREA, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
@@ -30,6 +30,7 @@ import { FieldInput } from "./CustomFields";
 
 type Form = Awaited<ReturnType<typeof packageChoices>>;
 type Values = Record<string, FieldValue | null>;
+const COLUMNS = "grid gap-4 @md:grid-cols-2";
 
 /** Making a work package: its type and title are enough, the rest can wait. */
 export function NewPackage({
@@ -226,6 +227,7 @@ export function NewPackage({
       title={parent ? t("Nuevo paquete en {0}", { 0: parent.ref }) : t("Nuevo paquete")}
       onClose={onClose}
       keepOpen
+      wide
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} className={PLAIN}>
@@ -248,115 +250,150 @@ export function NewPackage({
         noValidate
         onSubmit={(event) => void make(event)}
         data-ui="work-new"
-        className="grid gap-4"
+        className="@container grid grid-cols-1 gap-4"
       >
-        <Labeled label={t("Tipo")}>
-          <Select value={typeId} onChange={(id) => choose(id)}>
-            {types.map((one) => (
-              <option key={one.id} value={one.id}>
-                {t(one.name)}
-              </option>
-            ))}
-          </Select>
-        </Labeled>
-        <Labeled label={t("Título")}>
-          <input
-            autoFocus
-            required
-            value={title}
-            maxLength={300}
-            onChange={(event) => setTitle(event.target.value)}
-            className={FIELD}
-          />
-          {said("title")}
-        </Labeled>
-        {shown.filter((item) => item.required).map(input)}
-        <details open={more} onToggle={(event) => setMore(event.currentTarget.open)}>
-          <summary className="flex h-11 cursor-pointer items-center text-sm text-muted hover:text-fg">
-            {t("Más datos")}
+        {types.length ? (
+          <p className="text-sm text-muted">
+            {t("Un paquete es algo por hacer. Aquí puede ser: {0}.", {
+              0: types.map((one) => t(one.name)).join(", "),
+            })}
+          </p>
+        ) : null}
+        <div className="grid gap-4 @2xl:grid-cols-[14rem_minmax(0,1fr)]">
+          <Labeled label={t("Tipo")}>
+            <Select value={typeId} onChange={(id) => choose(id)}>
+              {types.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {t(one.name)}
+                </option>
+              ))}
+            </Select>
+          </Labeled>
+          <Labeled label={t("Título")}>
+            <input
+              autoFocus
+              required
+              value={title}
+              maxLength={300}
+              onChange={(event) => setTitle(event.target.value)}
+              className={FIELD}
+            />
+            {said("title")}
+          </Labeled>
+        </div>
+        <div className={`${COLUMNS} empty:hidden`}>
+          {shown.filter((item) => item.required).map(input)}
+        </div>
+        <details
+          open={more}
+          onToggle={(event) => setMore(event.currentTarget.open)}
+          className="group rounded-lg border border-line"
+        >
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-sm hover:bg-elevated [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1">
+              {t("Más datos")}
+              <span className="text-muted">
+                {" · "}
+                {t("descripción, prioridad, a quién se asigna, fechas…")}
+              </span>
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted group-open:rotate-180"
+            />
           </summary>
-          <div className="grid gap-4 pt-2">
-            <Labeled label={t("Descripción")}>
-              <textarea
-                value={description}
-                maxLength={50_000}
-                onChange={(event) => setDescription(event.target.value)}
-                className={AREA}
-              />
-              {said("description")}
-            </Labeled>
-            <div className="grid gap-4 @md:grid-cols-2">
-              <Labeled label={t("Prioridad")}>
-                <Select value={priorityId} onChange={setPriorityId}>
-                  <option value="">{t("Sin prioridad")}</option>
-                  {options("priority")}
-                </Select>
-                {said("priorityId")}
+          <div className="grid gap-5 border-t border-line p-3">
+            <div className="grid items-start gap-5 @2xl:grid-cols-2">
+              <Labeled label={t("Descripción")}>
+                <textarea
+                  value={description}
+                  maxLength={50_000}
+                  onChange={(event) => setDescription(event.target.value)}
+                  className={`${AREA} @2xl:min-h-52`}
+                />
+                {said("description")}
               </Labeled>
-              {type?.issue ? (
-                <Labeled label={t("Gravedad")}>
-                  <Select value={severityId} onChange={setSeverityId}>
-                    <option value="">{t("Sin gravedad")}</option>
-                    {options("severity")}
-                  </Select>
-                  {said("severityId")}
-                </Labeled>
-              ) : null}
-              <Labeled label={t("Asignado")}>
-                <Select value={assigneeId} onChange={setAssigneeId}>
-                  <option value="">{t("Nadie")}</option>
-                  {people.map((person) => (
-                    <option key={person.id} value={person.id}>
-                      {person.name}
-                    </option>
-                  ))}
-                </Select>
-                {said("assigneeId")}
-              </Labeled>
-              {milestone ? (
-                <Labeled label={t("Fecha")}>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(event) => setEndDate(event.target.value)}
-                    className={FIELD}
-                  />
-                </Labeled>
-              ) : (
-                <>
-                  <Labeled label={t("Empieza")}>
-                    <input
-                      type="date"
-                      value={startDate}
-                      onChange={(event) => setStartDate(event.target.value)}
-                      className={FIELD}
-                    />
+              <div className="grid gap-5">
+                <Group title={t("Asignación y prioridad")}>
+                  <Labeled label={t("Asignado")}>
+                    <Select value={assigneeId} onChange={setAssigneeId}>
+                      <option value="">{t("Nadie")}</option>
+                      {people.map((person) => (
+                        <option key={person.id} value={person.id}>
+                          {person.name}
+                        </option>
+                      ))}
+                    </Select>
+                    {said("assigneeId")}
                   </Labeled>
-                  <Labeled label={t("Termina")}>
-                    <input
-                      type="date"
-                      value={endDate}
-                      aria-invalid={backwards || undefined}
-                      aria-describedby={backwards ? `${formId}-dates` : undefined}
-                      onChange={(event) => setEndDate(event.target.value)}
-                      className={FIELD}
-                    />
-                    {backwards ? (
-                      <span id={`${formId}-dates`} role="alert" className="text-xs text-danger">
-                        {t("Termina antes de empezar: revisa las fechas.")}
-                      </span>
-                    ) : null}
+                  <Labeled label={t("Prioridad")}>
+                    <Select value={priorityId} onChange={setPriorityId}>
+                      <option value="">{t("Sin prioridad")}</option>
+                      {options("priority")}
+                    </Select>
+                    {said("priorityId")}
                   </Labeled>
-                </>
-              )}
-              {versions.length && type?.issue
-                ? version(t("Encontrado en"), foundVersionId, setFoundVersionId)
-                : null}
-              {versions.length
-                ? version(t("Previsto para"), targetVersionId, setTargetVersionId)
-                : null}
+                  {type?.issue ? (
+                    <Labeled label={t("Gravedad")}>
+                      <Select value={severityId} onChange={setSeverityId}>
+                        <option value="">{t("Sin gravedad")}</option>
+                        {options("severity")}
+                      </Select>
+                      {said("severityId")}
+                    </Labeled>
+                  ) : null}
+                </Group>
+                <Group title={t("Fechas")}>
+                  {milestone ? (
+                    <Labeled label={t("Fecha")}>
+                      <input
+                        type="date"
+                        value={endDate}
+                        onChange={(event) => setEndDate(event.target.value)}
+                        className={FIELD}
+                      />
+                    </Labeled>
+                  ) : (
+                    <>
+                      <Labeled label={t("Empieza")}>
+                        <input
+                          type="date"
+                          value={startDate}
+                          onChange={(event) => setStartDate(event.target.value)}
+                          className={FIELD}
+                        />
+                      </Labeled>
+                      <Labeled label={t("Termina")}>
+                        <input
+                          type="date"
+                          value={endDate}
+                          aria-invalid={backwards || undefined}
+                          aria-describedby={backwards ? `${formId}-dates` : undefined}
+                          onChange={(event) => setEndDate(event.target.value)}
+                          className={FIELD}
+                        />
+                        {backwards ? (
+                          <span id={`${formId}-dates`} role="alert" className="text-xs text-danger">
+                            {t("Termina antes de empezar: revisa las fechas.")}
+                          </span>
+                        ) : null}
+                      </Labeled>
+                    </>
+                  )}
+                </Group>
+              </div>
             </div>
-            {shown.filter((item) => !item.required).map(input)}
+            {versions.length ? (
+              <Group title={t("Versiones")}>
+                {type?.issue
+                  ? version(t("Encontrado en"), foundVersionId, setFoundVersionId)
+                  : null}
+                {version(t("Previsto para"), targetVersionId, setTargetVersionId)}
+              </Group>
+            ) : null}
+            <div className={`${COLUMNS} empty:hidden`}>
+              {shown.filter((item) => !item.required).map(input)}
+            </div>
             <label className="flex min-h-11 items-start gap-3 text-sm">
               <input
                 type="checkbox"
@@ -389,5 +426,15 @@ export function NewPackage({
       </form>
       {secret.element}
     </Modal>
+  );
+}
+
+/** Fields that go together, two in a row where there is room. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="grid min-w-0 gap-2">
+      <legend className="mb-2 text-sm font-semibold">{title}</legend>
+      <div className={COLUMNS}>{children}</div>
+    </fieldset>
   );
 }
