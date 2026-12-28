@@ -93,10 +93,11 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
       created_at: number;
       archived: boolean;
       project_name: string;
+      type_name: string;
       issue: boolean;
     }
   >`
-    select w.*, c.code, p.level as project_level, p.name as project_name,
+    select w.*, c.code, p.level as project_level, p.name as project_name, t.name as type_name,
       p.archived_at is not null as archived, s.category as status_category, t.planning, t.issue,
       u.flow_id, u.flow_number, f.definition as flow
     from work_package w join project p on p.id = w.project_id
@@ -145,10 +146,21 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
       order by position, number limit 1000
     `,
   ]);
+  // What it is inside of, from the top; a chain has no more levels than this.
+  const above = row.parent_id
+    ? await sql<{ id: string }>`
+        with recursive up as (
+          select id, parent_id, 1 as step from work_package where id = ${row.parent_id}
+          union all
+          select w.id, w.parent_id, up.step + 1 from up join work_package w on w.id = up.parent_id
+          where up.step < 50)
+        select id from up order by step desc
+      `
+    : [];
   const near = await packagesById(
     sql,
     actor.id,
-    [id, ...children.map((child) => child.id), ...(row.parent_id ? [row.parent_id] : [])],
+    [id, ...children.map((child) => child.id), ...above.map((one) => one.id)],
     id,
   );
   const changes = mine >= LEVEL.work && !row.archived;
@@ -171,6 +183,7 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     description: row.description,
     acceptance: row.acceptance,
     typeId: row.type_id,
+    typeName: row.type_name,
     planning: row.planning,
     issue: row.issue,
     status: near.get(id)?.status ?? null,
@@ -237,6 +250,8 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     deleted: row.deleted_at !== null,
     archived: row.archived,
     parent: row.parent_id ? (near.get(row.parent_id) ?? null) : null,
+    /** All it is inside of, from the top, as far as they may see. */
+    ancestors: above.flatMap((one) => near.get(one.id) ?? []),
     children: children.flatMap((child) => near.get(child.id) ?? []),
     people,
     comments,

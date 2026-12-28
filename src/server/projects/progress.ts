@@ -1,4 +1,9 @@
-import { progressOf, type ProgressItem, type ProgressMethod } from "@/domain/projects/progress";
+import {
+  progressInside,
+  progressOf,
+  type ProgressItem,
+  type ProgressMethod,
+} from "@/domain/projects/progress";
 import type { Sql } from "@/lib/db";
 import {
   holdOpenProject,
@@ -25,6 +30,10 @@ export type ProjectProgress = {
   /** Null: nothing to count, or nothing written, which is neither 0% nor 100%. */
   percent: number | null;
   counted: number;
+  /** Of those counted, how many are finished, or approved. */
+  finished: number;
+  /** All that is not closed, also what only holds others; none is said by the manual one. */
+  open: number;
   /** Of those that could count, how many do not say what the method needs. */
   missing: number;
   /** A project inside it that whoever reads does not reach: something is missing, not what. */
@@ -102,6 +111,45 @@ export const lines = (reach: string) => `
 const stateOf = (category: string | null): ProgressItem["state"] =>
   category === "done" ? "done" : category === "cancelled" ? "cancelled" : "open";
 
+/**
+ * How far some packages are, with what they have inside. Like the figure of the project, it counts
+ * all there is inside: a figure says that there is something, not what.
+ */
+export async function progressAmong(
+  sql: Sql,
+  ids: readonly string[],
+): Promise<Map<string, { percent: number; own: boolean }>> {
+  if (!ids.length) return new Map();
+  const rows = await sql<{
+    id: string;
+    parentId: string | null;
+    category: string | null;
+    progress: number;
+    weight: number;
+  }>`
+    with recursive inside(id, project_id, n) as (
+      select id, project_id, 0 from work_package where id = any(string_to_array(${ids.join("\n")}, E'\\n'))
+      union
+      select w.id, w.project_id, i.n + 1 from inside i
+        join work_package w on w.project_id = i.project_id and w.parent_id = i.id
+          and w.deleted_at is null
+        where i.n < 100
+    )
+    select w.id, w.parent_id as "parentId", s.category, w.progress, w.weight
+    from work_package w join work_choice s on s.id = w.status_id
+    where w.id in (select id from inside)
+  `;
+  return progressInside(
+    rows.map((row) => ({
+      id: row.id,
+      parentId: row.parentId,
+      state: stateOf(row.category),
+      progress: Number(row.progress),
+      weight: Number(row.weight),
+    })),
+  );
+}
+
 export async function progressOfProject(
   sql: Sql,
   actor: Actor,
@@ -126,6 +174,8 @@ export async function progressOfProject(
       method: "manual",
       percent: project.manual === null ? null : Number(project.manual),
       counted: 0,
+      finished: 0,
+      open: 0,
       missing: 0,
       hidden: false,
       by: project.manual === null ? "" : project.by,
@@ -157,6 +207,7 @@ export async function progressOfProject(
   const figure = progressOf(items, project.method as ProgressMethod);
   return {
     ...figure,
+    open: items.filter((item) => item.state === "open").length,
     method: project.method,
     hidden: found.some((line) => !line.reached),
     by: "",
@@ -205,6 +256,8 @@ export type PackageProgressRead = {
   method: Method;
   closed: boolean;
   version: number;
+  /** With others inside: the mean of theirs, which nobody writes. */
+  inside: number | null;
   /** May write them: who may change the package. */
   may: boolean;
 };
@@ -235,7 +288,9 @@ export async function progressOfPackage(
   const level = await levelIn(sql, actor.id, row.project_id);
   if (!level) throw missingPackage();
   await requireSeen(sql, actor, { id: packageId, reserved: row.reserved });
+  const figure = (await progressAmong(sql, [packageId])).get(packageId);
   return {
+    inside: figure && !figure.own ? figure.percent : null,
     projectId: row.project_id,
     value: Number(row.progress),
     weight: Number(row.weight),

@@ -368,3 +368,37 @@ test("a package's own progress as its screen reads it", async () => {
   const closed = ok(await progress.packageProgress!({ as: "blas", data: { packageId: one } }));
   assert.deepEqual([closed.progress.closed, closed.progress.may], [true, false]);
 });
+
+test("in the lists, one with others inside is the mean of theirs, level by level", async () => {
+  const views = await loadFunctions("work-views.functions.ts");
+  const id = await project();
+  const top = await make(id, { title: "Arriba" });
+  const middle = await make(id, { title: "En medio", parentId: top });
+  const low = await make(id, { title: "Abajo", parentId: middle });
+  const other = await make(id, { title: "Hermano", parentId: middle });
+  ok(await change("blas", low, { progress: 50 }));
+  ok(await change("blas", top, { progress: 90 }));
+  ok(await step("blas", other, "start"));
+  ok(await step("blas", other, "finish"));
+  const list = async () => {
+    const answer = ok(
+      await views.workFind!({
+        as: "blas",
+        data: { query: { projects: [id] }, today: "2027-01-01" },
+      }),
+    );
+    return Object.fromEntries(
+      answer.packages.map((one: any) => [one.title, [one.progress.percent, one.progress.own]]),
+    );
+  };
+  assert.deepEqual(await list(), {
+    Arriba: [75, false],
+    "En medio": [75, false],
+    Abajo: [50, true],
+    Hermano: [100, true],
+  });
+  const { progress: read } = ok(
+    await progress.packageProgress!({ as: "blas", data: { packageId: top } }),
+  );
+  assert.equal(read.inside, 75);
+});

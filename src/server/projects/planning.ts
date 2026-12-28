@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { dateOf, dayNumber } from "@/domain/calendar/time";
 import { daysUntil, finishOf, type CompiledCalendar } from "@/domain/projects/calendar";
+import { progressAmong } from "./progress.ts";
 import { blockedIn } from "./query.ts";
 import { formatRef } from "@/domain/projects/refs";
 import {
@@ -88,6 +89,8 @@ export type PlannedRow = Named & {
   resizable: boolean;
   /** Something open that they may see blocks it. */
   blocked: boolean;
+  /** How far it is, 0 to 100; null in a simulation. */
+  progress: number | null;
 };
 export type ReadPlan = {
   code: string;
@@ -134,7 +137,8 @@ export async function readPlan(sql: Sql, actor: Actor, projectId: string): Promi
     manage: level >= LEVEL.manage && !project?.archived,
   };
   const blocked = await blockedIn({ sql, actor, today: loaded.today }, projectId);
-  return shownPlan(loaded, plan, problem, may, blocked);
+  const progress = await progressAmong(sql, [...loaded.rows.keys()]);
+  return shownPlan(loaded, plan, problem, may, blocked, progress);
 }
 
 function shownPlan(
@@ -143,6 +147,7 @@ function shownPlan(
   problem: ReadPlan["problem"],
   may: ReadPlan["may"],
   blocked: ReadonlySet<string>,
+  progress?: Awaited<ReturnType<typeof progressAmong>>,
 ): ReadPlan {
   const changes = new Map(
     (plan ? planChanges(loaded.items, plan) : []).map((one) => [one.id, one.after]),
@@ -202,6 +207,7 @@ function shownPlan(
           row.planning !== "milestone" &&
           !(row.schedule_mode === "auto" && row.duration_from === "effort"),
         blocked: blocked.has(row.id),
+        progress: progress?.get(row.id)?.percent ?? null,
       };
     }),
     links: loaded.links
