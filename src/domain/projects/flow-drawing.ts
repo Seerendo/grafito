@@ -144,6 +144,27 @@ export async function flowPlacer() {
   };
 }
 
+/** All that is drawn: a line that goes around may leave the room its states take. */
+export function boundsOf({ states, pairs }: FlowPlaces) {
+  const boxes = [...states, ...pairs.map((pair) => ({ ...pair, ...pair.label }))];
+  const points = pairs.flatMap((pair) => pair.points);
+  const xs = [
+    ...boxes.flatMap((box) => [box.x - box.width / 2, box.x + box.width / 2]),
+    ...points.map((point) => point.x),
+  ];
+  const ys = [
+    ...boxes.flatMap((box) => [box.y - box.height / 2, box.y + box.height / 2]),
+    ...points.map((point) => point.y),
+  ];
+  return {
+    left: Math.min(...xs) - EDGE,
+    right: Math.max(...xs) + EDGE,
+    top: Math.min(...ys) - EDGE,
+    bottom: Math.max(...ys) + EDGE,
+  };
+}
+const EDGE = 10;
+
 /** A soft line through the points: it bends in the middle of each two. */
 export function pathThrough(points: readonly Point[]): string {
   const [first, ...rest] = points;

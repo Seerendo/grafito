@@ -2,7 +2,9 @@ import { CircleCheck, CirclePlay, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { t } from "@/app/i18n";
 import { QUIET } from "@/app/projects/setup";
+import { useShort } from "@/app/projects/in-page";
 import {
+  boundsOf,
   flowPlacer,
   LINE_HEIGHT,
   pathThrough,
@@ -10,7 +12,7 @@ import {
   type FlowPlaces,
 } from "@/domain/projects/flow-drawing";
 import type { Flow, Transition } from "@/domain/projects/flow";
-import { wholeOf, type Limits, type Size } from "@/domain/projects/view-box";
+import { wholeOf, type Size } from "@/domain/projects/view-box";
 import { DrawingBoard } from "../DrawingBoard";
 
 /** Smaller than this, its names are not read. */
@@ -25,13 +27,6 @@ const COLOR: Record<string, string> = {
   violet: "#8b5cf6",
 };
 const FOCUS = "cursor-pointer outline-none focus-visible:[&>rect]:stroke-fg";
-
-const limitsOf = ({ width, height }: FlowPlaces): Limits => ({
-  left: 0,
-  right: width,
-  top: 0,
-  bottom: height,
-});
 
 /** The workflow drawn: the same transitions as its matrix, each one opens as there. */
 export function FlowDrawing({
@@ -57,6 +52,7 @@ export function FlowDrawing({
   const [chosen, setChosen] = useState<string | null>(null);
   /** Under the pointer, or with the focus: while it is, it counts more than what was chosen. */
   const [pointed, setPointed] = useState<string | null>(null);
+  const short = useShort();
   const arrow = useId().replace(/\W/g, "");
   useEffect(() => {
     let live = true;
@@ -84,7 +80,7 @@ export function FlowDrawing({
   // Across or down: whichever is seen bigger here.
   const [across, down] = both as [FlowPlaces, FlowPlaces];
   const drawn =
-    wholeOf(limitsOf(across), size).scale >= wholeOf(limitsOf(down), size).scale ? across : down;
+    wholeOf(boundsOf(across), size).scale >= wholeOf(boundsOf(down), size).scale ? across : down;
   const states = new Map(drawn.states.map((state) => [state.id, state]));
   const known = (id: string | null) => (id && states.has(id) ? id : null);
   const lit = known(pointed) ?? known(chosen);
@@ -108,7 +104,7 @@ export function FlowDrawing({
   return (
     <DrawingBoard
       label={t("Dibujo del flujo: la matriz dice lo mismo")}
-      limits={limitsOf(drawn)}
+      limits={boundsOf(drawn)}
       points={drawn.states}
       focus={focus}
       legible={LEGIBLE}
@@ -128,7 +124,7 @@ export function FlowDrawing({
               {t("Nueva transición desde {0}", { 0: nameOf(told) })}
             </button>
           </div>
-        ) : size.width < 560 ? null : (
+        ) : size.width < 560 || short ? null : (
           <p className="text-muted">
             {t(
               "Elige un estado para ver de dónde se llega y a dónde sale; o una transición, para abrirla.",

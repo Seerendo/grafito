@@ -91,6 +91,9 @@ export function DrawingBoard({
     const { seen, room } = now.current;
     if (!isSeen(at, seen, room, 24)) setWanted({ ...at, scale: seen.scale });
   }, []);
+  // Another room: what was looked at by hand was for the one there was.
+  const width = size?.width;
+  useEffect(() => setWanted("open"), [height, width]);
   // Chosen somewhere else, in a list for one: it is brought into sight.
   const { x, y } = focus;
   useEffect(() => reveal({ x, y }), [reveal, x, y]);

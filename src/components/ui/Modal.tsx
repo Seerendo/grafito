@@ -72,16 +72,19 @@ export function Modal({
   const content = (
     <>
       {/* A file name may be one long word: it breaks anywhere, instead of widening the dialog. */}
-      <h2 title={title} className="line-clamp-3 font-serif text-2xl [overflow-wrap:anywhere]">
+      <h2
+        title={title}
+        className="line-clamp-3 font-serif text-2xl [overflow-wrap:anywhere] short:line-clamp-1 short:text-lg"
+      >
         {title}
       </h2>
-      <div className="mt-3">{children}</div>
+      <div className="mt-3 short:mt-1">{children}</div>
     </>
   );
   const dialog = (
     <div
       data-ui="overlay"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-inset/80 p-4 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-inset/80 p-4 sm:items-center short:p-2"
       onMouseDown={keepOpen ? undefined : onClose}
     >
       <div
@@ -94,12 +97,12 @@ export function Modal({
         onMouseDown={(event) => event.stopPropagation()}
         onInput={touch}
         onChange={touch}
-        className={`${tall ? "h-[calc(100dvh-2rem)]" : "max-h-[85vh]"} w-full break-words rounded-lg border border-line bg-surface shadow-2xl outline-none ${footer ? "flex flex-col overflow-hidden" : "overflow-y-auto p-4"} ${wide === "full" ? "max-w-[100rem]" : wide ? "max-w-4xl" : "max-w-md"}`}
+        className={`${tall ? "h-[calc(100dvh-2rem)] short:h-[calc(100dvh-1rem)]" : "max-h-[85vh]"} w-full break-words rounded-lg border border-line bg-surface shadow-2xl outline-none ${footer ? "flex flex-col overflow-hidden" : "overflow-y-auto p-4"} ${wide === "full" ? "max-w-[100rem]" : wide ? "max-w-4xl" : "max-w-md"}`}
       >
         {footer ? (
           <>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">{content}</div>
-            <div data-ui="dialog-actions" className="shrink-0 border-t border-line p-4">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 short:p-3">{content}</div>
+            <div data-ui="dialog-actions" className="shrink-0 border-t border-line p-4 short:p-2">
               {footer}
             </div>
           </>

@@ -1,4 +1,18 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+
+/** A window with little height, as with a browser made bigger: `short:` in the styles. */
+const SHORT = "(max-height: 600px)";
+const onShort = (tell: () => void) => {
+  const asked = window.matchMedia(SHORT);
+  asked.addEventListener("change", tell);
+  return () => asked.removeEventListener("change", tell);
+};
+export const useShort = (): boolean =>
+  useSyncExternalStore(
+    onShort,
+    () => window.matchMedia(SHORT).matches,
+    () => false,
+  );
 
 /** What moves up and down around something. */
 function pageOf(element: HTMLElement): HTMLElement | null {

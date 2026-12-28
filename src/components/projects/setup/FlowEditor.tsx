@@ -276,6 +276,26 @@ export function FlowEditor({
     </button>
   );
 
+  const views = (
+    <div role="group" aria-label={t("Cómo ver las transiciones")} className="flex gap-1">
+      {[false, true].map((one) => (
+        <button
+          key={String(one)}
+          type="button"
+          aria-pressed={drawing === one}
+          onClick={() => setDrawing(one)}
+          className={`h-11 rounded-md border px-4 text-sm ${
+            drawing === one
+              ? "border-accent font-medium text-fg"
+              : "border-line text-muted hover:text-fg"
+          }`}
+        >
+          {one ? t("Diagrama") : t("Matriz")}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <>
       <Modal
@@ -377,29 +397,32 @@ export function FlowEditor({
           </div>
         }
       >
-        <div data-ui="flow-editor" className="grid gap-4 @container">
+        <div data-ui="flow-editor" className="grid gap-4 @container short:gap-2">
           {drawing ? (
-            <button
-              type="button"
-              aria-expanded={details}
-              onClick={() => setDetails(!details)}
-              className="flex min-h-11 w-full items-center gap-2 rounded-md border border-line px-3 text-left text-sm hover:bg-elevated"
-            >
-              <span className="min-w-0 flex-1">
-                {t("Nombre, inicio y estados")}
-                <span className="text-muted">
-                  {" · "}
-                  {flow.statuses.length === 1
-                    ? t("1 estado")
-                    : t("{0} estados", { 0: flow.statuses.length })}
-                  {flow.start ? ` · ${t("empieza en {0}", { 0: statusName(flow.start) })}` : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={details}
+                onClick={() => setDetails(!details)}
+                className="flex min-h-11 min-w-0 flex-1 basis-60 items-center gap-2 rounded-md border border-line px-3 text-left text-sm hover:bg-elevated"
+              >
+                <span className="min-w-0 flex-1">
+                  {t("Nombre, inicio y estados")}
+                  <span className="text-muted">
+                    {" · "}
+                    {flow.statuses.length === 1
+                      ? t("1 estado")
+                      : t("{0} estados", { 0: flow.statuses.length })}
+                    {flow.start ? ` · ${t("empieza en {0}", { 0: statusName(flow.start) })}` : null}
+                  </span>
                 </span>
-              </span>
-              <ChevronDown
-                aria-hidden="true"
-                className={`size-4 shrink-0 text-muted ${details ? "rotate-180" : ""}`}
-              />
-            </button>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`size-4 shrink-0 text-muted ${details ? "rotate-180" : ""}`}
+                />
+              </button>
+              {flow.statuses.length ? views : null}
+            </div>
           ) : null}
           {drawing && !details ? null : (
             <>
@@ -487,31 +510,13 @@ export function FlowEditor({
           )}
 
           {flow.statuses.length ? (
-            <section className="grid gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="mr-auto text-sm font-semibold">{t("Transiciones")}</h3>
-                <div
-                  role="group"
-                  aria-label={t("Cómo ver las transiciones")}
-                  className="flex gap-1"
-                >
-                  {[false, true].map((one) => (
-                    <button
-                      key={String(one)}
-                      type="button"
-                      aria-pressed={drawing === one}
-                      onClick={() => setDrawing(one)}
-                      className={`h-11 rounded-md border px-4 text-sm ${
-                        drawing === one
-                          ? "border-accent font-medium text-fg"
-                          : "border-line text-muted hover:text-fg"
-                      }`}
-                    >
-                      {one ? t("Diagrama") : t("Matriz")}
-                    </button>
-                  ))}
+            <section aria-label={t("Transiciones")} className="grid gap-2">
+              {drawing ? null : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="mr-auto text-sm font-semibold">{t("Transiciones")}</h3>
+                  {views}
                 </div>
-              </div>
+              )}
               {drawing ? (
                 <div data-ui="flow-drawing" className="min-w-0">
                   <FlowDrawing
