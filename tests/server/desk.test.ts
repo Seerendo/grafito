@@ -202,12 +202,23 @@ test("who asked can be forgotten, and the work stays", async () => {
   const { ticket } = ok(await desk.deskTicket!({ as: "ana", data: { packageId: pkg.id } }));
   const erase = (as: string): any =>
     desk.deskRequesterErase!({ as, data: { projectId: id, requesterId: ticket.requesterId } });
+  await sql`insert into desk_confirm (token_hash, queue_id, email, payload, created_at)
+    select 'por-confirmar', queue_id, 'rosa@fuera.test', '{"name":"Rosa"}'::jsonb, 0
+    from desk_ticket where package_id = ${pkg.id}`;
+  await sql`update desk_mail set reason = '550 <rosa@fuera.test>' where package_id = ${pkg.id}`;
   assert.equal((await erase("blas")).ok, false);
   ok(await erase("ana"));
   assert.equal((await erase("ana")).ok, false);
   const after = ok(await desk.deskTicket!({ as: "ana", data: { packageId: pkg.id } })).ticket;
   assert.deepEqual([after.erased, after.email, after.requester], [true, "", ""]);
-  for (const table of ["desk_requester", "desk_ticket", "work_comment", "work_change"]) {
+  for (const table of [
+    "desk_requester",
+    "desk_confirm",
+    "desk_mail",
+    "desk_ticket",
+    "work_comment",
+    "work_change",
+  ]) {
     const rows = await sql.query(`select * from ${table}`, []);
     const own = rows.filter(
       (row: any) => JSON.stringify(row).includes(id) || row.package_id === pkg.id,

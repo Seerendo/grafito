@@ -103,9 +103,9 @@ export async function openTicket(
     const token = randomBytes(24).toString("base64url");
     await tx`
       insert into desk_ticket (package_id, queue_id, requester_id, channel, verified, link_hash,
-        link_sealed, opened_at)
+        link_sealed, opened_at, asked_title)
       values (${made.id}, ${input.queueId}, ${requester}, ${input.channel}, ${input.verified},
-        ${digest(token)}, ${encrypt(token)}, ${Date.now()}::bigint)
+        ${digest(token)}, ${encrypt(token)}, ${Date.now()}::bigint, ${input.title})
     `;
     return { ...made, projectId: queue.project_id, queueId: input.queueId, token };
   });
@@ -230,19 +230,29 @@ export async function eraseRequester(
 ): Promise<void> {
   await sql.transaction(async (tx) => {
     await requireLevel(tx, actor.id, projectId, LEVEL.manage);
-    const [gone] = await tx`
-      update desk_requester set email = null, name = ''
-      where id = ${requesterId} and project_id = ${projectId} and email is not null returning id
+    const [who] = await tx<{ email: string }>`
+      select email from desk_requester
+      where id = ${requesterId} and project_id = ${projectId} and email is not null for update
     `;
-    if (!gone) throw missing();
+    if (!who) throw missing();
+    await tx`
+      update desk_requester set email = null, name = ''
+      where id = ${requesterId} and project_id = ${projectId} and email is not null
+    `;
+    // What they asked and never confirmed.
+    await tx`
+      delete from desk_confirm where email = ${who.email}
+        and queue_id in (select id from desk_queue where project_id = ${projectId})
+    `;
     // A new link that nobody has.
     await tx`
       update desk_ticket set link_hash = 'erased ' || package_id, link_sealed = '', rating_note = ''
       where requester_id = ${requesterId}
     `;
     await tx`
-      update desk_mail set outcome = 'failed', reason = '', next_at = null
-      where outcome = 'waiting' and package_id in (
+      update desk_mail set outcome = case when outcome = 'waiting' then 'failed' else outcome end,
+        reason = '', next_at = null
+      where direction = 'out' and package_id in (
         select package_id from desk_ticket where requester_id = ${requesterId})
     `;
     await writeChange(tx, projectId, actor, "requester-erased");

@@ -253,4 +253,13 @@ test("a state that waits stops it, closing ends it, and opening it again goes on
   await age(id, 24 * HOUR);
   const again = await move(back.id);
   assert.deepEqual([again.state, again.used], ["running", 60]);
+  // Nobody answered yet: the first one goes on too, whoever looked meanwhile.
+  assert.equal((await clocks(id))[0].state === "ended", false);
+  // Nor does the time in the trash count.
+  await sql`update work_package set deleted_at = ${Date.now()}::bigint where id = ${id}`;
+  await look();
+  await age(id, 3 * HOUR);
+  await sql`update work_package set deleted_at = null where id = ${id}`;
+  await look();
+  assert.deepEqual([(await clocks(id))[1].state, (await clocks(id))[1].used], ["running", 60]);
 });

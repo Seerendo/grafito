@@ -427,6 +427,57 @@ test("a request of the portal is a ticket once its address confirms it, and only
   const [{ n }] = (await sql<any>`select count(*)::int as n from desk_confirm
     where email = 'eli@fuera.test'`) as any;
   assert.equal(n, 3);
+  // Written another way it is the same mailbox.
+  await portal.askPortal(sql, "ayuda", asked({ email: "eli+otra@fuera.test" }));
+  const [{ all }] = (await sql<any>`select count(*)::int as all from desk_confirm`) as any;
+  assert.equal(all, 3);
+});
+
+test("the portal asks only what was chosen, and says nothing of the rest", async () => {
+  const [{ type_id }] =
+    (await sql<any>`select type_id from desk_queue where id = ${queueId}`) as any;
+  const options = {
+    choices: [
+      { id: "a", name: "Una" },
+      { id: "b", name: "Retirada", archived: true },
+    ],
+  };
+  await sql`insert into work_field (id, name, type, options)
+    values ('f-in', 'Zona', 'select', ${JSON.stringify(options)}::jsonb), ('f-out', 'Interno', 'text', '{}'::jsonb)`;
+  const when = JSON.stringify([{ field: "f-out", filled: true }]);
+  await sql`insert into work_type_field (id, type_id, field_id, position, required, shown_when)
+    values ('t-in', ${type_id}, 'f-in', 1, true, ${when}::jsonb), ('t-out', ${type_id}, 'f-out', 2, true, null)`;
+  ok(await saveQueue({ id: queueId, portal: true, slug: "ayuda", portalFields: ["f-in"] }));
+  const { form } = await portal.openPortal(sql, "ayuda");
+  assert.deepEqual(
+    form.map((one) => one.field.id),
+    ["f-in"],
+  );
+  assert.equal(/Retirada|f-out|Interno/.test(JSON.stringify(form)), false);
+  assert.equal(form[0]!.required, false);
+  await sql`delete from work_type_field where id in ('t-in', 't-out')`;
+  await sql`delete from work_field where id in ('f-in', 'f-out')`;
+  ok(await saveQueue({ id: queueId, portal: true, slug: "ayuda", intro: "Hola" }));
+});
+
+test("what goes out waits when nobody answers for the queue, and keeps the subject as asked", async () => {
+  await send();
+  const { row } = await arrives({ from: "olga@fuera.test", subject: "Mi asunto" });
+  await sql`update work_package set title = 'Posible fraude' where id = ${row.package_id}`;
+  await sql`update project_member set role_id = 'integrante' where project_id = ${project}`;
+  assert.deepEqual(await send(), []);
+  const waits = async () =>
+    (
+      (await sql<any>`select outcome, tries, next_at from desk_mail
+      where package_id = ${row.package_id} and direction = 'out'`) as any
+    )[0];
+  assert.deepEqual([(await waits()).outcome, (await waits()).tries], ["waiting", 0]);
+  await sql`update project_member set role_id = 'direccion' where project_id = ${project}`;
+  await sql`update desk_mail set next_at = 0 where package_id = ${row.package_id} and direction = 'out'`;
+  const [mail] = await send();
+  assert.equal(mail!.to, "olga@fuera.test");
+  assert.match(mail!.text, /Mi asunto/);
+  assert.doesNotMatch(mail!.text, /fraude/);
 });
 
 test("by its link, who asked reads what is for them, answers and rates, and nothing else", async () => {

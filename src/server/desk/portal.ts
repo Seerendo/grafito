@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Level } from "@/domain/classification";
-import { parseEmail } from "@/domain/desk/email";
+import { mailboxOf, parseEmail } from "@/domain/desk/email";
 import {
   checkFields,
   forAnybody,
@@ -26,7 +26,7 @@ import { digest, intakeActor, openTicket } from "./tickets";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Links to confirm that one address gets in a day: the form is no way to fill somebody's mail. */
+/** Links to confirm that one mailbox gets in a day from a queue: the form is no way to fill somebody's mail. */
 const CONFIRMS = 3;
 /** And those of one queue in an hour, whoever they are for. */
 const CONFIRMS_IN_ALL = 200;
@@ -72,9 +72,21 @@ async function portalOf(sql: Sql, slug: string): Promise<PortalQueue & { form: F
   if (!queue) throw closedDoor();
   await holds(sql, queue);
   const asked = new Set(queue.portal_fields);
-  const form = (await formFor(sql, queue.type_id, queue.project_id, queue.flow)).filter(
-    ({ field, required }) => forAnybody(field) && (required || asked.has(field.id)),
-  );
+  // Only what whoever manages it chose; what else is required, the team fills in.
+  const form = (await formFor(sql, queue.type_id, queue.project_id, queue.flow))
+    .filter(({ field }) => forAnybody(field) && asked.has(field.id))
+    .map((one) => {
+      const { choices, ...options } = one.field.options;
+      const live = choices?.filter((choice) => !choice.archived);
+      // A condition on what is not asked here would say its name, and could never be met.
+      const known = one.shownWhen?.filter((condition) => asked.has(condition.field)) ?? [];
+      return {
+        ...one,
+        field: { ...one.field, options: live ? { ...options, choices: live } : options },
+        shownWhen: known.length ? known : null,
+        required: one.required && known.length === (one.shownWhen?.length ?? 0),
+      };
+    });
   return { ...queue, form };
 }
 
@@ -127,9 +139,10 @@ export async function askPortal(sql: Sql, slug: string, asked: Asked): Promise<v
     // One at a time, or several at once would all be under the limit.
     await tx`select pg_advisory_xact_lock(hashtext(${`desk confirm ${queue.id}`}))`;
     return tx`
-      insert into desk_confirm (token_hash, queue_id, email, payload, created_at)
-      select ${digest(token)}, ${queue.id}, ${email}, ${JSON.stringify(payload)}::jsonb, ${now}::bigint
-      where (select count(*) from desk_confirm where email = ${email}
+      insert into desk_confirm (token_hash, queue_id, email, mailbox, payload, created_at)
+      select ${digest(token)}, ${queue.id}, ${email}, ${mailboxOf(email)}, ${JSON.stringify(payload)}::jsonb, ${now}::bigint
+      where (select count(*) from desk_confirm
+          where queue_id = ${queue.id} and mailbox = ${mailboxOf(email)}
           and created_at > ${now - DAY}::bigint) < ${CONFIRMS}
         and (select count(*) from desk_confirm where queue_id = ${queue.id}
           and created_at > ${now - HOUR}::bigint) < ${CONFIRMS_IN_ALL}
@@ -204,7 +217,8 @@ type Opened = Door & {
 async function ticketBy(sql: Sql, token: string): Promise<Opened & { by: string }> {
   const [row] = await sql<Opened>`
     select q.id, q.project_id, q.intake_by, p.level, q.name as queue, q.state = 'on' as "on",
-      t.package_id, t.requester_id, t.opened_at, t.rating, c.code, w.number, w.title, s.category,
+      t.package_id, t.requester_id, t.opened_at, t.rating, c.code, w.number,
+      coalesce(t.asked_title, w.title) as title, s.category,
       w.closed_at is not null as closed
     from desk_ticket t join desk_queue q on q.id = t.queue_id
     join work_package w on w.id = t.package_id join project p on p.id = w.project_id

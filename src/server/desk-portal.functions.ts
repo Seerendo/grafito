@@ -38,7 +38,8 @@ async function open<Output extends object>(
   const { allowPublicApp, allowPublicForm, clientAddress } = await import("@/server/form-limit");
   const request = getRequest();
   const address = request ? clientAddress(request.headers) : "desconocida";
-  if (!(writes ? allowPublicForm("submit", `desk:${writes}`, address) : allowPublicApp(address)))
+  // The address first: the page is whatever the request says it is.
+  if (!allowPublicApp(address) || (writes && !allowPublicForm("submit", `desk:${writes}`, address)))
     return failed(TOO_MANY);
   try {
     const { getSql } = await import("@/lib/db");

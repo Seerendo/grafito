@@ -39,11 +39,16 @@ const AT_ONCE = 25;
 /** From one address, and in all the queue, in an hour: past it they are held. */
 const FROM_ONE = 20;
 const IN_ALL = 300;
+/** And of senders that were not checked, so that they leave room for the others. */
+const IN_ALL_UNCHECKED = 200;
 const TRIES = 6;
 const MAIL_BYTES = 25 * 1024 * 1024;
 const FILES = 10;
 const FILE_BYTES = 10 * 1024 * 1024;
 const ALL_BYTES = 20 * 1024 * 1024;
+/** What a queue keeps in a day of what is attached: of anybody, and once a sender is not checked. */
+const DAY_BYTES = 2 * 1024 ** 3;
+const DAY_BYTES_UNCHECKED = 300 * 1024 ** 2;
 const LONGEST = 40_000;
 /** An image inside the text this small is the logo of a signature. */
 const LOGO_BYTES = 10 * 1024;
@@ -103,6 +108,8 @@ export async function tendIntake(sql: Sql): Promise<void> {
   }
 }
 
+const UNREAD = "El buzón no ha dado el mensaje. Se intenta otra vez.";
+
 async function takeAll(sql: Sql, queue: Queue, waiting: readonly Arrived[]): Promise<void> {
   const account = await connectorAccount(sql, queue.account_id);
   // Its owner sees it in Correo.
@@ -122,8 +129,18 @@ async function takeAll(sql: Sql, queue: Queue, waiting: readonly Arrived[]): Pro
           MAIL_BYTES,
         );
       } catch (error) {
-        // Too big, or gone, is so now and later; not answering is for all, and is tried again.
-        if (!(error instanceof MailError) || error.kind !== "permanent") throw error;
+        // Too big, or gone, is so now and later. Not answering is for all, and is tried again: this
+        // one after the others, or the same one could stop them all time after time.
+        if (!(error instanceof MailError) || error.kind !== "permanent") {
+          if (error instanceof MailError && (error.kind === "auth" || error.kind === "expired"))
+            throw error;
+          const held = await note(sql, queue.id, message.internetId, "held", UNREAD);
+          const wait = 5 * 60_000 * 2 ** Math.min(held?.tries ?? 1, TRIES);
+          await sql`update desk_mail set next_at = ${Date.now() + wait}::bigint
+            where queue_id = ${queue.id} and direction = 'in' and outcome = 'held'
+              and internet_message_id = ${message.internetId}`;
+          throw error;
+        }
         await note(sql, queue.id, message.internetId, "held", error.message);
         continue;
       }
@@ -143,18 +160,18 @@ async function note(
   messageId: string,
   outcome: Outcome,
   reason = "",
-  more: { packageId?: string; commentId?: string; nextAt?: number } = {},
+  more: { packageId?: string; commentId?: string; nextAt?: number; bytes?: number } = {},
 ): Promise<{ tries: number } | null> {
   const [row] = await tx<{ tries: number }>`
     insert into desk_mail (id, queue_id, direction, kind, internet_message_id, package_id, comment_id,
-      outcome, reason, tries, next_at, at)
+      outcome, reason, tries, next_at, at, bytes)
     values (${randomUUID()}, ${queueId}, 'in', 'mail', ${messageId}, ${more.packageId ?? null},
       ${more.commentId ?? null}, ${outcome}, ${reason.slice(0, 300)}, 1, ${more.nextAt ?? null}::bigint,
-      ${Date.now()}::bigint)
+      ${Date.now()}::bigint, ${more.bytes ?? 0}::bigint)
     on conflict (queue_id, direction, internet_message_id) do update
       set outcome = excluded.outcome, reason = excluded.reason, package_id = excluded.package_id,
         comment_id = excluded.comment_id, tries = desk_mail.tries + 1, next_at = excluded.next_at,
-        at = excluded.at
+        at = excluded.at, bytes = excluded.bytes
       where desk_mail.outcome = 'held'
     returning tries
   `;
@@ -192,16 +209,16 @@ export async function takeMail(
     await problem(
       sql,
       queue.id,
-      "Quien guardó la cola ya no dirige el proyecto: lo que llega espera a que alguien la guarde otra vez.",
+      "Quien guardó la cola ya no dirige el proyecto: lo que llega y lo que sale espera a que alguien la guarde otra vez.",
     );
     return hold("Quien guardó la cola ya no dirige el proyecto.");
   }
-  const crowd = await tooMany(sql, queue, from);
-  if (crowd) return hold(crowd, Date.now() + HOUR);
   const verified = isVerified(headers, queue.authserv_id, from);
+  const crowd = await tooMany(sql, queue, from, verified);
+  if (crowd) return hold(crowd, Date.now() + HOUR);
   const files: Files = { kept: [], out: [] };
   try {
-    await keepFiles(sql, queue, mail, files);
+    await keepFiles(sql, queue, mail, files, verified);
     const done = await write(sql, queue, messageId, { mail, headers, from, verified, files });
     if (!done) await dropFiles(sql, files.kept);
     else {
@@ -238,7 +255,12 @@ function headOf(raw: Uint8Array): string {
   return end ? text.slice(0, end.index) : text;
 }
 
-async function tooMany(sql: Sql, queue: Queue, from: string): Promise<string | null> {
+async function tooMany(
+  sql: Sql,
+  queue: Queue,
+  from: string,
+  verified: boolean,
+): Promise<string | null> {
   const since = Date.now() - HOUR;
   const [row] = await sql<{ one: number; all: number }>`
     select (select count(*) from desk_mail m where m.queue_id = ${queue.id} and m.direction = 'in'
@@ -248,14 +270,28 @@ async function tooMany(sql: Sql, queue: Queue, from: string): Promise<string | n
         and m.direction = 'in' and r.email = ${from} and m.at > ${since}::bigint)::int as one
   `;
   if (Number(row!.one) >= FROM_ONE) return "Esa dirección ha escrito demasiado en una hora.";
-  return Number(row!.all) >= IN_ALL ? "Han llegado demasiados correos en una hora." : null;
+  return Number(row!.all) >= (verified ? IN_ALL : IN_ALL_UNCHECKED)
+    ? "Han llegado demasiados correos en una hora."
+    : null;
 }
 
 type Kept = { key: string; name: string; mime: string; size: number };
 type Files = { kept: Kept[]; out: string[] };
 
 /** Store what is attached, checked as any upload. What stays out is said in the ticket. */
-async function keepFiles(sql: Sql, queue: Queue, mail: Email, { kept, out }: Files): Promise<void> {
+async function keepFiles(
+  sql: Sql,
+  queue: Queue,
+  mail: Email,
+  { kept, out }: Files,
+  verified: boolean,
+): Promise<void> {
+  if (!mail.attachments.length) return;
+  const [today] = await sql<{ bytes: number }>`
+    select coalesce(sum(bytes), 0)::float8 as bytes from desk_mail
+    where queue_id = ${queue.id} and direction = 'in' and at > ${Date.now() - 24 * HOUR}::bigint
+  `;
+  const room = (verified ? DAY_BYTES : DAY_BYTES_UNCHECKED) - Number(today!.bytes);
   let total = 0;
   for (const file of mail.attachments) {
     const bytes = bytesOf(file);
@@ -266,7 +302,7 @@ async function keepFiles(sql: Sql, queue: Queue, mail: Email, { kept, out }: Fil
     if (
       kept.length >= FILES ||
       bytes.byteLength > FILE_BYTES ||
-      total > ALL_BYTES ||
+      total > Math.min(ALL_BYTES, room) ||
       riskyAttachment(name) ||
       (await checkSpace(sql, {
         ownerId: queue.intake_by!,
@@ -359,6 +395,7 @@ async function write(
       await keepWorkFile(tx, actor, { ...file, packageId, evidence: false });
     await note(tx, queue.id, messageId, known ? "comment" : "ticket", "", {
       packageId,
+      bytes: files.kept.reduce((sum, file) => sum + file.size, 0),
       ...(commentId ? { commentId } : {}),
     });
     if (!known) await queueMail(tx, { packageId, kind: "ack" });

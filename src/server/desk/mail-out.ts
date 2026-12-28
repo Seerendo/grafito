@@ -7,6 +7,7 @@ import type { Sql } from "@/lib/db";
 import { decrypt } from "@/server/crypto";
 import { mailReady, readMailSettings, sendMail, type Mail } from "@/server/mail";
 import { buildConnector, connectorAccount } from "@/server/mail/accounts";
+import { LEVEL, levelIn } from "@/server/projects/access";
 import { CLOSED, mayGoOut, newMessageId, publicUrl, type DeskMail } from "./outbox";
 
 /**
@@ -19,6 +20,8 @@ const MINUTE = 60_000;
 /** How long whoever sends one has it for; if they fall, another sends it, with the same id. */
 const LEASE = 5 * MINUTE;
 const TRIES = 6;
+/** How long what nobody answers for waits until it is looked at again. */
+const HOUR = 60 * MINUTE;
 const AT_ONCE = 10;
 
 type Waiting = {
@@ -27,6 +30,9 @@ type Waiting = {
   tries: number;
   message_id: string;
   package_id: string;
+  queue_id: string;
+  project_id: string;
+  intake_by: string | null;
   comment_id: string | null;
   mail_account_id: string | null;
   queue: string;
@@ -42,6 +48,9 @@ type Waiting = {
   earlier: string[];
   answers: string | null;
 };
+
+const NOBODY =
+  "Quien guardó la cola ya no dirige el proyecto: lo que llega y lo que sale espera a que alguien la guarde otra vez.";
 
 /** What never goes, however many times it is tried. */
 class Never extends Error {}
@@ -61,7 +70,8 @@ export async function sendDesk(sql: Sql, now = Date.now()): Promise<number> {
 async function sendOne(sql: Sql, id: string, now: number): Promise<void> {
   const [row] = await sql<Waiting>`
     select m.id, m.kind, m.tries, m.internet_message_id as message_id, m.package_id, m.comment_id,
-      q.mail_account_id, q.name as queue, c.code, w.number, w.title, w.deleted_at is not null as trashed,
+      q.mail_account_id, q.name as queue, c.code, w.number,
+      coalesce(t.asked_title, w.title) as title, q.id as queue_id, w.project_id, q.intake_by, w.deleted_at is not null as trashed,
       r.email, t.link_sealed, o.author_name as author,
       case when o.public and o.deleted_at is null then o.body end as body, f.locale,
       (select coalesce(array_agg(e.internet_message_id order by e.at), '{}') from (
@@ -90,6 +100,15 @@ async function sendOne(sql: Sql, id: string, now: number): Promise<void> {
     if (row.kind === "reply" && row.body === null)
       throw new Never("El comentario se eliminó antes de enviarlo.");
     if (!(await mayGoOut(sql, row.package_id))) throw new Never(CLOSED);
+    // It goes out of their mailbox, or in their name: only while they answer for the queue.
+    if (!row.intake_by || (await levelIn(sql, row.intake_by, row.project_id)) < LEVEL.manage) {
+      await sql`update desk_queue set problem = ${NOBODY} where id = ${row.queue_id}`;
+      await sql`
+        update desk_mail set reason = ${NOBODY}, tries = tries - 1, next_at = ${now + HOUR}::bigint
+        where id = ${id} and outcome = 'waiting'
+      `;
+      return;
+    }
     await deliver(sql, row.mail_account_id, row.queue, row.email, written(row));
     await end("sent", "");
   } catch (error) {
