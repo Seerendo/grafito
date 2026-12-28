@@ -135,6 +135,18 @@ test("a sheet is chosen by its name, and a missing one is said", () => {
   refused(() => readXlsx({ read: () => null }), /No es un XLSX/);
 });
 
+test("a sheet that is never closed, or repeats a text without end, is refused at once", () => {
+  const started = Date.now();
+  refused(() => rows("<row>".repeat(300_000)), /dañado/);
+  refused(() => rows(`<row>${"<c>".repeat(300_000)}</row>`), /dañado/);
+  refused(() => rows("", { "xl/sharedStrings.xml": "<si>".repeat(300_000) }), /dañado/);
+  assert.deepEqual(rows("<row ".repeat(300_000)), []);
+  assert.ok(Date.now() - started < 5000, "walked once");
+  const many = `<row>${'<c t="s"><v>0</v></c>'.repeat(100)}</row>`.repeat(30);
+  const shared = `<sst><si><t>${"a".repeat(40_000)}</t></si></sst>`;
+  refused(() => rows(many, { "xl/sharedStrings.xml": shared }), /demasiado texto/);
+});
+
 // ── Text separated by commas, semicolons or tabs ─────────────────────────────
 
 const utf16 = (text: string, big: boolean) => {

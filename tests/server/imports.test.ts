@@ -223,6 +223,41 @@ test("undone, it takes away what nobody has touched, and it can be brought again
   );
 });
 
+test("undoing leaves what others wrote in, whenever they did it", async () => {
+  const id = await project();
+  const one = await take(id, TABLE);
+  ok(await move(one, "start"));
+  await run(one);
+  const [first, second] = await rows(id);
+  await sql`insert into work_comment (id, package_id, author_id, author_name, body, created_at)
+    values ('de-blas', ${second.id}, 'blas', 'Blas', 'Empiezo yo', 0)`;
+  ok(await move(one, "undo"));
+  assert.equal((await run(one)).state, "undone");
+  assert.deepEqual(
+    (await rows(id)).map((row) => row.title),
+    [second.title],
+  );
+  assert.notEqual(first.title, second.title);
+});
+
+test("an import waits when its project is archived, and goes on after", async () => {
+  const id = await project();
+  const one = await take(id, TABLE);
+  ok(await move(one, "start"));
+  await sql`update project set archived_at = 1 where id = ${id}`;
+  assert.equal((await run(one)).state, "paused");
+  assert.equal(
+    (
+      await sql`select 1 from work_import_row where import_id = ${one}
+    and state = 'failed'`
+    ).length,
+    0,
+  );
+  await sql`update project set archived_at = null where id = ${id}`;
+  ok(await move(one, "start"));
+  assert.equal((await run(one)).state, "done");
+});
+
 test("a row that does not fit stops only itself, and who loses the project stops it all", async () => {
   const id = await project();
   const one = await take(
@@ -428,8 +463,13 @@ test("a project of OpenProject comes with its comments, files, hours and links",
   assert.equal(hoja.above, "Raíz");
   const [comment] = await sql<any>`select * from work_comment where package_id = ${hoja.id}`;
   assert.deepEqual(
-    [comment.author_id, comment.body, Number(comment.created_at)],
-    [null, "Hecho <img src=x onerror=1>", Date.parse("2026-02-01T09:00:00Z")],
+    [comment.author_id, comment.author_name, comment.body, Number(comment.created_at)],
+    [
+      null,
+      "Rosa Paz (OpenProject)",
+      "Hecho <img src=x onerror=1>",
+      Date.parse("2026-02-01T09:00:00Z"),
+    ],
   );
   const files = await sql<any>`select name, size from work_file where package_id = ${hoja.id}`;
   assert.deepEqual(files, [{ name: "plano.txt", size: 4 }]);
@@ -439,7 +479,7 @@ test("a project of OpenProject comes with its comments, files, hours and links",
   assert.equal((await sql`select 1 from work_comment where body = 'Secreto'`).length, 0);
   const [hours] =
     await sql<any>`select user_id, user_name, minutes from work_time_entry where package_id = ${hoja.id}`;
-  assert.deepEqual(hours, { user_id: null, user_name: "Rosa Paz", minutes: 90 });
+  assert.deepEqual(hours, { user_id: null, user_name: "Rosa Paz (OpenProject)", minutes: 90 });
   assert.equal((await sql`select 1 from work_relation where from_id = ${raiz.id}`).length, 1);
   const [wait] = await sql<any>`select from_id, lag from work_dependency where to_id = ${otra.id}`;
   assert.deepEqual(wait, { from_id: hoja.id, lag: 2 });
@@ -463,5 +503,58 @@ test("a project of OpenProject comes with its comments, files, hours and links",
   assert.equal((await rows(id)).length, 3);
   assert.equal((await sql`select 1 from work_comment where package_id = ${hoja.id}`).length, 1);
   assert.equal((await sql`select 1 from work_time_entry where package_id = ${hoja.id}`).length, 1);
+  openproject.useTransport(null);
+});
+
+test("a server that never ends, or answers nonsense, is given up, and its key goes", async () => {
+  const id = await project();
+  const answers = (page: (path: string) => unknown) =>
+    openproject.useTransport(async (to: any) => {
+      const path = to.path.replace("/op/api/v3", "");
+      const body = path.startsWith("/projects/web")
+        ? { _type: "Project", id: 5, name: "Web" }
+        : page(path);
+      return { status: 200, headers: {}, body: JSON.stringify(body) };
+    });
+  answers(() => ({ ...list([wp(1, "De otro", {}, { project: { href: "/x/6" } })]), total: 1e9 }));
+  const endless = ok(await from(id));
+  const after = await run(endless.id);
+  assert.deepEqual([after.state, after.secret], ["failed", null]);
+  assert.equal(
+    (await sql`select 1 from work_import where id = ${endless.id} and finished_at > 0`).length,
+    1,
+  );
+
+  answers((path) => list(path.startsWith("/projects/5") ? [null, 7, wp(1, "Una")] : [null]));
+  const odd = ok(await from(id));
+  assert.equal((await run(odd.id)).state, "draft");
+
+  const future = { hours: "PT30H", spentOn: "2026-03-02", comment: null };
+  answers((path) =>
+    path.startsWith("/time_entries")
+      ? list([
+          { id: 1, ...future, _links: { entity: { href: "/x/1" } } },
+          {
+            id: 2,
+            ...future,
+            hours: "PT1H",
+            spentOn: "2999-01-01",
+            _links: { entity: { href: "/x/1" } },
+          },
+        ])
+      : list(path.startsWith("/projects/5") ? [wp(1, "Una")] : []),
+  );
+  const hours = ok(await from(id));
+  await run(hours.id);
+  ok(await move(hours.id, "start"));
+  await run(hours.id);
+  assert.equal((await sql`select 1 from work_time_entry where project_id = ${id}`).length, 0);
+  assert.equal(
+    (
+      await sql`select 1 from work_import_row where import_id = ${hours.id}
+    and kind = 'time' and state = 'failed'`
+    ).length,
+    2,
+  );
   openproject.useTransport(null);
 });

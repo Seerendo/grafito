@@ -30,6 +30,8 @@ import { hereOf, importActor, Later, Paused, settle, Stopped, type Row } from ".
 
 const TURN_MS = 4_000;
 const LEASE_MS = 120_000;
+/** Turns in a row that may end in something unexpected. */
+const MOST_FAILURES = 5;
 const KEPT_MS = 30 * 86_400_000;
 
 export async function tendImports(sql: Sql): Promise<void> {
@@ -40,7 +42,7 @@ export async function tendImports(sql: Sql): Promise<void> {
     const [row] = await sql<ImportRow>`
       update work_import set lease_until = ${Date.now() + LEASE_MS}::bigint where id = (
         select id from work_import where state in ('reading', 'running', 'undoing')
-          and lease_until < ${Date.now()}::bigint
+          and lease_until <= ${Date.now()}::bigint
         order by lease_until, created_at limit 1 for update skip locked)
       returning *
     `;
@@ -71,11 +73,15 @@ async function turn(sql: Sql, claimed: ImportRow, until: number): Promise<void> 
     const actor = importActor(claimed.created_by, claimed.created_name);
     const row = await readImport(sql, actor, id);
     if (row.state === "reading") {
-      while (Date.now() < until)
+      while (Date.now() < until) {
+        // The other server may take its time with each page.
+        await sql`update work_import set lease_until = ${Date.now() + LEASE_MS}::bigint
+          where id = ${id}`;
         if (!(await readMore(sql, actor, row))) {
           await guessImport(sql, actor, id);
           break;
         }
+      }
     } else {
       const fields = (await readFields(sql)) as Field[];
       while (Date.now() < until) {
@@ -91,6 +97,7 @@ async function turn(sql: Sql, claimed: ImportRow, until: number): Promise<void> 
         }
       }
     }
+    if (row.failures) await sql`update work_import set failures = 0 where id = ${id}`;
   } catch (error) {
     if (error instanceof Paused) return;
     if (error instanceof Later) {
@@ -98,19 +105,38 @@ async function turn(sql: Sql, claimed: ImportRow, until: number): Promise<void> 
       await sql`update work_import set problem = ${error.message} where id = ${id}`;
     } else if (error instanceof Stopped || error instanceof ProjectError) {
       // Their access is gone, the project was archived, or the other server does not want to.
-      await sql`
-        update work_import set state = case when state = 'reading' then 'failed' else 'paused' end,
-          problem = ${error.message} where id = ${id} and state in ('reading', 'running', 'undoing')
-      `;
+      await stop(sql, id, error.message);
     } else {
       console.error("[imports]", (error as Error).message);
       wait = 60_000;
+      const [now] = await sql<{ failures: number }>`
+        update work_import set failures = failures + 1 where id = ${id} returning failures
+      `;
+      if (Number(now?.failures) >= MOST_FAILURES)
+        await stop(sql, id, "Se paró por un fallo inesperado que se repite.");
     }
   } finally {
-    await sql`
-      update work_import set lease_until = ${wait ? Date.now() + wait : 0}::bigint where id = ${id}
-    `;
+    // Behind the others that wait: a long one does not take all the turns.
+    await sql`update work_import set lease_until = ${Date.now() + wait}::bigint where id = ${id}`;
   }
+}
+
+/** One that was being read is over, and its key goes; the others are gone on with by a person. */
+const stop = (sql: Sql, id: string, problem: string) => sql`
+  update work_import set problem = ${problem}, failures = 0,
+    secret = case when state = 'reading' then null else secret end,
+    finished_at = case when state = 'reading' then ${Date.now()}::bigint else finished_at end,
+    state = case when state = 'reading' then 'failed' else 'paused' end
+  where id = ${id} and state in ('reading', 'running', 'undoing')
+`;
+
+/** In an archived project nothing is written: it waits, instead of failing row by row. */
+async function requireOpen(sql: Sql, row: ImportRow): Promise<void> {
+  const [project] = await sql<{ archived_at: number | null }>`
+    select archived_at from project where id = ${row.project_id}
+  `;
+  if (!project || project.archived_at !== null)
+    throw new Stopped("El proyecto está archivado: recupéralo para cambiarlo.");
 }
 
 /** What is next: all the packages, then what ties them, then what hangs from them. */
@@ -174,18 +200,22 @@ async function alone(
     if (error instanceof Paused || error instanceof Later || error instanceof Stopped) throw error;
     // Without access nothing else will go either: it stops instead of failing one by one.
     await readImport(sql, importActor(row.created_by!, row.created_name), row.id);
+    await requireOpen(sql, row);
     await settle(sql, row, n, failed, [whyNot(error)]);
   }
 }
 
 async function bring(sql: Sql, actor: Actor, row: ImportRow, fields: Field[], one: Row) {
-  if (one.kind === "detail") return bringDetail(sql, actor, row, one);
+  if (one.kind === "detail") {
+    await requireOpen(sql, row);
+    return bringDetail(sql, actor, row, one);
+  }
   await alone(
     sql,
     row,
     one.n,
     async (tx) => {
-      if (one.kind === "time") return bringTime(tx, row, one.n, one.data as TimeData);
+      if (one.kind === "time") return bringTime(tx, actor, row, one.n, one.data as TimeData);
       if (one.kind === "link") return tie(tx, actor, row, one.n, one.data as LinkData);
       return one.state === "waiting"
         ? make(tx, actor, row, fields, one)
@@ -309,6 +339,11 @@ async function place(tx: Sql, actor: Actor, row: ImportRow, one: Row): Promise<v
   const mine = await hereOf(tx, row, externalOf(item, one.n));
   const notes: Note[] = [];
   if (!mine) return settle(tx, row, one.n, "done");
+  // All that it may need, in the order of whoever plans: the project, the links and the tree.
+  if (item.parent || item.follows.length) {
+    await tx`select 1 from project where id = ${row.project_id} for no key update`;
+    await holdPackage(tx, actor, mine.id, undefined, { tree: true, links: true });
+  }
   if (item.parent) {
     const above = await hereOf(tx, row, item.parent);
     if (!above)
@@ -317,7 +352,7 @@ async function place(tx: Sql, actor: Actor, row: ImportRow, one: Row): Promise<v
         vars: { value: item.parent },
       });
     else {
-      const held = await holdPackage(tx, actor, mine.id, undefined, { tree: true });
+      const held = await holdPackage(tx, actor, mine.id, undefined, { tree: true, links: true });
       // Moved by somebody since: theirs stands.
       if (!held.parent_id) {
         const done = await applyChange(tx, actor, held, Number(held.version), {
@@ -371,6 +406,20 @@ async function tie(tx: Sql, actor: Actor, row: ImportRow, n: number, data: LinkD
   await settle(tx, row, n, "done");
 }
 
+/** Whether somebody here wrote in it, logged hours or left a file: that is not to be taken away. */
+async function usedHere(tx: Sql, packageId: string): Promise<boolean> {
+  const [found] = await tx<{ used: boolean }>`
+    select (select count(*) from work_comment where package_id = ${packageId} and deleted_at is null)
+        > (select count(*) from work_import_item where package_id = ${packageId} and kind = 'comment')
+      or (select count(*) from work_time_entry where package_id = ${packageId})
+        > (select count(*) from work_import_item where package_id = ${packageId} and kind = 'time')
+      or (select count(*) from work_file where package_id = ${packageId})
+        > (select count(*) from work_import_item where package_id = ${packageId} and kind = 'file')
+      as used
+  `;
+  return Boolean(found?.used);
+}
+
 /** One that nobody has touched, to the trash; what others put inside it goes up. */
 async function takeAway(sql: Sql, actor: Actor, row: ImportRow, one: Row): Promise<void> {
   await alone(
@@ -378,12 +427,29 @@ async function takeAway(sql: Sql, actor: Actor, row: ImportRow, one: Row): Promi
     row,
     one.n,
     async (tx) => {
-      const [item] = await tx<{ package_id: string }>`
-        select package_id from work_import_item where project_id = ${row.project_id}
+      const [item] = await tx<{ package_id: string; version: number }>`
+        select package_id, version from work_import_item where project_id = ${row.project_id}
           and origin = ${row.origin} and kind = 'package' and external_id = ${one.external_id}
       `;
       if (item) {
-        await trashPackage(tx, actor, item.package_id, "up");
+        const held = await holdPackage(tx, actor, item.package_id, undefined, { tree: true });
+        if (Number(held.version) !== Number(item.version) || (await usedHere(tx, held.id)))
+          return settle(tx, row, one.n, "kept");
+        const inside = await tx<{ id: string; ours: boolean }>`
+          select w.id, coalesce(i.import_id = ${row.id} and i.version = w.version, false) as ours
+          from work_package w left join work_import_item i on i.package_id = w.id and i.kind = 'package'
+          where w.parent_id = ${held.id} and w.deleted_at is null
+        `;
+        // What others put inside changes, and that is heard as any other change.
+        if (inside.some((child) => !child.ours))
+          await tx`select set_config('grafito.quiet_import', 'off', true)`;
+        await trashPackage(tx, actor, held.id, "up");
+        // Going up is a change of this import, not of a person.
+        const ours = inside.filter((child) => child.ours).map((child) => child.id);
+        await tx`
+          update work_import_item set version = version + 1
+          where kind = 'package' and package_id = any(string_to_array(${ours.join("\n")}, E'\\n'))
+        `;
         // So that it can be brought again.
         await tx`delete from work_import_item where package_id = ${item.package_id}`;
       }

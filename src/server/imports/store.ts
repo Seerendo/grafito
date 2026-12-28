@@ -56,6 +56,7 @@ export type ImportRow = {
   facts: Facts;
   secret: string | null;
   cursor: unknown;
+  failures: number;
   problem: string;
   created_by: string | null;
   created_name: string;

@@ -13,9 +13,11 @@ import { AnswerTooLong, pinnedRequest, type WebAnswer } from "../pinned-request.
 import { LEVEL, ProjectError, requireLevel, type Actor } from "../projects/access.ts";
 import { newWorkKey } from "../projects/file-keys.ts";
 import { keepWorkFile } from "../projects/files.ts";
+import { holdPackage } from "../projects/packages.ts";
+import { requireTime } from "../projects/time.ts";
 import { checkSpace } from "../space.ts";
 import { begin, putRows, type Facts, type ImportRow, type NewRow } from "./store.ts";
-import { hereOf, Later, settle, Stopped, type Row } from "./write.ts";
+import { hereOf, Later, Paused, settle, Stopped, type Row } from "./write.ts";
 
 /**
  * A project of OpenProject, by its official API (v3), only reading. The key is of the person who
@@ -35,6 +37,7 @@ type Cursor = {
   /** What each of its own fields is called, by the form it is in. */
   schemas: Record<string, Record<string, string>>;
   people: Record<string, string>;
+  empty?: number;
 };
 
 export type LinkData = { kind: RelationKind | "follows"; from: string; to: string; lag: number };
@@ -49,6 +52,13 @@ export type TimeData = {
 
 const PAGE = 100;
 const MOST_ROWS = 200_000;
+/** Pages of one import, and those in a row that may bring nothing: a server says how many it has. */
+const MOST_PAGES = 10_000;
+const MOST_EMPTY = 20;
+/** Names of fields of its own, and forms that say them. */
+const MOST_FIELDS = 500;
+const MOST_SCHEMAS = 200;
+const LONG = 50_000;
 const ANSWER_BYTES = 20 * 1024 * 1024;
 const FILE_BYTES = 50 * 1024 * 1024;
 const WAITS = [0, 5_000, 30_000];
@@ -167,13 +177,15 @@ const link = (one: Hal, name: string): Link => {
   const found = links(one)[name];
   return (Array.isArray(found) ? found[0] : found) ?? {};
 };
-const titleOf = (one: Hal, name: string) => text(link(one, name).title);
+const titleOf = (one: Hal, name: string) => text(link(one, name).title).slice(0, 500);
 /** The last part of an address of theirs, which is the id. */
 const idOf = (href: unknown): string => /\/([^/?#]+)$/.exec(text(href))?.[1] ?? "";
 const raw = (value: unknown): string => text((value as Hal | null)?.raw);
 const elements = (page: Hal): Hal[] => {
   const found = (page._embedded as Hal | undefined)?.elements;
-  return Array.isArray(found) ? (found as Hal[]) : [];
+  return Array.isArray(found)
+    ? found.filter((one): one is Hal => one !== null && typeof one === "object")
+    : [];
 };
 const instant = (value: unknown): number | null => {
   const at = Date.parse(text(value));
@@ -198,19 +210,21 @@ export function itemFrom(one: Hal, names: Record<string, string>): Item {
     const linked = links(one)[key];
     const value = linked
       ? (Array.isArray(linked) ? linked : [linked])
-          .map((item) => text(item.title))
+          .map((item) => text(item?.title))
           .filter(Boolean)
           .join(", ")
       : one[key];
     const plain =
       value !== null && typeof value === "object" ? raw(value) : (value as SheetValue | undefined);
-    if (plain !== undefined && plain !== null && plain !== "") fields[name] = plain;
+    if (plain !== undefined && plain !== null && plain !== "")
+      fields[name] = typeof plain === "string" ? plain.slice(0, LONG) : plain;
   }
   const at = day(one.date);
   return {
     id: text(one.id),
-    title: text(one.subject).trim(),
-    description: raw(one.description),
+    // One more than what fits, so that it is still said that it was cut.
+    title: text(one.subject).trim().slice(0, 301),
+    description: raw(one.description).slice(0, LONG + 1),
     type: titleOf(one, "type"),
     status: titleOf(one, "status"),
     priority: titleOf(one, "priority"),
@@ -340,6 +354,8 @@ export async function readMore(sql: Sql, actor: Actor, row: ImportRow): Promise<
   const facts: Facts = structuredClone(row.facts);
   const rows: NewRow[] = [];
   let more: boolean;
+  if (cursor.page > MOST_PAGES || (cursor.empty ?? 0) > MOST_EMPTY)
+    throw new Stopped("Ese servidor no termina de decir lo que tiene.");
   if (cursor.step === "packages") {
     const page = await read(
       secret,
@@ -349,6 +365,7 @@ export async function readMore(sql: Sql, actor: Actor, row: ImportRow): Promise<
     const mine = elements(page).filter(
       (one) => !link(one, "project").href || idOf(link(one, "project").href) === cursor.project,
     );
+    const fields = new Set(facts.fields);
     for (const one of mine) {
       const names = await namesIn(secret, cursor, text(link(one, "schema").href));
       const item = itemFrom(one, names);
@@ -356,11 +373,11 @@ export async function readMore(sql: Sql, actor: Actor, row: ImportRow): Promise<
         const { href, title } = link(one, role);
         if (href && title) cursor.people[idOf(href)] = title.slice(0, 200);
       }
-      for (const name of Object.keys(item.fields))
-        if (!facts.fields!.includes(name)) facts.fields!.push(name);
+      for (const name of Object.keys(item.fields)) if (fields.size < MOST_FIELDS) fields.add(name);
       rows.push({ kind: "package", external: item.id, data: item });
       rows.push({ kind: "detail", external: item.id, data: { id: item.id } });
     }
+    facts.fields = [...fields];
     const ids = mine.map((one) => text(one.id)).filter(Boolean);
     if (ids.length) rows.push(...(await linksAmong(secret, ids, facts)));
     more = hasMore(page, cursor.page);
@@ -390,21 +407,24 @@ export async function readMore(sql: Sql, actor: Actor, row: ImportRow): Promise<
           day: spent,
           minutes,
           kind: titleOf(one, "activity"),
-          note: raw(one.comment),
+          note: raw(one.comment).slice(0, 2000),
         } satisfies TimeData,
       });
     }
     more = !!answer.json && hasMore(answer.json, cursor.page);
     cursor.page += 1;
   }
+  cursor.empty = rows.length ? 0 : (cursor.empty ?? 0) + 1;
   if (cursor.n + rows.length > MOST_ROWS)
     throw new Stopped("El proyecto es demasiado grande para traerlo de una vez.");
   await sql.transaction(async (tx) => {
     await requireLevel(tx, actor.id, row.project_id, LEVEL.manage);
-    const [still] = await tx<{ state: string }>`
-      select state from work_import where id = ${row.id} for update
+    const [still] = await tx<{ state: string; n: number | null }>`
+      select state, (cursor ->> 'n')::float8 as n from work_import where id = ${row.id} for update
     `;
-    if (still?.state !== "reading") throw new Stopped("Ya no se está leyendo.");
+    // Another server went on with it, for this one took too long.
+    if (still?.state !== "reading" || Number(still.n) !== (row.cursor as Cursor).n)
+      throw new Paused();
     // A relation is read from both of its ends.
     const known = new Set(
       (
@@ -445,13 +465,13 @@ async function namesIn(
   const id = idOf(href);
   if (!/^\d+-\d+$/.test(id)) return {};
   if (!cursor.schemas[id]) {
+    if (Object.keys(cursor.schemas).length >= MOST_SCHEMAS) return {};
     const answer = await patient(() => get(secret, `api/v3/work_packages/schemas/${id}`));
-    cursor.schemas[id] = Object.fromEntries(
-      Object.entries(answer.json ?? {}).flatMap(([key, value]) => {
-        const name = text((value as Hal | null)?.name).trim();
-        return /^customField\d+$/.test(key) && name ? [[key, name.slice(0, 200)]] : [];
-      }),
-    );
+    const names = Object.entries(answer.json ?? {}).flatMap(([key, value]) => {
+      const name = text((value as Hal | null)?.name).trim();
+      return /^customField\d+$/.test(key) && name ? [[key, name.slice(0, 200)]] : [];
+    });
+    cursor.schemas[id] = Object.fromEntries(names.slice(0, MOST_FIELDS));
   }
   return cursor.schemas[id]!;
 }
@@ -496,7 +516,10 @@ const note = (tx: Sql, row: ImportRow, kind: string, external: string, packageId
     ${Date.now()}::bigint)
 `;
 
-export async function bringTime(tx: Sql, row: ImportRow, n: number, data: TimeData) {
+/** Somebody of the other server: whoever has that name here did not say it. */
+const there = (name: string) => (name ? `${name.slice(0, 180)} (OpenProject)` : "OpenProject");
+
+export async function bringTime(tx: Sql, actor: Actor, row: ImportRow, n: number, data: TimeData) {
   const [at] = await tx<{ external_id: string }>`
     select external_id from work_import_row where import_id = ${row.id} and n = ${n}::integer
   `;
@@ -508,17 +531,18 @@ export async function bringTime(tx: Sql, row: ImportRow, n: number, data: TimeDa
     return settle(tx, row, n, "failed", [
       { message: "Lo suyo no ha venido: {value}", vars: { value: data.package } },
     ]);
-  if (data.minutes < 1 || data.minutes > 1440) throw new ProjectError("Son más de 24 horas.");
+  const held = await holdPackage(tx, actor, mine.id);
   // Of whoever a person said that it is; if nobody, with their name, and of nobody.
   const userId = row.settings.words.person[data.person] || null;
   const [person] = userId
     ? await tx<{ name: string }>`select name from "user" where id = ${userId}`
     : [];
+  await requireTime(tx, held, person ? userId : null, data.day, data.minutes);
   await tx`
     insert into work_time_entry (id, project_id, package_id, user_id, user_name, spent_on, minutes,
       kind, note, created_at, updated_at)
     values (${randomUUID()}, ${row.project_id}, ${mine.id}, ${person ? userId : null},
-      ${person?.name ?? data.person.slice(0, 200)}, ${data.day}::date, ${data.minutes}::integer,
+      ${person?.name ?? there(data.person)}, ${data.day}::date, ${data.minutes}::integer,
       ${data.kind.slice(0, 80)}, ${storableText(data.note).slice(0, 2000)}, ${Date.now()}::bigint,
       ${Date.now()}::bigint)
   `;
@@ -576,7 +600,7 @@ async function comments(
     const by = idOf(href);
     if (by && !title && !people[by] && /^\d+$/.test(by)) {
       const person = await patient(() => get(secret, `api/v3/users/${by}`));
-      people[by] = text(person.json?.name).slice(0, 200) || "OpenProject";
+      people[by] = text(person.json?.name).slice(0, 200);
     }
     const external = text(one.id);
     await sql.transaction(async (tx) => {
@@ -585,7 +609,7 @@ async function comments(
       if (!external || (await known(tx, row, "comment", external))) return;
       await tx`
         insert into work_comment (id, package_id, author_name, body, created_at)
-        values (${randomUUID()}, ${packageId}, ${title || people[by] || "OpenProject"},
+        values (${randomUUID()}, ${packageId}, ${there(text(title) || (people[by] ?? ""))},
           ${storableText(raw(one.comment)).trim().slice(0, 50_000)},
           ${Math.min(instant(one.createdAt) ?? Date.now(), Date.now())}::bigint)
       `;
@@ -635,11 +659,16 @@ async function files(
       left("No se pudo descargar: {value}");
       continue;
     }
+    // What it weighs, and not what it was said to.
+    if (await checkSpace(sql, { ...room, bytes: bytes.byteLength })) {
+      left("No queda sitio para él: {value}");
+      continue;
+    }
     const sum = one.digest as { algorithm?: string; hash?: string } | undefined;
     if (
       sum?.hash &&
       (sum.algorithm === "md5" || sum.algorithm === "sha256") &&
-      createHash(sum.algorithm).update(bytes).digest("hex") !== sum.hash.toLowerCase()
+      createHash(sum.algorithm).update(bytes).digest("hex") !== text(sum.hash).toLowerCase()
     ) {
       left("Llegó distinto de como estaba, y no se guarda: {value}");
       continue;

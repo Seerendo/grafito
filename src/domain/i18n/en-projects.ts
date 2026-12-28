@@ -2284,8 +2284,8 @@ export const enProjects: Record<string, string> = {
   "No dice bien quién lo envía.": "It does not say properly who sends it.",
   "Quien guardó la cola ya no dirige el proyecto.":
     "Whoever saved the queue no longer manages the project.",
-  "Quien guardó la cola ya no dirige el proyecto: lo que llega espera a que alguien la guarde otra vez.":
-    "Whoever saved the queue no longer manages the project: what arrives waits until somebody saves it again.",
+  "Quien guardó la cola ya no dirige el proyecto: lo que llega y lo que sale espera a que alguien la guarde otra vez.":
+    "Whoever saved the queue no longer manages the project: what comes in and what goes out waits for somebody to save it again.",
   "Hay correos que no se han podido convertir en tickets. Al guardar la cola se intenta otra vez.":
     "Some mails could not be made into tickets. Saving the queue tries them again.",
   "No se guardaron estos adjuntos: {0}": "These attachments were not kept: {0}",
@@ -2654,4 +2654,12 @@ export const enProjects: Record<string, string> = {
   "{0} tareas después": "{0} tasks after",
   "Seguir editando": "Keep editing",
   "Archivar el proyecto": "Archive the project",
+  "El buzón no ha dado el mensaje. Se intenta otra vez.":
+    "The mailbox did not give the message. It is tried again.",
+  "Ese servidor no termina de decir lo que tiene.":
+    "That server never finishes saying what it has.",
+  "Se paró por un fallo inesperado que se repite.":
+    "It stopped because of an unexpected failure that repeats.",
+  "La hoja «{0}» tiene demasiado texto: pártela en varias.":
+    "The sheet “{0}” has too much text: split it into several.",
 };

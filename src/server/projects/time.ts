@@ -253,6 +253,20 @@ export type Logged = {
 };
 
 /** Log one's own hours on a package. */
+/** What `addTime` looks at, for hours that come from another tool: with the days held too. */
+export async function requireTime(
+  tx: Sql,
+  row: Held,
+  userId: string | null,
+  day: string,
+  minutes: number,
+): Promise<void> {
+  requireMinutes(minutes);
+  if (userId) await holdDays(tx, userId, [day]);
+  await requireDay(tx, row, day);
+  await requireRoom(tx, userId, day, minutes, "");
+}
+
 export async function addTime(sql: Sql, actor: Actor, ask: NewTime): Promise<Logged> {
   const id = ask.id.toLowerCase();
   if (!UUID.test(id)) throw wrong("id", "El id debe ser un UUID.");

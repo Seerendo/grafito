@@ -8,8 +8,14 @@
 /** A cell as the file kept it. Days and times go as ISO text. */
 export type SheetValue = string | number | boolean | null;
 
-export type SheetLimits = { rows: number; columns: number; cell: number };
-export const SHEET_LIMITS: SheetLimits = { rows: 50_000, columns: 200, cell: 50_000 };
+/** `all`: the text of every cell together, for many may repeat one that is kept once in the file. */
+export type SheetLimits = { rows: number; columns: number; cell: number; all?: number };
+export const SHEET_LIMITS = {
+  rows: 50_000,
+  columns: 200,
+  cell: 50_000,
+  all: 50_000_000,
+} satisfies SheetLimits;
 
 /** A table refused, or read only up to where it says; the message is for the person. */
 export class SheetError extends Error {}
@@ -52,20 +58,40 @@ const attr = (tag: string, name: string): string | undefined => {
   return match ? decode(match[1] ?? match[2] ?? "") : undefined;
 };
 
-/** Every element of a name, with or without a namespace prefix: its attributes and its inside. */
-function* elements(xml: string, name: string): Generator<{ tag: string; inner: string }> {
-  const pattern = new RegExp(
-    `<(?:[\\w.-]+:)?${name}(\\s[^>]*?)?(?:\\/>|>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?${name}>)`,
-    "g",
-  );
-  for (const match of xml.matchAll(pattern)) yield { tag: match[1] ?? "", inner: match[2] ?? "" };
+type Element = { tag: string; inner: string; from: number; to: number };
+
+/**
+ * Every element of a name, with or without a namespace prefix: its attributes and its inside. The
+ * text is walked once: one that is never closed ends the reading, instead of being looked for again
+ * from each of the others.
+ */
+function* elements(xml: string, name: string): Generator<Element> {
+  const open = new RegExp(`<(?:[\\w.-]+:)?${name}(\\s[^<>]*|/)?>`, "g");
+  const close = new RegExp(`</(?:[\\w.-]+:)?${name}\\s*>`, "g");
+  for (let match = open.exec(xml); match; match = open.exec(xml)) {
+    const [from, after] = [match.index, open.lastIndex];
+    const tag = match[1] ?? "";
+    if (tag.endsWith("/")) {
+      yield { tag: tag.slice(0, -1), inner: "", from, to: after };
+      continue;
+    }
+    close.lastIndex = after;
+    const end = close.exec(xml);
+    if (!end) throw new SheetError("El XLSX está dañado.");
+    open.lastIndex = close.lastIndex;
+    yield { tag, inner: xml.slice(after, end.index), from, to: close.lastIndex };
+  }
 }
 
 /** The text of a string item: its runs together, without the phonetic guides of Japanese. */
-const runsText = (inner: string): string =>
-  [...elements(inner.replace(/<(?:[\w.-]+:)?rPh\b[\s\S]*?<\/(?:[\w.-]+:)?rPh>/g, ""), "t")]
-    .map((one) => decode(one.inner))
-    .join("");
+function runsText(inner: string): string {
+  let [bare, at] = ["", 0];
+  for (const guide of elements(inner, "rPh")) {
+    bare += inner.slice(at, guide.from);
+    at = guide.to;
+  }
+  return [...elements(bare + inner.slice(at), "t")].map((one) => decode(one.inner)).join("");
+}
 
 // ── Dates ────────────────────────────────────────────────────────────────────
 
@@ -82,7 +108,9 @@ function builtIn(id: number): Shown | null {
 
 /** What a written format shows. Quoted text, escapes and [brackets] say nothing; [h] is a span. */
 function written(code: string): Shown | null {
+  // Excel itself takes no format longer than this.
   const bare = code
+    .slice(0, 255)
     .replace(/"[^"]*"/g, "")
     .replace(/\\./g, "")
     .replace(/\[[^\]]*\]/g, "");
@@ -167,6 +195,7 @@ export function readXlsx(
   const where = `«${chosen.name}»`;
   const rows: SheetValue[][] = [];
   let rowNumber = 0;
+  let all = 0;
   for (const row of elements(xml, "row")) {
     rowNumber = Number(attr(row.tag, "r") ?? rowNumber + 1);
     if (!Number.isInteger(rowNumber) || rowNumber < 1) throw new SheetError("El XLSX está dañado.");
@@ -202,6 +231,9 @@ export function readXlsx(
         throw new SheetError(
           `La celda ${ref ?? column} de la hoja ${where} pasa de ${count(limits.cell)} caracteres.`,
         );
+      if (typeof value === "string") all += value.length;
+      if (all > (limits.all ?? SHEET_LIMITS.all))
+        throw new SheetError(`La hoja ${where} tiene demasiado texto: pártela en varias.`);
       cells[column - 1] = value;
     }
     rows[rowNumber - 1] = Array.from(cells, (value) => value ?? null);
