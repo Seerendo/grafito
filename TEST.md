@@ -4114,6 +4114,20 @@ Faults told by whoever uses it, corrected and tried in Chrome with `tests/e2e/pr
 | 30 screens with 1536, 1090, 768 and 382 px: no page scrolls sideways, and at 1536 they use the width                      | ✅     |
 | Whoever configures sees where a field is used, and the names of the projects they reach only                              | ✅     |
 
+## Round 209: care of the service desk and of the imports
+
+Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts`, `tests/server/imports.test.ts` and the domain ones.
+
+| Test                                                                                                             | Result |
+| ---------------------------------------------------------------------------------------------------------------- | ------ |
+| Badly closed HTML in a mail, and badly closed XML in a sheet, cost one pass                                      | ✅     |
+| What goes out of a queue waits when nobody answers for it, and keeps the subject as it was asked                 | ✅     |
+| The portal asks and says only the fields that were chosen; an address written in another way is the same mailbox | ✅     |
+| Forgetting who asked reaches what they never confirmed                                                           | ✅     |
+| The time in the trash does not count, and a ticket opened again with no answer waits for it                      | ✅     |
+| Undoing an import leaves what others commented; an archived project pauses it                                    | ✅     |
+| Another server that never ends, or answers nonsense, is given up and its key is not kept                         | ✅     |
+
 ## Useful commands
 
 ```bash

@@ -1128,7 +1128,9 @@ search of the packages of another instance.
 
 - **A queue** takes requests in a project, as packages of one of its types, for one of its teams. Who saves it answers for it: what comes
   in is done with their access, asked each time, and if they stop managing the project it waits and the queue says why. Never as them: the
-  history says **Solicitante**, whose name and address are only in `desk_requester`, where they can be erased for good.
+  history says **Solicitante**, whose name and address are kept in `desk_requester`, where they can be erased for good along with
+  what they asked and never confirmed. The original mail stays in the mailbox, and the description of the ticket as they wrote it: whoever
+  erases somebody looks at those too.
 - **Who asks has no account.** An address, of that project only. It opens nothing in Grafito but its tickets, each by a link of 192
   random bits that is found by its hash, and that ends 90 days after closing.
 - **By mail.** The mailbox is one of whoever saves the queue, already connected in Mail, and the mail service brings its messages as
@@ -1172,6 +1174,11 @@ tickets that turn into others. A mail is kept as plain text: its HTML is not.
   waits in the report, to be compared and taken field by field; its state is never taken, since here it follows its flow.
 - **As it was there.** The first state, the dates of making and closing, and the names of who wrote come as they were; names are only text, so nobody
   is made to say anything here. Dates are manual, and links move nothing until somebody plans. The approvals of there are not approvals here.
+- **Limits.** A table brings up to 50 million characters. The other server has 10,000 pages, and 20 in a row with nothing, to end;
+  each import waits for its turn behind the others, and one that fails five times for no known reason stops.
+- **What people here did stays.** Undoing leaves what somebody changed, commented, logged hours on or attached a file to. Hours of
+  somebody with an account follow the rules of any others: no day to come, and 24 hours a day. Names of who has no account here end in
+  «(OpenProject)», so that they are not taken for somebody of the same name.
 - **In silence.** No rule, notice or webhook hears it (`grafito.quiet_import`, inside its transactions).
 - **Undoing** puts in the trash what nobody has touched since; the rest stays, and the report lists it.
 - **From OpenProject** come packages, what is inside what, relations, versions, its own fields, comments, files and hours. Hours of who is
