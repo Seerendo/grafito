@@ -1,6 +1,7 @@
 import { LEVELS } from "@/domain/classification";
 import { PERMISSION } from "@/domain/permissions";
 import { querySchema } from "@/domain/projects/query";
+import type { Sql } from "@/lib/db";
 import { apiError, type ApiCaller } from "../api.ts";
 import { logActivity } from "../audit.ts";
 import { readPolicy } from "../classification.ts";
@@ -73,6 +74,7 @@ export async function projectJson(
   const ids = fields.map((field) => field.id);
   let after: string | null = null;
   let first = true;
+  const gone: string[] = [];
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode(`${head.slice(0, -1)},"packages":[`));
@@ -84,17 +86,37 @@ export async function projectJson(
         limit: PAGE,
         fields: ids,
       });
+      gone.push(...page.packages.map((item) => item.id));
       const items = page.packages.map((item) => entry(item, page.names));
       if (items.length) controller.enqueue(encoder.encode(`${first ? "" : ","}${items.join(",")}`));
       first &&= !items.length;
       after = page.next;
       if (!after) {
-        controller.enqueue(encoder.encode("]}\n"));
+        const ties = JSON.stringify(await tiesAmong(sql, gone));
+        controller.enqueue(encoder.encode(`],${ties.slice(1)}\n`));
         controller.close();
       }
     },
   });
   return { name: project?.code ?? projectId, body };
+}
+
+/** What ties them, when both ends have gone out: of any other, nothing is said. */
+async function tiesAmong(sql: Sql, ids: readonly string[]) {
+  const list = ids.join("\n");
+  const [dependencies, relations] = await Promise.all([
+    sql`
+      with gone as (select unnest(string_to_array(${list}, E'\\n')) as id)
+      select from_id as "from", to_id as "to", type, lag, lag_unit as "lagUnit" from work_dependency
+      where from_id in (select id from gone) and to_id in (select id from gone) order by id
+    `,
+    sql`
+      with gone as (select unnest(string_to_array(${list}, E'\\n')) as id)
+      select from_id as "from", to_id as "to", kind from work_relation
+      where from_id in (select id from gone) and to_id in (select id from gone) order by id
+    `,
+  ]);
+  return { dependencies, relations };
 }
 
 const STATUS: Record<ProjectFault, number> = {

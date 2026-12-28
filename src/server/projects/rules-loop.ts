@@ -1,5 +1,6 @@
 import { getSql, type Sql } from "@/lib/db";
 import { tendDesk } from "../desk/loop.ts";
+import { tendImports } from "../imports/engine.ts";
 import { tendRules } from "./rules.ts";
 import { tendHooks } from "./work-hooks.ts";
 
@@ -24,7 +25,12 @@ function alone(name: string, look: (sql: Sql) => Promise<void>): () => void {
 /** Once in each process. What is sent outside goes apart: a slow answer does not hold the rules. */
 export function startRules(): void {
   if (globalRef.__grafitoRules__) return;
-  const looks = [alone("rules", tendRules), alone("webhooks", tendHooks), alone("desk", tendDesk)];
+  const looks = [
+    alone("rules", tendRules),
+    alone("webhooks", tendHooks),
+    alone("desk", tendDesk),
+    alone("imports", tendImports),
+  ];
   globalRef.__grafitoRules__ = setInterval(() => looks.forEach((look) => look()), EVERY_MS);
   globalRef.__grafitoRules__.unref?.();
 }

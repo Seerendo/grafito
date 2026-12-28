@@ -945,6 +945,14 @@ function Facts({
       <People pkg={pkg} people={lists.people} onChange={() => void onChange()} />
       <p className="text-xs text-faint">
         {t("Lo creó {0}", { 0: pkg.authorName || t("Alguien") })}
+        {pkg.cameFrom ? (
+          <span data-ui="came-from" className="block">
+            {t("Vino de «{0}», donde era {1}", {
+              0: pkg.cameFrom.label,
+              1: pkg.cameFrom.external,
+            })}
+          </span>
+        ) : null}
       </p>
     </aside>
   );

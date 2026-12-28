@@ -4067,6 +4067,25 @@ mailbox and a server that sends: `tests/e2e/desk.e2e.mjs`.
 | The time of a deadline is that of the calendar, stops where it is told and goes on after    | ✅     |
 | Little left and none left are told once each, and a rule hears them                         | ✅     |
 
+## Round 206: projects, phase 13 (imports and exports)
+
+Server tests: `imports.test.ts`, `imports-zip.test.ts` and `projects-export.test.ts`; of what is read, `domain/imports/` and `domain/projects/xlsx.test.ts`.
+OpenProject is a server made for the test: **it has not been tried with a real one**. In Chrome: `tests/e2e/imports.e2e.mjs`.
+
+| Test                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------- | ------ |
+| A ZIP that lies about its size, that grows too much or that names files outside is refused        | ✅     |
+| A workbook with entities is refused, and a formula gives its value                                | ✅     |
+| A table comes with its states, what is inside what and what goes before, and no rule hears it     | ✅     |
+| Looking writes nothing, and what has no place is told                                             | ✅     |
+| Brought again it repeats nothing; what changed there waits for a person, who takes what they want | ✅     |
+| Undone, what nobody touched goes to the trash and the rest stays; it can be brought again         | ✅     |
+| A row that is wrong stops only itself; without access to the project, all of it stops             | ✅     |
+| A private address, one without https or with a password in it is not asked                        | ✅     |
+| The key goes only to its server, never to where a file is kept, and is gone at the end            | ✅     |
+| Internal comments, dangerous files and those that arrive different do not come, and it is told    | ✅     |
+| What goes out has only what who asks may download                                                 | ✅     |
+
 ## Useful commands
 
 ```bash

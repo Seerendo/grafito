@@ -1886,7 +1886,7 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 Projects of an organization, with the people, teams and organizations that take part in them. It is
 off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
 work packages with their own fields and workflows, the tracker, tables, boards, a REST API, the plan
-of dates, hours, the load of people, sprints, versions, rules, notices, webhooks, repositories, security findings and a service desk. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+of dates, hours, the load of people, sprints, versions, rules, notices, webhooks, repositories, security findings, a service desk and imports. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -1979,6 +1979,9 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **Service desk** (**Soporte**). People without an account ask by mail, through a portal or by telling somebody of the project, and each request
   is a package. The team answers them in it, publicly or among themselves, with deadlines by priority that follow the calendar. The mailbox
   is one of [Email](#email) that only serves for this; the portal needs one, or the mail of the installation.
+- **From other tools** (**Importar**). A CSV or XLSX table, or a project of OpenProject with its comments, files and hours. You see how
+  it would look before anything is written, bringing it again does not repeat it, and it can be undone. Lists and hours are downloaded as CSV or
+  XLSX, and a whole project as JSON.
 - **Trash.** What is taken out comes back with its number for 30 days.
 - **History.** Each change says who, when, and what there was before. Nobody can edit it.
 - **Archiving** leaves a project to be read. Only one that is archived can be deleted, by writing its code.

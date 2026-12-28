@@ -650,6 +650,15 @@ export type NewPackage = PackagePatch & {
   id?: string;
   /** Required fields may be missing: who writes to the service desk does not know them. */
   lacking?: boolean;
+  /** It comes from another tool: as it was there, and written by whoever wrote it, as a name. */
+  imported?: {
+    /** Any of its flow, without going through it: what was approved there is not approved again. */
+    statusId: string | null;
+    author: string;
+    createdAt: number | null;
+    closedAt: number | null;
+    progress: number | null;
+  };
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -680,7 +689,7 @@ const PLAN_WRITES =
 export async function createPackage(
   sql: Sql,
   actor: Actor,
-  { projectId, id: asked, lacking = false, ...input }: NewPackage,
+  { projectId, id: asked, lacking = false, imported, ...input }: NewPackage,
 ): Promise<{ id: string; ref: string; again?: boolean }> {
   const own = asked?.toLowerCase();
   if (own !== undefined && !UUID.test(own))
@@ -745,7 +754,9 @@ export async function createPackage(
     );
     const number = Number(project.last_number);
     // What somebody without an account asks for (server/desk) is of nobody here.
-    const author = actor.via === "desk" ? null : actor.id;
+    const author = actor.via === "desk" || imported ? null : actor.id;
+    const past = imported ? await pastOf(tx, flow, imported, now) : null;
+    const born = past?.createdAt ?? now;
     const labels = JSON.stringify(next.labels ?? []);
     await tx`
       insert into work_package (id, project_id, number, type_id, parent_id, title, description,
@@ -753,14 +764,15 @@ export async function createPackage(
         responsible_id, team_id, level, start_date, end_date, deadline, labels, position,
         created_at, updated_at, found_version_id, target_version_id, reserved, fields,
         schedule_mode, duration_days, duration_from, not_before, actual_start, actual_end,
-        estimated_minutes, remaining_minutes, allocation_percent, sprint_id, story_points)
+        estimated_minutes, remaining_minutes, allocation_percent, sprint_id, story_points,
+        closed_at, progress)
       values (${id}, ${projectId}, ${number}::bigint, ${input.typeId}, ${next.parentId ?? null},
         ${next.title}, ${next.description ?? ""}, ${next.acceptance ?? ""},
-        ${flow.start}, ${next.priorityId ?? null}, ${next.severityId ?? null},
-        ${author}, ${actor.name}, ${next.assigneeId ?? null}, ${next.responsibleId ?? null},
+        ${past?.statusId ?? flow.start}, ${next.priorityId ?? null}, ${next.severityId ?? null},
+        ${author}, ${imported ? imported.author : actor.name}, ${next.assigneeId ?? null}, ${next.responsibleId ?? null},
         ${next.teamId ?? null}, ${next.classification ?? null}, ${next.startDate ?? null}::date,
         ${next.endDate ?? null}::date, ${next.deadline ?? null}::date,
-        array(select jsonb_array_elements_text(${labels}::jsonb)), ${number}, ${now}::bigint,
+        array(select jsonb_array_elements_text(${labels}::jsonb)), ${number}, ${born}::bigint,
         ${now}::bigint, ${next.foundVersionId ?? null}, ${next.targetVersionId ?? null},
         ${next.reserved ?? false}, ${JSON.stringify(custom.set)}::jsonb,
         ${next.scheduleMode ?? "manual"}, ${next.durationDays ?? null}::integer,
@@ -768,14 +780,15 @@ export async function createPackage(
         ${next.actualStart ?? null}::date, ${next.actualEnd ?? null}::date,
         ${next.estimatedMinutes ?? null}::integer, ${next.remainingMinutes ?? null}::integer,
         ${next.allocationPercent ?? 100}::integer, ${next.sprintId ?? null},
-        ${next.storyPoints ?? null}::integer)
+        ${next.storyPoints ?? null}::integer, ${past?.closedAt ?? null}::bigint,
+        ${past?.progress ?? 0}::integer)
     `;
     if (next.parentId) await requireParentLinks(tx, projectId, [next.parentId]);
     await writeChange(
       tx,
       projectId,
-      { ...actor, id: author },
-      "created",
+      { ...actor, id: actor.via === "desk" ? null : actor.id },
+      imported ? "imported" : "created",
       [
         ...given.map((field) => ({ field, to: next[field] as Change["to"] })),
         ...Object.entries(custom.set).map(([field, to]) => ({ field: nameOf(field), to })),
@@ -784,6 +797,25 @@ export async function createPackage(
     );
     return { id, ref: formatRef(type.code, number) };
   });
+}
+
+/** Where a package of another tool is left: closed, since when; and never in the future. */
+async function pastOf(tx: Sql, flow: Flow, was: NonNullable<NewPackage["imported"]>, now: number) {
+  const statusId = was.statusId ?? flow.start;
+  if (!flow.statuses.includes(statusId))
+    throw new ProjectError("Ese estado no está en el flujo de su tipo.");
+  const [status] = await tx<{ category: Category }>`
+    select category from work_choice where id = ${statusId} and kind = 'status'
+  `;
+  const createdAt = Math.min(was.createdAt ?? now, now);
+  const closed = !!status && isClosed(status.category);
+  return {
+    statusId,
+    createdAt,
+    closedAt: closed ? Math.max(createdAt, Math.min(was.closedAt ?? now, now)) : null,
+    // Open, it is never at 100.
+    progress: Math.min(was.progress ?? 0, closed ? 100 : 99),
+  };
 }
 
 // ── Changing ─────────────────────────────────────────────────────────────────

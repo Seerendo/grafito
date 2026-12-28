@@ -13,6 +13,7 @@ import { countsIn, neededFields, readFlow } from "@/domain/projects/flow";
 import type { Sql } from "@/lib/db";
 import { viewItems, type ItemPick } from "../chat-items.ts";
 import { CLOSED, mayGoOut, queueMail } from "../desk/outbox.ts";
+import { cameFrom } from "../imports/store.ts";
 import { shareForUser } from "../share.ts";
 import {
   LEVEL,
@@ -181,6 +182,8 @@ export async function readPackage(sql: Sql, actor: Actor, ref: string) {
     resolutionId: row.resolution_id,
     resolution: row.resolution_id ? { id: row.resolution_id, name: basic?.resolution ?? "" } : null,
     authorName: row.author_name,
+    /** What it was in the tool it was brought from. */
+    cameFrom: await cameFrom(sql, id),
     assigneeId: row.assignee_id,
     assigneeName: near.get(id)?.assigneeName ?? "",
     responsibleId: row.responsible_id,

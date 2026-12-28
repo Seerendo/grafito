@@ -76,6 +76,7 @@ import { Route as ApiProjectsExportIdRouteImport } from './routes/api/projects/e
 import { Route as ApiProjectsFilesIdRouteImport } from './routes/api/projects/files.$id'
 import { Route as ApiProjectsFindingsIdRouteImport } from './routes/api/projects/findings/$id'
 import { Route as ApiProjectsHookIdRouteImport } from './routes/api/projects/hook/$id'
+import { Route as ApiProjectsImportIdRouteImport } from './routes/api/projects/import/$id'
 import { Route as ApiPublicTokenTreeRouteImport } from './routes/api/public/$token.tree'
 import { Route as ApiSharedIdDownloadRouteImport } from './routes/api/shared/$id.download'
 import { Route as ApiSharedIdTreeRouteImport } from './routes/api/shared/$id.tree'
@@ -433,6 +434,11 @@ const ApiProjectsHookIdRoute = ApiProjectsHookIdRouteImport.update({
   path: '/api/projects/hook/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProjectsImportIdRoute = ApiProjectsImportIdRouteImport.update({
+  id: '/api/projects/import/$id',
+  path: '/api/projects/import/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicTokenTreeRoute = ApiPublicTokenTreeRouteImport.update({
   id: '/api/public/$token/tree',
   path: '/api/public/$token/tree',
@@ -609,6 +615,7 @@ export interface FileRoutesByFullPath {
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
   '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
+  '/api/projects/import/$id': typeof ApiProjectsImportIdRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
@@ -697,6 +704,7 @@ export interface FileRoutesByTo {
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
   '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
+  '/api/projects/import/$id': typeof ApiProjectsImportIdRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
@@ -787,6 +795,7 @@ export interface FileRoutesById {
   '/api/projects/files/$id': typeof ApiProjectsFilesIdRoute
   '/api/projects/findings/$id': typeof ApiProjectsFindingsIdRoute
   '/api/projects/hook/$id': typeof ApiProjectsHookIdRoute
+  '/api/projects/import/$id': typeof ApiProjectsImportIdRoute
   '/api/public/$token/tree': typeof ApiPublicTokenTreeRoute
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
@@ -878,6 +887,7 @@ export interface FileRouteTypes {
     | '/api/projects/files/$id'
     | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
+    | '/api/projects/import/$id'
     | '/api/public/$token/tree'
     | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
@@ -966,6 +976,7 @@ export interface FileRouteTypes {
     | '/api/projects/files/$id'
     | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
+    | '/api/projects/import/$id'
     | '/api/public/$token/tree'
     | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
@@ -1055,6 +1066,7 @@ export interface FileRouteTypes {
     | '/api/projects/files/$id'
     | '/api/projects/findings/$id'
     | '/api/projects/hook/$id'
+    | '/api/projects/import/$id'
     | '/api/public/$token/tree'
     | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
@@ -1141,6 +1153,7 @@ export interface RootRouteChildren {
   ApiProjectsFilesIdRoute: typeof ApiProjectsFilesIdRoute
   ApiProjectsFindingsIdRoute: typeof ApiProjectsFindingsIdRoute
   ApiProjectsHookIdRoute: typeof ApiProjectsHookIdRoute
+  ApiProjectsImportIdRoute: typeof ApiProjectsImportIdRoute
   ApiPublicTokenTreeRoute: typeof ApiPublicTokenTreeRoute
   ApiSharedIdDownloadRoute: typeof ApiSharedIdDownloadRoute
   ApiSharedIdTreeRoute: typeof ApiSharedIdTreeRoute
@@ -1618,6 +1631,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiProjectsHookIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/projects/import/$id': {
+      id: '/api/projects/import/$id'
+      path: '/api/projects/import/$id'
+      fullPath: '/api/projects/import/$id'
+      preLoaderRoute: typeof ApiProjectsImportIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/$token/tree': {
       id: '/api/public/$token/tree'
       path: '/api/public/$token/tree'
@@ -1991,6 +2011,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiProjectsFilesIdRoute: ApiProjectsFilesIdRoute,
   ApiProjectsFindingsIdRoute: ApiProjectsFindingsIdRoute,
   ApiProjectsHookIdRoute: ApiProjectsHookIdRoute,
+  ApiProjectsImportIdRoute: ApiProjectsImportIdRoute,
   ApiPublicTokenTreeRoute: ApiPublicTokenTreeRoute,
   ApiSharedIdDownloadRoute: ApiSharedIdDownloadRoute,
   ApiSharedIdTreeRoute: ApiSharedIdTreeRoute,

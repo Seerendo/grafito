@@ -7,7 +7,12 @@ import { isIP } from "node:net";
  * is always validated and no redirect is followed. Whoever calls checks the address first.
  */
 
-export type WebAnswer = { status: number; headers: Record<string, string>; body: string };
+export type WebAnswer = {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+  bytes?: Uint8Array;
+};
 
 export class AnswerTooLong extends Error {}
 
@@ -20,6 +25,8 @@ export function pinnedRequest(to: {
   headers?: Record<string, string>;
   body?: string;
   maxBytes: number;
+  /** A file: as `bytes`, and not as text. */
+  binary?: boolean;
   /** Without a word from the server. */
   timeoutMs: number;
   /** Ends it whatever the server does. */
@@ -64,10 +71,12 @@ export function pinnedRequest(to: {
           const flat: Record<string, string> = {};
           for (const [name, value] of Object.entries(response.headers))
             if (value !== undefined) flat[name] = Array.isArray(value) ? value.join(", ") : value;
+          const bytes = Buffer.concat(chunks);
           resolve({
             status: response.statusCode ?? 0,
             headers: flat,
-            body: Buffer.concat(chunks).toString("utf8"),
+            body: to.binary ? "" : bytes.toString("utf8"),
+            bytes: to.binary ? bytes : undefined,
           });
         });
         response.on("error", reject);

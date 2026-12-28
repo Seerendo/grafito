@@ -1156,6 +1156,39 @@ search of the packages of another instance.
 Not here: files in the portal (they can go by mail), several mailboxes for a queue, reports of how the deadlines are met, answers written beforehand, and
 tickets that turn into others. A mail is kept as plain text: its HTML is not.
 
+### 6.13 Imports and exports, phase 13
+
+**Built** (`0127_imports.sql`, `src/server/imports/`, `src/domain/imports/`, `src/components/projects/imports/`,
+`src/domain/projects/xlsx.ts`, `src/server/projects/export.ts`). In the tab **Importar** of a project, for who manages it.
+
+- **From where**: a table, CSV (commas, semicolons or tabs, in UTF-8 or UTF-16) or XLSX, up to 20 MB, 50,000 rows and 200 columns; or a
+  project of OpenProject by its API v3, which is only read, with the key of a person: what they do not see there does not come.
+- **What is read stays in rows** (`work_import_row`) for thirty days after it ends, and the file is not kept. So there is nothing for the
+  backups to miss, and going on after being cut is writing the rows that are left: each one in a transaction of its own.
+- **A person says what the words mean.** Columns, types, states, priorities, people and fields are proposed when they are called the same,
+  and looked at before anything is written. What has no place here is counted and told, and never guessed. People are only those who already
+  take part: an import gives nobody access and makes no accounts.
+- **Once.** `work_import_item` knows which package is each thing of a source: bringing it again brings what is new. What has changed there
+  waits in the report, to be compared and taken field by field; its state is never taken, since here it follows its flow.
+- **As it was there.** The first state, the dates of making and closing, and the names of who wrote come as they were; names are only text, so nobody
+  is made to say anything here. Dates are manual, and links move nothing until somebody plans. The approvals of there are not approvals here.
+- **In silence.** No rule, notice or webhook hears it (`grafito.quiet_import`, inside its transactions).
+- **Undoing** puts in the trash what nobody has touched since; the rest stays, and the report lists it.
+- **From OpenProject** come packages, what is inside what, relations, versions, its own fields, comments, files and hours. Hours of who is
+  not here keep their name and are of nobody. Internal comments are not brought, since fewer people see them there. Its key is sealed, goes only
+  to the address that was checked, and is deleted when it ends. Files pass the antivirus, the space of who brings them and their checksum.
+- **Files that are not trusted.** ZIPs have limits of entries, size and ratio, counted while they are unpacked; XML with a `DOCTYPE` is refused;
+  the value of a formula is read, never the formula.
+- **Out**: lists and hours as CSV or XLSX, where no cell can be a formula; the whole project as JSON, with what ties its packages, sent page by
+  page without a file in the server. In all of them, only what who asks may see and download, and how many were left out.
+
+What does not come from OpenProject: members and roles, workflows, the history of each package, boards, meetings, wiki and budgets, and
+its relations of inclusion. When a package was closed is not told: its last change is taken.
+
+**JTrac**: only by a table. Its Excel export is an old `.xls`: saved again as CSV or XLSX it brings what its columns say, and so it is a partial
+import, without its files nor its history. A reader of its own waits for a real export to be tried with. Not here either: reading Microsoft
+Project or ICS, PDF, and bringing back the JSON of Grafito, since moving between installations is of the backups.
+
 ## 7. REST and MCP
 
 ### 7.1 REST

@@ -681,6 +681,20 @@ async function saveLink(
   return [link.from, link.to];
 }
 
+/** One that comes from another tool. It moves nothing: planning is for the people of the project. */
+export async function bringLink(
+  tx: Sql,
+  actor: Actor,
+  projectId: string,
+  link: NewLink,
+): Promise<void> {
+  const nothing = { items: [], unlink: [], from: null, free: false, replan: false };
+  await holdForPlan(tx, projectId, { ...nothing, link: [link], accept: null, simulate: false });
+  await requireLevel(tx, actor.id, projectId, LEVEL.manage);
+  await saveLink(tx, actor, projectId, link);
+  await requireNoCircle(tx, [edgeOf(link)]);
+}
+
 async function removeLink(tx: Sql, actor: Actor, projectId: string, id: string): Promise<string[]> {
   const [link] = await tx.query<Dependency & { project: string }>(
     `select ${LINK}, f.project_id as project from work_dependency d

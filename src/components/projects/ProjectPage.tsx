@@ -17,6 +17,7 @@ import { GanttTab } from "./plan/GanttTab";
 import { PlanTab } from "./plan/PlanTab";
 import { ProjectSettings } from "./ProjectSettings";
 import { DeskTab } from "./desk/DeskTab";
+import { ImportTab } from "./imports/ImportTab";
 import { FindingsTab } from "./findings/FindingsTab";
 import { RulesTab } from "./rules/RulesTab";
 import { Tabs } from "./ProjectsScreen";
@@ -106,6 +107,7 @@ export function ProjectPage({
     { id: "historial", label: t("Historial") },
     ...(manages ? [{ id: "reglas", label: t("Reglas") }] : []),
     ...(manages ? [{ id: "hallazgos", label: t("Hallazgos") }] : []),
+    ...(manages ? [{ id: "importar", label: t("Importar") }] : []),
     ...(manages ? [{ id: "ajustes", label: t("Ajustes") }] : []),
   ];
   const chosen = tabs.some((one) => one.id === tab) ? tab : "resumen";
@@ -222,6 +224,8 @@ export function ProjectPage({
           <RulesTab project={project} onOpen={onWork} />
         ) : chosen === "soporte" ? (
           <DeskTab project={project} onOpen={onWork} />
+        ) : chosen === "importar" ? (
+          <ImportTab project={project} onOpen={onWork} />
         ) : chosen === "hallazgos" ? (
           <FindingsTab project={project} onOpen={onWork} />
         ) : chosen === "participantes" ? (
@@ -391,6 +395,8 @@ const SAYS: Record<string, string> = {
   "source-saved": "{0} guardó el analizador {1}",
   "source-removed": "{0} quitó el analizador {1}",
   "queue-saved": "{0} guardó la cola {1}",
+  "import-started": "{0} empezó a traer «{1}»",
+  "import-undone": "{0} deshizo lo que trajo de «{1}»",
   "queue-sla": "{0} cambió los plazos de la cola {1}",
   "queue-on": "{0} encendió la cola {1}",
   "queue-off": "{0} apagó la cola {1}",

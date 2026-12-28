@@ -236,6 +236,8 @@ without the fixes. It failed there, so it catches each flaw.
 - A service desk of a project takes what anybody on the internet writes. Its limits, what it believes of a sender and what goes out are in
   [docs/PROJECTS-ENGINE.md](PROJECTS-ENGINE.md#612-service-desk-phase-12). If the queue does not have the name of the server that checks senders,
   or that server lets a forged `Authentication-Results` with its name through, a sender may be false: do not give data by mail to who was not checked.
+- Bringing a project from OpenProject makes the server ask an address that a person wrote. It has to be public and have a valid certificate, unless
+  whoever configures the projects allows one of the internal network, and the key goes to no other.
 - [Video calls](CALLS.md#security) are encrypted up to the server, not end to end,
   and so is their chat.
 - There is no second factor yet. With LDAP or SSO, use the provider's.

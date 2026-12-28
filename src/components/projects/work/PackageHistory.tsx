@@ -14,6 +14,7 @@ import type { ProjectChange } from "@/server/projects/projects";
 
 const SAYS: Record<string, string> = {
   created: "{0} creó el paquete",
+  imported: "{0} lo trajo de otra herramienta",
   updated: "{0} cambió el paquete",
   "moved-state": "{0} lo pasó a {1}",
   moved: "{0} lo trajo de otro proyecto: antes era {1}",
@@ -148,7 +149,9 @@ export function PackageHistory({
     return t(SAYS[entry.kind] ?? "{0} hizo un cambio", vars);
   };
   const listed = (entry: ProjectChange) =>
-    ["updated", "created", "moved-state", "moved", "undeleted", "planned"].includes(entry.kind)
+    ["updated", "created", "imported", "moved-state", "moved", "undeleted", "planned"].includes(
+      entry.kind,
+    )
       ? entry.changes.filter((one) => one.field !== "statusId" && one.field !== "ref")
       : entry.kind === "comment-changed"
         ? entry.changes
