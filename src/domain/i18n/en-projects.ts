@@ -1371,6 +1371,7 @@ export const enProjects: Record<string, string> = {
     "Your own hours are approved by somebody else who manages the project.",
   "El último día es anterior al primero.": "The last day is before the first.",
   "Pide como mucho un año.": "Ask for a year at most.",
+  "Escribe un número entero de {0} a {1}.": "Write a whole number from {0} to {1}.",
   "El avance va de 0 a 100.": "Progress goes from 0 to 100.",
   "El peso va de 0 a 10 000.": "The weight goes from 0 to 10,000.",
   "Está cerrado: su avance ya no se escribe.": "It is closed: its progress is no longer written.",

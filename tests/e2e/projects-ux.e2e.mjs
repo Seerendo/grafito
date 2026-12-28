@@ -931,6 +931,53 @@ test("a table where one writes, chooses, folds, drags and sees the detail beside
   await cell(one, "progress").getByLabel("Avance (%)").fill("60");
   await page.keyboard.press("Enter");
   await until(async () => (await made(`Uno ${stamp}`)).progress === 60, "how far it is");
+  // Out of 0–100 it is not sent: it says why, and stays to be put right.
+  const percent = cell(one, "progress").getByLabel("Avance (%)");
+  const wrong = ui("cell-trouble").getByText("Escribe un número entero de 0 a 100.");
+  const stays = async (value, how) => {
+    await wrong.waitFor();
+    await until(
+      () =>
+        percent.evaluate(
+          (box, value) => box === document.activeElement && box.value === value,
+          value,
+        ),
+      how,
+    );
+    assert.equal((await made(`Uno ${stamp}`)).progress, 60, `${how}: nothing is saved`);
+  };
+  await cell(one, "progress").getByRole("button").click();
+  await percent.fill("101");
+  await page.keyboard.press("Enter");
+  await stays("101", "with Enter");
+  await shot("avance-fuera");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await wrong.waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
+  await percent.waitFor({ state: "detached" });
+  assert.match(await cell(one, "progress").innerText(), /60 %/, "Escape leaves it as it was");
+  await cell(one, "progress").getByRole("button").click();
+  for (const value of ["-1", "40,5"]) {
+    await percent.fill(value);
+    await page.keyboard.press("Tab");
+    await stays(value, "with Tab");
+  }
+  await percent.fill("101");
+  await ui("work-table")
+    .locator("thead")
+    .click({ position: { x: 5, y: 5 } });
+  await stays("101", "with the mouse");
+  await percent.fill("40");
+  await page.keyboard.press("Enter");
+  await until(async () => (await made(`Uno ${stamp}`)).progress === 40, "put right, it is saved");
+  await percent.waitFor({ state: "detached" });
+  await cell(one, "progress").getByRole("button").click();
+  await percent.fill("60");
+  await ui("work-table")
+    .locator("thead")
+    .click({ position: { x: 5, y: 5 } });
+  await until(async () => (await made(`Uno ${stamp}`)).progress === 60, "leaving it saves too");
   // Dropped in the middle of another, it goes inside; the parent is the mean.
   const father_id = (await made(`Padre ${stamp}`)).id;
   await row(one)

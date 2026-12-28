@@ -113,6 +113,22 @@ export const NOT_NUMBER =
   "Eso no es un número que se entienda. El esfuerzo se escribe como «1h 30m» o «90».";
 export const hasNaN = (patch: PackagePatch) =>
   Object.values(patch).some((value) => Number.isNaN(value));
+/** The whole numbers the server takes in each one (server/projects/shapes.ts). */
+const RANGE: Record<string, readonly [number, number]> = {
+  progress: [0, 100],
+  durationDays: [1, 3660],
+  storyPoints: [0, 1000],
+};
+/** What is wrong with a number as it is written, said before it is sent; null, when nothing is. */
+export function troubleOf(field: string, value: string): string | null {
+  const written = Object.values(patchOf(field, value))[0];
+  const range = RANGE[field];
+  if (range && typeof written === "number")
+    return Number.isInteger(written) && written >= range[0] && written <= range[1]
+      ? null
+      : t("Escribe un número entero de {0} a {1}.", { 0: range[0], 1: range[1] });
+  return Number.isNaN(written) ? t(NOT_NUMBER) : null;
+}
 /** And back, as the server takes it; NaN, when a number is not one. */
 export function patchOf(field: string, value: string): PackagePatch {
   if (field === "labels") return { labels: labelsOf(value) };
