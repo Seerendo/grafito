@@ -234,6 +234,8 @@ Compared in December 2026 with OpenProject 18.0 installed on the same computer. 
 | **19. Hours for reports**          | Rows and columns one chooses, by project, date and person, to a spreadsheet and to PDF, with the permissions of the hours                                                                                                                                                                 |
 | **20. Before changing a workflow** | Types, roles and projects reached by a workflow, with filters, before it is changed or archived. Today it says the types and how many projects, and asks before archiving                                                                                                                 |
 
+**Smaller, for the next round.** Custom fields when narrow: name, format and use one under the other in each row, with a menu of actions named after its field, instead of a table that is moved sideways.
+
 OpenProject says that its boards other than the basic one are an add-on of its paid edition; here there would be no difference.
 
 ## 5. Risks

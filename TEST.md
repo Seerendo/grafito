@@ -4139,6 +4139,17 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | At 382 × 563, with a changed view and a filter, the columns of the board are in sight                                                                         | ✅     |
 | The menus open with the keyboard, take the focus and give it back                                                                                             | ✅     |
 
+## Round 211: the diagram in a short window
+
+`tests/e2e/projects-ux.e2e.mjs`, in Chrome, in a restored window of 382 × 563, 382 × 420, 768 × 420 and 1000 × 420 px inside a screen of 1536 × 816. A project with a long name, no working calendar and one package, archived and active.
+
+| Test                                                                                                    | Result |
+| ------------------------------------------------------------------------------------------------------- | ------ |
+| The diagram keeps room for its dates and four rows or more; in a short window it is the page that moves | ✅     |
+| When narrow, «Ver el diagrama» brings tools, row and bar into sight at once; header and tabs stay       | ✅     |
+| «Ajustar al proyecto» shows the bar, and the wheel over the drawing takes back to what is above         | ✅     |
+| The notice of the calendar folds and unfolds; when narrow it starts folded                              | ✅     |
+
 ## Useful commands
 
 ```bash

@@ -230,13 +230,19 @@ test("a board with a filter: a card that leaves it says where it went, and back 
   await gone.waitFor({ state: "detached" });
   const changed = ui("work-views").getByRole("button", { name: "Modificada" });
   await changed.focus();
+  // The page goes to it, and what scrolls closes a menu.
+  await page.waitForTimeout(200);
   await page.keyboard.press("Enter");
   await until(
     () => page.evaluate(() => document.activeElement?.textContent === "Restablecer"),
     "in the menu",
   );
   await page.keyboard.press("Escape");
-  assert.ok(await changed.evaluate((one) => one === document.activeElement), "back to its button");
+  assert.match(
+    await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300) ?? ""),
+    /^<button.+aria-expanded="false"/,
+    "back to its button",
+  );
 
   // On a phone, with all of that, the board is in sight.
   await page.setViewportSize({ width: 382, height: 563 });
@@ -291,6 +297,93 @@ test("the plan opens where it is, says what is out of sight and fits", async () 
     return at && at.y < 500;
   }, "at the calendar");
   await shot("ajustes");
+});
+
+test("the diagram has room for its rows however short the window is", async () => {
+  await query("update project set name = $2 where id = $1", [
+    bare,
+    "Un proyecto archivado con un nombre bastante largo",
+  ]);
+  await query(
+    `insert into work_package (id, project_id, number, type_id, title, description, status_id,
+       start_date, end_date, position, created_at, updated_at)
+     values ($1, $1, 1, 'task', 'La única', '', 'status-new', '2027-03-15', '2027-03-19', 1, 0, 0)`,
+    [bare],
+  );
+  const plan = ui("gantt");
+  const grid = plan.getByRole("treegrid");
+  for (const archived of [true, false]) {
+    await query("update project set archived_at = $2 where id = $1", [bare, archived ? 1 : null]);
+    for (const [width, height] of [
+      [382, 563],
+      [382, 420],
+      [768, 420],
+      [1000, 420],
+    ]) {
+      // A window of that size in a big screen: what measures the screen is wrong here.
+      await go(`?project=${CODE}V&tab=gantt`);
+      const restore = page.locator("[data-window]").getByRole("button", { name: "Restaurar" });
+      // It is remembered between visits.
+      if (await restore.count()) await restore.first().click();
+      await page.waitForTimeout(400);
+      const screen = await ui("window-screen").boundingBox();
+      const grip = await ui("window-resize").boundingBox();
+      const [x, y] = [grip.x + 8, grip.y + 8];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + width - screen.width, y + height - screen.height, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      const now = await ui("window-screen").boundingBox();
+      const where = `${archived ? "archived" : "active"} at ${width}×${height}`;
+      assert.ok(
+        Math.abs(now.width - width) < 6 && Math.abs(now.height - height) < 6,
+        `${where}: it is ${now.width}×${now.height}`,
+      );
+      const name = `gantt-${width}-${height}-${archived ? "archivado" : "activo"}`;
+      if (width < 640) {
+        await shot(`${name}-lista`);
+        await press(plan, "Ver el diagrama");
+      } else await grid.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await shot(name);
+      const at = await grid.boundingBox();
+      assert.ok(at.height >= 48 + 36 * 4, `four rows under the dates, ${where}: ${at.height}`);
+      assert.deepEqual(await lost(), [], where);
+      if (width < 640) {
+        // With no more than that press.
+        await inSight(ui("project-tabs"), `tabs, ${where}`);
+        await inSight(plan.getByRole("button", { name: "Hoy", exact: true }), `tools, ${where}`);
+        await inSight(plan.locator('[role="row"][data-row="0"]'), `the row, ${where}`);
+        await inSight(plan.locator('[data-part="bar"]').first(), `the bar, ${where}`);
+      }
+      await press(plan, "Ajustar al proyecto");
+      await plan.locator('[data-part="bar"]').first().waitFor();
+      // Over the drawing, the wheel still takes to what is above it.
+      await grid.hover({ position: { x: 60, y: 90 } });
+      await page.mouse.wheel(0, -3000);
+      await until(
+        () =>
+          plan.evaluate((one) => {
+            for (let up = one; up; up = up.parentElement)
+              if (getComputedStyle(up).overflowY === "auto") return up.scrollTop === 0;
+          }),
+        `back at the top, ${where}`,
+      );
+      const notice = ui("no-calendar");
+      const fold = notice.getByRole("button", { name: /^Sin calendario laboral/ });
+      const open = (await fold.getAttribute("aria-expanded")) === "true";
+      assert.equal(open, width >= 640, `folded only when narrow, ${where}`);
+      await fold.click();
+      assert.equal(await fold.getAttribute("aria-expanded"), String(!open), where);
+      assert.equal(await notice.getByText(/^Las fechas escritas a mano/).count(), open ? 0 : 1);
+      await fold.click();
+    }
+  }
+  // As it was, for those that follow.
+  await page.locator("[data-window]").getByRole("button", { name: "Maximizar" }).first().click();
+  await query("delete from work_package where project_id = $1", [bare]);
+  await query("update project set name = 'Vacío' where id = $1", [bare]);
 });
 
 /** What is moved though nobody can move it back: boxes that hide what goes out of them. */
