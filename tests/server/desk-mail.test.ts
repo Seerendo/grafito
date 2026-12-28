@@ -450,7 +450,7 @@ test("the portal asks only what was chosen, and says nothing of the rest", async
   ok(await saveQueue({ id: queueId, portal: true, slug: "ayuda", portalFields: ["f-in"] }));
   const { form } = await portal.openPortal(sql, "ayuda");
   assert.deepEqual(
-    form.map((one) => one.field.id),
+    form.map((one: any) => one.field.id),
     ["f-in"],
   );
   assert.equal(/Retirada|f-out|Interno/.test(JSON.stringify(form)), false);
