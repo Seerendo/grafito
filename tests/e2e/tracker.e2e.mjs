@@ -162,13 +162,12 @@ for (const engine of engines)
       await press(all, "Comprobar");
       await all.getByText("Todo en orden: se puede publicar.").waitFor();
       await press(editor, "Diagrama");
-      await editor
-        .locator("svg[id^=mermaid], [data-ui=mermaid] svg, svg.statediagram")
-        .first()
-        .waitFor();
+      await editor.locator("[data-status]").first().waitFor();
+      assert.ok((await editor.locator("[data-transition]").count()) > 1, "its transitions");
       await shot(ana, "flujo");
       await press(all, "Publicar");
       await press(ana.getByRole("dialog").last(), "Publicar");
+      await editor.getByText(/^Nombre, inicio y estados/).click();
       await editor.getByText("Sin borrador: partes de la versión 1.").waitFor();
       await press(all, "Cerrar");
       await editor.waitFor({ state: "detached" });
