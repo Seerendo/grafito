@@ -342,7 +342,8 @@ curl -X POST -H "Authorization: Bearer $GRAFITO_TOKEN" -H "Content-Type: applica
 
 The MCP server (`/api/mcp`) has these tools:
 
-- **To read**: `list_projects`, `read_project`, `list_work_packages`, `read_work_package`,
+- **To read**: `list_projects`, `read_project`, `list_project_options` (the ids of organizations,
+  types, priorities, teams and people that the others ask for), `list_work_packages`, `read_work_package`,
   `read_project_schedule`, `read_workload` (figures of the plan, not of how anybody works) and
   `simulate_schedule_change`, which writes nothing.
 - **To write**, as the person and with `via: mcp` in the history: `create_project`,
@@ -352,6 +353,9 @@ The MCP server (`/api/mcp`) has these tools:
   `written: false`: a person makes it in Grafito.
 - **To propose**: `propose_work_plan` leaves a list of packages, changes and dependencies. A person
   sees in **Planificación** what it would do, and applies all of it or discards it.
+
+`create_project` takes the organization by its id or its name; without it, that of the project above.
+A package is only assigned to somebody who is already in the project: a person adds them in Grafito.
 
 None deletes, approves, gives access or changes a level.
 

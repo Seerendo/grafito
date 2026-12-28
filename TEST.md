@@ -4250,6 +4250,17 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | Packages of a figure: Escape closes the list that is open, then the detail, then the packages, and the focus goes back each time                           | ✅     |
 | Narrow, what is inside another starts further in than it, with a line that comes down from it, and room for its title                                      | ✅     |
 
+## Round 219: bringing a schedule from elsewhere through MCP
+
+`mcp-projects.test.ts` and `mcp-projects-write.test.ts`; `mcp.e2e.mjs` and `mcp-sharing.e2e.mjs`.
+
+| Test                                                                                                                                   | Result |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `list_project_options`: only the organizations the person may use, and the types, priorities and people of a project of theirs         | ✅     |
+| `create_project` takes the organization by id or name, or from the project above; one of others is answered as one that does not exist | ✅     |
+| A tree of packages with dates, hours and labels, its dependencies and what is done: no date changes                                    | ✅     |
+| Rehearsal, not kept, on the local stack: a program with 4 projects, 306 packages and 211 dependencies, with no error and no date moved | ✅     |
+
 ## Useful commands
 
 ```bash

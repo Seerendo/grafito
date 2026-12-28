@@ -1235,17 +1235,18 @@ What there is: `src/server/mcp/tools/*.ts`, each tool with **one** permission an
 There are some 80 tools already, and every client loads all their descriptions. The 32 of the assignment
 become sixteen: filters of one list, not tools.
 
-| Tool (new)                                                            | Phase | Covers, from the assignment                            |
-| --------------------------------------------------------------------- | ----- | ------------------------------------------------------ |
-| `list_projects`, `read_project`                                       | 4     | list_projects, read_project, members, dashboard        |
-| `list_work_packages`                                                  | 4     | my tasks, a person's, late, blocked, risks, milestones |
-| `read_work_package`                                                   | 4     | With history, relations and possible transitions       |
-| `create_project`, `create_work_package`, `update_work_package`        | 10    | create, subtask, milestone, assign                     |
-| `transition_work_package`                                             | 10    |                                                        |
-| `comment_work_package`, `link_work_packages`, `link_project_document` | 10    | comment, relate, link a document                       |
-| `log_work_time`                                                       | 10    | One's own time                                         |
-| `read_project_schedule`, `read_workload`, `simulate_schedule_change`  | 10    | schedule, critical path, load                          |
-| `propose_work_plan`                                                   | 10    | Plans that a person applies                            |
+| Tool (new)                                                            | Phase | Covers, from the assignment                              |
+| --------------------------------------------------------------------- | ----- | -------------------------------------------------------- |
+| `list_projects`, `read_project`                                       | 4     | list_projects, read_project, members, dashboard          |
+| `list_project_options`                                                | 14    | The ids the others ask for: organizations, types, people |
+| `list_work_packages`                                                  | 4     | my tasks, a person's, late, blocked, risks, milestones   |
+| `read_work_package`                                                   | 4     | With history, relations and possible transitions         |
+| `create_project`, `create_work_package`, `update_work_package`        | 10    | create, subtask, milestone, assign                       |
+| `transition_work_package`                                             | 10    |                                                          |
+| `comment_work_package`, `link_work_packages`, `link_project_document` | 10    | comment, relate, link a document                         |
+| `log_work_time`                                                       | 10    | One's own time                                           |
+| `read_project_schedule`, `read_workload`, `simulate_schedule_change`  | 10    | schedule, critical path, load                            |
+| `propose_work_plan`                                                   | 10    | Plans that a person applies                              |
 
 - Schedule, critical path, workload and proposals belong to [scheduling](PROJECTS-SCHEDULING.md). A proposal is saved
   apart and only a person applies it, in the interface.
