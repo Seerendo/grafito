@@ -62,6 +62,8 @@ export const cardSchema = z.object({
   news: z.literal(true).optional(),
   /** It shows its calendars, and takes those that are shared (calendars.ts). The same. */
   calendars: z.literal(true).optional(),
+  /** It answers for the packages of its projects that are cited elsewhere (work.ts). The same. */
+  projects: z.literal(true).optional(),
   at: seconds,
 });
 export type Card = z.infer<typeof cardSchema>;

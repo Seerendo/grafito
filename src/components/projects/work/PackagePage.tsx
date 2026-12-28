@@ -54,6 +54,7 @@ import { Dot, Labeled } from "../parts";
 import { PackagePlan } from "../plan/PackagePlan";
 import { usePlanChange } from "../plan/use-plan-change";
 import { Approval } from "./Approval";
+import { Citations } from "./Citations";
 import { Comments } from "./Comments";
 import { Locked, PackageFields } from "./CustomFields";
 import { Duplicate } from "./Duplicate";
@@ -223,7 +224,7 @@ export function PackagePage({
 
   return (
     <>
-      <header className="flex shrink-0 items-start gap-2 bg-surface px-3 pt-3">
+      <header className="flex shrink-0 flex-wrap items-start gap-x-2 bg-surface px-3 pt-3">
         <button
           type="button"
           onClick={back}
@@ -233,7 +234,7 @@ export function PackagePage({
         >
           <ArrowLeft className="size-4" />
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-60">
           <h1 data-ui="work-title" className="text-lg font-semibold [overflow-wrap:anywhere]">
             {pkg.title}
           </h1>
@@ -258,54 +259,56 @@ export function PackagePage({
             </button>
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void watch()}
-          aria-pressed={pkg.watching}
-          aria-label={pkg.watching ? t("Dejar de seguir") : t("Seguir")}
-          title={pkg.watching ? t("Dejar de seguir") : t("Seguir")}
-          className={round}
-        >
-          {pkg.watching ? <BellOff className="size-4" /> : <Bell className="size-4" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => onAround(`package:${pkg.id}`)}
-          aria-label={t("Ver sus relaciones")}
-          title={t("Ver sus relaciones")}
-          className={round}
-        >
-          <Waypoints className="size-4" />
-        </button>
-        <button
-          type="button"
-          onClick={share}
-          aria-label={t("Copiar enlace")}
-          title={t("Copiar enlace")}
-          className={round}
-        >
-          <Link2 className="size-4" />
-        </button>
-        {actions.length ? (
+        <div className="ml-auto flex gap-2">
           <button
             type="button"
-            aria-haspopup="menu"
-            aria-label={t("Más acciones")}
-            title={t("Más acciones")}
-            onClick={(event) => {
-              const box = event.currentTarget.getBoundingClientRect();
-              menu.openAt(box.right, box.bottom, actions);
-              requestAnimationFrame(() =>
-                document
-                  .querySelector<HTMLElement>('[data-ui="popover"] [role="menuitem"]')
-                  ?.focus(),
-              );
-            }}
+            onClick={() => void watch()}
+            aria-pressed={pkg.watching}
+            aria-label={pkg.watching ? t("Dejar de seguir") : t("Seguir")}
+            title={pkg.watching ? t("Dejar de seguir") : t("Seguir")}
             className={round}
           >
-            <MoreHorizontal className="size-4" />
+            {pkg.watching ? <BellOff className="size-4" /> : <Bell className="size-4" />}
           </button>
-        ) : null}
+          <button
+            type="button"
+            onClick={() => onAround(`package:${pkg.id}`)}
+            aria-label={t("Ver sus relaciones")}
+            title={t("Ver sus relaciones")}
+            className={round}
+          >
+            <Waypoints className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={share}
+            aria-label={t("Copiar enlace")}
+            title={t("Copiar enlace")}
+            className={round}
+          >
+            <Link2 className="size-4" />
+          </button>
+          {actions.length ? (
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-label={t("Más acciones")}
+              title={t("Más acciones")}
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                menu.openAt(box.right, box.bottom, actions);
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector<HTMLElement>('[data-ui="popover"] [role="menuitem"]')
+                    ?.focus(),
+                );
+              }}
+              className={round}
+            >
+              <MoreHorizontal className="size-4" />
+            </button>
+          ) : null}
+        </div>
       </header>
       {pkg.archived ? (
         <p
@@ -449,6 +452,7 @@ export function PackagePage({
             <PackageFindings packageId={pkg.id} stamp={stamp} />
             <PackageCode packageId={pkg.id} stamp={stamp} />
             <Relations pkg={pkg} onOpen={onOpen} onChange={() => void load()} />
+            <Citations packageId={pkg.id} stamp={stamp} />
             <Documents pkg={pkg} onChange={() => void load()} />
             <PackageFiles pkg={pkg} me={me} pass={pass} onChange={() => void load()} />
             <Comments pkg={pkg} me={me} people={people} onChange={() => void load()} />

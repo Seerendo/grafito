@@ -102,6 +102,7 @@ export type PeerRow = {
   search: boolean;
   news: boolean;
   calendars: boolean;
+  projects: boolean;
 };
 
 export const peopleOn = async (sql: Sql): Promise<boolean> =>
@@ -121,16 +122,24 @@ export const inTouch = (peer: PeerRow, now = Date.now()): boolean =>
 async function ownCard(sql: Sql, self: Ready): Promise<PeopleTold["card"]> {
   const url = instanceAddress(process.env.BETTER_AUTH_URL ?? "");
   if (!url || !self.name.trim() || !(await peopleOn(sql))) return null;
+  const [projects] = await sql<{ enabled: boolean }>`
+    select enabled from app_plugin where id = 'proyectos'
+  `;
   const card: Card = {
     instanceId: self.instanceId,
     name: self.name,
     url,
     publicKey: self.key.publicKey,
     sealKey: sealKeyOf(self.key),
-    // A light Hub has neither documents, chat nor calendars.
+    // A light Hub has neither documents, chat, calendars nor projects.
     ...(isLightHub(process.env)
       ? {}
-      : { search: true as const, news: true as const, calendars: true as const }),
+      : {
+          search: true as const,
+          news: true as const,
+          calendars: true as const,
+          ...(projects?.enabled ? { projects: true as const } : {}),
+        }),
     at: Math.floor(nowSeconds() / DAY) * DAY,
   };
   const rows = await sql<{ certificate: string }>`
@@ -291,13 +300,14 @@ async function takeCard(
       : false;
   await sql`
     insert into federation_peer (instance_id, name, url, card_key, card_at, seal_key,
-      search, news, calendars)
+      search, news, calendars, projects)
     values (${id}, ${card.name}, ${card.url}, ${card.publicKey}, ${card.at},
       ${card.sealKey ?? null}, ${card.search === true}, ${card.news === true},
-      ${card.calendars === true})
+      ${card.calendars === true}, ${card.projects === true})
     on conflict (instance_id) do update set name = excluded.name, url = excluded.url,
       card_key = excluded.card_key, card_at = excluded.card_at, seal_key = excluded.seal_key,
       search = excluded.search, news = excluded.news, calendars = excluded.calendars,
+      projects = excluded.projects,
       introduced = true, renewed_at = now(),
       public_key = case when ${follows} then excluded.card_key else federation_peer.public_key end
   `;

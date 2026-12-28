@@ -1,5 +1,6 @@
 import type { PeopleEffects } from "@/server/federation/peers";
 import type { CalendarParts } from "@/server/federation/calendar-door";
+import type { WorkParts } from "@/server/federation/work-door";
 import type { NewsParts } from "@/server/federation/news-door";
 import type { SearchParts } from "@/server/federation/search-door";
 import { calendarAnswerOf } from "@/domain/federation/calendars";
@@ -93,6 +94,15 @@ export const calendarsForGuest: CalendarParts["look"] = async (sql, userId, { fr
     to,
   );
   return calendarAnswerOf(calendars, events, more);
+};
+
+/** The packages cited at another instance, for somebody of it. */
+export const workForGuest: WorkParts["packages"] = async (sql, userId, names) => {
+  const [{ extensionActive }, { citedFor }] = await Promise.all([
+    import("@/server/extensions"),
+    import("@/server/projects/elsewhere"),
+  ]);
+  return (await extensionActive(sql, "proyectos")) ? citedFor(sql, userId, names) : "unavailable";
 };
 
 /** What somebody of another instance has unread in the chat of here. */

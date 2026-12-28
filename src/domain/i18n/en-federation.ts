@@ -244,8 +244,6 @@ export const enFederation: Record<string, string> = {
   "Administrar roles alcanza a toda la instancia: no se puede limitar a organizaciones.":
     "Managing roles reaches the whole instance: it cannot be limited to organizations.",
   "Hasta el día (vacío: sin fecha)": "Until (empty: no date)",
-  "Usuarios, organizaciones y espacios: solo los de algunas organizaciones":
-    "Users, organizations and workspaces: only those of some organizations",
   "Ya no existe": "It no longer exists",
   "Buscar una organización": "Search for an organization",
   Operaciones: "Operations",

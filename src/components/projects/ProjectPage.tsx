@@ -388,6 +388,8 @@ const SAYS: Record<string, string> = {
   "source-removed": "{0} quitó el analizador {1}",
   "baseline-made": "{0} guardó la línea base {1}",
   "baseline-removed": "{0} eliminó la línea base {1}",
+  "shown-to-hub": "{0} mostró el proyecto al Hub",
+  "hidden-from-hub": "{0} dejó de mostrar el proyecto al Hub",
 };
 
 /** What fills the sentence of each kind: by the field of the change, or the subject and role. */

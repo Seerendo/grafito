@@ -24,6 +24,7 @@ import { History } from "./History";
 import { Operations, Operators } from "./Operations";
 import { Introductions, PeopleCard } from "./People";
 import { Policies } from "./Policies";
+import { FederatedProjects } from "./Projects";
 import { Recovery, Restored } from "./Recovery";
 import { Remote } from "./Remote";
 import { ReportView } from "./Report";
@@ -253,6 +254,7 @@ export function HubBoard() {
           </p>
         ) : null}
       </Card>
+      <FederatedProjects nodes={active} />
       {may.view ? (
         <Policies
           policies={data.policies}

@@ -34,6 +34,65 @@ const text = (most: number) =>
 const count = z.number().int().min(0).nullable().catch(null);
 const rows = <T extends z.ZodType>(row: T) =>
   z.object({ rows: z.array(row).max(100), more: z.boolean().default(false) });
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .nullable()
+  .catch(null);
+const category = z.enum(["open", "active", "done", "cancelled"]).catch("open");
+
+/** Figures and states of a project a node chose to show: no text of its packages. */
+const bySeverity = z
+  .object({ open: count, bySeverity: z.array(z.object({ name: text(40), count })).max(10) })
+  .catch({ open: null, bySeverity: [] });
+const projectRow = z.object({
+  id,
+  code: text(12),
+  name: text(120),
+  program: text(80),
+  orgId: text(80),
+  state: text(40),
+  category,
+  startDate: day,
+  endDate: day,
+  progress: z
+    .object({
+      method: text(20),
+      percent: z.number().int().min(0).max(100).nullable().catch(null),
+      hidden: z.boolean().catch(false),
+    })
+    .catch({ method: "", percent: null, hidden: false }),
+  milestones: z
+    .object({ total: count, done: count, late: count, next: day })
+    .catch({ total: null, done: null, late: null, next: null }),
+  deliverables: z
+    .object({ total: count, done: count, approved: count, late: count })
+    .catch({ total: null, done: null, approved: null, late: null }),
+  incidents: bySeverity,
+  risks: bySeverity,
+  schedule: z
+    .object({
+      finish: day,
+      baselineFinish: day,
+      slipDays: z.number().int().min(-36_600).max(36_600).nullable().catch(null),
+      lateOpen: count,
+      noCalendar: z.boolean().catch(false),
+    })
+    .catch({
+      finish: null,
+      baselineFinish: null,
+      slipDays: null,
+      lateOpen: null,
+      noCalendar: false,
+    }),
+  at: z.number().int().min(0).catch(0),
+});
+const milestone = z.object({
+  title: text(200),
+  due: day,
+  category,
+  late: z.boolean().catch(false),
+});
 
 type Operation = {
   kind: "query" | "command";
@@ -142,6 +201,13 @@ export const OPERATIONS = {
         reason: text(200),
       }),
     ),
+  ),
+  /** Only the projects its people chose to show; of their packages, counts and dates. */
+  "projects.list": query("federation.projects.read", page, rows(projectRow)),
+  "projects.figures": query(
+    "federation.projects.read",
+    z.strictObject({ projectId: id }),
+    projectRow.extend({ nearest: z.array(milestone).max(20).default([]) }),
   ),
 
   // The address of the access is the Hub's word: without a person here in between, whoever holds

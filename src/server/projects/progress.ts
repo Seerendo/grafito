@@ -36,7 +36,7 @@ export type ProjectProgress = {
   may: boolean;
 };
 
-type Line = {
+export type Line = {
   reached: boolean;
   id: string | null;
   category: string | null;
@@ -56,16 +56,18 @@ type Line = {
  * live packages under it is a parent. A deliverable is a package of a type with the deliverable
  * icon. It is approved when it is finished and, if a step of its flow into that state asks for an
  * approval, the last change of its state was the one that approval made (version after the asked one).
+ * `reach`: the projects counted, as a query of `project_id` that may use $1. $2: the project, or
+ * several by lines, each a `root` with all that is inside.
  */
-const LINES = `
-  with recursive tree(id, archived, n) as (
-    select id, false, 0 from project where id = $2
+export const lines = (reach: string) => `
+  with recursive tree(id, archived, n, root) as (
+    select id, false, 0, id from project where id = any(string_to_array($2, E'\\n'))
     union all
-    select p.id, tree.archived or p.archived_at is not null, tree.n + 1
+    select p.id, tree.archived or p.archived_at is not null, tree.n + 1, tree.root
     from project p join tree on p.parent_id = tree.id where not p.template and tree.n < 50
   ),
-  reach as materialized (select project_id from project_access($1))
-  select r.id in (select project_id from reach) as reached, w.id, s.category,
+  reach as materialized (${reach})
+  select r.root, r.id in (select project_id from reach) as reached, w.id, s.category,
     exists (select 1 from work_package c join work_choice x on x.id = c.status_id
       where c.project_id = w.project_id and c.parent_id = w.id and c.deleted_at is null
         and x.category <> 'cancelled') as parent,
@@ -121,8 +123,11 @@ export async function progressOfProject(
       at: project.at === null ? null : Number(project.at),
       may,
     };
-  const lines = await sql.query<Line>(LINES, [actor.id, projectId]);
-  const items: ProgressItem[] = lines.flatMap((line) =>
+  const found = await sql.query<Line>(lines("select project_id from project_access($1)"), [
+    actor.id,
+    projectId,
+  ]);
+  const items: ProgressItem[] = found.flatMap((line) =>
     line.id
       ? [
           {
@@ -140,11 +145,11 @@ export async function progressOfProject(
         ]
       : [],
   );
-  const found = progressOf(items, project.method as ProgressMethod);
+  const figure = progressOf(items, project.method as ProgressMethod);
   return {
-    ...found,
+    ...figure,
     method: project.method,
-    hidden: lines.some((line) => !line.reached),
+    hidden: found.some((line) => !line.reached),
     by: "",
     at: null,
     may,

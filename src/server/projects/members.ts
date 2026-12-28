@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
+import type { Level } from "@/domain/classification";
+import { GUEST_SOURCE } from "@/domain/federation/guests";
 import type { Sql } from "@/lib/db";
+import { readPolicy } from "@/server/classification";
 import { containing, peopleAllowed, peopleNames } from "../people.ts";
 import {
   holdOpenProject,
@@ -91,9 +94,34 @@ async function roleFor(tx: Sql, roleId: string): Promise<Role> {
   return rows[0];
 }
 
-/** The subject's name, when it can be in a project; a guest or a role without projects cannot. */
+const ONLY_LOOK = "Las personas de otras instancias solo miran: elige un papel de solo lectura.";
+
+/** The name of somebody of another instance; null for anybody else. */
+async function guestName(sql: Sql, id: string): Promise<string | null> {
+  const [row] = await sql<{ name: string }>`
+    select u.name from "user" u join app_user_role r on r.user_id = u.id
+    where u.id = ${id} and r.source = ${GUEST_SOURCE}
+  `;
+  return row?.name ?? null;
+}
+
+/**
+ * Somebody of another instance only looks, and at what may go out. They do not enter here: from
+ * their own instance they see the packages cited there (elsewhere.ts).
+ */
+async function requireLooking(tx: Sql, projectId: string, id: string, role: Role): Promise<void> {
+  if ((await guestName(tx, id)) === null) return;
+  if (role.level !== LEVEL.read) throw new ProjectError(ONLY_LOOK);
+  const [project] = await tx<{ level: Level }>`select level from project where id = ${projectId}`;
+  if (!project || !(await readPolicy(tx))[project.level].outside)
+    throw new ProjectError("Su clasificación no permite compartirlo con otras instancias.");
+}
+
+/** The subject's name, when it can be in a project; a role without projects cannot. */
 async function subjectName(tx: Sql, actor: Actor, kind: MemberKind, id: string): Promise<string> {
   if (kind === "user") {
+    const guest = await guestName(tx, id);
+    if (guest !== null) return guest;
     const rows = await tx<{ name: string }>`
       select u.name from "user" u where u.id = ${id} and (
         exists (select 1 from app_admin a where a.user_id = u.id)
@@ -126,6 +154,7 @@ export async function addMember(
     await requireLevel(tx, actor.id, projectId, LEVEL.manage);
     const role = await roleFor(tx, input.roleId);
     const name = await subjectName(tx, actor, input.kind, input.subjectId);
+    if (input.kind === "user") await requireLooking(tx, projectId, input.subjectId, role);
     const of = (kind: MemberKind) => (input.kind === kind ? input.subjectId : null);
     const rows = await tx`
       insert into project_member (id, project_id, role_id, user_id, team_id, org_id, added_at)
@@ -162,6 +191,7 @@ export async function setMember(
       throw new ProjectError("Tu papel en el proyecto no lo permite.", "forbidden");
     const role = roleId === null ? null : await roleFor(tx, roleId);
     if (role?.id === member.roleId) return { name: member.name, from: role.name, to: role.name };
+    if (role && member.kind === "user") await requireLooking(tx, projectId, member.subjectId, role);
     if (
       member.level === LEVEL.manage &&
       role?.level !== LEVEL.manage &&
@@ -238,7 +268,15 @@ export async function memberCandidates(
       `
     ).map((org) => ({ kind, ...org, detail: "" }));
   const people = await peopleNames(sql, await peopleAllowed(sql, "projects.use", query, actor.id));
-  return people.map(({ id, name, loginName }) => ({ kind, id, name, detail: loginName }));
+  const guests = await sql<{ id: string; name: string }>`
+    select u.id, u.name from "user" u join app_user_role r on r.user_id = u.id
+    where r.source = ${GUEST_SOURCE} and lower(u.name) like ${containing(query)}
+    order by lower(u.name), u.id limit 20
+  `;
+  return [
+    ...people.map(({ id, name, loginName }) => ({ kind, id, name, detail: loginName })),
+    ...guests.map((one) => ({ kind, ...one, detail: "" })),
+  ];
 }
 
 /** Who takes part in a project, by name: those who may lead it. */

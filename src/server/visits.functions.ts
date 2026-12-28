@@ -9,7 +9,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { getAuth } from "@/lib/auth/server";
 import { ensureIdentity } from "@/server/federation/identity";
 import { readOutsideId } from "@/domain/federation/calendars";
-import { giveSearchPass, searchPlaces } from "@/server/federation/search";
+import { giveSearchPass, searchPlaces, workPlaces } from "@/server/federation/search";
 import {
   hideReference,
   openReference,
@@ -115,12 +115,26 @@ export const placesToSearch = createServerFn({ method: "GET" })
     return places.map((place) => ({ ...place, home: instanceId }));
   });
 
+/** Those where a package may be cited from. */
+export const placesToCite = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const who = await traveller(context.userId);
+    const places = who ? await workPlaces(who.sql, context.userId) : [];
+    if (!places.length) return [];
+    const { instanceId } = await ensureIdentity(who!.sql);
+    return places.map((place) => ({ ...place, home: instanceId }));
+  });
+
 /** To ask one of them something from the browser. What is said is not told here. */
 export const searchPass = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
     z
-      .object({ to: z.uuid(), kind: z.enum(["search", "news", "calendar"]).default("search") })
+      .object({
+        to: z.uuid(),
+        kind: z.enum(["search", "news", "calendar", "work"]).default("search"),
+      })
       .parse(input),
   )
   .handler(async ({ context, data }) => {

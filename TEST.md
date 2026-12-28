@@ -4034,6 +4034,21 @@ Server tests: `work-graph.test.ts` (against a real Grafeno) and `mcp-projects-wr
 | A simulation, and looking at a proposal, write nothing                                        | ✅     |
 | A proposal is applied whole by a person, or not at all if something changed since they saw it | ✅     |
 
+## Round 204: projects, phase 11 (between instances)
+
+Server tests: `federation/projects.test.ts`, `federation/cited.test.ts` and `work-elsewhere.test.ts`. In Chrome, with a Hub and two
+instances: `tests/federation/work.e2e.mjs`.
+
+| Test                                                                                      | Result |
+| ----------------------------------------------------------------------------------------- | ------ |
+| Who comes from another instance sees a project only when they take part in it             | ✅     |
+| They look and change nothing, whatever brings them: by name, by team or by organization   | ✅     |
+| A package cited from another instance is read there each time; here only its ids are kept | ✅     |
+| Taken out of the project, or with that instance away, nothing of it is told               | ✅     |
+| What is reserved, or of a level that does not go out, is not told, nor named in a notice  | ✅     |
+| The Hub reads figures only of the projects an instance shows, and keeps none              | ✅     |
+| A late milestone goes by the day it is where the project works                            | ✅     |
+
 ## Useful commands
 
 ```bash

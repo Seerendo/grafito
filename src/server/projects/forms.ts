@@ -225,6 +225,7 @@ export async function requireLinks(
       .map((link) => link.id)
       .join("\n")}, E'\\n'))
       and exists (select 1 from project_access(u.id) a where a.project_id = ${projectId})
+      and not exists (select 1 from app_user_role r where r.user_id = u.id and r.role_id like 'guest:%')
     union all
     select m.team_id from project_member m where m.project_id = ${projectId} and m.team_id is not null
   `;

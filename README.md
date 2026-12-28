@@ -1982,6 +1982,11 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **System administrators** reach every project, and entering one they are not in is recorded in
   **Auditoría**.
 
+- **Other instances.** With the [federation](#federation) on, a package can cite packages of the projects of another instance, and each
+  person reads there how they go, with what they may see. Somebody of another instance can take part in a project only to look. A node
+  can show the figures of the projects it chooses to its Hub, which keeps none. Every project stays at its instance
+  ([docs/FEDERATION.md](docs/FEDERATION.md)).
+
 An organization cannot be deleted while it, or a team of it, has projects or takes part in one.
 
 ## Federation
@@ -2071,12 +2076,13 @@ In a minute the node shows as connected on the Hub.
 
 The Hub only does what each node delegated, and the node checks it. In **Administración → Federación** of the Hub:
 
-| To                                     | Where                                                                  | The node delegates                                         |
-| -------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------- |
-| See its server, space, copies, alerts  | **Resumen**, and **Detalles** of the instance                          | Each of the **Ver…**                                       |
-| See or change people, roles and more   | **Administrar**, in the instance                                       | **Administrar usuarios**, **roles**, **organizaciones**…   |
-| Give it rules, such as a second factor | **Políticas**                                                          | **Ver políticas**, and **Aplicar políticas** to apply them |
-| Ask it to move to a version            | **Actualizaciones** ([steps](docs/FEDERATION.md#asking-for-an-update)) | **Pedir que se actualice**                                 |
+| To                                     | Where                                                                             | The node delegates                                         |
+| -------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| See its server, space, copies, alerts  | **Resumen**, and **Detalles** of the instance                                     | Each of the **Ver…**                                       |
+| See or change people, roles and more   | **Administrar**, in the instance                                                  | **Administrar usuarios**, **roles**, **organizaciones**…   |
+| See how its projects go                | **Proyectos federados**: only those that who runs them shows, and nothing is kept | **Ver las cifras de los proyectos que se muestran**        |
+| Give it rules, such as a second factor | **Políticas**                                                                     | **Ver políticas**, and **Aplicar políticas** to apply them |
+| Ask it to move to a version            | **Actualizaciones** ([steps](docs/FEDERATION.md#asking-for-an-update))            | **Pedir que se actualice**                                 |
 
 What needs the approval of the node waits in **Órdenes del Hub**, there. Nobody updates a node from the Hub: a person does it, at its
 server. The Hub can look on GitHub for new versions once a day: it is off until you mark it in **Actualizaciones**.

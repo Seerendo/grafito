@@ -1,6 +1,6 @@
 # Projects & Tracker: design
 
-> **Status: phases 1 to 10 are built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
+> **Status: phases 1 to 11 are built (2026-12-27); the rest is design.** Analysed commit: `838abd7`, version 0.1.1, 102 migrations.
 > The owner asked to take the recommended option at each decision and to go on through the phases; every decision is below and may
 > be changed.
 
@@ -196,8 +196,8 @@ Each phase is committed with its tests, documentation and a green CI before the 
 | **7. People and hours**            | `0110` to `0112` | L    | Load adds up to the remaining effort; nobody without permission reads it at any door                                      |
 | **8. Agile**                       | `0113`, `0114`   | M    | Entering a sprint moves no date; a day without a photo is a gap; the target date of a version warns                       |
 | **9. Automation and integrations** | `0115` to `0120` | L    | Rules, webhooks, Git, security tools. A rule cannot do what its author could not                                          |
-| 10. Graph and assistants           | —                | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
-| 11. Federation                     | —                | M    | Figures by delegation; nothing copied to the Hub                                                                          |
+| **10. Graph and assistants**       | `0121`, `0122`   | M    | Projection that `heal()` respects; proposals that a person applies                                                        |
+| **11. Federation**                 | `0123`, `0124`   | M    | Figures by delegation; nothing copied to the Hub                                                                          |
 | 12. Service Desk                   | —                | L    | Portal, queues, SLA, mail to ticket                                                                                       |
 | 13. Imports and exports            | —                | L    | Simulation, repeatable import, report of what was lost                                                                    |
 | 14. Consolidation                  | —                | M    | Load, security, accessibility, restore                                                                                    |

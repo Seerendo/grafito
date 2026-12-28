@@ -30,8 +30,11 @@ export function useAsk<N extends QueryName>(
   return { ...state, again: () => setTurn((value) => value + 1) };
 }
 
+/** The queries that answer with a list of rows. */
+export type ListName = Exclude<QueryName, "projects.figures">;
+
 /** What a node can be asked for on screen (Remote.tsx). */
-export type Tab = { name: QueryName; label: string; read: Capability; search: boolean };
+export type Tab = { name: ListName; label: string; read: Capability; search: boolean };
 
 export const TABS: Tab[] = [
   { name: "users.list", label: "Usuarios", read: "federation.users.read", search: true },
@@ -48,6 +51,7 @@ export const TABS: Tab[] = [
     read: "federation.workspaces.read",
     search: true,
   },
+  { name: "projects.list", label: "Proyectos", read: "federation.projects.read", search: true },
   { name: "audit.list", label: "Auditoría", read: "federation.audit.read", search: false },
 ];
 

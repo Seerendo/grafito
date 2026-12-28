@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { intl } from "@/app/i18n";
+import { intl, t } from "@/app/i18n";
 import type { Capability } from "@/domain/federation/capabilities";
-import type { OperationName, OperationState } from "@/domain/federation/operations";
+import type { OperationName, OperationState, OutputOf } from "@/domain/federation/operations";
 
 /** What the two screens of the federation (HubBoard and NodeBoard) share, besides shared.tsx. */
 
@@ -74,6 +74,7 @@ export const CAPABILITY_LABEL: Record<Capability, string> = {
   "federation.policies.read": "Ver políticas",
   "federation.policies.manage": "Aplicar políticas",
   "federation.updates.request": "Pedir que se actualice",
+  "federation.projects.read": "Ver las cifras de los proyectos que se muestran",
 };
 
 export const OPERATION_LABEL: Record<OperationName, string> = {
@@ -82,6 +83,8 @@ export const OPERATION_LABEL: Record<OperationName, string> = {
   "organizations.list": "Consulta de organizaciones",
   "workspaces.list": "Consulta de espacios de trabajo",
   "audit.list": "Consulta de la auditoría",
+  "projects.list": "Consulta de proyectos",
+  "projects.figures": "Consulta de las cifras de un proyecto",
   "users.create": "Crear usuario",
   "users.update": "Cambiar usuario",
   "users.delete": "Eliminar usuario",
@@ -140,6 +143,47 @@ export const tomorrowNight = () => {
   day.setHours(22, 0, 0, 0);
   return localTime(+day);
 };
+
+export type ProjectRow = OutputOf<"projects.list">["rows"][number];
+
+const known = (value: number | null) => (value === null ? "?" : String(value));
+export const dayText = (day: string | null) =>
+  day ? new Date(`${day}T00:00:00`).toLocaleDateString(intl(), { dateStyle: "medium" }) : "";
+
+function finishText(schedule: ProjectRow["schedule"]): string {
+  if (!schedule.finish) return "";
+  if (!schedule.baselineFinish) return t("Termina {0}", { 0: dayText(schedule.finish) });
+  const slip = schedule.slipDays;
+  return t("Termina {0}; línea base {1} ({2} días)", {
+    0: dayText(schedule.finish),
+    1: dayText(schedule.baselineFinish),
+    2: slip === null ? "?" : `${slip > 0 ? "+" : ""}${slip}`,
+  });
+}
+
+/** What a node says of one of its projects, in short sentences (Remote, Projects, ShownToHub). */
+export function projectFacts(row: ProjectRow): string[] {
+  const { progress, milestones, deliverables, incidents, risks, schedule } = row;
+  return [
+    t(row.state),
+    progress.percent === null
+      ? t("Avance sin cifra")
+      : t("{0} % de avance", { 0: progress.percent }),
+    progress.hidden ? t("falta algo que no se muestra") : "",
+    t("Hitos: {0} de {1}", { 0: known(milestones.done), 1: known(milestones.total) }),
+    milestones.late ? t("{0} hitos con retraso", { 0: milestones.late }) : "",
+    t("Entregables: {0} de {1}, {2} aprobados", {
+      0: known(deliverables.done),
+      1: known(deliverables.total),
+      2: known(deliverables.approved),
+    }),
+    t("{0} incidencias abiertas", { 0: known(incidents.open) }),
+    t("{0} riesgos abiertos", { 0: known(risks.open) }),
+    finishText(schedule),
+    schedule.lateOpen ? t("{0} paquetes con retraso", { 0: schedule.lateOpen }) : "",
+    schedule.noCalendar ? t("sin calendario laboral") : "",
+  ].filter(Boolean);
+}
 
 /** Two builds may say the same version: the last migration of each tells which one is older. */
 export const besideHub = (data: string, own: string): string | null =>

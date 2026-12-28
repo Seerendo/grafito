@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
+import { isGuest } from "@/server/guests";
 import type { Level as ClassLevel } from "@/domain/classification";
 import { isCode, proposeCode } from "@/domain/projects/refs";
 import { containing } from "../people.ts";
@@ -303,6 +304,8 @@ async function requireChoice(sql: Sql, kind: "project_state" | "priority", id: s
 async function requireLead(sql: Sql, projectId: string, leadId: string): Promise<void> {
   if (!(await levelIn(sql, leadId, projectId)))
     throw new ProjectError("Quien lo dirige tiene que participar en el proyecto.");
+  if (await isGuest(sql, leadId))
+    throw new ProjectError("Las personas de otras instancias solo miran.");
 }
 
 // ── Codes ────────────────────────────────────────────────────────────────────

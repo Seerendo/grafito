@@ -243,6 +243,8 @@ test("the summary goes once a day, in the morning, with all of it", async () => 
   assert.match(letters[0]!.text, /Uno[\s\S]*Dos/);
   assert.match(letters[0]!.text, /cambió las fechas de/);
   await make(id, { assigneeId: "carla", title: "Tres" });
+  // As written that day: what waits for more than two is dropped.
+  await sql`update work_mail set at = ${morning(1)}::bigint`;
   assert.equal(await loop.flushWorkMail(sql, morning(1)), 0);
   assert.equal(await loop.flushWorkMail(sql, morning(1) + 86_400_000), 1);
 });

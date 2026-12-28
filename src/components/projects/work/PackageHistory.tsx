@@ -41,6 +41,8 @@ const SAYS: Record<string, string> = {
   "file-added": "{0} añadió el archivo {1}",
   "file-removed": "{0} quitó el archivo {1}",
   code: "{1}: {2}",
+  cited: "{0} citó un paquete de {1}",
+  uncited: "{0} quitó la cita de un paquete de {1}",
   "finding-gone": "{0} ya no lo ve",
   "finding-back": "{0} lo vuelve a ver",
 };
@@ -129,6 +131,7 @@ export function PackageHistory({
       Object.assign(vars, { 1: t(value("dependency")), 2: value("package") });
     if (entry.kind.startsWith("document-")) vars[1] = value("purpose");
     if (entry.kind.startsWith("approval-")) vars[1] = value("transition");
+    if (entry.kind.endsWith("cited")) vars[1] = value("instance") || t("Otra instancia");
     if (entry.kind.startsWith("file-") || entry.kind === "evidence-added") {
       const file = entry.changes.find((one) => one.field === "file");
       vars[1] = String(file?.to ?? file?.from ?? "—");

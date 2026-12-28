@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import type { Capability } from "@/domain/federation/capabilities";
-import type { OutputOf, QueryName } from "@/domain/federation/operations";
+import type { OutputOf } from "@/domain/federation/operations";
 import { formatBytes } from "@/domain/space";
-import { FIELD, OPERATION_LABEL, PLAIN, type Result, when } from "./board";
-import { type Tab, TABS, useAsk } from "./asking";
+import { FIELD, OPERATION_LABEL, PLAIN, projectFacts, type Result, when } from "./board";
+import { type ListName, type Tab, TABS, useAsk } from "./asking";
 import { type Choice, type Order, OrderForm } from "./OrderForm";
 
 /**
@@ -13,7 +13,7 @@ import { type Choice, type Order, OrderForm } from "./OrderForm";
  * went is in Operations.
  */
 
-type Row<N extends QueryName> = OutputOf<N>["rows"][number];
+type Row<N extends ListName> = OutputOf<N>["rows"][number];
 type Props = {
   node: { id: string; name: string; askable: Capability[] };
   permissions: { key: string; label: string }[];
@@ -22,7 +22,7 @@ type Props = {
 
 export function Remote({ node, permissions, run }: Props) {
   const tabs = TABS.filter((tab) => node.askable.includes(tab.read));
-  const [name, setName] = useState<QueryName>(tabs[0]?.name ?? "users.list");
+  const [name, setName] = useState<ListName>(tabs[0]?.name ?? "users.list");
   const [order, setOrder] = useState<Order | null>(null);
   const [roles, setRoles] = useState<Choice[]>([]);
   const tab = tabs.find((item) => item.name === name) ?? tabs[0];
@@ -178,7 +178,7 @@ const Button = ({
 );
 
 /** What can be made in each list. */
-function New({ tab, may, ask }: { tab: QueryName } & Asks) {
+function New({ tab, may, ask }: { tab: ListName } & Asks) {
   const orgs = may("federation.organizations.read");
   if (tab === "users.list" && may("federation.users.manage"))
     return (
@@ -238,12 +238,7 @@ function New({ tab, may, ask }: { tab: QueryName } & Asks) {
   return null;
 }
 
-function Item({
-  tab,
-  row,
-  may,
-  ask,
-}: { tab: QueryName; row: OutputOf<QueryName>["rows"][number] } & Asks) {
+function Item({ tab, row, may, ask }: { tab: ListName; row: Row<ListName> } & Asks) {
   const { title, detail, orders } = shown(tab, row, may);
   return (
     <li data-row={title} className="flex flex-wrap items-center gap-2 py-2">
@@ -262,7 +257,7 @@ type Shown = { title: string; detail: (string | false)[]; orders: (Order & { lab
 
 const people = (count: number | null) => t("{0} personas", { 0: count ?? 0 });
 
-function shown(tab: QueryName, item: unknown, may: Asks["may"]): Shown {
+function shown(tab: ListName, item: unknown, may: Asks["may"]): Shown {
   if (tab === "users.list") {
     const row = item as Row<"users.list">;
     const manage = row.within && may("federation.users.manage");
@@ -449,6 +444,14 @@ function shown(tab: QueryName, item: unknown, may: Asks["may"]): Shown {
             },
           ]
         : [],
+    };
+  }
+  if (tab === "projects.list") {
+    const row = item as Row<"projects.list">;
+    return {
+      title: [row.code, row.name].filter(Boolean).join(" · "),
+      detail: [row.program, ...projectFacts(row)],
+      orders: [],
     };
   }
   const row = item as Row<"audit.list">;

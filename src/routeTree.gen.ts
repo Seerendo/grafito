@@ -51,12 +51,15 @@ import { Route as ApiFederationMcpRouteImport } from './routes/api/federation/mc
 import { Route as ApiFederationNewsRouteImport } from './routes/api/federation/news'
 import { Route as ApiFederationSearchRouteImport } from './routes/api/federation/search'
 import { Route as ApiFederationSearchWorkerRouteImport } from './routes/api/federation/search-worker'
+import { Route as ApiFederationWorkRouteImport } from './routes/api/federation/work'
 import { Route as ApiFilesIdRouteImport } from './routes/api/files/$id'
 import { Route as ApiFilesUploadsRouteImport } from './routes/api/files/uploads'
 import { Route as ApiV1MeRouteImport } from './routes/api/v1/me'
 import { Route as ApiV1NotesRouteImport } from './routes/api/v1/notes'
 import { Route as ApiV1PortfoliosRouteImport } from './routes/api/v1/portfolios'
+import { Route as ApiV1ProjectsRouteImport } from './routes/api/v1/projects'
 import { Route as ApiV1TablesRouteImport } from './routes/api/v1/tables'
+import { Route as ApiV1WorkPackagesRouteImport } from './routes/api/v1/work-packages'
 import { Route as WopiFilesIdRouteImport } from './routes/wopi/files/$id'
 import { Route as ApiChatFilesIdRouteImport } from './routes/api/chat/files.$id'
 import { Route as ApiFederationV1ActionRouteImport } from './routes/api/federation/v1.$action'
@@ -73,24 +76,22 @@ import { Route as ApiPublicTokenTreeRouteImport } from './routes/api/public/$tok
 import { Route as ApiSharedIdDownloadRouteImport } from './routes/api/shared/$id.download'
 import { Route as ApiSharedIdTreeRouteImport } from './routes/api/shared/$id.tree'
 import { Route as ApiV1NotesIdRouteImport } from './routes/api/v1/notes.$id'
+import { Route as ApiV1ProjectsRefRouteImport } from './routes/api/v1/projects.$ref'
 import { Route as ApiV1TablesIdRouteImport } from './routes/api/v1/tables.$id'
+import { Route as ApiV1WorkPackagesRefRouteImport } from './routes/api/v1/work-packages.$ref'
 import { Route as WopiFilesIdContentsRouteImport } from './routes/wopi/files/$id.contents'
 import { Route as ApiCallsRecordingsIdStepRouteImport } from './routes/api/calls/recordings.$id.$step'
 import { Route as ApiV1NotesIdFileRouteImport } from './routes/api/v1/notes.$id.file'
+import { Route as ApiV1ProjectsRefMembersRouteImport } from './routes/api/v1/projects.$ref.members'
 import { Route as ApiV1TablesIdFieldsRouteImport } from './routes/api/v1/tables.$id.fields'
 import { Route as ApiV1TablesIdRowsRouteImport } from './routes/api/v1/tables.$id.rows'
-import { Route as ApiV1TablesIdRowsRowIdRouteImport } from './routes/api/v1/tables.$id.rows.$rowId'
-import { Route as ApiV1TablesIdRowsRowIdHistoryRouteImport } from './routes/api/v1/tables.$id.rows.$rowId.history'
-import { Route as ApiV1ProjectsRouteImport } from './routes/api/v1/projects'
-import { Route as ApiV1ProjectsRefRouteImport } from './routes/api/v1/projects.$ref'
-import { Route as ApiV1ProjectsRefMembersRouteImport } from './routes/api/v1/projects.$ref.members'
-import { Route as ApiV1WorkPackagesRouteImport } from './routes/api/v1/work-packages'
-import { Route as ApiV1WorkPackagesRefRouteImport } from './routes/api/v1/work-packages.$ref'
 import { Route as ApiV1WorkPackagesRefCommentsRouteImport } from './routes/api/v1/work-packages.$ref.comments'
 import { Route as ApiV1WorkPackagesRefDocumentsRouteImport } from './routes/api/v1/work-packages.$ref.documents'
 import { Route as ApiV1WorkPackagesRefHistoryRouteImport } from './routes/api/v1/work-packages.$ref.history'
 import { Route as ApiV1WorkPackagesRefRelationsRouteImport } from './routes/api/v1/work-packages.$ref.relations'
 import { Route as ApiV1WorkPackagesRefTransitionsRouteImport } from './routes/api/v1/work-packages.$ref.transitions'
+import { Route as ApiV1TablesIdRowsRowIdRouteImport } from './routes/api/v1/tables.$id.rows.$rowId'
+import { Route as ApiV1TablesIdRowsRowIdHistoryRouteImport } from './routes/api/v1/tables.$id.rows.$rowId.history'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -303,6 +304,11 @@ const ApiFederationSearchWorkerRoute =
     path: '/api/federation/search-worker',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiFederationWorkRoute = ApiFederationWorkRouteImport.update({
+  id: '/api/federation/work',
+  path: '/api/federation/work',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFilesIdRoute = ApiFilesIdRouteImport.update({
   id: '/api/files/$id',
   path: '/api/files/$id',
@@ -328,9 +334,19 @@ const ApiV1PortfoliosRoute = ApiV1PortfoliosRouteImport.update({
   path: '/api/v1/portfolios',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1ProjectsRoute = ApiV1ProjectsRouteImport.update({
+  id: '/api/v1/projects',
+  path: '/api/v1/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1TablesRoute = ApiV1TablesRouteImport.update({
   id: '/api/v1/tables',
   path: '/api/v1/tables',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1WorkPackagesRoute = ApiV1WorkPackagesRouteImport.update({
+  id: '/api/v1/work-packages',
+  path: '/api/v1/work-packages',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WopiFilesIdRoute = WopiFilesIdRouteImport.update({
@@ -413,10 +429,20 @@ const ApiV1NotesIdRoute = ApiV1NotesIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiV1NotesRoute,
 } as any)
+const ApiV1ProjectsRefRoute = ApiV1ProjectsRefRouteImport.update({
+  id: '/$ref',
+  path: '/$ref',
+  getParentRoute: () => ApiV1ProjectsRoute,
+} as any)
 const ApiV1TablesIdRoute = ApiV1TablesIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => ApiV1TablesRoute,
+} as any)
+const ApiV1WorkPackagesRefRoute = ApiV1WorkPackagesRefRouteImport.update({
+  id: '/$ref',
+  path: '/$ref',
+  getParentRoute: () => ApiV1WorkPackagesRoute,
 } as any)
 const WopiFilesIdContentsRoute = WopiFilesIdContentsRouteImport.update({
   id: '/contents',
@@ -434,6 +460,11 @@ const ApiV1NotesIdFileRoute = ApiV1NotesIdFileRouteImport.update({
   path: '/file',
   getParentRoute: () => ApiV1NotesIdRoute,
 } as any)
+const ApiV1ProjectsRefMembersRoute = ApiV1ProjectsRefMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => ApiV1ProjectsRefRoute,
+} as any)
 const ApiV1TablesIdFieldsRoute = ApiV1TablesIdFieldsRouteImport.update({
   id: '/fields',
   path: '/fields',
@@ -443,42 +474,6 @@ const ApiV1TablesIdRowsRoute = ApiV1TablesIdRowsRouteImport.update({
   id: '/rows',
   path: '/rows',
   getParentRoute: () => ApiV1TablesIdRoute,
-} as any)
-const ApiV1TablesIdRowsRowIdRoute = ApiV1TablesIdRowsRowIdRouteImport.update({
-  id: '/$rowId',
-  path: '/$rowId',
-  getParentRoute: () => ApiV1TablesIdRowsRoute,
-} as any)
-const ApiV1TablesIdRowsRowIdHistoryRoute =
-  ApiV1TablesIdRowsRowIdHistoryRouteImport.update({
-    id: '/history',
-    path: '/history',
-    getParentRoute: () => ApiV1TablesIdRowsRowIdRoute,
-  } as any)
-const ApiV1ProjectsRoute = ApiV1ProjectsRouteImport.update({
-  id: '/api/v1/projects',
-  path: '/api/v1/projects',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1ProjectsRefRoute = ApiV1ProjectsRefRouteImport.update({
-  id: '/$ref',
-  path: '/$ref',
-  getParentRoute: () => ApiV1ProjectsRoute,
-} as any)
-const ApiV1ProjectsRefMembersRoute = ApiV1ProjectsRefMembersRouteImport.update({
-  id: '/members',
-  path: '/members',
-  getParentRoute: () => ApiV1ProjectsRefRoute,
-} as any)
-const ApiV1WorkPackagesRoute = ApiV1WorkPackagesRouteImport.update({
-  id: '/api/v1/work-packages',
-  path: '/api/v1/work-packages',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1WorkPackagesRefRoute = ApiV1WorkPackagesRefRouteImport.update({
-  id: '/$ref',
-  path: '/$ref',
-  getParentRoute: () => ApiV1WorkPackagesRoute,
 } as any)
 const ApiV1WorkPackagesRefCommentsRoute =
   ApiV1WorkPackagesRefCommentsRouteImport.update({
@@ -509,6 +504,17 @@ const ApiV1WorkPackagesRefTransitionsRoute =
     id: '/transitions',
     path: '/transitions',
     getParentRoute: () => ApiV1WorkPackagesRefRoute,
+  } as any)
+const ApiV1TablesIdRowsRowIdRoute = ApiV1TablesIdRowsRowIdRouteImport.update({
+  id: '/$rowId',
+  path: '/$rowId',
+  getParentRoute: () => ApiV1TablesIdRowsRoute,
+} as any)
+const ApiV1TablesIdRowsRowIdHistoryRoute =
+  ApiV1TablesIdRowsRowIdHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
+    getParentRoute: () => ApiV1TablesIdRowsRowIdRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -554,12 +560,15 @@ export interface FileRoutesByFullPath {
   '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
+  '/api/federation/work': typeof ApiFederationWorkRoute
   '/api/files/$id': typeof ApiFilesIdRoute
   '/api/files/uploads': typeof ApiFilesUploadsRouteWithChildren
   '/api/v1/me': typeof ApiV1MeRoute
   '/api/v1/notes': typeof ApiV1NotesRouteWithChildren
   '/api/v1/portfolios': typeof ApiV1PortfoliosRoute
+  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
+  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
@@ -576,24 +585,22 @@ export interface FileRoutesByFullPath {
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
+  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
+  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
   '/wopi/files/$id/contents': typeof WopiFilesIdContentsRoute
   '/api/calls/recordings/$id/$step': typeof ApiCallsRecordingsIdStepRoute
   '/api/v1/notes/$id/file': typeof ApiV1NotesIdFileRoute
+  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
   '/api/v1/tables/$id/fields': typeof ApiV1TablesIdFieldsRoute
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
-  '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
-  '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
-  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
-  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
-  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
-  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
-  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
   '/api/v1/work-packages/$ref/comments': typeof ApiV1WorkPackagesRefCommentsRoute
   '/api/v1/work-packages/$ref/documents': typeof ApiV1WorkPackagesRefDocumentsRoute
   '/api/v1/work-packages/$ref/history': typeof ApiV1WorkPackagesRefHistoryRoute
   '/api/v1/work-packages/$ref/relations': typeof ApiV1WorkPackagesRefRelationsRoute
   '/api/v1/work-packages/$ref/transitions': typeof ApiV1WorkPackagesRefTransitionsRoute
+  '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
+  '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -637,12 +644,15 @@ export interface FileRoutesByTo {
   '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
+  '/api/federation/work': typeof ApiFederationWorkRoute
   '/api/files/$id': typeof ApiFilesIdRoute
   '/api/files/uploads': typeof ApiFilesUploadsRouteWithChildren
   '/api/v1/me': typeof ApiV1MeRoute
   '/api/v1/notes': typeof ApiV1NotesRouteWithChildren
   '/api/v1/portfolios': typeof ApiV1PortfoliosRoute
+  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
+  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
@@ -659,24 +669,22 @@ export interface FileRoutesByTo {
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
+  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
+  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
   '/wopi/files/$id/contents': typeof WopiFilesIdContentsRoute
   '/api/calls/recordings/$id/$step': typeof ApiCallsRecordingsIdStepRoute
   '/api/v1/notes/$id/file': typeof ApiV1NotesIdFileRoute
+  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
   '/api/v1/tables/$id/fields': typeof ApiV1TablesIdFieldsRoute
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
-  '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
-  '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
-  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
-  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
-  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
-  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
-  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
   '/api/v1/work-packages/$ref/comments': typeof ApiV1WorkPackagesRefCommentsRoute
   '/api/v1/work-packages/$ref/documents': typeof ApiV1WorkPackagesRefDocumentsRoute
   '/api/v1/work-packages/$ref/history': typeof ApiV1WorkPackagesRefHistoryRoute
   '/api/v1/work-packages/$ref/relations': typeof ApiV1WorkPackagesRefRelationsRoute
   '/api/v1/work-packages/$ref/transitions': typeof ApiV1WorkPackagesRefTransitionsRoute
+  '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
+  '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -722,12 +730,15 @@ export interface FileRoutesById {
   '/api/federation/news': typeof ApiFederationNewsRoute
   '/api/federation/search': typeof ApiFederationSearchRoute
   '/api/federation/search-worker': typeof ApiFederationSearchWorkerRoute
+  '/api/federation/work': typeof ApiFederationWorkRoute
   '/api/files/$id': typeof ApiFilesIdRoute
   '/api/files/uploads': typeof ApiFilesUploadsRouteWithChildren
   '/api/v1/me': typeof ApiV1MeRoute
   '/api/v1/notes': typeof ApiV1NotesRouteWithChildren
   '/api/v1/portfolios': typeof ApiV1PortfoliosRoute
+  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
   '/api/v1/tables': typeof ApiV1TablesRouteWithChildren
+  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
   '/wopi/files/$id': typeof WopiFilesIdRouteWithChildren
   '/api/chat/files/$id': typeof ApiChatFilesIdRoute
   '/api/federation/v1/$action': typeof ApiFederationV1ActionRoute
@@ -744,24 +755,22 @@ export interface FileRoutesById {
   '/api/shared/$id/download': typeof ApiSharedIdDownloadRoute
   '/api/shared/$id/tree': typeof ApiSharedIdTreeRoute
   '/api/v1/notes/$id': typeof ApiV1NotesIdRouteWithChildren
+  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
   '/api/v1/tables/$id': typeof ApiV1TablesIdRouteWithChildren
+  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
   '/wopi/files/$id/contents': typeof WopiFilesIdContentsRoute
   '/api/calls/recordings/$id/$step': typeof ApiCallsRecordingsIdStepRoute
   '/api/v1/notes/$id/file': typeof ApiV1NotesIdFileRoute
+  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
   '/api/v1/tables/$id/fields': typeof ApiV1TablesIdFieldsRoute
   '/api/v1/tables/$id/rows': typeof ApiV1TablesIdRowsRouteWithChildren
-  '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
-  '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
-  '/api/v1/projects': typeof ApiV1ProjectsRouteWithChildren
-  '/api/v1/projects/$ref': typeof ApiV1ProjectsRefRouteWithChildren
-  '/api/v1/projects/$ref/members': typeof ApiV1ProjectsRefMembersRoute
-  '/api/v1/work-packages': typeof ApiV1WorkPackagesRouteWithChildren
-  '/api/v1/work-packages/$ref': typeof ApiV1WorkPackagesRefRouteWithChildren
   '/api/v1/work-packages/$ref/comments': typeof ApiV1WorkPackagesRefCommentsRoute
   '/api/v1/work-packages/$ref/documents': typeof ApiV1WorkPackagesRefDocumentsRoute
   '/api/v1/work-packages/$ref/history': typeof ApiV1WorkPackagesRefHistoryRoute
   '/api/v1/work-packages/$ref/relations': typeof ApiV1WorkPackagesRefRelationsRoute
   '/api/v1/work-packages/$ref/transitions': typeof ApiV1WorkPackagesRefTransitionsRoute
+  '/api/v1/tables/$id/rows/$rowId': typeof ApiV1TablesIdRowsRowIdRouteWithChildren
+  '/api/v1/tables/$id/rows/$rowId/history': typeof ApiV1TablesIdRowsRowIdHistoryRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -808,12 +817,15 @@ export interface FileRouteTypes {
     | '/api/federation/news'
     | '/api/federation/search'
     | '/api/federation/search-worker'
+    | '/api/federation/work'
     | '/api/files/$id'
     | '/api/files/uploads'
     | '/api/v1/me'
     | '/api/v1/notes'
     | '/api/v1/portfolios'
+    | '/api/v1/projects'
     | '/api/v1/tables'
+    | '/api/v1/work-packages'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
     | '/api/federation/v1/$action'
@@ -830,24 +842,22 @@ export interface FileRouteTypes {
     | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
     | '/api/v1/notes/$id'
+    | '/api/v1/projects/$ref'
     | '/api/v1/tables/$id'
+    | '/api/v1/work-packages/$ref'
     | '/wopi/files/$id/contents'
     | '/api/calls/recordings/$id/$step'
     | '/api/v1/notes/$id/file'
+    | '/api/v1/projects/$ref/members'
     | '/api/v1/tables/$id/fields'
     | '/api/v1/tables/$id/rows'
-    | '/api/v1/tables/$id/rows/$rowId'
-    | '/api/v1/tables/$id/rows/$rowId/history'
-    | '/api/v1/projects'
-    | '/api/v1/projects/$ref'
-    | '/api/v1/projects/$ref/members'
-    | '/api/v1/work-packages'
-    | '/api/v1/work-packages/$ref'
     | '/api/v1/work-packages/$ref/comments'
     | '/api/v1/work-packages/$ref/documents'
     | '/api/v1/work-packages/$ref/history'
     | '/api/v1/work-packages/$ref/relations'
     | '/api/v1/work-packages/$ref/transitions'
+    | '/api/v1/tables/$id/rows/$rowId'
+    | '/api/v1/tables/$id/rows/$rowId/history'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -891,12 +901,15 @@ export interface FileRouteTypes {
     | '/api/federation/news'
     | '/api/federation/search'
     | '/api/federation/search-worker'
+    | '/api/federation/work'
     | '/api/files/$id'
     | '/api/files/uploads'
     | '/api/v1/me'
     | '/api/v1/notes'
     | '/api/v1/portfolios'
+    | '/api/v1/projects'
     | '/api/v1/tables'
+    | '/api/v1/work-packages'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
     | '/api/federation/v1/$action'
@@ -913,24 +926,22 @@ export interface FileRouteTypes {
     | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
     | '/api/v1/notes/$id'
+    | '/api/v1/projects/$ref'
     | '/api/v1/tables/$id'
+    | '/api/v1/work-packages/$ref'
     | '/wopi/files/$id/contents'
     | '/api/calls/recordings/$id/$step'
     | '/api/v1/notes/$id/file'
+    | '/api/v1/projects/$ref/members'
     | '/api/v1/tables/$id/fields'
     | '/api/v1/tables/$id/rows'
-    | '/api/v1/tables/$id/rows/$rowId'
-    | '/api/v1/tables/$id/rows/$rowId/history'
-    | '/api/v1/projects'
-    | '/api/v1/projects/$ref'
-    | '/api/v1/projects/$ref/members'
-    | '/api/v1/work-packages'
-    | '/api/v1/work-packages/$ref'
     | '/api/v1/work-packages/$ref/comments'
     | '/api/v1/work-packages/$ref/documents'
     | '/api/v1/work-packages/$ref/history'
     | '/api/v1/work-packages/$ref/relations'
     | '/api/v1/work-packages/$ref/transitions'
+    | '/api/v1/tables/$id/rows/$rowId'
+    | '/api/v1/tables/$id/rows/$rowId/history'
   id:
     | '__root__'
     | '/'
@@ -975,12 +986,15 @@ export interface FileRouteTypes {
     | '/api/federation/news'
     | '/api/federation/search'
     | '/api/federation/search-worker'
+    | '/api/federation/work'
     | '/api/files/$id'
     | '/api/files/uploads'
     | '/api/v1/me'
     | '/api/v1/notes'
     | '/api/v1/portfolios'
+    | '/api/v1/projects'
     | '/api/v1/tables'
+    | '/api/v1/work-packages'
     | '/wopi/files/$id'
     | '/api/chat/files/$id'
     | '/api/federation/v1/$action'
@@ -997,24 +1011,22 @@ export interface FileRouteTypes {
     | '/api/shared/$id/download'
     | '/api/shared/$id/tree'
     | '/api/v1/notes/$id'
+    | '/api/v1/projects/$ref'
     | '/api/v1/tables/$id'
+    | '/api/v1/work-packages/$ref'
     | '/wopi/files/$id/contents'
     | '/api/calls/recordings/$id/$step'
     | '/api/v1/notes/$id/file'
+    | '/api/v1/projects/$ref/members'
     | '/api/v1/tables/$id/fields'
     | '/api/v1/tables/$id/rows'
-    | '/api/v1/tables/$id/rows/$rowId'
-    | '/api/v1/tables/$id/rows/$rowId/history'
-    | '/api/v1/projects'
-    | '/api/v1/projects/$ref'
-    | '/api/v1/projects/$ref/members'
-    | '/api/v1/work-packages'
-    | '/api/v1/work-packages/$ref'
     | '/api/v1/work-packages/$ref/comments'
     | '/api/v1/work-packages/$ref/documents'
     | '/api/v1/work-packages/$ref/history'
     | '/api/v1/work-packages/$ref/relations'
     | '/api/v1/work-packages/$ref/transitions'
+    | '/api/v1/tables/$id/rows/$rowId'
+    | '/api/v1/tables/$id/rows/$rowId/history'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1058,12 +1070,15 @@ export interface RootRouteChildren {
   ApiFederationNewsRoute: typeof ApiFederationNewsRoute
   ApiFederationSearchRoute: typeof ApiFederationSearchRoute
   ApiFederationSearchWorkerRoute: typeof ApiFederationSearchWorkerRoute
+  ApiFederationWorkRoute: typeof ApiFederationWorkRoute
   ApiFilesIdRoute: typeof ApiFilesIdRoute
   ApiFilesUploadsRoute: typeof ApiFilesUploadsRouteWithChildren
   ApiV1MeRoute: typeof ApiV1MeRoute
   ApiV1NotesRoute: typeof ApiV1NotesRouteWithChildren
   ApiV1PortfoliosRoute: typeof ApiV1PortfoliosRoute
+  ApiV1ProjectsRoute: typeof ApiV1ProjectsRouteWithChildren
   ApiV1TablesRoute: typeof ApiV1TablesRouteWithChildren
+  ApiV1WorkPackagesRoute: typeof ApiV1WorkPackagesRouteWithChildren
   WopiFilesIdRoute: typeof WopiFilesIdRouteWithChildren
   ApiChatFilesIdRoute: typeof ApiChatFilesIdRoute
   ApiFederationV1ActionRoute: typeof ApiFederationV1ActionRoute
@@ -1078,8 +1093,6 @@ export interface RootRouteChildren {
   ApiSharedIdDownloadRoute: typeof ApiSharedIdDownloadRoute
   ApiSharedIdTreeRoute: typeof ApiSharedIdTreeRoute
   ApiCallsRecordingsIdStepRoute: typeof ApiCallsRecordingsIdStepRoute
-  ApiV1ProjectsRoute: typeof ApiV1ProjectsRouteWithChildren
-  ApiV1WorkPackagesRoute: typeof ApiV1WorkPackagesRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -1378,6 +1391,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFederationSearchWorkerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/federation/work': {
+      id: '/api/federation/work'
+      path: '/api/federation/work'
+      fullPath: '/api/federation/work'
+      preLoaderRoute: typeof ApiFederationWorkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/$id': {
       id: '/api/files/$id'
       path: '/api/files/$id'
@@ -1413,11 +1433,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1PortfoliosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/projects': {
+      id: '/api/v1/projects'
+      path: '/api/v1/projects'
+      fullPath: '/api/v1/projects'
+      preLoaderRoute: typeof ApiV1ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/tables': {
       id: '/api/v1/tables'
       path: '/api/v1/tables'
       fullPath: '/api/v1/tables'
       preLoaderRoute: typeof ApiV1TablesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/work-packages': {
+      id: '/api/v1/work-packages'
+      path: '/api/v1/work-packages'
+      fullPath: '/api/v1/work-packages'
+      preLoaderRoute: typeof ApiV1WorkPackagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/wopi/files/$id': {
@@ -1532,12 +1566,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1NotesIdRouteImport
       parentRoute: typeof ApiV1NotesRoute
     }
+    '/api/v1/projects/$ref': {
+      id: '/api/v1/projects/$ref'
+      path: '/$ref'
+      fullPath: '/api/v1/projects/$ref'
+      preLoaderRoute: typeof ApiV1ProjectsRefRouteImport
+      parentRoute: typeof ApiV1ProjectsRoute
+    }
     '/api/v1/tables/$id': {
       id: '/api/v1/tables/$id'
       path: '/$id'
       fullPath: '/api/v1/tables/$id'
       preLoaderRoute: typeof ApiV1TablesIdRouteImport
       parentRoute: typeof ApiV1TablesRoute
+    }
+    '/api/v1/work-packages/$ref': {
+      id: '/api/v1/work-packages/$ref'
+      path: '/$ref'
+      fullPath: '/api/v1/work-packages/$ref'
+      preLoaderRoute: typeof ApiV1WorkPackagesRefRouteImport
+      parentRoute: typeof ApiV1WorkPackagesRoute
     }
     '/wopi/files/$id/contents': {
       id: '/wopi/files/$id/contents'
@@ -1560,6 +1608,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1NotesIdFileRouteImport
       parentRoute: typeof ApiV1NotesIdRoute
     }
+    '/api/v1/projects/$ref/members': {
+      id: '/api/v1/projects/$ref/members'
+      path: '/members'
+      fullPath: '/api/v1/projects/$ref/members'
+      preLoaderRoute: typeof ApiV1ProjectsRefMembersRouteImport
+      parentRoute: typeof ApiV1ProjectsRefRoute
+    }
     '/api/v1/tables/$id/fields': {
       id: '/api/v1/tables/$id/fields'
       path: '/fields'
@@ -1573,55 +1628,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/tables/$id/rows'
       preLoaderRoute: typeof ApiV1TablesIdRowsRouteImport
       parentRoute: typeof ApiV1TablesIdRoute
-    }
-    '/api/v1/tables/$id/rows/$rowId': {
-      id: '/api/v1/tables/$id/rows/$rowId'
-      path: '/$rowId'
-      fullPath: '/api/v1/tables/$id/rows/$rowId'
-      preLoaderRoute: typeof ApiV1TablesIdRowsRowIdRouteImport
-      parentRoute: typeof ApiV1TablesIdRowsRoute
-    }
-    '/api/v1/tables/$id/rows/$rowId/history': {
-      id: '/api/v1/tables/$id/rows/$rowId/history'
-      path: '/history'
-      fullPath: '/api/v1/tables/$id/rows/$rowId/history'
-      preLoaderRoute: typeof ApiV1TablesIdRowsRowIdHistoryRouteImport
-      parentRoute: typeof ApiV1TablesIdRowsRowIdRoute
-    }
-    '/api/v1/projects': {
-      id: '/api/v1/projects'
-      path: '/api/v1/projects'
-      fullPath: '/api/v1/projects'
-      preLoaderRoute: typeof ApiV1ProjectsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/projects/$ref': {
-      id: '/api/v1/projects/$ref'
-      path: '/$ref'
-      fullPath: '/api/v1/projects/$ref'
-      preLoaderRoute: typeof ApiV1ProjectsRefRouteImport
-      parentRoute: typeof ApiV1ProjectsRoute
-    }
-    '/api/v1/projects/$ref/members': {
-      id: '/api/v1/projects/$ref/members'
-      path: '/members'
-      fullPath: '/api/v1/projects/$ref/members'
-      preLoaderRoute: typeof ApiV1ProjectsRefMembersRouteImport
-      parentRoute: typeof ApiV1ProjectsRefRoute
-    }
-    '/api/v1/work-packages': {
-      id: '/api/v1/work-packages'
-      path: '/api/v1/work-packages'
-      fullPath: '/api/v1/work-packages'
-      preLoaderRoute: typeof ApiV1WorkPackagesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/work-packages/$ref': {
-      id: '/api/v1/work-packages/$ref'
-      path: '/$ref'
-      fullPath: '/api/v1/work-packages/$ref'
-      preLoaderRoute: typeof ApiV1WorkPackagesRefRouteImport
-      parentRoute: typeof ApiV1WorkPackagesRoute
     }
     '/api/v1/work-packages/$ref/comments': {
       id: '/api/v1/work-packages/$ref/comments'
@@ -1657,6 +1663,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/work-packages/$ref/transitions'
       preLoaderRoute: typeof ApiV1WorkPackagesRefTransitionsRouteImport
       parentRoute: typeof ApiV1WorkPackagesRefRoute
+    }
+    '/api/v1/tables/$id/rows/$rowId': {
+      id: '/api/v1/tables/$id/rows/$rowId'
+      path: '/$rowId'
+      fullPath: '/api/v1/tables/$id/rows/$rowId'
+      preLoaderRoute: typeof ApiV1TablesIdRowsRowIdRouteImport
+      parentRoute: typeof ApiV1TablesIdRowsRoute
+    }
+    '/api/v1/tables/$id/rows/$rowId/history': {
+      id: '/api/v1/tables/$id/rows/$rowId/history'
+      path: '/history'
+      fullPath: '/api/v1/tables/$id/rows/$rowId/history'
+      preLoaderRoute: typeof ApiV1TablesIdRowsRowIdHistoryRouteImport
+      parentRoute: typeof ApiV1TablesIdRowsRowIdRoute
     }
   }
 }
@@ -1711,6 +1731,29 @@ const ApiV1NotesRouteWithChildren = ApiV1NotesRoute._addFileChildren(
   ApiV1NotesRouteChildren,
 )
 
+interface ApiV1ProjectsRefRouteChildren {
+  ApiV1ProjectsRefMembersRoute: typeof ApiV1ProjectsRefMembersRoute
+}
+
+const ApiV1ProjectsRefRouteChildren: ApiV1ProjectsRefRouteChildren = {
+  ApiV1ProjectsRefMembersRoute: ApiV1ProjectsRefMembersRoute,
+}
+
+const ApiV1ProjectsRefRouteWithChildren =
+  ApiV1ProjectsRefRoute._addFileChildren(ApiV1ProjectsRefRouteChildren)
+
+interface ApiV1ProjectsRouteChildren {
+  ApiV1ProjectsRefRoute: typeof ApiV1ProjectsRefRouteWithChildren
+}
+
+const ApiV1ProjectsRouteChildren: ApiV1ProjectsRouteChildren = {
+  ApiV1ProjectsRefRoute: ApiV1ProjectsRefRouteWithChildren,
+}
+
+const ApiV1ProjectsRouteWithChildren = ApiV1ProjectsRoute._addFileChildren(
+  ApiV1ProjectsRouteChildren,
+)
+
 interface ApiV1TablesIdRowsRowIdRouteChildren {
   ApiV1TablesIdRowsRowIdHistoryRoute: typeof ApiV1TablesIdRowsRowIdHistoryRoute
 }
@@ -1762,42 +1805,6 @@ const ApiV1TablesRouteWithChildren = ApiV1TablesRoute._addFileChildren(
   ApiV1TablesRouteChildren,
 )
 
-interface WopiFilesIdRouteChildren {
-  WopiFilesIdContentsRoute: typeof WopiFilesIdContentsRoute
-}
-
-const WopiFilesIdRouteChildren: WopiFilesIdRouteChildren = {
-  WopiFilesIdContentsRoute: WopiFilesIdContentsRoute,
-}
-
-const WopiFilesIdRouteWithChildren = WopiFilesIdRoute._addFileChildren(
-  WopiFilesIdRouteChildren,
-)
-
-interface ApiV1ProjectsRefRouteChildren {
-  ApiV1ProjectsRefMembersRoute: typeof ApiV1ProjectsRefMembersRoute
-}
-
-const ApiV1ProjectsRefRouteChildren: ApiV1ProjectsRefRouteChildren = {
-  ApiV1ProjectsRefMembersRoute: ApiV1ProjectsRefMembersRoute,
-}
-
-const ApiV1ProjectsRefRouteWithChildren = ApiV1ProjectsRefRoute._addFileChildren(
-  ApiV1ProjectsRefRouteChildren,
-)
-
-interface ApiV1ProjectsRouteChildren {
-  ApiV1ProjectsRefRoute: typeof ApiV1ProjectsRefRouteWithChildren
-}
-
-const ApiV1ProjectsRouteChildren: ApiV1ProjectsRouteChildren = {
-  ApiV1ProjectsRefRoute: ApiV1ProjectsRefRouteWithChildren,
-}
-
-const ApiV1ProjectsRouteWithChildren = ApiV1ProjectsRoute._addFileChildren(
-  ApiV1ProjectsRouteChildren,
-)
-
 interface ApiV1WorkPackagesRefRouteChildren {
   ApiV1WorkPackagesRefCommentsRoute: typeof ApiV1WorkPackagesRefCommentsRoute
   ApiV1WorkPackagesRefDocumentsRoute: typeof ApiV1WorkPackagesRefDocumentsRoute
@@ -1827,6 +1834,18 @@ const ApiV1WorkPackagesRouteChildren: ApiV1WorkPackagesRouteChildren = {
 
 const ApiV1WorkPackagesRouteWithChildren =
   ApiV1WorkPackagesRoute._addFileChildren(ApiV1WorkPackagesRouteChildren)
+
+interface WopiFilesIdRouteChildren {
+  WopiFilesIdContentsRoute: typeof WopiFilesIdContentsRoute
+}
+
+const WopiFilesIdRouteChildren: WopiFilesIdRouteChildren = {
+  WopiFilesIdContentsRoute: WopiFilesIdContentsRoute,
+}
+
+const WopiFilesIdRouteWithChildren = WopiFilesIdRoute._addFileChildren(
+  WopiFilesIdRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -1869,12 +1888,15 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFederationNewsRoute: ApiFederationNewsRoute,
   ApiFederationSearchRoute: ApiFederationSearchRoute,
   ApiFederationSearchWorkerRoute: ApiFederationSearchWorkerRoute,
+  ApiFederationWorkRoute: ApiFederationWorkRoute,
   ApiFilesIdRoute: ApiFilesIdRoute,
   ApiFilesUploadsRoute: ApiFilesUploadsRouteWithChildren,
   ApiV1MeRoute: ApiV1MeRoute,
   ApiV1NotesRoute: ApiV1NotesRouteWithChildren,
   ApiV1PortfoliosRoute: ApiV1PortfoliosRoute,
+  ApiV1ProjectsRoute: ApiV1ProjectsRouteWithChildren,
   ApiV1TablesRoute: ApiV1TablesRouteWithChildren,
+  ApiV1WorkPackagesRoute: ApiV1WorkPackagesRouteWithChildren,
   WopiFilesIdRoute: WopiFilesIdRouteWithChildren,
   ApiChatFilesIdRoute: ApiChatFilesIdRoute,
   ApiFederationV1ActionRoute: ApiFederationV1ActionRoute,
@@ -1889,19 +1911,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSharedIdDownloadRoute: ApiSharedIdDownloadRoute,
   ApiSharedIdTreeRoute: ApiSharedIdTreeRoute,
   ApiCallsRecordingsIdStepRoute: ApiCallsRecordingsIdStepRoute,
-  ApiV1ProjectsRoute: ApiV1ProjectsRouteWithChildren,
-  ApiV1WorkPackagesRoute: ApiV1WorkPackagesRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

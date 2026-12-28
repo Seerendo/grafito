@@ -20,7 +20,7 @@ import { openStatement, signStatement } from "./signing.ts";
  * serves for another.
  */
 
-export type PassKind = "search" | Followed;
+export type PassKind = "search" | "work" | Followed;
 
 const inSeconds = (ms: number) => Math.floor(ms / 1000);
 
@@ -36,6 +36,17 @@ export async function searchPlaces(sql: Sql, userId: string): Promise<SearchPlac
   const peers = await sql<PeerRow>`
     select p.* from federation_peer p join federation_subject s on s.instance_id = p.instance_id
     where s.user_id = ${userId} and s.ended_at is null and p.outgoing and p.search
+    order by lower(p.name), p.instance_id
+  `;
+  return peers.filter(answers).map(({ instance_id: id, name, url }) => ({ id, name, url }));
+}
+
+/** Those of them that say how the packages of their projects go. */
+export async function workPlaces(sql: Sql, userId: string): Promise<SearchPlace[]> {
+  if (!(await peopleOn(sql))) return [];
+  const peers = await sql<PeerRow>`
+    select p.* from federation_peer p join federation_subject s on s.instance_id = p.instance_id
+    where s.user_id = ${userId} and s.ended_at is null and p.outgoing and p.projects
     order by lower(p.name), p.instance_id
   `;
   return peers.filter(answers).map(({ instance_id: id, name, url }) => ({ id, name, url }));
@@ -63,7 +74,8 @@ export async function giveSearchPass(
   if (
     !subject ||
     !(await searchAddress(sql, to)) ||
-    (kind !== "search" && !(await listensTo(sql, who.id, to, kind)))
+    (kind === "work" && !(await readPeer(sql, to))?.projects) ||
+    (kind !== "search" && kind !== "work" && !(await listensTo(sql, who.id, to, kind)))
   )
     return { ok: false, error: "Desde aquí no se puede buscar en esa instancia." };
   const iat = inSeconds(now);
@@ -77,7 +89,7 @@ export async function giveSearchPass(
     amr: who.secondFactor ? ["pwd", "mfa"] : [],
   };
   // One goes for the next all day long: that is written down once.
-  if (kind === "search" || (await firstToday(sql, who.id, to, kind)))
+  if (kind === "search" || kind === "work" || (await firstToday(sql, who.id, to, kind)))
     await recordFederationEvent(sql, {
       correlationId: pass.jti,
       targetId: to,
@@ -151,7 +163,10 @@ export async function readSearchPass(
         ${new Date((pass.exp + SKEW_SECONDS) * 1000).toISOString()})
       on conflict do nothing returning message_id
     `;
-    if (first.length && (kind === "search" || (await guestFirstToday(sql, guest.id, kind))))
+    if (
+      first.length &&
+      (kind === "search" || kind === "work" || (await guestFirstToday(sql, guest.id, kind)))
+    )
       await recordFederationEvent(sql, {
         correlationId: pass.jti,
         sourceId: pass.iss,

@@ -35,6 +35,8 @@ import { requireLease } from "@/server/lease";
 import { orgsPage, listOrgs } from "@/server/orgs";
 import { peopleNames, peoplePage } from "@/server/people";
 import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
+import { ProjectError } from "@/server/projects/access";
+import { listShown, unshowProject } from "@/server/projects/figures";
 import { remoteEffects } from "@/server/remote";
 import * as status from "@/server/federation/status";
 import { APP_VERSION, dataVersion } from "@/server/version";
@@ -234,6 +236,46 @@ export const askNode = createServerFn({ method: "POST" })
     return answer.ok ? { ...answer, data: answer.data as OutputOf<QueryName> } : answer;
   });
 
+const PROJECTS: Capability = "federation.projects.read";
+/** Nodes asked at the same time: the others wait their turn. */
+const AT_ONCE = 4;
+
+type Asked = { id: string; name: string } & (
+  { ok: true; data: OutputOf<"projects.list">; at: number } | { ok: false; error: string }
+);
+
+/**
+ * The first page of projects of every node that delegates them and this person may ask, as each
+ * one says it. Nothing is added up nor kept here: the screen groups what it gets.
+ */
+export const askProjectsEverywhere = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const found = await asker(context.userId);
+    if (!found) return DENIED;
+    const { sql, who } = found;
+    const nodes: { id: string; name: string }[] = [];
+    for (const item of await hub.listNodes(sql))
+      if (
+        item.trust === "active" &&
+        item.delegation.some((given) => given.capability === PROJECTS) &&
+        (await asking.mayAsk(sql, who, item.id, PROJECTS))
+      )
+        nodes.push({ id: item.id, name: item.name });
+    const answers: Asked[] = [];
+    for (let at = 0; at < nodes.length; at += AT_ONCE)
+      answers.push(
+        ...(await Promise.all(
+          nodes.slice(at, at + AT_ONCE).map(async (item): Promise<Asked> => {
+            const input = { query: "", page: 0 };
+            const answer = await asking.askQuery(sql, who, item.id, "projects.list", input);
+            return { ...item, ...answer };
+          }),
+        )),
+      );
+    return { ok: true as const, nodes: answers };
+  });
+
 export const commandNode = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
@@ -426,7 +468,7 @@ export const nodeState = createServerFn({ method: "GET" })
     const me = await self(sql);
     const plan = await updates.readPlan(sql);
     const pending = plan?.state === "planned" || plan?.state === "late";
-    const [link, delegation, organizations, orders, held, events, days, people, checks] =
+    const [link, delegation, organizations, orders, held, events, days, people, checks, shown] =
       await Promise.all([
         node.showLink(sql),
         node.listDelegation(sql),
@@ -437,6 +479,7 @@ export const nodeState = createServerFn({ method: "GET" })
         status.keptDays(sql),
         peopleHere(sql),
         pending ? updates.planChecks(sql, () => measureBefore(sql)) : [],
+        listShown(sql),
       ]);
     return {
       ok: true as const,
@@ -445,6 +488,7 @@ export const nodeState = createServerFn({ method: "GET" })
       link,
       delegation,
       organizations,
+      shown,
       received: orders,
       policies: held,
       plan,
@@ -453,6 +497,20 @@ export const nodeState = createServerFn({ method: "GET" })
       events,
       days,
     };
+  });
+
+/** Whoever administers the node may stop showing any project, without being in it. */
+export const hideShownProject = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ projectId: z.string().min(1).max(80) }).parse(input))
+  .handler(async ({ context, data }) => {
+    const admin = await allowed(context.userId, "delegate");
+    if (!admin) return DENIED;
+    // A project that is no longer there is shown no more either.
+    await unshowProject(admin.sql, admin.actor, data.projectId, false).catch((error: unknown) => {
+      if (!(error instanceof ProjectError)) throw error;
+    });
+    return { ok: true as const };
   });
 
 // People of other instances --------------------------------------------------------------------

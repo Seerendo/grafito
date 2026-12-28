@@ -24,6 +24,7 @@ import { FlowMoves } from "./setup/FlowMoves";
 import { ProjectTypes } from "./setup/ProjectTypes";
 import { ProjectChat } from "./setup/ProjectChat";
 import { Repos } from "./setup/Repos";
+import { ShownToHub } from "./setup/ShownToHub";
 import { Versions } from "./setup/Versions";
 
 type Draft = {
@@ -371,6 +372,7 @@ export function ProjectSettings({
         locked={project.archived}
         onChange={() => void onChange()}
       />
+      <ShownToHub projectId={project.id} locked={project.archived} />
       <Repos projectId={project.id} locked={project.archived} />
       <section data-ui="project-calendar" className={SECTION}>
         <h2 className="text-base font-semibold">{t("Calendario laboral")}</h2>

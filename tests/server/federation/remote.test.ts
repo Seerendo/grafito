@@ -34,6 +34,8 @@ const SAMPLE: Record<OperationName, Record<string, unknown>> = {
   "organizations.list": {},
   "workspaces.list": {},
   "audit.list": {},
+  "projects.list": {},
+  "projects.figures": { projectId: "obra" },
   "users.create": {
     name: "Nueva",
     username: "nueva",
@@ -197,7 +199,8 @@ test("a delegation past its date is none", async () => {
   assert.equal((await ask("users.list", {})).code, "capability_not_delegated");
 });
 
-for (const name of NAMES)
+// Those of projects need some that are shown: projects.test.ts.
+for (const name of NAMES.filter((one) => !one.startsWith("projects.")))
   test(`${name}, delegated, is done`, async () => {
     await delegate(name);
     const before = await everything();

@@ -3616,4 +3616,43 @@ export const en: Record<string, string> = {
   "Cifrada de punto a punto y comparada": "End-to-end encrypted and compared",
   "El número de esta conversación cambió. Míralo en el candado antes de escribir.":
     "The number of this conversation changed. Look at it in the padlock before you write.",
+
+  // The projects a node shows to its Hub.
+  "Ver las cifras de los proyectos que se muestran": "See the figures of the projects shown",
+  "Consulta de proyectos": "Query of projects",
+  "Consulta de las cifras de un proyecto": "Query of the figures of a project",
+  "Proyectos que se muestran al Hub": "Projects shown to the Hub",
+  "Quien dirige cada proyecto decide mostrarlo. El Hub lee sus cifras cuando pregunta, nunca los títulos de sus paquetes. Si lo quitas aquí, deja de verlo al momento.":
+    "Whoever runs each project decides to show it. The Hub reads its figures when it asks, never the titles of its packages. If you take it out here, it stops seeing it at once.",
+  "Ningún proyecto se muestra todavía.": "No project is shown yet.",
+  "con los títulos de los hitos": "with the titles of the milestones",
+  "sin títulos": "without titles",
+  "lo mostró {0} el {1}": "shown by {0} on {1}",
+  "Usuarios, organizaciones, espacios y proyectos: solo los de algunas organizaciones":
+    "Users, organizations, workspaces and projects: only those of some organizations",
+  "Proyectos federados": "Federated projects",
+  "Lo que cada instancia muestra, preguntado ahora: aquí no se guarda. Solo se suman cantidades, porque cada una mide el avance a su manera.":
+    "What each instance shows, asked now: it is not kept here. Only counts are added up, because each one measures progress its own way.",
+  "Preguntar a las instancias": "Ask the instances",
+  "No se pudo preguntar a las instancias.": "The instances could not be asked.",
+  "Preguntando a las instancias…": "Asking the instances…",
+  "Ninguna instancia muestra proyectos todavía.": "No instance shows projects yet.",
+  "«{0}» tiene más proyectos: ábrela en Instancias para verlos todos.":
+    "“{0}” has more projects: open it in Instances to see them all.",
+  "No respondieron": "They did not answer",
+  "Preguntado {0}. No se guarda aquí.": "Asked {0}. It is not kept here.",
+  "Sin programa": "Without a program",
+  "Termina {0}": "Ends {0}",
+  "Termina {0}; línea base {1} ({2} días)": "Ends {0}; baseline {1} ({2} days)",
+  "Avance sin cifra": "Progress without a figure",
+  "{0} % de avance": "{0} % progress",
+  "falta algo que no se muestra": "something not shown is missing",
+  "Hitos: {0} de {1}": "Milestones: {0} of {1}",
+  "{0} hitos con retraso": "{0} milestones late",
+  "Entregables: {0} de {1}, {2} aprobados": "Deliverables: {0} of {1}, {2} approved",
+  "{0} incidencias abiertas": "{0} open incidents",
+  "{0} riesgos abiertos": "{0} open risks",
+  "{0} paquetes con retraso": "{0} packages late",
+  "sin calendario laboral": "without a working calendar",
+  "Ese proyecto no se muestra al Hub.": "That project is not shown to the Hub.",
 };

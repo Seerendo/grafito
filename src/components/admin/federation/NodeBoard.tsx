@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
 import { CAPABILITIES, type Capability, reachesAll } from "@/domain/federation/capabilities";
 import {
+  hideShownProject,
   joinHub,
   leaveHub,
   nodeState,
@@ -62,6 +63,10 @@ export function NodeBoard() {
             busy={busy}
             run={run}
           />
+          {data.shown.length ||
+          data.delegation.some((item) => item.capability === "federation.projects.read") ? (
+            <ShownCard shown={data.shown} busy={busy} run={run} />
+          ) : null}
           {link.state === "active" ? (
             <PeopleCard people={data.people} busy={busy} run={run} />
           ) : null}
@@ -79,6 +84,53 @@ export function NodeBoard() {
       ) : null}
       <Events events={data.events} days={data.days} busy={busy} run={run} />
     </div>
+  );
+}
+
+/** The projects whoever runs them chose to show: any of them can be taken out here. */
+function ShownCard({ shown, busy, run }: { shown: State["shown"]; busy: boolean; run: Run }) {
+  return (
+    <Card title={t("Proyectos que se muestran al Hub")}>
+      <p className="text-sm text-muted">
+        {t(
+          "Quien dirige cada proyecto decide mostrarlo. El Hub lee sus cifras cuando pregunta, nunca los títulos de sus paquetes. Si lo quitas aquí, deja de verlo al momento.",
+        )}
+      </p>
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted">{t("Ningún proyecto se muestra todavía.")}</p>
+      ) : (
+        <ul className="divide-y divide-line text-sm">
+          {shown.map((item) => (
+            <li
+              key={item.id}
+              data-shown={item.code}
+              className="flex flex-wrap items-center gap-2 py-2"
+            >
+              <div className="min-w-48 flex-1">
+                <p className="break-words">{[item.code, item.name].filter(Boolean).join(" · ")}</p>
+                <p className="text-xs break-words text-muted">
+                  {[
+                    item.program,
+                    item.titles ? t("con los títulos de los hitos") : t("sin títulos"),
+                    t("lo mostró {0} el {1}", { 0: item.by, 1: when(item.at) }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => hideShownProject({ data: { projectId: item.id } }))}
+                className={PLAIN}
+              >
+                {t("Quitar")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -323,7 +375,7 @@ function Limit({
           onChange={(event) => onChange(event.target.checked ? [] : null)}
           className="size-4"
         />
-        {t("Usuarios, organizaciones y espacios: solo los de algunas organizaciones")}
+        {t("Usuarios, organizaciones, espacios y proyectos: solo los de algunas organizaciones")}
       </label>
       {value ? (
         <div className="space-y-2 pl-7">

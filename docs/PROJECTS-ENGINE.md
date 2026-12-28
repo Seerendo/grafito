@@ -1098,6 +1098,28 @@ are the calls of its chat.
   sees what it would do: it is the change itself, made with their access and undone. They apply all of it, if it still says the same, or discard it.
   A proposal cannot delete, close, approve, reserve nor give access. It is kept 90 days.
 
+### 6.11 Between instances, phase 11
+
+**Built** (`0123_projects_shown.sql`, `0124_project_guests.sql`, `src/server/projects/figures.ts`, `src/server/projects/elsewhere.ts`,
+`src/server/federation/work-door.ts`, `src/components/projects/work/Citations.tsx`). It goes through the federation that exists
+([FEDERATION.md](FEDERATION.md)): the messages between a node and its Hub, and the passes with which a browser asks another instance.
+
+- **Every project belongs to its instance.** Nobody changes it from another, and no date of one depends on one of another: a citation
+  never reaches the planner.
+- **A Hub sees figures, when it asks**, with **Ver las cifras de los proyectos que se muestran** delegated (`federation.projects.read`), of the projects that who runs them chose to
+  show. Progress, counts, dates, open incidents and risks: no package, person nor description. The titles of milestones only if the project says
+  so. They are worked out at the node each time, in pages of 100, and the Hub keeps nothing. What is reserved, or of a level that does not go
+  to other instances, is taken out before counting. The node may stop any of them, and its record says each time that the Hub asked.
+- **Remote administration** is the one there is: the delegated operations. A Hub cannot create, close nor change a project.
+- **Somebody of another instance may take part to look**, never more: `project_access` gives them level 1 whatever brings them, they are not given
+  packages, and a project has to have another manager. Their list of permissions is as before, without `projects.use`: **Proyectos** does not open for them.
+- **A package cites others of another instance** (**En otras instancias**), up to 20. Here only their ids are kept. The browser of
+  whoever looks asks there for the title, the state and the date, with what that person may see there. One that is hidden and one that does
+  not exist give the same answer.
+
+Not here: figures kept over time at the Hub (it would own a copy), projects shared by several Hubs, plans or dependencies across instances, and
+search of the packages of another instance.
+
 ## 7. REST and MCP
 
 ### 7.1 REST

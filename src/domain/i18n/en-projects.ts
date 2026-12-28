@@ -2093,4 +2093,43 @@ export const enProjects: Record<string, string> = {
     "The graph says the same as the database: {0} relations.",
   "No coincide: {0}. Si no hay nada por copiar, reconstruye el grafo.":
     "It does not match: {0}. If nothing is waiting to be copied, rebuild the graph.",
+  "{0} citó un paquete de {1}": "{0} cited a package of {1}",
+  "{0} quitó la cita de un paquete de {1}": "{0} removed the citation of a package of {1}",
+  "Esa dirección no es la de un paquete de una instancia donde entras.":
+    "That address is not of a package of an instance you go to.",
+  "Esa instancia no respondió.": "That instance did not answer.",
+  "Ese paquete no está allí, o no puedes verlo.":
+    "That package is not there, or you cannot see it.",
+  "Un paquete que no puedes ver desde aquí.": "A package you cannot see from here.",
+  "Quitar la cita": "Remove the citation",
+  "Dirección del paquete en la otra instancia": "Address of the package at the other instance",
+  Citar: "Cite",
+  "Esa instancia no dice nada de sus proyectos.": "That instance says nothing of its projects.",
+  "Un paquete cita como mucho 20 de otras instancias.":
+    "A package cites 20 of other instances at most.",
+  "Las personas de otras instancias solo miran.": "People of other instances only look.",
+  "Las personas de otras instancias solo miran: elige un papel de solo lectura.":
+    "People of other instances only look: choose a read-only role.",
+  "Alguien ve aquí paquetes de otra instancia": "Somebody sees here packages of another instance",
+  "Alguien de otra instancia ve desde allí paquetes de aquí":
+    "Somebody of another instance sees packages of here from there",
+
+  // Showing a project to the Hub.
+  "Mostrar al Hub": "Show to the Hub",
+  "El Hub de esta instancia lee, cuando pregunta, sus cifras y estados: avance, hitos, entregables, incidencias y riesgos abiertos, y fechas. Nunca los títulos de sus paquetes. Lo reservado y lo que su clasificación no deja salir no cuenta.":
+    "The Hub of this instance reads, when it asks, its figures and states: progress, milestones, deliverables, open incidents and risks, and dates. Never the titles of its packages. What is reserved, and what its classification does not let out, does not count.",
+  "Esta instancia no delega al Hub las cifras de los proyectos: hasta entonces no las ve.":
+    "This instance does not delegate the figures of projects to the Hub: until then it does not see them.",
+  "Con los títulos de los hitos": "With the titles of the milestones",
+  "Sin esto, los hitos van solo con su fecha y su estado.":
+    "Without this, milestones go only with their date and their state.",
+  "Programa, para que el Hub los agrupe": "Program, for the Hub to group them",
+  "Así lo ve el Hub": "As the Hub sees it",
+  "Se muestra al Hub.": "It is shown to the Hub.",
+  "No se muestra al Hub.": "It is not shown to the Hub.",
+  "con retraso": "late",
+  "Una plantilla no se muestra al Hub.": "A template is not shown to the Hub.",
+  "{0} mostró el proyecto al Hub": "{0} showed the project to the Hub",
+  "{0} dejó de mostrar el proyecto al Hub": "{0} stopped showing the project to the Hub",
+  "Cambió lo que un proyecto muestra al Hub": "What a project shows to the Hub changed",
 };

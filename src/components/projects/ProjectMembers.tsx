@@ -162,10 +162,9 @@ function Add({
   onAdded: () => Promise<void>;
 }) {
   const [kind, setKind] = useState<MemberKind>("user");
-  // Whoever is added works in it, unless it is said otherwise.
-  const [roleId, setRoleId] = useState(
-    () => (roles.find((role) => role.level === 2) ?? roles[0])?.id ?? "",
-  );
+  const [chosen, setRoleId] = useState("");
+  // Whoever is added works in it, unless it is said otherwise. The roles may come after this opens.
+  const roleId = chosen || ((roles.find((role) => role.level === 2) ?? roles[0])?.id ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(
@@ -216,13 +215,17 @@ function Add({
           </Labeled>
         </div>
         <div aria-busy={busy}>
-          <PeopleList
-            key={kind}
-            load={load}
-            nobody={t("No hay nadie más.")}
-            without={without}
-            onPick={(person) => void pick(person)}
-          />
+          {roleId ? (
+            <PeopleList
+              key={kind}
+              load={load}
+              nobody={t("No hay nadie más.")}
+              without={without}
+              onPick={(person) => void pick(person)}
+            />
+          ) : (
+            <p className="text-sm text-muted">{t("Cargando…")}</p>
+          )}
         </div>
         {error ? (
           <p role="alert" className="text-sm text-danger">

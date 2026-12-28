@@ -347,6 +347,24 @@ version of Grafito.
 - The calendar of an organization of B is seen by the people of A who are in it.
 - **Not there:** being invited to one event and answering. The calendars of mail accounts do it by email.
 
+## Citing the packages of another instance
+
+A package of A can cite packages of the projects of B, and say how they go. Each project stays at its instance: no date of A depends on
+one of B, and nothing is changed from outside. It needs **Proyectos** on at both, and this version of Grafito.
+
+1. Ana, of A, has come to B once. Whoever manages the project at B adds her in **Participantes**, with a role that only reads.
+2. In B, somebody copies the address of the package with **Copiar enlace** and gives it to her.
+3. In her package of A, **En otras instancias**, she pastes it and presses **Citar**.
+
+- **Each person sees what B lets them see.** The browser of whoever looks asks B, for them: the reference, the title, the state and the
+  date. Who takes no part in that project reads only that a package of Sede B is cited, the same as when it was deleted.
+- A keeps three ids, who cited it and when. The title never reaches the server of A, nor the history of the package.
+- **People of another instance only look**, whatever the role, the team or the organization that brings them. They do not enter
+  **Proyectos** at B, nobody can give them a package, and they do not count as who manages a project.
+- They are not added by name to a project whose classification does not go to other instances (**Administración → Seguridad**). Whatever
+  brings them, a reserved package or one of such a level is not told, also if it was cited before.
+- B writes in its record that somebody looks from A. Twenty citations in each package at most.
+
 ## Calls with another instance
 
 A call is always at the instance that starts it, with its server, its limits and its recordings. In B, the role of Sede A needs

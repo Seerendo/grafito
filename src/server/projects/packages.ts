@@ -34,6 +34,7 @@ import {
 } from "@/domain/projects/package";
 import { formatRef, parseRef } from "@/domain/projects/refs";
 import type { Sql } from "@/lib/db";
+import { isGuest } from "@/server/guests";
 import { containing } from "../people.ts";
 import {
   LEVEL,
@@ -587,6 +588,8 @@ export async function checkPatch(
 export async function requirePerson(tx: Sql, projectId: string, userId: string): Promise<void> {
   if (!(await levelIn(tx, userId, projectId)))
     throw new ProjectError("Esa persona no participa en el proyecto.");
+  if (await isGuest(tx, userId))
+    throw new ProjectError("Las personas de otras instancias solo miran.");
 }
 
 async function requireParent(

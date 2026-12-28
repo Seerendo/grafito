@@ -20,6 +20,7 @@ import {
   setOrgMember,
 } from "@/server/orgs";
 import { inOrder, PAGE, peoplePage } from "@/server/people";
+import { shownFigures, shownPage } from "@/server/projects/figures";
 import { forgetRoleGrants } from "@/server/profile";
 import { workspacesUsed } from "@/server/space-pages";
 import { checkWorkspaceBytes, createWorkspace, workspaces } from "@/server/workspace";
@@ -261,6 +262,10 @@ const queries: Queries = {
       }),
     };
   },
+
+  "projects.list": (sql, input, scope) => shownPage(sql, input, scope && scope.ids),
+
+  "projects.figures": (sql, input, scope) => shownFigures(sql, input.projectId, scope && scope.ids),
 
   async "audit.list"(sql, { page }) {
     const events = await listFederationEvents(sql, PAGE + 1, page * PAGE);

@@ -42,7 +42,7 @@ const FAILED: Record<number, Failed> = {
   503: "unavailable",
 };
 
-type PassKind = "search" | "calendar" | "news";
+type PassKind = "search" | "calendar" | "news" | "work";
 
 /** Only in memory, and for whoever is in. */
 const passes = new Map<string, { pass: string; until: number }>();

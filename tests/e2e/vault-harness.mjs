@@ -91,7 +91,11 @@ const tokens = new Map();
 
 /** A signed-in tab. Several contexts of the same member are two sessions of one person. */
 export async function signIn(browser, who, options = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  // The day of the browser is the one the tests write, at any hour and wherever they run.
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 860 },
+    timezoneId: "UTC",
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(WAIT);
   let token = options.fresh ? "" : (tokens.get(who.email) ?? "");

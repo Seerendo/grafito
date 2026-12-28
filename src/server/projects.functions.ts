@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { LEVELS } from "@/domain/classification";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { isGuest } from "@/server/guests";
 import { notice } from "@/server/notices";
 import {
   CATEGORIES,
@@ -238,7 +239,8 @@ export const projectMemberAdd = createServerFn({ method: "POST" })
       const { sql, actor } = context;
       const added = await addMember(sql, actor, data.id, data);
       await audit(context, data.id, `Añade a ${added.name} como ${added.role}`);
-      if (data.kind === "user") {
+      // Whoever is of another instance could not open it from here.
+      if (data.kind === "user" && !(await isGuest(sql, data.subjectId))) {
         const rows = await sql<{ name: string }>`select name from project where id = ${data.id}`;
         await notice(sql, {
           kind: "project",

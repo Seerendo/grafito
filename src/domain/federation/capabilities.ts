@@ -24,6 +24,7 @@ export const CAPABILITIES = {
   "federation.policies.read": { approval: "none" },
   "federation.policies.manage": { approval: "optional" },
   "federation.updates.request": { approval: "always" },
+  "federation.projects.read": { approval: "none" },
 } as const satisfies Record<string, { approval: Approval }>;
 
 export type Capability = keyof typeof CAPABILITIES;
@@ -72,9 +73,9 @@ export function aboveCeiling(holder: {
   return false;
 }
 
-/** Those about people, organizations and workspaces may be delegated for some organizations. */
+/** Those about people, organizations, workspaces and projects may be delegated for some of them. */
 export const limitable = (capability: Capability) =>
-  /^federation\.(users|organizations|workspaces)\./.test(capability);
+  /^federation\.(users|organizations|workspaces|projects)\./.test(capability);
 
 /** Changing a role reaches everybody: not together with that limit. */
 export const reachesAll = (capability: Capability) => capability === "federation.roles.manage";

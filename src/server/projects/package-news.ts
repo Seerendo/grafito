@@ -60,6 +60,8 @@ export async function tellPeople(
     where w.id = ${packageId} and w.deleted_at is null
       and exists (select 1 from project_access(u.id) a where a.project_id = w.project_id)
       and (not w.reserved or work_reserved_for(w.id, u.id))
+      -- Whoever is of another instance does not enter the projects here.
+      and not exists (select 1 from app_user_role r where r.user_id = u.id and r.role_id like 'guest:%')
   `;
   const row = rows[0];
   if (!row) return;

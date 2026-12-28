@@ -67,9 +67,14 @@ test("what changes something always has an approval to ask for", () => {
     if (name.endsWith(".manage")) assert.notEqual(approval, "none", name);
 });
 
-test("only what is about people and organizations fits in some of them", () => {
+test("only what is about people, organizations and projects fits in some of them", () => {
   assert.deepEqual(
     (Object.keys(CAPABILITIES) as Capability[]).filter(limitable).map((name) => name.split(".")[1]),
-    ["users", "users", "organizations", "organizations", "workspaces", "workspaces"],
+    ["users", "users", "organizations", "organizations", "workspaces", "workspaces", "projects"],
   );
+});
+
+test("the figures of projects are read only, without approval, and nothing manages them", () => {
+  assert.equal(CAPABILITIES["federation.projects.read"].approval, "none");
+  assert.equal(isCapability("federation.projects.manage"), false);
 });

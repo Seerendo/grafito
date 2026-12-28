@@ -483,29 +483,30 @@ needs `admin.access` too, to open the administration.
 All are off until the local administrator chooses them. "Approval" is the default for each; the local
 administrator can require it always, and can remove it only where the table says "optional".
 
-| Capability                        | Backed by                                                                         | State | Approval                                | Phase |
-| --------------------------------- | --------------------------------------------------------------------------------- | ----- | --------------------------------------- | ----- |
-| `federation.monitoring.read`      | `measureReport` in `src/server/measure.ts`                                        | Done  | No                                      | 3     |
-| `federation.storage.read`         | The same                                                                          | Done  | No                                      | 3     |
-| `federation.services.read`        | The same, from `readExtensions`                                                   | Done  | No                                      | 3     |
-| `federation.backups.read`         | The same, from what `docker/backup/grafito-backup` writes                         | Done  | No                                      | 3     |
-| `federation.security.read`        | The same: counts, never who                                                       | Done  | No                                      | 3     |
-| `federation.audit.read`           | `federation_event`: the federation's own, without names                           | Done  | No                                      | 4     |
-| `federation.users.read`           | `src/server/people.ts`                                                            | Done  | No                                      | 4     |
-| `federation.users.manage`         | `src/server/accounts.ts`, shared with the local administration                    | Done  | Optional; creating and deleting, always | 4     |
-| `federation.roles.read`           | `app_role`, `app_role_permission`                                                 | Done  | No                                      | 4     |
-| `federation.roles.manage`         | `src/server/accounts.ts`, shared with the local administration                    | Done  | Always                                  | 4     |
-| `federation.organizations.read`   | `src/server/orgs.ts`                                                              | Done  | No                                      | 4     |
-| `federation.organizations.manage` | `src/server/orgs.ts`                                                              | Done  | Optional; deleting, always              | 4     |
-| `federation.workspaces.read`      | `workspaces` in `src/server/workspace.ts`: names, people and space, not documents | Done  | No                                      | 4     |
-| `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                | Done  | Optional                                | 4     |
-| `federation.policies.read`        | Settings of 9.4                                                                   | Done  | No                                      | 5     |
-| `federation.policies.manage`      | Settings of 9.4                                                                   | Done  | Optional: it can only be stricter       | 5     |
-| `federation.updates.request`      | None: it leaves [a plan](FEDERATION-UPDATES-DESIGN.md) and applies nothing        | Done  | Always                                  | 12    |
-| `federation.documents.*`          | None: Phase 8 gives the Hub no capability                                         | New   | —                                       | 8     |
-| `federation.graph.query`          | None: [Phase 9](FEDERATION-SEARCH-DESIGN.md) gives the Hub no capability          | —     | —                                       | 9     |
-| `federation.mcp.invoke`           | None: [Phase 10](FEDERATION-MCP-DESIGN.md) gives the Hub no capability            | —     | —                                       | 10    |
-| `federation.updates.request`      | —                                                                                 | New   | Always                                  | 12    |
+| Capability                        | Backed by                                                                                           | State | Approval                                | Phase        |
+| --------------------------------- | --------------------------------------------------------------------------------------------------- | ----- | --------------------------------------- | ------------ |
+| `federation.monitoring.read`      | `measureReport` in `src/server/measure.ts`                                                          | Done  | No                                      | 3            |
+| `federation.storage.read`         | The same                                                                                            | Done  | No                                      | 3            |
+| `federation.services.read`        | The same, from `readExtensions`                                                                     | Done  | No                                      | 3            |
+| `federation.backups.read`         | The same, from what `docker/backup/grafito-backup` writes                                           | Done  | No                                      | 3            |
+| `federation.security.read`        | The same: counts, never who                                                                         | Done  | No                                      | 3            |
+| `federation.audit.read`           | `federation_event`: the federation's own, without names                                             | Done  | No                                      | 4            |
+| `federation.users.read`           | `src/server/people.ts`                                                                              | Done  | No                                      | 4            |
+| `federation.users.manage`         | `src/server/accounts.ts`, shared with the local administration                                      | Done  | Optional; creating and deleting, always | 4            |
+| `federation.roles.read`           | `app_role`, `app_role_permission`                                                                   | Done  | No                                      | 4            |
+| `federation.roles.manage`         | `src/server/accounts.ts`, shared with the local administration                                      | Done  | Always                                  | 4            |
+| `federation.organizations.read`   | `src/server/orgs.ts`                                                                                | Done  | No                                      | 4            |
+| `federation.organizations.manage` | `src/server/orgs.ts`                                                                                | Done  | Optional; deleting, always              | 4            |
+| `federation.workspaces.read`      | `workspaces` in `src/server/workspace.ts`: names, people and space, not documents                   | Done  | No                                      | 4            |
+| `federation.workspaces.manage`    | `createWorkspace`, limits of space                                                                  | Done  | Optional                                | 4            |
+| `federation.policies.read`        | Settings of 9.4                                                                                     | Done  | No                                      | 5            |
+| `federation.policies.manage`      | Settings of 9.4                                                                                     | Done  | Optional: it can only be stricter       | 5            |
+| `federation.updates.request`      | None: it leaves [a plan](FEDERATION-UPDATES-DESIGN.md) and applies nothing                          | Done  | Always                                  | 12           |
+| `federation.projects.read`        | Figures of the projects their people chose to show ([PROJECTS-ENGINE.md](PROJECTS-ENGINE.md), 6.11) | Done  | No                                      | Projects, 11 |
+| `federation.documents.*`          | None: Phase 8 gives the Hub no capability                                                           | New   | —                                       | 8            |
+| `federation.graph.query`          | None: [Phase 9](FEDERATION-SEARCH-DESIGN.md) gives the Hub no capability                            | —     | —                                       | 9            |
+| `federation.mcp.invoke`           | None: [Phase 10](FEDERATION-MCP-DESIGN.md) gives the Hub no capability                              | —     | —                                       | 10           |
+| `federation.updates.request`      | —                                                                                                   | New   | Always                                  | 12           |
 
 Reading documents is never part of administration. It arrived in Phase 8 through a share that someone
 with rights over the document makes on purpose, between two instances and out of reach of the Hub
