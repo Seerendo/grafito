@@ -247,6 +247,8 @@ Compared in December 2026 with OpenProject 18.0 installed on the same computer. 
 
 Not there: money by hour rates, charts, and a report sent by mail every so often. A list in the preview shows its first 200 packages; its file, all.
 
+**Rights by type** (phase 20, **built**). OpenProject gives permissions to a role, the same for all its types, and has the workflow by type and role. Here the workflow already says which roles take each step; what was missing is what a role does with each type outside its steps: `project_role_type` (migration `0130_type_rights.sql`). Without a row, the level of the role says it all. The most any role gives is what counts, as with the level, and who runs the project does everything. One that is not seen follows the rule of a reserved one (`work_seen`), so its people still see it. A project shown to a whole organization shows all its types to whoever only reads it that way.
+
 OpenProject says that its boards other than the basic one are an add-on of its paid edition; here there would be no difference.
 
 ## 5. Risks

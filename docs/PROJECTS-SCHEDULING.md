@@ -49,7 +49,7 @@ installation, the organization or the person. The calendar takes the browser's (
 
 Migration `0107_planning.sql`; `src/domain/projects/{calendar,schedule}.ts`; `src/server/projects/{calendars,plan-input,planning}.ts`
 and `src/server/planning.functions.ts`; the tab **Planificación** of a project, the part **Planificación** of a package, and
-**Calendario laboral** in **Configuración → General** and in the settings of a project.
+**Calendario laboral** in **Administración → Proyectos** and in the settings of a project.
 
 | Built                                                                                                                                 | Not built                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -84,7 +84,7 @@ What was decided while building it, and why:
   extension, so that two people cannot close one at once; the others the engine finds, with their path. The same when a package
   goes inside another or comes back from the trash.
 - **No working calendar, no calculation.** Until one is saved, the plan refuses and says where to set it; dates by hand keep
-  working. **Configuración** proposes one for the installation (Monday to Friday, 08:00-12:00 and 13:00-17:00, the zone of the
+  working. **Administración → Proyectos** proposes one for the installation (Monday to Friday, 08:00-12:00 and 13:00-17:00, the zone of the
   browser), and it counts only once it is saved.
 - **Changing a calendar moves no date.** A project planned before the change says so in **Planificación**; who manages it plans
   again, with the preview.
@@ -199,7 +199,7 @@ are the person's, times the package's dedication (100% unless changed).
 
 ### 2.3 No assumption of eight hours
 
-- No constant of 8 h, 5 days or 40 h in the engine. **Built**: the extension turns on without a calendar. **Configuración →
+- No constant of 8 h, 5 days or 40 h in the engine. **Built**: the extension turns on without a calendar. **Administración → Proyectos →
   General → Calendario laboral**, for who configures the projects, proposes Monday to Friday, 08:00-12:00 and 13:00-17:00 in the
   zone of the browser; it counts only once it is saved. Until then nothing is calculated, and dates by hand keep working.
 - Half days, three-day weeks and different hours each day are weeks like any other.

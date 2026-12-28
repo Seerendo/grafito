@@ -1890,7 +1890,7 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
-   projects (**Crear**) and who sets up what is common (**Configuración**).
+   projects (**Crear**) and who sets up what is common (**Administración → Proyectos**).
 3. The **Proyectos** icon of the desktop opens the window.
 
 - **A project** belongs to one organization and has a code, as `RED`, which is never used again for
@@ -1906,7 +1906,11 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
   comments, relations and documents. Moved to another project it takes a new number, and every one it
   had goes on leading to it. Two people may change different things of one at once; of the same one, the
   second is told who changed it.
-- **Types, fields and workflows** (**Configuración**). Each type of package has its form and its workflow,
+- **Permissions by type** (**Administración → Proyectos → Papeles → Permisos por tipo**). For each role and type of package: whether
+  they see all of them or only their own, change all, their own or none, and whether they make, comment and delete them. A person gets a role in
+  the project; with several roles, the most any of them gives. Who runs the project may do everything. One that is not seen is not in lists,
+  reports, searches nor files, except for who takes part in it.
+- **Types, fields and workflows** (**Administración → Proyectos**). Each type of package has its form and its workflow,
   made without code: which states there are, who may take it from one to another and what that asks for
   (fields, a comment, evidence, its subtasks closed), and the votes of those who approve it. A workflow
   is written as a draft and published as a version; each project goes to it when whoever manages it
@@ -1934,7 +1938,8 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
   a count opens its packages. Hours by person or by day are shown as in the rest: all of them to who manages the project, one's own to the
   others, and the report says so. It is kept as a template, for oneself or the project, and goes to XLSX, CSV and PDF without what its
   classification keeps in.
-- **Planning** (**Planificación**). First say which days and hours are worked: **Configuración →
+- **Planning** (**Planificación**). First say which days and hours are worked: **Administración →
+  Proyectos →
   Calendario laboral** for the whole installation or an organization, and the settings of a project for its own. Until one is
   saved nothing is calculated, and dates by hand keep working. A package is manual (a person writes its dates) or automatic (the
   plan does), with a duration in working days or from its effort; it may wait for others, also of another project, which it never
@@ -1965,7 +1970,7 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **Notices** (**Avisos**). Each one chooses, by kind, whether the bell rings and whether it also goes by mail, at once or in the
   summary of the morning: what is assigned to them, mentions, comments, states, approvals, dates that change, what is due tomorrow or
   late, and what has to wait. The mail of a reserved or confidential package has its reference and not its title.
-- **Webhooks.** An administrator approves an address outside (**Configuración → Webhooks**), and the rules of a project may tell it what
+- **Webhooks.** An administrator approves an address outside (**Administración → Proyectos → Webhooks**), and the rules of a project may tell it what
   happened: signed, tried again when it fails, and with a list of what was sent and how it went.
 - **GitHub and GitLab.** Link a repository in **Ajustes** and every commit, branch, pull request, issue, pipeline, release or deployment
   that names a package (`ABC-0042`) appears in it. Events are signed, and a rule may act on them: a merge that moves the package, a
