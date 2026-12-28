@@ -1,10 +1,9 @@
-import { Lock, Plus, UserCheck, X } from "lucide-react";
+import { ChevronDown, Lock, Plus, UserCheck, X } from "lucide-react";
 import { useState } from "react";
 import { t } from "@/app/i18n";
 import { FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
 import {
   emptyFlow,
-  flowChart,
   ICON_BUTTON,
   nameables,
   newTransitionId,
@@ -17,12 +16,12 @@ import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
-import { MermaidDiagram } from "@/components/vault/MermaidDiagram";
 import type { Field, Problem } from "@/domain/projects/fields";
 import { isClosed, type Category, type Flow, type Transition } from "@/domain/projects/flow";
 import { flowDrop, flowPublish, flowReview, flowSave } from "@/server/work-setup.functions";
 import { Dot } from "../parts";
 import { Actions, Alert } from "./Bits";
+import { FlowDrawing } from "./FlowDrawing";
 import { StatusPanel, TransitionPanel } from "./FlowPanel";
 
 type Status = {
@@ -83,7 +82,8 @@ export function FlowEditor({
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<"publish" | "drop" | "leave" | null>(null);
   const [drawing, setDrawing] = useState(false);
-  const [large, setLarge] = useState(false);
+  /** Its name and its states, over the drawing: folded, they leave it the room. */
+  const [details, setDetails] = useState(false);
   const [adding, setAdding] = useState("");
   const dirty = name !== saved.name || JSON.stringify(flow) !== JSON.stringify(saved.flow);
   const late = failure?.code === "conflict";
@@ -284,6 +284,7 @@ export function FlowEditor({
         wide="full"
         keepOpen
         dirty={false}
+        tall={drawing}
         footer={
           <div className="grid gap-3">
             <div className="grid max-h-[30vh] gap-3 overflow-y-auto empty:hidden">
@@ -377,98 +378,118 @@ export function FlowEditor({
         }
       >
         <div data-ui="flow-editor" className="grid gap-4 @container">
-          <p className="text-xs text-muted">
-            {saved.number === null
-              ? t("Todavía no está publicado.")
-              : saved.stamp === null
-                ? t("Sin borrador: partes de la versión {0}.", { 0: saved.number })
-                : t("Editas el borrador; la versión publicada es la {0}.", { 0: saved.number })}
-          </p>
-          <div className="grid gap-3 @2xl:grid-cols-2">
-            <label className="grid gap-1.5 text-sm">
-              <span className="text-muted">{t("Nombre")}</span>
-              <input
-                value={name}
-                maxLength={60}
-                onChange={(event) => setName(event.target.value)}
-                className={FIELD}
+          {drawing ? (
+            <button
+              type="button"
+              aria-expanded={details}
+              onClick={() => setDetails(!details)}
+              className="flex min-h-11 w-full items-center gap-2 rounded-md border border-line px-3 text-left text-sm hover:bg-elevated"
+            >
+              <span className="min-w-0 flex-1">
+                {t("Nombre, inicio y estados")}
+                <span className="text-muted">
+                  {" · "}
+                  {flow.statuses.length === 1
+                    ? t("1 estado")
+                    : t("{0} estados", { 0: flow.statuses.length })}
+                  {flow.start ? ` · ${t("empieza en {0}", { 0: statusName(flow.start) })}` : null}
+                </span>
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-4 shrink-0 text-muted ${details ? "rotate-180" : ""}`}
               />
-            </label>
-            <label className="grid gap-1.5 text-sm">
-              <span className="text-muted">{t("Estado inicial")}</span>
-              <Select value={flow.start} onChange={(value) => setFlow({ ...flow, start: value })}>
-                {flow.start ? null : <option value="">{t("Elige uno")}</option>}
-                {inFlow.map((status) => (
-                  <option key={status.id} value={status.id}>
-                    {status.name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          </div>
-
-          <section className="grid gap-2">
-            <h3 className="text-sm font-semibold">{t("Estados del flujo")}</h3>
-            <ul className="flex flex-wrap gap-2">
-              {flow.statuses.map((status) => (
-                <li
-                  key={status}
-                  className="flex items-center gap-1 rounded-full border border-line py-0 pr-0 pl-3 text-sm"
-                >
-                  <Dot
-                    tag={{
-                      name: byId.get(status)?.name ?? status,
-                      color: byId.get(status)?.color ?? "slate",
-                    }}
+            </button>
+          ) : null}
+          {drawing && !details ? null : (
+            <>
+              <p className="text-xs text-muted">
+                {saved.number === null
+                  ? t("Todavía no está publicado.")
+                  : saved.stamp === null
+                    ? t("Sin borrador: partes de la versión {0}.", { 0: saved.number })
+                    : t("Editas el borrador; la versión publicada es la {0}.", { 0: saved.number })}
+              </p>
+              <div className="grid gap-3 @2xl:grid-cols-2">
+                <label className="grid gap-1.5 text-sm">
+                  <span className="text-muted">{t("Nombre")}</span>
+                  <input
+                    value={name}
+                    maxLength={60}
+                    onChange={(event) => setName(event.target.value)}
+                    className={FIELD}
                   />
-                  <button
-                    type="button"
-                    onClick={() => dropStatus(status)}
-                    aria-label={t("Quitar {0} del flujo", { 0: statusName(status) })}
-                    className={ICON_BUTTON}
+                </label>
+                <label className="grid gap-1.5 text-sm">
+                  <span className="text-muted">{t("Estado inicial")}</span>
+                  <Select
+                    value={flow.start}
+                    onChange={(value) => setFlow({ ...flow, start: value })}
                   >
-                    <X className="size-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {free.length ? (
-              <div className="flex flex-wrap gap-2">
-                <Select
-                  value={adding}
-                  onChange={setAdding}
-                  label={t("Estado que añadir")}
-                  className="min-w-0 flex-1 basis-48"
-                >
-                  <option value="">{t("Elige un estado")}</option>
-                  {free.map((status) => (
-                    <option key={status.id} value={status.id}>
-                      {t(status.name)}
-                    </option>
-                  ))}
-                </Select>
-                <button type="button" disabled={!adding} onClick={addStatus} className={PLAIN}>
-                  <Plus className="size-4" />
-                  {t("Añadir estado")}
-                </button>
+                    {flow.start ? null : <option value="">{t("Elige uno")}</option>}
+                    {inFlow.map((status) => (
+                      <option key={status.id} value={status.id}>
+                        {status.name}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
               </div>
-            ) : null}
-          </section>
+
+              <section className="grid gap-2">
+                <h3 className="text-sm font-semibold">{t("Estados del flujo")}</h3>
+                <ul className="flex flex-wrap gap-2">
+                  {flow.statuses.map((status) => (
+                    <li
+                      key={status}
+                      className="flex items-center gap-1 rounded-full border border-line py-0 pr-0 pl-3 text-sm"
+                    >
+                      <Dot
+                        tag={{
+                          name: byId.get(status)?.name ?? status,
+                          color: byId.get(status)?.color ?? "slate",
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => dropStatus(status)}
+                        aria-label={t("Quitar {0} del flujo", { 0: statusName(status) })}
+                        className={ICON_BUTTON}
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {free.length ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Select
+                      value={adding}
+                      onChange={setAdding}
+                      label={t("Estado que añadir")}
+                      className="min-w-0 flex-1 basis-48"
+                    >
+                      <option value="">{t("Elige un estado")}</option>
+                      {free.map((status) => (
+                        <option key={status.id} value={status.id}>
+                          {t(status.name)}
+                        </option>
+                      ))}
+                    </Select>
+                    <button type="button" disabled={!adding} onClick={addStatus} className={PLAIN}>
+                      <Plus className="size-4" />
+                      {t("Añadir estado")}
+                    </button>
+                  </div>
+                ) : null}
+              </section>
+            </>
+          )}
 
           {flow.statuses.length ? (
             <section className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="mr-auto text-sm font-semibold">{t("Transiciones")}</h3>
-                {drawing ? (
-                  <button
-                    type="button"
-                    aria-pressed={large}
-                    onClick={() => setLarge(!large)}
-                    className={QUIET}
-                  >
-                    {large ? t("Ajustar al ancho") : t("Ampliar")}
-                  </button>
-                ) : null}
                 <div
                   role="group"
                   aria-label={t("Cómo ver las transiciones")}
@@ -492,13 +513,16 @@ export function FlowEditor({
                 </div>
               </div>
               {drawing ? (
-                <div
-                  data-ui="flow-drawing"
-                  className="overflow-auto rounded-md border border-line p-3"
-                >
-                  <div className={large ? "w-[200%] [&_svg]:w-full [&_svg]:!max-w-none" : ""}>
-                    <MermaidDiagram chart={flowChart(flow, statusName, closed)} />
-                  </div>
+                <div data-ui="flow-drawing" className="min-w-0">
+                  <FlowDrawing
+                    flow={flow}
+                    nameOf={statusName}
+                    colorOf={(status) => byId.get(status)?.color ?? "slate"}
+                    closed={closed}
+                    faulty={(item) => faultsAt(`transition:${item}`).length > 0}
+                    onOpen={open}
+                    onMake={(from) => make(from)}
+                  />
                 </div>
               ) : (
                 <>

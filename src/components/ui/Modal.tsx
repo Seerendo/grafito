@@ -18,6 +18,7 @@ export function Modal({
   wide = false,
   keepOpen = false,
   dirty,
+  tall = false,
   footer,
 }: {
   title: string;
@@ -28,6 +29,8 @@ export function Modal({
   keepOpen?: boolean;
   /** Whether closing it loses something. Without it, whether something was touched in the form. */
   dirty?: boolean;
+  /** As high as the window lets it, for what fills it: a drawing. */
+  tall?: boolean;
   /** What stays in sight while the rest scrolls. */
   footer?: ReactNode;
 }) {
@@ -91,7 +94,7 @@ export function Modal({
         onMouseDown={(event) => event.stopPropagation()}
         onInput={touch}
         onChange={touch}
-        className={`max-h-[85vh] w-full break-words rounded-lg border border-line bg-surface shadow-2xl outline-none ${footer ? "flex flex-col overflow-hidden" : "overflow-y-auto p-4"} ${wide === "full" ? "max-w-[100rem]" : wide ? "max-w-4xl" : "max-w-md"}`}
+        className={`${tall ? "h-[calc(100dvh-2rem)]" : "max-h-[85vh]"} w-full break-words rounded-lg border border-line bg-surface shadow-2xl outline-none ${footer ? "flex flex-col overflow-hidden" : "overflow-y-auto p-4"} ${wide === "full" ? "max-w-[100rem]" : wide ? "max-w-4xl" : "max-w-md"}`}
       >
         {footer ? (
           <>

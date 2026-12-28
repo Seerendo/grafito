@@ -9,6 +9,9 @@ const MOST = 4;
 /** What is small is not blown up. */
 const BIGGEST_WHOLE = 1.4;
 
+/** Half of a big thing of a drawing. */
+const HALF = { width: 90, height: 40 };
+
 const held = (at: number, low: number, high: number, span: number) =>
   high - low <= span ? (low + high) / 2 : Math.max(low + span / 2, Math.min(high - span / 2, at));
 
@@ -57,8 +60,17 @@ export function zoomed(
     ? focus
     : points.reduce<Spot>((best, one) => (far(one) < far(best) ? one : best), points[0] ?? focus);
   const back = seen.scale / scale;
+  // Away from the edge, by about half of what is drawn there: it is seen whole.
+  const near = (middle: number, spot: number, span: number, half: number) => {
+    const most = Math.max(0, span / scale / 2 - half);
+    return Math.max(spot - most, Math.min(spot + most, middle));
+  };
   return kept(
-    { x: at.x + (seen.x - at.x) * back, y: at.y + (seen.y - at.y) * back, scale },
+    {
+      x: near(at.x + (seen.x - at.x) * back, at.x, size.width, HALF.width),
+      y: near(at.y + (seen.y - at.y) * back, at.y, size.height, HALF.height),
+      scale,
+    },
     limits,
     size,
   );

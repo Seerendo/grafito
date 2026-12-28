@@ -159,8 +159,58 @@ test("a workflow: the actions stay, the matrix or the drawing, and nothing to pu
     (await page.getByRole("button", { name: /^Añadir transición de .+ a .+/ }).count()) > 2,
   );
   await shot("flujo");
+  const cells = await page
+    .locator('[data-ui="flow-editor"] table [role="group"]')
+    .evaluateAll((all) =>
+      all.reduce((sum, one) => sum + one.querySelectorAll("button").length - 1, 0),
+    );
   await press(page, "Diagrama");
-  await ui("flow-drawing").locator("svg").first().waitFor();
+  const states = ui("flow-drawing").locator("[data-status]");
+  await states.first().waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await ui("flow-drawing").locator("[data-transition]").count(), cells, "the matrix");
+  /** The states that are whole inside the drawing. */
+  const inside = () =>
+    ui("flow-drawing").evaluate((one) => {
+      const box = one.querySelector("svg[data-scale]").getBoundingClientRect();
+      return [...one.querySelectorAll("[data-status]")]
+        .filter((state) => {
+          const at = state.getBoundingClientRect();
+          return (
+            at.left >= box.left - 2 &&
+            at.right <= box.right + 2 &&
+            at.top >= box.top - 2 &&
+            at.bottom <= box.bottom + 2
+          );
+        })
+        .map((state) => state.textContent);
+    });
+  const zoom = (name) => ui("drawing-board").getByRole("button", { name, exact: true });
+  const all = await states.count();
+  for (const [width, height] of [
+    [1536, 816],
+    [1024, 640],
+    [382, 640],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(500);
+    await zoom("Ajustar todo").click();
+    assert.equal((await inside()).length, all, `all of it at ${width}`);
+    await shot(`flujo-diagrama-${width}`);
+    const board = await ui("drawing-board").boundingBox();
+    const [top, foot] = [await dialog().boundingBox(), await actions.boundingBox()];
+    assert.ok(board.y > top.y && board.y + board.height <= foot.y + 1, `whole at ${width}`);
+    for (let turn = 0; turn < 3; turn += 1) await zoom("Acercar").click();
+    assert.ok((await inside()).length > 0, `a state in sight at ${width}`);
+    await shot(`flujo-ampliado-${width}`);
+    await zoom("Ajustar todo").click();
+  }
+  await page.setViewportSize({ width: 1536, height: 816 });
+  await states.filter({ hasText: "En curso" }).click();
+  await ui("flow-state").getByText("Llega desde:").waitFor();
+  await shot("flujo-elegido");
+  await press(page, "Nombre, inicio y estados · 5 estados · empieza en Nuevo");
+  await field("Nombre", dialog()).waitFor();
   await page.keyboard.press("Escape");
   await dialog().waitFor({ state: "detached" });
 });
@@ -264,13 +314,24 @@ test("a board with a filter: a card that leaves it says where it went, and back 
 });
 
 test("a new package: the actions stay in sight, and the dates are checked in Spanish", async () => {
-  await go(`?project=${CODE}V`);
+  await go(`?project=${CODE}V&tab=trabajo`);
   await press(page, "Nuevo paquete");
   const form = dialog();
   await form.getByLabel("Título").fill("Con fechas");
   await form.getByText("Más datos").click();
   const at = await ui("dialog-actions").boundingBox();
   assert.ok(at.y + at.height <= 816);
+  const place = async (label) => field(label, form).boundingBox();
+  for (const label of ["Asignado", "Prioridad", "Empieza", "Termina"]) {
+    const here = await place(label);
+    assert.ok(here.y + here.height <= at.y, `${label} in sight without moving`);
+  }
+  assert.equal((await place("Empieza")).y, (await place("Termina")).y, "side by side");
+  await shot("paquete-columnas");
+  await page.setViewportSize({ width: 382, height: 640 });
+  assert.ok((await place("Termina")).y > (await place("Empieza")).y, "one under the other");
+  await shot("paquete-columnas-382");
+  await page.setViewportSize({ width: 1536, height: 816 });
   await field("Empieza", form).fill("2027-03-19");
   await field("Termina", form).fill("2027-03-15");
   await press(form, "Crear");
@@ -278,6 +339,101 @@ test("a new package: the actions stay in sight, and the dates are checked in Spa
   await shot("paquete");
   await page.keyboard.press("Escape");
   await press(dialog().last(), "Salir sin guardar");
+});
+
+test("a project with nothing says where to start, to each one what they may do", async () => {
+  await go(`?project=${CODE}V`);
+  const steps = ui("first-steps");
+  await steps.waitFor();
+  assert.equal(await ui("work-counts").count(), 0, "no figures of nothing");
+  await shot("primeros-pasos");
+  await press(steps, "Crear la primera tarea o incidencia");
+  await dialog()
+    .getByText(/^Un paquete es algo por hacer/)
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await steps.getByRole("button", { name: /^Decir qué días se trabaja/ }).click();
+  await page.locator('[data-part="calendario"]').waitFor();
+  await go(`?project=${CODE}V`);
+  await press(page, "Escribirlo en Ajustes");
+  await page.locator('[data-part="datos"]').waitFor();
+  const guest = randomUUID();
+  await query(
+    `insert into project_member (id, project_id, role_id, user_id, added_at)
+     select $1, $2, id, $3, 0 from project_role where level = 1 limit 1`,
+    [guest, bare, blas.userId],
+  );
+  await go(`?project=${CODE}V`, other);
+  await ui("first-steps", other).getByText("Lo crean quienes trabajan en el proyecto.").waitFor();
+  assert.equal(await ui("first-steps", other).getByRole("button").count(), 0);
+  assert.equal(await other.getByRole("button", { name: "Escribirlo en Ajustes" }).count(), 0);
+  await query("delete from project_member where id = $1", [guest]);
+  await query("update project set archived_at = 1 where id = $1", [bare]);
+  await go(`?project=${CODE}V`);
+  await steps.getByText("Se archivó sin ningún paquete de trabajo.").waitFor();
+  assert.equal(await steps.getByRole("button").count(), 0);
+  await query("update project set archived_at = null where id = $1", [bare]);
+  await go(`?project=${CODE}`);
+  await ui("work-counts").waitFor();
+});
+
+test("the relations are read at any size, with their tools in sight and the ties named", async () => {
+  for (const [width, height] of [
+    [1536, 816],
+    [382, 640],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await go(`?graph=project:${bare}`);
+    const board = ui("drawing-board");
+    // The copy goes by itself, some seconds behind.
+    await until(
+      async () => {
+        if ((await page.locator("[data-node]").count()) > 1) return true;
+        await page.waitForTimeout(2500);
+        await go(`?graph=project:${bare}`);
+        await page.waitForTimeout(800);
+        return false;
+      },
+      "two of them",
+      60_000,
+    );
+    await page.waitForTimeout(500);
+    const read = () =>
+      board.evaluate((one) => {
+        const scale = Number(one.querySelector("svg[data-scale]").dataset.scale);
+        return [...one.querySelectorAll("svg[data-scale] text")].map(
+          (text) => Number(text.getAttribute("font-size")) * scale,
+        );
+      });
+    for (const name of [null, "Ajustar todo"]) {
+      if (name) await board.getByRole("button", { name, exact: true }).click();
+      assert.ok(
+        (await read()).every((size) => size >= 11),
+        `read at ${width}: ${await read()}`,
+      );
+      for (const node of await page.locator("[data-node]").all()) {
+        const at = await node.boundingBox();
+        assert.ok(at.width >= 43 && at.height >= 43, `pressed at ${width}`);
+        await inSight(node, `in sight at ${width}`);
+      }
+    }
+    await inSight(board, `the whole of it at ${width}`);
+    assert.ok((await board.locator("[data-tie]").count()) > 0, "its tie, named");
+    await shot(`relaciones-${width}`);
+    const person = page.locator('[data-node^="person:"]').first();
+    await person.click();
+    if (width < 640) await press(board, "Ver detalle");
+    const detail = ui("around-detail");
+    await detail.getByText(/^Suma al dibujo sus proyectos/).waitFor();
+    await inSight(detail.getByRole("heading").first(), `its detail at ${width}`);
+    await shot(`relaciones-detalle-${width}`);
+    await press(detail, "Añadir sus relaciones");
+    await page
+      .getByText(/al dibujo\.$|ya en el dibujo/)
+      .first()
+      .waitFor();
+  }
+  await page.setViewportSize({ width: 1536, height: 816 });
 });
 
 test("the plan opens where it is, says what is out of sight and fits", async () => {

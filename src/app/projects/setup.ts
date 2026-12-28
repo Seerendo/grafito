@@ -264,32 +264,3 @@ export function nameables(fields: readonly Field[]): { name: string; label: stri
       .map((field) => ({ name: `fields.${field.id}`, label: t(field.name) })),
   ];
 }
-
-/** A name for Mermaid: letters, digits and spaces as they are, the rest as character codes. */
-const safe = (text: string) =>
-  text
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[^\p{L}\p{N} .,_-]/gu, (char) => `#${char.codePointAt(0)};`) || "-";
-
-/** The drawing of a flow: ids s0, s1… so that no name can break it. */
-export function flowChart(
-  flow: Flow,
-  nameOf: (status: string) => string,
-  closed: (status: string) => boolean,
-): string {
-  const ids = new Map(flow.statuses.map((status, index) => [status, `s${index}`]));
-  const lines = ["stateDiagram-v2"];
-  for (const [status, id] of ids) lines.push(`  ${id} : ${safe(nameOf(status))}`);
-  const start = ids.get(flow.start);
-  if (start) lines.push(`  [*] --> ${start}`);
-  for (const item of flow.transitions) {
-    const to = ids.get(item.to);
-    for (const from of item.from) {
-      const at = ids.get(from);
-      if (at && to) lines.push(`  ${at} --> ${to} : ${safe(item.name)}`);
-    }
-  }
-  for (const [status, id] of ids) if (closed(status)) lines.push(`  ${id} --> [*]`);
-  return lines.join("\n");
-}

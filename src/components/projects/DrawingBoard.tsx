@@ -18,7 +18,7 @@ const TOOL =
   "flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md px-2 text-sm text-muted hover:bg-elevated hover:text-fg";
 const STEP = 1.3;
 /** A drawing wants at least this, and more than this says nothing. */
-const [LEAST_HIGH, MOST_HIGH] = [240, 760];
+const [LEAST_HIGH, MOST_HIGH] = [220, 760];
 
 /**
  * A drawing to look at: its tools always in sight over it, moved by dragging, bigger with the
