@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Ellipsis, FileText, Filter, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { t } from "@/app/i18n";
 import { DetailContext, useDetail, type Detail } from "@/app/projects/detail";
 import { PLAIN, PRIMARY } from "@/app/projects/look";
@@ -99,6 +99,8 @@ export function ReportBoard({
   ];
   /** Without it, back to the figure it was opened from. */
   const toFigure = useRef(-1);
+  /** Closes the detail that is beside the packages of a figure, if there is one. */
+  const inner = useRef<(() => boolean) | null>(null);
   const closeBehind = () => {
     toFigure.current = behind?.figure ?? -1;
     setBehind(null);
@@ -578,6 +580,7 @@ export function ReportBoard({
           onClose={closeBehind}
           wide="full"
           closable
+          onEscape={() => inner.current?.() ?? false}
         >
           <BehindTable
             asks={asked}
@@ -586,6 +589,7 @@ export function ReportBoard({
             options={options}
             projectId={projectId}
             page={detail.page}
+            inner={inner}
             onSort={(sort) => setBehind({ ...behind, sort })}
             onOpen={(ref) => {
               leaveBehind(place, { ...behind, ref });
@@ -609,6 +613,7 @@ function BehindTable({
   options,
   projectId,
   page,
+  inner,
   onSort,
   onOpen,
 }: {
@@ -618,6 +623,8 @@ function BehindTable({
   options: WorkOptions;
   projectId: string | null;
   page: Detail["page"];
+  /** What Escape does here before it closes the dialog. */
+  inner: RefObject<(() => boolean) | null>;
   onSort: (sort: Behind["sort"]) => void;
   onOpen: (ref: string) => void;
 }) {
@@ -652,6 +659,16 @@ function BehindTable({
     setSeen(null);
     if (ref) requestAnimationFrame(() => focus(ref, "button[aria-pressed]"));
   };
+  useEffect(() => {
+    inner.current = () => {
+      if (!seen) return false;
+      close();
+      return true;
+    };
+    return () => {
+      inner.current = null;
+    };
+  });
   return (
     <DetailContext.Provider value={{ ref: seen, show: (ref) => (ref ? setSeen(ref) : close()) }}>
       <div ref={box} data-ui="report-behind" className="@container clear-both">
@@ -687,12 +704,6 @@ function BehindTable({
             <aside
               data-ui="work-detail"
               aria-label={t("Detalle de {0}", { 0: seen })}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape" || event.defaultPrevented) return;
-                // Only this closes, not the dialog it is in.
-                event.preventDefault();
-                close();
-              }}
               className="@container relative flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface @4xl:w-[clamp(22rem,38%,32rem)] @4xl:shrink-0"
             >
               {page(seen, { onOpen: setSeen, onClose: close, onWhole: () => onOpen(seen) })}

@@ -101,6 +101,8 @@ export function ProjectsScreen() {
               data-ui="work-detail"
               aria-label={t("Detalle de {0}", { 0: detail.ref })}
               onKeyDown={(event) => {
+                // Not that of a dialog opened from it, which is drawn elsewhere.
+                if (!event.currentTarget.contains(event.target as Node)) return;
                 if (event.key === "Escape" && !event.defaultPrevented) setBeside(null);
               }}
               className="@container relative flex w-[clamp(22rem,36%,32rem)] shrink-0 flex-col border-l border-line bg-surface"

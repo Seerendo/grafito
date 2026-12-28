@@ -22,6 +22,7 @@ export function Modal({
   tall = false,
   footer,
   closable = false,
+  onEscape,
 }: {
   title: string;
   onClose: () => void;
@@ -37,14 +38,16 @@ export function Modal({
   footer?: ReactNode;
   /** With its own button to close it, for one without actions: it stays in sight. */
   closable?: boolean;
+  /** Something open inside it that Escape closes first: true when there was. */
+  onEscape?: () => boolean;
 }) {
   const [from] = useState(() => (typeof document === "undefined" ? null : document.activeElement));
   const [leaving, setLeaving] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const touched = useRef(false);
-  const latest = useRef({ onClose, keepOpen, dirty });
+  const latest = useRef({ onClose, keepOpen, dirty, onEscape });
   useLayoutEffect(() => {
-    latest.current = { onClose, keepOpen, dirty };
+    latest.current = { onClose, keepOpen, dirty, onEscape };
   });
   useEffect(() => {
     const layer = Symbol();
@@ -54,7 +57,8 @@ export function Modal({
       if (layers.at(-1) !== layer) return;
       // For whoever hears it later: it is already answered.
       event.preventDefault();
-      const { onClose, keepOpen, dirty } = latest.current;
+      const { onClose, keepOpen, dirty, onEscape } = latest.current;
+      if (onEscape?.()) return;
       if (keepOpen && (dirty ?? touched.current)) setLeaving(true);
       else onClose();
     };
