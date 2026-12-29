@@ -1129,6 +1129,24 @@ test("a table where one writes, chooses, folds, drags and sees the detail beside
     async () => (await made(`Uno ${stamp}`)).status_id === "status-doing",
     "its state changed",
   );
+  // Its type too, without opening it: only those of the project, and never none.
+  const types = page.getByRole("listbox", { name: "Tipo" });
+  const typeOf = async (title) =>
+    (await query("select type_id from work_package where id = $1", [(await made(title)).id]))[0]
+      .type_id;
+  await until(async () => /En curso/.test(await cell(one, "statusId").innerText()), "seen there");
+  await cell(one, "typeId").getByRole("button").click();
+  await types.waitFor();
+  await shot("tabla-tipo");
+  const offered = await types.getByRole("option").allInnerTexts();
+  assert.deepEqual(
+    offered.map((name) => name.trim()),
+    ["Tarea", "Incidente"],
+  );
+  await types.getByRole("option", { name: "Incidente", exact: true }).click();
+  await until(async () => (await typeOf(`Uno ${stamp}`)) === "incident", "its type changed");
+  await until(async () => /incidente/i.test(await cell(one, "typeId").innerText()), "and is seen");
+  assert.equal((await made(`Uno ${stamp}`)).status_id, "status-doing", "its state stays");
   await cell(one, "assigneeId").getByRole("button").click();
   await page.getByRole("listbox", { name: "Asignado" }).waitFor();
   await shot("tabla-elegir");
@@ -1362,6 +1380,21 @@ test("in a narrow window: compact rows that are changed there, and a way straigh
     await line.getByLabel("Para cuándo").fill("2027-04-02");
     await page.keyboard.press("Enter");
     await until(async () => (await saved("end_date")) === "2027-04-02", "its day too");
+    await line.getByRole("button", { name: `Más acciones de ${ref}` }).click();
+    await page.getByRole("menuitem", { name: "Cambiar Tipo" }).click();
+    const types = page.getByRole("listbox", { name: "Tipo" });
+    await types.waitFor();
+    const at = await types.boundingBox();
+    assert.ok(
+      at.x >= 0 && at.x + at.width <= 382 && at.y >= 0 && at.y + at.height <= 563,
+      "the types of a narrow row are whole on the screen",
+    );
+    await shot("trabajo-382-tipo");
+    await types.getByRole("option", { name: "Incidente", exact: true }).click();
+    await until(
+      async () => (await saved("type_id")) === "incident",
+      "its type from the narrow row",
+    );
     // Its tools, only when they are asked for.
     await press(ui("work-views"), "Buscar y filtrar");
     await ui("work-views").getByLabel("Buscar por título o referencia").fill("proveedor");

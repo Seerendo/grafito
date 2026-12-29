@@ -433,6 +433,7 @@ export function sortOf(column: string, fields: Fields): string | null {
 /** Those that can be changed in their own cell. */
 export const EDITS = new Set([
   "title",
+  "typeId",
   "statusId",
   "priorityId",
   "severityId",

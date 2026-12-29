@@ -13,6 +13,7 @@ import { workMany } from "@/server/work-views.functions";
 
 const WHAT = [
   "statusId",
+  "typeId",
   "assigneeId",
   "responsibleId",
   "priorityId",
@@ -20,7 +21,7 @@ const WHAT = [
   "endDate",
   "deadline",
 ];
-const NEEDED = new Set(["statusId"]);
+const NEEDED = new Set(["statusId", "typeId"]);
 
 /** Change the same of several packages. Each one is asked for on its own, and what fails is said. */
 export function ManyBar({
@@ -38,9 +39,9 @@ export function ManyBar({
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ done: number; list: [string, string][] } | null>(null);
-  const list = choicesOf(what, options)?.map((one) =>
-    one.id === "me" ? { id: options.me, name: one.name } : one,
-  );
+  const list = choicesOf(what, options)
+    ?.filter((one) => what !== "typeId" || !options.notMade.includes(one.id))
+    .map((one) => (one.id === "me" ? { id: options.me, name: one.name } : one));
   const go = async () => {
     setBusy(true);
     const answer = await workMany({

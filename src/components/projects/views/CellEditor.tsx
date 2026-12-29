@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/app/i18n";
-import { DOT, FIELD } from "@/app/projects/look";
+import { DOT, FIELD, INK } from "@/app/projects/look";
 import { DAYS, NONE, patchOf, textOf, troubleOf } from "@/app/projects/package-form";
 import { choicesOf, nameOfField, writtenIn, type Choice } from "@/app/projects/views";
 import { failed, stepName } from "@/app/projects/work";
@@ -17,6 +17,7 @@ import { TakeStep } from "../work/StepDialog";
 
 /** What each project has its own of. */
 const OF_PROJECT = new Set([
+  "typeId",
   "assigneeId",
   "responsibleId",
   "teamId",
@@ -27,6 +28,7 @@ const OF_PROJECT = new Set([
 const valueOf = (item: FoundPackage, column: string): string => {
   const values: Record<string, string | null | undefined> = {
     title: item.title,
+    typeId: item.type.id,
     priorityId: item.priority?.id,
     severityId: item.severity?.id,
     assigneeId: item.assigneeId,
@@ -208,18 +210,37 @@ export function CellEditor({
   }
   const list = choicesOf(column, options);
   if (list) {
+    const type = column === "typeId";
     const every = withOwn(
-      list.map((one) => (one.id === "me" ? { id: options.me, name: one.name } : one)),
+      list
+        // The types they do not make are not offered.
+        .filter((one) => !type || !options.notMade.includes(one.id))
+        .map((one) => (one.id === "me" ? { id: options.me, name: one.name } : one)),
       was,
       item,
       column,
     );
-    const dots = column === "priorityId" || column === "severityId";
+    const dotOf = (id: string) => {
+      if (column === "priorityId" || column === "severityId") return { dot: color(id) };
+      const own = type && options.types.find((one) => one.id === id)?.color;
+      return own ? { dot: DOT[own] ?? DOT.slate } : {};
+    };
+    const ink = type && all.types.find((one) => one.id === (picked ?? was))?.color;
     const said = every.find((one) => one.id === (picked ?? was))?.name ?? "—";
     return (
       <>
         {here}
-        <span className={picked === null ? "" : "text-muted"}>{said}</span>
+        <span
+          className={
+            ink
+              ? `truncate text-xs font-semibold tracking-wide uppercase ${INK[ink] ?? INK.slate}`
+              : picked === null
+                ? ""
+                : "text-muted"
+          }
+        >
+          {said}
+        </span>
         {picked === null ? (
           <Chooser
             label={label}
@@ -229,8 +250,8 @@ export function CellEditor({
               apart && !own
                 ? null
                 : [
-                    { id: "", name: t(NONE[column] ?? "Ninguno") },
-                    ...every.map((one) => ({ ...one, ...(dots ? { dot: color(one.id) } : {}) })),
+                    ...(type ? [] : [{ id: "", name: t(NONE[column] ?? "Ninguno") }]),
+                    ...every.map((one) => ({ ...one, ...dotOf(one.id) })),
                   ]
             }
             onPick={(id) => {
@@ -290,6 +311,7 @@ function Trouble({ id, text, anchor }: { id: string; text: string; anchor: () =>
 function withOwn(list: Choice[], was: string, item: FoundPackage, column: string): Choice[] {
   if (!was || list.some((one) => one.id === was)) return list;
   const names: Record<string, string | undefined> = {
+    typeId: t(item.type.name),
     assigneeId: item.assigneeName,
     responsibleId: item.responsibleName,
     teamId: item.teamName,
