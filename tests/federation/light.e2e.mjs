@@ -239,7 +239,8 @@ test("restored on the same server: the Hub notices, and A goes on by itself", as
   await back();
   await link("a", "active");
   assert.equal(+(await linkedAt()), +since);
-  await pages.hub.reload();
+  // The gateway looks for the app again every ten seconds: until then, 502.
+  await until(async () => (await pages.hub.reload())?.ok(), "the gateway finds the Hub again");
   const card = pages.hub.locator('[data-ui="hub-restored"]');
   await card.waitFor();
   await until(async () => /1 de 1/.test(await card.textContent()), "the screen counts A");

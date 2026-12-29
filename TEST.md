@@ -4364,6 +4364,16 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | A secret kept with the earlier password is passed over, and the check gets to its end                                                                                | ✅     |
 | The encrypted files, their copies and their restoration, with this change (`encryption.e2e.mjs`, 7 of 7)                                                             | ✅     |
 
+### Round 229: every federation suite again
+
+| Test                                                                                                                                                   | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Joining, people, sharing, calendars, search, assistants, conversations, calls, policies, operations and updates between instances                      | ✅     |
+| Packages cited from another instance (`work.e2e.mjs`), with the tabs a project has now                                                                 | ✅     |
+| The light Hub (`light.e2e.mjs`), waiting for the gateway to find the app again after a restore                                                         | ✅     |
+| The gateway closes its idle connections to the app before the app does: 960 requests sent as they were closing gave 10 errors 502 before, and none now | ✅     |
+| A hundred instances with one Hub (`load.e2e.mjs`)                                                                                                      | ✅     |
+
 ## Useful commands
 
 ```bash

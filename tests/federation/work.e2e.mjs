@@ -21,6 +21,7 @@ import {
   until,
   visitor,
 } from "./bench.mjs";
+import { openPart, openTab } from "../e2e/vault-harness.mjs";
 
 assert.equal(process.env.FEDERATION_FILES, "people.yml", "run it with FEDERATION_FILES=people.yml");
 
@@ -121,7 +122,12 @@ async function withProject(site, who, code, title) {
 const fits = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const cited = () => anaPage.locator('[data-ui="work-citations"]');
-const openHers = () => anaPage.goto(`${URLS.a}/projects?work=${made.a.ref}`);
+/** What is cited is in a part of the package. */
+const relations = () => openPart(anaPage, /^Relaciones/);
+const openHers = async () => {
+  await anaPage.goto(`${URLS.a}/projects?work=${made.a.ref}`);
+  await relations();
+};
 const write = async (text) => {
   await cited().locator('[name="address"]').fill(text);
   await cited().getByRole("button", { name: "Citar", exact: true }).click();
@@ -193,8 +199,7 @@ test("until she takes part in it, there is nothing there for her", async () => {
 test("Beatriz lets her look, and only look", async () => {
   const page = await someone("b", beatriz, "America/Lima");
   await page.goto(`${URLS.b}/projects?project=${made.b.project}`);
-  const tabs = page.locator('[data-ui="project-tabs"]');
-  await tabs.getByRole("button", { name: "Participantes", exact: true }).click();
+  await openTab(page, "Participantes");
   await page.getByRole("button", { name: "Añadir participante" }).click();
   const adding = page.locator('[data-ui="project-add"]');
   const anaThere = adding.getByRole("button", { name: /Ana Ruiz · Sede A/ });
@@ -239,7 +244,7 @@ test("she cites it, reads how it goes, and A keeps none of it", async () => {
   ]);
   const [asked] = await Promise.all([
     anaPage.waitForRequest((request) => request.url() === DOOR && request.method() === "POST"),
-    anaPage.reload(),
+    anaPage.reload().then(relations),
   ]);
   assert.deepEqual(JSON.parse(asked.postData()), { packages: [made.b.id] });
   await row.getByText(`Validado ${MARK}`).waitFor();
@@ -270,10 +275,7 @@ test("B shows a project to the Hub, which asks for its figures and keeps none", 
     "the Hub knows what B delegates",
   );
   await made.page.reload();
-  await made.page
-    .locator('[data-ui="project-tabs"]')
-    .getByRole("button", { name: "Ajustes", exact: true })
-    .click();
+  await openTab(made.page, "Ajustes");
   const setting = made.page.locator('[data-ui="project-shown"]');
   await setting.getByLabel("Mostrar al Hub").check();
   await setting.getByLabel("Programa, para que el Hub los agrupe").fill("Agua");
