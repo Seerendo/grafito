@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { NotRead } from "@/components/ui/NotRead";
 import {
   ACTION_LABEL,
   ACTIONS,
@@ -18,15 +19,17 @@ export function ClassificationForm() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const [unread, setUnread] = useState(false);
+  const load = () =>
     void classPolicyState()
       .then((answer) => {
+        setUnread(!answer.ok);
         if (!answer.ok) return;
         setActions(ACTIONS.filter((action) => answer.federated || action !== "outside"));
         setPolicy(answer.policy);
       })
-      .catch(() => undefined);
-  }, []);
+      .catch(() => setUnread(true));
+  useEffect(load, []);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -45,7 +48,7 @@ export function ClassificationForm() {
     }
   };
 
-  if (!policy) return null;
+  if (!policy) return unread ? <NotRead onRetry={load} /> : null;
   return (
     <form
       data-ui="classification"

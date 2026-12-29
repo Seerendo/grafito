@@ -30,7 +30,8 @@ import { useDesktopView } from "@/app/desktop-view";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { useOutside } from "@/app/outside";
 import { SharesByInstance } from "@/components/share/RemoteShares";
-import { refreshInbox, useInbox } from "@/app/inbox";
+import { refreshInbox, useInbox, useInboxUnread } from "@/app/inbox";
+import { NotRead } from "@/components/ui/NotRead";
 import { useCoarsePointer, useTouchIcons, type MenuEvent } from "@/app/touch";
 import { usePermissions } from "@/app/permissions";
 import { fetchSharedTree } from "@/app/shared-open";
@@ -446,6 +447,7 @@ export function ShareListDesktop({
   onChanged?: (shareId: string) => void;
 }) {
   const inbox = useInbox();
+  const unread = useInboxUnread();
   const outside = useOutside();
   const items = inbox?.filter((item) => Boolean(item.workspace) === workspaces) ?? null;
   const [selected, setSelected] = useState<string[]>([]);
@@ -465,7 +467,11 @@ export function ShareListDesktop({
   }));
   const own = (
     <>
-      {items === null ? <p className="text-sm text-faint">{t("Cargando…")}</p> : null}
+      {items !== null ? null : unread ? (
+        <NotRead onRetry={() => void refreshInbox()} />
+      ) : (
+        <p className="text-sm text-faint">{t("Cargando…")}</p>
+      )}
       {items && items.length === 0 && (workspaces || outside.places) ? (
         <p className="text-sm text-faint">
           {workspaces

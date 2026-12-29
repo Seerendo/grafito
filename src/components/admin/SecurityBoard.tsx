@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { NotRead } from "@/components/ui/NotRead";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
 import { clamavAdminState, probeClamav, saveClamavSettings } from "@/server/clamav.functions";
@@ -75,21 +76,26 @@ function RetentionForm() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [unread, setUnread] = useState(false);
+  const [asked, setAsked] = useState(0);
+
   useEffect(() => {
     let alive = true;
     void retentionState()
       .then((answer) => {
-        if (!alive || !answer.ok) return;
+        if (!alive) return;
+        setUnread(!answer.ok);
+        if (!answer.ok) return;
         setPolicy(answer.policy);
         setUnit(answer.policy.unit);
         setScope(answer.policy.scope);
         if (answer.policy.amount) setAmount(String(answer.policy.amount));
       })
-      .catch(() => undefined);
+      .catch(() => alive && setUnread(true));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [asked]);
 
   const wanted = (): RetentionPolicy => ({
     amount: unit === "never" ? 0 : Math.max(1, Math.round(Number(amount) || 0)),
@@ -126,12 +132,16 @@ function RetentionForm() {
     // Turning it off needs no question; anything else shows what goes first.
     if (unit === "never") return void save();
     setBusy(true);
+    setMessage(null);
     const preview = await retentionPreview({ data: wanted() }).catch(() => null);
     setBusy(false);
-    setConfirming({ documents: preview?.documents ?? 0, bytes: preview?.bytes ?? 0 });
+    // Without knowing what goes there is nothing to confirm: what is deleted does not come back.
+    if (!preview?.ok)
+      return setMessage({ ok: false, text: t("No se pudo calcular qué se eliminaría.") });
+    setConfirming({ documents: preview.documents, bytes: preview.bytes });
   };
 
-  if (!policy) return null;
+  if (!policy) return unread ? <NotRead onRetry={() => setAsked((count) => count + 1)} /> : null;
   return (
     <form
       data-ui="retention"
@@ -380,22 +390,27 @@ function ChatRetentionForm() {
   const [days, setDays] = useState("");
   const [most, setMost] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     let alive = true;
     void chatRetention()
       .then((answer) => {
-        if (!alive || !answer.ok) return;
+        if (!alive) return;
+        setUnread(!answer.ok);
+        if (!answer.ok) return;
         const { keep } = answer;
         setSaved(keep);
         setDays(keep.days ? String(keep.days) : "");
         setMost(keep.messages ? String(keep.messages) : "");
       })
-      .catch(() => undefined);
+      .catch(() => alive && setUnread(true));
     return () => {
       alive = false;
     };
-  }, []);
-  if (saved === null) return null;
+  }, [asked]);
+  if (saved === null)
+    return unread ? <NotRead onRetry={() => setAsked((count) => count + 1)} /> : null;
   const wanted = { days: Number(days) || 0, messages: Number(most) || 0 };
   const less = (now: number, before: number) => now > 0 && (!before || now < before);
   const save = async (event: FormEvent) => {

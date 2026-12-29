@@ -10,10 +10,9 @@ import { sharedWithMe } from "@/server/share.functions";
  */
 export type Inbox = Awaited<ReturnType<typeof sharedWithMe>>;
 
-const useInboxStore = create<{ owner: string | null; items: Inbox | null }>(() => ({
-  owner: null,
-  items: null,
-}));
+const useInboxStore = create<{ owner: string | null; items: Inbox | null; unread: boolean }>(
+  () => ({ owner: null, items: null, unread: false }),
+);
 
 const FRESH_MS = 30_000;
 let readAt = 0;
@@ -26,9 +25,10 @@ export function refreshInbox(): Promise<void> {
   reading ??= sharedWithMe()
     .then((items) => {
       readAt = Date.now();
-      if (useVault.getState().owner === owner) useInboxStore.setState({ owner, items });
+      if (useVault.getState().owner === owner)
+        useInboxStore.setState({ owner, items, unread: false });
     })
-    .catch(() => undefined)
+    .catch(() => useInboxStore.setState({ unread: true }))
     .finally(() => {
       reading = null;
     });
@@ -54,6 +54,9 @@ export function useInbox(): Inbox | null {
   }, [owner]);
   return state.owner === owner ? state.items : null;
 }
+
+/** The last time it was asked for there was no answer. */
+export const useInboxUnread = (): boolean => useInboxStore((state) => state.unread);
 
 /** Whether the list has a workspace. It is read only when nothing had read it yet. */
 export function useHasWorkspace(): boolean {

@@ -21,6 +21,7 @@ import {
   openPlace,
   pickNew,
   playwright,
+  query,
   signIn,
 } from "./vault-harness.mjs";
 
@@ -170,6 +171,47 @@ for (const engine of engines) {
       await words.fill("presupuesto de");
       await hits.getByText("Ningún mensaje dice eso.").waitFor();
       assert.equal(await hits.getByText(failed).count(), 0);
+    });
+
+    test("lo que no se pudo leer se dice, y se vuelve a pedir", async () => {
+      who = await member("e2efail");
+      await query("update app_user_role set role_id = 'admin' where user_id = $1", [who.userId]);
+      const page = await enter();
+      const said = page.getByText("No se pudo leer. Comprueba la conexión y vuelve a intentarlo.");
+      const again = page
+        .locator('[data-ui="not-read"]')
+        .getByRole("button", { name: "Reintentar" });
+      // The first time it is read is when it is opened.
+      await page.route("**/_serverFn/**", (route) => route.abort());
+      const shared = await openPlace(page, "Compartidos conmigo");
+      await said.waitFor();
+      await page.unroute("**/_serverFn/**");
+      await again.click();
+      await shared.getByText("Nadie ha compartido nada contigo todavía.").waitFor();
+      await shared.locator('[data-ui="window-close"]').click();
+
+      const admin = await openPlace(page, "Administración");
+      await admin.getByRole("button", { name: "Seguridad", exact: true }).first().click();
+      const clean = admin.getByRole("button", { name: "Limpieza automática", exact: true }).first();
+      await clean.waitFor();
+      await page.route("**/_serverFn/**", (route) => route.abort());
+      await clean.click();
+      await said.first().waitFor();
+      assert.equal(await said.count(), 2);
+      await page.unroute("**/_serverFn/**");
+      await again.first().click();
+      const form = admin.locator('[data-ui="retention"]');
+      await form.waitFor();
+      await again.click();
+      await said.waitFor({ state: "detached" });
+
+      // What would go is not known: nothing is offered to be confirmed.
+      await form.getByLabel("Unidad").selectOption("years");
+      await page.route("**/_serverFn/**", (route) => route.abort());
+      await form.getByRole("button", { name: "Guardar", exact: true }).click();
+      await form.getByText("No se pudo calcular qué se eliminaría.").waitFor();
+      assert.equal(await form.locator('[data-ui="retention-confirm"]').count(), 0);
+      await page.unroute("**/_serverFn/**");
     });
 
     test("uno se dice en singular: carga, grafo y tabla", async () => {

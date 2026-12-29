@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { NotRead } from "@/components/ui/NotRead";
 import {
   encryptExistingFiles,
   enterRecoveryCode,
@@ -21,14 +22,16 @@ export function FileEncryptionForm() {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [unread, setUnread] = useState(false);
 
   const load = useCallback(
     () =>
       fileEncryptionAdminState()
         .then((next) => {
           if (next.ok) setState(next);
+          setUnread(!next.ok);
         })
-        .catch(() => undefined),
+        .catch(() => setUnread(true)),
     [],
   );
   useEffect(() => void load(), [load]);
@@ -81,7 +84,7 @@ export function FileEncryptionForm() {
       return result;
     });
 
-  if (!state) return null;
+  if (!state) return unread ? <NotRead onRetry={() => void load()} /> : null;
   const asking = state.state === "missing" || Boolean(code);
   return (
     <form

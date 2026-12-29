@@ -36,6 +36,7 @@ import { useWindowInfo, useWindowRefresh, useWindowView } from "@/app/window-con
 import type { MailPlace } from "@/domain/vault/windows";
 import { sendWords } from "@/app/calendar/words";
 import { intl, t } from "@/app/i18n";
+import { NotRead } from "@/components/ui/NotRead";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SearchField } from "@/components/ui/SearchField";
 import { useContextMenu } from "@/components/ui/use-context-menu";
@@ -215,9 +216,13 @@ export function MailScreen() {
   const listRef = useRef<HTMLDivElement>(null);
   const stamp = useRef("");
   const request = useRef(0);
+  /** The last thing asked for had no answer: of the accounts, or of the messages of the list. */
+  const [away, setAway] = useState(false);
+  const [unread, setUnread] = useState(false);
 
   const loadState = useCallback(async () => {
     const answer = await mailState().catch(() => null);
+    setAway(!answer);
     if (!answer) return null;
     if (!answer.ok) {
       setProblem(answer.reason);
@@ -267,6 +272,7 @@ export function MailScreen() {
       const answer = await mailMessages({ data: { ...filter, cursor } }).catch(() => null);
       if (ticket !== request.current) return;
       setLoading(false);
+      setUnread(!answer?.ok);
       if (!answer?.ok) return;
       setRows((current) =>
         cursor
@@ -629,7 +635,13 @@ export function MailScreen() {
   if (!state)
     return (
       <WindowScreen>
-        <p className="grid flex-1 place-items-center text-sm text-faint">{t("Cargando…")}</p>
+        {away ? (
+          <div className="grid flex-1 place-items-center">
+            <NotRead onRetry={() => void loadState()} />
+          </div>
+        ) : (
+          <p className="grid flex-1 place-items-center text-sm text-faint">{t("Cargando…")}</p>
+        )}
       </WindowScreen>
     );
   // No account connected: where to connect one.
@@ -1102,7 +1114,9 @@ export function MailScreen() {
             onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
             className="relative min-h-0 flex-1 overflow-y-auto select-none"
           >
-            {rows.length === 0 ? (
+            {rows.length === 0 && unread && !loading ? (
+              <NotRead onRetry={() => void loadPage(null)} />
+            ) : rows.length === 0 ? (
               <p className="p-6 text-center text-sm text-faint">
                 {loading
                   ? t("Cargando…")
