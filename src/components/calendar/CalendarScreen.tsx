@@ -840,7 +840,7 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
             {narrow ? <span aria-hidden="true" className="order-1 basis-full" /> : null}
             {compact ? null : (
               <div className={narrow ? "order-2 ml-auto" : ""}>
-                <ModeSwitch mode={mode} onChange={(next) => go({ mode: next })} />
+                <ModeSwitch mode={mode} short={narrow} onChange={(next) => go({ mode: next })} />
               </div>
             )}
           </header>

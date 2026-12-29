@@ -928,8 +928,17 @@ export function MiniMonth({
   );
 }
 
-/** Día, Semana, Mes, Lista. */
-export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
+/** Día, Semana, Mes, Lista. The week is called by its days where there is room only for some. */
+export function ModeSwitch({
+  mode,
+  short = false,
+  onChange,
+}: {
+  mode: Mode;
+  /** The week has three days. */
+  short?: boolean;
+  onChange: (mode: Mode) => void;
+}) {
   return (
     <div className="flex h-9 shrink-0 items-center gap-0.5 rounded-lg bg-inset p-0.5 text-sm">
       {MODES.map((item) => (
@@ -940,7 +949,7 @@ export function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mo
           onClick={() => onChange(item.id)}
           className={`h-8 rounded-md px-2.5 @3xl:px-3 ${mode === item.id ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg"}`}
         >
-          {t(item.label)}
+          {short && item.id === "week" ? t("3 días") : t(item.label)}
         </button>
       ))}
     </div>

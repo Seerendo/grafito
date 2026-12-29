@@ -938,7 +938,7 @@ for (const engine of engines) {
       assert.ok(wide <= 0, `no sideways scroll (${wide})`);
       await page.locator('[data-ui="calendar"] [data-day="2027-01-14"]').first().click();
       await event(page, `A mano ${stamp}`).first().waitFor();
-      await page.getByRole("button", { name: "Semana" }).click();
+      await page.getByRole("button", { name: "3 días" }).click();
       assert.equal(await page.locator('[data-mode="week"] [data-all-day]').count(), 3);
       await shot(page, "movil-semana");
       await event(page, `A mano ${stamp}`).first().click();
