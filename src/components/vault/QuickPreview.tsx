@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useVault } from "@/app/vault/store";
 import { useFileLinks } from "@/app/files";
 import { t } from "@/app/i18n";
+import { MediaPlayer } from "@/components/ui/MediaPlayer";
 import { Modal } from "@/components/ui/Modal";
 import { PREFIX, readPrefix, type Preview } from "@/domain/vault/quick-preview";
 import type { Document } from "@/domain/vault/types";
@@ -140,17 +141,15 @@ function PreviewBody({ doc }: { doc: Document }) {
           onError={failed}
         />
       );
-    if (result.kind === "audio")
-      return <audio className="w-full" controls preload="metadata" src={url} onError={failed} />;
-    if (result.kind === "video")
+    if (result.kind === "audio" || result.kind === "video")
       return (
-        <video
-          className="max-h-[55dvh] max-w-full"
-          controls
-          playsInline
-          preload="metadata"
-          src={url}
-          onError={failed}
+        <MediaPlayer
+          kind={result.kind}
+          url={url}
+          name={doc.file?.name ?? doc.title}
+          downloadUrl={links?.downloadUrl}
+          onRenew={retry}
+          className={result.kind === "video" ? "max-h-[55dvh] max-w-full" : "w-full"}
         />
       );
     if (result.kind === "pdf") return <FirstPage url={url} />;

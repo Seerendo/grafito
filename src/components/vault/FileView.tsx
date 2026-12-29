@@ -22,8 +22,10 @@ import { PictureFrame } from "./PictureFrame";
 import { useFolderPictures, type Pictures } from "./use-folder-pictures";
 import { LatexView } from "./LatexView";
 import { isTableName } from "@/domain/vault/table";
+import { MediaPlayer } from "@/components/ui/MediaPlayer";
 import { TableView } from "./TableView";
 import { usePermissions } from "@/app/permissions";
+import { mediaKind } from "@/domain/media";
 import { PERMISSION } from "@/domain/permissions";
 import type { SearchPlace } from "@/domain/search-text";
 import type { TextAnchor } from "@/domain/vault/anchor";
@@ -39,8 +41,8 @@ function kindOf(mime: string, name: string): Kind {
   if (isLatexName(name)) return "latex";
   if (isPicture(mime, name)) return "image";
   if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
-  if (mime.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(name)) return "video";
-  if (mime.startsWith("audio/") || /\.(mp3|ogg|wav|m4a)$/i.test(name)) return "audio";
+  const media = mediaKind(mime, name);
+  if (media) return media;
   if (mime === "message/rfc822" || /\.eml$/i.test(name)) return "email";
   return "other";
 }
@@ -321,10 +323,10 @@ function FileBody({
     const owner = useVault.getState().owner;
     if (owner && !office?.shareId) void syncVault(owner);
   };
-  // An image or media element that fails asks for a fresh link (an expired one) a few times.
+  // An image that fails asks for a fresh link (an expired one) a few times.
   const broken = () => {
     if (!onBroken || failures >= RETRIES) {
-      if (failures === RETRIES) reportViewer(kind === "image" ? "image" : "media", "load", 0);
+      if (failures === RETRIES) reportViewer("image", "load", 0);
       return;
     }
     setFailures((value) => value + 1);
@@ -463,18 +465,19 @@ function FileBody({
                 printAs={printAs}
               />
             )
-          ) : kind === "video" ? (
-            <video
-              key={links.url}
-              src={links.url}
-              controls
-              onError={broken}
-              className="mx-auto max-h-[70vh] max-w-full rounded-md"
+          ) : kind === "video" || kind === "audio" ? (
+            <MediaPlayer
+              key={`${drawing.docId}:${file.key ?? ""}`}
+              kind={kind}
+              url={links.url}
+              name={file.name}
+              downloadUrl={links.downloadUrl}
+              onRenew={onBroken}
+              onFail={() => reportViewer("media", "load", 0)}
+              className={kind === "video" ? "mx-auto max-h-[70vh] max-w-full rounded-md" : "w-full"}
             />
           ) : kind === "email" ? (
             <EmlView key={links.url} url={links.url} title={title} printAs={printAs} />
-          ) : kind === "audio" ? (
-            <audio key={links.url} src={links.url} controls onError={broken} className="w-full" />
           ) : (
             <p className="text-sm text-faint">{file.name}</p>
           )}

@@ -2998,4 +2998,13 @@ export const enProjects: Record<string, string> = {
     "No message this browser can read says that.",
   "Hay mensajes cifrados que aquí no se pueden abrir: en ellos no se ha buscado.":
     "There are encrypted messages that cannot be opened here: they were not searched.",
+  "No se pudo cargar. Puede que se haya cortado la conexión.":
+    "It could not be loaded. The connection may have been cut.",
+  "Este navegador no puede reproducir este formato. Descárgalo para abrirlo con otro programa.":
+    "This browser cannot play this format. Download it to open it with another program.",
+  "Este navegador no puede reproducir este formato.": "This browser cannot play this format.",
+  "Solo se oye: este navegador no puede mostrar su imagen.":
+    "Sound only: this browser cannot show its picture.",
+  "Reproducir {0}": "Play {0}",
+  Reproducir: "Play",
 };

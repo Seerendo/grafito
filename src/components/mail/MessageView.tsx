@@ -1,3 +1,5 @@
+import { MediaPlayer } from "@/components/ui/MediaPlayer";
+import { mediaKind } from "@/domain/media";
 import {
   Archive,
   Download,
@@ -648,6 +650,7 @@ function AttachmentPreview({
       .then((value) => setText(value.slice(0, 200_000)))
       .catch(() => setText(""));
   }, [link.url, textual]);
+  const media = mediaKind(type, attachment.filename);
   let content: React.ReactNode;
   if (type === "application/pdf" || /\.pdf$/i.test(attachment.filename))
     content = (
@@ -659,10 +662,16 @@ function AttachmentPreview({
     content = (
       <img src={link.url} alt={attachment.filename} className="mx-auto max-h-[70vh] max-w-full" />
     );
-  else if (type.startsWith("audio/"))
-    content = <audio controls src={link.url} className="w-full" />;
-  else if (type.startsWith("video/"))
-    content = <video controls src={link.url} className="max-h-[70vh] w-full" />;
+  else if (media)
+    content = (
+      <MediaPlayer
+        kind={media}
+        url={link.url}
+        name={attachment.filename}
+        downloadUrl={link.download}
+        className={media === "video" ? "max-h-[70vh] w-full" : "w-full"}
+      />
+    );
   else if (textual)
     content = (
       <pre className="max-h-[70vh] overflow-auto text-sm whitespace-pre-wrap">
