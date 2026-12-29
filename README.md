@@ -1904,6 +1904,9 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **Who takes part.** People, teams and organizations, each with a role that manages, works or only
   reads. Whoever is not in it cannot tell it from one that does not exist, unless it is shown to its
   whole organization. Being in a project gives nothing in those inside it. Somebody always manages it.
+  They are in **Participantes**, in the menu of the project (in a narrow window, under **Más**), with the role of each one; who manages
+  the project adds them with **Añadir participante**. People are found by any of their names or their login, in any order and without
+  accents. They need an account in Grafito, not only a contact, and a role with **Usar** of Proyectos: whoever lacks it comes out with that reason.
 - **Teams** gather people of one organization, to add them at once. A team gives nothing by itself.
 - **Templates** keep the texts and settings of a project and the roles of its teams, not its people.
 - **Work packages** (**Trabajo**). Tasks, phases, milestones, deliverables, requirements, bugs, incidents,
@@ -2007,7 +2010,8 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
   is one of [Email](#email) that only serves for this; the portal needs one, or the mail of the installation.
 - **From other tools** (**Importar**). A CSV or XLSX table, or a project of OpenProject with its comments, files and hours. You see how
   it would look before anything is written, bringing it again does not repeat it, and it can be undone. Lists and hours are downloaded as CSV or
-  XLSX, and a whole project as JSON.
+  XLSX, and a whole project as JSON. To move over, this order saves work: the accounts and their roles, the
+  [work calendar](docs/PROJECTS-SCHEDULING.md) with its holidays, the projects, who takes part in them, the packages, and what waits for what at the end.
 - **Trash.** What is taken out comes back with its number for 30 days.
 - **History.** Each change says who, when, and what there was before. Nobody can edit it.
 - **Archiving** leaves a project to be read. Only one that is archived can be deleted, by writing its code.
@@ -2313,6 +2317,18 @@ Use letters and digits: some go inside an address.
 | `BETTER_AUTH_SECRET`              | Sessions, file links and Office editor tokens                                                           | Grafito creates it in `grafito_secrets`          | Yes: everyone signs in again                                                                                                                     |
 | `GRAFITO_ENCRYPTION_KEY`          | Saved passwords: mail, Git, SMTP and sign-in providers. 32 characters or more                           | Grafito creates it in `grafito_secrets`          | Only with the previous one in the next variable; otherwise what was saved is lost. See [docs/OPERATIONS.md](docs/OPERATIONS.md#rotating-secrets) |
 | `GRAFITO_ENCRYPTION_KEY_PREVIOUS` | The previous key, only while changing it                                                                | Empty                                            | Remove it when the log says so                                                                                                                   |
+
+**Giving Redis its own password on a server already running.** Without `REDIS_PASSWORD` it has the public
+example, though its port only answers on the server itself. Keep a copy of `.env`, make a password with
+`openssl rand -hex 32`, add it as `REDIS_PASSWORD=` and apply it to the two services that use it:
+
+```sh
+docker compose up -d --no-deps redis app
+docker compose exec redis redis-cli ping
+```
+
+`PONG` says that Redis takes it. Grafito is away for some seconds while it restarts; the notes, files and
+accounts are not in Redis.
 
 ### Address and ports
 
