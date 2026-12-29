@@ -328,6 +328,7 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
   const autoMenu = useAutoContextMenu();
   // Each board reads its own data when it opens: drawing it again reads it again.
   const [round, setRound] = useState(0);
+  const [beside, setBeside] = useState<HTMLElement | null>(null);
   useSaveOnReload(NAV_KEY, { section, leaf, roleId });
   const [federation, setFederation] = useState<Federation>(null);
   const [error, setError] = useState("");
@@ -533,7 +534,11 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
                   ))}
                 </nav>
               ) : null}
-              <h1 className="font-serif text-3xl tracking-tight">{title}</h1>
+              <div className="flex items-center gap-3">
+                <h1 className="min-w-0 flex-1 font-serif text-3xl tracking-tight">{title}</h1>
+                {/* What a board makes new goes beside its name. */}
+                <div ref={setBeside} className="shrink-0 empty:hidden" />
+              </div>
               {autoMenu.element}
               <div key={round} className="mt-6">
                 {!current ? <OptionGrid items={items} onPick={openSection} /> : null}
@@ -570,7 +575,13 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
                   <WorkspaceBoard />
                 ) : null}
                 {current?.id === "usuarios" && leaf === "roles" ? (
-                  <RolesBoard view={view} reload={load} roleId={roleId} onOpen={setRoleId} />
+                  <RolesBoard
+                    view={view}
+                    reload={load}
+                    roleId={roleId}
+                    onOpen={setRoleId}
+                    beside={beside}
+                  />
                 ) : null}
                 {current?.id === "autenticacion" && !leaf ? (
                   <OptionGrid

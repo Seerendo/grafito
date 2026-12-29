@@ -202,6 +202,29 @@ for (const engine of engines) {
       await context.close();
     });
 
+    test("in a narrow window, a new role is made beside the title", async () => {
+      const { page, context } = await signIn(browser, ADMIN);
+      try {
+        await openAdmin(page, "Usuarios y permisos", "Roles");
+        await page.setViewportSize({ width: 382, height: 563 });
+        const make = page.getByRole("button", { name: "Nuevo rol", exact: true });
+        const title = page.getByRole("heading", { level: 1, name: "Roles" });
+        await make.waitFor();
+        const [button, name] = [await make.boundingBox(), await title.boundingBox()];
+        assert.ok(button.y < name.y + name.height && name.y < button.y + button.height, "one row");
+        assert.ok(button.x >= name.x + 40 && button.x + button.width <= 382, "inside");
+        if (process.env.E2E_SHOTS)
+          await page.screenshot({ path: `${process.env.E2E_SHOTS}/roles-estrecho.png` });
+        await make.click();
+        await page.getByRole("textbox", { name: "Nombre del rol" }).waitFor();
+        assert.equal(await make.count(), 0);
+        await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+        await make.waitFor();
+      } finally {
+        await context.close();
+      }
+    });
+
     test("system logs filter by user, description and date", async () => {
       const { context, page } = await signIn(browser, ADMIN, { timezoneId: "UTC" });
       await openAdmin(page, "Monitorización y logs", "Logs de sistema");

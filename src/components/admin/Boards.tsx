@@ -1,5 +1,6 @@
 import { copyText } from "@/lib/clipboard";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePaged, type PageAsk } from "@/app/paged";
 import { Pager } from "@/components/ui/Pager";
 import { SearchField } from "@/components/ui/SearchField";
@@ -542,11 +543,14 @@ export function RolesBoard({
   reload,
   roleId,
   onOpen,
+  beside,
 }: {
   view: AdminView;
   reload: () => void;
   roleId: string | null;
   onOpen: (id: string | null) => void;
+  /** Beside the title, where its button goes. */
+  beside: HTMLElement | null;
 }) {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -611,17 +615,18 @@ export function RolesBoard({
             {t("Cancelar")}
           </button>
         </form>
-      ) : (
-        <div className="flex">
+      ) : beside ? (
+        createPortal(
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="ml-auto h-11 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg"
+            className="h-11 rounded-md bg-accent px-4 text-sm font-medium text-accent-fg"
           >
             {t("Nuevo rol")}
-          </button>
-        </div>
-      )}
+          </button>,
+          beside,
+        )
+      ) : null}
       {error ? <p className="text-sm text-danger">{t(error)}</p> : null}
       <ul className="overflow-hidden rounded-lg border border-line bg-surface">
         {view.roles.map((item) => (
