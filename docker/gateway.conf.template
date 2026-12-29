@@ -56,10 +56,14 @@ map $office_csp_frames $office_csp {
 # after ~60,000 requests). `resolve` (nginx 1.27.3+) keeps following the
 # container's address when it is recreated. `max_fails=0`: with a single
 # server, a failed request while it restarts must not mark it down for 10 s.
+# `keepalive_timeout`: Node closes a connection 5 s after its last answer. The
+# gateway lets go of it first; otherwise a request sent at that very moment was
+# a 502 now and then (one that writes something is not sent twice).
 upstream grafito_app {
   zone grafito_app 64k;
   server app:8080 resolve max_fails=0;
   keepalive 64;
+  keepalive_timeout 4s;
 }
 upstream grafito_office {
   zone grafito_office 64k;
