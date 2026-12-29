@@ -160,6 +160,26 @@ test("a report is designed part by part, and comes out as it is seen", async () 
     "the first sheet has something written",
   );
   await shot("designer");
+  // Over a part its whole row lights up, name and buttons, from side to side.
+  const row = ui("paper-setup").locator('[data-kind="facts"]');
+  await row.getByRole("button", { name: "Datos del proyecto", exact: true }).hover();
+  await until(
+    () =>
+      row.evaluate((one) => {
+        const lit = one.firstElementChild;
+        const clear = "rgba(0, 0, 0, 0)";
+        return (
+          getComputedStyle(lit).backgroundColor !== clear &&
+          getComputedStyle(lit.firstElementChild).backgroundColor === clear &&
+          lit.offsetWidth === one.clientWidth
+        );
+      }),
+    "the whole row lights up",
+  );
+  await shot("part-hover");
+  await row.getByRole("button", { name: "Datos del proyecto", exact: true }).click();
+  await shot("part-open");
+  await row.getByRole("button", { name: "Datos del proyecto", exact: true }).click();
   const before = await gone();
 
   await add("Texto");

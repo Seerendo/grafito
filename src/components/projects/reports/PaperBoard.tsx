@@ -289,7 +289,10 @@ export function PaperBoard({ project, manages }: { project: ReadProject; manages
                   data-kind={block.kind}
                   className="min-w-0 rounded-md border border-line"
                 >
-                  <div className="flex items-center">
+                  {/* The whole row lights up, as one thing: its name and its buttons. */}
+                  <div
+                    className={`flex items-center rounded-[inherit] hover:bg-elevated ${on ? "rounded-b-none" : ""}`}
+                  >
                     <button
                       type="button"
                       aria-expanded={on}
@@ -298,7 +301,7 @@ export function PaperBoard({ project, manages }: { project: ReadProject; manages
                         setOpen(on ? "" : block.id);
                         if (!on) goTo(block.id);
                       }}
-                      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md pl-3 text-left text-sm hover:bg-elevated"
+                      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md pl-3 text-left text-sm"
                     >
                       <ChevronDown
                         aria-hidden="true"
