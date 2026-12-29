@@ -4348,6 +4348,14 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | What is named inside code or an address shows no card; the title made from a long message (`chat-work.test.ts`)                                  | ✅     |
 | Two windows of one person compile LaTeX: the second waits its turn (`latex-turns.test.ts`)                                                       | ✅     |
 
+### Round 227: LaTeX documents from an assistant
+
+| Test                                                                                                                                      | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A `.tex` file where it was asked for, compiled when saved; one that fails is kept with its error; a piece is mended (`mcp-latex.test.ts`) | ✅     |
+| Its PDF beside it, and over the one there only when asked; nothing without the role, the document or the extension                        | ✅     |
+| With the real compiler: a C4 diagram in TikZ, a long table and an appendix, mended and kept as a PDF (`mcp.e2e.mjs`)                      | ✅     |
+
 ## Useful commands
 
 ```bash

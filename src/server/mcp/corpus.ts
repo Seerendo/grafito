@@ -8,6 +8,7 @@ import type { Document, ManualKind, ManualLink } from "@/domain/vault/types";
 import { unpackTree } from "@/domain/share-pack";
 import { isPdfFile } from "@/domain/signature-box";
 import { isAppName } from "@/domain/vault/app";
+import { isLatexName, LATEX_EXTENSION, LATEX_MAX_BYTES, LATEX_MIME } from "@/domain/vault/latex";
 import { isTableName, tableColumnNames } from "@/domain/vault/table";
 import {
   blankOfficeFile,
@@ -17,7 +18,10 @@ import {
 } from "@/domain/vault/office-blank";
 import { safeFileName } from "@/domain/mail/message";
 import { createApp as saveApp, proposePages } from "@/server/app";
-import { deleteBlob, putBlob } from "@/server/blobs";
+import { deleteBlob, putBlob, readBlob } from "@/server/blobs";
+import { blockUnsafeBlob } from "@/server/clamav";
+import { fileMark } from "@/server/file-mark";
+import { compileLatex, storeLatex } from "@/server/latex";
 import {
   BLOCKED,
   classesOf,
@@ -97,6 +101,7 @@ import {
   listTrash,
   restoreTrashItem,
   trashPortfolio,
+  replaceFile,
   updateNote,
   updatePortfolio,
 } from "@/server/vault";
@@ -203,6 +208,10 @@ function fromDoc(doc: Pick<CorpusDoc, "source">, written: Record<string, unknown
     ? written
     : { untrusted_content: { notice: UNTRUSTED, ...written } };
 }
+
+const PDF_MIME = "application/pdf";
+/** How much of what the compiler said goes back: its end, where the error is. */
+const LOG_TAIL = 3_000;
 
 function showFolder(folder: CorpusFolder) {
   return {
@@ -597,6 +606,91 @@ export function openCorpus(
       error: "Ese portafolio no está entre los que puedes abrir.",
       portfolios: seen.folders.slice(0, 40).map(showFolder),
     });
+  };
+
+  /** A new file in a folder, counted and stored like an upload. A text says why it could not be. */
+  const storeFile = async (
+    folder: CorpusFolder,
+    file: {
+      title: string;
+      extension: string;
+      mime: string;
+      bytes: Uint8Array;
+      /** What somebody wrote goes through the antivirus, like what is uploaded. */
+      scan?: boolean;
+    },
+  ): Promise<{ id: string } | string> => {
+    const { title, extension, mime, bytes } = file;
+    const write = async (
+      ownerId: string,
+      portfolioId: string | null,
+    ): Promise<{ id: string } | string> => {
+      const full = await checkSpace(sql, {
+        ownerId,
+        portfolioId,
+        uploaderId: userId,
+        bytes: bytes.byteLength,
+      });
+      if (full) return full;
+      const key = newFileKey(ownerId);
+      await putBlob(sql, key, bytes, mime);
+      const blocked = file.scan ? await blockUnsafeBlob(sql, key) : null;
+      if (blocked) return blocked.message;
+      const id = randomUUID();
+      const now = Date.now();
+      try {
+        await registerImportedDoc(sql, ownerId, {
+          id,
+          title,
+          kind: "file",
+          portfolioId,
+          content: "",
+          file: { name: `${title}${extension}`, mime, key, size: bytes.byteLength },
+          links: [],
+          pinned: false,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: actor,
+          updatedBy: actor,
+        });
+      } catch (error) {
+        await deleteBlob(sql, key).catch(() => undefined);
+        throw error;
+      }
+      return { id };
+    };
+    return folder.shareId ? createShared(folder, write) : write(userId, folder.id);
+  };
+
+  /** Whether a source compiles, said so that who wrote it can mend it. */
+  const compiled = async (source: string) => {
+    const made = await compileLatex(userId, source);
+    if (made.ok) return { pdf: made.pdf, said: { compiles: true as const } };
+    return {
+      pdf: null,
+      said: {
+        compiles: false as const,
+        compile_error: made.error,
+        log: made.log.slice(-LOG_TAIL),
+      },
+    };
+  };
+
+  /** A LaTeX document that can be opened, with its source as it is saved. */
+  const pickLatex = async (ref: string) => {
+    const label = "No encontró el documento";
+    const picked = await pickDoc(ref, label);
+    if (!("doc" in picked)) return picked;
+    if (!isLatexName(picked.doc.fileName ?? ""))
+      return fail("No es LaTeX", {
+        error: "Eso no es un documento LaTeX (.tex).",
+        ...showDoc(picked.doc),
+      });
+    const opened = await openReadable(sql, userId, picked.doc);
+    const key = opened?.document.file?.key;
+    const bytes = key ? await readBlob(sql, key) : null;
+    if (!key || !bytes) return fail(label, { error: "No se pudo abrir el documento." });
+    return { doc: picked.doc, source: new TextDecoder().decode(bytes), mark: fileMark(key) };
   };
 
   return {
@@ -1515,46 +1609,12 @@ export function openCorpus(
       const title = safeFileName(base, fallback[lang]).slice(0, 150);
       const picked = await pickFolder(input.portfolio ?? "", "No encontró el portafolio");
       if (!("folder" in picked)) return picked;
-      const bytes = blankOfficeFile(kind, lang);
-      const write = async (
-        ownerId: string,
-        portfolioId: string | null,
-      ): Promise<{ id: string } | string> => {
-        const full = await checkSpace(sql, {
-          ownerId,
-          portfolioId,
-          uploaderId: userId,
-          bytes: bytes.byteLength,
-        });
-        if (full) return full;
-        const key = newFileKey(ownerId);
-        await putBlob(sql, key, bytes, mime);
-        const id = randomUUID();
-        const now = Date.now();
-        try {
-          await registerImportedDoc(sql, ownerId, {
-            id,
-            title,
-            kind: "file",
-            portfolioId,
-            content: "",
-            file: { name: `${title}${extension}`, mime, key, size: bytes.byteLength },
-            links: [],
-            pinned: false,
-            createdAt: now,
-            updatedAt: now,
-            createdBy: actor,
-            updatedBy: actor,
-          });
-        } catch (error) {
-          await deleteBlob(sql, key).catch(() => undefined);
-          throw error;
-        }
-        return { id };
-      };
-      const made = picked.folder.shareId
-        ? await createShared(picked.folder, write)
-        : await write(userId, picked.folder.id);
+      const made = await storeFile(picked.folder, {
+        title,
+        extension,
+        mime,
+        bytes: blankOfficeFile(kind, lang),
+      });
       if (typeof made === "string") return fail("No creó el archivo", { error: made });
       invalidate();
       return {
@@ -1570,6 +1630,178 @@ export function openCorpus(
           docId: made.id,
           changed: true,
         },
+      };
+    },
+    /** A .tex document with its text, compiled at once to say whether it comes out. */
+    async createLatex(input: {
+      title: string;
+      content: string;
+      portfolio?: string;
+    }): Promise<ToolResult> {
+      const label = "No creó el archivo";
+      if (!input.content.trim()) return fail(label, { error: "Falta el texto en LaTeX." });
+      const bytes = new TextEncoder().encode(input.content);
+      if (bytes.byteLength > LATEX_MAX_BYTES)
+        return fail(label, { error: "El documento es demasiado grande." });
+      const base = input.title.trim().replace(/\.tex$/i, "");
+      const title = safeFileName(base, "Documento").slice(0, 150);
+      const picked = await pickFolder(input.portfolio ?? "", "No encontró el portafolio");
+      if (!("folder" in picked)) return picked;
+      const made = await storeFile(picked.folder, {
+        title,
+        extension: LATEX_EXTENSION,
+        mime: LATEX_MIME,
+        bytes,
+        scan: true,
+      });
+      if (typeof made === "string") return fail(label, { error: made });
+      invalidate();
+      const { said } = await compiled(input.content);
+      return {
+        result: {
+          id: made.id,
+          title,
+          file_name: `${title}${LATEX_EXTENSION}`,
+          place: picked.folder.place,
+          ...said,
+        },
+        event: {
+          label: `Creó el archivo «${title}${LATEX_EXTENSION}»`,
+          ok: true,
+          docId: made.id,
+          changed: true,
+        },
+      };
+    },
+    /** The whole source, or one piece of it, saved as a new version and compiled. */
+    async updateLatex(input: {
+      ref: string;
+      content?: string;
+      find?: string;
+      replace?: string;
+    }): Promise<ToolResult> {
+      const label = "No puede editarlo";
+      if (!caps.editNotes) return fail(label, { error: "Tu rol no puede editar." });
+      const picked = await pickLatex(input.ref);
+      if (!("doc" in picked)) return picked;
+      const refused = writeRefusal(picked.doc);
+      if (refused) return fail(label, { error: refused });
+      let content = input.content ?? "";
+      if (input.find) {
+        const parts = picked.source.split(input.find);
+        if (parts.length !== 2)
+          return fail(label, {
+            error:
+              parts.length === 1
+                ? "Ese fragmento no está en el documento. Tiene que ser igual, con sus espacios y saltos de línea."
+                : "Ese fragmento está varias veces. Incluye más texto alrededor para que sea único.",
+          });
+        content = parts.join(input.replace ?? "");
+      }
+      if (!content.trim()) return fail(label, { error: "Falta el texto en LaTeX." });
+      const profile = await readUserProfile(sql, userId);
+      const saved = await storeLatex(
+        sql,
+        { id: userId, profile: { ...profile, displayName: actor } },
+        {
+          docId: picked.doc.id,
+          shareId: picked.doc.shareId ?? undefined,
+          content,
+          mark: picked.mark,
+          separateVersion: true,
+        },
+      );
+      if (!saved.ok) return fail(label, { error: saved.error });
+      invalidate();
+      const { said } = await compiled(content);
+      return {
+        result: { ...showDoc(picked.doc), ...fromDoc(picked.doc, said) },
+        event: {
+          label: `Editó «${picked.doc.title}»`,
+          ok: true,
+          docId: picked.doc.id,
+          changed: true,
+        },
+      };
+    },
+    /** The PDF of a LaTeX document, kept as a file: a new one, or a new version of the one there. */
+    async saveLatexPdf(input: {
+      ref: string;
+      portfolio?: string;
+      replace?: boolean;
+    }): Promise<ToolResult> {
+      const label = "No creó el archivo";
+      const picked = await pickLatex(input.ref);
+      if (!("doc" in picked)) return picked;
+      const place = await pickFolder(
+        input.portfolio || picked.doc.portfolioId || "",
+        "No encontró el portafolio",
+      );
+      if (!("folder" in place)) return place;
+      const { folder } = place;
+      const title = safeFileName(
+        (picked.doc.fileName ?? "").replace(/\.tex$/i, ""),
+        "Documento",
+      ).slice(0, 150);
+      const name = `${title}.pdf`;
+      const there = (await view()).docs.find(
+        (doc) =>
+          doc.fileName === name &&
+          doc.ownerId === folder.ownerId &&
+          (doc.portfolioId ?? null) === folder.id,
+      );
+      if (there && !input.replace)
+        return fail(label, {
+          error:
+            "Ya hay un PDF con ese nombre ahí. Con replace se guarda como una versión nueva de ese.",
+          ...showDoc(there),
+        });
+      const ownerId = there ? await writableOwner(sql, userId, there) : null;
+      if (there && (!ownerId || !caps.editNotes))
+        return fail(label, { error: "No puedes cambiar el PDF que ya hay ahí." });
+      const { pdf, said } = await compiled(picked.source);
+      if (!pdf)
+        return fail("No compiló", {
+          error: "El documento no compila, así que no hay PDF que guardar.",
+          ...fromDoc(picked.doc, said),
+        });
+      let id = there?.id ?? "";
+      if (there && ownerId) {
+        const full = await checkSpace(sql, {
+          ownerId,
+          portfolioId: there.portfolioId ?? null,
+          uploaderId: userId,
+          bytes: pdf.byteLength,
+        });
+        if (full) return fail(label, { error: full });
+        const key = newFileKey(ownerId);
+        await putBlob(sql, key, pdf, PDF_MIME);
+        try {
+          await replaceFile(sql, ownerId, there.id, {
+            key,
+            size: pdf.byteLength,
+            actor,
+            actorId: userId,
+            separateVersion: true,
+          });
+        } catch (error) {
+          await deleteBlob(sql, key).catch(() => undefined);
+          throw error;
+        }
+      } else {
+        const made = await storeFile(folder, {
+          title,
+          extension: ".pdf",
+          mime: PDF_MIME,
+          bytes: pdf,
+        });
+        if (typeof made === "string") return fail(label, { error: made });
+        id = made.id;
+      }
+      invalidate();
+      return {
+        result: { id, title, file_name: name, place: folder.place, bytes: pdf.byteLength },
+        event: { label: `Creó el archivo «${name}»`, ok: true, docId: id, changed: true },
       };
     },
     async moveDocument(input: { ref: string; portfolio: string }): Promise<ToolResult> {

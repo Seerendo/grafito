@@ -163,6 +163,9 @@ describe("MCP server", () => {
       "link_pdf_phrase",
       "create_table",
       "create_office_file",
+      "create_latex",
+      "update_latex",
+      "save_latex_pdf",
       "query_table",
       "add_table_row",
       "set_table_cell",
@@ -748,6 +751,62 @@ describe("MCP server", () => {
     // A role without file uploads does not get the tool.
     const names = (await rpc(reader.token, "tools/list", {})).result.tools.map((item) => item.name);
     assert.ok(!names.includes("create_office_file"));
+  });
+
+  test("LaTeX: a document with a C4 diagram, a long table and an appendix, and its PDF", async () => {
+    const folder = await tool(owner.token, "create_portfolio", { name: "LaTeX MCP" });
+    const source = String.raw`\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{longtable,booktabs,tikz,hyperref}
+\usepackage[toc]{appendix}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\title{Arquitectura}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{Contexto}
+\begin{tikzpicture}[box/.style={draw,rounded corners,align=center,minimum width=3.5cm}]
+\node[box] (person) {\textbf{Persona}\\{[Actor]}};
+\node[box,right=3cm of person] (app) {\textbf{Aplicación}\\{[Contenedor]}};
+\node[draw,dashed,fit=(app),label=above:Sistema] {};
+\draw[-{Latex}] (person) -- node[above]{\small Usa} (app);
+\end{tikzpicture}
+\section{Servicios}
+\begin{longtable}{lp{8cm}}
+\toprule Servicio & Para qué \\ \midrule \endhead
+app & La aplicación \\ \bottomrule
+\end{longtable}
+\begin{appendices}
+\section{Variables}
+Pendiente \noexiste
+\end{appendices}
+\end{document}
+`;
+    const made = await tool(owner.token, "create_latex", {
+      title: "Arquitectura",
+      content: source,
+      portfolio_id: folder.data.id,
+    });
+    assert.equal(made.error, false, JSON.stringify(made.data));
+    assert.equal(made.data.file_name, "Arquitectura.tex");
+    assert.equal(made.data.compiles, false);
+    assert.match(made.data.compile_error, /Línea \d+: Undefined control sequence/);
+    const mended = await tool(owner.token, "update_latex", {
+      id: made.data.id,
+      find: "Pendiente \\noexiste",
+      replace: "Ninguna.",
+    });
+    assert.equal(mended.error, false, JSON.stringify(mended.data));
+    assert.equal(mended.data.compiles, true, JSON.stringify(mended.data));
+    const pdf = await tool(owner.token, "save_latex_pdf", { id: made.data.id });
+    assert.equal(pdf.error, false, JSON.stringify(pdf.data));
+    const read = await tool(owner.token, "read_note", { id: pdf.data.id });
+    assert.match(JSON.stringify(read.data), /Contenedor/);
+    const names = (await rpc(reader.token, "tools/list", {})).result.tools.map((item) => item.name);
+    for (const name of ["create_latex", "update_latex", "save_latex_pdf"])
+      assert.ok(!names.includes(name), name);
   });
 
   test("roles and access: a read-only role gets no write tools; others' notes stay private", async () => {

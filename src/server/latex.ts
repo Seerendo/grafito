@@ -80,6 +80,8 @@ export async function storeLatex(
     content: string;
     /** The version it was made from (`fileMark`): another one saved meanwhile is not covered. */
     mark?: string;
+    /** Kept apart in the history, not joined with the last ones as what is typed is. */
+    separateVersion?: boolean;
   },
 ): Promise<
   { ok: true; updatedAt: number; mark: string } | { ok: false; error: string; stale?: boolean }
@@ -112,7 +114,7 @@ export async function storeLatex(
       size: bytes.byteLength,
       actor: user.profile.displayName || "Alguien",
       actorId: user.id,
-      autosave: true,
+      ...(input.separateVersion ? { separateVersion: true } : { autosave: true }),
       ...(input.mark ? { expectedKey: doc.file.key } : {}),
     });
     return { ok: true, updatedAt: saved.updatedAt, mark: fileMark(key) };

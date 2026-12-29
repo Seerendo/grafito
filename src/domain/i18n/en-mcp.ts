@@ -1075,4 +1075,35 @@ export const enMcp: Record<string, string> = {
   "Esa key ya está más arriba.": "That key is already used above.",
   "Con duración, las fechas las pone el plan.": "With a duration, the plan sets the dates.",
   "No cambia nada.": "It changes nothing.",
+  "Crea un documento LaTeX (.tex) con su contenido, que Grafito edita y muestra con su PDF al lado. Úsala siempre que pidan LaTeX o un .tex, también al convertir una nota Markdown: no lo guardes dentro de una nota. Lo compila al guardarlo: si compiles es false, queda guardado; corrígelo con update_latex según compile_error y log. Es un solo archivo completo, de \\documentclass a \\end{document}, sin \\input ni imágenes de fuera ni --shell-escape (minted no funciona; usa listings). Los diagramas (C4, flujo, secuencia, Gantt) se hacen con TikZ, pgfplots o pgfgantt; las tablas con longtable, tabularx o booktabs. Usa pdfLaTeX; para XeLaTeX, la primera línea es % !TEX program = xelatex.":
+    "Create a LaTeX document (.tex) with its content, which Grafito edits and shows beside its PDF. Use it whenever LaTeX or a .tex is asked for, also when converting a Markdown note: do not keep it inside a note. It is compiled when saved: if compiles is false it stays saved; mend it with update_latex from compile_error and log. It is one whole file, from \\documentclass to \\end{document}, with no \\input, outside images or --shell-escape (minted does not work; use listings). Diagrams (C4, flow, sequence, Gantt) are made with TikZ, pgfplots or pgfgantt; tables with longtable, tabularx or booktabs. It uses pdfLaTeX; for XeLaTeX the first line is % !TEX program = xelatex.",
+  "Nombre del documento, sin extensión": "Name of the document, without extension",
+  "Código LaTeX completo": "Whole LaTeX source",
+  "Cambia un documento LaTeX (.tex) que esta persona puede editar y lo vuelve a compilar: con find y replace cambia solo un fragmento, que tiene que estar una vez; con content reemplaza el documento entero. Queda como una versión nueva. Para leerlo, read_note. Devuelve compiles y, si falla, compile_error y log.":
+    "Change a LaTeX document (.tex) this person can edit and compile it again: with find and replace only one piece changes, which must be there once; with content the whole document is replaced. It is kept as a new version. To read it, read_note. Returns compiles and, if it fails, compile_error and log.",
+  "Id del documento LaTeX, o su título": "Id of the LaTeX document, or its title",
+  "Fragmento que se cambia, igual que está en el documento":
+    "Piece to change, just as it is in the document",
+  "Lo que va en lugar de find; vacío para quitarlo":
+    "What goes in place of find; empty to take it out",
+  "Código LaTeX completo, si no se usa find": "Whole LaTeX source, when find is not used",
+  "Compila un documento LaTeX (.tex) y guarda su PDF como archivo, junto a él o en otro portafolio. Solo hace falta si piden el PDF como archivo aparte: en Grafito el documento ya se ve con su PDF al lado.":
+    "Compile a LaTeX document (.tex) and keep its PDF as a file, beside it or in another portfolio. Only needed when the PDF is asked for as a file of its own: in Grafito the document is already seen beside its PDF.",
+  "Id, nombre o ruta del portafolio; vacío para dejarlo junto al documento":
+    "Id, name or path of the portfolio; empty to leave it beside the document",
+  "true para guardarlo como versión nueva del PDF que ya hay ahí con ese nombre":
+    "true to keep it as a new version of the PDF already there with that name",
+  "Falta el texto en LaTeX.": "The LaTeX text is missing.",
+  "No es LaTeX": "Not LaTeX",
+  "Eso no es un documento LaTeX (.tex).": "That is not a LaTeX document (.tex).",
+  "Ese fragmento no está en el documento. Tiene que ser igual, con sus espacios y saltos de línea.":
+    "That piece is not in the document. It has to be the same, with its spaces and line breaks.",
+  "Ese fragmento está varias veces. Incluye más texto alrededor para que sea único.":
+    "That piece is there several times. Include more of the text around it so that it is unique.",
+  "Ya hay un PDF con ese nombre ahí. Con replace se guarda como una versión nueva de ese.":
+    "There is already a PDF with that name there. With replace it is kept as a new version of it.",
+  "No puedes cambiar el PDF que ya hay ahí.": "You cannot change the PDF already there.",
+  "No compiló": "Did not compile",
+  "El documento no compila, así que no hay PDF que guardar.":
+    "The document does not compile, so there is no PDF to keep.",
 };
