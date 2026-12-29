@@ -2,6 +2,7 @@ import {
   BellOff,
   ChevronDown,
   Hash,
+  Lock,
   MessagesSquare,
   Plus,
   ShieldCheck,
@@ -184,7 +185,7 @@ export function ChatScreen() {
             )}
             {hits ? (
               <Hits
-                hits={hits}
+                found={hits}
                 onOpen={({ conversationId, seq }) => {
                   // First, so the conversation does not start by reading its last messages.
                   void goTo(conversationId, seq);
@@ -278,10 +279,15 @@ function around(text: string, words: string): string {
   return at > 80 ? `…${text.slice(at - 40, at + 260)}` : text.slice(0, 300);
 }
 
+/** `closed`: there are encrypted messages this browser could not look into. */
+type Found = { hits: Hit[]; closed: boolean };
+
 /** What was written with the words of the filter; null while they are too short to look for. */
-function useHits(filter: string): Hit[] | null {
+function useHits(filter: string): Found | null {
   const words = filter.trim();
-  const [found, setFound] = useState<{ words: string; hits: Hit[] } | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
+  // Once it is unlocked there is more to look into.
+  const status = useKeys((state) => state.status);
   useEffect(() => {
     if (words.length < MIN_SEARCH) return;
     let alive = true;
@@ -296,14 +302,16 @@ function useHits(filter: string): Hit[] | null {
         ]).then(([open, sealed]) => {
           if (!alive) return;
           const { conversations } = useChatStore.getState();
-          const more = sealed.flatMap(({ said, sealed: _sealed, plain: _plain, ...message }) => {
-            const place = conversations?.find((item) => item.id === message.conversationId);
-            return place && said !== null
-              ? [{ name: place.name, message: { ...message, text: around(said, words) } }]
-              : [];
-          });
+          const more = sealed.hits.flatMap(
+            ({ said, sealed: _sealed, plain: _plain, ...message }) => {
+              const place = conversations?.find((item) => item.id === message.conversationId);
+              return place && said !== null
+                ? [{ name: place.name, message: { ...message, text: around(said, words) } }]
+                : [];
+            },
+          );
           setFound({
-            words,
+            closed: sealed.closed,
             hits: [...open, ...more].sort((a, b) => b.message.at - a.message.at).slice(0, MOST),
           });
         }),
@@ -313,16 +321,16 @@ function useHits(filter: string): Hit[] | null {
       alive = false;
       clearTimeout(timer);
     };
-  }, [words]);
+  }, [words, status]);
   // What was found with other words stays until the new answer comes, so the list does not blink.
-  return words.length < MIN_SEARCH ? null : (found?.hits ?? null);
+  return words.length < MIN_SEARCH ? null : found;
 }
 
 function Hits({
-  hits,
+  found: { hits, closed },
   onOpen,
 }: {
-  hits: Hit[];
+  found: Found;
   onOpen: (message: { conversationId: string; seq: number }) => void;
 }) {
   return (
@@ -349,8 +357,18 @@ function Hits({
           ))}
         </ul>
       ) : (
-        <p className="px-3 text-sm text-faint">{t("Ningún mensaje dice eso.")}</p>
+        <p className="px-3 text-sm text-faint">
+          {closed
+            ? t("Ningún mensaje de los que este navegador puede leer dice eso.")
+            : t("Ningún mensaje dice eso.")}
+        </p>
       )}
+      {closed ? (
+        <p data-ui="chat-hits-closed" className="flex gap-1.5 px-3 pt-2 text-xs text-muted">
+          <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          {t("Hay mensajes cifrados que aquí no se pueden abrir: en ellos no se ha buscado.")}
+        </p>
+      ) : null}
     </section>
   );
 }

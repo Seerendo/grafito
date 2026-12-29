@@ -495,10 +495,19 @@ async function readPage(before: number | null): Promise<Read[]> {
   );
 }
 
-/** Encrypted messages with some words, the latest first. */
-export async function searchSealed(words: string, most: number): Promise<Read[]> {
+/**
+ * Encrypted messages with some words, the latest first. `closed`: there are others this browser
+ * cannot open, so it is not known what they say.
+ */
+export async function searchSealed(
+  words: string,
+  most: number,
+): Promise<{ hits: Read[]; closed: boolean }> {
   await ready();
-  if (!pair) return [];
+  if (!pair) {
+    const any = await chatSealed({ data: { before: null } }).catch(() => null);
+    return { hits: [], closed: !!any?.ok && any.messages.length > 0 };
+  }
   const wanted = plain(words);
   const hits = () =>
     [...read.values()]
@@ -519,7 +528,7 @@ export async function searchSealed(words: string, most: number): Promise<Read[]>
     if (before !== null && oldest.at >= before) break;
     before = oldest.at;
   }
-  return hits();
+  return { hits: hits(), closed: [...read.values()].some((one) => one.said === null) };
 }
 
 /** With the window closed nothing that was read stays. */

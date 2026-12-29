@@ -155,6 +155,25 @@ for (const engine of engines) {
       await page.locator('[data-ui="chat-locked"]').first().waitFor();
       await messages(page).getByText(`abierto-${stamp}`).waitFor();
       await shot(page, "e-cerrado");
+      // What is not found may be in what cannot be read here: it is said.
+      await page.setViewportSize({ width: 382, height: 700 });
+      await page.locator('[data-ui="chat"]').getByRole("button", { name: "Atrás" }).click();
+      const search = page.getByRole("searchbox", { name: "Buscar en el chat" });
+      const hits = page.locator('[data-ui="chat-hits"]');
+      const closed = page.locator('[data-ui="chat-hits-closed"]');
+      await search.fill(`inexistente-${stamp}`);
+      await hits.getByText("Ningún mensaje de los que este navegador puede leer").waitFor();
+      await closed.getByText("en ellos no se ha buscado").waitFor();
+      await shot(page, "e-busqueda-cerrada");
+      await search.fill(`abierto-${stamp}`);
+      await hits
+        .getByRole("button")
+        .filter({ hasText: `abierto-${stamp}` })
+        .waitFor();
+      await closed.waitFor();
+      await search.fill("");
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.locator('[data-ui="chat-entry"][title*="Mensaje cifrado"]').first().click();
       await bar.getByRole("textbox").fill("0000-0000-0000-0000-0000-0000-0000");
       await bar.getByRole("button", { name: "Desbloquear" }).click();
       await bar.getByText("Ese no es tu código.").waitFor();
@@ -162,6 +181,10 @@ for (const engine of engines) {
       await bar.getByRole("button", { name: "Desbloquear" }).click();
       await messages(page).getByText(`corregido-${stamp}`).first().waitFor();
       assert.equal(await page.locator('[data-ui="chat-locked"]').count(), 0);
+      await search.fill(`inexistente-${stamp}`);
+      await hits.getByText("Ningún mensaje dice eso.").waitFor();
+      assert.equal(await closed.count(), 0, "all of it was read");
+      await search.fill("");
       await write(page, `desde-otro-${stamp}`);
       await messages(people.luis.page).getByText(`desde-otro-${stamp}`).waitFor();
       await page.context().close();
