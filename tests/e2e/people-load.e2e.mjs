@@ -14,6 +14,7 @@ import {
   base,
   engines,
   member,
+  openPart,
   playwright,
   query,
   signIn,
@@ -325,6 +326,7 @@ for (const engine of engines)
       assert.ok(await fits(blas), "one's own time");
       await shot(blas, "gente-9-movil");
       await open(blas, `work=${CODE}-0002`);
+      await openPart(blas, "Plan y avance");
       await ui(blas, "work-time").waitFor();
       assert.ok(await fits(blas), "the hours");
       assert.deepEqual(errors, []);
