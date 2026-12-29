@@ -126,6 +126,10 @@ for (const engine of engines) {
       const win = await adminSection(page);
       await win.getByRole("button", { name: "Espacios de trabajo", exact: true }).first().click();
       const row = win.locator("tr", { hasText: name });
+      // Where there are many organizations the list has pages, and this one may be in another.
+      await win.locator("tr").nth(1).waitFor();
+      const search = win.getByPlaceholder("Buscar organización");
+      if (await search.count()) await search.fill(name);
       const create = row.getByRole("button", { name: "Crear espacio de trabajo" });
       const amount = win.getByLabel(`Espacio de ${name}`);
       // The board reads its rows when it opens: wait for one of the two before choosing.
@@ -436,6 +440,9 @@ for (const engine of engines) {
       assert.ok((await kept()) > 0, "the workspace has documents");
       const win = await adminSection(page);
       await win.getByRole("button", { name: "Organizaciones", exact: true }).first().click();
+      await win.locator('[data-ui="orgs-tree"] li, [data-ui="orgs-tree"] button').nth(1).waitFor();
+      const search = win.getByPlaceholder("Buscar organización");
+      if (await search.count()) await search.fill(name);
       await win.getByRole("button", { name, exact: false }).first().click();
       const remove = async () => {
         const yes = win.getByRole("button", { name: "Sí", exact: true });

@@ -51,6 +51,8 @@ export function OrgsBoard() {
     setCreating(null);
     setName("");
     await list.reload();
+    // In a list with pages the new one may be in another: it is searched, to be seen in it.
+    if (list.long) list.setQuery(name.trim());
     setSelected(result.id);
   };
 
