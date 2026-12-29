@@ -4356,6 +4356,14 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | Its PDF beside it, and over the one there only when asked; nothing without the role, the document or the extension                        | ✅     |
 | With the real compiler: a C4 diagram in TikZ, a long table and an appendix, mended and kept as a PDF (`mcp.e2e.mjs`)                      | ✅     |
 
+### Round 228: the copies when their password changes
+
+| Test                                                                                                                                                                 | Result |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| With another `BACKUP_PASSWORD` the set there was goes apart, whole and once, and everything is copied again; each password opens its own (`backup-password.e2e.mjs`) | ✅     |
+| A secret kept with the earlier password is passed over, and the check gets to its end                                                                                | ✅     |
+| The encrypted files, their copies and their restoration, with this change (`encryption.e2e.mjs`, 7 of 7)                                                             | ✅     |
+
 ## Useful commands
 
 ```bash

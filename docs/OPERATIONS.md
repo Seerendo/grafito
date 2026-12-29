@@ -76,8 +76,10 @@ manager. Without it nobody can open the copies.
   In plain copies the files stay encrypted and the key is left out.
 - Copies made before are not touched: the old dumps expire on their own, and
   `./backups/files` stays until you delete it.
-- Changing the password starts a set that the old one cannot open. Move
-  `./backups/encrypted` away first.
+- Changing the password starts a new set, copied whole: the copies made with
+  the old one are put apart in `./backups/encrypted-until-<date>`, which only
+  the old password opens. Nothing deletes that folder: do it when you no longer
+  need it, and mind the disk until then.
 
 ### Checking them
 

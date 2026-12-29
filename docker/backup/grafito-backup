@@ -84,6 +84,52 @@ copy_secret() {
   printf '%s\n' "$2" | rclone rcat "safe:secrets/$1"
 }
 
+# One of the kept secrets. Those of before BACKUP_PASSWORD changed no longer open: they are said and
+# passed over, and what they were needed for is still asked of the others.
+old_secret() {
+  rclone cat "safe:secrets/$1" 2>/dev/null || {
+    say "$1 was kept with another BACKUP_PASSWORD and is passed over" >&2
+    return 1
+  }
+}
+
+# Whether something of the set was sealed with another password. Only that answer counts: what cannot
+# be read for another reason says nothing about it.
+sealed_otherwise() {
+  answer=$(rclone cat --count 1 "$1" 2>&1 >/dev/null || true)
+  case "$answer" in *"failed to authenticate"*) return 0 ;; esac
+  return 1
+}
+
+# The copies made with another BACKUP_PASSWORD go apart, whole, and a new set begins: the files that
+# were already there would not be copied again, and this password would never open them. Nothing is
+# deleted. Asked before every copy, and by one at a time.
+own_set() {
+  [ -n "$ENCRYPTED" ] && [ -d "$ROOT/encrypted" ] || return 0
+  exec 8>"$ROOT/.set-lock"
+  flock 8
+  other=
+  for item in $(rclone lsf safe:secrets --files-only 2>/dev/null | sed 's|^|secrets/|') \
+    $(rclone lsf safe:db --files-only --include 'grafito-*.dump' 2>/dev/null | sed 's|^|db/|'); do
+    if sealed_otherwise "safe:$item"; then
+      other=1
+      break
+    fi
+  done
+  moved=0
+  if [ -n "$other" ]; then
+    apart=encrypted-until-$(date -u +%Y%m%d-%H%M%S)
+    if mv "$ROOT/encrypted" "$ROOT/$apart"; then
+      say "BACKUP_PASSWORD changed: the copies made with the other one are now in $apart, and a new set begins. Delete that folder when it is no longer needed"
+    else
+      fail "BACKUP_PASSWORD changed, and the copies made with the other one could not be put apart"
+      moved=1
+    fi
+  fi
+  exec 8>&-
+  return "$moved"
+}
+
 # How the last copy went, for Grafito to report it: `database`, `files` or `check`, and true or false.
 # When it failed, the hour of the last good one stays. Not being able to write it spoils no copy.
 record() {
@@ -115,6 +161,7 @@ installed() {
 }
 
 dump_db() {
+  own_set || return 1
   name=grafito-$(date -u +%Y%m%d-%H%M%S).dump
   if ! pg_dump -Fc | rclone rcat "$DB/$name.tmp"; then
     rclone deletefile "$DB/$name.tmp" 2>/dev/null || true
@@ -185,7 +232,7 @@ drop_deleted() {
 copy_files() {
   exec 9>"$ROOT/.files-lock"
   flock 9
-  copy_files_locked && done=0 || done=1
+  own_set && copy_files_locked && done=0 || done=1
   exec 9>&-
   return "$done"
 }
@@ -266,7 +313,8 @@ check() {
   elif [ -n "$recorded" ]; then
     found=
     for item in $(rclone lsf safe:secrets --files-only --include 'GRAFITO_ENCRYPTION_KEY*'); do
-      derived=$(rclone cat "safe:secrets/$item" | tr -d '\n' | sha256sum | cut -d' ' -f1)
+      kept=$(old_secret "$item") || continue
+      derived=$(printf '%s' "$kept" | tr -d '\n' | sha256sum | cut -d' ' -f1)
       id=$(printf 'grafito-key-id:%s' "$derived" | sha256sum | cut -c1-16)
       [ "$id" = "$recorded" ] && found=$item
     done
@@ -286,7 +334,8 @@ check() {
     say "files: encrypted, and their master key is not in the copies; keep the recovery code of $(paste -sd ' ' "$work/masters")"
   elif [ -s "$work/masters" ]; then
     for item in $(rclone lsf safe:secrets --files-only --include "$MASTER*"); do
-      rclone cat "safe:secrets/$item" | master_ids
+      kept=$(old_secret "$item") || continue
+      printf '%s\n' "$kept" | master_ids
     done | sort -u >"$work/held"
     if [ -z "$(comm -23 "$work/masters" "$work/held")" ]; then
       say "files: their master key is in the copy"
