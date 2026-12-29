@@ -1,6 +1,6 @@
 import type { BatchOp } from "@grafenodb/client";
 import type { Sql } from "@/lib/db";
-import { claimJob } from "@/server/jobs";
+import { withJob } from "@/server/jobs";
 import { nextMark, SETTLE_MS, type IndexMark } from "@/server/index/mark";
 import { parseLinks } from "@/server/vault-index";
 import {
@@ -230,10 +230,6 @@ async function heal(sql: Sql): Promise<void> {
   }
 }
 
-async function release(sql: Sql): Promise<void> {
-  await sql`update app_setting set value = '0' where key = ${`job:${LOCK}`}`;
-}
-
 let running = false;
 /** Whether the last pass found the extension on and Grafeno answering. */
 let wasUp = true;
@@ -249,8 +245,7 @@ export async function graphPass(sql: Sql): Promise<void> {
     if (up && !wasUp) lastHeal = 0;
     wasUp = up;
     if (!up) return;
-    if (!(await claimJob(sql, LOCK, LOCK_MS))) return;
-    try {
+    await withJob(sql, LOCK, LOCK_MS, async () => {
       await heal(sql);
       const owners = await sql<SyncRow & { user_id: string; revision: unknown }>`
         select s.user_id, s.revision, g.rev, g.mark_rev, g.settle_rev, g.settle_at
@@ -279,9 +274,7 @@ export async function graphPass(sql: Sql): Promise<void> {
       });
       // Communities and importance follow, at their own slower pace.
       await analysisPass(sql);
-    } finally {
-      await release(sql);
-    }
+    });
   } finally {
     running = false;
   }

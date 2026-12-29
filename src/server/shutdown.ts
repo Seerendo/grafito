@@ -12,17 +12,25 @@ import type { Server } from "node:http";
 /** Room for srvx to cut what is left after its own wait. */
 const MARGIN_MS = 3_000;
 const IDLE_MS = 200;
+/** For the last words to the database, which may be away. */
+const LAST_MS = 1_500;
 
 let installed = false;
 const letGo = new Set<() => void>();
+const last = new Set<() => Promise<unknown>>();
 
 /** Run when asked to stop: answers that never end by themselves would hold the server. */
 export function onStop(run: () => void): void {
   letGo.add(run);
 }
 
+/** Run once nothing is being answered, right before the process ends. */
+export function onExit(run: () => Promise<unknown>): void {
+  last.add(run);
+}
+
 export function exitWhenStopped(
-  exit: () => void = () => process.exit(0),
+  end: () => void = () => process.exit(0),
   seconds = Number.parseInt(process.env.SERVER_SHUTDOWN_TIMEOUT ?? "", 10) || 5,
 ): void {
   if (installed) return;
@@ -31,6 +39,13 @@ export function exitWhenStopped(
   subscribe("http.server.request.start", (message) => {
     server ??= (message as { server?: Server }).server;
   });
+  let ending = false;
+  const exit = () => {
+    if (ending) return;
+    ending = true;
+    setTimeout(end, LAST_MS);
+    void Promise.allSettled([...last].map((run) => run())).then(end);
+  };
   let stopping = false;
   const stop = () => {
     if (stopping) return;

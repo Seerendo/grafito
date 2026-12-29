@@ -4,7 +4,7 @@ import type { Sql } from "@/lib/db";
 import { fileText } from "@/server/files";
 import { classesOf, type Classes } from "@/server/classification";
 import { readExtensionRules } from "@/server/file-rules";
-import { claimJob } from "@/server/jobs";
+import { withJob } from "@/server/jobs";
 import { grafeno } from "@/server/graph/grafeno";
 import {
   deleteTexts,
@@ -59,10 +59,6 @@ export async function documentsEnabled(sql: Sql): Promise<boolean> {
     enabled: unknown;
   }>`select enabled from app_source where id = 'documents' limit 1`;
   return !rows[0] || flag(rows[0].enabled);
-}
-
-async function release(sql: Sql): Promise<void> {
-  await sql`update app_setting set value = '0' where key = ${`job:${LOCK}`}`;
 }
 
 async function touch(sql: Sql, title: string, error = ""): Promise<void> {
@@ -588,13 +584,10 @@ export function startContentIndex(): void {
       try {
         const { getSql } = await import("@/lib/db");
         const sql = await getSql();
-        if (!(await claimJob(sql, LOCK, 30_000))) return;
-        try {
+        await withJob(sql, LOCK, 30_000, async () => {
           await indexStep(sql);
           await dropOrphans(sql);
-        } finally {
-          await release(sql);
-        }
+        });
       } catch (error) {
         console.error("[index]", error);
       } finally {
