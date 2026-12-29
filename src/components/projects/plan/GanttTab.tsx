@@ -279,7 +279,7 @@ export function GanttTab({
       ) : null}
       {rows.length ? (
         // Room for its tools, the dates and some rows: in a short window it is the page that moves.
-        <div className="relative min-h-72 flex-1">
+        <div className="relative min-h-80 flex-1">
           <div
             className={`absolute inset-0 overflow-hidden rounded-xl border ${trial ? "border-accent/60" : "border-line"}`}
           >

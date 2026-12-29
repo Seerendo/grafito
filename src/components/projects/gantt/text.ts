@@ -101,6 +101,23 @@ export function stateText(row: GanttRow, today: string): string {
   return said.join(", ");
 }
 
+/** How long it is, in working days; without a working calendar, in those of the calendar. */
+export function daysText(row: GanttRow): string {
+  if (row.days === null) {
+    const span = spanOf(row);
+    if (!span) return "";
+    const days = dayNumber(span.finish) - dayNumber(span.start) + 1;
+    return days === 1
+      ? t("Duración: 1 día natural")
+      : t("Duración: {0} días naturales", { 0: days });
+  }
+  return row.days === 1 ? t("Duración: 1 día") : t("Duración: {0} días", { 0: row.days });
+}
+
+export function progressText(row: GanttRow): string {
+  return row.progress === null ? "" : t("Avance: {0} %", { 0: row.progress });
+}
+
 /** The dates of a row that has the two. */
 export function spanOf(row: GanttRow): DaySpan | null {
   return row.start !== null && row.finish !== null

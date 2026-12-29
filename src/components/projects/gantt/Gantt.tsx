@@ -5,6 +5,7 @@ import {
   Maximize2,
   CalendarDays,
   ChartGantt,
+  Ellipsis,
   List,
   ZoomIn,
   ZoomOut,
@@ -23,6 +24,7 @@ import {
 import { flushSync } from "react-dom";
 import { t } from "@/app/i18n";
 import { showInPage } from "@/app/projects/in-page";
+import { MenuButton } from "@/components/ui/MenuButton";
 import { Select } from "@/components/ui/Select";
 import { dayNumber } from "@/domain/calendar/time";
 import {
@@ -42,6 +44,7 @@ import {
 } from "@/domain/projects/gantt";
 import { followPointer, scrollAt } from "@/lib/follow-pointer";
 import { DatesDialog } from "./DatesDialog";
+import { GanttChosen } from "./GanttChosen";
 import { Bar, Drawing, TimeHeader } from "./GanttDrawing";
 import { GanttList } from "./GanttList";
 import { TreeHeader, TreeLine } from "./GanttTree";
@@ -177,7 +180,10 @@ export function Gantt({
     const element = root.current;
     if (!element) return;
     const measure = () => {
-      const { width, height } = element.getBoundingClientRect();
+      // As laid out: a window that comes back from the taskbar is drawn smaller meanwhile.
+      const { offsetWidth: width, offsetHeight: height } = element;
+      // Minimized it is nowhere: it keeps what it had.
+      if (!width || !height) return;
       setBox((was) => (was.width === width && was.height === height ? was : { width, height }));
     };
     measure();
@@ -517,12 +523,64 @@ export function Gantt({
   });
   if (drag?.kind === "bar") ghosts.push({ row: drag.row, span: drag.span, held: true });
 
+  const scales = (className: string) => (
+    <Select
+      label={t("Escala de tiempo")}
+      value={zoom}
+      onChange={(value) => onZoom(value as GanttZoom)}
+      height="h-9"
+      className={`text-sm ${className}`}
+    >
+      {ZOOMS.map((one) => (
+        <option key={one} value={one}>
+          {zoomText(one)}
+        </option>
+      ))}
+    </Select>
+  );
+  /** Without room for all of them: what is used less, by its name. */
+  const more = () => [
+    ...(at > 0 ? [{ label: t("Acercar"), onClick: () => onZoom(ZOOMS[at - 1]!) }] : []),
+    ...(at < ZOOMS.length - 1
+      ? [{ label: t("Alejar"), onClick: () => onZoom(ZOOMS[at + 1]!) }]
+      : []),
+    ...(spans.length ? [{ label: t("Ajustar al proyecto"), onClick: fit }] : []),
+  ];
+
   return (
     <div ref={root} className="relative flex h-full min-h-0 w-full flex-col bg-surface text-fg">
       <div
-        className={`flex shrink-0 items-center border-b border-line px-2 py-1 ${narrow ? "" : "gap-1"}`}
+        data-ui="gantt-tools"
+        className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1"
       >
-        {asList ? null : (
+        {narrow ? (
+          <>
+            {/* First, and in the same place both ways: what comes after it gives way. */}
+            <button
+              type="button"
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-line px-2 text-sm text-fg hover:bg-elevated"
+              onClick={() => setDrawn(!drawn)}
+            >
+              {asList ? (
+                <ChartGantt aria-hidden="true" className="size-4" />
+              ) : (
+                <List aria-hidden="true" className="size-4" />
+              )}
+              {asList ? t("Ver el diagrama") : t("Ver la lista")}
+            </button>
+            {asList ? null : (
+              <>
+                {scales("ml-auto max-w-28 min-w-20 flex-1")}
+                <button type="button" className={TOOL} onClick={() => showDay(dayNumber(today))}>
+                  {t("Hoy")}
+                </button>
+                <MenuButton label={t("Más opciones")} items={more} className={TOOL}>
+                  <Ellipsis aria-hidden="true" className="size-4" />
+                </MenuButton>
+              </>
+            )}
+          </>
+        ) : (
           <>
             <button
               type="button"
@@ -533,19 +591,7 @@ export function Gantt({
             >
               <ZoomOut aria-hidden="true" className="size-4" />
             </button>
-            <Select
-              label={t("Escala de tiempo")}
-              value={zoom}
-              onChange={(value) => onZoom(value as GanttZoom)}
-              height="h-9"
-              className={`shrink-0 text-sm ${narrow ? "w-28" : "w-32"}`}
-            >
-              {ZOOMS.map((one) => (
-                <option key={one} value={one}>
-                  {zoomText(one)}
-                </option>
-              ))}
-            </Select>
+            {scales("w-32 shrink-0")}
             <button
               type="button"
               className={TOOL}
@@ -591,28 +637,15 @@ export function Gantt({
                 title={`${t("Cambiar fechas")} (F2)`}
               >
                 <CalendarDays aria-hidden="true" className="size-4" />
-                {narrow ? null : t("Cambiar fechas")}
+                {t("Cambiar fechas")}
               </button>
             ) : null}
           </>
         )}
-        {narrow ? (
-          <button
-            type="button"
-            className={`${TOOL} ml-auto`}
-            onClick={() => setDrawn(!drawn)}
-            aria-label={asList ? undefined : t("Ver la lista")}
-            title={asList ? undefined : t("Ver la lista")}
-          >
-            {asList ? (
-              <ChartGantt aria-hidden="true" className="size-4" />
-            ) : (
-              <List aria-hidden="true" className="size-4" />
-            )}
-            {asList ? t("Ver el diagrama") : null}
-          </button>
-        ) : null}
-        <span role="status" className="ml-auto shrink-0 text-xs text-muted">
+        <span
+          role="status"
+          className={`shrink-0 text-xs text-muted ${narrow && !asList ? "sr-only" : "ml-auto"}`}
+        >
           {saving > 0 ? t("Guardando…") : ""}
         </span>
       </div>
@@ -628,6 +661,8 @@ export function Gantt({
           rows={rows}
           today={today}
           height={box.height}
+          closed={closed}
+          onToggle={onToggle}
           onOpen={onOpen}
           onDates={onChange ? setEditing : undefined}
         />
@@ -698,6 +733,7 @@ export function Gantt({
                         .join(", ")}
                       titleWidth={titleWidth}
                       columns={columns}
+                      stacked={narrow}
                       today={today}
                     />
                   );
@@ -838,6 +874,14 @@ export function Gantt({
           )}
         </div>
       )}
+      {narrow && !asList && list[active] ? (
+        <GanttChosen
+          row={list[active].row}
+          onShow={() => showBar(list[active]!.row)}
+          onDates={onChange ? () => setEditing(list[active]!.row.id) : undefined}
+          onOpen={() => onOpen(list[active]!.row.id)}
+        />
+      ) : null}
       {edited && onChange ? (
         <DatesDialog
           key={edited.id}

@@ -93,6 +93,7 @@ export const TreeLine = memo(function TreeLine({
   before,
   titleWidth,
   columns,
+  stacked,
   today,
 }: {
   item: TreeRow<GanttRow>;
@@ -103,6 +104,8 @@ export const TreeLine = memo(function TreeLine({
   titleWidth: number;
   /** How many of them fit in the pane. */
   columns: number;
+  /** Without room for them side by side, the title goes under what it is called. */
+  stacked: boolean;
   today: string;
 }) {
   const { row } = item;
@@ -150,9 +153,21 @@ export const TreeLine = memo(function TreeLine({
             ) : (
               <span className="w-6 shrink-0" />
             )}
-            <span className="shrink-0 text-xs text-muted">{row.code}</span>
-            <span className={`truncate ${row.kind === "summary" ? "font-medium" : ""}`}>
-              {row.title}
+            <span
+              className={
+                stacked
+                  ? "grid min-w-0 flex-1 text-xs leading-4"
+                  : "flex min-w-0 items-center gap-1"
+              }
+            >
+              <span
+                className={`text-muted ${stacked ? "truncate text-[11px]" : "shrink-0 text-xs"}`}
+              >
+                {row.code}
+              </span>
+              <span className={`truncate ${row.kind === "summary" ? "font-medium" : ""}`}>
+                {row.title}
+              </span>
             </span>
             <Marks row={row} today={today} />
           </div>

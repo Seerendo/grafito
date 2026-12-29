@@ -61,7 +61,8 @@ export function DrawingBoard({
   useLayoutEffect(() => {
     const board = svg.current!;
     const measure = () => {
-      const { width, height } = board.getBoundingClientRect();
+      // As laid out: a window that comes back from the taskbar is drawn smaller meanwhile.
+      const { clientWidth: width, clientHeight: height } = board;
       if (!width || !height) return;
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
       told.current?.({ width, height });

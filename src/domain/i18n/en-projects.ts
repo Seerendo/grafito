@@ -2981,4 +2981,21 @@ export const enProjects: Record<string, string> = {
   "Qué se ha elegido": "What was chosen",
   "Todo el informe": "The whole report",
   "Ver el detalle": "See the details",
+  "Cómo se ven": "How they are seen",
+  Jerarquía: "Hierarchy",
+  "Por fecha": "By date",
+  "Los {0} paquetes, unos dentro de otros.": "All {0} packages, one inside another.",
+  "{0} de {1} paquetes: los que contienen a otros están en «Jerarquía».":
+    "{0} of {1} packages: those that contain others are in “Hierarchy”.",
+  "Lo que hay dentro de {0}": "What is inside {0}",
+  "Duración: 1 día": "Duration: 1 day",
+  "Duración: {0} días": "Duration: {0} days",
+  "Avance: {0} %": "Progress: {0}%",
+  "3 días": "3 days",
+  "Duración: 1 día natural": "Duration: 1 calendar day",
+  "Duración: {0} días naturales": "Duration: {0} calendar days",
+  "Ningún mensaje de los que este navegador puede leer dice eso.":
+    "No message this browser can read says that.",
+  "Hay mensajes cifrados que aquí no se pueden abrir: en ellos no se ha buscado.":
+    "There are encrypted messages that cannot be opened here: they were not searched.",
 };
