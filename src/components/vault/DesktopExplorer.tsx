@@ -8,6 +8,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type Ref,
 } from "react";
 import { intl, t } from "@/app/i18n";
 import { useDesktopView } from "@/app/desktop-view";
@@ -53,14 +54,14 @@ const SORT_NAMES: Record<SortKey, () => string> = {
 /** Tiles or list, the order and the details panel, as an explorer's toolbar. */
 export function ViewTools({
   place,
-  details: withDetails = true,
+  details = null,
 }: {
   place: string;
-  details?: boolean;
+  /** Whether the details panel is seen, and how to change it; null where there is none. */
+  details?: { on: boolean; toggle: () => void; button: Ref<HTMLButtonElement> } | null;
 }) {
   const look = useDesktopView((state) => state.look);
   const sort = useDesktopView((state) => state.sort);
-  const details = useDesktopView((state) => state.details);
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -159,15 +160,16 @@ export function ViewTools({
           <List className="size-4" />
         </button>
       </span>
-      {withDetails ? (
+      {details ? (
         <button
+          ref={details.button}
           type="button"
           data-ui="desktop-details"
-          aria-pressed={details}
+          aria-pressed={details.on}
           title={t("Detalles")}
           aria-label={t("Detalles")}
-          onClick={() => view.setDetails(!details)}
-          className={`hidden lg:grid ${button(details)}`}
+          onClick={details.toggle}
+          className={button(details.on)}
         >
           <PanelRight className="size-4" />
         </button>

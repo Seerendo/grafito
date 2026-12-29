@@ -254,5 +254,61 @@ for (const engine of engines) {
       await acta.locator('[data-ui="window-close"]').click();
       await acta.waitFor({ state: "detached" });
     });
+
+    test("en una ventana estrecha, Detalles se abre encima, se cierra y devuelve el foco", async () => {
+      const win = page.locator('[data-ui="window"][aria-label="Carpeta Personal"]');
+      const toggle = win.locator('[data-ui="desktop-details"]');
+      const over = win.getByRole("dialog", { name: "Detalles" });
+      const focused = () => toggle.evaluate((one) => one === document.activeElement);
+      const facts = ["Tamaño", "Creado", "Modificado"];
+      await win.getByRole("button", { name: "Restaurar" }).click();
+      await page.waitForTimeout(400);
+      const screen = win.locator('[data-ui="window-content"]');
+      const grip = win.locator('[data-ui="window-resize"]');
+      const [was, corner] = [await screen.boundingBox(), await grip.boundingBox()];
+      await page.mouse.move(corner.x + 8, corner.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(corner.x + 8 + 382 - was.width, corner.y + 8 + 463 - was.height, {
+        steps: 8,
+      });
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      assert.ok(Math.abs((await screen.boundingBox()).width - 382) < 6, "382 wide");
+      for (const look of ["list", "tiles"]) {
+        await win.locator(`[data-ui="desktop-look-${look}"]`).click();
+        const file = icon(win, `doc:${ids.cuentas}`);
+        await file.click();
+        assert.equal(await toggle.getAttribute("aria-pressed"), "false", "it says what is seen");
+        await toggle.click();
+        await over.waitFor();
+        assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+        for (const name of facts) await over.getByText(name, { exact: true }).waitFor();
+        await over.getByText("Cuentas", { exact: true }).first().waitFor();
+        const [box, frame] = [await over.boundingBox(), await win.boundingBox()];
+        assert.ok(
+          box.x >= frame.x - 1 && box.x + box.width <= frame.x + frame.width + 1,
+          "inside the window",
+        );
+        if (process.env.E2E_SHOTS)
+          await page.screenshot({ path: `${process.env.E2E_SHOTS}/detalles-estrecho-${look}.png` });
+        assert.ok(await over.evaluate((one) => one.contains(document.activeElement)), "the focus");
+        await page.keyboard.press("Escape");
+        await over.waitFor({ state: "detached" });
+        assert.ok(await focused(), "the focus is back with Escape");
+        await toggle.click();
+        await over.getByRole("button", { name: "Ocultar detalles" }).click();
+        await over.waitFor({ state: "detached" });
+        assert.ok(await focused(), "the focus is back with its button");
+      }
+      // With room it is beside the icons, and without it one press brings it again.
+      await win.getByRole("button", { name: "Maximizar" }).click();
+      await win.locator('[data-ui="window-details"] [data-ui="context"]').waitFor();
+      await win.getByRole("button", { name: "Restaurar" }).click();
+      await until(async () => (await toggle.getAttribute("aria-pressed")) === "false", "narrow");
+      await toggle.click();
+      await over.getByText("Modificado", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await win.getByRole("button", { name: "Maximizar" }).click();
+    });
   });
 }

@@ -14,6 +14,7 @@ import { ChatCount } from "@/components/chat/ChatPresence";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -176,21 +177,17 @@ export function PersonalDesktop({
   const entries = usePersonalEntries(folderId);
   const icons: DesktopIcon[] = entries.map(iconOf);
   // The details pane, inside this folder's own frame: what was clicked, or the folder itself.
-  const details = useDesktopView((state) => state.details);
   const only = picked.length === 1 ? picked[0]! : null;
-  const hide = () => useDesktopView.getState().setDetails(false);
-  const aside =
-    details && entries.length > 0 ? (
-      only?.startsWith("doc:") ? (
-        <DocumentDetails id={only.slice(4)} onOpen={onOpenNote} onCollapse={hide} />
-      ) : (
-        <FolderDetails
-          folderId={only?.startsWith("port:") ? only.slice(5) : folderId}
-          onOpenNote={onOpenNote}
-          onCollapse={hide}
-        />
-      )
-    ) : null;
+  const aside = (hide: () => void) =>
+    only?.startsWith("doc:") ? (
+      <DocumentDetails id={only.slice(4)} onOpen={onOpenNote} onCollapse={hide} />
+    ) : (
+      <FolderDetails
+        folderId={only?.startsWith("port:") ? only.slice(5) : folderId}
+        onOpenNote={onOpenNote}
+        onCollapse={hide}
+      />
+    );
   const trail = trailTo(portfolios, folderId);
   const upload = useRef<HTMLInputElement>(null);
   const place = `personal:${folderId ?? "root"}`;
@@ -248,7 +245,7 @@ export function PersonalDesktop({
     <DesktopFrame
       place={place}
       explorer="own"
-      aside={aside}
+      aside={entries.length > 0 ? aside : undefined}
       trail={[
         {
           label: t("Carpeta Personal"),
@@ -668,6 +665,34 @@ export function SharedFolderDesktop({
   );
 }
 
+/** From this width the details have room beside the icons. */
+const DETAILS_BESIDE = 768;
+
+/** The details over the icons: it takes the focus, and Escape closes it. */
+function DetailsOver({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => panel.current?.querySelector("button")?.focus(), []);
+  return (
+    <div
+      ref={panel}
+      role="dialog"
+      aria-label={t("Detalles")}
+      data-ui="window-details-over"
+      onKeyDown={(event) => {
+        // Not that of something opened from it, which is drawn elsewhere.
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
+      className="absolute inset-y-0 right-0 z-10 w-80 max-w-full bg-surface shadow-2xl"
+    >
+      {children}
+    </div>
+  );
+}
+
 /** The path, the back button, the actions and the icons below. */
 function DesktopFrame({
   place,
@@ -686,8 +711,8 @@ function DesktopFrame({
   place: string;
   /** A folder: tiles or list, the order and (own folders) the details panel. */
   explorer?: "own" | "shared";
-  /** The details pane, beside the icons. */
-  aside?: ReactNode;
+  /** The details pane, beside the icons or, without room, over them; it is given how to hide it. */
+  aside?: (hide: () => void) => ReactNode;
   trail: Crumb[];
   back?: () => void;
   tools?: ReactNode;
@@ -695,8 +720,31 @@ function DesktopFrame({
   children: ReactNode;
 }) {
   const [over, setOver] = useState<number | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    // Minimized it has no width, and stays as it was.
+    const measure = () => element.clientWidth && setNarrow(element.clientWidth < DETAILS_BESIDE);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // Beside the icons it is a preference; over them, only what was asked for now.
+  const beside = useDesktopView((state) => state.details);
+  const [above, setAbove] = useState(false);
+  const shown = aside && (narrow ? above : beside);
+  const hide = () => {
+    if (narrow) setAbove(false);
+    else useDesktopView.getState().setDetails(false);
+    toggle.current?.focus();
+  };
   return (
     <div
+      ref={frame}
       data-ui="window-content"
       className="group/desk relative flex h-full min-h-0 flex-col bg-bg bg-cover bg-center"
     >
@@ -750,16 +798,32 @@ function DesktopFrame({
           </nav>
           <span className="ml-auto flex flex-wrap gap-2">
             {tools}
-            {explorer ? <ViewTools place={place} details={explorer === "own"} /> : null}
+            {explorer ? (
+              <ViewTools
+                place={place}
+                details={
+                  aside
+                    ? {
+                        on: Boolean(shown),
+                        toggle: () =>
+                          narrow ? setAbove(!above) : useDesktopView.getState().setDetails(!beside),
+                        button: toggle,
+                      }
+                    : null
+                }
+              />
+            ) : null}
           </span>
         </div>
         {count ? <div className="w-fit rounded-md px-1">{count}</div> : null}
       </div>
-      <div className="@container flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pt-3 pb-4">{children}</div>
-        {aside ? (
-          <div data-ui="window-details" className="hidden h-full w-72 shrink-0 @3xl:block">
-            {aside}
+        {shown && narrow ? (
+          <DetailsOver onClose={hide}>{aside(hide)}</DetailsOver>
+        ) : shown ? (
+          <div data-ui="window-details" className="h-full w-72 shrink-0">
+            {aside(hide)}
           </div>
         ) : null}
       </div>
