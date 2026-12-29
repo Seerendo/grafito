@@ -41,7 +41,12 @@ export function PdfPages({
             onClick={() => onPick(index + 1)}
             className="group flex flex-col items-center gap-1 rounded-md p-1 text-xs text-muted tabular-nums hover:text-fg aria-[current]:font-medium aria-[current]:text-accent"
           >
-            <Thumb doc={doc} number={index + 1} ratio={ratio} />
+            <PdfPicture
+              doc={doc}
+              number={index + 1}
+              ratio={ratio}
+              className="group-hover:ring-muted group-aria-[current]:ring-2 group-aria-[current]:ring-accent"
+            />
             {index + 1}
           </button>
         </li>
@@ -50,7 +55,21 @@ export function PdfPages({
   );
 }
 
-function Thumb({ doc, number, ratio }: { doc: PDFDocumentProxy; number: number; ratio: number }) {
+/** One page of a PDF, drawn when it is about to be seen. The old one stays until the new is ready. */
+export function PdfPicture({
+  doc,
+  number,
+  ratio,
+  width = WIDTH,
+  className = "",
+}: {
+  doc: PDFDocumentProxy;
+  number: number;
+  ratio: number;
+  /** On the screen, in pixels. */
+  width?: number;
+  className?: string;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
   const [shape, setShape] = useState(ratio);
@@ -64,9 +83,9 @@ function Thumb({ doc, number, ratio }: { doc: PDFDocumentProxy; number: number; 
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const drawn = useRef<PDFDocumentProxy | null>(null);
+  const drawn = useRef<{ doc: PDFDocumentProxy; width: number } | null>(null);
   useEffect(() => {
-    if (!near || drawn.current === doc) return;
+    if (!near || (drawn.current?.doc === doc && drawn.current.width === width)) return;
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     // One passed by while scrolling fast is not drawn.
@@ -76,7 +95,7 @@ function Thumb({ doc, number, ratio }: { doc: PDFDocumentProxy; number: number; 
           const page = await doc.getPage(number);
           const points = page.getViewport({ scale: 1 });
           const dpr = Math.min(2, window.devicePixelRatio || 1);
-          const viewport = page.getViewport({ scale: (WIDTH * dpr) / points.width });
+          const viewport = page.getViewport({ scale: (width * dpr) / points.width });
           if (cancelled) return;
           const buffer = document.createElement("canvas");
           buffer.width = Math.floor(viewport.width);
@@ -89,7 +108,7 @@ function Thumb({ doc, number, ratio }: { doc: PDFDocumentProxy; number: number; 
           shown.width = buffer.width;
           shown.height = buffer.height;
           shown.getContext("2d")?.drawImage(buffer, 0, 0);
-          drawn.current = doc;
+          drawn.current = { doc, width };
           setShape(points.height / points.width);
         } catch {
           // The document was replaced or closed while this page was drawing.
@@ -101,13 +120,13 @@ function Thumb({ doc, number, ratio }: { doc: PDFDocumentProxy; number: number; 
       window.clearTimeout(timer);
       task?.cancel();
     };
-  }, [near, doc, number]);
+  }, [near, doc, number, width]);
   return (
     <canvas
       ref={canvas}
       aria-hidden
-      style={{ width: WIDTH, height: Math.round(WIDTH * shape) }}
-      className="rounded-sm bg-white shadow ring-1 ring-line group-hover:ring-muted group-aria-[current]:ring-2 group-aria-[current]:ring-accent"
+      style={{ width, height: Math.round(width * shape) }}
+      className={`rounded-sm bg-white shadow ring-1 ring-line ${className}`}
     />
   );
 }

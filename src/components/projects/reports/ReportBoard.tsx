@@ -36,6 +36,7 @@ import {
   type Closed,
 } from "@/app/projects/views";
 import { failed } from "@/app/projects/work";
+import { savePdf } from "@/app/projects/save-pdf";
 import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
 import type { ContextItem } from "@/components/ui/ContextMenu";
@@ -184,13 +185,8 @@ export function ReportBoard({
       const done = await makeReport(asked, options, called, true);
       if ("error" in done) return toast(t(done.error), "danger");
       if (format === "pdf") {
-        const { reportPdf } = await import("@/app/projects/report-pdf");
-        const url = URL.createObjectURL(await reportPdf(done.grid));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${called}.pdf`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        const { reportPdf } = await import("@/app/projects/paper-pdf");
+        savePdf(await reportPdf(done.grid), called);
       } else reportFile(done.grid, format);
       toast(t("Informe descargado"));
     } catch {

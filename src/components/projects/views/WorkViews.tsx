@@ -36,7 +36,8 @@ import {
   type View,
 } from "@/app/projects/views";
 import { usePanel } from "@/app/projects/panel";
-import { asking, leaveReport } from "@/app/projects/report";
+import { asking, leaveReport, makeReport } from "@/app/projects/report";
+import { savePdf } from "@/app/projects/save-pdf";
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { Sure } from "@/components/chat/Sure";
@@ -180,7 +181,7 @@ export function WorkViews({
     if (answer?.ok)
       setSaved(
         answer.views.filter((one) =>
-          only ? one.kind === only : one.kind !== "list" && one.kind !== "report",
+          only ? one.kind === only : !["list", "report", "paper"].includes(one.kind),
         ),
       );
   };
@@ -244,6 +245,29 @@ export function WorkViews({
         ? t("{total} en el archivo. {left} no salen por su clasificación.", done)
         : t("{total} en el archivo.", done),
     );
+  };
+  /** The table as it is, on paper: its columns and its groups. */
+  const paper = async () => {
+    setSending(true);
+    try {
+      const done = await makeReport(
+        asking(query, {
+          form: "list",
+          rows: view.layout.group ? [view.layout.group] : [],
+          fields: view.layout.columns.slice(0, 20),
+        }),
+        options,
+        title,
+        true,
+      );
+      if ("error" in done) return toast(t(done.error), "danger");
+      const { reportPdf } = await import("@/app/projects/paper-pdf");
+      savePdf(await reportPdf(done.grid), title);
+    } catch {
+      toast(t("No se pudo completar."), "danger");
+    } finally {
+      setSending(false);
+    }
   };
   const group = view.layout.group ?? "";
   const shared = saved.filter((item) => !item.mine);
@@ -355,6 +379,7 @@ export function WorkViews({
             { label: t("Datos en CSV"), onClick: () => void download("csv") },
             { label: t("Datos en XLSX"), onClick: () => void download("xlsx") },
             { label: t("Informe en XLSX"), onClick: () => void download("xlsx", true) },
+            { label: t("Lista en PDF"), onClick: () => void paper() },
           ]),
       ...(onReport
         ? [

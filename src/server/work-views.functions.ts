@@ -23,6 +23,7 @@ import {
   countWork,
   findWork,
   mayLeave,
+  mayProject,
   optionsFor,
   reportOf,
   type Reader,
@@ -45,6 +46,9 @@ const readerOf = ({ sql, actor }: Context, today: string): Reader & { actor: Act
 async function noteAll(context: Context, projects: readonly string[]): Promise<void> {
   for (const project of projects) await noteReading(context, project);
 }
+
+/** To see how it will be on paper: the same is left out, and nothing has gone out yet to write down. */
+const draft = z.boolean().default(false);
 
 const findShape = z.object({
   ...asked,
@@ -114,12 +118,13 @@ export const workOptions = createServerFn({ method: "GET" })
     door(optionsShape, ({ sql, actor }, { projectId }) => optionsFor(sql, actor, projectId)),
   );
 
+const exportShape = findShape.extend({ draft });
 /** A page of what goes out in a file, without what its classification does not let out. */
 export const workExport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => findShape.parse(input))
+  .validator((input: unknown) => exportShape.parse(input))
   .handler(
-    door(findShape, async (context, data) => {
+    door(exportShape, async (context, data) => {
       const reader = readerOf(context, data.today);
       const policy = await readPolicy(context.sql);
       const levels = LEVELS.filter((level) => policy[level].download);
@@ -130,12 +135,13 @@ export const workExport = createServerFn({ method: "POST" })
         countWork({ ...reader, levels }, data.query),
       ]);
       await noteAll(context, data.query.projects);
-      logActivity(context.sql, {
-        actorId: context.actor.id,
-        actorName: context.actor.loginName,
-        area: "Proyectos",
-        message: `Exporta ${total} paquetes`,
-      });
+      if (!data.draft)
+        logActivity(context.sql, {
+          actorId: context.actor.id,
+          actorName: context.actor.loginName,
+          area: "Proyectos",
+          message: `Exporta ${total} paquetes`,
+        });
       return { ...page, total, left: all - total };
     }),
   );
@@ -145,12 +151,13 @@ const reportShape = z.object({
   report: reportSchema,
   /** It goes to a file or to paper: without what its classification does not let out. */
   file: z.boolean().default(false),
+  draft,
 });
 export const workReport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => reportShape.parse(input))
   .handler(
-    door(reportShape, async (context, { query, today, report, file }) => {
+    door(reportShape, async (context, { query, today, report, file, draft }) => {
       const reader = readerOf(context, today);
       if (!file) {
         const answer = await reportOf(reader, query, report);
@@ -165,17 +172,23 @@ export const workReport = createServerFn({ method: "POST" })
         countWork({ ...reader, levels }, query),
       ]);
       await noteAll(context, query.projects);
-      logActivity(context.sql, {
-        actorId: context.actor.id,
-        actorName: context.actor.loginName,
-        area: "Proyectos",
-        message: `Exporta un informe de ${total} paquetes`,
-      });
+      if (!draft)
+        logActivity(context.sql, {
+          actorId: context.actor.id,
+          actorName: context.actor.loginName,
+          area: "Proyectos",
+          message: `Exporta un informe de ${total} paquetes`,
+        });
       return { ...answer, left: all - total };
     }),
   );
 
-const leaveShape = z.object({ ids: z.array(id).max(10_000) });
+const leaveShape = z.object({
+  ids: z.array(id).max(10_000),
+  /** What is said of the project itself, that has its own. */
+  projectId: id.optional(),
+  draft,
+});
 /** Of what is drawn in time and goes to paper or to a file, what its classification lets out. */
 export const workLeave = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -185,13 +198,15 @@ export const workLeave = createServerFn({ method: "POST" })
       const policy = await readPolicy(sql);
       const levels = LEVELS.filter((level) => policy[level].download);
       const ids = await mayLeave({ sql, actor, today: "", levels }, data.ids);
-      logActivity(sql, {
-        actorId: actor.id,
-        actorName: actor.loginName,
-        area: "Proyectos",
-        message: `Exporta ${ids.length} paquetes`,
-      });
-      return { ids };
+      const project = data.projectId ? await mayProject(sql, actor, data.projectId, levels) : true;
+      if (!data.draft)
+        logActivity(sql, {
+          actorId: actor.id,
+          actorName: actor.loginName,
+          area: "Proyectos",
+          message: `Exporta ${ids.length} paquetes`,
+        });
+      return { ids, project };
     }),
   );
 

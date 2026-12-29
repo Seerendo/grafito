@@ -247,6 +247,16 @@ export type Grid = {
 
 const words = (text: string): GridCell => ({ text, raw: text });
 
+/** How many did not go out, if any. */
+export const leftOut = (left: number): string[] =>
+  left === 0
+    ? []
+    : [
+        left === 1
+          ? t("1 no sale por su clasificación.")
+          : t("{0} paquetes no salen por su clasificación.", { 0: left }),
+      ];
+
 function aboutOf({ query, report }: Asking, answer: Answer, options: WorkOptions): string[] {
   const closed = closedIn(query);
   return [
@@ -268,7 +278,7 @@ function aboutOf({ query, report }: Asking, answer: Answer, options: WorkOptions
     ...(answer.onlyMine
       ? [t("De los proyectos que no diriges solo cuentan las horas que apuntaste tú.")]
       : []),
-    ...(answer.left ? [t("{0} paquetes no salen por su clasificación.", { 0: answer.left })] : []),
+    ...leftOut(answer.left),
   ];
 }
 
@@ -445,6 +455,8 @@ export async function makeReport(
   options: WorkOptions,
   title: string,
   file = false,
+  /** As it will go out, only to look at it. */
+  draft = false,
 ): Promise<{ grid: Grid } | { error: string }> {
   const sent = sentOf(asks, options);
   const { query, report } = sent;
@@ -466,7 +478,7 @@ export async function makeReport(
         Awaited<ReturnType<typeof workExport>> | Awaited<ReturnType<typeof workFind>> | null =
         await (
           file
-            ? workExport({ data: { ...ask, after } })
+            ? workExport({ data: { ...ask, after, draft } })
             : workFind({ data: { ...ask, limit: PREVIEW } })
         ).catch(() => null);
       if (!page?.ok) return { error: page?.error ?? wrong };
@@ -475,7 +487,9 @@ export async function makeReport(
       after = file ? page.next : null;
     } while (after);
   }
-  const answer = await workReport({ data: { query, today, report, file } }).catch(() => null);
+  const answer = await workReport({ data: { query, today, report, file, draft } }).catch(
+    () => null,
+  );
   if (!answer?.ok) return { error: (answer?.fields?.[0]?.message || answer?.error) ?? wrong };
   return { grid: gridOf(sent, answer, options, title, { packages, names }) };
 }

@@ -96,14 +96,26 @@ export function saveView(
       throw new ProjectError("No se puede agrupar por ese campo.");
     const owner = mine ? actor.id : null;
     // Only a board has limits: elsewhere they would come back to one made from it.
-    const { report, ...rest } = ask.view.layout;
+    const { report, paper, ...rest } = ask.view.layout;
     const layout = {
       ...rest,
       limits: ask.view.kind === "board" ? rest.limits : {},
       ...(ask.view.kind === "report" && { report }),
+      ...(ask.view.kind === "paper" && { paper }),
     };
     if (ask.view.kind === "report") {
       const wrong = report ? checkReport(report, known) : [{ field: "rows", message: "Falta." }];
+      if (wrong.length)
+        throw new ProjectError("El informe tiene algo que corregir.", "invalid", wrong);
+    }
+    if (ask.view.kind === "paper") {
+      const wrong = paper
+        ? paper.blocks.flatMap((block) =>
+            block.kind === "table"
+              ? [...checkQuery(block.query, known), ...checkReport(block.report, known)]
+              : [],
+          )
+        : [{ field: "blocks", message: "Falta." }];
       if (wrong.length)
         throw new ProjectError("El informe tiene algo que corregir.", "invalid", wrong);
     }

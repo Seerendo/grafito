@@ -2,6 +2,7 @@ import { ChevronDown, Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { intl, t } from "@/app/i18n";
 import { printSheets, run } from "@/app/print";
+import { savePdf } from "@/app/projects/save-pdf";
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { useContextMenu } from "@/components/ui/use-context-menu";
@@ -10,8 +11,9 @@ import { treeRows, type GanttZoom } from "@/domain/projects/gantt";
 import { toCsv } from "@/domain/vault/table";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { workLeave } from "@/server/work-views.functions";
-import { dateText, tickText } from "./text";
+import { dateText } from "./text";
 import type { GanttLink, GanttRow } from "./types";
+import { ganttWords, paperWords } from "./words";
 
 /** More rows than these do not go to paper: nobody reads a hundred sheets of bars. */
 export const PRINT_MOST = 2000;
@@ -29,10 +31,12 @@ type Props = {
   title: string;
   /** Rows that are no package: the groups of a timeline. */
   isGroup?: (id: string) => boolean;
+  /** To the design of a report with it, where there is one. */
+  onDesign?: () => void;
 };
 
 /** Print the Gantt, or take it as a drawing or as a table. */
-export function GanttExport({ rows, links, today, zoom, title, isGroup }: Props) {
+export function GanttExport({ rows, links, today, zoom, title, isGroup, onDesign }: Props) {
   const menu = useContextMenu();
   const button = useRef<HTMLButtonElement>(null);
   const user = useCurrentUser();
@@ -55,21 +59,10 @@ export function GanttExport({ rows, links, today, zoom, title, isGroup }: Props)
     zoom,
     title,
     words: {
-      code: t("Código"),
-      title: t("Título"),
-      start: t("Comienzo"),
-      finish: t("Fin"),
-      today: t("Hoy"),
-      critical: t("Crítico"),
-      baseline: t("Línea base"),
-      milestone: t("Hito"),
-      blocked: t("Bloqueado"),
-      done: t("Terminado"),
+      ...ganttWords(),
       note: user?.displayName
         ? t("Impreso el {0} por {1}", { 0: dateText(today), 1: user.displayName })
         : t("Impreso el {0}", { 0: dateText(today) }),
-      tick: tickText,
-      date: dateText,
     },
   });
 
@@ -91,10 +84,9 @@ export function GanttExport({ rows, links, today, zoom, title, isGroup }: Props)
     then(left ? rows.filter((row) => isGroup?.(row.id) || may.has(row.id)) : rows);
   };
 
-  const print = (rows: readonly GanttRow[]) => {
+  /** Those that go to paper, in their order. */
+  const first = (rows: readonly GanttRow[]) => {
     const list = treeRows(rows, new Set());
-    const some =
-      list.length > PRINT_MOST ? list.slice(0, PRINT_MOST).map((item) => item.row) : rows;
     if (list.length > PRINT_MOST)
       toast(
         t("Se imprimen las primeras {0} filas de {1}.", {
@@ -102,6 +94,42 @@ export function GanttExport({ rows, links, today, zoom, title, isGroup }: Props)
           1: list.length.toLocaleString(intl()),
         }),
       );
+    return list.length > PRINT_MOST ? list.slice(0, PRINT_MOST).map((item) => item.row) : rows;
+  };
+
+  const pdf = async (rows: readonly GanttRow[]) => {
+    try {
+      const { paperPdf } = await import("@/app/projects/paper-pdf");
+      const heading = `${t("Gantt")} · ${title}`;
+      const lines = [input([]).words.note ?? ""];
+      const { blob } = await paperPdf(heading, "a4", [
+        {
+          id: "gantt",
+          title: heading,
+          fresh: false,
+          landscape: true,
+          body: {
+            kind: "gantt",
+            lines,
+            gantt: {
+              rows: first(rows),
+              links,
+              today,
+              time: "fit",
+              facts: ["start", "finish", "progress"],
+              words: paperWords(),
+            },
+          },
+        },
+      ]);
+      savePdf(blob, heading);
+    } catch {
+      toast(t("No se pudo completar."), "danger");
+    }
+  };
+
+  const print = (rows: readonly GanttRow[]) => {
+    const some = first(rows);
     const drawing = input(some);
     const size = svgSize(drawing);
     const scale = Math.min(1, SHEET.width / size.width);
@@ -175,6 +203,8 @@ export function GanttExport({ rows, links, today, zoom, title, isGroup }: Props)
           if (open) return menu.close();
           const at = button.current!.getBoundingClientRect();
           menu.openAt(at.left, at.bottom + 4, [
+            { label: t("Descargar PDF"), onClick: () => void leave((some) => void pdf(some)) },
+            ...(onDesign ? [{ label: t("Diseñar un informe…"), onClick: onDesign }] : []),
             { label: t("Imprimir"), onClick: () => void leave(print) },
             {
               label: t("Descargar SVG"),

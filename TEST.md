@@ -4320,6 +4320,20 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | They take a step or vote an approval meant for a role, but not over their own work where the flow says so (`flow.test.ts`, `tracker.test.ts`)                            | ✅     |
 | Stopped in the middle of copying the relations, eight times: the next start goes on at once, without waiting for the turn to expire (`jobs.test.ts`, `shutdown.test.ts`) | ✅     |
 
+### Round 225: a PDF designed part by part, and what could not be read
+
+| Test                                                                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Parts are added, moved with the keyboard's focus on them, and taken away; the PDF has them in that order, with its text (`paper-reports.e2e.mjs`) | ✅     |
+| The preview has the same sheets as the file, and is not written down as an export; the file is                                                    | ✅     |
+| The Gantt goes on wide sheets among tall ones; by days it takes several; each part comes out alone with its own settings                          | ✅     |
+| A design is kept for the whole project; who does not run it uses it and cannot take it away                                                       | ✅     |
+| The Gantt from **Imprimir y exportar** and the list from **Lista en PDF**, without the restricted package                                         | ✅     |
+| At 382 wide nothing overflows and every control measures 44; without connection the download says so                                              | ✅     |
+| Drafts leave out the same and log nothing; a project's own level counts; a wrong design is refused (`work-views.test.ts`)                         | ✅     |
+| The scale of a sheet, its days once each, and the header its room allows (`gantt-paper.test.ts`)                                                  | ✅     |
+| Automatic cleaning that could not be read says so; without knowing what it would delete, it offers nothing to confirm (`failures.e2e.mjs`)        | ✅     |
+
 ## Useful commands
 
 ```bash

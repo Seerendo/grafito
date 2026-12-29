@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useCallsAvailable } from "@/app/calls/available";
 import { t } from "@/app/i18n";
 import { KINDS, METHOD_NAME, PLAIN, showDay, showTime } from "@/app/projects/look";
+import { leavePaper } from "@/app/projects/paper";
 import { usePanel } from "@/app/projects/panel";
 import { toast } from "@/app/toast";
 import { openChat } from "@/app/chat/open";
@@ -23,7 +24,7 @@ import { ProjectSettings } from "./ProjectSettings";
 import { DeskTab } from "./desk/DeskTab";
 import { ImportTab } from "./imports/ImportTab";
 import { FindingsTab } from "./findings/FindingsTab";
-import { ReportBoard } from "./reports/ReportBoard";
+import { ReportsTab } from "./reports/ReportsTab";
 import { RulesTab } from "./rules/RulesTab";
 import { Tabs } from "./ProjectsScreen";
 import { SprintsTab } from "./sprints/SprintsTab";
@@ -260,15 +261,22 @@ export function ProjectPage({
           ) : chosen === "plan" ? (
             <PlanTab projectId={project.id} doors={doors} onOpen={onWork} />
           ) : chosen === "gantt" ? (
-            <GanttTab project={project} doors={doors} onOpen={onWork} />
+            <GanttTab
+              project={project}
+              doors={doors}
+              onDesign={() => {
+                leavePaper(project.id, "gantt");
+                onTab("informes:pdf");
+              }}
+              onOpen={onWork}
+            />
           ) : chosen === "sprints" ? (
             <SprintsTab project={project} onOpen={onWork} />
           ) : chosen === "informes" ? (
-            <ReportBoard
-              place={`project ${project.id}`}
-              projectId={project.id}
-              manages={project.level === 3 && !project.archived}
-              title={project.name}
+            <ReportsTab
+              project={project}
+              paper={part === "pdf"}
+              onPaper={(paper) => onTab(paper ? "informes:pdf" : "informes")}
               onOpen={onWork}
             />
           ) : chosen === "versiones" ? (

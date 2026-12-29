@@ -12,7 +12,8 @@ import type { NewLink, PlanItemAsk, PlanPreview, ReadPlan } from "@/server/proje
 import type { ReadProject } from "@/server/projects/projects";
 import { GanttExport } from "../gantt/Export";
 import { Gantt } from "../gantt/Gantt";
-import type { GanttProposal, GanttRow } from "../gantt/types";
+import { rowsOf } from "../gantt/rows";
+import type { GanttProposal } from "../gantt/types";
 import { Baselines } from "./Baselines";
 import { NoCalendar, type CalendarDoors } from "./NoCalendar";
 import { NoDates } from "./NoDates";
@@ -83,10 +84,13 @@ const NOTHING = () => undefined;
 export function GanttTab({
   project,
   doors,
+  onDesign,
   onOpen,
 }: {
   project: ReadProject;
   doors: CalendarDoors;
+  /** To the design of a report that begins with it. */
+  onDesign: () => void;
   onOpen: (ref: string) => void;
 }) {
   const projectId = project.id;
@@ -245,6 +249,7 @@ export function GanttTab({
                   today={shown.today}
                   zoom={zoom}
                   title={project.name}
+                  onDesign={onDesign}
                 />
               ) : null}
               <Baselines projectId={projectId} may={plan.may} chosen={base} onChoose={setBase} />
@@ -338,39 +343,4 @@ function Outcome({ preview }: { preview: PlanPreview }) {
       ) : null}
     </>
   );
-}
-
-/** The rows as they are drawn; of a simulation, where they would be, and under them where they are. */
-function rowsOf(
-  plan: ReadPlan,
-  real: ReadPlan | null,
-  base: ReadonlyMap<string, DaySpan> | null,
-): GanttRow[] {
-  const were = new Map<string, DaySpan>(real ? [] : base);
-  for (const { id, start, finish } of real?.rows ?? [])
-    if (start && finish) were.set(id, { start, finish });
-  return plan.rows.map((row) => {
-    const { start, finish, days } = (real && row.next) || row;
-    return {
-      id: row.id,
-      parentId: row.parentId,
-      code: row.ref,
-      title: row.title,
-      kind: row.kind,
-      mode: row.mode,
-      start,
-      finish,
-      notBefore: row.notBefore,
-      deadline: row.deadline,
-      baseline: were.get(row.id) ?? null,
-      days,
-      float: row.float,
-      progress: row.progress,
-      critical: row.critical,
-      blocked: row.blocked,
-      done: row.done,
-      movable: row.movable,
-      resizable: row.resizable,
-    };
-  });
 }

@@ -1952,6 +1952,12 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
   a count opens its packages. Hours by person or by day are shown as in the rest: all of them to who manages the project, one's own to the
   others, and the report says so. It is kept as a template, for oneself or the project, and goes to XLSX, CSV and PDF without what its
   classification keeps in.
+- **A PDF, designed** (**Informes → Diseñar un PDF**), of a project. It is made of parts, in the order one gives them: cover, text, data of the project,
+  progress with its percentage and its states, the Gantt, the work packages, and any table of figures. Each part has its title, its settings and its
+  sheets, and beside them is the PDF itself, sheet by sheet, as it will come out. The Gantt goes all across one sheet, or at a scale on as many as it
+  takes. A part can be downloaded alone, and the design is kept as a template, for oneself or the project. The Gantt also goes to a PDF from
+  **Imprimir y exportar**, and a list of packages from **Más opciones → Lista en PDF**. What the classification keeps in is neither in the
+  preview nor in the file.
 - **Planning** (**Planificación**). First say which days and hours are worked: **Administración →
   Proyectos →
   Calendario laboral** for the whole installation or an organization, and the settings of a project for its own. Until one is

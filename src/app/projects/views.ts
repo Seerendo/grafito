@@ -27,7 +27,11 @@ import { workExport } from "@/server/work-views.functions";
 
 /** How the views of the work are named, and what each column of a table shows. */
 
-export type View = { kind: Exclude<ViewKind, "list" | "report">; query: WorkQuery; layout: Layout };
+export type View = {
+  kind: Exclude<ViewKind, "list" | "report" | "paper">;
+  query: WorkQuery;
+  layout: Layout;
+};
 export const viewOf = (kind: View["kind"], query: AskedQuery = {}, layout = {}): View => ({
   kind,
   query: querySchema.parse(query),

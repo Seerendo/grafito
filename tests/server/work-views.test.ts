@@ -363,6 +363,41 @@ test("of what is drawn, only what may leave does: by its classification and by w
   assert.deepEqual(await leave("dani"), []);
 });
 
+test("what is only looked at leaves out the same, and is not written down as gone", async () => {
+  const id = await project();
+  const { id: plain } = await make(id, "Normal");
+  const { id: closed } = await make(id, "Restringido", { classification: "restricted" });
+  const gone = async () =>
+    Number((await sql`select count(*) as n from app_log where message like 'Exporta %'`)[0]!.n);
+  const asks = { query: { projects: [id] }, today: TODAY };
+  const before = await gone();
+  const out = async (draft: boolean) => {
+    const leave = ok(
+      await views.workLeave!({ as: "blas", data: { ids: [plain, closed], projectId: id, draft } }),
+    );
+    const list = ok(await views.workExport!({ as: "blas", data: { ...asks, draft } }));
+    const report = ok(
+      await views.workReport!({
+        as: "blas",
+        data: { ...asks, report: { rows: ["statusId"] }, file: true, draft },
+      }),
+    );
+    return [leave.ids, leave.project, list.total, list.left, report.left];
+  };
+  assert.deepEqual(await out(true), [[plain], true, 1, 1, 1]);
+  assert.equal(await gone(), before);
+  assert.deepEqual(await out(false), [[plain], true, 1, 1, 1]);
+  assert.equal(await gone(), before + 3);
+  // The project itself has a level, and only who reaches it is told.
+  await sql`update project set level = 'restricted' where id = ${id}`;
+  assert.equal(
+    ok(await views.workLeave!({ as: "blas", data: { ids: [], projectId: id } })).project,
+    false,
+  );
+  const dani = await views.workLeave!({ as: "dani", data: { ids: [], projectId: id } });
+  assert.equal(dani.ok, false);
+});
+
 test("through a door that a level closes, what stops a package does not say so", async () => {
   const id = await project();
   const stopped = await make(id, "Parado");
@@ -494,6 +529,62 @@ test("a timeline is kept as a view, with its scale and its rows, and asks for th
   await make(id, "Sin fechas");
   const undated = [is("startDate", "", "empty"), is("endDate", "", "empty")];
   assert.deepEqual(await titles("blas", { projects: [id], where: undated }), ["Sin fechas"]);
+});
+
+test("the design of a report on paper is kept with its parts, and what it cannot ask is refused", async () => {
+  // The change of the check can be run again.
+  const change = readFileSync(new URL("../../migrations/0134_paper.sql", import.meta.url), "utf8");
+  for (const statement of change.replace(/--.*$/gm, "").split(";"))
+    if (statement.trim()) await sql.query(statement);
+  const id = await project();
+  const table = (query: object, report: object) => ({ id: "t", kind: "table", query, report });
+  const save = (as: string, paper: unknown, more: object = {}) =>
+    views.workViewSave!({
+      as,
+      data: {
+        projectId: id,
+        mine: true,
+        view: { name: "Avance", kind: "paper", query: {}, layout: { paper } },
+        ...more,
+      },
+    });
+  const paper = {
+    size: "a3",
+    landscape: true,
+    blocks: [
+      { id: "c", kind: "cover" },
+      { id: "g", kind: "gantt", time: "month", facts: ["progress"] },
+      table({}, { form: "list", rows: ["statusId"], fields: ["ref", "title"] }),
+    ],
+  };
+  const { id: viewId } = ok(await save("blas", paper));
+  const kept = async (as: string) =>
+    ok(await views.workViews!({ as, data: { projectId: id } })).views.find(
+      (one: any) => one.id === viewId,
+    );
+  const { kind, layout } = await kept("blas");
+  assert.deepEqual(
+    [kind, layout.paper.size, layout.paper.blocks.map((one: any) => one.kind)],
+    ["paper", "a3", ["cover", "gantt", "table"]],
+  );
+  assert.equal(await kept("ana"), undefined);
+  for (const wrong of [
+    undefined,
+    { blocks: [table({ where: [{ field: "nada", op: "is", value: 1 }] }, {})] },
+    { blocks: [table({}, { rows: ["nada"] })] },
+  ])
+    assert.equal((await save("blas", wrong)).ok, false);
+  // For the whole project, only who runs it.
+  assert.equal((await save("blas", paper, { mine: false })).ok, false);
+  ok(await save("ana", paper, { mine: false }));
+  // Another kind of view does not carry one.
+  const plain = ok(
+    await save("blas", paper, {
+      view: { name: "Tabla", kind: "table", query: {}, layout: { paper } },
+    }),
+  );
+  const all = ok(await views.workViews!({ as: "blas", data: { projectId: id } })).views;
+  assert.equal(all.find((one: any) => one.id === plain.id).layout.paper, undefined);
 });
 
 test("several at once: each with its own permission, and what fails does not stop the rest", async () => {

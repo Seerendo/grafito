@@ -336,11 +336,62 @@ export function timelineOf<Item extends Dated>(
 
 // ── Saved views ──────────────────────────────────────────────────────────────
 
-export const VIEW_KINDS = ["list", "table", "board", "timeline", "report"] as const;
+export const VIEW_KINDS = ["list", "table", "board", "timeline", "report", "paper"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 /** How many fit in a column of a board; `hard`, one more is refused and not only marked. */
 const limit = z.strictObject({ most: z.number().int().min(1).max(9999), hard: z.boolean() });
 export type Limit = z.infer<typeof limit>;
+
+/** Sheets a report is written on, and which way they are. */
+export const SHEETS = ["a4", "a3", "letter"] as const;
+export const GANTT_FACTS = ["start", "finish", "days", "progress"] as const;
+export const MOST_BLOCKS = 20;
+const inEach = {
+  /** Which one it is, while it is moved from one place to another. */
+  id: z.string().min(1).max(40),
+  /** Over it; empty, the one it has of its own. */
+  title: z.string().max(200).default(""),
+  /** It begins a sheet. */
+  fresh: z.boolean().default(false),
+  /** Its sheets: as the rest of the report, or the other way for something wide. */
+  turn: z.enum(["same", "portrait", "landscape"]).default("same"),
+};
+const blockSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ ...inEach, kind: z.literal("cover") }),
+  z.strictObject({ ...inEach, kind: z.literal("text"), text: z.string().max(4000).default("") }),
+  z.strictObject({ ...inEach, kind: z.literal("facts") }),
+  z.strictObject({ ...inEach, kind: z.literal("progress"), states: z.boolean().default(true) }),
+  z.strictObject({
+    ...inEach,
+    kind: z.literal("gantt"),
+    /** All of it across one sheet, or a scale and the sheets it takes. */
+    time: z.enum(["fit", ...ZOOMS]).default("fit"),
+    facts: z.array(z.enum(GANTT_FACTS)).max(GANTT_FACTS.length).default(["start", "finish"]),
+    done: z.boolean().default(true),
+    links: z.boolean().default(true),
+    /** The baseline drawn under it. */
+    baseline: z.string().max(80).default(""),
+  }),
+  z.strictObject({
+    ...inEach,
+    kind: z.literal("table"),
+    query: querySchema,
+    report: reportSchema,
+  }),
+]);
+export type PaperBlock = z.infer<typeof blockSchema>;
+/** A report as it goes to paper: what it has, in its order, and on which sheets. */
+export const paperSchema = z.strictObject({
+  size: z.enum(SHEETS).default("a4"),
+  landscape: z.boolean().default(false),
+  blocks: z
+    .array(blockSchema)
+    .min(1)
+    .max(MOST_BLOCKS)
+    .refine((all) => new Set(all.map((one) => one.id)).size === all.length),
+});
+export type Paper = z.infer<typeof paperSchema>;
+
 export const layoutSchema = z.strictObject({
   columns: z.array(name).max(40).default([]),
   group: name.nullable().default(null),
@@ -350,6 +401,8 @@ export const layoutSchema = z.strictObject({
   zoom: z.enum(ZOOMS).default("week"),
   /** Of a template of a report, what it adds up. */
   report: reportSchema.optional(),
+  /** Of the design of a report on paper. */
+  paper: paperSchema.optional(),
 });
 export type Layout = z.infer<typeof layoutSchema>;
 export const viewSchema = z.strictObject({

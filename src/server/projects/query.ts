@@ -651,6 +651,18 @@ export async function mayLeave(reader: Reader, ids: readonly string[]): Promise<
   return rows.map((row) => row.id);
 }
 
+/** Whether what is said of a project itself is of one of those levels. */
+export async function mayProject(
+  sql: Sql,
+  actor: Actor,
+  projectId: string,
+  levels: readonly ClassLevel[],
+): Promise<boolean> {
+  await requireLevel(sql, actor.id, projectId, LEVEL.read);
+  const [row] = await sql<{ level: ClassLevel }>`select level from project where id = ${projectId}`;
+  return row !== undefined && levels.includes(row.level);
+}
+
 export type GroupCount = { key: string; count: number };
 /** How many there are of each group, in the order of the groups. */
 export async function countGroups(

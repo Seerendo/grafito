@@ -1,32 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
-import { FIELD, METHOD_NAME, PLAIN, PRIMARY, showTime } from "@/app/projects/look";
+import { FIELD, METHOD_NAME, PLAIN, PRIMARY } from "@/app/projects/look";
+import { countedOf } from "@/app/projects/progress-said";
 import { failed, useWorkNews } from "@/app/projects/work";
 import { toast } from "@/app/toast";
 import { projectProgress, projectProgressSet } from "@/server/progress.functions";
 import type { ProjectProgress as Read } from "@/server/projects/progress";
 import { Labeled } from "./parts";
-
-const plural = (count: number, one: string, many: string) =>
-  t(count === 1 ? one : many, { 0: count });
-
-/** What the figure counted and what it leaves out. */
-function countedOf(read: Read): string {
-  if (read.method === "manual")
-    return read.at === null
-      ? t("nadie lo ha escrito todavía")
-      : t("lo escribió {0} el {1}", { 0: read.by || t("Alguien"), 1: showTime(read.at) });
-  if (read.method === "effort")
-    return t("{0} de {1} paquetes tienen estimación", {
-      0: read.counted,
-      1: read.counted + read.missing,
-    });
-  if (read.method === "deliverables")
-    return t("{0} de {1} entregables aprobados", { 0: read.finished, 1: read.counted });
-  if (read.method === "weighted")
-    return plural(read.counted, "{0} paquete con peso", "{0} paquetes con peso");
-  return t("{0} de {1} tareas sin subtareas, terminadas", { 0: read.finished, 1: read.counted });
-}
 
 /** How far the project is: the figure always with its method and what it counted. */
 export function ProjectProgress({ projectId }: { projectId: string }) {
