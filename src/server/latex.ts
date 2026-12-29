@@ -26,8 +26,9 @@ export function latexUrl(): string | null {
 export type CompileResult =
   { ok: true; pdf: Uint8Array } | { ok: false; error: string; log: string };
 
-/** One compilation per person at a time. */
-const running = new Set<string>();
+/** One compilation per person at a time: from another window, it waits for its turn. */
+const turns = new Map<string, { last: Promise<void>; count: number }>();
+const MOST_WAITING = 4;
 
 export async function compileLatex(userId: string, source: string): Promise<CompileResult> {
   const url = latexUrl();
@@ -35,9 +36,16 @@ export async function compileLatex(userId: string, source: string): Promise<Comp
   const bytes = new TextEncoder().encode(source);
   if (bytes.byteLength > LATEX_MAX_BYTES)
     return { ok: false, error: "El documento es demasiado grande.", log: "" };
-  if (running.has(userId))
+  const before = turns.get(userId);
+  if (before && before.count >= MOST_WAITING)
     return { ok: false, error: "Ya se está compilando otro documento tuyo.", log: "" };
-  running.add(userId);
+  let done = () => {};
+  const mine = {
+    last: new Promise<void>((resolve) => (done = resolve)),
+    count: (before?.count ?? 0) + 1,
+  };
+  turns.set(userId, mine);
+  await before?.last;
   try {
     const response = await fetch(`${url.replace(/\/+$/, "")}/compile`, {
       method: "POST",
@@ -55,7 +63,10 @@ export async function compileLatex(userId: string, source: string): Promise<Comp
   } catch {
     return { ok: false, error: "El compilador de LaTeX no está disponible.", log: "" };
   } finally {
-    running.delete(userId);
+    const now = turns.get(userId);
+    if (now === mine) turns.delete(userId);
+    else if (now) now.count -= 1;
+    done();
   }
 }
 
