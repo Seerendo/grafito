@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { t } from "@/app/i18n";
-import { usePeople, type Person } from "@/app/people";
+import { usePeopleSearch, type Person } from "@/app/people";
 import { SearchField } from "@/components/ui/SearchField";
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -14,6 +14,7 @@ export function PeopleList({
   onPick,
   height = "max-h-72",
 }: {
+  /** It throws when it is not answered: nobody found is something else. */
   load: (query: string) => Promise<Person[]>;
   /** Said when there are none. */
   nobody: string;
@@ -22,7 +23,7 @@ export function PeopleList({
   height?: string;
 }) {
   const [query, setQuery] = useState("");
-  const people = usePeople(load, query, NOBODY);
+  const { people, failed, again } = usePeopleSearch(load, query, NOBODY);
   const shown = people?.filter((person) => !without.has(person.id));
   return (
     <>
@@ -30,10 +31,24 @@ export function PeopleList({
         <SearchField value={query} onChange={setQuery} placeholder={t("Buscar personas")} />
       </div>
       <ul data-ui="chat-people" className={`mt-2 space-y-[3px] overflow-y-auto ${height}`}>
+        {failed ? (
+          <li role="alert" className="flex flex-wrap items-center gap-2 p-2 text-sm text-danger">
+            {t("No se pudo buscar a las personas.")}
+            <button
+              type="button"
+              onClick={again}
+              className="h-9 rounded-md border border-line px-3 text-fg hover:bg-elevated"
+            >
+              {t("Reintentar")}
+            </button>
+          </li>
+        ) : null}
         {!shown ? (
           <li className="p-2 text-sm text-faint">{t("Cargando…")}</li>
         ) : shown.length === 0 ? (
-          <li className="p-2 text-sm text-faint">{nobody}</li>
+          failed ? null : (
+            <li className="p-2 text-sm text-faint">{nobody}</li>
+          )
         ) : (
           shown.map((person) => (
             <li key={person.id}>

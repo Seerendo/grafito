@@ -1176,13 +1176,19 @@ function SearchEvents({
 }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<CalendarEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
     const timer = setTimeout(() => {
+      setFailed(false);
       if (query.trim().length < 2) return setFound(null);
       void calendarSearch({ data: { query } })
         .catch(() => null)
-        .then((answer) => alive && setFound(answer?.ok ? answer.events : []));
+        .then((answer) => {
+          if (!alive) return;
+          setFailed(!answer?.ok);
+          setFound(answer?.ok ? answer.events : null);
+        });
     }, 200);
     return () => {
       alive = false;
@@ -1233,7 +1239,11 @@ function SearchEvents({
             </li>
           ))}
         </ul>
-        {found?.length === 0 ? (
+        {failed ? (
+          <p role="alert" className="p-6 text-center text-danger">
+            {t("No se pudo buscar. Comprueba la conexión y vuelve a intentarlo.")}
+          </p>
+        ) : found?.length === 0 ? (
           <p className="p-6 text-center text-faint">{t("No hay eventos.")}</p>
         ) : null}
       </div>

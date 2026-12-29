@@ -46,7 +46,8 @@ const lengthWords = (minutes: number) => {
 
 async function loadPeople(query: string): Promise<Person[]> {
   const answer = await callPeople({ data: { query } });
-  return answer.ok ? answer.people : [];
+  if (!answer.ok) throw new Error(answer.error);
+  return answer.people;
 }
 
 /** Plan a video call, or change one. */

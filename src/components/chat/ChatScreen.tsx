@@ -279,8 +279,11 @@ function around(text: string, words: string): string {
   return at > 80 ? `…${text.slice(at - 40, at + 260)}` : text.slice(0, 300);
 }
 
-/** `closed`: there are encrypted messages this browser could not look into. */
-type Found = { hits: Hit[]; closed: boolean };
+/**
+ * `closed`: there are encrypted messages this browser could not look into. `failed`: part of the
+ * search was not answered.
+ */
+type Found = { hits: Hit[]; closed: boolean; failed: boolean };
 
 /** What was written with the words of the filter; null while they are too short to look for. */
 function useHits(filter: string): Found | null {
@@ -295,14 +298,14 @@ function useHits(filter: string): Found | null {
       () =>
         void Promise.all([
           chatSearch({ data: { query: words } })
-            .then((answer) => (answer.ok ? answer.hits : []))
-            .catch(() => []),
+            .then((answer) => (answer.ok ? answer.hits : null))
+            .catch(() => null),
           // What is encrypted, only this browser can look into.
-          searchSealed(words, MOST),
+          searchSealed(words, MOST).catch(() => null),
         ]).then(([open, sealed]) => {
           if (!alive) return;
           const { conversations } = useChatStore.getState();
-          const more = sealed.hits.flatMap(
+          const more = (sealed?.hits ?? []).flatMap(
             ({ said, sealed: _sealed, plain: _plain, ...message }) => {
               const place = conversations?.find((item) => item.id === message.conversationId);
               return place && said !== null
@@ -311,8 +314,11 @@ function useHits(filter: string): Found | null {
             },
           );
           setFound({
-            closed: sealed.closed,
-            hits: [...open, ...more].sort((a, b) => b.message.at - a.message.at).slice(0, MOST),
+            closed: Boolean(sealed?.closed),
+            failed: !open || !sealed,
+            hits: [...(open ?? []), ...more]
+              .sort((a, b) => b.message.at - a.message.at)
+              .slice(0, MOST),
           });
         }),
       SEARCH_MS,
@@ -327,7 +333,7 @@ function useHits(filter: string): Found | null {
 }
 
 function Hits({
-  found: { hits, closed },
+  found: { hits, closed, failed },
   onOpen,
 }: {
   found: Found;
@@ -357,10 +363,12 @@ function Hits({
           ))}
         </ul>
       ) : (
-        <p className="px-3 text-sm text-faint">
-          {closed
-            ? t("Ningún mensaje de los que este navegador puede leer dice eso.")
-            : t("Ningún mensaje dice eso.")}
+        <p role={failed ? "alert" : undefined} className="px-3 text-sm text-faint">
+          {failed
+            ? t("No se pudo buscar. Comprueba la conexión y vuelve a intentarlo.")
+            : closed
+              ? t("Ningún mensaje de los que este navegador puede leer dice eso.")
+              : t("Ningún mensaje dice eso.")}
         </p>
       )}
       {closed ? (

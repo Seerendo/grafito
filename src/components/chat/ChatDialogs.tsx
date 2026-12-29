@@ -24,7 +24,8 @@ import type { Member } from "@/server/chat";
 
 async function loadPeople(query: string): Promise<Person[]> {
   const answer = await chatPeople({ data: { query } });
-  return answer.ok ? answer.people : [];
+  if (!answer.ok) throw new Error(answer.error);
+  return answer.people;
 }
 
 const PRIMARY =

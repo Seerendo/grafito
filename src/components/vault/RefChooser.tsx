@@ -75,7 +75,11 @@ export function RefChooser({
           setFound(result.ok ? result.choices : []);
           if (result.ok) onFound(result.choices);
         })
-        .catch(() => alive && setFound([]));
+        .catch(() => {
+          if (!alive) return;
+          setError("No se pudo buscar. Comprueba la conexión y vuelve a intentarlo.");
+          setFound([]);
+        });
     }, 150);
     return () => {
       alive = false;

@@ -189,6 +189,20 @@ for (const engine of engines)
       await openTab(page, "Participantes");
       await page.getByRole("button", { name: "Añadir participante" }).click();
       const dialog = page.locator('[data-ui="project-add"]');
+      await dialog.locator('[data-ui="chat-people"] button').first().waitFor();
+      // A search that is not answered says so, and goes on searching afterwards.
+      await dialog.getByRole("button", { name: "Listo" }).click();
+      await page.route("**/_serverFn/**", (route) => route.abort());
+      await page.getByRole("button", { name: "Añadir participante" }).click();
+      await dialog.getByText("No se pudo buscar a las personas.").waitFor();
+      assert.equal(await dialog.getByText("No hay nadie más.").count(), 0);
+      await shot(page, "participantes-sin-respuesta");
+      await page.unroute("**/_serverFn/**");
+      await dialog.getByRole("button", { name: "Reintentar" }).click();
+      await dialog.getByRole("alert").waitFor({ state: "detached" });
+      await dialog.getByPlaceholder("Buscar personas").fill(people.blas.login);
+      await dialog.getByRole("button", { name: people.blas.login }).first().waitFor();
+      assert.equal(await dialog.getByRole("alert").count(), 0);
       await field(dialog, "Con el papel de").selectOption({ label: "Lectura · Solo ver" });
       await dialog.getByPlaceholder("Buscar personas").fill(people.blas.login);
       await dialog.getByRole("button", { name: people.blas.login }).first().click();

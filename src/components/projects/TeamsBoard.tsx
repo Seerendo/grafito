@@ -222,8 +222,9 @@ function TeamDetail({ team, reload }: { team: Team; reload: () => Promise<void> 
     send(userId, () => teamMemberSet({ data: { id: team.id, userId, member: on } }));
   const load = useCallback(
     async (query: string): Promise<Person[]> => {
-      const answer = await teamPeople({ data: { id: team.id, query } }).catch(() => FAILED);
-      return answer.ok ? answer.people : [];
+      const answer = await teamPeople({ data: { id: team.id, query } });
+      if (!answer.ok) throw new Error(answer.error);
+      return answer.people;
     },
     [team.id],
   );

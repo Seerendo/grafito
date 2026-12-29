@@ -273,7 +273,8 @@ function Row({
 
 async function loadPeople(query: string): Promise<Person[]> {
   const answer = await callPeople({ data: { query } });
-  return answer.ok ? answer.people : [];
+  if (!answer.ok) throw new Error(answer.error);
+  return answer.people;
 }
 
 export function Invite({ call, onClose }: { call: Call; onClose: () => void }) {

@@ -427,7 +427,13 @@ function ShareCalendar({ calendar, onClose }: { calendar: ShownCalendar; onClose
       if (query.trim().length < 2) return setFound([]);
       void calendarFindPeople({ data: { query } })
         .catch(() => null)
-        .then((answer) => alive && setFound(answer?.ok ? answer.found : []));
+        .then((answer) => {
+          if (!alive) return;
+          setFound(answer?.ok ? answer.found : []);
+          setError(
+            answer?.ok ? "" : "No se pudo buscar. Comprueba la conexión y vuelve a intentarlo.",
+          );
+        });
     }, 200);
     return () => {
       alive = false;

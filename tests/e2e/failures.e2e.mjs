@@ -140,6 +140,38 @@ for (const engine of engines) {
       assert.equal(await page.locator('[data-ui="drawing"]').count(), 1, "the drawing stays open");
     });
 
+    test("una búsqueda sin respuesta no se da por vacía, y la siguiente se hace", async () => {
+      const page = await enter();
+      const failed = "No se pudo buscar. Comprueba la conexión y vuelve a intentarlo.";
+      const calendar = await openPlace(page, "Calendario");
+      await calendar.getByRole("button", { name: "Buscar eventos" }).click();
+      const events = page.locator('[data-ui="calendar-search"]');
+      await events.waitFor();
+
+      await page.route("**/_serverFn/**", (route) => route.abort());
+      await events.getByLabel("Buscar eventos").fill("reunión");
+      await events.getByText(failed).waitFor();
+      assert.equal(await events.getByText("No hay eventos.").count(), 0);
+      await page.unroute("**/_serverFn/**");
+      await events.getByLabel("Buscar eventos").fill("reunión de");
+      await events.getByText("No hay eventos.").waitFor();
+      assert.equal(await events.getByText(failed).count(), 0);
+      await page.keyboard.press("Escape");
+      await calendar.locator('[data-ui="window-close"]').click();
+
+      const chat = await openPlace(page, "Chat");
+      const words = chat.getByPlaceholder("Buscar en el chat");
+      const hits = chat.locator('[data-ui="chat-hits"]');
+      await words.click();
+      await page.route("**/_serverFn/**", (route) => route.abort());
+      await words.fill("presupuesto");
+      await hits.getByText(failed).waitFor();
+      await page.unroute("**/_serverFn/**");
+      await words.fill("presupuesto de");
+      await hits.getByText("Ningún mensaje dice eso.").waitFor();
+      assert.equal(await hits.getByText(failed).count(), 0);
+    });
+
     test("uno se dice en singular: carga, grafo y tabla", async () => {
       who = await member("e2efail");
       const page = await enter();

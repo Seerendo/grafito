@@ -14,13 +14,16 @@ const matches = (person: Person, needle: string) => {
 
 /**
  * People to choose from. The server gives the first ones and those already chosen (`keep`);
- * when there are more, what is typed is searched there too. `null` while loading.
+ * when there are more, what is typed is searched there too. `people` is null while loading.
+ * `failed`: the last search was not answered, which is not the same as nobody being found.
  */
-export function usePeople(
+export function usePeopleSearch(
   load: (query: string, keep: string[]) => Promise<Person[]>,
   query: string,
   keep: ReadonlySet<string>,
-): Person[] | null {
+): { people: Person[] | null; failed: boolean; again: () => void } {
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
   const [found, setFound] = useState<Map<string, Person> | null>(null);
   const [searching, setSearching] = useState(false);
   const all = useRef(false);
@@ -38,10 +41,12 @@ export function usePeople(
       () => {
         latest.current
           .load(needle, needle ? [] : [...latest.current.keep])
-          .catch(() => [])
-          .then((people) => {
+          .catch(() => null)
+          .then((answer) => {
             if (!live) return;
-            if (!needle) all.current = people.length < SHOWN_PEOPLE;
+            setFailed(!answer);
+            const people = answer ?? [];
+            if (answer && !needle) all.current = people.length < SHOWN_PEOPLE;
             setFound(
               (before) => new Map([...(before ?? []), ...people.map((p) => [p.id, p] as const)]),
             );
@@ -54,9 +59,9 @@ export function usePeople(
       live = false;
       window.clearTimeout(timer);
     };
-  }, [needle]);
+  }, [needle, round]);
 
-  return useMemo(() => {
+  const people = useMemo(() => {
     if (!found) return null;
     const list = [...found.values()]
       .filter((person) => !needle || matches(person, needle))
@@ -64,7 +69,12 @@ export function usePeople(
     if (!list.length && searching) return null;
     return list.slice(0, SHOWN_PEOPLE + keep.size);
   }, [found, needle, searching, keep]);
+  return { people, failed, again: () => setRound((value) => value + 1) };
 }
+
+/** The same, for a list that says nothing of a search that failed. */
+export const usePeople = (...search: Parameters<typeof usePeopleSearch>): Person[] | null =>
+  usePeopleSearch(...search).people;
 
 /** The first of a long list, and whatever is chosen in it. */
 export function shownOf<T extends { id: string }>(list: T[], chosen: ReadonlySet<string>): T[] {

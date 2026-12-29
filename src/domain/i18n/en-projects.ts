@@ -36,7 +36,6 @@ export const enProjects: Record<string, string> = {
   "Qué proyectos ver": "Which projects to see",
   "En los que participo": "Those I take part in",
   "Todos los archivados": "All archived",
-  "Nadie lo dirige": "Nobody runs it",
   "No hay ninguno con ese nombre o código.": "None has that name or code.",
   "Una plantilla guarda los textos, los ajustes y los papeles de un proyecto, para empezar otros desde ella.":
     "A template keeps the texts, settings and roles of a project, to start others from it.",
@@ -56,8 +55,6 @@ export const enProjects: Record<string, string> = {
   Participantes: "Participants",
   "Copiar enlace": "Copy link",
   "Está archivado: se puede ver, pero no cambiar.": "It is archived: it can be seen, not changed.",
-  "No participas en este proyecto: lo ves porque administras el sistema, y queda anotado.":
-    "You do not take part in this project: you see it because you administer the system, and it is recorded.",
   "Lo dirige": "Led by",
   Prioridad: "Priority",
   "Quién lo ve": "Who sees it",
@@ -3007,4 +3004,10 @@ export const enProjects: Record<string, string> = {
     "Sound only: this browser cannot show its picture.",
   "Reproducir {0}": "Play {0}",
   Reproducir: "Play",
+  "No se pudo buscar a las personas.": "The people could not be searched.",
+  "No se pudo buscar. Comprueba la conexión y vuelve a intentarlo.":
+    "The search could not be done. Check the connection and try again.",
+  "Lo dirigen los administradores": "Run by the administrators",
+  "Los administradores del sistema dirigen todos los proyectos: no hace falta añadirlos. Lo que abren sin participar queda en Auditoría.":
+    "The administrators of the system run every project: there is no need to add them. What they open without taking part stays in the audit.",
 };
