@@ -4334,6 +4334,20 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | The scale of a sheet, its days once each, and the header its room allows (`gantt-paper.test.ts`)                                                  | ✅     |
 | Automatic cleaning that could not be read says so; without knowing what it would delete, it offers nothing to confirm (`failures.e2e.mjs`)        | ✅     |
 
+### Round 226: the tasks in the chat
+
+| Test                                                                                                                                             | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| `#` offers the tasks by number, reference or title; the keyboard chooses, Escape leaves the sign (`chat-tasks.e2e.mjs`)                          | ✅     |
+| The card is seen by who reaches the task, and by nobody else in the conversation; the last message stays in view                                 | ✅     |
+| State, taking it and commenting from the card; the others see it change                                                                          | ✅     |
+| A task made from a message, answered with its reference; a message added to one there is                                                         | ✅     |
+| From a task to a chat: written after the draft there was, and not sent                                                                           | ✅     |
+| At 382 wide the card fits and its buttons measure 44                                                                                             | ✅     |
+| A reserved task, one in the trash or one of another project is not told of; the offer starts with the project of the chat (`work-links.test.ts`) | ✅     |
+| What is named inside code or an address shows no card; the title made from a long message (`chat-work.test.ts`)                                  | ✅     |
+| Two windows of one person compile LaTeX: the second waits its turn (`latex-turns.test.ts`)                                                       | ✅     |
+
 ## Useful commands
 
 ```bash

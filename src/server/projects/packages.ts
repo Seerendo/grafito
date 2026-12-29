@@ -290,6 +290,74 @@ export async function findPackages(
   return rows.map(listed);
 }
 
+/** By any reference they ever had, those the person reaches; the others are not told of. */
+export async function packagesByRef(
+  sql: Sql,
+  actor: Pick<Actor, "id">,
+  refs: readonly string[],
+): Promise<{ asked: string; package: ListedPackage; works: boolean }[]> {
+  const asked = refs.flatMap((text) => {
+    const ref = parseRef(text);
+    return ref ? [{ text, ...ref }] : [];
+  });
+  if (!asked.length) return [];
+  const rows = await sql.query<Row & { asked: string; works: boolean }>(
+    `${REACH}, asked as (
+       select x.text, x.number, o.project_id
+       from jsonb_to_recordset($2::jsonb) as x(text text, code text, number bigint)
+       join project_code o on o.code = x.code),
+     picked as (
+       select a.text, w.id from asked a
+       join work_package w on w.project_id = a.project_id and w.number = a.number
+       union
+       select a.text, l.package_id from asked a
+       join work_alias l on l.project_id = a.project_id and l.number = a.number)
+     select k.text as asked, a.level >= ${LEVEL.work} and p.archived_at is null as works, ${COLUMNS}${FROM}
+     join picked k on k.id = w.id
+     where w.deleted_at is null and ${SEEN}`,
+    [actor.id, JSON.stringify(asked)],
+  );
+  return rows.map((row) => ({ asked: row.asked, package: listed(row), works: row.works }));
+}
+
+const OFFERED = 8;
+/**
+ * To name one while writing: by its reference, its number or part of its title. Of a conversation,
+ * those of its projects first; with nothing written, one's own open ones come before the rest.
+ */
+export async function offerPackages(
+  sql: Sql,
+  actor: Pick<Actor, "id">,
+  ask: { query: string; conversationId?: string },
+): Promise<ListedPackage[]> {
+  const query = ask.query.trim();
+  const ref = parseRef(query);
+  const order = `near desc, w.closed_at is not null, coalesce(w.assignee_id = $1, false) desc,
+    w.updated_at desc, w.id`;
+  const near = `exists (select 1 from project_chat h
+    where h.project_id = w.project_id and h.conversation_id = $6) as near`;
+  const rows = await sql.query<Row>(
+    `${REACH}, picked as (
+       select w.id, ${near} from work_package w join reach r on r.project_id = w.project_id
+       join project q on q.id = w.project_id
+       where w.deleted_at is null and q.archived_at is null and not q.template and ${SEEN}
+         and (($2 = '' and w.closed_at is null) or ($2 <> '' and (lower(w.title) like $3
+           or (w.number = $4::bigint and ($5::text is null or exists (select 1 from project_code o
+             where o.project_id = w.project_id and o.code = $5))))))
+       order by ${order} limit ${OFFERED})
+     select ${COLUMNS}, k.near${FROM} join picked k on k.id = w.id order by ${order.replace("near", "k.near")}`,
+    [
+      actor.id,
+      query,
+      containing(query),
+      ref?.number ?? /^\d{1,15}$/.exec(query)?.[0] ?? null,
+      ref?.code ?? null,
+      ask.conversationId ?? "",
+    ],
+  );
+  return rows.map(listed);
+}
+
 /** The id of a package from its id, or from any reference it ever had. */
 export async function packageId(sql: Sql, text: string): Promise<string> {
   const ref = parseRef(text);

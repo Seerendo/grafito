@@ -2,7 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { chatOptions, linkChat, readChatLink } from "@/server/projects/chat-link";
-import { door } from "@/server/projects/door";
+import { MAX_REFS } from "@/domain/projects/refs";
+import { LEVEL } from "@/server/projects/access";
+import { door, noteReading } from "@/server/projects/door";
+import { offerPackages, packagesByRef } from "@/server/projects/packages";
 import { day, id } from "@/server/projects/shapes";
 import { showWorkCalendar, workDates } from "@/server/projects/work-calendar";
 
@@ -50,6 +53,52 @@ export const workCodes = createServerFn({ method: "GET" })
         `
       ).map((row) => row.code),
     }))({ context, data: {} }),
+  );
+
+const cardsShape = z.object({ refs: z.array(z.string().max(30)).min(1).max(MAX_REFS) });
+/**
+ * What the packages named in a text are, for the cards of the chat. The browser asks for the
+ * references alone: what the message says stays closed. Each person sees what they reach.
+ */
+export const workCards = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => cardsShape.parse(input))
+  .handler(
+    door(cardsShape, async (context, { refs }) => {
+      const cards = await packagesByRef(context.sql, context.actor, refs);
+      for (const projectId of new Set(cards.map((card) => card.package.projectId)))
+        await noteReading(context, projectId);
+      return { cards, me: context.actor.id };
+    }),
+  );
+
+const offerShape = z.object({ query: z.string().max(200), conversationId: id.optional() });
+export const workOffer = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => offerShape.parse(input))
+  .handler(
+    door(offerShape, async ({ sql, actor }, ask) => ({
+      packages: await offerPackages(sql, actor, ask),
+    })),
+  );
+
+/** Where a package may be made from the chat: the projects one works in, that of the chat first. */
+const placesShape = z.object({ conversationId: id });
+export const workPlaces = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => placesShape.parse(input))
+  .handler(
+    door(placesShape, async ({ sql, actor }, { conversationId }) => ({
+      places: await sql<{ id: string; name: string; code: string; linked: boolean }>`
+        select p.id, p.name, c.code, exists (select 1 from project_chat h
+            where h.project_id = p.id and h.conversation_id = ${conversationId}) as linked
+        from project_access(${actor.id}) a join project p on p.id = a.project_id
+        join project_code c on c.project_id = p.id and c.current
+        where a.level >= ${LEVEL.work} and p.archived_at is null and not p.template
+        order by linked desc, lower(p.name), p.id limit 500
+      `,
+      me: actor.id,
+    })),
   );
 
 const datesShape = z

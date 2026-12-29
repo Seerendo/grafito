@@ -5,6 +5,7 @@ import {
   Folder,
   ImagePlus,
   Italic,
+  ListChecks,
   Paperclip,
   SendHorizontal,
   Smile,
@@ -29,6 +30,7 @@ import { chatChoices } from "@/server/chat.functions";
 import { Attached } from "./Extras";
 import { useEmojiPicker } from "./use-emoji-picker";
 import { useMentions } from "./use-mentions";
+import { useTasks } from "./use-tasks";
 
 export const TOOL =
   "grid size-8 shrink-0 place-items-center rounded text-muted hover:bg-elevated hover:text-fg";
@@ -178,6 +180,18 @@ export function Composer({
     pickPerson(conversationId, person);
     put(at, field.current?.selectionStart ?? at, `@${person.name} `);
   });
+  const tasks = useTasks(conversationId, field, (at, ref) =>
+    put(at, field.current?.selectionStart ?? at, `${ref} `),
+  );
+  /** The same as writing a #: the list opens over the field. */
+  const nameTask = () => {
+    const element = field.current;
+    if (!element) return;
+    const before = element.value.slice(0, element.selectionStart);
+    if (!/(^|\s)#$/.test(before)) insert(!before || /\s$/.test(before) ? "#" : " #");
+    element.focus();
+    tasks.look();
+  };
   const uploading = attached.uploads.some((item) => !item.file && !item.error);
   const extras = attached.uploads.some((item) => item.file) || attached.items.length > 0;
   const ready = editing
@@ -220,7 +234,7 @@ export function Composer({
     onDone();
   };
   const onKey = (event: KeyboardEvent) => {
-    if (people.onKey(event)) return;
+    if (people.onKey(event) || tasks.onKey(event)) return;
     const sign =
       (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
         ? SHORTCUTS[event.key.toLowerCase()]
@@ -305,6 +319,7 @@ export function Composer({
           onChange={onFiles}
         />
         {people.element}
+        {tasks.element}
         {formatting ? (
           <div
             data-ui="chat-format"
@@ -337,10 +352,18 @@ export function Composer({
           onChange={(event) => {
             write(event.target.value);
             people.look();
+            tasks.look();
           }}
-          onSelect={people.look}
-          onBlur={people.close}
+          onSelect={() => {
+            people.look();
+            tasks.look();
+          }}
+          onBlur={() => {
+            people.close();
+            tasks.close();
+          }}
           {...people.aria}
+          {...tasks.aria}
           onKeyDown={onKey}
           onPaste={(event) => {
             const files = [...event.clipboardData.files];
@@ -368,6 +391,7 @@ export function Composer({
               <span className="mx-1 h-5 w-px bg-line" />
             </>
           )}
+          {tasks.off ? null : tool(t("Nombrar una tarea (#)"), ListChecks, nameTask)}
           {tool(t("Emojis"), Smile, (event) => emojis.open(event, insert))}
           <button
             type="button"

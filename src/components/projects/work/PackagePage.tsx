@@ -38,6 +38,8 @@ import {
   type Option,
 } from "@/app/projects/package-form";
 import { toast } from "@/app/toast";
+import { useCan } from "@/app/permissions";
+import { ToChat } from "@/components/chat/ToChat";
 import { Sure } from "@/components/chat/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { PlanForm } from "@/components/calls/PlanForm";
@@ -119,6 +121,8 @@ export function PackagePage({
 }) {
   const [picked, setPart] = useState(first);
   const calls = useCallsAvailable();
+  const talks = useCan("chat.use");
+  const [telling, setTelling] = useState(false);
   const [calling, setCalling] = useState(false);
   const [found, setFound] = useState<{ pkg: ReadPackage; me: string; pass: string } | null>(null);
   const [error, setError] = useState("");
@@ -264,6 +268,9 @@ export function PackagePage({
     { label: t("Abrir el proyecto"), onClick: () => onProject(pkg.projectId) },
   ];
   const actions = [
+    ...(talks && !pkg.deleted
+      ? [{ label: t("Llevar a un chat"), onClick: () => setTelling(true) }]
+      : []),
     ...(calls && pkg.may.comment && !pkg.deleted && !pkg.archived
       ? [{ label: t("Agendar una videollamada"), onClick: () => setCalling(true) }]
       : []),
@@ -724,6 +731,7 @@ export function PackagePage({
           }}
         />
       ) : null}
+      {telling ? <ToChat text={pkg.ref} onClose={() => setTelling(false)} /> : null}
       {calling ? (
         <PlanForm
           seed={{

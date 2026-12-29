@@ -9,7 +9,17 @@ import {
   SmilePlus,
   Users,
 } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useChatLive, watchConversation } from "@/app/chat/live";
 import {
   change,
@@ -23,6 +33,7 @@ import {
   sawUpTo,
   trimThread,
   useChatStore,
+  useDraftTurns,
 } from "@/app/chat/store";
 import { intl, t } from "@/app/i18n";
 import { toast } from "@/app/toast";
@@ -33,6 +44,7 @@ import { useContextMenu } from "@/components/ui/use-context-menu";
 import { attachFiles } from "@/app/chat/attach";
 import { fileUrl, type Picture } from "@/app/chat/files";
 import { useCan } from "@/app/permissions";
+import { useWorkCodes } from "@/app/projects/codes";
 import {
   EMOJIS,
   EVERYBODY,
@@ -42,6 +54,8 @@ import {
   type Conversation,
   type Quote,
 } from "@/domain/chat";
+import { namedIn } from "@/domain/chat-work";
+import { plainOf } from "@/domain/chat-format";
 import { Extras } from "./Extras";
 import { Avatar } from "./Avatar";
 import { Composer, Quoted, TOOL } from "./Composer";
@@ -54,6 +68,13 @@ import { Sure } from "./Sure";
 import { useConversationMenu } from "./conversation-menu";
 import { useEmojiPicker } from "./use-emoji-picker";
 import { copyText } from "@/lib/clipboard";
+
+// Only for who has projects.
+const WorkCards = lazy(() => import("./WorkCards").then((all) => ({ default: all.WorkCards })));
+const ToPackage = lazy(() => import("./ToPackage").then((all) => ({ default: all.ToPackage })));
+const TaskFromMessage = lazy(() =>
+  import("./TaskFromMessage").then((all) => ({ default: all.TaskFromMessage })),
+);
 
 /** This close to the end counts as being at the end. */
 const NEAR_PX = 80;
@@ -93,11 +114,18 @@ export function Thread({
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [picture, setPicture] = useState<Picture | null>(null);
+  const drafted = useDraftTurns((turns) => turns[id] ?? 0);
+  const works = useWorkCodes().size > 0;
+  /** A message that goes to a package: a new one, or a comment of one there is. */
+  const [toWork, setToWork] = useState<{ message: ChatMessage; as: "new" | "comment" } | null>(
+    null,
+  );
   const menu = useContextMenu();
   // Where the new ones began when it was opened.
   const [firstNew] = useState(conversation.last > conversation.read ? conversation.read + 1 : null);
 
   const box = useRef<HTMLDivElement>(null);
+  const inside = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   /** The height it was last put at the end with. */
   const height = useRef(0);
@@ -122,6 +150,8 @@ export function Thread({
       if (atEnd.current) element.scrollTop = element.scrollHeight;
     });
     observer.observe(element);
+    // What a message shows may come after it: a card, colours, a picture.
+    if (inside.current) observer.observe(inside.current);
     return () => observer.disconnect();
   }, []);
 
@@ -248,6 +278,18 @@ export function Thread({
                 label: t("Copiar"),
                 onClick: () => void copyText(message.text),
               },
+              ...(works
+                ? [
+                    {
+                      label: t("Crear una tarea"),
+                      onClick: () => setToWork({ message, as: "new" }),
+                    },
+                    {
+                      label: t("Añadir a una tarea…"),
+                      onClick: () => setToWork({ message, as: "comment" }),
+                    },
+                  ]
+                : []),
             ]
           : []),
         ...(mine
@@ -261,7 +303,7 @@ export function Thread({
       ]);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me, touch, mute],
+    [me, touch, mute, works],
   );
 
   const putReaction = useCallback(async (message: ChatMessage, emoji: string, on: boolean) => {
@@ -366,73 +408,81 @@ export function Thread({
           }}
           className="h-full overflow-y-auto pt-3 pb-4 outline-none [overflow-anchor:none]"
         >
-          {guest && messages && !thread?.more ? (
-            <p data-ui="chat-kept-here" className="px-5 py-3 text-center text-xs text-faint">
-              {t("Esta conversación se guarda en esta instancia, y no en la tuya.")}
-            </p>
-          ) : null}
-          {messages && !messages.length && !pending?.length && !loading ? (
-            <p className="py-6 text-center text-sm text-faint">{t("Escribe el primer mensaje.")}</p>
-          ) : null}
-          {messages?.length && messages[0]!.seq > 1 && !thread?.more ? (
-            <p data-ui="chat-kept" className="px-5 py-3 text-center text-xs text-faint">
-              {t("Los mensajes anteriores ya no se guardan.")}
-            </p>
-          ) : null}
-          {messages?.map((message, index) => {
-            const previous = messages[index - 1];
-            const day = !previous || dayOf(previous.at) !== dayOf(message.at);
-            const isNew = message.seq === firstNew;
-            return (
-              <Message
-                key={message.seq}
-                message={message}
-                day={day}
-                isNew={isNew}
-                headed={
-                  day ||
-                  isNew ||
-                  previous.kind !== "text" ||
-                  previous.authorId !== message.authorId ||
-                  message.at - previous.at > TOGETHER_MS
-                }
-                pass={message.files ? pass : ""}
-                onMenu={openMenu}
-                onPick={openPicker}
-                onReply={reply}
-                onReact={putReaction}
-                onPicture={setPicture}
-                me={me}
-                mute={mute}
-              />
-            );
-          })}
-          {pending?.map((item) => (
-            <div key={item.id} data-ui="chat-pending" className="px-5 py-0.5 pl-17">
-              <div className="text-[15px] leading-normal break-words whitespace-pre-wrap text-fg opacity-60">
-                <Formatted text={item.text} mentions={item.mentions} me={me} />
-                {[
-                  ...(item.files ?? []).map((file) => file.name),
-                  ...(item.items ?? []).map((one) => one.title),
-                ].map((name, index) => (
-                  <span key={index} className="block">
-                    {name}
+          <div ref={inside}>
+            {guest && messages && !thread?.more ? (
+              <p data-ui="chat-kept-here" className="px-5 py-3 text-center text-xs text-faint">
+                {t("Esta conversación se guarda en esta instancia, y no en la tuya.")}
+              </p>
+            ) : null}
+            {messages && !messages.length && !pending?.length && !loading ? (
+              <p className="py-6 text-center text-sm text-faint">
+                {t("Escribe el primer mensaje.")}
+              </p>
+            ) : null}
+            {messages?.length && messages[0]!.seq > 1 && !thread?.more ? (
+              <p data-ui="chat-kept" className="px-5 py-3 text-center text-xs text-faint">
+                {t("Los mensajes anteriores ya no se guardan.")}
+              </p>
+            ) : null}
+            {messages?.map((message, index) => {
+              const previous = messages[index - 1];
+              const day = !previous || dayOf(previous.at) !== dayOf(message.at);
+              const isNew = message.seq === firstNew;
+              return (
+                <Message
+                  key={message.seq}
+                  message={message}
+                  day={day}
+                  isNew={isNew}
+                  headed={
+                    day ||
+                    isNew ||
+                    previous.kind !== "text" ||
+                    previous.authorId !== message.authorId ||
+                    message.at - previous.at > TOGETHER_MS
+                  }
+                  pass={message.files ? pass : ""}
+                  onMenu={openMenu}
+                  onPick={openPicker}
+                  onReply={reply}
+                  onReact={putReaction}
+                  onPicture={setPicture}
+                  me={me}
+                  mute={mute}
+                />
+              );
+            })}
+            {pending?.map((item) => (
+              <div key={item.id} data-ui="chat-pending" className="px-5 py-0.5 pl-17">
+                <div className="text-[15px] leading-normal break-words whitespace-pre-wrap text-fg opacity-60">
+                  <Formatted text={item.text} mentions={item.mentions} me={me} />
+                  {[
+                    ...(item.files ?? []).map((file) => file.name),
+                    ...(item.items ?? []).map((one) => one.title),
+                  ].map((name, index) => (
+                    <span key={index} className="block">
+                      {name}
+                    </span>
+                  ))}
+                </div>
+                {item.error ? (
+                  <span className="text-xs text-danger">
+                    {t(item.error)}{" "}
+                    <button type="button" onClick={() => retry(id, item)} className="underline">
+                      {t("Reintentar")}
+                    </button>{" "}
+                    <button
+                      type="button"
+                      onClick={() => discard(id, item.id)}
+                      className="underline"
+                    >
+                      {t("Descartar")}
+                    </button>
                   </span>
-                ))}
+                ) : null}
               </div>
-              {item.error ? (
-                <span className="text-xs text-danger">
-                  {t(item.error)}{" "}
-                  <button type="button" onClick={() => retry(id, item)} className="underline">
-                    {t("Reintentar")}
-                  </button>{" "}
-                  <button type="button" onClick={() => discard(id, item.id)} className="underline">
-                    {t("Descartar")}
-                  </button>
-                </span>
-              ) : null}
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
         {away ? (
           <button
@@ -462,7 +512,7 @@ export function Thread({
         </p>
       ) : (
         <Composer
-          key={editing?.id ?? "new"}
+          key={editing?.id ?? `new ${drafted}`}
           conversation={conversation}
           placeholder={
             conversation.name
@@ -495,6 +545,18 @@ export function Thread({
         />
       ) : null}
       {room.element}
+      {toWork ? (
+        <Suspense>
+          {toWork.as === "new" ? (
+            <TaskFromMessage message={toWork.message} mute={mute} onClose={() => setToWork(null)} />
+          ) : (
+            <ToPackage
+              text={`${t("{0} en el chat:", { 0: toWork.message.author })}\n${plainOf(toWork.message.text)}`}
+              onClose={() => setToWork(null)}
+            />
+          )}
+        </Suspense>
+      ) : null}
       {picture ? (
         <PictureViewer conversationId={id} start={picture} onClose={() => setPicture(null)} />
       ) : null}
@@ -565,6 +627,11 @@ const Message = memo(function Message({
   onReact: (message: ChatMessage, emoji: string, on: boolean) => void;
   onPicture: (picture: Picture) => void;
 }) {
+  const codes = useWorkCodes();
+  const refs = useMemo(
+    () => (message.deleted || message.locked ? [] : namedIn(message.text, message.mentions, codes)),
+    [message, codes],
+  );
   const named =
     message.authorId !== me && message.mentions?.some(({ id }) => id === me || id === EVERYBODY);
   return (
@@ -614,7 +681,7 @@ const Message = memo(function Message({
           )}
           <div className="min-w-0 flex-1">
             {headed ? (
-              <p className="flex items-baseline gap-2 leading-tight">
+              <p className="flex items-baseline gap-2 leading-tight pointer-coarse:pr-10">
                 <span className="truncate text-[15px] font-semibold text-fg">{message.author}</span>
                 <span className="shrink-0 text-xs text-faint">{hour(message.at)}</span>
               </p>
@@ -647,6 +714,11 @@ const Message = memo(function Message({
                   <span className="ml-1.5 text-xs text-faint">({t("editado")})</span>
                 ) : null}
                 <Extras message={message} pass={pass} onPicture={onPicture} />
+                {refs.length ? (
+                  <Suspense>
+                    <WorkCards refs={refs} />
+                  </Suspense>
+                ) : null}
               </div>
             )}
             {message.reactions ? (

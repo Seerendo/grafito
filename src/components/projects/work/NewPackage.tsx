@@ -38,6 +38,7 @@ export function NewPackage({
   me,
   parent,
   issues = false,
+  initial,
   onClose,
   onMade,
 }: {
@@ -47,14 +48,16 @@ export function NewPackage({
   parent?: { id: string; ref: string; title: string } | null;
   /** Only the types of the tracker. */
   issues?: boolean;
+  /** What it starts with, when it comes from something already written. */
+  initial?: { title: string; description: string };
   onClose: () => void;
   onMade: (ref: string) => void;
 }) {
   const [form, setForm] = useState<Form | null>(null);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [typeId, setTypeId] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
   const [priorityId, setPriorityId] = useState("");
   const [severityId, setSeverityId] = useState("");
   const [assigneeId, setAssigneeId] = useState("");

@@ -253,3 +253,57 @@ test("the codes are those of the projects of each one", async () => {
     false,
   );
 });
+
+test("a message shows the packages it names, and only to who reaches them", async () => {
+  const at = await place();
+  const id = await make(at.id, "Revisar el plano", { assigneeId: "blas" });
+  const hidden = await make(at.id, "Con cuidado", { reserved: true });
+  const refs = [`${at.code}-0001`, `${at.code.toLowerCase()}-2`, `${at.code}-99`, "CVE-2026"];
+  const cards = async (who: string) => ok(await fn.workCards!({ as: who, data: { refs } })).cards;
+  const all = await cards("ana");
+  assert.deepEqual(
+    all.map((one: any) => [one.asked, one.package.id]).sort(),
+    [
+      [refs[0], id],
+      [refs[1], hidden],
+    ].sort(),
+  );
+  assert.equal(all[0].works, true);
+  assert.deepEqual(
+    (await cards("blas")).map((one: any) => one.package.id),
+    [id],
+  );
+  assert.deepEqual(await cards("eva"), []);
+  await sql`update work_package set deleted_at = 1 where id = ${id}`;
+  assert.deepEqual(await cards("blas"), []);
+});
+
+test("writing, a package is found by its number, its reference or its title", async () => {
+  const near = await place();
+  const far = await place();
+  const a = await make(near.id, "Zócalo del norte");
+  const b = await make(far.id, "Zócalo del sur", { assigneeId: "ana" });
+  await make(far.id, "Zócalo cerrado");
+  await sql`update work_package set closed_at = 1 where project_id = ${far.id} and number = 2`;
+  await sql`insert into chat_conversation (id, kind, name, last_at, created_at)
+    values ('talk', 'group', 'Obra', 0, 0)`;
+  await sql`insert into project_chat (project_id, conversation_id, linked_by, linked_at)
+    values (${near.id}, 'talk', 'ana', 0)`;
+  const offer = async (query: string, conversationId?: string, who = "ana") =>
+    ok(await fn.workOffer!({ as: who, data: { query, conversationId } })).packages.map(
+      (one: any) => one.id,
+    );
+  assert.deepEqual((await offer("zócalo", "talk")).slice(0, 2), [a, b]);
+  assert.deepEqual((await offer("zócalo")).slice(0, 2), [b, a]);
+  assert.equal((await offer("zócalo")).length, 3);
+  assert.equal((await offer("", "talk"))[0], a);
+  assert.equal((await offer("1", "talk"))[0], a);
+  assert.deepEqual(await offer(`${far.code}-1`), [b]);
+  assert.deepEqual(await offer("zócalo", "talk", "eva"), []);
+  const places = ok(await fn.workPlaces!({ as: "ana", data: { conversationId: "talk" } })).places;
+  assert.deepEqual([places[0].id, places[0].linked], [near.id, true]);
+  assert.deepEqual(
+    ok(await fn.workPlaces!({ as: "eva", data: { conversationId: "x" } })).places,
+    [],
+  );
+});

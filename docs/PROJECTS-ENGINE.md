@@ -1083,6 +1083,11 @@ Not here: running a scanner, asking GitHub for the alerts from before, and Sonar
   in that chat and may write there, and never of a reserved package. It is a note of the system, as «somebody made the group»: those are not encrypted.
 - **`ABC-0042` in a message** is a link for whoever reaches that project. The browser finds them, with the codes of the projects of who
   reads: the server is not told what the message says.
+- **Its card** is asked for by the reference alone (`workCards` in `src/server/links.functions.ts`): what the message says stays closed. The server does
+  learn which packages somebody looks at, as when they open them, and answers only those they reach; for the rest it says nothing, not even that they
+  exist. Named in code or in an address there is no card, and a message shows three at most. What is done from it goes through the functions of the
+  package, with its rights, its flow and its history.
+- **A message becomes a task or a comment** only because somebody asks for it, and the dialog says that its text leaves the chat.
 
 Not here: the dates of an approval (it has none), a copy for other calendars (ICS), and tasks out of a meeting. The meetings of a project
 are the calls of its chat.

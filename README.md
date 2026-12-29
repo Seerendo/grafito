@@ -2000,6 +2000,11 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
   is serious can create a reserved package, and nothing is closed because it stopped appearing.
 - **Calendar and chat.** The calendar shows your work and, if you turn them on, that of a project, a team or an organization. A project may
   have one of the chats that exist: it is opened from the project, a rule may write there, and `ABC-0042` in a message opens the package.
+- **Tasks in the chat.** Writing `#` in a message, or its button, offers the tasks one reaches, those of the project of that chat first: by number,
+  reference or title. Each one named shows its card under the message, with its state, who has it and its date, and from it the state is changed,
+  it is taken for oneself, commented or opened. In the menu of a message, **Crear una tarea** makes one from its text, and may answer with it;
+  **Añadir a una tarea…** leaves it there as a comment. From a task, **Más acciones → Llevar a un chat** writes its reference in a conversation,
+  ready to be sent. Each person sees the cards of what their projects let them see; for the others it is only text.
 - **Relations and proposals.** With Grafeno on, **Relaciones** draws what is around a person, a project or a package, as far as you may
   see. An assistant can propose a whole plan: you see what it would do, and apply it or discard it.
 - **REST and assistants.** [docs/API-PROJECTS.md](docs/API-PROJECTS.md) has the routes. Over MCP an

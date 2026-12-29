@@ -105,6 +105,15 @@ const KEEP_SHOWN = 150;
 
 /** What was left unsent in each conversation, for as long as the page lives. */
 export const drafts = new Map<string, string>();
+/** Goes up when something else than the person writes in a draft: its field starts again with it. */
+export const useDraftTurns = create<Record<string, number>>(() => ({}));
+
+/** Leave something written in a conversation, after what was there. It is not sent. */
+export function addToDraft(conversationId: string, text: string): void {
+  const old = drafts.get(conversationId) ?? "";
+  drafts.set(conversationId, old && !/\s$/.test(old) ? `${old} ${text}` : old + text);
+  useDraftTurns.setState((turns) => ({ [conversationId]: (turns[conversationId] ?? 0) + 1 }));
+}
 
 const set = useChatStore.setState;
 const get = useChatStore.getState;
