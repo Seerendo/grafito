@@ -1,4 +1,4 @@
-import { Download, FileText, Folder, Loader2, Lock, Paperclip, X } from "lucide-react";
+import { Download, FileText, Folder, Loader2, Lock, Paperclip, Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { detachFile, setItems, useAttached } from "@/app/chat/attach";
 import { fileUrl, isPicture, type Picture } from "@/app/chat/files";
@@ -7,6 +7,8 @@ import { renewPass } from "@/app/chat/store";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { t } from "@/app/i18n";
 import type { ChatFile, ChatItem, ChatMessage } from "@/domain/chat";
+import { MediaPlayer } from "@/components/ui/MediaPlayer";
+import { mediaKind } from "@/domain/media";
 import { formatBytes } from "@/domain/space";
 
 /** What the browser shows by itself; the rest is saved. */
@@ -63,6 +65,7 @@ function File({
   // A picture keeps the pass it was drawn with: a new one would download it again.
   const [own, setOwn] = useState(pass);
   const [failed, setFailed] = useState(0);
+  const [playing, setPlaying] = useState(false);
   if ((!own || failed === 1) && pass && pass !== own) setOwn(pass);
   const { width, height } = file;
   if (isPicture(file) && width && height && file.size <= MAX_PICTURE && failed < 2) {
@@ -97,13 +100,14 @@ function File({
     );
   }
   const shown = SHOWN.test(file.mime);
+  const media = mediaKind(file.mime, file.name);
   const name = (
     <>
       <span className="block truncate">{file.name}</span>
       <span className="block text-xs text-faint">{formatBytes(file.size)}</span>
     </>
   );
-  return (
+  const line = (
     <span data-ui="chat-file" className={card}>
       <Paperclip className="size-4 shrink-0 text-faint" />
       {isPicture(file) ? (
@@ -128,6 +132,40 @@ function File({
       >
         <Download className="size-4" />
       </a>
+    </span>
+  );
+  if (!media || !pass) return line;
+  // Only what is asked for is downloaded: opening a conversation plays nothing.
+  return (
+    <span data-ui="chat-media" className="flex w-80 max-w-full flex-col gap-1">
+      {playing ? (
+        <span
+          className={`flex w-full flex-col justify-center overflow-hidden rounded-lg bg-inset ${media === "video" ? "min-h-45" : ""}`}
+        >
+          <MediaPlayer
+            kind={media}
+            url={fileUrl(file.id, pass)}
+            name={file.name}
+            downloadUrl={fileUrl(file.id, pass, true)}
+            onRenew={() => void renewPass(conversationId)}
+            autoPlay
+            className={media === "video" ? "max-h-96 w-full" : "w-full"}
+          />
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPlaying(true)}
+          aria-label={t("Reproducir {0}", { 0: file.name })}
+          title={t("Reproducir")}
+          className={`group/play grid w-full place-items-center rounded-lg bg-inset ${media === "video" ? "h-45" : "h-14"}`}
+        >
+          <span className="grid size-11 place-items-center rounded-full bg-surface text-fg group-hover/play:bg-accent group-hover/play:text-accent-fg">
+            <Play aria-hidden="true" className="size-5" />
+          </span>
+        </button>
+      )}
+      {line}
     </span>
   );
 }

@@ -824,6 +824,10 @@ The vault is a desktop, on a computer and on a phone.
     previous and next images of the folder, in the same window and in the
     folder's order.
     Everything else can be downloaded.
+  - Videos and audio also play inside a chat message, and are only downloaded
+    when you press play. Grafito does not convert them: MP4 (H.264) and WebM play
+    in today's browsers; AVI, WMV and some MOV and MKV files may not, and then
+    Grafito says so and offers the download.
 - **LaTeX documents:** **Nuevo documento LaTeX** (on a portfolio's page or in
   the right-click menu) creates a `.tex` file from a Spanish article template.
   Opening it shows the source next to the compiled PDF. **Compilar** compiles

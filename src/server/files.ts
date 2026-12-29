@@ -318,9 +318,9 @@ export async function fileResponse(
     "content-disposition": `${viewable && !options.download ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
     "x-content-type-options": "nosniff",
     "cache-control": "private, max-age=300",
-    // Render PDFs in an application iframe.
+    // Render PDFs in an application iframe. A video in a tab of its own plays itself (media-src).
     "x-frame-options": "SAMEORIGIN",
-    "content-security-policy": `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'${ACTIVE.test(mime) ? "; sandbox" : ""}`,
+    "content-security-policy": `default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'${ACTIVE.test(mime) ? "; sandbox" : ""}`,
   };
   if (file.key) {
     const blob = await getBlob(sql, file.key, options.range);

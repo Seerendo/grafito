@@ -4298,6 +4298,16 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | Without the key of the person, a search of the chat says that the encrypted messages were not searched; with it, no longer (`chat-encryption.e2e.mjs`)                                            | ✅     |
 | **Nuevo rol** is in the row of the title at 382 (`admin-tools.e2e.mjs`)                                                                                                                           | ✅     |
 
+### Round 223: videos
+
+| Test                                                                                                                            | Result |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| In the chat at 382, a WebM and an MP4 play inside the message, and nothing is downloaded before pressing play (`media.e2e.mjs`) | ✅     |
+| In a tab of its own a video plays, with everything else still forbidden                                                         | ✅     |
+| A link that expired is asked for again and the video plays                                                                      | ✅     |
+| In a folder and in the quick preview they play, and one can jump to any point                                                   | ✅     |
+| A format the browser cannot play says so and offers the download, in the chat and in a folder                                   | ✅     |
+
 ## Useful commands
 
 ```bash
