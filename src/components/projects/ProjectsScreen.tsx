@@ -308,7 +308,10 @@ export function Tabs({
     const [nav, row] = [bar.current, ruler.current];
     if (!nav || !row) return;
     const measure = () => {
-      const [last, ...of] = [...row.children].map((one) => one.getBoundingClientRect().width);
+      // As laid out, not as seen: a window that comes back from the taskbar is drawn smaller meanwhile.
+      const [last, ...of] = [...row.children].map(
+        (one) => parseFloat(getComputedStyle(one).width) || 0,
+      );
       const style = getComputedStyle(nav);
       const inside =
         nav.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);

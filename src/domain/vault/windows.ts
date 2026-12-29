@@ -107,6 +107,16 @@ export function windowFor(
   return passed ? { id: passed.id, returns: true } : null;
 }
 
+/**
+ * Whether a view asks for a place inside its window, as a package of the projects or a day of the
+ * calendar: a window that was already open goes there. Asked for with no place, it stays as it was.
+ */
+export function asksForPlace(view: WindowView): boolean {
+  return Object.entries(view).some(
+    ([key, value]) => key !== "kind" && value !== null && value !== undefined && value !== false,
+  );
+}
+
 /** Move a taskbar button to `index`: the windows' own order is the taskbar's. */
 export function reorder<T extends { id: string }>(items: readonly T[], id: string, index: number) {
   const from = items.findIndex((item) => item.id === id);

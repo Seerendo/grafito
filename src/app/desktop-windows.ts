@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+  asksForPlace,
   clampPosition,
   frontmost,
   MAX_WINDOWS,
@@ -83,6 +84,7 @@ export const useDesktopWindows = create<State>((set, get) => ({
     const existing = options?.fresh ? null : windowFor(windows, view);
     if (existing) {
       if (existing.returns) get().navigate(existing.id, view);
+      else if (asksForPlace(view)) get().setView(existing.id, view);
       get().focus(existing.id);
       return existing.id;
     }

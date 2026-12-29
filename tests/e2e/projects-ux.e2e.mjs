@@ -551,6 +551,18 @@ test("the plan opens where it is, says what is out of sight and fits", async () 
   await shot("ajustes");
 });
 
+/** The window of the desktop, by its corner, to that size inside. */
+async function windowTo(width, height) {
+  const screen = await ui("window-screen").boundingBox();
+  const grip = await ui("window-resize").boundingBox();
+  const [x, y] = [grip.x + 8, grip.y + 8];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + width - screen.width, y + height - screen.height, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+}
+
 test("the diagram has room for its rows however short the window is", async () => {
   await query("update project set name = $2 where id = $1", [
     bare,
@@ -578,14 +590,7 @@ test("the diagram has room for its rows however short the window is", async () =
       // It is remembered between visits.
       if (await restore.count()) await restore.first().click();
       await page.waitForTimeout(400);
-      const screen = await ui("window-screen").boundingBox();
-      const grip = await ui("window-resize").boundingBox();
-      const [x, y] = [grip.x + 8, grip.y + 8];
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(x + width - screen.width, y + height - screen.height, { steps: 8 });
-      await page.mouse.up();
-      await page.waitForTimeout(400);
+      await windowTo(width, height);
       const now = await ui("window-screen").boundingBox();
       const where = `${archived ? "archived" : "active"} at ${width}×${height}`;
       assert.ok(
@@ -609,7 +614,10 @@ test("the diagram has room for its rows however short the window is", async () =
         await inSight(plan.locator('[role="row"][data-row="0"]'), `the row, ${where}`);
         await inSight(plan.locator('[data-part="bar"]').first(), `the bar, ${where}`);
       }
-      await press(plan, "Ajustar al proyecto");
+      if (width < 640) {
+        await press(plan, "Más opciones");
+        await page.getByRole("menuitem", { name: "Ajustar al proyecto" }).click();
+      } else await press(plan, "Ajustar al proyecto");
       await plan.locator('[data-part="bar"]').first().waitFor();
       // Over the drawing, the wheel still takes to what is above it.
       await grid.hover({ position: { x: 60, y: 90 } });
@@ -636,6 +644,208 @@ test("the diagram has room for its rows however short the window is", async () =
   await page.locator("[data-window]").getByRole("button", { name: "Maximizar" }).first().click();
   await query("delete from work_package where project_id = $1", [bare]);
   await query("update project set name = 'Vacío' where id = $1", [bare]);
+});
+
+test("the narrow plan: to the drawing and back, what the list leaves out, and whole titles", async () => {
+  const long =
+    "Levantamiento de información de los establecimientos de salud de la zona norte y su validación con las coordinaciones";
+  await query(
+    `insert into work_package (id, project_id, parent_id, number, type_id, title, description, status_id,
+       start_date, end_date, progress, position, created_at, updated_at)
+     select $1 || n, $1, case when up is null then null else $1 || up end, n, 'task', title, '', 'status-new',
+       start::date, finish::date, progress, n, 0, 0
+     from (values (1, null, 'Fase de análisis', null, null, 0),
+       (2, 1, 'Diagnóstico', null, null, 0),
+       (3, 2, $2, '2027-03-15', '2027-03-26', 40),
+       (4, 2, 'Acta firmada', null, null, 100)) as t(n, up, title, start, finish, progress)`,
+    [bare, long],
+  );
+  const plan = ui("gantt");
+  const list = plan.getByRole("list", { name: /^Diagrama de/ });
+  const grid = plan.getByRole("treegrid");
+  const inside = async (place, what) => {
+    const [at, screen] = [await place.boundingBox(), await ui("window-screen").boundingBox()];
+    assert.ok(
+      at && at.x >= screen.x && at.x + at.width <= screen.x + screen.width && at.height >= 32,
+      `${what}: ${JSON.stringify(at)} in ${JSON.stringify(screen)}`,
+    );
+    // Nothing is over it.
+    assert.ok(
+      await place.evaluate((one) => {
+        const box = one.getBoundingClientRect();
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return one === top || one.contains(top);
+      }),
+      `${what}, covered`,
+    );
+  };
+  try {
+    for (const width of [360, 382, 485]) {
+      await go(`?project=${CODE}V&tab=gantt`);
+      const restore = page.locator("[data-window]").getByRole("button", { name: "Restaurar" });
+      if (await restore.count()) await restore.first().click();
+      await page.waitForTimeout(400);
+      await windowTo(width, 563);
+      const now = await ui("window-screen").boundingBox();
+      assert.ok(Math.abs(now.width - width) < 6, `${width}: it is ${now.width}`);
+
+      // What is left out is said, and what each one is inside of.
+      const scope = ui("gantt-scope");
+      await scope.getByText("2 de 4 paquetes").waitFor();
+      assert.equal(await list.getByRole("listitem").count(), 2);
+      assert.equal(await list.getByText(`Dentro de ${CODE}V-0002 Diagnóstico`).count(), 2);
+      // How long and how far are told apart, and without dates there is no bar.
+      const going = list.getByRole("listitem").filter({ hasText: "Levantamiento" });
+      const done = list.getByRole("listitem").filter({ hasText: "Acta firmada" });
+      await going.getByText("Avance: 40 % · Duración: 12 días naturales").waitFor();
+      const [length, filled] = await Promise.all(
+        ["length", "progress"].map((part) =>
+          going.locator(`[data-part="${part}"]`).evaluate((one) => one.clientWidth),
+        ),
+      );
+      assert.ok(Math.abs(filled / length - 0.4) < 0.05, `filled ${filled} of ${length}`);
+      await done.getByText("Sin fechas").waitFor();
+      await done.getByText("Avance: 100 %").waitFor();
+      assert.equal(await done.locator('[data-part="length"]').count(), 0);
+      await shot(`gantt-estrecho-${width}-lista`);
+      await press(scope, "Jerarquía");
+      assert.deepEqual(
+        await list
+          .getByRole("listitem")
+          .evaluateAll((all) => all.map((one) => Number(one.dataset.level))),
+        [1, 2, 3, 3],
+      );
+      await shot(`gantt-estrecho-${width}-jerarquia`);
+      await press(list, "Lo que hay dentro de Diagnóstico");
+      await until(async () => (await list.getByRole("listitem").count()) === 2, "folded");
+      await press(list, "Lo que hay dentro de Diagnóstico");
+
+      // There and back, twice, always with the same button in the same place.
+      for (const time of [1, 2]) {
+        const there = plan.getByRole("button", { name: "Ver el diagrama", exact: true });
+        await inside(there, `to the drawing at ${width}, ${time}`);
+        const was = await there.boundingBox();
+        await there.click();
+        await grid.waitFor();
+        const back = plan.getByRole("button", { name: "Ver la lista", exact: true });
+        await page.waitForTimeout(300);
+        await inside(back, `to the list at ${width}, ${time}`);
+        assert.ok(Math.abs((await back.boundingBox()).x - was.x) < 2, "in the same place");
+        for (const name of ["Hoy", "Más opciones"])
+          await inside(plan.getByRole("button", { name, exact: true }), `${name} at ${width}`);
+        await inside(plan.getByLabel("Escala de tiempo"), `the scale at ${width}`);
+        if (time === 1) {
+          // A press on the row says its whole title, without opening it.
+          await grid.locator('[role="row"][data-row="2"]').click({ position: { x: 80, y: 18 } });
+          const chosen = ui("gantt-chosen");
+          const title = chosen.getByText(long);
+          await title.waitFor();
+          assert.ok(
+            await title.evaluate((one) => one.scrollWidth <= one.clientWidth + 1),
+            "the whole title",
+          );
+          const seen = await title.boundingBox();
+          const screen = await ui("window-screen").boundingBox();
+          assert.ok(seen.y + seen.height <= screen.y + screen.height, "in sight");
+          await chosen.getByText("Avance: 40 %").waitFor();
+          await shot(`gantt-estrecho-${width}-diagrama`);
+          await press(plan, "Más opciones");
+          await page.getByRole("menuitem", { name: "Ajustar al proyecto" }).waitFor();
+          await page.keyboard.press("Escape");
+        }
+        await back.click();
+        await list.waitFor();
+      }
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth + 1));
+    }
+  } finally {
+    const grow = page.locator("[data-window]").getByRole("button", { name: "Maximizar" });
+    if (await grow.count()) await grow.first().click();
+    await query("delete from work_package where project_id = $1", [bare]);
+  }
+});
+
+/** The tabs of a project, laid out: each one whole, one after another and inside the window. */
+const tabsFit = async (where) => {
+  // After the window has come back from the taskbar.
+  await page.waitForTimeout(700);
+  const { wide, boxes } = await pane("projects")
+    .locator('[data-ui="project-tabs"]:visible')
+    .evaluate((nav) => ({
+      wide: nav.getBoundingClientRect().right,
+      boxes: [...nav.querySelectorAll("button")].map((one) => {
+        const { left, right } = one.getBoundingClientRect();
+        return { name: one.textContent, left, right, cut: one.scrollWidth - one.clientWidth };
+      }),
+    }));
+  assert.ok(boxes.length >= 3, `${where}: ${JSON.stringify(boxes)}`);
+  boxes.forEach((one, at) => {
+    assert.ok(one.cut <= 1, `${where}: «${one.name}» is cut`);
+    assert.ok(one.right <= wide + 1, `${where}: «${one.name}» goes out`);
+    if (at) assert.ok(one.left >= boxes[at - 1].right - 1, `${where}: «${one.name}» is over`);
+  });
+};
+
+test("a package of the calendar opens in the window of the projects that was there, and its tabs fit", async () => {
+  await query(
+    `insert into work_package (id, project_id, number, type_id, title, description, status_id,
+       assignee_id, start_date, end_date, position, created_at, updated_at)
+     values ($1, $1, 4, 'task', 'Hija del calendario', '', 'status-new', $2, '2027-03-23', '2027-03-23', 1, 0, 0)`,
+    [bare, ana.userId],
+  );
+  const projects = pane("projects");
+  const calendar = pane("calendar");
+  const tab = (one) =>
+    one.getAttribute("data-window").then((id) => page.locator(`[data-window-tab="${id}"]`).click());
+  const fromCalendar = async () => {
+    await calendar.locator('[data-event="Hija del calendario"]:visible').first().click();
+    await press(ui("work-date"), "Abrir el paquete");
+    await projects.locator('[data-ui="work-title"]').getByText("Hija del calendario").waitFor();
+    assert.ok(await projects.isVisible());
+  };
+  try {
+    await go(`?project=${CODE}V&tab=trabajo`);
+    const restore = projects.getByRole("button", { name: "Restaurar" });
+    if (await restore.count()) await restore.first().click();
+    await page.waitForTimeout(400);
+    await windowTo(485, 563);
+    await tabsFit("as it was");
+
+    // Minimized, and the page read again: it is drawn for the first time as it comes back.
+    await projects.getByRole("button", { name: "Minimizar" }).click();
+    await page.waitForTimeout(700);
+    await page.goto(`${base}/calendar?view=month&date=2027-03-23`);
+    await calendar.waitFor();
+    await fromCalendar();
+
+    for (const how of ["minimized", "behind"]) {
+      // Back in the list of the project, by its own way.
+      await press(projects, "Volver al proyecto");
+      const places = projects.locator('[data-ui="project-tabs"]:visible');
+      await places.waitFor();
+      await tabsFit(`from the package, ${how}`);
+      if (how === "minimized") await projects.getByRole("button", { name: "Minimizar" }).click();
+      await page.waitForTimeout(700);
+      if (how === "behind") await tab(calendar);
+      await fromCalendar();
+      await shot(`calendario-abre-${how}`);
+    }
+
+    // From the taskbar it comes back as it was, with its tabs measured again.
+    await press(projects, "Volver al proyecto");
+    for (const time of [1, 2]) {
+      await projects.getByRole("button", { name: "Minimizar" }).click();
+      await page.waitForTimeout(700);
+      await tab(projects);
+      await tabsFit(`restored, ${time}`);
+    }
+    await shot("pestanas-restauradas");
+  } finally {
+    await shut("calendar", page);
+    const grow = projects.getByRole("button", { name: "Maximizar" });
+    if (await grow.count()) await grow.first().click();
+    await query("delete from work_package where project_id = $1", [bare]);
+  }
 });
 
 /** What is moved though nobody can move it back: boxes that hide what goes out of them. */

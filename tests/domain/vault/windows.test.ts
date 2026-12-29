@@ -11,6 +11,7 @@ import {
   parseWindows,
   reorder,
   resizeFrom,
+  asksForPlace,
   sameTarget,
   taskbarAction,
   toFront,
@@ -128,6 +129,14 @@ test("windows read back from storage keep only what is well formed", () => {
   assert.deepEqual(order, ["w1", "w4"]);
   assert.deepEqual(parseWindows(null), { windows: [], order: [] });
   assert.deepEqual(parseWindows({ windows: "x" }), { windows: [], order: [] });
+});
+
+test("a window that was open goes to the place that is asked for, and stays if none is", () => {
+  assert.ok(asksForPlace({ kind: "projects", work: "WEB-0004" }));
+  assert.ok(asksForPlace({ kind: "calendar", view: "month" }));
+  assert.ok(!asksForPlace({ kind: "projects" }));
+  assert.ok(!asksForPlace({ kind: "projects", work: undefined }));
+  assert.ok(!asksForPlace({ kind: "account", section: null }));
 });
 
 test("opening something already open goes to its window, also when it is behind in its history", () => {
