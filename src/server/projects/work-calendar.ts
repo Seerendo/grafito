@@ -35,8 +35,7 @@ const MOST = 300;
 export const MOST_DATES = 1500;
 /** Sprints and versions. */
 const MOST_MARKS = 500;
-/** Without what is only seen for administering the system: it would be every project. */
-const MINE = "select project_id, level from project_access($1, false)";
+const MINE = "select project_id, level from project_access($1)";
 
 /** The person's own work, and what they may turn on. */
 export async function workCalendars(sql: Sql, actor: Pick<Actor, "id">): Promise<WorkCalendar[]> {
@@ -57,7 +56,7 @@ export async function workCalendars(sql: Sql, actor: Pick<Actor, "id">): Promise
            join mine on mine.id = g.org_id where g.archived_at is null
          union all
          select 'org', o.id, o.name from app_org o where o.id in (select org_id from seen)
-       ) every order by kind, lower(name), id limit $2`,
+       ) every order by kind = 'project', kind, lower(name), id limit $2`,
       [actor.id, MOST],
     ),
     preferences(sql, actor.id),

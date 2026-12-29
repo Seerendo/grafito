@@ -474,7 +474,11 @@ export const placed = (
 export const beenAs = (field: string) => (field === "assigneeId" ? "assignee" : "responsible");
 
 /** Who asks, as the flows see them: their level and roles in the project, and what they are in it. */
-export async function flowActor(sql: Sql, actor: Pick<Actor, "id">, row: Held): Promise<FlowActor> {
+export async function flowActor(
+  sql: Sql,
+  actor: Pick<Actor, "id"> & Partial<Pick<Actor, "passes">>,
+  row: Held,
+): Promise<FlowActor> {
   const people = await sql<{ userId: string; role: PersonRole }>`
     select user_id as "userId", role from work_person
     where package_id = ${row.id} and user_id = ${actor.id}
@@ -489,6 +493,7 @@ export async function flowActor(sql: Sql, actor: Pick<Actor, "id">, row: Held): 
     roles: await rolesIn(sql, actor.id, row.project_id),
     people: roleIn(placed(row, people), actor.id),
     been: been.map(({ field }) => beenAs(field)),
+    passes: actor.passes === true,
   };
 }
 

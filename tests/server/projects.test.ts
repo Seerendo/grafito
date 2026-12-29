@@ -142,9 +142,28 @@ test("a project is only for who is in it, and who is not cannot tell it from non
   assert.deepEqual(list.projects, []);
   // Asking for all of them is only for whom passes them.
   assert.deepEqual((await fn.projectsList!({ as: "carla", data: { all: true } })).projects, []);
-  assert.deepEqual((await fn.projectsList!({ as: "root", data: {} })).projects, []);
-  const every = await fn.projectsList!({ as: "root", data: { all: true } });
+  // The system's administrator sees them all from the start, and may ask for only theirs.
+  const every = await fn.projectsList!({ as: "root", data: {} });
   assert.ok(every.projects.some((one: { id: string }) => one.id === id));
+  assert.deepEqual((await fn.projectsList!({ as: "root", data: { all: false } })).projects, []);
+});
+
+test("an administrator runs every project without being in any", async () => {
+  // The one they make has nobody in it, and they still run it.
+  const made = await project("root");
+  let seen = (await read("root", made)).project;
+  assert.deepEqual([seen.level, seen.members], [3, []]);
+  // One of somebody else: they change it, and may take out who ran it.
+  const id = await project("ana");
+  seen = (await read("root", id)).project;
+  assert.equal(seen.level, 3);
+  assert.equal((await change("root", id, seen.version, { name: "Con otro nombre" })).ok, true);
+  const out = (as: string) =>
+    fn.projectMemberSet!({ as, data: { id, memberId: seen.members[0].id, roleId: null } });
+  assert.equal((await out("ana")).ok, false, "nobody else leaves it with no one");
+  assert.equal((await out("root")).ok, true);
+  assert.equal((await read("ana", id)).code, "missing");
+  assert.equal((await read("root", id)).project.level, 3);
 });
 
 test("each role goes as far as its level", async () => {

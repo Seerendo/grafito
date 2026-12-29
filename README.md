@@ -2019,8 +2019,8 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 - **Trash.** What is taken out comes back with its number for 30 days.
 - **History.** Each change says who, when, and what there was before. Nobody can edit it.
 - **Archiving** leaves a project to be read. Only one that is archived can be deleted, by writing its code.
-- **System administrators** reach every project, and entering one they are not in is recorded in
-  **Auditoría**.
+- **System administrators** see and run every project without being added to any. Those they make start
+  with nobody in them. Entering a project they are not in is recorded in **Auditoría**.
 
 - **Other instances.** With the [federation](#federation) on, a package can cite packages of the projects of another instance, and each
   person reads there how they go, with what they may see. Somebody of another instance can take part in a project only to look. A node

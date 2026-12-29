@@ -132,9 +132,9 @@ test("nobody finds, counts, groups or takes out anything of a project they do no
   const blocked = { projects: [mine], where: [is("blocked", true)] };
   assert.deepEqual(await titles("ana", blocked), ["Parado"]);
   assert.deepEqual(await titles("blas", blocked), []);
-  // An administrator passes to a project they name, and it is not among theirs.
+  // An administrator passes every project: one they name, and all of them at once.
   assert.deepEqual(await titles("root", { projects: [other] }), ["Oculto"]);
-  assert.ok(!(await titles("root", {})).includes("Oculto"));
+  assert.ok((await titles("root", {})).includes("Oculto"));
 });
 
 test("each kind of field answers what is asked of it", async () => {

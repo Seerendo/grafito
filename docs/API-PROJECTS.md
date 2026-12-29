@@ -80,14 +80,14 @@ that `id` is already used for anything else, the answer is `409` and nothing mor
 
 ### `GET /api/v1/projects`
 
-The projects given to the caller.
+The projects the caller reaches.
 
-| Parameter   | Meaning                                                |
-| ----------- | ------------------------------------------------------ |
-| `q`         | Part of the name or the code                           |
-| `archived`  | `true`: the archived ones instead of the open ones     |
-| `templates` | `true`: the templates instead of the projects          |
-| `all`       | `true`: every project, for a system administrator only |
+| Parameter   | Meaning                                                                         |
+| ----------- | ------------------------------------------------------------------------------- |
+| `q`         | Part of the name or the code                                                    |
+| `archived`  | `true`: the archived ones instead of the open ones                              |
+| `templates` | `true`: the templates instead of the projects                                   |
+| `all`       | `false`: only those they are in, for a system administrator, who gets every one |
 
 Answer: `{ "projects": [...], "more": false }`. `more` is `true` when there are more than 500.
 
@@ -97,7 +97,8 @@ curl -H "Authorization: Bearer $GRAFITO_TOKEN" "https://grafito.example/api/v1/p
 
 ### `POST /api/v1/projects`
 
-Makes a project. The caller needs `projects.create` and then manages it.
+Makes a project. The caller needs `projects.create` and then manages it: as its
+first member, or, a system administrator, without being in it.
 
 | Field        | Required | Meaning                                       |
 | ------------ | -------- | --------------------------------------------- |

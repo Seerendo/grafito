@@ -120,8 +120,8 @@ function listed(row: Row): ListedProject {
 }
 
 export type ProjectsAsk = {
-  /** Theirs, or every one: that is for whom passes them all. */
-  all: boolean;
+  /** Every one, or only those they are in. Unsaid, all that they reach: who passes them, every one. */
+  all?: boolean;
   archived: boolean;
   templates: boolean;
   query: string;
@@ -132,7 +132,7 @@ export async function listProjects(
   actor: Actor,
   ask: ProjectsAsk,
 ): Promise<{ projects: ListedProject[]; more: boolean }> {
-  const all = ask.all && actor.passes;
+  const all = ask.all !== false && actor.passes;
   const rows = await sql.query<Row>(
     `with reach as materialized (select project_id, level from project_access($1, $2))
      select ${SHOWS.replace("a.level as mine,", `a.level as mine, ${all ? "not project_managed(p.id)" : "false"} as unmanaged,`)}
@@ -394,6 +394,21 @@ export type NewProject = {
   template: boolean;
 };
 
+async function makeManager(tx: Sql, actor: Actor, id: string, now: number): Promise<void> {
+  const [role] = await tx<{ id: string; name: string }>`
+    select id, name from project_role where level = 3 and not archived order by position, id limit 1
+  `;
+  if (!role) throw new ProjectError("No hay ningún papel que dirija proyectos.");
+  await tx`
+    insert into project_member (id, project_id, role_id, user_id, added_at)
+    values (${randomUUID()}, ${id}, ${role.id}, ${actor.id}, ${now}::bigint)
+  `;
+  await writeChange(tx, id, actor, "member-added", [
+    { field: "user", to: actor.name },
+    { field: "role", to: role.name },
+  ]);
+}
+
 export async function createProject(sql: Sql, actor: Actor, input: NewProject): Promise<string> {
   if (!actor.creates) throw new ProjectError("Tu rol no permite crear proyectos.", "forbidden");
   const name = plain(input.name, 160);
@@ -413,20 +428,9 @@ export async function createProject(sql: Sql, actor: Actor, input: NewProject): 
         ${input.template}, ${actor.id}, ${actor.name}, ${now}::bigint, ${now}::bigint)
     `;
     await takeCode(tx, id, input.code);
-    // Whoever makes it runs it; with no role that does, there is nobody to give it to.
-    const roles = await tx<{ id: string; name: string }>`
-      select id, name from project_role where level = 3 and not archived order by position, id limit 1
-    `;
-    if (!roles[0]) throw new ProjectError("No hay ningún papel que dirija proyectos.");
-    await tx`
-      insert into project_member (id, project_id, role_id, user_id, added_at)
-      values (${randomUUID()}, ${id}, ${roles[0].id}, ${actor.id}, ${now}::bigint)
-    `;
     await writeChange(tx, id, actor, "created", [{ field: "name", to: name }]);
-    await writeChange(tx, id, actor, "member-added", [
-      { field: "user", to: actor.name },
-      { field: "role", to: roles[0].name },
-    ]);
+    // Whoever makes it runs it; an administrator already does, as every other, without being in it.
+    if (!actor.passes) await makeManager(tx, actor, id, now);
     // With the types of the template, on the version of their flow it has; else, with all there are.
     await tx`
       insert into project_type (project_id, type_id, flow_id, flow_number)

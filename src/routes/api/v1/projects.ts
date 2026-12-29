@@ -19,7 +19,7 @@ const newShape = z.strictObject({
 const yes = (value: string | null) => value === "1" || value === "true";
 
 /**
- * GET /api/v1/projects: those given to the caller (`all=true`, for whom passes every one; also
+ * GET /api/v1/projects: those the caller reaches (`all=false`, only those they are in; also
  * `archived`, `templates`, `q`). POST makes one, which the caller then manages.
  */
 export const Route = createFileRoute("/api/v1/projects")({
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/v1/projects")({
           const { sql, actor } = await openRest(request);
           const params = paramsOf(request, ["q", "archived", "templates", "all"]);
           const found = await listProjects(sql, actor, {
-            all: yes(params.get("all")),
+            all: params.get("all") === null ? undefined : yes(params.get("all")),
             archived: yes(params.get("archived")),
             templates: yes(params.get("templates")),
             query: (params.get("q") ?? "").slice(0, 120),

@@ -8,7 +8,7 @@ import { missing, ProjectError } from "@/server/projects/access";
 import { notePassing, noteReading, type Context } from "@/server/projects/door";
 import { readCatalog } from "@/server/projects/catalog";
 import { daysOfProject } from "@/server/projects/calendars";
-import { peopleIn } from "@/server/projects/members";
+import { assignableIn } from "@/server/projects/members";
 import {
   packageChoices,
   packageHistory,
@@ -181,7 +181,6 @@ export const projectTools: Tool[] = [
     run: (_vault, args, tool) =>
       attempt("No leyó los proyectos", tool, async ({ context, levels }) => {
         const { projects, more } = await listProjects(context.sql, context.actor, {
-          all: false,
           archived: yesNo(args.archived) === true,
           templates: false,
           query: text(args, "query").slice(0, 120),
@@ -289,7 +288,7 @@ export const projectTools: Tool[] = [
         const names = new Map(orgs.map((one) => [one.id, one.name]));
         // The door of each says whether the person is in it.
         const [form, people] = id
-          ? await Promise.all([packageChoices(sql, actor, id), peopleIn(sql, actor, id)])
+          ? await Promise.all([packageChoices(sql, actor, id), assignableIn(sql, actor, id)])
           : [null, null];
         if (id) await noteReading(context, id);
         const [instance] = await sql`select 1 from work_calendar where scope = 'instance'`;

@@ -22,7 +22,7 @@ export function ProjectList({
   onOpen: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [which, setWhich] = useState<Which>("mine");
+  const [which, setWhich] = useState<Which>(reach.all ? "all" : "mine");
   const [found, setFound] = useState<{ projects: ListedProject[]; more: boolean } | null>(null);
   const [error, setError] = useState("");
   const [making, setMaking] = useState(false);
@@ -63,8 +63,8 @@ export function ProjectList({
           onChange={(value) => setWhich(value as Which)}
           className="w-full text-sm @lg:w-52"
         >
-          <option value="mine">{t("En los que participo")}</option>
           {reach.all ? <option value="all">{t("Todos")}</option> : null}
+          <option value="mine">{t("En los que participo")}</option>
           <option value="archived">{t("Archivados")}</option>
           {reach.all ? <option value="all-archived">{t("Todos los archivados")}</option> : null}
         </Select>
@@ -112,7 +112,9 @@ export function ProjectList({
                     {project.leadName ? ` · ${project.leadName}` : ""}
                   </span>
                   {project.unmanaged ? (
-                    <span className="block text-xs text-danger">{t("Nadie lo dirige")}</span>
+                    <span className="block text-xs text-muted">
+                      {t("Lo dirigen los administradores")}
+                    </span>
                   ) : null}
                 </span>
                 {templates ? null : (

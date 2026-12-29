@@ -33,7 +33,7 @@ import { containing } from "../people.ts";
 import { LEVEL, ProjectError, requireLevel, type Actor } from "./access.ts";
 import { approvableBy } from "./approvals.ts";
 import { namesOfLinks, readFields } from "./forms.ts";
-import { peopleIn } from "./members.ts";
+import { assignableIn } from "./members.ts";
 import {
   COLUMNS,
   FROM,
@@ -345,8 +345,7 @@ async function ready(reader: Reader, query: WorkQuery): Promise<Ready> {
     return choice(column, condition);
   };
 
-  // Of some projects, also those an administrator passes to; of all, only what was given to them.
-  let access = `select a.project_id, a.level from project_access($1, false) a
+  let access = `select a.project_id, a.level from project_access($1) a
     join project p on p.id = a.project_id where p.archived_at is null and not p.template`;
   const where = ["w.deleted_at is null", SEEN];
   if (query.projects.length) {
@@ -911,7 +910,7 @@ async function namesOfKeys(sql: Sql, keys: readonly string[]) {
   };
 }
 
-/** What can be chosen in the filters: of one project, or of all those the reader was given. */
+/** What can be chosen in the filters: of one project, or of all those the reader reaches. */
 export async function optionsFor(sql: Sql, actor: Actor, projectId: string | null) {
   if (projectId) await requireLevel(sql, actor.id, projectId, LEVEL.read);
   const reach = projectId
@@ -919,7 +918,7 @@ export async function optionsFor(sql: Sql, actor: Actor, projectId: string | nul
         select p.id, p.name, c.code from project p join project_code c on c.project_id = p.id and c.current
         where p.id = ${projectId}`
     : sql<{ id: string; name: string; code: string }>`
-        select p.id, p.name, c.code from project_access(${actor.id}, false) a
+        select p.id, p.name, c.code from project_access(${actor.id}) a
         join project p on p.id = a.project_id and p.archived_at is null and not p.template
         join project_code c on c.project_id = p.id and c.current
         order by lower(p.name), p.id limit 500`;
@@ -949,7 +948,7 @@ export async function optionsFor(sql: Sql, actor: Actor, projectId: string | nul
       order by state = 'done', state = 'planned', start_date nulls last, created_at, id limit 500`,
     // Of one project, whoever takes part; of all, those who already have something there.
     projectId
-      ? peopleIn(sql, actor, projectId)
+      ? assignableIn(sql, actor, projectId)
       : sql<{ id: string; name: string }>`
           select u.id, u.name from "user" u where u.id = ${actor.id} or u.id in (
             select w.assignee_id from work_package w where w.deleted_at is null and w.closed_at is null

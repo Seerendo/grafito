@@ -502,7 +502,9 @@ async function toTell(
       or (${who.includes("watchers")}::boolean and u.id in (
         select x.user_id from work_person x where x.package_id = w.id and x.role = 'watcher'))
       or (${who.includes("managers")}::boolean and exists (
-        select 1 from project_access(u.id, false) a where a.project_id = ${projectId} and a.level >= 3)))
+        select 1 from project_access(u.id, false) a where a.project_id = ${projectId} and a.level >= 3))
+      or (${who.includes("managers")}::boolean and u.id = (
+        select p.lead_id from project p where p.id = ${projectId})))
     limit 500
   `;
   return rows.map((row) => row.id);
@@ -583,7 +585,8 @@ async function pause(sql: Sql, row: Row, reason: string): Promise<void> {
     { field: "name", to: row.name },
   ]);
   const managers = await sql<{ id: string }>`
-    select u.id from "user" u where exists (select 1 from project_access(u.id, false) a
+    select u.id from "user" u where u.id = ${row.runs_as ?? ""} or exists (
+      select 1 from project_access(u.id, false) a
       where a.project_id = ${row.project_id} and a.level >= 3) limit 200
   `;
   const [project] = await sql<{ code: string }>`

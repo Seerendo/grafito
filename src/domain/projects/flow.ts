@@ -258,6 +258,8 @@ export type Actor = {
   people: readonly Person[];
   /** What they were in it before: who did the work does not stop having done it by giving it away. */
   been?: readonly Person[];
+  /** The system's administrator: no role is asked of them, but what is `notBy` them still is not. */
+  passes?: boolean;
 };
 
 /** Managing the project does not skip this: who manages can take the role, and that is seen. */
@@ -270,6 +272,7 @@ function may(
   const isOrWas: readonly string[] = [...actor.roles, ...actor.people, ...(actor.been ?? [])];
   if (notBy.some((name) => isOrWas.includes(name))) return false;
   return (
+    actor.passes === true ||
     (!who.roles.length && !who.people.length) ||
     who.roles.some((role) => actor.roles.includes(role)) ||
     who.people.some((person) => actor.people.includes(person))

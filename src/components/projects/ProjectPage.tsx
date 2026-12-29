@@ -215,13 +215,6 @@ export function ProjectPage({
           {t("Está archivado: se puede ver, pero no cambiar.")}
         </p>
       ) : null}
-      {project.passing ? (
-        <p role="status" className="shrink-0 bg-surface px-4 pt-2 text-sm text-muted">
-          {t(
-            "No participas en este proyecto: lo ves porque administras el sistema, y queda anotado.",
-          )}
-        </p>
-      ) : null}
       <div className="hidden h-3 shrink-0 bg-surface @5xl:block" />
       <div className="@5xl:hidden">
         <Tabs label={project.name} tabs={tabs} more={more} chosen={chosen} onChoose={onTab} />

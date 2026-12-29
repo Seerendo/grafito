@@ -4308,6 +4308,18 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | In a folder and in the quick preview they play, and one can jump to any point                                                   | ✅     |
 | A format the browser cannot play says so and offers the download, in the chat and in a folder                                   | ✅     |
 
+### Round 224: the type in its row, searches with no answer, and restarts
+
+| Test                                                                                                                                                                     | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| The type of a package is changed in its own cell: only the types of the project are offered, its state stays (`projects-ux.e2e.mjs`)                                     | ✅     |
+| In a row of 382 it is changed from **Más acciones → Cambiar Tipo**                                                                                                       | ✅     |
+| A search of people with no connection says so, and **Reintentar** finds them (`projects.e2e.mjs`)                                                                        | ✅     |
+| In the calendar and in the chat, a search with no answer is not said to be empty, and the next one is made (`failures.e2e.mjs`)                                          | ✅     |
+| An administrator of the system sees and runs every project without being in any; the one they make has no members (`projects.test.ts`)                                   | ✅     |
+| They take a step or vote an approval meant for a role, but not over their own work where the flow says so (`flow.test.ts`, `tracker.test.ts`)                            | ✅     |
+| Stopped in the middle of copying the relations, eight times: the next start goes on at once, without waiting for the turn to expire (`jobs.test.ts`, `shutdown.test.ts`) | ✅     |
+
 ## Useful commands
 
 ```bash

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { ProjectError } from "@/server/projects/access";
 import { door, noteReading } from "@/server/projects/door";
-import { peopleIn } from "@/server/projects/members";
+import { assignableIn } from "@/server/projects/members";
 import { tellWork } from "@/server/projects/package-news";
 import { day, id, text } from "@/server/projects/shapes";
 import {
@@ -26,7 +26,7 @@ export const versionRoadmap = createServerFn({ method: "GET" })
     door(roadmapShape, async (context, data) => {
       const { sql, actor } = context;
       const roadmap = await readRoadmap(sql, actor, data.projectId, data.today);
-      const people = roadmap.may ? await peopleIn(sql, actor, data.projectId) : [];
+      const people = roadmap.may ? await assignableIn(sql, actor, data.projectId) : [];
       await noteReading(context, data.projectId);
       return { ...roadmap, people };
     }),

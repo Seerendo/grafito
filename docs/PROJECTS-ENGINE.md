@@ -617,8 +617,13 @@ A person may do something with a package when **all** of this holds, in this ord
 Points 2 and 3 are **one SQL condition**, added by the single function that builds package queries
 (§5.4). Points 1 and 4 belong to each door. A write asks again inside its transaction.
 
-As with calendars, a system administrator reaches every project of an organization, but the list shows
-theirs first and «Todos» apart.
+A system administrator runs every project without being in it: the list, the views over all projects,
+the filters and the calendar show them all from the start, and «En los que participo» narrows the
+list. The project they make has no members until they add some; anybody else who makes one is its first
+member. They need no role for a step or an approval of a flow, but what the step asks for is still
+asked of them, and `notBy` still keeps out whoever did the work. What is sent to people (notices, «Por
+aprobar», the people a rule tells) goes on by who takes part. Opening a project they are not in is
+written in the audit.
 
 ### 3.4 Classification
 
@@ -826,6 +831,10 @@ the same function.
   and the board can be set to refuse.
 - **Order of cards**: `position`, one per package, a number between its neighbours as in `data_row`. It
   neither raises the version nor goes in the history.
+- **Type**: it changes in its cell like the state or the priority, and for several at once. Only the
+  types of the project that the person may make are offered. The server checks it as in its page: the
+  new type has to have the state it is in, and once started only who runs the project moves it to one
+  that follows other rules.
 - **Several at once**: up to 200, each one with its own check and transaction. The answer lists what
   was done and what was not, with the reason.
 - A shared view keeps the query, never results: each reader sees theirs.
@@ -1380,20 +1389,20 @@ Each one takes the recommended option, as the owner asked. The owner has
 not reviewed them one by one: they are approved, or changed, with the design document. The last column
 says what changing it later costs.
 
-| #   | Decision                                                                   | Why                                                                           | To change it later                                    |
-| --- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------- |
-| 1   | At first only Administrador makes projects                                 | Codes are for ever, and few hands keep them tidy                              | Give `projects.create` to more roles                  |
-| 2   | System administrators reach every project                                  | As workspaces and calendars; a project is never left with nobody to manage it | One branch of `project_access`                        |
-| 3   | Running an organization does not give its projects                         | A project may be private from them too                                        | One more branch of `project_access`                   |
-| 4   | Subprojects do not take the members of the parent; copying them is offered | Nobody gets access that no one looked at                                      | Costly: it changes who sees what already exists       |
-| 5   | A code is unique in the whole installation                                 | `MPI-0042` has to be enough in a commit or a chat                             | Costly: references already written would be ambiguous |
-| 6   | Managing a project does not skip a workflow                                | They can take the role, and the history shows it                              | A «force» transition, audited                         |
-| 7   | Types and flows are common, and each project picks                         | Fewer screens and rules in phase 3                                            | An `org_id` column                                    |
-| 8   | Screenshots and logs go with the package                                   | As in the chat: whoever sees the package opens them                           | Moving the files already stored                       |
-| 9   | People of other instances stay out until phase 11                          | Their list of permissions is closed on purpose                                | The list in the code and in the database              |
-| 10  | A deleted package is kept 30 days, adjustable                              | Enough to notice a mistake                                                    | A setting                                             |
-| 11  | REST and four reading MCP tools in phase 4, not 10                         | The same query, and it tests the permissions through another door             | Leave them for phase 10                               |
-| 12  | Nine types on the first day                                                | The rest are made in Administración                                           | More rows in the migration                            |
+| #   | Decision                                                                                | Why                                                                           | To change it later                                     |
+| --- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1   | At first only Administrador makes projects                                              | Codes are for ever, and few hands keep them tidy                              | Give `projects.create` to more roles                   |
+| 2   | System administrators reach every project                                               | As workspaces and calendars; a project is never left with nobody to manage it | One branch of `project_access`, and `passes` in a flow |
+| 3   | Running an organization does not give its projects                                      | A project may be private from them too                                        | One more branch of `project_access`                    |
+| 4   | Subprojects do not take the members of the parent; copying them is offered              | Nobody gets access that no one looked at                                      | Costly: it changes who sees what already exists        |
+| 5   | A code is unique in the whole installation                                              | `MPI-0042` has to be enough in a commit or a chat                             | Costly: references already written would be ambiguous  |
+| 6   | Managing a project does not skip a workflow; a system administrator needs no role in it | They can take the role, and the history shows it                              | A «force» transition, audited                          |
+| 7   | Types and flows are common, and each project picks                                      | Fewer screens and rules in phase 3                                            | An `org_id` column                                     |
+| 8   | Screenshots and logs go with the package                                                | As in the chat: whoever sees the package opens them                           | Moving the files already stored                        |
+| 9   | People of other instances stay out until phase 11                                       | Their list of permissions is closed on purpose                                | The list in the code and in the database               |
+| 10  | A deleted package is kept 30 days, adjustable                                           | Enough to notice a mistake                                                    | A setting                                              |
+| 11  | REST and four reading MCP tools in phase 4, not 10                                      | The same query, and it tests the permissions through another door             | Leave them for phase 10                                |
+| 12  | Nine types on the first day                                                             | The rest are made in Administración                                           | More rows in the migration                             |
 
 ### 9.3 Risks
 

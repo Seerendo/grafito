@@ -318,6 +318,10 @@ test("roles and people widen, notBy always wins, and managing skips nothing", ()
   assert.deepEqual(may("marte", actor(3, ["calidad"])), []);
   step(flow, "empezar").notBy.push("calidad");
   assert.deepEqual(may("nuevo", actor(2, ["integrante", "calidad"])), []);
+  // The system's administrator needs no role, and still does not pass what they did themselves.
+  const admin = (...people: Actor["people"]) => ({ ...actor(3, [], [...people]), passes: true });
+  assert.deepEqual(may("en-pruebas", admin()), ["aprobar"]);
+  assert.deepEqual(may("en-pruebas", admin("assignee")), []);
 });
 
 test("a transition says everything it lacks at once, and then lets through", () => {

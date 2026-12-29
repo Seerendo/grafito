@@ -195,6 +195,8 @@ export async function setMember(
     if (
       member.level === LEVEL.manage &&
       role?.level !== LEVEL.manage &&
+      // With an administrator there is always who runs it.
+      !actor.passes &&
       !(await managedWithout(tx, projectId, memberId))
     )
       throw new ProjectError(ALONE);
@@ -325,4 +327,12 @@ export async function peopleIn(sql: Sql, actor: Actor, projectId: string) {
     )
     order by lower(u.name), u.id limit 500
   `;
+}
+
+/** Who can be given something in it: its people and, asking, an administrator who is not one of them. */
+export async function assignableIn(sql: Sql, actor: Actor, projectId: string) {
+  const people = await peopleIn(sql, actor, projectId);
+  return !actor.passes || people.some((one) => one.id === actor.id)
+    ? people
+    : [{ id: actor.id, name: actor.name }, ...people];
 }

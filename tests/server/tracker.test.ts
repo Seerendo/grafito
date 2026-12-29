@@ -281,12 +281,13 @@ test("only quality approves, at every door", async () => {
   assert.equal(asked.waiting, true);
   let one = await seen("blas", ref);
   assert.deepEqual([one.status.id, one.steps, one.approval.mayVote], ["status-review", [], false]);
-  // Neither who runs the project, nor its administrator, nor who asked for it.
+  // Neither who runs the project nor who asked for it; the system's administrator may.
   const approvalId = one.approval.id;
   const vote = (as: string, approves = true, note = "") =>
     fn.packageVote!({ as, data: { id, approvalId, approves, note } });
-  for (const who of ["ana", "root", "blas", "eva", "carla"])
+  for (const who of ["ana", "blas", "eva", "carla"])
     assert.equal((await vote(who)).code, "forbidden", who);
+  assert.equal((await seen("root", ref)).approval.mayVote, true);
   assert.equal((await step("ana", id, "back")).code, "conflict");
   assert.deepEqual(
     (await sql<{ user_id: string }>`select user_id from notice where kind = 'work-approval'`).map(

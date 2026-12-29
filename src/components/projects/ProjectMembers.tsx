@@ -67,9 +67,16 @@ export function ProjectMembers({
           {t("Añadir participante")}
         </button>
       ) : null}
+      {manages ? (
+        <p className="text-sm text-muted">
+          {t(
+            "Los administradores del sistema dirigen todos los proyectos: no hace falta añadirlos. Lo que abren sin participar queda en Auditoría.",
+          )}
+        </p>
+      ) : null}
       <ul
         data-ui="project-members"
-        className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface"
+        className="empty:hidden divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface"
       >
         {project.members.map((member) => {
           const Icon = ICONS[member.kind];
@@ -170,16 +177,13 @@ function Add({
   const load = useCallback(
     async (query: string): Promise<Person[]> => {
       const answer = await projectCandidates({ data: { id: project.id, kind, query } });
-      return answer.ok
-        ? answer.found.map((one) => ({
-            id: one.id,
-            name: one.name,
-            loginName: one.detail,
-            off: one.off
-              ? t("Su rol no permite usar los proyectos: se cambia en Administración.")
-              : "",
-          }))
-        : [];
+      if (!answer.ok) throw new Error(answer.error);
+      return answer.found.map((one) => ({
+        id: one.id,
+        name: one.name,
+        loginName: one.detail,
+        off: one.off ? t("Su rol no permite usar los proyectos: se cambia en Administración.") : "",
+      }));
     },
     [project.id, kind],
   );

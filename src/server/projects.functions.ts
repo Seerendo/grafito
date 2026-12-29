@@ -14,7 +14,7 @@ import {
 } from "@/server/projects/catalog";
 import { audit, configured, door, notePassing, noteReading } from "@/server/projects/door";
 import { changeMember, enterMember } from "@/server/projects/member-door";
-import { memberCandidates, peopleIn } from "@/server/projects/members";
+import { memberCandidates, assignableIn } from "@/server/projects/members";
 import {
   archiveProject,
   createProject,
@@ -48,7 +48,7 @@ const day = z.iso.date();
 // ── Projects ─────────────────────────────────────────────────────────────────
 
 const listShape = z.object({
-  all: z.boolean().default(false),
+  all: z.boolean().optional(),
   archived: z.boolean().default(false),
   templates: z.boolean().default(false),
   query: z.string().max(120).default(""),
@@ -224,7 +224,7 @@ export const projectPeople = createServerFn({ method: "GET" })
   .validator((input: unknown) => idShape.parse(input))
   .handler(
     door(idShape, async (context, data) => {
-      const people = await peopleIn(context.sql, context.actor, data.id);
+      const people = await assignableIn(context.sql, context.actor, data.id);
       await noteReading(context, data.id);
       return { people };
     }),
