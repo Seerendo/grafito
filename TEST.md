@@ -4275,6 +4275,29 @@ Review of phases 12 and 13, with the server tests of `tests/server/desk*.test.ts
 | The options of a list are apart from each other, the one pointed at from the chosen one                                                                       | ✅     |
 | One's own role, people of no projects and a project of others are refused; the history says `mcp`                                                             | ✅     |
 
+### Round 221: the plan in a narrow window
+
+Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 382 and 485 wide.
+
+| Test                                                                                                                                      | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| The button to the drawing and to the list is whole, uncovered and in the same place, there and back twice; what is used less is in a menu | ✅     |
+| The list by date says how many packages it leaves out and what each one is inside of; **Jerarquía** shows all, and folds                  | ✅     |
+| Duration and progress by their names: 40 % fills 40 % of the bar, and 100 % without dates has no bar                                      | ✅     |
+| In the drawing the title goes under the reference, and a press on a row shows it whole, without opening it                                | ✅     |
+| A package opened from the calendar is shown in the window of the projects that was there: minimized, behind, or not drawn yet             | ✅     |
+| Restored from the taskbar at 485, the tabs are whole, apart and inside the window                                                         | ✅     |
+| In a narrow calendar the week is called **3 días** (`tests/e2e/calendar.e2e.mjs`)                                                         | ✅     |
+
+### Round 222: details, chat and roles in a narrow window
+
+| Test                                                                                                                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| At 382, as a list and as tiles, the details of a file open over the folder with size, created and modified; Escape and its button close them and give the focus back (`desktop-explorer.e2e.mjs`) | ✅     |
+| Enlarged they are beside the icons; small again, the button says they are not seen, and one press brings them                                                                                     | ✅     |
+| Without the key of the person, a search of the chat says that the encrypted messages were not searched; with it, no longer (`chat-encryption.e2e.mjs`)                                            | ✅     |
+| **Nuevo rol** is in the row of the title at 382 (`admin-tools.e2e.mjs`)                                                                                                                           | ✅     |
+
 ## Useful commands
 
 ```bash
