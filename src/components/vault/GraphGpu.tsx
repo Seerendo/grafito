@@ -2,6 +2,7 @@ import { inferred, type DisplayEdge as Edge } from "@/domain/vault/discovery";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Graph } from "@cosmos.gl/graph";
 import { cappedFit, graphClickIntent, type GraphNode } from "@/domain/vault/graph";
+import { placeNearNeighbours } from "@/domain/vault/graph-motion";
 import type { NodeAnalysis } from "@/domain/graph-pack";
 import {
   discoveryColors,
@@ -34,6 +35,9 @@ const STYLE: Record<GraphKind, number> = { wiki: 0, referencia: 1, llama: 2 };
 const MAX_LABELS = 300;
 /** Layout steps computed before a mostly new graph is first shown. */
 const PRE_STEPS = 220;
+/** How long colours and sizes take to change, and a document to appear (ms). */
+const TINT_MS = 220;
+const APPEAR_MS = 520;
 
 export function GraphGpu({
   nodes,
@@ -97,6 +101,10 @@ export function GraphGpu({
     onOpen,
     analysis,
     clusterKey: "",
+    /** The person asked the system for less motion: everything changes at once. */
+    reduced: false,
+    /** When a mostly new graph began to appear: its names come in with it. */
+    appearedAt: -Infinity,
     path: null as string[] | null,
     marked: null as string[] | null,
     onPathTo,
@@ -120,6 +128,7 @@ export function GraphGpu({
     let frame = 0;
     const state = live.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    state.reduced = reduced;
 
     const drawLabels = () => {
       if (frame) return;
@@ -164,6 +173,8 @@ export function GraphGpu({
         context.font = "12px Outfit, sans-serif";
         context.textAlign = "center";
         context.textBaseline = "top";
+        const since = performance.now() - state.appearedAt;
+        context.globalAlpha = Math.min(1, Math.max(0, (since - APPEAR_MS / 2) / (APPEAR_MS / 2)));
         for (const [index, position] of shown) {
           const node = state.nodes[index];
           if (!node) continue;
@@ -212,7 +223,8 @@ export function GraphGpu({
         linkGreyoutOpacity: 0.12,
         enableDrag: true,
         fitViewOnInit: false,
-        // Data changes snap; motion comes from the layout alone.
+        // Positions move with the layout alone; paintGraph() asks for a transition of its own when
+        // colours and sizes change.
         transitionDuration: 0,
         simulationGravity: 0.1,
         simulationRepulsion: spread ? 3 : 1.6,
@@ -350,8 +362,11 @@ export function GraphGpu({
     else graph.fitView(duration, padding);
   }
 
-  /** Colours that depend on the active node: it and its links stand out. */
-  function paintGraph(graph: Graph) {
+  /**
+   * Colours that depend on the active node: it and its links stand out. They change over
+   * `duration` ms. `hidden` documents are given no size, so the next paint makes them grow.
+   */
+  function paintGraph(graph: Graph, duration = TINT_MS, hidden?: ReadonlySet<number>) {
     const state = live.current;
     const paint = state.paint ?? readPaint();
     const active = state.activeId ? state.index.get(state.activeId) : undefined;
@@ -378,7 +393,7 @@ export function GraphGpu({
       strokes.set(stroke, index * 4);
       // Importance (PageRank, 0–1000) grows the node; without it every node is alike.
       const base = found ? 9 + 15 * Math.sqrt(found.rank / 1000) : node.pinned ? 15 : 12;
-      sizes[index] = index === active ? Math.max(20, base + 4) : base;
+      sizes[index] = hidden?.has(index) ? 0 : index === active ? Math.max(20, base + 4) : base;
     });
     // A path greys out the rest and draws its links in the accent colour.
     const steps = new Set<string>();
@@ -399,6 +414,12 @@ export function GraphGpu({
         inferred(edge.kind) ? rgba(discoveryColors[edge.kind]) : hot ? paint.accent : paint.line,
         index * 4,
       );
+      // A link shows with the later of its two ends.
+      if (
+        hidden &&
+        (hidden.has(state.index.get(edge.from) ?? -1) || hidden.has(state.index.get(edge.to) ?? -1))
+      )
+        linkColors[index * 4 + 3] = 0;
     });
     graph.setPointColors(colors);
     graph.setPointStrokeColors(strokes);
@@ -410,7 +431,7 @@ export function GraphGpu({
       highlightedPointIndices: chain ? pathIndices() : state.marked ? markedIndices() : undefined,
       highlightedLinkIndices: chain ? pathLinks : state.marked ? [] : undefined,
     });
-    graph.render();
+    graph.render(undefined, state.reduced ? 0 : duration);
     state.drawLabels();
   }
 
@@ -477,14 +498,13 @@ export function GraphGpu({
     const fresh = unknown > nodes.length * 0.3;
     const center = 4096;
     const spread = Math.max(200, Math.sqrt(nodes.length) * 40);
-    const positions = new Float32Array(nodes.length * 2);
+    const positions = new Float32Array(nodes.length * 2).fill(Number.NaN);
     const shapes = new Float32Array(nodes.length);
+    const joining = new Set<number>();
     nodes.forEach((node, index) => {
       const known = previous.get(node.id);
-      const angle = Math.random() * Math.PI * 2;
-      const distance = Math.sqrt(Math.random()) * spread;
-      positions[index * 2] = known?.[0] ?? center + Math.cos(angle) * distance;
-      positions[index * 2 + 1] = known?.[1] ?? center + Math.sin(angle) * distance;
+      if (known) positions.set(known, index * 2);
+      if (!known) joining.add(index);
       shapes[index] = SHAPE[node.kind];
     });
     const links = new Float32Array(edges.length * 2);
@@ -499,6 +519,15 @@ export function GraphGpu({
       styles[at] = inferred(edge.kind) ? 1 : STYLE[edge.kind];
       at += 1;
     }
+    // A few documents joining the graph grow out of what they are linked to.
+    if (!fresh) placeNearNeighbours(positions, links.subarray(0, at * 2), 2, 20);
+    for (let index = 0; index < nodes.length; index += 1) {
+      if (Number.isFinite(positions[index * 2]!)) continue;
+      const angle = Math.random() * Math.PI * 2;
+      const distance = Math.sqrt(Math.random()) * spread;
+      positions[index * 2] = center + Math.cos(angle) * distance;
+      positions[index * 2 + 1] = center + Math.sin(angle) * distance;
+    }
     state.steered = false;
     graph.setPinnedPoints(null);
     graph.setPointPositions(positions, true);
@@ -507,13 +536,17 @@ export function GraphGpu({
     graph.setLinkStyles(styles.subarray(0, at));
     neighboursOf(state.activeId);
     applyClusters(graph);
-    paintGraph(graph);
+    paintGraph(graph, 0, state.reduced ? undefined : joining);
     graph.render(fresh ? 1 : 0.15, 0);
     // Settle most of the layout on the GPU before the first frame, so it is not watched
     // shrinking and the camera frames it once.
     if (fresh) for (let step = 0; step < PRE_STEPS; step += 1) graph.step();
     frameView(graph, 0);
     graph.start(fresh ? 0.25 : 0.15);
+    if (joining.size > 0 && !state.reduced) {
+      if (fresh) state.appearedAt = performance.now();
+      paintGraph(graph, APPEAR_MS);
+    }
   }
 
   function neighboursOf(id: string | null) {

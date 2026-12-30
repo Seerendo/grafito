@@ -593,6 +593,9 @@ export const en: Record<string, string> = {
   "Cambiar nombre, rol o contraseña": "Change name, role or password",
   Portafolios: "Portfolios",
   // Plugins and themes.
+  Efectos: "Effects",
+  "Halos, pulsos de luz y giro lento del grafo en 3D":
+    "Halos, pulses of light and a slow turn of the 3D graph",
   Grafo: "Graph",
   Mermaid: "Mermaid",
   Vínculos: "Links",
