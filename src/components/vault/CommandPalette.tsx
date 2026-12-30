@@ -71,8 +71,9 @@ export function CommandPalette({
   const chosen =
     tab === ALL ? places.slice(0, TOGETHER) : places.filter((place) => place.id === tab);
   const here = tab === HERE || tab === ALL || !chosen.length;
+  const discovers = can(PERMISSION.notesRead) && can(PERMISSION.discoveryUse);
   const [topicMode, setTopicMode] = useState(false);
-  const byTopic = topicMode && tab === HERE && can(PERMISSION.notesRead);
+  const byTopic = topicMode && tab === HERE && discovers;
   const [limit, setLimit] = useState(PAGE_SIZE);
   const local = useLocalSearch(
     documents,
@@ -110,7 +111,7 @@ export function CommandPalette({
   }, [open, forget, owner]);
 
   if (!open) return null;
-  if (spaces && tab === HERE && can(PERMISSION.notesRead))
+  if (spaces && tab === HERE && discovers)
     return (
       <SmartSpaces
         key={owner}
@@ -290,7 +291,7 @@ export function CommandPalette({
                 </option>
               ))}
             </select>
-            {tab === HERE && can(PERMISSION.notesRead) ? (
+            {tab === HERE && discovers ? (
               <button
                 type="button"
                 data-ui="search-topic"
@@ -307,7 +308,7 @@ export function CommandPalette({
                 {t("Por tema")}
               </button>
             ) : null}
-            {tab === HERE && can(PERMISSION.notesRead) ? (
+            {tab === HERE && discovers ? (
               <button
                 type="button"
                 data-ui="open-spaces"

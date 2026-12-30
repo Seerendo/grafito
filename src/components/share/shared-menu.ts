@@ -144,14 +144,22 @@ export function sharedMenu(
                 label: t("Portafolio"),
                 onClick: () => dialog({ type: "shared-portfolio", shareId, parentId: here }),
               },
-              {
-                label: t("Tabla"),
-                onClick: () => void newSharedTable(shareId, here).then(done),
-              },
-              {
-                label: t("Aplicación"),
-                onClick: () => void newSharedApp(shareId, here).then(done),
-              },
+              ...(can(PERMISSION.tablesUse)
+                ? [
+                    {
+                      label: t("Tabla"),
+                      onClick: () => void newSharedTable(shareId, here).then(done),
+                    },
+                  ]
+                : []),
+              ...(can(PERMISSION.appsUse)
+                ? [
+                    {
+                      label: t("Aplicación"),
+                      onClick: () => void newSharedApp(shareId, here).then(done),
+                    },
+                  ]
+                : []),
             ],
           },
           { label: t("Subir archivo"), onClick: () => pickAndUpload(shareId, here) },

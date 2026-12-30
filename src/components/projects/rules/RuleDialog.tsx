@@ -248,6 +248,7 @@ function When({
   states: State[];
   onChange: (next: Trigger) => void;
 }) {
+  const desk = usePluginEnabled("mesa");
   return (
     <>
       <Select
@@ -255,7 +256,7 @@ function When({
         value={value.on}
         onChange={(on) => onChange(startTrigger(on as Trigger["on"]))}
       >
-        {TRIGGERS.map((on) => (
+        {TRIGGERS.filter((on) => on !== "sla" || desk || value.on === "sla").map((on) => (
           <option key={on} value={on}>
             {t(TRIGGER_NAME[on])}
           </option>

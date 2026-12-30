@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { isOfficeFile } from "@/app/office";
+import { can, inRole } from "@/app/permissions";
+import { PERMISSION, type PermissionKey } from "@/domain/permissions";
+import { isAppName } from "@/domain/vault/app";
 import { isDrawingName } from "@/domain/vault/drawing";
 import { isLatexName } from "@/domain/vault/latex";
 import { isTableName } from "@/domain/vault/table";
@@ -14,9 +17,26 @@ const TOGETHER_MS = 4_000;
 export type Viewers = { me: { id: string; name: string } | null; people: DocViewer[] };
 const NOBODY: Viewers = { me: null, people: [] };
 
+/** The permission a file is changed with, besides that of editing: that of what makes it. */
+function madeWith(name: string): PermissionKey | null {
+  if (isTableName(name)) return PERMISSION.tablesUse;
+  if (isAppName(name)) return PERMISSION.appsUse;
+  if (isDrawingName(name)) return PERMISSION.drawingsUse;
+  if (isLatexName(name)) return PERMISSION.latexUse;
+  return isOfficeFile(name) ? PERMISSION.officeUse : null;
+}
+
+/** Whether their role, and what is on now, let them change this file. */
+export function mayChangeFile(name = ""): boolean {
+  const key = madeWith(name);
+  // With LaTeX off its source is still changed: what is off is the compiler.
+  return !key || (key === PERMISSION.latexUse ? inRole(key) : can(key));
+}
+
 /** Files that whoever may change them opens ready to edit; the rest are only viewed. */
 export const editsInPlace = (name = ""): boolean =>
-  isTableName(name) || isDrawingName(name) || isLatexName(name) || isOfficeFile(name);
+  (isTableName(name) || isDrawingName(name) || isLatexName(name) || isOfficeFile(name)) &&
+  mayChangeFile(name);
 
 /**
  * Who else has a document of any kind in front of them, and that this person does, viewing or

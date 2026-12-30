@@ -29,6 +29,8 @@ export async function storeDrawing(
 > {
   if (!allows(user.profile, PERMISSION.notesEdit))
     return { ok: false, error: "Tu rol no puede editar." };
+  if (!allows(user.profile, PERMISSION.drawingsUse))
+    return { ok: false, error: "Tu rol no puede cambiar dibujos." };
   const ownerId = input.shareId
     ? ((await editableTarget(sql, user.id, input.shareId, input.docId))?.ownerId ?? null)
     : user.id;

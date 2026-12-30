@@ -1,7 +1,7 @@
 /**
  * Somebody of another instance, here (docs/FEDERATION-PEOPLE-DESIGN.md, 6). They have the role of
  * their instance, which its administrators change within this list; the database refuses the rest
- * (migrations/0094_federation_people.sql).
+ * (migrations/0094_federation_people.sql, 0137).
  */
 
 /** Where their accounts come from (app_user_role.source). */
@@ -23,6 +23,13 @@ export const GUEST_PERMISSIONS: readonly string[] = [
   "calendar.use",
   "chat.use",
   "calls.use",
+  "tables.use",
+  "apps.use",
+  "office.use",
+  "signatures.use",
+  "drawings.use",
+  "latex.use",
+  "discovery.use",
 ];
 /** What their role has when it is made. */
 export const GUEST_START: readonly string[] = ["notes.read", "files.download"];

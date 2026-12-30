@@ -29,8 +29,9 @@ export type Module = {
   /** It cannot be on without these. */
   needs?: readonly string[];
   /**
-   * The permission without which nothing of it can be used. While the module is off nobody has it,
-   * an administrator either (server/profile.ts), and so it is gone wherever it is asked for.
+   * The permission without which nothing of it can be used; of what makes documents, created nor
+   * changed, for they are still read. While the module is off nobody has it, an administrator
+   * either (server/profile.ts), and so it is gone wherever it is asked for.
    */
   opens?: string;
   /** Addresses that go through it, although what they give is of other modules. */

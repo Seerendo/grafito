@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
+import { usePluginEnabled } from "@/app/plugins";
 import { officeStatus } from "@/server/office.functions";
 
 /** Client Office editor availability and supported files; see server/office.ts. */
@@ -23,6 +24,7 @@ function officeAvailable(): Promise<boolean> {
 }
 
 export function useOfficeEnabled(): boolean {
+  const on = usePluginEnabled("office");
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -33,7 +35,7 @@ export function useOfficeEnabled(): boolean {
       cancelled = true;
     };
   }, []);
-  return enabled;
+  return enabled && on;
 }
 
 /** Incrementing this counter reopens an editor with restored content after a file-version restore. */

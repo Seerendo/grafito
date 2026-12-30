@@ -10,7 +10,7 @@ import {
 import { formatRef } from "@/domain/projects/refs";
 import type { Sql } from "@/lib/db";
 import { readPolicy } from "@/server/classification";
-import { extensionActive } from "@/server/extensions";
+import { MODULE_OFF, moduleOn } from "@/server/switches";
 import { LEVEL, levelIn, ProjectError } from "@/server/projects/access";
 import { formFor } from "@/server/projects/forms";
 import { addComment } from "@/server/projects/package-parts";
@@ -42,9 +42,9 @@ type Door = { id: string; project_id: string; intake_by: string | null; level: L
 /** Whether what comes in through a queue may, with who answers for it. */
 async function holds(sql: Sql, queue: Door): Promise<string> {
   const by = queue.intake_by;
+  if (!(await moduleOn(sql, "mesa"))) throw new ProjectError(MODULE_OFF, "missing");
   if (
     !by ||
-    !(await extensionActive(sql, "proyectos")) ||
     !(await readPolicy(sql))[queue.level].publicLink ||
     (await levelIn(sql, by, queue.project_id)) < LEVEL.manage
   )

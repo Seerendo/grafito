@@ -33,7 +33,8 @@ export const smartSpaces = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const owner = context.userId;
     const sql = await requireLease(owner);
-    if (!allows(await readUserProfile(sql, owner), PERMISSION.notesRead))
+    const profile = await readUserProfile(sql, owner);
+    if (!allows(profile, PERMISSION.notesRead) || !allows(profile, PERMISSION.discoveryUse))
       throw new Error("Sin permiso.");
     if ("query" in data) {
       const rule = parseFileQuery(data.query);

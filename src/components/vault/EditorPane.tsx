@@ -1,3 +1,4 @@
+import { usePluginEnabled } from "@/app/plugins";
 import { PlaceTrail, type PlaceStep } from "./PlaceTrail";
 import { trailTo } from "@/domain/vault/desktop";
 import { useDesktopWindows } from "@/app/desktop-windows";
@@ -128,6 +129,7 @@ export function EditorPane({
   const can = usePermissions();
   const canLink = useCanLink();
   const canEdit = can(PERMISSION.notesEdit);
+  const signs = usePluginEnabled("firmas");
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const readRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLPreElement>(null);
@@ -530,7 +532,7 @@ export function EditorPane({
                       }}
                     />
                   ) : null}
-                  {document.file && isPdfFile(document.file.name, document.file.mime) ? (
+                  {signs && document.file && isPdfFile(document.file.name, document.file.mime) ? (
                     <MenuButton
                       icon={<BadgeCheck className="size-4" />}
                       label={t("Firmas…")}

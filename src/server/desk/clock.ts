@@ -1,4 +1,4 @@
-import { count, type Clock, type SlaEvent, type Step } from "@/domain/desk/clock";
+import { count, withoutPauses, type Clock, type SlaEvent, type Step } from "@/domain/desk/clock";
 import type { Sql } from "@/lib/db";
 import { claimJob } from "@/server/jobs";
 import { holdProject, writeChange } from "@/server/projects/access";
@@ -72,11 +72,21 @@ async function lookAt(sql: Sql, id: string, projectId: string, now: number): Pro
         and (priority_id is null or priority_id = ${ticket.priority_id})
       order by priority_id nulls last limit 1
     `;
-    const steps = (
+    const off = await tx<{ from_at: number; to_at: number | null }>`
+      select from_at, to_at from desk_pause order by from_at
+    `;
+    const states = (
       await tx<{ at: number; status_id: string; closed: boolean }>`
         select at, status_id, closed from desk_state where package_id = ${id} order by id
       `
     ).map((one): Step => ({ at: Number(one.at), statusId: one.status_id, closed: one.closed }));
+    const steps = withoutPauses(
+      states,
+      off.map((one) => ({
+        from: Number(one.from_at),
+        to: one.to_at === null ? null : Number(one.to_at),
+      })),
+    );
     const hours = await hoursOfProject(tx, projectId);
     const pauses = new Set(ticket.pauses);
     const events: SlaEvent[] = [];

@@ -3,6 +3,8 @@ import { blockUnsafeBlob } from "@/server/clamav";
 import { getBlob, maxUploadBytes, putBlob } from "@/server/blobs";
 import { newFileKey } from "@/server/files";
 import { officeTokenStillGranted, readOfficeToken } from "@/server/office";
+import { PERMISSION } from "@/domain/permissions";
+import { allows, readPermissionGrants } from "@/server/profile";
 import { editableTarget } from "@/server/share";
 import { getDoc, replaceFile } from "@/server/vault";
 
@@ -42,6 +44,10 @@ export const Route = createFileRoute("/wopi/files/$id/contents")({
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (bytes.byteLength > (await maxUploadBytes(sql)))
           return new Response("Too large", { status: 413 });
+        // What the role may do is asked again too: it may have changed since it was opened.
+        const grants = await readPermissionGrants(sql, token.u);
+        if (![PERMISSION.notesEdit, PERMISSION.officeUse].every((key) => allows(grants, key)))
+          return new Response("Access revoked", { status: 403 });
         // Recheck shared edit permission on every save.
         if (token.s && !(await editableTarget(sql, token.u, token.s, params.id))) {
           return new Response("Access revoked", { status: 403 });

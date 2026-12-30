@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/ui/Modal";
 import { listPlugins } from "@/server/admin.functions";
-import { pluginFlagsFresh, setPluginFlags } from "@/app/plugins";
+import { pluginEnabled, pluginFlagsFresh, setPluginFlags } from "@/app/plugins";
 import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
@@ -128,7 +128,8 @@ function VaultWorkspace() {
   const setPalette = useVault((state) => state.setPalette);
   // The graph needs the permission, the Grafo plugin and Grafeno answering.
   const canGraph = useGraphAvailable();
-  useDiscoverySync(owner, canGraph);
+  const canDiscover = useCan(PERMISSION.discoveryUse);
+  useDiscoverySync(owner, canGraph && canDiscover);
   const graphOnRef = useRef(canGraph);
   graphOnRef.current = canGraph;
   useEffect(() => {
@@ -883,6 +884,7 @@ function VaultDialogs() {
   if (!dialog) return null;
 
   if (dialog.type === "signatures") {
+    if (!pluginEnabled("firmas")) return null;
     return (
       <SignatureDialog
         docId={dialog.docId}

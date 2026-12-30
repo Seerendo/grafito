@@ -39,7 +39,7 @@ export const appOpen = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await tableAccess(context.userId, data, false);
+    const ctx = await tableAccess(context.userId, data, false, PERMISSION.appsUse);
     if (!ctx || !(await appDocument(ctx.sql, ctx.ownerId, data.docId)))
       return { ok: false as const, error: "No puedes ver esta aplicación." };
     const design = await readDesign(ctx.sql, ctx.ownerId, data.docId);
@@ -58,12 +58,14 @@ export const appOpen = createServerFn({ method: "GET" })
       kind: "document",
       targetId: data.docId,
     });
+    const published = owner?.canShare ? await isPublished(ctx.sql, ctx.ownerId, data.docId) : false;
     return {
       ok: true as const,
       canEdit: ctx.canEdit,
       canPrint,
-      canPublish: Boolean(owner?.canShare),
-      published: owner?.canShare ? await isPublished(ctx.sql, ctx.ownerId, data.docId) : false,
+      // What is published can always be withdrawn.
+      canPublish: Boolean(owner?.canShare) && (published || ctx.may),
+      published,
       design,
       tables,
     };
@@ -79,7 +81,7 @@ export const appRows = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await tableAccess(context.userId, data, false);
+    const ctx = await tableAccess(context.userId, data, false, PERMISSION.appsUse);
     const found = ctx && (await appTables(ctx)(data.tableId, data.ownerId));
     if (!ctx || !found) return { ok: false as const, error: "No puedes ver esta tabla." };
     const { rows, ...read } = await readColumns(
@@ -106,7 +108,7 @@ export const appSave = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await tableAccess(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true, PERMISSION.appsUse);
     if (!ctx || !(await appDocument(ctx.sql, ctx.ownerId, data.docId)))
       return { ok: false as const, error: "No puedes cambiar esta aplicación." };
     const design = cleanDesign(data);
@@ -123,7 +125,7 @@ export const appPropose = createServerFn({ method: "POST" })
     where.extend({ tables: z.array(source).min(1).max(MAX_TABLES) }).parse(input),
   )
   .handler(async ({ context, data }) => {
-    const ctx = await tableAccess(context.userId, data, true);
+    const ctx = await tableAccess(context.userId, data, true, PERMISSION.appsUse);
     if (!ctx || !(await appDocument(ctx.sql, ctx.ownerId, data.docId)))
       return { ok: false as const, error: "No puedes cambiar esta aplicación." };
     const find = appTables(ctx);
@@ -149,7 +151,9 @@ export const appSharedTables = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
-    return allows(profile, PERMISSION.notesRead) ? sharedTables(sql, context.userId) : [];
+    return allows(profile, PERMISSION.notesRead) && allows(profile, PERMISSION.appsUse)
+      ? sharedTables(sql, context.userId)
+      : [];
   });
 
 /**
@@ -163,11 +167,12 @@ export const appFromTable = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const { userId } = context;
-    const ctx = await tableAccess(userId, data, false);
+    const ctx = await tableAccess(userId, data, false, PERMISSION.appsUse);
     const found = ctx && (await appTables(ctx)(data.docId));
     if (!ctx || !found) return { ok: false as const, error: "No puedes ver esta tabla." };
     const profile = await readUserProfile(ctx.sql, userId);
-    if (!allows(profile, PERMISSION.filesUpload) || !allows(profile, PERMISSION.notesEdit))
+    const needed = [PERMISSION.filesUpload, PERMISSION.notesEdit, PERMISSION.appsUse];
+    if (!needed.every((key) => allows(profile, key)))
       return { ok: false as const, error: "Tu rol no permite crear aplicaciones." };
     try {
       const made = await createApp(ctx.sql, userId, {

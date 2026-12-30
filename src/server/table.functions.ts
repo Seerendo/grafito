@@ -10,6 +10,7 @@ import {
   MAX_WIDGETS,
   WIDGET_KINDS,
 } from "@/domain/vault/pivot";
+import { PERMISSION } from "@/domain/permissions";
 import { FIELD_TYPES, MAX_FROZEN, VIEW_MODES } from "@/domain/vault/table";
 import { requireLease } from "@/server/lease";
 import { tableAccess } from "@/server/table-access";
@@ -61,7 +62,14 @@ export const tableOpen = createServerFn({ method: "GET" })
     const ctx = await tableAccess(context.userId, data, false);
     if (!ctx) return { ok: false as const, error: "No puedes ver esta tabla." };
     const table = await readTable(ctx.sql, ctx.ownerId, data.docId, ctx.viewer);
-    return { ok: true as const, canEdit: ctx.canEdit, ...table };
+    // A form that is out can be withdrawn by whoever edits, with their role's tables or without.
+    const canRevoke =
+      ctx.canEdit ||
+      Boolean(
+        table.form?.enabled &&
+        (await tableAccess(context.userId, data, true, PERMISSION.notesEdit)),
+      );
+    return { ok: true as const, canEdit: ctx.canEdit, canRevoke, ...table };
   });
 
 /** Changes from other users since the supplied timestamp. */
@@ -294,7 +302,8 @@ export const tableRevokeForm = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => where.parse(input))
   .handler(async ({ context, data }) => {
-    const ctx = await tableAccess(context.userId, data, true);
+    // Withdrawing what is out asks for no more than editing.
+    const ctx = await tableAccess(context.userId, data, true, PERMISSION.notesEdit);
     if (!ctx) return denied;
     const form = await revokeFormLink(ctx.sql, ctx.ownerId, data.docId, ctx.actor);
     if (!form) return { ok: false as const, error: "No hay un enlace que revocar." };

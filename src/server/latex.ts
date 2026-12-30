@@ -88,6 +88,12 @@ export async function storeLatex(
 > {
   if (!allows(user.profile, PERMISSION.notesEdit))
     return { ok: false, error: "Tu rol no puede editar." };
+  // Off is only the compiler: the source is still changed by whoever has it in their role.
+  if (
+    !allows(user.profile, PERMISSION.latexUse) &&
+    !user.profile.off?.includes(PERMISSION.latexUse)
+  )
+    return { ok: false, error: "Tu rol no puede cambiar documentos LaTeX." };
   const ownerId = input.shareId
     ? ((await editableTarget(sql, user.id, input.shareId, input.docId))?.ownerId ?? null)
     : user.id;

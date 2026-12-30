@@ -29,6 +29,7 @@ export const Route = createFileRoute("/api/v1/tables")({
         try {
           const { sql, userId, profile } = await apiCaller(request);
           requirePermission(profile, PERMISSION.filesUpload, "Tu rol no puede crear tablas.");
+          requirePermission(profile, PERMISSION.tablesUse, "Tu rol no puede crear tablas.");
           const body = createBody.safeParse(await readJson(request));
           if (!body.success) return apiError(400, "Se espera { title, portfolioId? }.");
           const table = await createTable(sql, userId, {

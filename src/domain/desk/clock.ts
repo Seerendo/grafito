@@ -28,6 +28,28 @@ export type Counted = {
   nextAt: number | null;
 };
 
+/** The same states without the times the service desk was off, in order: nothing runs in them. */
+export function withoutPauses(
+  steps: readonly Step[],
+  pauses: readonly { from: number; to: number | null }[],
+): Step[] {
+  let found = [...steps];
+  for (const { from, to } of pauses) {
+    const before = found.filter((step) => step.at < from);
+    const after = to === null ? [] : found.filter((step) => step.at >= to);
+    const into = before.at(-1);
+    // How it was left, whatever happened to it meanwhile.
+    const last = to === null ? undefined : found.filter((step) => step.at < to).at(-1);
+    found = [
+      ...before,
+      ...(into ? [{ ...into, at: from, closed: true }] : []),
+      ...(last && to !== null ? [{ ...last, at: to }] : []),
+      ...after,
+    ];
+  }
+  return found;
+}
+
 /**
  * What a clock has counted by `now`, or until it ended. All is worked out from the states the
  * ticket went through: null when no calendar says which hours are worked.

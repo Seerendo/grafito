@@ -1,3 +1,4 @@
+import { moduleOn } from "@/server/switches";
 import { indexBlocked, type ExtensionRules } from "@/domain/file-extensions";
 import { INDEX_CAP, indexBody } from "@/domain/search-text";
 import type { Sql } from "@/lib/db";
@@ -587,6 +588,7 @@ async function refreshProfiles(sql: Sql) {
   if (profiling || Date.now() < nextProfile || !grafenoSearchConfigured()) return;
   profiling = true;
   try {
+    if (!(await moduleOn(sql, "descubrimiento"))) return;
     if (!(await documentsEnabled(sql)) || !(await grafenoSearchUp())) return;
     await withJob(sql, "discovery-profile", 10_000, async () => {
       afterProfile = await profileStep(sql, afterProfile);

@@ -1,3 +1,5 @@
+import { PERMISSION } from "@/domain/permissions";
+import { useCan } from "@/app/permissions";
 import { FindingLabel, WatchButton } from "./DiscoveryPanel";
 import { revealDiscovery } from "@/app/discovery";
 import { discoveryColors } from "./graph-paint";
@@ -69,7 +71,9 @@ export function FileConnections({
   const [tree, setTree] = useState(false);
   const [trail, setTrail] = useState<Step[]>([]);
   const start = useRef<HTMLElement>(null);
-  const [compare, setCompare] = useState(false);
+  const [comparing, setCompare] = useState(false);
+  const discovers = useCan(PERMISSION.discoveryUse);
+  const compare = comparing && discovers;
   const [suggest, setSuggest] = useState(true);
   const [page, setPage] = useState(0);
   const step = trail.at(-1);
@@ -183,7 +187,7 @@ export function FileConnections({
         />
         {t("Incluir sugerencias")}
       </label>
-      {suggest ? (
+      {suggest && discovers ? (
         <label className="mb-2 flex min-h-7 items-center gap-2 text-xs text-muted">
           <input
             type="checkbox"

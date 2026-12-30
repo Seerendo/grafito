@@ -47,7 +47,7 @@ export const officeSession = createServerFn({ method: "POST" })
     if (!allows(profile, PERMISSION.notesRead))
       return { ok: false as const, error: "Tu rol no puede abrir documentos." };
     let ownerId: string | null = context.userId;
-    let canWrite = allows(profile, PERMISSION.notesEdit);
+    let canWrite = allows(profile, PERMISSION.notesEdit) && allows(profile, PERMISSION.officeUse);
     if (data.shareId) {
       const editable = canWrite
         ? await editableTarget(sql, context.userId, data.shareId, data.docId)

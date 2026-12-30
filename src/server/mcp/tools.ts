@@ -67,6 +67,12 @@ export async function activeExtensions(sql: Sql): Promise<Set<string>> {
 const offered = (tool: Tool, on: ReadonlySet<string> | undefined): boolean =>
   on ? on.has(moduleOf("tools", tool.spec.name)!.id) : !tool.extension;
 
+/** What makes or changes something of a module asks for its permission, besides its own. */
+const opened = (tool: Tool, profile: UserProfile): boolean => {
+  const opens = tool.writes ? moduleOf("tools", tool.spec.name)!.opens : undefined;
+  return !opens || allows(profile, opens);
+};
+
 function capsFor(profile: UserProfile): VaultCaps {
   const may = (key: string) => allows(profile, key);
   return {
@@ -111,6 +117,7 @@ export function vaultTools(
   const allowed = ALL_TOOLS.filter(
     (tool) =>
       allows(profile, tool.permission) &&
+      opened(tool, profile) &&
       !(token.readOnly && tool.writes) &&
       offered(tool, token.extensions) &&
       (!visitor || visitor.tools.includes(tool.spec.name)),

@@ -34,9 +34,10 @@ async function context(userId: string, docId: string, shareId?: string) {
   const ownerId = allows(profile, PERMISSION.notesRead)
     ? await signatureOwner(sql, userId, docId, shareId)
     : null;
-  const canRequest = ownerId
-    ? await canRequestSignatures(sql, userId, ownerId, docId, shareId)
-    : false;
+  const canRequest =
+    ownerId && allows(profile, PERMISSION.signaturesUse)
+      ? await canRequestSignatures(sql, userId, ownerId, docId, shareId)
+      : false;
   return { sql, profile, ownerId, canRequest };
 }
 
@@ -44,8 +45,13 @@ export const signatureState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => target.parse(input))
   .handler(async ({ context: auth, data }) => {
-    const { sql, ownerId, canRequest } = await context(auth.userId, data.docId, data.shareId);
-    if (!ownerId)
+    const { sql, profile, ownerId, canRequest } = await context(
+      auth.userId,
+      data.docId,
+      data.shareId,
+    );
+    // Off, the PDF is seen as it is, with what was stamped in it.
+    if (!ownerId || profile.off?.includes(PERMISSION.signaturesUse))
       return { ok: false as const, canRequest: false, isOwner: false, rows: [], copy: null };
     const rows = await listSignatures(sql, ownerId, data.docId);
     // The original says where its signatures are, to whoever can open that copy.
@@ -110,6 +116,12 @@ export const answerSignature = createServerFn({ method: "POST" })
   )
   .handler(async ({ context: auth, data }) => {
     const sql = await requireLease(auth.userId);
+    // Saying no is always possible.
+    if (
+      data.status === "signed" &&
+      !allows(await readUserProfile(sql, auth.userId), PERMISSION.signaturesUse)
+    )
+      return { ok: false as const, error: "Tu rol no puede firmar." };
     return decideSignature(sql, {
       userId: auth.userId,
       id: data.id,
@@ -248,6 +260,8 @@ export const signPdf = createServerFn({ method: "POST" })
     const profile = await readUserProfile(sql, auth.userId);
     if (!allows(profile, PERMISSION.notesRead))
       return { ok: false as const, error: "Ya no tienes acceso a este documento." };
+    if (!allows(profile, PERMISSION.signaturesUse))
+      return { ok: false as const, error: "Tu rol no puede firmar." };
     const result = await signPdfBox(sql, {
       userId: auth.userId,
       userName: profile.displayName || profile.loginName || "Alguien",
@@ -266,6 +280,7 @@ export const myPendingSignatures = createServerFn({ method: "GET" })
   .handler(async ({ context: auth }) => {
     const sql = await requireLease(auth.userId);
     const profile = await readUserProfile(sql, auth.userId);
-    if (!allows(profile, PERMISSION.notesRead)) return [];
+    if (!allows(profile, PERMISSION.notesRead) || !allows(profile, PERMISSION.signaturesUse))
+      return [];
     return pendingSignatures(sql, auth.userId);
   });

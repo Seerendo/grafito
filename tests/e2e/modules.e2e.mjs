@@ -10,6 +10,8 @@ import {
   apiKey,
   base,
   dropTree,
+  folderMenu,
+  hasTab,
   engines,
   jobEnds,
   made,
@@ -17,6 +19,7 @@ import {
   member,
   openAdmin,
   openDocument,
+  pickNew,
   pdf,
   playwright,
   query,
@@ -60,6 +63,15 @@ describe("modules", { timeout: 1_800_000 }, () => {
     JSON.parse(
       (await query(`select links_json from vault_doc where id = $1`, [id]))[0].links_json ?? "[]",
     );
+  /** From the administration, as a person does: every window open knows at once. */
+  const flip = async (id, on) => {
+    const toggle = page.locator(`[data-extension="${id}"]`).getByRole("switch");
+    if ((await toggle.getAttribute("aria-checked")) !== String(on)) await toggle.click();
+    await until(async () => {
+      const [row] = await query(`select enabled from app_plugin where id = $1`, [id]);
+      return row.enabled === on && (await toggle.getAttribute("aria-checked")) === String(on);
+    }, `${id} ${on}`);
+  };
   async function home() {
     await page.goto(`${base}/`);
     await page.locator('[data-ui="taskbar"]').waitFor();
@@ -249,6 +261,30 @@ describe("modules", { timeout: 1_800_000 }, () => {
     );
   });
 
+  test("the bridges of the graph: those that hold two parts together are pointed out", async () => {
+    const graph = page.locator('[data-ui="window"][data-kind="graph"]');
+    const bridges = graph.getByRole("button", { name: /^Puentes/ });
+    // Once Grafeno has analysed the vault that was just copied.
+    await until(
+      async () => {
+        await home();
+        await openDocument(page, ids.Uno);
+        await page.keyboard.press("Control+g");
+        return bridges.waitFor({ timeout: 6_000 }).then(
+          () => true,
+          () => false,
+        );
+      },
+      "the bridges",
+      SLOW,
+    );
+    assert.match(await bridges.innerText(), /[1-9]/);
+    await bridges.click();
+    assert.equal(await bridges.getAttribute("aria-pressed"), "true");
+    await bridges.click();
+    assert.equal(await bridges.getAttribute("aria-pressed"), "false");
+  });
+
   test("Grafo off: no graph nor mentions; the notes are the same", async () => {
     await turn("grafo", false);
     await home();
@@ -394,14 +430,6 @@ describe("modules", { timeout: 1_800_000 }, () => {
       await where.keyboard.press("Escape");
       return names.map((name) => name.trim());
     };
-    const flip = async (id, on) => {
-      const toggle = page.locator(`[data-extension="${id}"]`).getByRole("switch");
-      if ((await toggle.getAttribute("aria-checked")) !== String(on)) await toggle.click();
-      await until(async () => {
-        const [row] = await query(`select enabled from app_plugin where id = $1`, [id]);
-        return row.enabled === on && (await toggle.getAttribute("aria-checked")) === String(on);
-      }, `${id} ${on}`);
-    };
     const all = ["calendario", "chat", "api", "asistentes", "webdav"];
     // Something of each, which has to be there afterwards.
     const count = async () =>
@@ -461,6 +489,215 @@ describe("modules", { timeout: 1_800_000 }, () => {
       assert.equal(await disk(), 207);
       assert.ok((await tools()).includes("create_event"));
       assert.deepEqual(await count(), was);
+    } finally {
+      await query(`update app_plugin set enabled = true where id = any(string_to_array($1, ','))`, [
+        all.join(),
+      ]);
+      await context.close();
+    }
+  });
+
+  test("Tablas, Aplicaciones, Office, Firmas, Dibujos, Descubrimiento and Mesa: opened to be read, and back", async () => {
+    const all = ["tablas", "aplicaciones", "office", "firmas", "dibujos", "descubrimiento", "mesa"];
+    const { page: hers, context } = await signIn(browser, who);
+    hers.on("pageerror", (error) => errors.push(error.message));
+    const doc = async (tool, args) => {
+      const answer = await mcpTool(who, tool, { portfolio_id: who.dest, ...args });
+      assert.equal(answer.error, false, JSON.stringify(answer.data));
+      return answer.data.id;
+    };
+    /** What «Nuevo» offers in the folder. */
+    const offered = async () => {
+      await folderMenu(hers);
+      await hers.getByRole("menuitem", { name: "Nuevo", exact: true }).click();
+      const menu = hers.getByRole("menu", { name: "Nuevo", exact: true });
+      await menu.waitFor();
+      const names = (await menu.getByRole("menuitem").allInnerTexts()).map((name) => name.trim());
+      await hers.keyboard.press("Escape");
+      await hers.keyboard.press("Escape");
+      return names;
+    };
+    const again = async () => {
+      await hers.goto(`${base}/`);
+      await hers.locator('[data-ui="taskbar"]').waitFor();
+    };
+    const open = async (id) => {
+      await again();
+      return openDocument(hers, id);
+    };
+    /** The three links that people without an account have: whether they work. */
+    const outside = async (links, works) => {
+      const visitor = await browser.newContext();
+      try {
+        const tab = await visitor.newPage();
+        for (const [link, text] of links) {
+          await tab.goto(`${base}${link}`);
+          await tab
+            .getByText(works ? text : "Esta parte de Grafito está desactivada.")
+            .first()
+            .waitFor();
+          assert.equal(await tab.getByText(works ? "desactivada" : text).count(), 0, link);
+        }
+      } finally {
+        await visitor.close();
+      }
+    };
+    try {
+      const table = await doc("create_table", { title: "Bombas", columns: "Nombre" });
+      await mcpTool(who, "add_table_row", { table, cells: JSON.stringify({ Nombre: "Fila uno" }) });
+      const [field] = await query(`select id from data_field where doc_id = $1`, [table]);
+      await query(
+        `insert into data_row (owner_id, doc_id, id, position, cells, created_at, updated_at, updated_by)
+         values ($1, $2, 'r-e2e', 9, $3::jsonb, 1, 1, $1)`,
+        [who.userId, table, JSON.stringify({ [field.id]: "Bomba sur" })],
+      );
+      const app = await doc("create_app", { title: "Tablero" });
+      const page1 = await mcpTool(who, "save_app_page", { app, page: "Resumen", cards: "[]" });
+      assert.equal(page1.error, false, JSON.stringify(page1.data));
+      const office = await doc("create_office_file", { kind: "spreadsheet", title: "Cuentas" });
+      await again();
+      const drawings = () =>
+        query(`select id from vault_doc where user_id = $1 and file_name like '%.excalidraw'`, [
+          who.userId,
+        ]);
+      await folderMenu(hers);
+      await pickNew(hers, "Dibujo");
+      const [drawing] = await until(async () => {
+        const rows = await drawings();
+        return rows.length ? rows : null;
+      }, "a drawing");
+      const [{ id: paper }] = await query(
+        `select id from vault_doc where user_id = $1 and file_name = 'Informe.pdf'`,
+        [who.userId],
+      );
+
+      // What is out: a form, an application and a portal.
+      const token = (name) => `${name}-${org}-0123456789`;
+      await query(
+        `insert into data_form (owner_id, doc_id, title, fields, public_token, enabled, opened_at)
+         values ($1, $2, 'Pedido de bombas', $3, $4, true, 1)
+         on conflict (owner_id, doc_id) do update set public_token = excluded.public_token,
+           enabled = true, title = excluded.title, fields = excluded.fields`,
+        [who.userId, table, JSON.stringify([{ id: field.id, required: false }]), token("f")],
+      );
+      let win = await open(app);
+      await win.getByRole("button", { name: "Publicar", exact: true }).click();
+      const publish = hers.getByRole("dialog", { name: "Publicar la aplicación" });
+      await publish.getByRole("button", { name: "Publicar", exact: true }).click();
+      const [published] = await until(async () => {
+        const rows = await query(`select public_token from app_link where doc_id = $1`, [app]);
+        return rows.length ? rows : null;
+      }, "the application is out");
+      await query("insert into app_org (id, name) values ($1, $1) on conflict do nothing", [org]);
+      await query(
+        `insert into project (id, org_id, name, state_id, last_number, created_at, updated_at)
+         values ($1, $1, 'Con mesa', 'project-active', 0, 0, 0)`,
+        [org],
+      );
+      const code = `MS${Date.now().toString(36).slice(-6).toUpperCase()}`;
+      await query("insert into project_code (code, project_id, created_at) values ($1, $2, 0)", [
+        code,
+        org,
+      ]);
+      await query(
+        `insert into project_type (project_id, type_id, flow_id, flow_number)
+         select $1, id, flow_id, 1 from work_type where id = 'incident'`,
+        [org],
+      );
+      await query(
+        `insert into project_member (id, project_id, role_id, user_id, added_at)
+         values ($1, $1, 'direccion', $2, 0)`,
+        [org, who.userId],
+      );
+      await query(
+        `insert into desk_queue (id, project_id, name, type_id, intake_by, portal, slug, created_at, updated_at)
+         values ($1, $1, 'Ayuda con las bombas', 'incident', $2, true, $1, 0, 0)`,
+        [org, who.userId],
+      );
+      const links = [
+        [`/f/${token("f")}`, "Pedido de bombas"],
+        [`/a/${published.public_token}`, "Tablero"],
+        [`/desk/${org}`, "Ayuda con las bombas"],
+      ];
+      await outside(links, true);
+      const support = async (there) => {
+        await hers.goto(`${base}/projects?project=${code}`);
+        await hers.getByRole("heading", { name: "Con mesa" }).first().waitFor();
+        await until(async () => (await hasTab(hers, "Soporte")) === there, `Soporte: ${there}`);
+      };
+      await support(true);
+      await again();
+      const [before, hadTools] = [await offered(), await tools()];
+      const made = ["Dibujo", "Tabla", "Aplicación"];
+      for (const name of made) assert.ok(before.includes(name), before.join());
+
+      // A table open to be changed when they are switched off.
+      win = await open(table);
+      await win.getByText("Bomba sur").first().waitFor();
+      await win.getByRole("button", { name: "Importar CSV" }).waitFor();
+      await openAdmin(page, "Extensiones");
+      await page.locator("[data-extension]").first().waitFor();
+      for (const id of all) await flip(id, false);
+      await win.getByRole("button", { name: "Importar CSV" }).waitFor({ state: "detached" });
+      assert.ok(await win.getByText("Bomba sur").first().isVisible());
+      await new Promise((resolve) => setTimeout(resolve, 5_500));
+
+      await outside(links, false);
+      const left = await tools();
+      const gone = hadTools.filter((name) => !left.includes(name));
+      for (const name of ["create_table", "create_app", "create_office_file", "save_app_page"])
+        assert.ok(gone.includes(name), name);
+      for (const name of ["read_note", "create_note", "list_projects"])
+        assert.ok(left.includes(name), name);
+      await again();
+      const now = await offered();
+      assert.deepEqual(
+        before.filter((name) => !now.includes(name) && made.includes(name)),
+        made
+          .filter((name) => before.includes(name))
+          .sort((a, b) => before.indexOf(a) - before.indexOf(b)),
+      );
+      assert.equal(now.filter((name) => /Documento de|Hoja|Presentación/.test(name)).length, 0);
+      await support(false);
+
+      // Each document opens, to be read.
+      win = await open(table);
+      await win.getByText("Bomba sur").first().waitFor();
+      assert.equal(await win.getByRole("button", { name: "Importar CSV" }).count(), 0);
+      win = await open(app);
+      await win.locator('[data-ui="app-view"]').waitFor();
+      assert.equal(await win.getByRole("button", { name: "Añadir página" }).count(), 0);
+      win = await open(drawing.id);
+      await win.locator('[data-ui="drawing"] canvas').first().waitFor();
+      assert.equal(await win.locator('[data-ui="drawing"] .App-toolbar').count(), 0);
+      win = await open(paper);
+      await win.locator("canvas").first().waitFor();
+      assert.equal(await win.getByRole("button", { name: /firma/i }).count(), 0);
+      win = await open(office);
+      await win.getByText("Cuentas.xlsx").first().waitFor();
+      assert.equal(await win.locator("iframe").count(), 0);
+      // The search is that of always, without topics.
+      await again();
+      await hers.keyboard.press("Control+k");
+      await hers.locator('[data-ui="search-extension"]').waitFor();
+      assert.equal(
+        await hers.locator('[data-ui="search-topic"], [data-ui="open-spaces"]').count(),
+        0,
+      );
+
+      for (const id of all) await flip(id, true);
+      await new Promise((resolve) => setTimeout(resolve, 5_500));
+      await outside(links, true);
+      await support(true);
+      assert.deepEqual((await tools()).sort(), hadTools.sort());
+      await again();
+      assert.deepEqual(await offered(), before);
+      win = await open(table);
+      await win.getByRole("button", { name: "Importar CSV" }).waitFor();
+      win = await open(office);
+      await win.locator("iframe").first().waitFor();
+      win = await open(paper);
+      await win.getByRole("button", { name: /firma/i }).first().waitFor();
     } finally {
       await query(`update app_plugin set enabled = true where id = any(string_to_array($1, ','))`, [
         all.join(),

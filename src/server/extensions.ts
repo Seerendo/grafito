@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { isLightHub } from "@/domain/federation/light";
+import { MODULES } from "@/domain/modules/catalog";
 import { canSwitch, extensionActive as activeFor } from "@/domain/extensions";
 import { grafeno, grafenoProblem, grafenoReachable } from "./graph/grafeno";
 import { latexUrl } from "./latex";
@@ -145,7 +146,7 @@ export async function readExtensions(sql: Sql, fresh = false): Promise<Extension
     enabled: unknown;
     built_in: unknown;
   }>`select id, name, description, enabled, built_in from app_plugin order by name`;
-  return Promise.all(
+  const states = await Promise.all(
     rows.map(async (row) => {
       const check = await checkExtension(row.id, fresh);
       const enabled = flag(row.enabled);
@@ -160,6 +161,12 @@ export async function readExtensions(sql: Sql, fresh = false): Promise<Extension
       };
     }),
   );
+  const paused = new Set(states.filter((one) => !one.active).map((one) => one.id));
+  // One that needs another is not there without it.
+  return states.map((one) => {
+    const needs = MODULES.find((module) => module.id === one.id)?.needs ?? [];
+    return one.active && needs.some((id) => paused.has(id)) ? { ...one, active: false } : one;
+  });
 }
 
 /**

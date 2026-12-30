@@ -1,3 +1,5 @@
+import { PERMISSION } from "@/domain/permissions";
+import { useCan } from "@/app/permissions";
 import {
   categories,
   discoveryEdges,
@@ -103,7 +105,8 @@ export function GraphView({
   const activeId = source ? source.activeId : ownActiveId;
   const feed = useDiscovery();
   const personal = !source && !compact;
-  const discover = personal && feed.show;
+  const discovers = useCan(PERMISSION.discoveryUse) && personal;
+  const discover = discovers && feed.show;
   const owned = useMemo(() => new Map(ownDocuments.map((d) => [d.id, d])), [ownDocuments]);
   const [filters, setFilters] = useState<Category[]>([...categories]);
   const comparisons = useTopics(
@@ -923,7 +926,7 @@ export function GraphView({
           >
             {t("Entorno")}
           </button>
-          {personal ? (
+          {discovers ? (
             <button
               type="button"
               data-ui="graph-discovery"

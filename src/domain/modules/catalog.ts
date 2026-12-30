@@ -187,6 +187,10 @@ export const MODULES: readonly Module[] = [
   {
     id: "descubrimiento",
     name: "Descubrimiento",
+    opens: "discovery.use",
+    // Each says by itself, in its own way, that there is nothing.
+    answers: { functions: ["discovery", "organize/recommendFolder", "smart-spaces", "topics"] },
+    permissions: ["discovery.use"],
     functions: ["discovery", "organize/recommendFolder", "smart-spaces", "topics"],
     jobs: ["discovery-profile"],
     tables: ["discovery_*", "smart_space"],
@@ -196,7 +200,22 @@ export const MODULES: readonly Module[] = [
   {
     id: "tablas",
     name: "Tablas y formularios",
+    opens: "tables.use",
     functions: ["table"],
+    // They are still read, and what was published can be withdrawn.
+    answers: {
+      functions: [
+        "table/tableChanges",
+        "table/tableFormActivity",
+        "table/tableFormPeople",
+        "table/tableOpen",
+        "table/tableRevokeForm",
+        "table/tableRowHistory",
+        "table/tableSearchTexts",
+        "table/tableShownColumns",
+      ],
+    },
+    permissions: ["tables.use"],
     routes: ["/api/v1/tables", "/f", "/formularios", "/forms"],
     tools: [
       "add_table_column",
@@ -223,7 +242,18 @@ export const MODULES: readonly Module[] = [
     id: "aplicaciones",
     name: "Aplicaciones",
     needs: ["tablas"],
+    opens: "apps.use",
     functions: ["app", "app-link"],
+    answers: {
+      functions: [
+        "app-link/appLink",
+        "app-link/appUnpublish",
+        "app/appOpen",
+        "app/appRows",
+        "app/appSharedTables",
+      ],
+    },
+    permissions: ["apps.use"],
     routes: ["/a"],
     tools: [
       "create_app",
@@ -241,21 +271,43 @@ export const MODULES: readonly Module[] = [
   {
     id: "office",
     name: "Office",
+    opens: "office.use",
     functions: ["office"],
+    answers: { functions: ["office/officeStatus"] },
+    permissions: ["office.use"],
     routes: ["/wopi"],
     tools: ["create_office_file"],
   },
   {
     id: "firmas",
     name: "Firmas",
+    opens: "signatures.use",
     functions: ["signature"],
+    answers: {
+      functions: [
+        "signature/myPendingSignatures",
+        "signature/signaturePeople",
+        "signature/signatureState",
+      ],
+    },
+    permissions: ["signatures.use"],
     tables: ["doc_signature*"],
   },
-  { id: "dibujos", name: "Dibujos", functions: ["drawing"], routes: ["/api/drawings"] },
+  {
+    id: "dibujos",
+    name: "Dibujos",
+    opens: "drawings.use",
+    functions: ["drawing"],
+    answers: { functions: ["drawing/readDrawing"] },
+    routes: ["/api/drawings"],
+    permissions: ["drawings.use"],
+  },
   {
     id: "latex",
     name: "LaTeX",
+    opens: "latex.use",
     functions: ["latex"],
+    permissions: ["latex.use"],
     // The source is still read and saved; what is off is the compiler.
     answers: { functions: ["latex"] },
     tools: ["create_latex", "save_latex_pdf", "update_latex"],

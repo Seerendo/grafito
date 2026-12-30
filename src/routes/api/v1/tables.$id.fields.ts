@@ -24,6 +24,7 @@ export const Route = createFileRoute("/api/v1/tables/$id/fields")({
         try {
           const { sql, userId, profile } = await apiCaller(request);
           requirePermission(profile, PERMISSION.notesEdit, "Tu rol no puede cambiar esta tabla.");
+          requirePermission(profile, PERMISSION.tablesUse, "Tu rol no puede cambiar esta tabla.");
           const doc = await tableDocument(sql, userId, params.id);
           if (!doc) return apiError(404, "Esa tabla no existe.");
           const body = bodySchema.safeParse(await readJson(request));

@@ -48,12 +48,20 @@ export function SharedBoard({
   const menu = useContextMenu();
   const shareId = tree.share.id;
   const canLink = useCanLink();
+  const canTable = useCan(PERMISSION.tablesUse);
   const manage = canManageSharedSpace(tree);
   const addHere = (id: string): ContextItem[] => [
     ...(canEditSharedPortfolio(tree, id)
       ? [
           { label: t("Nueva nota"), onClick: () => void newSharedNote(shareId, id).then(report) },
-          { label: t("Nueva tabla"), onClick: () => void newSharedTable(shareId, id).then(report) },
+          ...(canTable
+            ? [
+                {
+                  label: t("Nueva tabla"),
+                  onClick: () => void newSharedTable(shareId, id).then(report),
+                },
+              ]
+            : []),
           {
             label: t("Nuevo portafolio"),
             onClick: () =>

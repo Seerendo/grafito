@@ -26,6 +26,7 @@ export const discoveryFeed = createServerFn({ method: "POST" })
       const profile = await readUserProfile(sql, owner);
       if (
         !allows(profile, PERMISSION.notesRead) ||
+        !allows(profile, PERMISSION.discoveryUse) ||
         !allows(profile, PERMISSION.graphView) ||
         !(await documentsEnabled(sql)) ||
         !(await graphOnline(sql))

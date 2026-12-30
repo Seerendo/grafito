@@ -1,6 +1,7 @@
 import { Download, PenLine } from "lucide-react";
 import { lazy, Suspense, useCallback, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { mayChangeFile } from "@/app/viewers";
 import { reportViewer, useFileLinks, type FileLinks, type LinkState } from "@/app/files";
 import { isOfficeFile, useOfficeEnabled, useOfficeReload } from "@/app/office";
 import { printPicture, usePrinter } from "@/app/print";
@@ -85,6 +86,7 @@ export function FileView({
   pictures?: Pictures;
 }) {
   const can = usePermissions();
+  const mayChange = mayChangeFile(file.name);
   // Table rows live on the server, not in the file object.
   if (isTableName(file.name)) {
     // Public links have no session; tables are available only inside Grafito.
@@ -101,7 +103,7 @@ export function FileView({
         docId={docId}
         title={title}
         shareId={links ? shareId : undefined}
-        canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
+        canEdit={mayChange && (links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit))}
         canPrint={links ? Boolean(links.downloadUrl) : can(PERMISSION.filesDownload)}
         onOpenNote={onOpenNote}
       />
@@ -131,7 +133,7 @@ export function FileView({
             title={title}
             canPrint={links ? Boolean(links.downloadUrl) : can(PERMISSION.filesDownload)}
             shareId={links ? shareId : undefined}
-            canEdit={links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit)}
+            canEdit={mayChange && (links ? canEdit && Boolean(shareId) : can(PERMISSION.notesEdit))}
           />
         </Suspense>
       </Contained>
@@ -145,7 +147,7 @@ export function FileView({
         docId={docId}
         fileLinks={links}
         shareId={shareId}
-        canEdit={canEdit}
+        canEdit={canEdit && mayChange}
         manual={manual}
         pictures={pictures}
       />
@@ -155,7 +157,7 @@ export function FileView({
         file={file}
         links={links}
         office={shareId ? { docId, shareId } : null}
-        drawing={{ docId, shareId, canEdit: canEdit && Boolean(shareId) }}
+        drawing={{ docId, shareId, canEdit: canEdit && mayChange && Boolean(shareId) }}
         pictures={pictures}
       />
     )
@@ -229,7 +231,11 @@ function OwnFile({
       onBroken={own.retry}
       office={{ docId }}
       pdf={pdf}
-      drawing={{ docId, canEdit: can(PERMISSION.notesEdit), onOpenNote }}
+      drawing={{
+        docId,
+        canEdit: can(PERMISSION.notesEdit) && mayChangeFile(file.name),
+        onOpenNote,
+      }}
       pictures={pictures}
     />
   );
@@ -312,6 +318,7 @@ function FileBody({
   const kind = kindOf(file.mime, file.name);
   const [failures, setFailures] = useState(0);
   const officeEnabled = useOfficeEnabled();
+  const signs = usePluginEnabled("firmas");
   const canOpen = Boolean(office) && officeEnabled && isOfficeFile(file.name);
   // Open selected Office documents directly in the editor. If closed within the editor, leave a reopen button.
   const [closed, setClosed] = useState(false);
@@ -446,7 +453,7 @@ function FileBody({
               onOpenNote={drawing.onOpenNote}
             />
           ) : kind === "pdf" ? (
-            office ? (
+            office && signs ? (
               <PdfSignatures
                 // A stamped signature makes a new version with a new link: keep the viewer, which
                 // swaps the pages in place, instead of mounting a new one.
@@ -459,12 +466,13 @@ function FileBody({
               />
             ) : (
               <PdfView
-                key={links.url}
+                key={office ? office.docId : links.url}
                 url={links.url}
                 title={title}
                 {...pdf}
                 flush
                 printAs={printAs}
+                notes={office ? { docId: office.docId, shareId: office.shareId } : undefined}
               />
             )
           ) : kind === "video" || kind === "audio" ? (

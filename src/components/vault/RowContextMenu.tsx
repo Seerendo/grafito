@@ -150,12 +150,15 @@ export function RowContextMenu({
     });
   }
   if (can(PERMISSION.filesUpload)) {
-    fresh.push({ label: t("Dibujo"), onClick: create(() => createDrawing(portfolioId)) });
-    if (latexOn)
+    if (can(PERMISSION.drawingsUse))
+      fresh.push({ label: t("Dibujo"), onClick: create(() => createDrawing(portfolioId)) });
+    if (latexOn && can(PERMISSION.latexUse))
       fresh.push({ label: t("Documento LaTeX"), onClick: create(() => createLatex(portfolioId)) });
-    fresh.push({ label: t("Tabla"), onClick: create(() => createTable(portfolioId)) });
-    fresh.push({ label: t("Aplicación"), onClick: create(() => createApp(portfolioId)) });
-    if (officeOn)
+    if (can(PERMISSION.tablesUse))
+      fresh.push({ label: t("Tabla"), onClick: create(() => createTable(portfolioId)) });
+    if (can(PERMISSION.appsUse))
+      fresh.push({ label: t("Aplicación"), onClick: create(() => createApp(portfolioId)) });
+    if (officeOn && can(PERMISSION.officeUse))
       for (const { kind, label } of NEW_OFFICE_ITEMS)
         fresh.push({ label: t(label), onClick: create(() => createOffice(kind, portfolioId)) });
   }

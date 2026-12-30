@@ -1,3 +1,4 @@
+import { usePluginEnabled } from "@/app/plugins";
 import { Archive, ArrowLeft, Link2, MessagesSquare, Plus, Waypoints } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useCallsAvailable } from "@/app/calls/available";
@@ -71,6 +72,7 @@ export function ProjectPage({
   const [found, setFound] = useState<{ project: ReadProject; me: string } | null>(null);
   const [error, setError] = useState("");
   const calls = useCallsAvailable();
+  const desk = usePluginEnabled("mesa");
   const [panel, turn] = usePanel(PANEL_KEY);
   /** The menu was asked for from the lists of the work. */
   const [menu, setMenu] = useState(false);
@@ -126,7 +128,7 @@ export function ProjectPage({
   // What is not of every day waits under «Más».
   const more = [
     ...(manages ? [{ id: "carga", label: t("Carga") }] : []),
-    ...(manages || project.desk ? [{ id: "soporte", label: t("Soporte") }] : []),
+    ...(desk && (manages || project.desk) ? [{ id: "soporte", label: t("Soporte") }] : []),
     ...(calls ? [{ id: "videollamadas", label: t("Videollamadas") }] : []),
     { id: "participantes", label: t("Participantes") },
     { id: "historial", label: t("Historial") },

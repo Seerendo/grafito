@@ -78,6 +78,8 @@ export const compileLatexDoc = createServerFn({ method: "POST" })
     if (!found) return { ok: false as const, error: "Ese documento LaTeX no existe.", log: "" };
     if (!(await extensionChosen(found.sql, "latex")))
       return { ok: false as const, error: "La extensión LaTeX está desactivada.", log: "" };
+    if (!allows(found.profile, PERMISSION.latexUse))
+      return { ok: false as const, error: "Tu rol no puede compilar LaTeX.", log: "" };
     if (!(await checkExtension("latex")).ok)
       return {
         ok: false as const,

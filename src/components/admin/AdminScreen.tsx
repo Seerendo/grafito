@@ -1,3 +1,4 @@
+import { MODULES } from "@/domain/modules/catalog";
 import {
   Activity,
   Building2,
@@ -776,6 +777,10 @@ function Plugins({
             paused: t("En pausa: sin conexión"),
             offline: t("Sin conexión"),
           }[phase];
+          const waits = MODULES.find((module) => module.id === plugin.id)?.needs?.find((id) =>
+            items.some((one) => one.id === id && !one.active),
+          );
+          const missing = waits && MODULES.find((module) => module.id === waits)?.name;
           return (
             <li
               key={plugin.id}
@@ -791,6 +796,11 @@ function Plugins({
                   >
                     {status}
                     {plugin.check.ok ? "" : ` · ${t(plugin.check.detail)}`}
+                  </p>
+                ) : null}
+                {plugin.enabled && missing ? (
+                  <p data-ui="extension-needs" className="text-xs text-danger">
+                    {t("Necesita {0}, que está desactivada.", { 0: t(missing) })}
                   </p>
                 ) : null}
                 {problem?.id === plugin.id ? (

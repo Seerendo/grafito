@@ -40,7 +40,8 @@ export const searchTopics = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
-    if (!allows(profile, PERMISSION.notesRead)) return noTopics("off");
+    if (!allows(profile, PERMISSION.notesRead) || !allows(profile, PERMISSION.discoveryUse))
+      return noTopics("off");
     if ("source" in data) {
       if (!allows(profile, PERMISSION.graphView) || !(await graphOnline(sql)))
         return noTopics("off");
@@ -50,6 +51,7 @@ export const searchTopics = createServerFn({ method: "POST" })
       const current = await readUserProfile(sql, context.userId);
       if (
         !allows(current, PERMISSION.notesRead) ||
+        !allows(current, PERMISSION.discoveryUse) ||
         !allows(current, PERMISSION.graphView) ||
         !(await graphOnline(sql))
       )

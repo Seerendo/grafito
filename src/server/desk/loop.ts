@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/db";
-import { extensionActive } from "@/server/extensions";
 import { claimJob } from "@/server/jobs";
+import { moduleOn } from "@/server/switches";
 import { tendClocks } from "./clock";
 import { tendIntake } from "./intake";
 import { sendDesk } from "./mail-out";
@@ -11,7 +11,7 @@ import { askHowItWent } from "./outbox";
  * reaches the mailboxes, and a queue without one answers through the mail of the installation.
  */
 export async function tendDesk(sql: Sql): Promise<void> {
-  if (!(await extensionActive(sql, "proyectos"))) return;
+  if (!(await moduleOn(sql, "mesa"))) return;
   if (await claimJob(sql, "desk", 60_000)) {
     await askHowItWent(sql);
     // What nobody confirmed was never a request.

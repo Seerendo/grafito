@@ -30,7 +30,7 @@ export function Organize({ item, onOpen }: { item: Document; onOpen: (id: string
   const [last, setLast] = useState<{ snapshot: typeof snapshot; answer: Answer } | null>(null);
   const answer = last?.snapshot === snapshot ? last.answer : null;
   const busy = answer?.kind === "loading";
-  const mayMove = can(PERMISSION.portfoliosManage);
+  const mayMove = can(PERMISSION.portfoliosManage) && can(PERMISSION.discoveryUse);
   const mayCompare = item.kind === "file" && can(PERMISSION.filesDownload);
   if (!mayMove && !mayCompare) return null;
   const path = (id: string | null) =>

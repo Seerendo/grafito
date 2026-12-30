@@ -263,6 +263,7 @@ export function TableView({
   const [fields, setFields] = useState<TableField[]>([]);
   const [rows, setRows] = useState<TableRow[]>([]);
   const [canEdit, setCanEdit] = useState(false);
+  const [canRevoke, setCanRevoke] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [refs, setRefs] = useState<CellLabels>({ labels: {}, events: {} });
   const [names, setNames] = useState<Record<string, string>>({});
@@ -335,6 +336,7 @@ export function TableView({
         setForm(result.form);
         if (result.layout) setLayout(result.layout);
         setCanEdit(result.canEdit);
+        setCanRevoke(result.canRevoke);
         sinceRef.current = result.at;
         setLoaded(true);
       })
@@ -1098,7 +1100,11 @@ export function TableView({
     return left === undefined ? undefined : { left, last: id === lastPin };
   };
   /** Of one's own, also from a table one may only read. */
-  const mayMakeApp = can(PERMISSION.filesUpload) && can(PERMISSION.notesEdit) && fields.length > 0;
+  const mayMakeApp =
+    can(PERMISSION.filesUpload) &&
+    can(PERMISSION.notesEdit) &&
+    can(PERMISSION.appsUse) &&
+    fields.length > 0;
   const makeApp = async () => {
     const vault = useVault.getState();
     const place = vault.documents.find((document) => document.id === docId)?.portfolioId ?? null;
@@ -1735,6 +1741,7 @@ export function TableView({
           form={form}
           where={where}
           editable={editable}
+          canRevoke={canRevoke}
           onClose={() => setFormOpen(false)}
           onSaved={(next) => setForm(next)}
           onAdded={(created) => {

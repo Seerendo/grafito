@@ -70,6 +70,7 @@ export function FormDialog({
   form,
   where,
   editable,
+  canRevoke,
   onClose,
   onSaved,
   onAdded,
@@ -79,6 +80,7 @@ export function FormDialog({
   form: TableForm | null;
   where: Where;
   editable: boolean;
+  canRevoke: boolean;
   onClose: () => void;
   onSaved: (form: TableForm) => void;
   onAdded: (rows: TableRow[]) => void;
@@ -328,7 +330,7 @@ export function FormDialog({
             >
               {copied ? t("Enlace copiado") : t("Copiar")}
             </button>
-            {editable ? (
+            {canRevoke ? (
               <button
                 type="button"
                 disabled={busy}

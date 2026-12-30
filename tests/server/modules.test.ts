@@ -28,6 +28,12 @@ const DECIDED: Record<string, string> = {
 const LATER: Record<string, string> = {
   "mcp.use": "Whoever had api.use: it opened both",
   "webdav.use": "Every role: WebDAV asked for none",
+  ...Object.fromEntries(
+    ["tables", "apps", "office", "signatures", "drawings", "latex", "discovery"].map((one) => [
+      `${one}.use`,
+      "Whoever had notes.read, which is all it asked for",
+    ]),
+  ),
 };
 
 let now: Inventory;
@@ -100,6 +106,9 @@ test("nothing there was has disappeared or changed without saying why", () => {
   for (const [role, keys] of Object.entries(now.roles)) {
     assert.ok(keys.includes("webdav.use"), role);
     assert.equal(keys.includes("mcp.use"), keys.includes("api.use"), role);
+    for (const [key, why] of Object.entries(LATER))
+      if (why.startsWith("Whoever had notes.read"))
+        assert.equal(keys.includes(key), keys.includes("notes.read"), `${role} ${key}`);
   }
   compare("extension", start.extensions, now.extensions);
   assert.deepEqual(

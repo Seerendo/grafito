@@ -317,3 +317,49 @@ test("off, nothing goes in or out; on again, it goes on from where it was", asyn
   await sync.syncDue(sql);
   assert.deepEqual(await notes(), { Dos: "dos", Uno: "uno" });
 });
+
+test("a file that is not a note goes both ways, with its bytes and its changes", async () => {
+  await sql`insert into app_setting (key, value) values ('clamav_enabled', 'false')
+    on conflict (key) do update set value = excluded.value`;
+  const { putBlob, readBlob } = (await loadFunctions("blobs.ts")) as any;
+  commit((now) => now.set("datos/Aforo.csv", "hora;caudal\n1;20\n"));
+  await putBlob(sql, "vault/ana/plano", new TextEncoder().encode("<svg/>"), "image/svg+xml");
+  await vault.pushChanges(sql, "ana", {
+    docs: [
+      {
+        id: "plano",
+        title: "Plano.svg",
+        portfolioId: folder,
+        kind: "file",
+        content: "",
+        file: { name: "Plano.svg", mime: "image/svg+xml", key: "vault/ana/plano", size: 6 },
+        links: [],
+        pinned: false,
+        createdAt: 1,
+        updatedAt: 1,
+        createdBy: "Ana",
+        updatedBy: "Ana",
+      },
+    ],
+    deletedDocs: [],
+    portfolios: [],
+    deletedPortfolios: [],
+  } as never);
+  const saved = await save();
+  assert.equal(saved.link?.lastError, "", saved.error ?? "");
+  const kept = async () =>
+    (
+      await sql<{ kind: string; file_key: string }>`
+        select kind, file_key from vault_doc where file_name = 'Aforo.csv' and not deleted`
+    )[0]!;
+  const bytes = async () => Buffer.from(await readBlob(sql, (await kept()).file_key)).toString();
+  assert.equal((await kept()).kind, "file");
+  assert.equal(await bytes(), "hora;caudal\n1;20\n");
+  assert.equal(files().get("Plano.svg"), "<svg/>");
+
+  commit((now) => now.set("datos/Aforo.csv", "hora;caudal\n1;25\n"));
+  await vault.deleteDoc(sql, "ana", "plano");
+  assert.equal((await now()).synced, true);
+  assert.equal(await bytes(), "hora;caudal\n1;25\n");
+  assert.deepEqual([...files().keys()], ["datos/Aforo.csv"]);
+});

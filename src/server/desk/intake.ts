@@ -23,6 +23,7 @@ import { newWorkKey } from "@/server/projects/file-keys";
 import { keepWorkFile } from "@/server/projects/files";
 import { addComment } from "@/server/projects/package-parts";
 import { tellPeople, tellWork } from "@/server/projects/package-news";
+import { extensionChosen } from "@/server/switches";
 import { checkSpace } from "@/server/space";
 import { queueMail } from "./outbox";
 import { intakeActor, openTicket } from "./tickets";
@@ -89,6 +90,8 @@ async function arrived(sql: Sql, queue: Queue): Promise<Arrived[]> {
 
 /** Look at the mailboxes of all the queues. One that does not answer does not stop the others. */
 export async function tendIntake(sql: Sql): Promise<void> {
+  // With Correo off nothing is brought: what was left to try again waits for it.
+  if (!(await extensionChosen(sql, "correo"))) return;
   const queues = await sql<Queue>`
     select q.id, q.project_id, q.intake_by, q.authserv_id, a.id as account_id, a.email,
       coalesce(q.mail_since, 0) as since, f.locale

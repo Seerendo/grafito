@@ -13,26 +13,26 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `nucleo`         |              167 |     25 |              26 |               6 |      13 |       4 |          24 |      64 |
 | `vinculos`       |                  |        |               2 |                 |         |         |           1 |         |
 | `grafo`          |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
-| `descubrimiento` |                4 |        |                 |               1 |         |         |             |       5 |
+| `descubrimiento` |                4 |        |                 |               1 |         |         |           1 |       5 |
 | `mermaid`        |                  |        |                 |                 |         |         |             |         |
-| `tablas`         |               25 |      9 |              16 |                 |         |       1 |             |       6 |
-| `aplicaciones`   |               11 |      1 |               9 |                 |         |         |             |       1 |
-| `office`         |                2 |      2 |               1 |                 |         |         |             |         |
-| `firmas`         |                9 |        |                 |                 |         |         |             |       5 |
-| `dibujos`        |                2 |      1 |                 |                 |         |         |             |         |
-| `latex`          |                3 |        |               3 |                 |         |         |             |         |
+| `tablas`         |               25 |      9 |              16 |                 |         |       1 |           1 |       6 |
+| `aplicaciones`   |               11 |      1 |               9 |                 |         |         |           1 |       1 |
+| `office`         |                2 |      2 |               1 |                 |         |         |           1 |         |
+| `firmas`         |                9 |        |                 |                 |         |         |           1 |       5 |
+| `dibujos`        |                2 |      1 |                 |                 |         |         |           1 |         |
+| `latex`          |                3 |        |               3 |                 |         |         |           1 |         |
 | `calendario`     |               23 |      1 |               7 |               1 |       2 |       1 |           1 |       5 |
 | `chat`           |               33 |      2 |                 |               2 |       2 |       4 |           1 |       9 |
 | `videollamadas`  |               25 |      3 |                 |               2 |       2 |       8 |           2 |       8 |
 | `correo`         |               38 |      5 |              17 |               2 |       2 |         |           1 |      15 |
 | `proyectos`      |              159 |     16 |              20 |               9 |       2 |      16 |           5 |      61 |
-| `mesa`           |               15 |      3 |                 |               4 |         |         |             |       8 |
+| `mesa`           |               15 |      3 |                 |               4 |         |         |             |       9 |
 | `git`            |                5 |      1 |                 |               2 |         |         |           1 |       2 |
 | `api`            |                  |      5 |                 |                 |         |         |           1 |         |
 | `asistentes`     |                  |      1 |                 |                 |         |         |           1 |         |
 | `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
-| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **41** | **224** |
+| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **48** | **225** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -41,14 +41,11 @@ replica does it. In the windows, `place:…` is an icon of the desktop.
 
 Looked for in the tests by feature of the README, on 2026-12-30. These have none that runs them, or only part of them, so turning
 their module off and on would not show what breaks. What phase 1 needed was written with it
-(`tests/server/git-sync.test.ts`, `tests/e2e/modules.e2e.mjs`), and phase 2 the same (`tests/server/personal-data.test.ts`). **Each one gets its test before the phase that touches its module.**
+(`tests/server/git-sync.test.ts`, `tests/e2e/modules.e2e.mjs`), phase 2 the same (`tests/server/personal-data.test.ts`), and phase 4 the files of a synchronized portfolio, **Puentes** and the forms for chosen people (`tests/server/modules-documents.test.ts`). **Each one gets its test before the phase that touches its module.**
 
-| Module   | Without a test                                                        | What there is                                | Before phase |
-| -------- | --------------------------------------------------------------------- | -------------------------------------------- | -----------: |
-| `git`    | The files of a synchronized portfolio                                 | The notes, both ways, conflicts, the webhook |            4 |
-| `grafo`  | **Puentes** in the window                                             | Its calculation; the rest of the window      |            4 |
-| `correo` | Accounts of Google and Microsoft (they need the real service)         | IMAP and SMTP                                |            — |
-| `tablas` | Forms for chosen people: asking, answering, attaching, and the notice | The public form                              |            4 |
+| Module   | Without a test                                                | What there is | Before phase |
+| -------- | ------------------------------------------------------------- | ------------- | -----------: |
+| `correo` | Accounts of Google and Microsoft (they need the real service) | IMAP and SMTP |            — |
 
 ## nucleo
 
@@ -134,6 +131,8 @@ their module off and on would not show what breaks. What phase 1 needed was writ
 
 **Background work** (1): `discovery-profile`
 
+**Permissions** (1): `discovery.use`
+
 **Tables** (5): `discovery_alert`, `discovery_passage`, `discovery_profile`, `discovery_watch`, `smart_space`
 
 ## mermaid
@@ -152,6 +151,8 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 
 **Notices** (1): `form`
 
+**Permissions** (1): `tables.use`
+
 **Tables** (6): `data_field`, `data_form`, `data_form_invite`, `data_meta`, `data_row`, `data_row_history`
 
 ## aplicaciones
@@ -165,6 +166,8 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 
 **Assistant tools** (9): `create_app`, `create_app_from_tables`, `publish_app`, `read_app`, `remove_app_card`, `remove_app_page`, `save_app_card`, `save_app_page`, `set_app_tables`
 
+**Permissions** (1): `apps.use`
+
 **Tables** (1): `app_link`
 
 ## office
@@ -177,11 +180,15 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 
 **Assistant tools** (1): `create_office_file`
 
+**Permissions** (1): `office.use`
+
 ## firmas
 
 **Server functions** (9)
 
 - `signature`: answerSignature, askSignatures, myPendingSignatures, placeSignature, rejectSignature, removeSignature, signPdf, signaturePeople, signatureState
+
+**Permissions** (1): `signatures.use`
 
 **Tables** (5): `doc_signature`, `doc_signature_copy`, `doc_signature_document`, `doc_signature_file`, `doc_signature_stamp`
 
@@ -193,6 +200,8 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 
 **Routes** (1): `/api/drawings/$id`
 
+**Permissions** (1): `drawings.use`
+
 ## latex
 
 **Server functions** (3)
@@ -200,6 +209,8 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 - `latex`: compileLatexDoc, readLatex, saveLatex
 
 **Assistant tools** (3): `create_latex`, `save_latex_pdf`, `update_latex`
+
+**Permissions** (1): `latex.use`
 
 ## calendario
 
@@ -327,7 +338,7 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 
 **Background work** (4): `desk`, `desk-clocks`, `desk:*`, `look:desk`
 
-**Tables** (8): `desk_clock`, `desk_confirm`, `desk_mail`, `desk_queue`, `desk_requester`, `desk_sla`, `desk_state`, `desk_ticket`
+**Tables** (9): `desk_clock`, `desk_confirm`, `desk_mail`, `desk_pause`, `desk_queue`, `desk_requester`, `desk_sla`, `desk_state`, `desk_ticket`
 
 ## git
 

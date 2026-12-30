@@ -37,7 +37,7 @@ before(async () => {
   await sql`insert into app_role (id, name) values ('autor', 'Autor'), ('lector', 'Lector')`;
   await sql`insert into app_role_permission (role_id, permission_key) values
     ('autor', 'notes.read'), ('autor', 'notes.create'), ('autor', 'notes.edit'),
-    ('autor', 'files.upload'), ('autor', 'portfolios.manage'), ('lector', 'notes.read')`;
+    ('autor', 'files.upload'), ('autor', 'portfolios.manage'), ('autor', 'latex.use'), ('lector', 'notes.read')`;
   // There is no antivirus here: with it on, nothing is saved without its answer.
   await sql`insert into app_setting (key, value) values ('clamav_enabled', '0')
     on conflict (key) do update set value = '0'`;

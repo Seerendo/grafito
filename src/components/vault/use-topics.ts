@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { t } from "@/app/i18n";
+import { useCan } from "@/app/permissions";
+import { PERMISSION } from "@/domain/permissions";
 import { useVault } from "@/app/vault/store";
 import { searchTopics } from "@/server/topics.functions";
 import type { TopicRequest, TopicResult } from "@/domain/vault/topics";
 
 /** A response belongs to one immutable vault snapshot and one question. */
-export function useTopics(input: TopicRequest | null) {
+export function useTopics(asked: TopicRequest | null) {
+  const input = useCan(PERMISSION.discoveryUse) ? asked : null;
   const owner = useVault((state) => state.owner);
   const documents = useVault((state) => state.documents);
   const query = input && "query" in input ? input.query : "";

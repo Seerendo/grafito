@@ -377,6 +377,13 @@ With a million work packages in a thousand projects, opening a project, a packag
 looking at all the projects at once, about one second. The figures and what was not measured are in
 [Projects: engine](PROJECTS-ENGINE.md#83-load-phase-14).
 
+## A table, a drawing or an Office file only opens to be read
+
+- Its extension is off in **Administración → Extensiones** (Tablas, Aplicaciones, Office, Firmas, Dibujos). Turning it on brings
+  back everything, its public links too.
+- The role does not have its permission, in **Usuarios y permisos → Roles → Herramientas**. The roles there were got them when
+  updating; one made afterwards has to be given them.
+
 ## WebDAV
 
 Open `https://notes.example.com/dav` (or `http://<the server>:8080/dav`) in a
