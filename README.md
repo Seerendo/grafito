@@ -2568,6 +2568,8 @@ docker run --rm -v "$PWD:/app" -w /app node:26.15.1-bookworm-slim npm install --
   copied into it and how to rebuild it.
 - [docs/FEDERATION.md](docs/FEDERATION.md): one Grafito that governs
   others, which keep their own data; off by default.
+- [docs/MODULES-DESIGN.md](docs/MODULES-DESIGN.md): a design, not built yet, to
+  turn each part of Grafito on or off, with [what there is](docs/MODULES-INVENTORY.md)
 - [docs/PROJECTS-DESIGN.md](docs/PROJECTS-DESIGN.md): the projects: what is
   built, what comes and why it is so.
 - [docs/GIT.md](docs/GIT.md): syncing portfolios with GitHub or GitLab,

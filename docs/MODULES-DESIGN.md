@@ -1,0 +1,301 @@
+# Modules: design
+
+> **Status: design, nothing is built (2026-12-30).** Analysed commit: `effbffc`, version 1.0.0, 139 migrations.
+> The recommended option was taken at each decision ([section 9](#9-decisions)); any of them can be changed before its phase.
+
+Grafito becomes a small core plus modules that are turned on one by one, for the installation, for some organizations and,
+through roles, for some people. It is the base for treating it as an ERP. Two rules are above everything else here:
+
+1. **Nothing is lost.** Everything Grafito does today is in [MODULES-INVENTORY.md](MODULES-INVENTORY.md) with its module, and a
+   test keeps it so.
+2. **An installation that updates sees no change.** Whatever it uses stays on. Only somebody who runs it turns things off.
+
+## 1. What there is
+
+It is one application, and it stays one: one image, one database, one release. A module is a switch and a boundary in the code,
+not a separate program.
+
+There is already a system of extensions (`app_plugin`, `src/server/extensions.ts`) with eight switches, and three things to build on:
+
+| Exists                                                              | What it gives                                                               |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| The light Hub (`src/domain/federation/light.ts`, `src/start.ts`)    | Whole files of functions and routes refused at **one door**, not one by one |
+| `extension` in each assistant tool (`src/server/mcp/tools/tool.ts`) | A tool of something that is off is not offered                              |
+| `project_org_enabled`                                               | A module only for some organizations and those below them                   |
+
+### What is wrong today
+
+Read in the code while designing this. Each one is corrected in the phase it says.
+
+| #   | Finding                                                                                                                                                                                  | Phase |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| H1  | The switch of **Vínculos does nothing**: no code reads it                                                                                                                                | 1     |
+| H2  | With **Correo off, `mail-sync` goes on synchronizing** the accounts; only the window, the functions and what is scheduled look at the switch                                             | 1     |
+| H3  | The mail tools are still offered to assistants with Correo off, and answer with an error when called                                                                                     | 1     |
+| H4  | The bell, the calls and the changes of the projects **travel by the connection of the chat** (`/api/chat/stream`, `chat-hub.ts`). Turning the chat off with that route kills all of them | 2     |
+| H5  | The pass of the chat (`sweepChat`) also cleans the bell and the projects, and writes down the days of the sprints. Stopping it with the chat stops those                                 | 2     |
+| H6  | Pieces of the interface that everybody uses live in the chat (`Sure`, `Avatar`, `Formatted`)                                                                                             | 2     |
+| H7  | In `project_org_enabled` an empty list means "all". Deleting the only organization chosen **opens the projects to every other one**                                                      | 5     |
+| H8  | Tables, applications, Office, signatures, drawings and WebDAV have no permission of their own: they go by those of notes and files                                                       | 3, 4  |
+| H9  | A missing row in `app_plugin` means on, except for Git, where it means off                                                                                                               | 1     |
+
+## 2. The modules
+
+The eight that exist keep their identifier, so what each installation chose is kept.
+
+| Module             | Name                 | Holds                                                                        | Needs       | Works better with                      | Service                                         |
+| ------------------ | -------------------- | ---------------------------------------------------------------------------- | ----------- | -------------------------------------- | ----------------------------------------------- |
+| `nucleo`           | Núcleo               | See below. Cannot be turned off                                              |             |                                        | postgres, redis, minio, grafeno, clamav, backup |
+| `vinculos` \*      | Vínculos             | References and calls between documents, and to a phrase of a PDF             |             |                                        |                                                 |
+| `grafo` \*         | Grafo                | The map of documents                                                         |             | `vinculos`, `proyectos`                | grafeno                                         |
+| `descubrimiento`   | Descubrimiento       | Search by topic, saved searches, passages, research alerts, suggested folder |             | `grafo`                                | grafeno, encoder (optional)                     |
+| `mermaid` \*       | Mermaid              | Diagrams inside notes                                                        |             |                                        |                                                 |
+| `tablas`           | Tablas y formularios | Tables, charts, dashboards, forms and their links                            |             | `calendario`                           |                                                 |
+| `aplicaciones`     | Aplicaciones         | Applications on the data of tables, and those published                      | `tablas`    |                                        |                                                 |
+| `office`           | Office               | Editing Word, Excel and PowerPoint                                           |             |                                        | collabora                                       |
+| `firmas`           | Firmas               | Asking for signatures and signing PDFs                                       |             |                                        |                                                 |
+| `dibujos`          | Dibujos              | Excalidraw drawings                                                          |             |                                        |                                                 |
+| `latex` \*         | LaTeX                | Writing and compiling                                                        |             |                                        | latex                                           |
+| `calendario`       | Calendario           | Calendars, events, alerts, sharing                                           |             | `correo`, `proyectos`, `videollamadas` |                                                 |
+| `chat`             | Chat                 | Conversations, groups, channels, encryption and copies                       |             | `proyectos`, `videollamadas`           |                                                 |
+| `videollamadas` \* | Videollamadas        | Calls, planned calls and recordings                                          |             | `chat`, `calendario`                   | livekit, call-recorder                          |
+| `correo` \*        | Correo               | Mail accounts of people                                                      |             | `calendario`                           | mail-sync                                       |
+| `proyectos` \*     | Proyectos            | Projects, packages, Gantt, sprints, hours, reports, rules, imports           |             | all of the above                       |                                                 |
+| `mesa`             | Mesa de ayuda        | Queues, portal, SLA                                                          | `proyectos` | `correo`                               |                                                 |
+| `git` \*           | Git                  | Folders synchronized with GitHub or GitLab                                   |             |                                        |                                                 |
+| `api`              | API REST             | `/api/v1`                                                                    |             |                                        |                                                 |
+| `asistentes`       | Asistentes           | MCP                                                                          |             |                                        |                                                 |
+| `webdav`           | WebDAV               | The vault as a disk                                                          |             |                                        |                                                 |
+
+\* Exists today as an extension.
+
+- **Needs** is hard: turning on `aplicaciones` turns on `tablas`, and `tablas` cannot go off while `aplicaciones` is on. The screen
+  says so before doing it.
+- **Works better with** is soft: each works alone and shows less. A call without the chat has no conversation to come from, but it
+  is started, planned and entered as today.
+- **The federation is not a module.** It is about several installations, it is off unless the server sets `FEDERATION_MODE`, and it
+  stays there. A module that is off answers another instance as "unavailable", which the protocol already has.
+
+### The core
+
+What is always there, with every other module off:
+
+- Accounts, sign-in (LDAP, OAuth, SSO, second factor), roles, permissions, **organizations**.
+- **Carpeta Personal**, **Compartido conmigo** and **Espacios de trabajo**: folders, Markdown notes, uploading, downloading,
+  previewing (PDF, pictures, video, text, and Office as far as it is seen without Collabora), comments, versions, trash, moving,
+  transferring, colours, sharing with people, organizations and by link.
+- Search by name and by content.
+- The bell, the notices by mail, and the live connection of the browser.
+- What protects all of it: administration, audit, classification, encryption, antivirus, retention, quotas, backups, personal data.
+
+Notes and search are in the core because the folders are of little use without them, and comments because they are part of sharing.
+
+## 3. When something is on
+
+One question, asked in one place on the server:
+
+```
+usable(person, module, place) =
+      on for the installation
+  and its service answers            (as today: it pauses and comes back by itself)
+  and the modules it needs are usable
+  and on for the organization of the place
+  and the role of the person has its permission
+```
+
+The **place** is what decides the organization, and depends on what is touched:
+
+| What                                               | Whose switch counts                                                     |
+| -------------------------------------------------- | ----------------------------------------------------------------------- |
+| A document of a workspace, a project, a channel    | The organization that owns it, wherever the person who opens it is from |
+| A document of a Carpeta Personal                   | The organizations of its owner: any of them is enough                   |
+| Mail, calls, assistants, API, WebDAV, own calendar | The organizations of the person: any of them is enough                  |
+| Somebody with no organization                      | A switch of its own in each module, on by default                       |
+
+An organization has what is on for one above it, as the projects do today. Being a system administrator passes every permission
+but **not** the switches: off is off for everybody.
+
+### Data
+
+| Table                 | Change                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `app_plugin`          | New rows. Two columns: `scope` (`all`, `chosen`; default `all`) and `without_org` (default true)                 |
+| `module_org`          | New: `module_id`, `org_id`, both with `on delete cascade`. Only counts when `scope = 'chosen'`                   |
+| `project_org_enabled` | Copied to `module_org`. `proyectos` becomes `chosen` if it had rows. The table stays, unused, and is not deleted |
+
+With `chosen` and no rows, nobody has it: that ends H7. A row is written for every module, so "missing means on" is only
+there for a module of a later version.
+
+### Permissions
+
+Roles say who; switches say where. Modules without a key get one, `module.use`, to **create and change**. Reading what is shared with
+one still goes by the sharing, so nobody loses sight of a document.
+
+| New key                                                                                                | Who gets it in the migration                            |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `tables.use`, `apps.use`, `office.use`, `signatures.use`, `drawings.use`, `latex.use`, `discovery.use` | Every role that has `notes.read` today                  |
+| `mcp.use`                                                                                              | Every role that has `api.use`: today one key opens both |
+| `webdav.use`                                                                                           | Every role: today it asks for none                      |
+
+- They are **added** to the ones asked for today (`notes.edit`, `files.upload`...), never put in their place. So the migration gives
+  nobody anything new.
+- A person without a role is checked in the phase that adds each key, before writing its migration.
+- `mesa` goes by the roles of its project, as now.
+- All of them enter `WITHIN_REACH` in the same change. Otherwise the Hub would stop managing whoever has them.
+
+## 4. What off means
+
+| Surface                                    | With the module off                                                                                  |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Window, desktop icon, menus, buttons, tabs | Not there. The place of the icon is remembered                                                       |
+| Windows open at that moment                | Told by the live connection. What was not saved stays on the screen, to be copied; saving is refused |
+| Server functions and routes                | Refused at the door, always with the same answer: `403`, `"code": "module_off"`                      |
+| Assistants, REST                           | The tools are not listed; the routes answer the above                                                |
+| Search, graph, bell                        | Nothing of it is found or drawn. Its notices are not shown, nor counted as unread                    |
+| Public links (forms, applications, portal) | A page that says it is not available, with no more detail. They work again when it is on             |
+| Background work                            | Stopped, except what is promised below                                                               |
+| Administration                             | Only its switch                                                                                      |
+| Its data                                   | **Stays, whole.** Counted in the space used, copied in the backups, exported with the personal data  |
+
+**Documents of a module that is off** (`.tabla`, `.aplicacion`, `.excalidraw`, `.tex`, Office) are still files of the core: they are
+listed, moved, shared, downloaded and thrown away. They open to be read where that needs no service, without editing. A signature
+already on a PDF is part of the PDF and is always seen.
+
+**What never stops**, because it protects somebody: deleting what retention said would be deleted, erasing a person or an
+organization, transferring, encrypting and changing keys, backups, the audit, and withdrawing what was shared. A module that is
+off is not a way to keep what should be gone.
+
+**On coming back** it goes on from where it was and does not repeat the past: notices, reminders and repetitions that fell due while it
+was off are passed over, not sent all at once. The clocks of the service desk do not count that time.
+
+## 5. In the code
+
+A registry, `src/domain/modules/`, with one declaration for each module. It is plain data, shared by server and browser:
+
+```ts
+export const tablas = module({
+  id: "tablas",
+  name: "Tablas y formularios",
+  needs: [],
+  permission: "tables.use",
+  functions: ["table"], // src/server/table.functions.ts
+  routes: ["/f", "/forms", "/formularios", "/api/v1/tables"],
+  windows: [],
+  notices: ["form"],
+  files: [".tabla"],
+  tables: ["data_*"],
+  always: ["publicFormOpen"], // answers by itself that it is off
+});
+```
+
+| Where                                                     | What reads it                                                                                |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/start.ts`                                            | The door: function or route → module → refused. Next to that of the light Hub                |
+| `src/server/background.ts`                                | Starts the loops; each pass asks whether its module is on                                    |
+| `src/mail-worker/`                                        | The same question, before synchronizing. Its heartbeat goes on, or it could not be turned on |
+| `src/server/mcp/tools.ts`                                 | `extension` of each tool comes from the registry, with no tool without a module              |
+| Search, graph, bell, calendar, chat cards                 | Ask before looking in another module                                                         |
+| Taskbar, desktop, menus, windows, account, administration | `useModule(id)`, in place of the several ways of asking today                                |
+
+The door knows the installation and the person. The organization of the place is asked where the document or the project is
+already looked up (`share`, `workspace-access`, `projects/access`), because only there is it known.
+
+**Modules do not import each other.** What one offers to another goes through a point of the core: today the projects have 35
+imports of the chat and 36 of the calendar. An `eslint` rule starts by listing what there is and only refuses new ones; the list
+gets shorter with each phase and none has to be cleared for a phase to ship.
+
+Performance: what is on is kept 5 s in each process, as now, and changing it clears it. No request asks the database for more than
+it does today.
+
+## 6. How it is guaranteed
+
+| Guard                         | What it does                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inventory**                 | A test reads functions, routes, tools, loops, notices, windows, permissions and tables from the code. One with no module, or in two, fails    |
+| **Nothing disappears**        | The inventory of 1.0.0 is kept in the repository. Taking something out of it fails until the same change says why                             |
+| **Everything on = as before** | Same tools, permissions for each role, routes and menus as in 1.0.0, compared with what was saved. The whole of the existing tests, unchanged |
+| **Each one off**              | One run for each module: it is on nowhere, its functions refuse, its data does not change, and the tests of the others pass                   |
+| **Only the core**             | The minimum: folders, notes, sharing, workspaces, organizations, search, trash                                                                |
+| **Off and on again**          | With data inside: the same rows and files before and after, and no flood of notices                                                           |
+| **Updating**                  | From the published 1.0.0, with data: accounts, documents, roles and what is on are the same                                                   |
+
+The inventory counts what can be counted: functions, routes, tools, loops, notices, windows, permissions and tables. What is only
+interface (printing, a view of a board, a shortcut) is not in it: the browser suites of `tests/e2e/` hold that, and phase 0 writes
+down which features of the README have none, to add it before their module is touched.
+
+## 7. Phases
+
+Each is released by itself, leaves Grafito whole and can wait for the next as long as needed. **Until phase 6 nothing is off
+that was not off before.**
+
+| Phase                         | What it brings                                                                                                                             | Ready when                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| **0. Inventory**              | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
+| **1. One door**               | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
+| **2. Untying**                | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
+| **3. People's modules**       | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
+| **4. Documents' modules**     | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
+| **5. By organization**        | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
+| **6. The minimum by default** | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
+| **7. The first of the ERP**   | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
+
+Order matters in one place: **2 goes before 3**, or turning the chat off would silence the bell.
+
+### So that nothing breaks
+
+- **Vínculos (H1).** Whoever turned it off still has it working, because the switch did nothing. The migration turns it on, and from
+  then on it works.
+- **Existing or new.** The migration of phase 6 tells them apart by whether there is any account. A restored backup has them, so it is
+  never taken for new.
+- **Containers.** `docker-compose.yml` does not change: giving its services a `profile` would leave them stopped on the next update of
+  everybody. The small one is another file, as `docker-compose.lite.yml` is now.
+- **Addresses.** No route, tool, permission or table is renamed. `/api/chat/stream` stays as another name of the new address, for
+  the tabs still open.
+- **Clients outside.** Scripts of the REST API, disks, assistants and other instances see no difference with everything on.
+- **Going back.** Migrations only add. Turning the switch on undoes a problem of a module without going back in version. A previous
+  version does not start on newer data, as today, so before updating there is a backup.
+- **The light Hub** keeps its own list, and wins over the modules.
+- **The tests** turn on everything at the start, so phase 6 does not change them.
+
+## 8. New modules of the ERP
+
+What a new one (stock, purchases, invoicing, staff...) must bring. Which ones, and in what order, is not decided here.
+
+1. Its declaration, off by default, with its permission given to no role but the administrator's.
+2. Its tables with its own prefix. People, organizations and documents are **those of the core**: it points to them, it does not
+   copy them.
+3. An organization in everything it keeps, so the switch by organization works from the first day.
+4. What it does with its data on erasing a person, on erasing an organization, in the backup and in the personal data.
+5. Other modules only through the core: a notice, an event in the calendar, a task, a document, a card. If the other is off, it
+   goes on without it.
+6. Its tests of off, and of off and on again.
+
+Before writing one, look at whether `tablas` with `aplicaciones` and the rules of the projects are enough. For many lists they are.
+
+## 9. Decisions
+
+| #   | Question                                                 | Taken                                            | Why                                                                               |
+| --- | -------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| D1  | Separate programs, or one with switches?                 | One                                              | One backup, one update, one sign-in. Separating would break what they share today |
+| D2  | Use the federation for this?                             | No                                               | It joins installations with their own data; it does not divide one                |
+| D3  | Are notes in the core?                                   | Yes                                              | A folder, a shared document and a workspace are made of them                      |
+| D4  | And the calendar and the chat?                           | No, modules                                      | The minimum asked for is folders, sharing, workspaces and organizations           |
+| D5  | Do documents of a module that is off disappear?          | No, they open to be read                         | Hiding them looks like losing them                                                |
+| D6  | Whose switch counts for a shared document?               | That of whoever owns it                          | The same document cannot be a table for some and not for others                   |
+| D7  | Can an administrator of an organization turn modules on? | Not in this version: only a system administrator | It spends services of everybody                                                   |
+| D8  | Do system administrators pass the switches?              | No                                               | They would not see what the rest sees                                             |
+| D9  | Can one be uninstalled, deleting its data?               | Not in this version                              | Off is always undone; deleting is not                                             |
+| D10 | Can the Hub turn modules on in its nodes?                | Not in this version                              | It would be another delegated capability, with its own review                     |
+
+## 10. Risks
+
+| Risk                                                             | What is done                                                                  |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Something shared by two modules goes off with one of them        | "Each one off" runs all the other tests. H4 and H5 are two found by reading   |
+| A place shows data of a module that is off (search, graph, bell) | They are listed in section 4, and each has its test in every module           |
+| Permissions given or lost in a migration                         | What each role may do is compared before and after, on a copy of real data    |
+| Too many switches for whoever runs it                            | Profiles, and only what is on is seen in the administration                   |
+| It takes long and stops halfway                                  | Each phase is useful alone, and with everything on it is the Grafito of today |
+
+**Not verified:** nothing was run for this design; it comes from reading the code. The memory each profile saves is not measured,
+nor what a person without a role can do today in WebDAV.
