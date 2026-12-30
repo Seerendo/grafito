@@ -4385,6 +4385,16 @@ The published images of 0.1.1, in a project of their own, with an account, a not
 | The note and the files (one of 3 MB) come back byte by byte, and the same password signs in       | ✅     |
 | A new file is written, and the copy of the database is restored by `grafito-backup check`         | ✅     |
 
+### Round 231: passages, saved searches and discoveries (PR 43)
+
+| Test                                                                                                                                                                                                              | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A database of 1.0.0 with 66,175 documents takes the five migrations, numbered before ones it already had, and starts                                                                                              | ✅     |
+| The profiles and passages of what was already indexed are filled in by the background job, which gives its turn back when it stops                                                                                | ✅     |
+| Saved searches, derived notes, passages compared and followed, a citation opened on its page (`discovery.e2e.mjs`, 8 of 8)                                                                                        | ✅     |
+| The four kinds of match in the graph, following a document and the alert of a new one (`discovery-alerts.e2e.mjs`)                                                                                                | ✅     |
+| 18 suites around it: search, PDF, transfers, trash, classification, folders, windows, MCP, workspaces. One MCP check of 7 s, a late note found by the search, took over 20 s once and passed the four times after | ✅     |
+
 ## Useful commands
 
 ```bash

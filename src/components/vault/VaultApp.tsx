@@ -1,3 +1,4 @@
+import { useDiscoverySync } from "@/app/discovery";
 import { PanelRight } from "lucide-react";
 import { clearStrayCaret, releaseFocus } from "@/app/blank-click";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -127,6 +128,7 @@ function VaultWorkspace() {
   const setPalette = useVault((state) => state.setPalette);
   // The graph needs the permission, the Grafo plugin and Grafeno answering.
   const canGraph = useGraphAvailable();
+  useDiscoverySync(owner, canGraph);
   const graphOnRef = useRef(canGraph);
   graphOnRef.current = canGraph;
   useEffect(() => {

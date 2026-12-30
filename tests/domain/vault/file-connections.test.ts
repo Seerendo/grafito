@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   connectionIndex,
+  branchesFor,
   connectionsFor,
   crossLinks,
 } from "../../../src/domain/vault/file-connections.ts";
@@ -111,4 +112,21 @@ test("reutiliza el índice al navegar y retira los vínculos al cambiar la bóve
   const next = connectionIndex([docs[0]!]);
   assert.notEqual(first, next);
   assert.deepEqual(connectionsFor(next, "a", null), []);
+});
+
+test("el segundo nivel agrupa por tema sin recorrer ciclos, semejanzas ni destinos compartidos", () => {
+  const ix = connectionIndex([
+    note("a", "Base", "", [link("b"), link("c")]),
+    note("b", "Visita Loja", "", [link("a"), link("d"), { ...link("x"), shareId: "externo" }]),
+    note("c", "Acta Loja", "[[Detalle]]"),
+    note("d", "Detalle"),
+    note("x", "Visita externa"),
+  ]);
+  const tree = branchesFor(ix, "a", connectionsFor(ix, "a", null, false));
+  assert.equal(tree.length, 1);
+  assert.equal(tree[0]?.topic, "loja");
+  assert.deepEqual(
+    tree[0]?.items.map((item) => item.children.map((c) => c.id)),
+    [["d"], ["d"]],
+  );
 });

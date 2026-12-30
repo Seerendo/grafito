@@ -53,6 +53,33 @@ async function ownerOf(
 
 const target = z.object({ docId: id, shareId: id.optional() });
 
+/** Personal chronology. Both ends must be live and belong to this session. */
+export const documentTimeline = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ docId: id }).strict().parse(input))
+  .handler(async ({ context, data }) => {
+    const owner = context.userId;
+    const sql = await requireLease(owner);
+    const profile = await readUserProfile(sql, owner);
+    if (!allows(profile, PERMISSION.notesRead)) return null;
+    const live =
+      await sql`select 1 from vault_doc where user_id=${owner} and id=${data.docId} and not deleted`;
+    if (!live.length) return null;
+    const family = await sql<{ parent: string; child: string; at: string }>`
+    select f.parent,f.child,c.created_at::text as at
+    from vault_derivation f
+    join vault_doc c on c.user_id=f.user_id and c.id=f.child and not c.deleted
+    join vault_doc p on p.user_id=f.user_id and p.id=f.parent and not p.deleted
+    where f.user_id=${owner} and (f.child=${data.docId} or f.parent=${data.docId})
+    order by c.created_at desc limit 201
+   `;
+    return {
+      versions: await listVersions(sql, owner, data.docId),
+      family: family.slice(0, 200),
+      limited: family.length > 200,
+    };
+  });
+
 export const docHistory = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => target.parse(input))

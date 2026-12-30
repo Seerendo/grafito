@@ -358,6 +358,16 @@ export async function pushChanges(
     userId,
     changes.docs.map((doc) => doc.portfolioId),
   );
+  // Check new IDs before the batch, since the source may arrive after its copy.
+  const origins = changes.docs.filter(
+    (doc) => doc.derivedFrom && doc.derivedFrom !== doc.id && doc.kind === "markdown",
+  );
+  const known = origins.length
+    ? await sql<{ id: string }>`
+    select id from vault_doc where user_id=${userId} and id in
+    (select jsonb_array_elements_text(${JSON.stringify(origins.map((doc) => doc.id))}::jsonb))
+  `
+    : [];
   for (const { base, ...sent } of changes.docs) {
     // Its folder went to the trash while it was on its way: in there nobody would find it.
     const place = sent.portfolioId ? gone.get(sent.portfolioId) : undefined;
@@ -387,6 +397,17 @@ export async function pushChanges(
       }
     }
     await writeDoc(sql, userId, doc, rev, true);
+  }
+  for (const child of origins) {
+    if (known.some((r) => r.id === child.id)) continue;
+    await sql`
+      insert into vault_derivation(user_id,child,parent)
+      select c.user_id,c.id,p.id from vault_doc c join vault_doc p on p.user_id=c.user_id
+      where c.user_id=${userId} and c.id=${child.id} and c.rev=${rev} and not c.deleted
+        and c.kind='markdown' and p.id=${child.derivedFrom!} and not p.deleted
+        and (p.created_at,p.id)<(c.created_at,c.id)
+      on conflict (user_id,child) do nothing
+    `;
   }
   // Trash retains content until purge or expiry.
   for (const id of changes.deletedDocs) {

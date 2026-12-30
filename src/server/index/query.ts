@@ -1,3 +1,4 @@
+import { fileIndex, inScope, type FileScope } from "@/domain/vault/quick-search";
 import type { Sql } from "@/lib/db";
 import {
   findPassages,
@@ -111,7 +112,45 @@ const SCOPED_LIMIT = 5000;
  * What a search is limited to: the documents directly in some portfolios (null: the root), or
  * those that `reads` lets through, for somebody who may read a part of the vault.
  */
-type Among = readonly (string | null)[] | ((docId: string) => boolean);
+type Among = readonly (string | null)[] | ((docId: string) => boolean) | FileScope;
+
+/** Filter only Grafeno's hits, before pagination. A browser path never selects another owner. */
+export async function scopedIds(sql: Sql, owner: string, ids: string[], scope: FileScope) {
+  const folders = scope.folder
+    ? await sql<{ id: string; name: string; parentId: string | null }>`
+    select id, name, parent_id as "parentId" from vault_portfolio where user_id=${owner} and not deleted
+  `
+    : [];
+  const paths = fileIndex([], folders, scope.root);
+  const formats = new Set(scope.formats);
+  const rows = await sql<{
+    id: string;
+    kind: "markdown" | "file";
+    name: string | null;
+    folder: string | null;
+  }>`
+    select id,kind,file_name as name,portfolio_id as folder from vault_doc
+    where user_id=${owner} and not deleted and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
+  `;
+  return new Set(
+    rows
+      .filter((row) =>
+        inScope(
+          {
+            id: row.id,
+            title: "",
+            portfolioId: row.folder,
+            kind: row.kind,
+            file: row.name ? { name: row.name, mime: "" } : null,
+          },
+          paths.pathFor(row.folder).key,
+          formats,
+          scope.folder,
+        ),
+      )
+      .map((row) => row.id),
+  );
+}
 
 /**
  * The matches among some documents, best first. Grafeno does not know where a document is nor
@@ -133,6 +172,15 @@ async function findWithin(
   }
   if (order.length === 0) return [];
   if (typeof among === "function") return order.filter((hit) => among(hit.id)).slice(0, limit);
+  if ("formats" in among) {
+    const inside = await scopedIds(
+      sql,
+      ownerId,
+      order.map((hit) => hit.id),
+      among,
+    );
+    return order.filter((hit) => inside.has(hit.id)).slice(0, limit);
+  }
   const ids = among.filter((id) => id !== null);
   const rows = await sql<{ id: string }>`
     select id from vault_doc

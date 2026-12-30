@@ -1,3 +1,4 @@
+import { ResearchButton } from "./DiscoveryPanel";
 import { CalendarClock, Monitor, Search } from "lucide-react";
 import {
   Fragment,
@@ -446,6 +447,7 @@ export function WindowDesktop({
             <CalendarClock className="size-5" />
           </button>
         ) : null}
+        <ResearchButton />
         <ChatButton />
         <Bell />
         <AccountMenu

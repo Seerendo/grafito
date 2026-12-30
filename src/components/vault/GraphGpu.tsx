@@ -1,8 +1,16 @@
+import { inferred, type DisplayEdge as Edge } from "@/domain/vault/discovery";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Graph } from "@cosmos.gl/graph";
 import { cappedFit, graphClickIntent, type GraphNode } from "@/domain/vault/graph";
 import type { NodeAnalysis } from "@/domain/graph-pack";
-import { communityPalette, readPaint, type Paint, type Rgba } from "./graph-paint";
+import {
+  discoveryColors,
+  communityPalette,
+  rgba,
+  readPaint,
+  type Paint,
+  type Rgba,
+} from "./graph-paint";
 import type { GraphKind } from "@/domain/vault/types";
 import { t } from "@/app/i18n";
 
@@ -19,8 +27,6 @@ export type GraphApi = {
   reveal: () => void;
   pan: (dx: number, dy: number) => void;
 };
-
-type Edge = { from: string; to: string; kind: GraphKind };
 
 const SHAPE = { markdown: 0, file: 1, portfolio: 3 } as const;
 const STYLE: Record<GraphKind, number> = { wiki: 0, referencia: 1, llama: 2 };
@@ -389,7 +395,10 @@ export function GraphGpu({
       const step = steps.has(`${edge.from}|${edge.to}`);
       if (step) pathLinks.push(index);
       const hot = step || (!chain && (edge.from === state.activeId || edge.to === state.activeId));
-      linkColors.set(hot ? paint.accent : paint.line, index * 4);
+      linkColors.set(
+        inferred(edge.kind) ? rgba(discoveryColors[edge.kind]) : hot ? paint.accent : paint.line,
+        index * 4,
+      );
     });
     graph.setPointColors(colors);
     graph.setPointStrokeColors(strokes);
@@ -487,7 +496,7 @@ export function GraphGpu({
       if (from === undefined || to === undefined) continue;
       links[at * 2] = from;
       links[at * 2 + 1] = to;
-      styles[at] = STYLE[edge.kind];
+      styles[at] = inferred(edge.kind) ? 1 : STYLE[edge.kind];
       at += 1;
     }
     state.steered = false;

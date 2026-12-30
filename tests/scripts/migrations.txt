@@ -100,3 +100,8 @@
 0100_federation_talk.sql
 0101_federation_calendar.sql
 0102_federation_update.sql
+0103_discovery_profile.sql
+0104_document_lineage.sql
+0105_smart_spaces.sql
+0106_discovery_passages.sql
+0107_discovery_watch.sql

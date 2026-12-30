@@ -1,3 +1,4 @@
+import { SmartSpaces } from "./SmartSpaces";
 import { Modal } from "@/components/ui/Modal";
 import { QuickPreview } from "./QuickPreview";
 import { FileConnections } from "./FileConnections";
@@ -56,6 +57,9 @@ export function CommandPalette({
   const closePreview = useCallback(() => setPreview(null), []);
   const [network, setNetwork] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const owner = useVault((state) => state.owner);
+  const [spaces, setSpaces] = useState(false);
+  const [space, setSpace] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState("");
   const places = useSearchPlaces(open);
   const elsewhere = useSearchElsewhere();
@@ -76,18 +80,23 @@ export function CommandPalette({
     open && here ? query : null,
     limit,
     byTopic,
+    !!space,
   );
   const { hits: indexed, unavailable } = useContentSearch(
-    open && here && !local.metadataOnly ? query : "",
+    open && here && !local.metadataOnly ? local.phrase : "",
+    local.scope,
   );
   const changeQuery = (value: string) => {
     setLimit(PAGE_SIZE);
+    setSpace(null);
     setQuery(value);
   };
 
   // A tag picked in a note opens the search with it.
   useEffect(() => {
     const { tag, setTag: keepTag } = useVault.getState();
+    setSpace(null);
+    setSpaces(false);
     setTab(HERE);
     setTopicMode(false);
     setNetwork(null);
@@ -96,14 +105,35 @@ export function CommandPalette({
     forget();
     setQuery(open && tag ? `#${tag.replace(/^#/, "")}` : "");
     if (!open && tag) keepTag(null);
-  }, [open, forget]);
+  }, [open, forget, owner]);
 
   if (!open) return null;
+  if (spaces && tab === HERE && can(PERMISSION.notesRead))
+    return (
+      <SmartSpaces
+        key={owner}
+        query={query}
+        topic={byTopic}
+        close={() => setSpaces(false)}
+        removed={(id) => setSpace((active) => (active?.id === id ? null : active))}
+        open={(rule) => {
+          setLimit(PAGE_SIZE);
+          setTopicMode(rule.topic);
+          setQuery(rule.query);
+          setSpace({ id: rule.id, name: rule.name });
+          setSpaces(false);
+        }}
+      />
+    );
 
   const close = () => setPalette(false);
   /** `passage`: the document opens at it; null, by its name alone. */
   const go = (id: string, passage: Passage | null = null) => {
-    useVault.getState().setSearchPlace(passage && { docId: id, query, passage });
+    useVault
+      .getState()
+      .setSearchPlace(
+        passage && { docId: id, query: byTopic || network ? passage.match : local.phrase, passage },
+      );
     if (holdGraph) onInspect(id);
     else {
       setActive(id);
@@ -119,7 +149,7 @@ export function CommandPalette({
   if (showNetwork && network && index?.byId.has(network)) {
     const back = () => setNetwork(null);
     return (
-      <Modal title={t("Explorar relaciones")} onClose={close}>
+      <Modal wide title={t("Explorar relaciones")} onClose={close}>
         <button
           type="button"
           autoFocus
@@ -180,12 +210,12 @@ export function CommandPalette({
   for (const id of matches?.passages.keys() ?? []) ids.add(id);
   const server = new Map(
     indexed
-      .filter((hit) => !hit.shareId && hit.passages.length && index?.byId.has(hit.id))
+      .filter((hit) => !hit.shareId && hit.passages.length && local.accepts?.(hit.id))
       .map((hit) => [hit.id, hit]),
   );
   const beyond = [...server.values()].filter((hit) => !ids.has(hit.id));
   // Found in workspaces and in what others share: the server kept only what this person reads.
-  const sharedHits = indexed.filter((hit) => hit.shareId);
+  const sharedHits = local.scope ? [] : indexed.filter((hit) => hit.shareId);
   const openShared = (shareId: string, docId: string, passage: Passage | null = null) => {
     useVault.getState().setSearchPlace(passage && { docId, query, passage });
     useDesktopWindows.getState().open({ kind: "shared-doc", shareId, docId });
@@ -227,7 +257,14 @@ export function CommandPalette({
             className="h-12 w-full bg-transparent text-sm text-fg outline-none placeholder:text-faint"
           />
         </div>
-        <PlaceTabs places={places} chosen={here && tab !== ALL ? HERE : tab} onChoose={setTab} />
+        <PlaceTabs
+          places={places}
+          chosen={here && tab !== ALL ? HERE : tab}
+          onChoose={(value) => {
+            setSpace(null);
+            setTab(value);
+          }}
+        />
         {index ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs text-muted">
             <select
@@ -258,6 +295,7 @@ export function CommandPalette({
                 aria-pressed={byTopic}
                 onKeyDown={(event) => event.stopPropagation()}
                 onClick={() => {
+                  setSpace(null);
                   setTopicMode(!byTopic);
                   setLimit(PAGE_SIZE);
                   input.current?.focus();
@@ -265,6 +303,17 @@ export function CommandPalette({
                 className={`h-8 rounded-md border px-2 ${byTopic ? "border-accent bg-accent/15 text-fg" : "border-line hover:bg-elevated"}`}
               >
                 {t("Por tema")}
+              </button>
+            ) : null}
+            {tab === HERE && can(PERMISSION.notesRead) ? (
+              <button
+                type="button"
+                data-ui="open-spaces"
+                className="h-8 max-w-48 truncate rounded-md border border-line px-2 hover:bg-elevated"
+                aria-label={t("Espacios inteligentes")}
+                onClick={() => setSpaces(true)}
+              >
+                {space ? "★ " + space.name : t("Espacios inteligentes")}
               </button>
             ) : null}
             <code className="rounded bg-elevated px-1">ext:pdf,docx</code>
@@ -284,7 +333,12 @@ export function CommandPalette({
               {topicMessage}
             </p>
           ) : null}
-          {byTopic && (!local.validTopic || local.result?.state !== "ok") ? null : local.pending ? (
+          {local.building ? (
+            <p role="status" className="p-2 text-xs text-muted">
+              {t("Preparando el índice de archivos…")}
+            </p>
+          ) : byTopic &&
+            (!local.validTopic || local.result?.state !== "ok") ? null : local.pending ? (
             <p role="status" className="px-3 py-1 text-xs text-muted">
               {t("Buscando en el contenido…")}
             </p>
@@ -299,7 +353,7 @@ export function CommandPalette({
           )}
           {here ? (
             <>
-              {byTopic || tab === ALL ? null : (
+              {byTopic || space || tab === ALL ? null : (
                 <Command.Group heading={t("Acciones")}>
                   {can(PERMISSION.notesCreate) ? (
                     <Command.Item
@@ -387,14 +441,14 @@ export function CommandPalette({
                     <Command.Item
                       key={id}
                       value={`vault-result:doc:${id}`}
-                      onSelect={() => go(document.id, found?.items[0])}
+                      onSelect={() => go(document.id, topic?.passage ?? found?.items[0])}
                     >
                       <span className="flex flex-col px-2 py-1.5 text-sm">
                         <span className="flex min-h-10 items-center gap-2">
                           <FileText className="size-4 shrink-0 text-muted" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate">
-                              <Marked text={document.title} query={query} />
+                              <Marked text={document.title} query={local.phrase} />
                             </span>
                             <span title={path} className="block truncate text-xs text-muted">
                               {file && file !== document.title ? `${file} · ` : ""}
@@ -411,6 +465,22 @@ export function CommandPalette({
                             {topic.semantic
                               ? t("Similitud semántica local")
                               : topicReason(topic.indirect, topic.terms)}
+                          </span>
+                        ) : null}
+                        {topic?.passage ? (
+                          <span
+                            className="mt-1 line-clamp-2 pl-6 text-xs leading-5"
+                            data-ui="topic-passage"
+                          >
+                            {topic.passage.page ? (
+                              <span className="mr-1.5 rounded bg-elevated px-1.5 py-0.5 font-medium text-fg">
+                                {t("Pág. {n}", { n: topic.passage.page })}
+                                {topic.passage.ocr ? " · OCR" : ""}
+                              </span>
+                            ) : null}
+                            {topic.passage.before}
+                            <strong>{topic.passage.match}</strong>
+                            {topic.passage.after}
                           </span>
                         ) : null}
                         {found ? (
@@ -438,7 +508,7 @@ export function CommandPalette({
                         <span className="flex h-8 items-center gap-2">
                           <FileText className="size-4 shrink-0 text-muted" />
                           <span className="truncate">
-                            <Marked text={hit.title} query={query} />
+                            <Marked text={hit.title} query={local.phrase} />
                           </span>
                           {tools(hit.id, hit.title)}
                         </span>
@@ -466,7 +536,7 @@ export function CommandPalette({
                         <span className="flex h-8 items-center gap-2">
                           <Users className="size-4 shrink-0 text-muted" />
                           <span className="truncate">
-                            <Marked text={hit.title} query={query} />
+                            <Marked text={hit.title} query={local.phrase} />
                           </span>
                         </span>
                         <PassageLines
@@ -480,7 +550,7 @@ export function CommandPalette({
                   ))}
                 </Command.Group>
               ) : null}
-              {byTopic || tab === ALL ? null : (
+              {byTopic || space || tab === ALL ? null : (
                 <Command.Group heading={t("Etiquetas")}>
                   {matches?.tags.map((tag) => (
                     <Command.Item

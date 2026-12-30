@@ -1276,11 +1276,19 @@ walks every document again. While Grafeno is down nothing is indexed and
 searching inside files is unavailable; notes open in the browser are still
 found.
 
-For words used together in personal documents, choose **Por tema** in
-**Ctrl+K**. Try `dengue in:Loja ext:pdf`. Direct matches come first. Each
-suggestion shows which words connect it to the search. This mode samples
-up to 500 recently updated documents. An [optional local multilingual encoder](docs/DISCOVERY.md#optional-semantic-matches)
-can also suggest documents that use different words.
+In **Ctrl+K**, try `dengue in:Loja ext:pdf`. The folder and extension filters apply
+to personal filenames and matching passages. Choose **Espacios inteligentes**
+to save the query under a name. Opening that space runs it against the current
+vault. Removing a space leaves the files untouched.
+
+**Por tema** looks for words used together in recent documents and in older
+matches from the persistent index. The [optional local multilingual encoder](docs/DISCOVERY.md#optional-semantic-matches)
+also finds similar meanings. Document vectors are now stored in the database
+when the encoder is enabled. See [what is stored and how to clear it](docs/DISCOVERY.md#persistent-index).
+
+Open **Red de relaciones → Dos niveles** to explore the links of a neighbour.
+In **Detalles → Evolución del documento**, see versions and derived notes, or
+create a note that remembers which document it came from.
 
 In **Detalles**, **Buscar copias** compares the selected file byte for byte
 with potential duplicates in your personal vault. **Sugerir carpeta** uses
@@ -1325,6 +1333,12 @@ latter the list explains which words matched and shows up to twelve
 suggestions. **Comparar contenido** adds [suggestions from indexed text](docs/DISCOVERY.md).
 Turn off **Incluir sugerencias** for explicit links only.
 Exploring changes no links and includes only documents in your personal vault.
+
+In **Ctrl+G → Descubrimientos**, select a personal document or search for
+its title. Filter the coloured lines to see matching text, possible versions,
+partial overlap and similar content. **Seguir investigación** adds a private
+alert in Grafito when a newly indexed arrival relates to this document.
+See [how to review matches and manage alerts](docs/DISCOVERY.md#discoveries-in-the-graph).
 
 **3D** shows the graph in three dimensions, each community in its own region
 of space: drag to turn it, right-drag to move it, the wheel to zoom.

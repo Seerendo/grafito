@@ -1,6 +1,7 @@
 import { indexBlocked, type ExtensionRules } from "@/domain/file-extensions";
 import { INDEX_CAP, indexBody } from "@/domain/search-text";
 import type { Sql } from "@/lib/db";
+import type { PageRange } from "@/domain/vault/pdf-text";
 import { fileText } from "@/server/files";
 import { classesOf, type Classes } from "@/server/classification";
 import { readExtensionRules } from "@/server/file-rules";
@@ -15,6 +16,7 @@ import {
   grafenoSearchUp,
   putTexts,
 } from "@/server/index/grafeno-text";
+import { profileStep } from "./profiles";
 import { nextMark, type IndexMark } from "@/server/index/mark";
 import { getDoc } from "@/server/vault";
 
@@ -98,7 +100,7 @@ async function forget(sql: Sql, userId: string, docId: string): Promise<void> {
   await sql`delete from doc_index where user_id = ${userId} and doc_id = ${docId}`;
 }
 
-async function bodyOf(sql: Sql, row: Pending): Promise<string> {
+async function bodyOf(sql: Sql, row: Pending, pages: PageRange[]): Promise<string> {
   const extra = await sql<{ search_text: string }>`
     select search_text from data_meta where owner_id = ${row.user_id} and doc_id = ${row.id} limit 1
   `;
@@ -109,7 +111,7 @@ async function bodyOf(sql: Sql, row: Pending): Promise<string> {
   // gives no text, and is then left out of the index (skip, below), not marked as failed.
   let extracted = "";
   try {
-    extracted = doc ? ((await fileText(sql, doc, INDEX_CAP, true)) ?? "") : "";
+    extracted = doc ? ((await fileText(sql, doc, INDEX_CAP, true, pages)) ?? "") : "";
   } catch {
     extracted = "";
   }
@@ -140,18 +142,19 @@ async function skip(sql: Sql, row: Pending): Promise<void> {
   `;
 }
 
-async function storeBody(sql: Sql, row: Pending, body: string): Promise<void> {
+async function storeBody(sql: Sql, row: Pending, body: string, pages: PageRange[]): Promise<void> {
   await sql`
-    insert into doc_index (user_id, doc_id, title, kind, portfolio_id, body, links_json, updated_at)
+    insert into doc_index (user_id, doc_id, title, kind, portfolio_id, body, links_json, updated_at, page_map)
     values (
       ${row.user_id}, ${row.id}, ${row.title}, ${row.kind}, ${row.portfolio_id},
-      ${body}, ${row.links_json || "[]"}, now()
+      ${body}, ${row.links_json || "[]"}, now(), ${pages.length ? JSON.stringify(pages) : null}::jsonb
     )
     on conflict (user_id, doc_id) do update set
       title = excluded.title,
       kind = excluded.kind,
       portfolio_id = excluded.portfolio_id,
       body = excluded.body,
+      page_map = excluded.page_map,
       links_json = excluded.links_json,
       updated_at = now()
   `;
@@ -185,12 +188,13 @@ async function indexOne(sql: Sql, row: Pending, rules: ExtensionRules): Promise<
   }
   await touch(sql, row.title);
   try {
-    const body = await bodyOf(sql, row);
+    const pages: PageRange[] = [];
+    const body = await bodyOf(sql, row, pages);
     if (!body.trim()) {
       await skip(sql, row);
       return;
     }
-    await storeBody(sql, row, body);
+    await storeBody(sql, row, body, pages);
     // Grafeno not taking it leaves the document pending (GrafenoUnavailable, below).
     await putTexts(docSpace(row.user_id), [{ id: row.id, props: { title: row.title, body } }]);
     await markIndexed(sql, row, body.length);
@@ -271,6 +275,7 @@ async function indexNotes(sql: Sql, notes: Pending[]): Promise<void> {
         kind = excluded.kind,
         portfolio_id = excluded.portfolio_id,
         body = excluded.body,
+        page_map = null,
         links_json = excluded.links_json,
         updated_at = now()
     `;
@@ -573,6 +578,27 @@ const globalRef = globalThis as typeof globalThis & {
   __grafitoIndexer__?: ReturnType<typeof setInterval>;
 };
 let busy = false;
+let profiling = false;
+let afterProfile: Awaited<ReturnType<typeof profileStep>>;
+let nextProfile = 0;
+
+// Different lock and timer budget: an offline encoder must not delay normal uploads or search.
+async function refreshProfiles(sql: Sql) {
+  if (profiling || Date.now() < nextProfile || !grafenoSearchConfigured()) return;
+  profiling = true;
+  try {
+    if (!(await documentsEnabled(sql)) || !(await grafenoSearchUp())) return;
+    await withJob(sql, "discovery-profile", 10_000, async () => {
+      afterProfile = await profileStep(sql, afterProfile);
+      nextProfile = Date.now() + (afterProfile ? 1200 : 30000);
+    });
+  } catch {
+    nextProfile = Date.now() + 30000;
+    console.error("[index] Discovery profiles will be retried.");
+  } finally {
+    profiling = false;
+  }
+}
 
 /** Start the indexing loop once per process. */
 export function startContentIndex(): void {
@@ -587,6 +613,7 @@ export function startContentIndex(): void {
         await withJob(sql, LOCK, 30_000, async () => {
           await indexStep(sql);
           await dropOrphans(sql);
+          void refreshProfiles(sql);
         });
       } catch (error) {
         console.error("[index]", error);

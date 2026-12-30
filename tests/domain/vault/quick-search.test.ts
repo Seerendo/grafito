@@ -95,3 +95,47 @@ test("varias extensiones son alternativas, un nombre con punto sigue siendo un n
   assert.equal(withExtension("Mapa.pdf ext:pdf,csv", ""), "Mapa.pdf");
   assert.equal(withExtension("dengue *.pdf .csv", "md"), "dengue ext:md");
 });
+
+test("los filtros acotan el contenido sin pasar operadores a Grafeno", () => {
+  const query = parseFileQuery('  Dengue  in:"Salud pública" ext:pdf,docx  en Loja ');
+  assert.equal(query.phrase, "Dengue en Loja");
+  assert.equal(query.metadataOnly, false);
+  assert.equal(query.folder, "salud publica");
+  assert.equal(parseFileQuery("ext:pdf").phrase, "");
+});
+
+test("el índice parcial y el completo coinciden con el recorrido, incluso por ruta y formato", () => {
+  const files = Array.from({ length: 2500 }, (_, i) =>
+    item(
+      String(i),
+      "Visita " + i,
+      "ficha-" + i + (i % 2 ? ".pdf" : ".txt"),
+      i === 708 ? "b" : null,
+    ),
+  );
+  const ix = fileIndex(files, folders, "Personal");
+  const queries = [
+    "isita",
+    "ficha-713",
+    "708",
+    "in:Loja",
+    "Loja",
+    "708 ext:pdf",
+    "708 ext:txt",
+    "*.txt",
+    "713 ext:pdf,txt",
+    "v",
+    "file",
+    "xyz",
+    "",
+  ].map(parseFileQuery);
+  const run = () => queries.map((q) => searchFiles(ix, q, 4));
+  const baseline = run();
+  assert.equal(ix.advance(250), false);
+  assert.deepEqual(run(), baseline);
+  while (!ix.advance()) {
+    /* next slice */
+  }
+  assert.ok(ix.shortlist(["708"])!.length < 50);
+  assert.deepEqual(run(), baseline);
+});

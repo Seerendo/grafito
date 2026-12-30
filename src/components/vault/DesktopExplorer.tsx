@@ -31,6 +31,7 @@ import {
 import { useGraphAvailable, vaultVersion } from "@/app/graph";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
+import { DocumentTimeline } from "./DocumentTimeline";
 import { Organize } from "./Organize";
 import { FileConnections } from "./FileConnections";
 import { isExternalFileDrag } from "./ingest-files";
@@ -811,10 +812,28 @@ export function DocumentDetails({
       >
         {t("Abrir")}
       </button>
+      {can(PERMISSION.notesRead) ? (
+        <DocumentTimeline
+          key={"time-" + id}
+          item={document}
+          onOpen={onOpen}
+          graph={graphOn && can(PERMISSION.graphView)}
+          canCreate={can(PERMISSION.notesCreate)}
+        />
+      ) : null}
       {can(PERMISSION.notesRead) ? <Organize key={id} item={document} onOpen={onOpen} /> : null}
       {graphOn && can(PERMISSION.notesRead) ? (
         <div className="mt-3 border-t border-line py-3">
-          <FileConnections key={id} id={id} onOpen={onOpen} />
+          <FileConnections
+            key={id}
+            id={id}
+            onOpen={(docId, passage) => {
+              useVault
+                .getState()
+                .setSearchPlace(passage ? { docId, query: passage.match, passage } : null);
+              onOpen(docId);
+            }}
+          />
         </div>
       ) : null}
     </aside>

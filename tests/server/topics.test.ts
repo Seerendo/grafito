@@ -79,6 +79,11 @@ test("el cliente no elige el propietario ni envía rutas o consultas sin límite
     { query: "  " },
     { query: "x".repeat(161) },
     { source: "two", query: "tres" },
+    { source: "one", anchor: { seq: -1, rev: "1", stamp: "1" } },
+    { source: "one", anchor: { seq: 4096, rev: "1", stamp: "1" } },
+    { source: "one", anchor: { seq: 0, rev: "1", stamp: "1", text: "Otro texto" } },
+    { source: "one", anchor: { seq: null, rev: "1", stamp: "abc" } },
+    { query: "dengue", anchor: { seq: 0, rev: "1", stamp: "1" } },
     { shareId: "p", source: "1" },
   ]) {
     await assert.rejects(searchTopics!({ as: "a", data }));

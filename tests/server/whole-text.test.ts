@@ -166,3 +166,22 @@ test("the update indexes again only what had been cut, and keeps finding it mean
   assert.deepEqual([...engine.texts.keys()], ["largo"]);
   assert.equal((await sql`select 1 from content_index where chars > 30000`).length, 1);
 });
+
+test("filtra el contenido por extensión y ruta antes del límite de la primera página", async () => {
+  await file("fuera", "aviso de dengue");
+  await file("dentro", "aviso de dengue");
+  await sql`insert into vault_portfolio(user_id,id,name,parent_id,rev) values('owner','salud','Salud Pública',null,1), ('owner','loja','Loja','salud',1)`;
+  await sql`update vault_doc set portfolio_id='loja' where id='dentro'`;
+  await indexStep(sql);
+  const scope = { root: "Personal", formats: ["txt"], folder: "salud publica" };
+  const rows = await queryContent(sql, "owner", "dengue", 1, scope);
+  assert.deepEqual(
+    rows?.map((r) => r.id),
+    ["dentro"],
+  );
+  assert.equal(rows?.[0]?.passages[0]?.match, "dengue");
+  assert.deepEqual(
+    await queryContent(sql, "owner", "dengue", 1, { ...scope, formats: ["pdf"] }),
+    [],
+  );
+});

@@ -41,6 +41,7 @@ const linkSchema = z.object({
 
 const docSchema = z.object({
   id,
+  derivedFrom: id.optional(),
   title: z.string().max(200),
   kind: z.enum(["markdown", "file"]),
   portfolioId: id.nullable(),

@@ -135,6 +135,12 @@ function normalize(document: Document): Document {
     createdBy: authorOf(document.createdBy),
     updatedBy: authorOf(document.updatedBy),
     pinned: Boolean(document.pinned),
+    // The initial push may still be pending when the browser restores a draft.
+    ...(typeof document.derivedFrom === "string" &&
+    document.derivedFrom.length > 0 &&
+    document.derivedFrom.length <= 80
+      ? { derivedFrom: document.derivedFrom }
+      : {}),
     ...(document.base && typeof document.base.content === "string" ? { base: document.base } : {}),
   };
 }
@@ -328,7 +334,7 @@ type VaultState = Persisted & {
     title?: string,
     content?: string,
     /** quiet leaves selection and folding alone, for background uploads. */
-    options?: { open?: boolean; quiet?: boolean },
+    options?: { open?: boolean; quiet?: boolean; derivedFrom?: string },
   ) => string;
   createPortfolio: (
     parentId: string | null,
@@ -686,15 +692,25 @@ export const useVault = create<VaultState>((set, get) => ({
     // Without supplied content, a new note starts as a blank Draft.
     const blank = content === undefined;
     const open = options?.open !== false;
+    const created = born();
+    if (options?.derivedFrom) {
+      const parent = get().documents.find((doc) => doc.id === options.derivedFrom);
+      if (parent && parent.createdAt === created.createdAt) {
+        // Break a same-millisecond tie without relying on the order of two random IDs.
+        created.createdAt++;
+        created.updatedAt++;
+      }
+    }
     const document: Document = {
       id: uuid(),
       title: name,
+      ...(options?.derivedFrom ? { derivedFrom: options.derivedFrom } : {}),
       portfolioId: target,
       kind: "markdown",
       content: content ?? "",
       file: null,
       links: [],
-      ...born(),
+      ...created,
       pinned: false,
     };
     set({
@@ -1115,7 +1131,7 @@ export const useVault = create<VaultState>((set, get) => ({
     const content = source.content.startsWith(heading)
       ? `# ${title}${source.content.slice(heading.length)}`
       : source.content;
-    get().createDocument(source.portfolioId, title, content);
+    get().createDocument(source.portfolioId, title, content, { derivedFrom: source.id });
   },
 
   importNote: (title, content, portfolioId, open = true) => {

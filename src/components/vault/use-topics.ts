@@ -10,9 +10,10 @@ export function useTopics(input: TopicRequest | null) {
   const documents = useVault((state) => state.documents);
   const query = input && "query" in input ? input.query : "";
   const source = input && "source" in input ? input.source : "";
+  const anchor = input && "source" in input ? input.anchor : undefined;
   const key = useMemo(
-    () => ({ owner, documents, query, source }),
-    [owner, documents, query, source],
+    () => ({ owner, documents, query, source, anchor }),
+    [owner, documents, query, source, anchor],
   );
   const [answer, setAnswer] = useState<{ key: typeof key; result: TopicResult } | null>(null);
   useEffect(() => {
@@ -20,7 +21,11 @@ export function useTopics(input: TopicRequest | null) {
     let cancelled = false;
     const timer = window.setTimeout(
       () => {
-        void searchTopics({ data: key.source ? { source: key.source } : { query: key.query } })
+        void searchTopics({
+          data: key.source
+            ? { source: key.source, ...(key.anchor ? { anchor: key.anchor } : {}) }
+            : { query: key.query },
+        })
           .then((result) => {
             if (!cancelled) setAnswer({ key, result });
           })
@@ -49,7 +54,13 @@ export function topicStatus(result: TopicResult | null): string {
       : result.embedded
         ? t("Comparación semántica local en {0} documentos.", { 0: String(result.embedded) })
         : "";
-  return [message, result.limited ? t("Se compararon hasta 500 documentos recientes.") : ""]
+  return [
+    message,
+    result.indexing ? t("Se siguen indexando fragmentos…") : "",
+    result.limited
+      ? t("Se comparó una selección de documentos recientes y coincidencias del índice.")
+      : "",
+  ]
     .filter(Boolean)
     .join(" ");
 }

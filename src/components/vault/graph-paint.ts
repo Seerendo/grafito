@@ -1,3 +1,11 @@
+import type { Category } from "@/domain/vault/discovery";
+
+export const discoveryColors: Record<Category, string> = {
+  same: "#e46b8e",
+  version: "#ad84ec",
+  partial: "#319dd9",
+  similar: "#2ab39b",
+};
 /**
  * Colours of the graph, read from the theme, shared by the 2D (cosmos.gl) and 3D (three.js)
  * views so both look alike.
