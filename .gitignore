@@ -24,3 +24,6 @@ public/excalidraw/
 
 # Local security review copy; never committed.
 /security/
+
+# Codex settings: they hold access tokens
+.codex/
