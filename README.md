@@ -83,7 +83,7 @@ For your own computer. It works without configuring anything.
    ```
 
    `main` has the latest changes. For a released version, run
-   `git checkout v0.1.1` before the last command
+   `git checkout v1.0.0` before the last command
    ([releases](https://github.com/Seerendo/grafito/releases)). To download
    the images instead of building them, see [Ready-made images](#ready-made-images).
 
@@ -249,22 +249,22 @@ included) on GitHub Container Registry, so nothing has to be built. The folder
 is still needed, at the same version as the images:
 
 ```bash
-git checkout v0.1.1
+git checkout v1.0.0
 docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
 ```
 
-Set `GRAFITO_VERSION=0.1.1` in `.env` (without the `v`). Empty means the latest
+Set `GRAFITO_VERSION=1.0.0` in `.env` (without the `v`). Empty means the latest
 release, which would change on its own the next time you start it. Images exist
 from 0.1.0 on.
 
-A name can be given to another image later; a digest cannot. From the first
-release after 0.1.1 on, each one has a file, `grafito-<version>.images.yml`, with
+A name can be given to another image later; a digest cannot. From 1.0.0 on,
+each release has a file, `grafito-<version>.images.yml`, with
 the digest of each image. Download it from
 [the release](https://github.com/Seerendo/grafito/releases) into the folder and
 add it at the end:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.images.yml -f grafito-0.2.0.images.yml up -d --no-build
+docker compose -f docker-compose.yml -f docker-compose.images.yml -f grafito-1.0.0.images.yml up -d --no-build
 ```
 
 To avoid repeating the `-f`, add this to `.env` (on Windows the separator is
@@ -479,10 +479,10 @@ A released one:
 
 ```bash
 git fetch --tags
-git checkout v0.1.1
+git checkout v1.0.0
 ```
 
-Or the latest changes, not released yet:
+Or the latest changes of `main`, which may not be released yet:
 
 ```bash
 git checkout main
@@ -531,14 +531,14 @@ Don't delete anything. Read `docker compose logs app` first; most problems are i
 
 To go back to the version you had, its data must go back with it: an older
 version doesn't understand a database that a newer one has changed. Versions
-after 0.1.1 stop instead: every page says so, `docker compose logs app` says why,
+from 1.0.0 on stop instead: every page says so, `docker compose logs app` says why,
 and nothing is touched. **What was
-written after the copy is lost.** With `v0.1.0` as the version of step 1:
+written after the copy is lost.** With `v0.1.1` as the version of step 1:
 
 ```bash
 docker compose down
 docker run --rm -v grafito_grafito_pg:/pg -v grafito_grafito_s3:/s3 -v grafito_grafito_secrets:/secrets -v grafito_grafito_redis:/redis -v "${PWD}/backups/before-update:/out:ro,z" docker.io/library/alpine sh -c "tar tzf /out/volumes.tgz > /dev/null && find /pg /s3 /secrets /redis -mindepth 1 -delete && tar xzf /out/volumes.tgz -C /"
-git checkout v0.1.0
+git checkout v0.1.1
 docker compose up -d --build
 ```
 
@@ -551,7 +551,7 @@ Each row adds to the ones above it: coming from 0.0.3, read the first three.
 
 | From           | What to know                                                                                                                                                                                                                                                                                                                                                           |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1.1          | There are video calls: two new services, `livekit` and `call-recorder`, and two ports, `7882/udp` and `7881/tcp`. Everything else works without doing anything; for the calls, see [below](#adding-the-video-calls-to-a-server)                                                                                                                                        |
+| 0.1.1          | There are video calls: two new services, `livekit` and `call-recorder`, and two ports, `7882/udp` and `7881/tcp`. Everything else works without doing anything; for the calls, see [below](#adding-the-video-calls-to-a-server). Redis goes from 7 to 8, and 0.1.1 cannot open the data of 1.0.0: make the copy of step 2 first                                        |
 | 0.1.0          | Each service is on its own networks: one of yours that uses Postgres, Redis or MinIO must join `data`. A Collabora outside this stack that reads documents through Grafito's public address needs `GRAFITO_WOPI_PUBLIC=true`. Each LaTeX compilation is limited to 2 GB. With `BACKUP_PASSWORD`, new copies go to `backups/encrypted`; the old ones stay as they were. |
 | 0.0.3          | The AI assistant is gone, and its conversations, profiles and provider keys are **deleted**. So is the text that OCR read from scanned documents; the documents stay. Search moves from Elasticsearch to Grafeno and fills in again by itself. The antivirus is new and needs about 1 GB                                                                               |
 | 0.0.1 or 0.0.2 | Remove `COLLABORA_URL`, `GRAFITO_PUBLIC_ORIGIN` and `COLLABORA_SSL_TERMINATION` from `.env` (the editor is now on Grafito's own port) and, in your proxy, the rule of the editor's domain. If `.env` had no keys, Grafito creates its own: everyone signs in once more, and saved passwords keep working                                                               |
@@ -573,8 +573,8 @@ above, on a Linux server:
    larger buffers: steps 2 and 3 of [Setting up video calls](#setting-up-video-calls). The router only
    matters for people who connect from outside without a VPN.
 3. **In step 5**, build the images. The commands with `-f` do not read `COMPOSE_FILE`: with them, add
-   `-f docker-compose.calls-host.yml` as well. The ready-made image of the recorder comes with the
-   first release after 0.1.1.
+   `-f docker-compose.calls-host.yml` as well. The ready-made image of the recorder exists
+   from 1.0.0 on.
 4. **In step 6**, `livekit` and `call-recorder` must be `healthy` too. Then start a call between two
    accounts, from two devices.
 
@@ -1895,9 +1895,9 @@ what to look at when one does not connect are in [docs/CALLS.md](docs/CALLS.md).
 ## Projects
 
 Projects of an organization, with the people, teams and organizations that take part in them. It is
-off until it is turned on, and **it is being built**: today it has the projects, who is in them, their
+off until it is turned on. It has the projects, who is in them, their
 work packages with their own fields and workflows, the tracker, tables, boards, a REST API, the plan
-of dates, hours, the load of people, sprints, versions, rules, notices, webhooks, repositories, security findings, a service desk and imports. [The design](docs/PROJECTS-DESIGN.md) says what comes and in which order.
+of dates, hours, the load of people, sprints, versions, rules, notices, webhooks, repositories, security findings, a service desk and imports. How it is made is in [the design](docs/PROJECTS-DESIGN.md).
 
 1. **Administración → Extensiones → Proyectos** turns it on. It needs no service.
 2. **Usuarios y permisos → Roles** says who enters (**Usar**, given to members at first), who makes
@@ -2048,8 +2048,7 @@ Several Grafitos can work together, each with its own server, documents, keys an
 others are, the **nodes**, and can ask them for what their administrators delegate. With the permission of both sides, people of one
 can also sign in to another, share documents, search, chat, call and see calendars.
 
-It is **off by default**, and nothing of it shows until it is turned on. No release includes it yet (`0.1.1` does not): install
-`main`, with `--build`. This section goes from nothing to two linked instances; every detail is in
+It is **off by default**, and nothing of it shows until it is turned on. It is in the releases from 1.0.0 on. This section goes from nothing to two linked instances; every detail is in
 [docs/FEDERATION.md](docs/FEDERATION.md).
 
 ### What you need

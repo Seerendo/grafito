@@ -4374,6 +4374,17 @@ Automated in `tests/e2e/projects-ux.e2e.mjs`, in a window of the desktop 360, 38
 | The gateway closes its idle connections to the app before the app does: 960 requests sent as they were closing gave 10 errors 502 before, and none now | ✅     |
 | A hundred instances with one Hub (`load.e2e.mjs`)                                                                                                      | ✅     |
 
+### Round 230: from 0.1.1 to 1.0.0
+
+The published images of 0.1.1, in a project of their own, with an account, a note and two files; then this version over the same volumes.
+
+| Test                                                                                              | Result |
+| ------------------------------------------------------------------------------------------------- | ------ |
+| Its 75 migrations run on the first start, and accounts, documents and folders are the same number | ✅     |
+| Redis 8 starts on the volume of Redis 7                                                           | ✅     |
+| The note and the files (one of 3 MB) come back byte by byte, and the same password signs in       | ✅     |
+| A new file is written, and the copy of the database is restored by `grafito-backup check`         | ✅     |
+
 ## Useful commands
 
 ```bash
