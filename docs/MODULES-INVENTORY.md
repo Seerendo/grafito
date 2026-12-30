@@ -1,105 +1,125 @@
 # Modules: inventory
 
-What Grafito does at `effbffc` (version 1.0.0, 139 migrations), and the module of
-[MODULES-DESIGN.md](MODULES-DESIGN.md) each thing belongs to. A script read it from the code and stopped at whatever had
-no module. Phase 0 turns it into a test; until then this page is a picture of that day.
+What Grafito did when the modules began (version 1.0.0 and what came after it, 139 migrations), and the module of
+[MODULES-DESIGN.md](MODULES-DESIGN.md) each thing belongs to. This page is for reading. What holds is in two files:
 
-|                  | Windows | Routes | Server functions | Assistant tools | Background work | Notices | Permissions |  Tables |
-| ---------------- | ------: | -----: | ---------------: | --------------: | --------------: | ------: | ----------: | ------: |
-| `nucleo`         |       8 |     25 |              167 |              26 |               5 |       4 |          28 |      67 |
-| `vinculos`       |         |        |                  |               2 |                 |         |           1 |         |
-| `grafo`          |       1 |        |                7 |               4 |               1 |         |           1 |       2 |
-| `descubrimiento` |         |        |                4 |                 |               1 |         |             |       5 |
-| `mermaid`        |         |        |                  |                 |                 |         |             |         |
-| `tablas`         |         |      9 |               25 |              16 |                 |       1 |             |       6 |
-| `aplicaciones`   |         |      1 |               11 |               9 |                 |         |             |       1 |
-| `office`         |         |      2 |                2 |               1 |                 |         |             |         |
-| `firmas`         |         |        |                9 |                 |                 |         |             |       5 |
-| `dibujos`        |         |      1 |                2 |                 |                 |         |             |         |
-| `latex`          |         |        |                3 |               3 |                 |         |             |         |
-| `calendario`     |       1 |      1 |               23 |               7 |               1 |       1 |           1 |       5 |
-| `chat`           |       1 |      2 |               33 |                 |               2 |       4 |           1 |       9 |
-| `videollamadas`  |       1 |      3 |               25 |                 |               1 |       8 |           2 |       8 |
-| `correo`         |       1 |      6 |               38 |              17 |               3 |         |           2 |      15 |
-| `proyectos`      |       1 |     16 |              159 |              20 |               8 |      16 |           5 |      61 |
-| `mesa`           |         |      3 |               15 |                 |               3 |         |             |       8 |
-| `git`            |         |      1 |                5 |                 |               1 |         |           1 |       2 |
-| `api`            |         |      5 |                  |                 |                 |         |           1 |         |
-| `asistentes`     |         |      1 |                  |                 |                 |         |             |         |
-| `webdav`         |         |      2 |                  |                 |                 |         |             |         |
-| `federacion`     |         |     11 |               60 |                 |               4 |       6 |           1 |      33 |
-| **Total**        |  **14** | **89** |          **588** |         **105** |          **30** |  **40** |      **44** | **227** |
+- `src/domain/modules/catalog.ts` says the module of each thing. Something new has to be in it, or in what one of its
+  entries already covers.
+- `tests/server/modules-start.json` is this same list. `tests/server/modules.test.ts` reads the code, the tools and a
+  migrated database, and fails when something has no module or has two, or when something of the list is gone.
 
-Background work is by hand, from the loops of `src/server/background.ts` and the mail worker. The rest is read.
+|                  | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
+| ---------------- | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
+| `nucleo`         |              167 |     24 |              26 |               5 |      13 |       4 |          24 |      64 |
+| `vinculos`       |                  |        |               2 |                 |         |         |           1 |         |
+| `grafo`          |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
+| `descubrimiento` |                4 |        |                 |               1 |         |         |             |       5 |
+| `mermaid`        |                  |        |                 |                 |         |         |             |         |
+| `tablas`         |               25 |      9 |              16 |                 |         |       1 |             |       6 |
+| `aplicaciones`   |               11 |      1 |               9 |                 |         |         |             |       1 |
+| `office`         |                2 |      2 |               1 |                 |         |         |             |         |
+| `firmas`         |                9 |        |                 |                 |         |         |             |       5 |
+| `dibujos`        |                2 |      1 |                 |                 |         |         |             |         |
+| `latex`          |                3 |        |               3 |                 |         |         |             |         |
+| `calendario`     |               23 |      1 |               7 |               1 |       2 |       1 |           1 |       5 |
+| `chat`           |               33 |      2 |                 |               2 |       2 |       4 |           1 |       9 |
+| `videollamadas`  |               25 |      3 |                 |               2 |       2 |       8 |           2 |       8 |
+| `correo`         |               38 |      5 |              17 |               2 |       2 |         |           1 |      15 |
+| `proyectos`      |              159 |     16 |              20 |               8 |       2 |      16 |           5 |      61 |
+| `mesa`           |               15 |      3 |                 |               4 |         |         |             |       8 |
+| `git`            |                5 |      1 |                 |               2 |         |         |           1 |       2 |
+| `api`            |                  |      5 |                 |                 |         |         |           1 |         |
+| `asistentes`     |                  |      1 |                 |                 |         |         |             |         |
+| `webdav`         |                  |      2 |                 |                 |         |         |             |         |
+| `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
+| **Total**        |          **588** | **87** |         **105** |          **31** |  **24** |  **40** |      **39** | **224** |
+
+In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
+replica does it. In the windows, `place:…` is an icon of the desktop.
+
+## What has no test
+
+Looked for in the tests by feature of the README, on 2026-12-30. These have none that runs them, or only part of them, so turning
+their module off and on would not show what breaks. **Each one gets its test before the phase that touches its module.**
+
+| Module     | Without a test                                                                                | What there is                                 | Before phase |
+| ---------- | --------------------------------------------------------------------------------------------- | --------------------------------------------- | -----------: |
+| `git`      | The synchronization itself: linking, bringing, sending, conflicts, unlinking                  | The webhook: its signature and its limits     |            1 |
+| `vinculos` | Linking by hand from the interface, linking a phrase of a PDF, **Menciones**                  | `link_documents` by MCP                       |            1 |
+| `grafo`    | **Camino**, **Entorno**, **Huérfanas** and **Puentes** in the window; copying the graph again | Their calculation; opening, 3D and filters    |            1 |
+| `mermaid`  | A note with the extension off                                                                 | Drawing and printing; the calculation of both |            1 |
+| `correo`   | Accounts of Google and Microsoft (they need the real service); `save_mail_attachment`         | IMAP and SMTP                                 |            1 |
+| `tablas`   | Forms for chosen people: asking, answering, attaching, and the notice                         | The public form                               |            4 |
+| `nucleo`   | What **Descargar todos mis datos** carries; the theme; **Reindexar**; full screen             | That the download is refused when it must be  |            2 |
 
 ## nucleo
 
-**Windows** (8): `folder`, `shares`, `share`, `document`, `shared-doc`, `trash`, `admin`, `account`
-
-**Routes** (25): `__root.tsx`, `acceso.tsx`, `access.tsx`, `account.tsx`, `admin.tsx`, `api/account/data.ts`, `api/auth/$.ts`, `api/chat/stream.ts`, `api/files/$id.ts`, `api/files/uploads.complete.ts`, `api/files/uploads.part.ts`, `api/files/uploads.ts`, `api/health.ts`, `api/portfolios/$id.download.ts`, `api/public/$token.tree.ts`, `api/shared/$id.download.ts`, `api/shared/$id.tree.ts`, `compartidos/$shareId.tsx`, `compartidos/index.tsx`, `cuenta.tsx`, `index.tsx`, `login.tsx`, `p/$token.tsx`, `shared/$shareId.tsx`, `shared/index.tsx`
-
 **Server functions** (167)
 
-- `admin`: accessState, createInitialAdmin, sessionProfile, adminState, adminUsers, markPasswordChanged, setRolePermission, setPluginEnabled, setSourceEnabled, checkExtensions, listPlugins, probeSources, syncDocuments, searchDocuments, createVaultUser, resendVaultAccess, removeSecondFactor, updateVaultUser, deleteVaultUser, createRole, renameRole, deleteRole, systemSnapshot, systemLogs
-- `api-tokens`: myApiTokens, createApiToken, revokeApiToken
-- `audit`: auditPage, auditExport, saveAuditRetention
-- `auth`: authState, saveAuthProvider, testLdap, testSso, authMethods
-- `clamav`: clamavAdminState, saveClamavSettings, probeClamav
-- `classification`: folderClassState, setFolderClass, classPolicyState, saveClassPolicy, mayExport
-- `comments`: docComments, addDocComment, removeDocComment
+- `admin`: accessState, adminState, adminUsers, checkExtensions, createInitialAdmin, createRole, createVaultUser, deleteRole, deleteVaultUser, listPlugins, markPasswordChanged, probeSources, removeSecondFactor, renameRole, resendVaultAccess, searchDocuments, sessionProfile, setPluginEnabled, setRolePermission, setSourceEnabled, syncDocuments, systemLogs, systemSnapshot, updateVaultUser
+- `api-tokens`: createApiToken, myApiTokens, revokeApiToken
+- `audit`: auditExport, auditPage, saveAuditRetention
+- `auth`: authMethods, authState, saveAuthProvider, testLdap, testSso
+- `clamav`: clamavAdminState, probeClamav, saveClamavSettings
+- `classification`: classPolicyState, folderClassState, mayExport, saveClassPolicy, setFolderClass
+- `comments`: addDocComment, docComments, removeDocComment
 - `desktop`: desktopState, saveDesktopLayout
-- `directory`: searchDirectory, addFromDirectory
-- `document-access`: documentAccess, setDocumentPersonAccess, setDocumentOrgAccess, followFolderAccess
+- `directory`: addFromDirectory, searchDirectory
+- `document-access`: documentAccess, followFolderAccess, setDocumentOrgAccess, setDocumentPersonAccess
 - `export`: portfolioZipLink, sharedZipLink
-- `file-encryption`: fileEncryptionAdminState, showRecoveryCode, enterRecoveryCode, encryptExistingFiles
-- `file-rules`: extensionRules, saveExtensionRules, uploadLimit, saveUploadLimit
+- `file-encryption`: encryptExistingFiles, enterRecoveryCode, fileEncryptionAdminState, showRecoveryCode
+- `file-rules`: extensionRules, saveExtensionRules, saveUploadLimit, uploadLimit
 - `files`: fileLink, viewerEvent
-- `history`: documentTimeline, docHistory, docVersion, restoreDocVersion, editSharedDoc, notePresence, docViewers, trashList, trashRestore, trashPurge
+- `history`: docHistory, docVersion, docViewers, documentTimeline, editSharedDoc, notePresence, restoreDocVersion, trashList, trashPurge, trashRestore
 - `index`: indexStatus, reindexContent
-- `mail`: mailState, saveMailSettings, sendTestMail, mailPreferences, saveMailPreferences, revealAccessNote
-- `notices`: noticeList, noticeOpen, noticeClear
+- `mail`: mailPreferences, mailState, revealAccessNote, saveMailPreferences, saveMailSettings, sendTestMail
+- `notices`: noticeClear, noticeList, noticeOpen
 - `organize`: findCopies
-- `orgs`: orgsState, orgState, createOrgFn, renameOrgFn, moveOrgFn, deleteOrgFn, setOrgMemberFn
+- `orgs`: createOrgFn, deleteOrgFn, moveOrgFn, orgState, orgsState, renameOrgFn, setOrgMemberFn
 - `personal-data`: personalDataLink
 - `properties`: sharedProperties
-- `retention`: retentionState, retentionPreview, saveRetention
-- `session`: sessionPulse, revokeOwnLease, setSessionTtl, accountState, saveAppearance, savePreferences, updateAccount, storageReport
-- `share`: myShares, shareUsers, shareOrgs, setShare, shareOutside, withdrawShareOffer, revokeShareGrant, revokePublicShare, shareTrail, publicPlaces, setPublicExcluded, publishShared, sharedWithMe, sharedDocContent, setSharedLink, publicDocContent, orgSharesToManage, orgShareMemberList, setOrgShareAccess
+- `retention`: retentionPreview, retentionState, saveRetention
+- `session`: accountState, revokeOwnLease, saveAppearance, savePreferences, sessionPulse, setSessionTtl, storageReport, updateAccount
+- `share`: myShares, orgShareMemberList, orgSharesToManage, publicDocContent, publicPlaces, publishShared, revokePublicShare, revokeShareGrant, setOrgShareAccess, setPublicExcluded, setShare, setSharedLink, shareOrgs, shareOutside, shareTrail, shareUsers, sharedDocContent, sharedWithMe, withdrawShareOffer
 - `shared-move`: moveShared
-- `space-report`: assignedSpaceReport, assignedWorkspaces, assignedPeople
-- `space`: portfolioSpace, setMemberSpace, setMemberAccess, setWorkspaceAccess, setWorkspaceOrgAccess, setWorkspaceDownload, replicateWorkspaceAccess, setPortfolioSpace, userSpaces, portfolioSpacesPage, setUserSpace, setDefaultUserSpace, mySpace, createSharedNote, addSharedFile, createSharedPortfolio, colorSharedPortfolio
-- `transfer`: pasteItems, transferVault, moveToWorkspace
-- `vault`: pushVault, importFolder, importNote, reportImport, pullVault
-- `workspace-trash`: myWorkspaceTrashes, workspaceTrashList, workspaceTrashRestore, workspaceTrashPurge, deleteSharedDoc, deleteSharedPortfolio
-- `workspace`: workspaceOverview, workspaceCandidates, createOrgWorkspace, setWorkspaceSpace, setWorkspaceAdmin
+- `space-report`: assignedPeople, assignedSpaceReport, assignedWorkspaces
+- `space`: addSharedFile, colorSharedPortfolio, createSharedNote, createSharedPortfolio, mySpace, portfolioSpace, portfolioSpacesPage, replicateWorkspaceAccess, setDefaultUserSpace, setMemberAccess, setMemberSpace, setPortfolioSpace, setUserSpace, setWorkspaceAccess, setWorkspaceDownload, setWorkspaceOrgAccess, userSpaces
+- `transfer`: moveToWorkspace, pasteItems, transferVault
+- `vault`: importFolder, importNote, pullVault, pushVault, reportImport
+- `workspace-trash`: deleteSharedDoc, deleteSharedPortfolio, myWorkspaceTrashes, workspaceTrashList, workspaceTrashPurge, workspaceTrashRestore
+- `workspace`: createOrgWorkspace, setWorkspaceAdmin, setWorkspaceSpace, workspaceCandidates, workspaceOverview
 
-**Assistant tools** (26): `whoami`, `list_portfolios`, `list_notes`, `search_notes`, `read_note`, `create_note`, `note_outline`, `markdown_guide`, `update_note_section`, `update_note`, `create_portfolio`, `delete_note`, `delete_file`, `delete_portfolio`, `move_document`, `update_portfolio`, `list_trash`, `restore_from_trash`, `list_versions`, `read_version`, `list_comments`, `add_comment`, `list_shares`, `set_permission`, `set_visibility`, `set_org_member_permission`
+**Routes** (24): `/`, `/acceso`, `/access`, `/account`, `/admin`, `/api/account/data`, `/api/auth/$`, `/api/chat/stream`, `/api/files/$id`, `/api/files/uploads`, `/api/files/uploads/complete`, `/api/files/uploads/part`, `/api/health`, `/api/portfolios/$id/download`, `/api/public/$token/tree`, `/api/shared/$id/download`, `/api/shared/$id/tree`, `/compartidos`, `/compartidos/$shareId`, `/cuenta`, `/login`, `/p/$token`, `/shared`, `/shared/$shareId`
 
-**Background work** (5): notifier: notices by mail, purge of notes, retention, file upkeep, sweep of the bell (inside the pass of the chat today), content-index, index orphans, secret rotation
+**Assistant tools** (26): `add_comment`, `create_note`, `create_portfolio`, `delete_file`, `delete_note`, `delete_portfolio`, `list_comments`, `list_notes`, `list_portfolios`, `list_shares`, `list_trash`, `list_versions`, `markdown_guide`, `move_document`, `note_outline`, `read_note`, `read_version`, `restore_from_trash`, `search_notes`, `set_org_member_permission`, `set_permission`, `set_visibility`, `update_note`, `update_note_section`, `update_portfolio`, `whoami`
 
-**Notices** (4): `share`, `taken`, `transfer`, `comment`
+**Background work** (5): `content-index`, `setup-admin`, `startContentIndex`, `startNotifier`, `startTidying`
 
-**Permissions** (28): `notes.read`, `notes.create`, `notes.edit`, `notes.delete`, `notes.export`, `notes.share`, `files.upload`, `files.download`, `files.delete`, `portfolios.manage`, `admin.access`, `vault.read`, `vault.write`, `sources.manage`, `plugins.manage`, `users.create`, `users.update`, `users.delete`, `roles.manage`, `session.manage`, `monitor.view`, `orgs.manage`, `auth.manage`, `ai.use`, `ai.manage`, `mail.manage`, `space.manage`, `security.manage`
+**Windows** (13): `account`, `admin`, `document`, `folder`, `place:admin`, `place:personal`, `place:shared`, `place:spaces`, `place:trash`, `share`, `shared-doc`, `shares`, `trash`
 
-**Tables** (67): `access_event`, `access_grant_log`, `account`, `ai_conversation`, `ai_credential`, `ai_profile`, `ai_provider`, `api_token`, `app_admin`, `app_lease`, `app_log`, `app_org`, `app_org_member`, `app_permission`, `app_plugin`, `app_profile`, `app_role`, `app_role_permission`, `app_secret_note`, `app_setting`, `app_source`, `app_temp_access`, `app_user_role`, `audit_event`, `auth_provider`, `blob_crypto`, `blob_deletion`, `blob_migration_failure`, `blob_upload`, `blob_upload_part`, `content_index`, `desktop_layout`, `doc_comment`, `doc_index`, `file_blob`, `folder_class`, `index_run`, `index_state`, `notice`, `ocr_text`, `published_doc`, `published_portfolio`, `session`, `share_grant`, `share_item`, `share_org_grant`, `share_org_member`, `share_public_exclusion`, `space_member`, `space_portfolio`, `space_user`, `trash_link`, `twoFactor`, `upload_claim`, `user`, `vault_derivation`, `vault_doc`, `vault_doc_version`, `vault_portfolio`, `vault_state`, `verification`, `workspace`, `workspace_access`, `workspace_default_access`, `workspace_doc_access`, `workspace_doc_default`, `workspace_download`
+**Notices** (4): `comment`, `share`, `taken`, `transfer`
+
+**Permissions** (24): `admin.access`, `auth.manage`, `files.delete`, `files.download`, `files.upload`, `mail.manage`, `monitor.view`, `notes.create`, `notes.delete`, `notes.edit`, `notes.export`, `notes.read`, `notes.share`, `orgs.manage`, `plugins.manage`, `portfolios.manage`, `roles.manage`, `security.manage`, `session.manage`, `sources.manage`, `space.manage`, `users.create`, `users.delete`, `users.update`
+
+**Tables** (64): `access_event`, `access_grant_log`, `account`, `api_token`, `app_admin`, `app_lease`, `app_log`, `app_org`, `app_org_member`, `app_permission`, `app_plugin`, `app_profile`, `app_role`, `app_role_permission`, `app_secret_note`, `app_setting`, `app_source`, `app_temp_access`, `app_user_role`, `audit_event`, `auth_provider`, `blob_crypto`, `blob_deletion`, `blob_migration_failure`, `blob_upload`, `blob_upload_part`, `content_index`, `desktop_layout`, `doc_comment`, `doc_index`, `file_blob`, `folder_class`, `index_run`, `index_state`, `notice`, `published_doc`, `published_portfolio`, `session`, `share_grant`, `share_item`, `share_org_grant`, `share_org_member`, `share_public_exclusion`, `space_member`, `space_portfolio`, `space_user`, `trash_link`, `twoFactor`, `upload_claim`, `user`, `vault_derivation`, `vault_doc`, `vault_doc_version`, `vault_portfolio`, `vault_state`, `verification`, `workspace`, `workspace_access`, `workspace_default_access`, `workspace_doc_access`, `workspace_doc_default`, `workspace_download`, `workspace_effective_access`, `workspace_person`
 
 ## vinculos
 
-**Assistant tools** (2): `link_pdf_phrase`, `link_documents`
+**Assistant tools** (2): `link_documents`, `link_pdf_phrase`
 
 **Permissions** (1): `links.manage`
 
 ## grafo
 
-**Windows** (1): `graph`
-
 **Server functions** (7)
 
-- `graph`: graphState, graphEdges, graphIncoming, publicGraph, graphStatus, graphCheckProjects, rebuildGraph
+- `graph`: graphCheckProjects, graphEdges, graphIncoming, graphState, graphStatus, publicGraph, rebuildGraph
 
-**Assistant tools** (4): `graph_overview`, `graph_neighbors`, `graph_path`, `graph_related`
+**Assistant tools** (4): `graph_neighbors`, `graph_overview`, `graph_path`, `graph_related`
 
-**Background work** (1): graph-sync
+**Background work** (2): `graph-sync`, `startGraphSync`
+
+**Windows** (1): `graph`
 
 **Permissions** (1): `graph.view`
 
@@ -114,21 +134,23 @@ Background work is by hand, from the loops of `src/server/background.ts` and the
 - `smart-spaces`: smartSpaces
 - `topics`: searchTopics
 
-**Background work** (1): discovery-profile
+**Background work** (1): `discovery-profile`
 
 **Tables** (5): `discovery_alert`, `discovery_passage`, `discovery_profile`, `discovery_watch`, `smart_space`
 
 ## mermaid
 
-## tablas
+Drawn by the browser inside a note. The server has nothing of its own for it.
 
-**Routes** (9): `api/v1/tables.$id.fields.ts`, `api/v1/tables.$id.rows.$rowId.history.ts`, `api/v1/tables.$id.rows.$rowId.ts`, `api/v1/tables.$id.rows.ts`, `api/v1/tables.$id.ts`, `api/v1/tables.ts`, `f/$token.tsx`, `forms/$token.tsx`, `formularios/$token.tsx`
+## tablas
 
 **Server functions** (25)
 
-- `table`: tableOpen, tableChanges, tableSaveField, tableMoveField, tableDeleteField, tableAddRows, tableUpdateCell, tableUpdateRows, tableDeleteRows, tableSaveLayout, tableRowHistory, tableSaveForm, tableFormPeople, tableRevokeForm, tableFormActivity, tableRefChoices, tableShownColumns, tableAttach, tableSearchTexts, publicFormOpen, publicFormSubmit, publicFormFile, invitedFormOpen, invitedFormSubmit, invitedFormFile
+- `table`: invitedFormFile, invitedFormOpen, invitedFormSubmit, publicFormFile, publicFormOpen, publicFormSubmit, tableAddRows, tableAttach, tableChanges, tableDeleteField, tableDeleteRows, tableFormActivity, tableFormPeople, tableMoveField, tableOpen, tableRefChoices, tableRevokeForm, tableRowHistory, tableSaveField, tableSaveForm, tableSaveLayout, tableSearchTexts, tableShownColumns, tableUpdateCell, tableUpdateRows
 
-**Assistant tools** (16): `create_table`, `query_table`, `add_table_row`, `set_table_cell`, `list_table_columns`, `add_table_column`, `update_table_column`, `link_tables`, `delete_table_column`, `delete_table_row`, `move_table_column`, `list_table_charts`, `save_table_chart`, `create_table_dashboard`, `move_table_chart`, `remove_table_chart`
+**Routes** (9): `/api/v1/tables`, `/api/v1/tables/$id`, `/api/v1/tables/$id/fields`, `/api/v1/tables/$id/rows`, `/api/v1/tables/$id/rows/$rowId`, `/api/v1/tables/$id/rows/$rowId/history`, `/f/$token`, `/forms/$token`, `/formularios/$token`
+
+**Assistant tools** (16): `add_table_column`, `add_table_row`, `create_table`, `create_table_dashboard`, `delete_table_column`, `delete_table_row`, `link_tables`, `list_table_charts`, `list_table_columns`, `move_table_chart`, `move_table_column`, `query_table`, `remove_table_chart`, `save_table_chart`, `set_table_cell`, `update_table_column`
 
 **Notices** (1): `form`
 
@@ -136,24 +158,24 @@ Background work is by hand, from the loops of `src/server/background.ts` and the
 
 ## aplicaciones
 
-**Routes** (1): `a/$token.tsx`
-
 **Server functions** (11)
 
-- `app-link`: publicAppOpen, publicAppTable, appLink, appPublish, appUnpublish
-- `app`: appOpen, appRows, appSave, appPropose, appSharedTables, appFromTable
+- `app-link`: appLink, appPublish, appUnpublish, publicAppOpen, publicAppTable
+- `app`: appFromTable, appOpen, appPropose, appRows, appSave, appSharedTables
 
-**Assistant tools** (9): `create_app`, `create_app_from_tables`, `read_app`, `save_app_page`, `remove_app_page`, `set_app_tables`, `save_app_card`, `remove_app_card`, `publish_app`
+**Routes** (1): `/a/$token`
+
+**Assistant tools** (9): `create_app`, `create_app_from_tables`, `publish_app`, `read_app`, `remove_app_card`, `remove_app_page`, `save_app_card`, `save_app_page`, `set_app_tables`
 
 **Tables** (1): `app_link`
 
 ## office
 
-**Routes** (2): `wopi/files/$id.contents.ts`, `wopi/files/$id.ts`
-
 **Server functions** (2)
 
-- `office`: officeStatus, officeSession
+- `office`: officeSession, officeStatus
+
+**Routes** (2): `/wopi/files/$id`, `/wopi/files/$id/contents`
 
 **Assistant tools** (1): `create_office_file`
 
@@ -161,39 +183,39 @@ Background work is by hand, from the loops of `src/server/background.ts` and the
 
 **Server functions** (9)
 
-- `signature`: signatureState, signaturePeople, askSignatures, answerSignature, placeSignature, removeSignature, rejectSignature, signPdf, myPendingSignatures
+- `signature`: answerSignature, askSignatures, myPendingSignatures, placeSignature, rejectSignature, removeSignature, signPdf, signaturePeople, signatureState
 
 **Tables** (5): `doc_signature`, `doc_signature_copy`, `doc_signature_document`, `doc_signature_file`, `doc_signature_stamp`
 
 ## dibujos
 
-**Routes** (1): `api/drawings/$id.ts`
-
 **Server functions** (2)
 
 - `drawing`: readDrawing, saveDrawing
+
+**Routes** (1): `/api/drawings/$id`
 
 ## latex
 
 **Server functions** (3)
 
-- `latex`: readLatex, saveLatex, compileLatexDoc
+- `latex`: compileLatexDoc, readLatex, saveLatex
 
-**Assistant tools** (3): `create_latex`, `update_latex`, `save_latex_pdf`
+**Assistant tools** (3): `create_latex`, `save_latex_pdf`, `update_latex`
 
 ## calendario
 
-**Windows** (1): `calendar`
-
-**Routes** (1): `calendar.tsx`
-
 **Server functions** (23)
 
-- `calendar`: calendarState, calendarFindMail, calendarEvents, calendarMailEvents, calendarSearch, calendarEvent, calendarSaveEvent, calendarDeleteEvent, calendarMarkDone, calendarAlerts, calendarCreate, calendarRename, calendarDelete, calendarPreference, calendarLeave, calendarPeople, calendarFindPeople, calendarShare, calendarOutside, calendarInvite, calendarUninvite, calendarExport, calendarImport
+- `calendar`: calendarAlerts, calendarCreate, calendarDelete, calendarDeleteEvent, calendarEvent, calendarEvents, calendarExport, calendarFindMail, calendarFindPeople, calendarImport, calendarInvite, calendarLeave, calendarMailEvents, calendarMarkDone, calendarOutside, calendarPeople, calendarPreference, calendarRename, calendarSaveEvent, calendarSearch, calendarShare, calendarState, calendarUninvite
 
-**Assistant tools** (7): `list_calendars`, `list_events`, `search_events`, `create_event`, `update_event`, `complete_reminder`, `delete_event`
+**Routes** (1): `/calendar`
 
-**Background work** (1): calendar-alerts
+**Assistant tools** (7): `complete_reminder`, `create_event`, `delete_event`, `list_calendars`, `list_events`, `search_events`, `update_event`
+
+**Background work** (1): `calendar-alerts`
+
+**Windows** (2): `calendar`, `place:calendar`
 
 **Notices** (1): `calendar`
 
@@ -203,17 +225,17 @@ Background work is by hand, from the loops of `src/server/background.ts` and the
 
 ## chat
 
-**Windows** (1): `chat`
-
-**Routes** (2): `api/chat/files.$id.ts`, `chat.tsx`
-
 **Server functions** (33)
 
-- `chat`: chatList, chatPass, chatMessages, chatSend, chatChange, chatRead, chatReact, chatSearch, chatTyping, chatOnline, chatItems, chatChoices, chatDropFile, chatPeople, chatOpenDirect, chatOutside, chatInvite, chatUninvite, chatCreateGroup, chatMembers, chatChangeGroup, chatPosting, chatSetPosting, chatBackup, chatChangeBackup, chatBackupPage, chatVault, chatIdentity, chatKeys, chatPutKeys, chatSealed, chatRetention, saveChatRetention
+- `chat`: chatBackup, chatBackupPage, chatChange, chatChangeBackup, chatChangeGroup, chatChoices, chatCreateGroup, chatDropFile, chatIdentity, chatInvite, chatItems, chatKeys, chatList, chatMembers, chatMessages, chatOnline, chatOpenDirect, chatOutside, chatPass, chatPeople, chatPosting, chatPutKeys, chatReact, chatRead, chatRetention, chatSealed, chatSearch, chatSend, chatSetPosting, chatTyping, chatUninvite, chatVault, saveChatRetention
 
-**Background work** (2): chat-retention, chat-files
+**Routes** (2): `/api/chat/files/$id`, `/chat`
 
-**Notices** (4): `mention`, `group`, `backup`, `backup-given`
+**Background work** (2): `chat-files`, `chat-retention`
+
+**Windows** (2): `chat`, `place:chat`
+
+**Notices** (4): `backup`, `backup-given`, `group`, `mention`
 
 **Permissions** (1): `chat.use`
 
@@ -221,103 +243,103 @@ Background work is by hand, from the loops of `src/server/background.ts` and the
 
 ## videollamadas
 
-**Windows** (1): `calls`
-
-**Routes** (3): `api/calls/hook.ts`, `api/calls/recordings.$id.$step.ts`, `calls.tsx`
-
 **Server functions** (25)
 
-- `calls`: callsList, callOfConversation, callStart, callBefore, callReach, callEnter, callState, callLeave, callInvite, callSay, callPerson, callEnd, callPeople, plansList, planRead, planSave, planDo, planEnter, callsInCalendar, callsCalendarShow, callPlaces, callRecord, callStopRecord, callLimits, saveCallLimits
+- `calls`: callBefore, callEnd, callEnter, callInvite, callLeave, callLimits, callOfConversation, callPeople, callPerson, callPlaces, callReach, callRecord, callSay, callStart, callState, callStopRecord, callsCalendarShow, callsInCalendar, callsList, planDo, planEnter, planRead, planSave, plansList, saveCallLimits
 
-**Background work** (1): calls
+**Routes** (3): `/api/calls/hook`, `/api/calls/recordings/$id/$step`, `/calls`
 
-**Notices** (8): `recording`, `recording-cut`, `recording-lost`, `call-planned`, `call-moved`, `call-off`, `call-out`, `call-soon`
+**Background work** (2): `calls`, `startCalls`
 
-**Permissions** (2): `calls.use`, `calls.record`
+**Windows** (2): `calls`, `place:calls`
+
+**Notices** (8): `call-moved`, `call-off`, `call-out`, `call-planned`, `call-soon`, `recording`, `recording-cut`, `recording-lost`
+
+**Permissions** (2): `calls.record`, `calls.use`
 
 **Tables** (8): `call_message`, `call_person`, `call_plan`, `call_plan_package`, `call_plan_person`, `call_recording`, `call_recording_part`, `call_room`
 
 ## correo
 
-**Windows** (1): `mail`
-
-**Routes** (6): `api/mail/attachments/$id.ts`, `api/mail/oauth/callback.ts`, `correo.tsx`, `mail.calendar.tsx`, `mail.index.tsx`, `mail.tsx`
-
 **Server functions** (38)
 
-- `mailbox`: mailState, mailMessages, mailMessage, mailThread, mailMark, mailDelete, mailMove, mailAddImap, mailUpdateAccount, mailAccountAction, mailFolderSync, mailFoldersRefresh, mailFolderCreate, mailFolderRename, mailFolderDelete, mailOAuthStart, mailOAuthFinish, mailAttachment, mailArchiveTargets, mailArchive, mailAttachChoices, mailSend, mailSchedule, mailScheduled, mailScheduledAct, mailDiscardUploads, mailRecipients, mailCalendars, mailFindCalendars, mailShowCalendar, mailEvents, mailSaveEvent, mailDeleteEvent, mailSaveDraft, mailRespondEvent, mailInvitation, mailRespondInvitation, mailRefresh
+- `mailbox`: mailAccountAction, mailAddImap, mailArchive, mailArchiveTargets, mailAttachChoices, mailAttachment, mailCalendars, mailDelete, mailDeleteEvent, mailDiscardUploads, mailEvents, mailFindCalendars, mailFolderCreate, mailFolderDelete, mailFolderRename, mailFolderSync, mailFoldersRefresh, mailInvitation, mailMark, mailMessage, mailMessages, mailMove, mailOAuthFinish, mailOAuthStart, mailRecipients, mailRefresh, mailRespondEvent, mailRespondInvitation, mailSaveDraft, mailSaveEvent, mailSchedule, mailScheduled, mailScheduledAct, mailSend, mailShowCalendar, mailState, mailThread, mailUpdateAccount
 
-**Assistant tools** (17): `list_scheduled_mail`, `cancel_scheduled_mail`, `list_mail_accounts`, `search_mail`, `read_mail`, `list_mail_folders`, `create_mail_folder`, `read_mail_thread`, `move_mail`, `mark_mail`, `archive_mail`, `save_mail_attachment`, `wait_for_mail`, `find_recipients`, `save_mail_draft`, `list_calendar_events`, `create_calendar_event`
+**Routes** (5): `/api/mail/attachments/$id`, `/api/mail/oauth/callback`, `/correo`, `/mail`, `/mail/calendar`
 
-**Background work** (3): mail-scheduler, mail-gc, mail-sync worker
+**Assistant tools** (17): `archive_mail`, `cancel_scheduled_mail`, `create_calendar_event`, `create_mail_folder`, `find_recipients`, `list_calendar_events`, `list_mail_accounts`, `list_mail_folders`, `list_scheduled_mail`, `mark_mail`, `move_mail`, `read_mail`, `read_mail_thread`, `save_mail_attachment`, `save_mail_draft`, `search_mail`, `wait_for_mail`
 
-**Permissions** (2): `mailbox.use`, `mailbox.manage`
+**Background work** (2): `mail-gc`, `mail-scheduler`
+
+**Windows** (2): `mail`, `place:mail`
+
+**Permissions** (1): `mailbox.use`
 
 **Tables** (15): `mail_account`, `mail_archive_reference`, `mail_attachment`, `mail_calendar`, `mail_contact`, `mail_folder`, `mail_job`, `mail_message`, `mail_message_location`, `mail_notice`, `mail_oauth_state`, `mail_profile`, `mail_scheduled`, `mail_sync_state`, `mail_worker`
 
 ## proyectos
 
-**Windows** (1): `projects`
-
-**Routes** (16): `api/projects/export/$id.ts`, `api/projects/files.$id.ts`, `api/projects/findings/$id.ts`, `api/projects/hook/$id.ts`, `api/projects/import/$id.ts`, `api/v1/projects.$ref.members.ts`, `api/v1/projects.$ref.ts`, `api/v1/projects.ts`, `api/v1/work-packages.$ref.comments.ts`, `api/v1/work-packages.$ref.documents.ts`, `api/v1/work-packages.$ref.history.ts`, `api/v1/work-packages.$ref.relations.ts`, `api/v1/work-packages.$ref.transitions.ts`, `api/v1/work-packages.$ref.ts`, `api/v1/work-packages.ts`, `projects.tsx`
-
 **Server functions** (159)
 
-- `baselines`: baselineList, baselineMake, baselineCompare, baselineDrawn, baselineRemove
-- `code`: reposList, repoLink, repoChange, packageCode
-- `elsewhere`: citationsRead, citationAdd, citationRemove
-- `findings`: findingsList, sourceSave, sourceChange, findingMake, packageFindings
-- `imports`: importsList, importRead, importSettings, importOpenProject, importMove, importReport, importDifference, importTake
-- `links`: projectChat, projectChatOptions, projectChatLink, workCodes, workCards, workOffer, workPlaces, workInCalendar, workCalendarShow
-- `load`: loadRead, loadBehind
-- `packages`: packagesList, packagesFind, packageForm, packageDocuments, packageState, packageChanges, packageCreate, packageUpdate, packageStep, packageVote, packageWithdraw, packageDuplicate, packageMove, packageTrash, packageRestore, packagePurge, packagePerson, packageRelate, packageUnrelate, packageComment, packageCommentSet, packageDocument, packageDocumentRemove, packageFileRemove, packageRedact
-- `planning`: planRead, planChange, workCalendar, workCalendarSave
-- `progress`: projectProgress, projectProgressSet, packageProgress
-- `projects`: projectsList, projectState, projectChanges, projectChoices, projectCode, projectCreate, projectUpdate, projectArchive, projectDelete, projectCandidates, projectPeople, projectMemberAdd, projectMemberSet, teamsState, teamCreate, teamUpdate, teamMemberSet, teamPeople, projectRoleSave, projectRoleRightsSave, projectChoiceSave, projectOrgsSave
-- `proposals`: proposalsRead, proposalLook, proposalApply, proposalDiscard
-- `rules`: rulesList, ruleSave, ruleSwitch, ruleRemove, ruleRuns, ruleTry
-- `shown`: projectShown, projectShow, projectUnshow, projectShownPreview
-- `sprints`: sprintsList, sprintRead, sprintSave, sprintStart, sprintEnd, sprintRemove, sprintRetro
-- `time`: timeOf, timeAdd, timeChange, timeRemove, timeDecide, myTime
-- `versions`: versionRoadmap, versionRead, versionNotesDraft, versionWrite, versionDelete
+- `baselines`: baselineCompare, baselineDrawn, baselineList, baselineMake, baselineRemove
+- `code`: packageCode, repoChange, repoLink, reposList
+- `elsewhere`: citationAdd, citationRemove, citationsRead
+- `findings`: findingMake, findingsList, packageFindings, sourceChange, sourceSave
+- `imports`: importDifference, importMove, importOpenProject, importRead, importReport, importSettings, importTake, importsList
+- `links`: projectChat, projectChatLink, projectChatOptions, workCalendarShow, workCards, workCodes, workInCalendar, workOffer, workPlaces
+- `load`: loadBehind, loadRead
+- `packages`: packageChanges, packageComment, packageCommentSet, packageCreate, packageDocument, packageDocumentRemove, packageDocuments, packageDuplicate, packageFileRemove, packageForm, packageMove, packagePerson, packagePurge, packageRedact, packageRelate, packageRestore, packageState, packageStep, packageTrash, packageUnrelate, packageUpdate, packageVote, packageWithdraw, packagesFind, packagesList
+- `planning`: planChange, planRead, workCalendar, workCalendarSave
+- `progress`: packageProgress, projectProgress, projectProgressSet
+- `projects`: projectArchive, projectCandidates, projectChanges, projectChoiceSave, projectChoices, projectCode, projectCreate, projectDelete, projectMemberAdd, projectMemberSet, projectOrgsSave, projectPeople, projectRoleRightsSave, projectRoleSave, projectState, projectUpdate, projectsList, teamCreate, teamMemberSet, teamPeople, teamUpdate, teamsState
+- `proposals`: proposalApply, proposalDiscard, proposalLook, proposalsRead
+- `rules`: ruleRemove, ruleRuns, ruleSave, ruleSwitch, ruleTry, rulesList
+- `shown`: projectShow, projectShown, projectShownPreview, projectUnshow
+- `sprints`: sprintEnd, sprintRead, sprintRemove, sprintRetro, sprintSave, sprintStart, sprintsList
+- `time`: myTime, timeAdd, timeChange, timeDecide, timeOf, timeRemove
+- `versions`: versionDelete, versionNotesDraft, versionRead, versionRoadmap, versionWrite
 - `work-graph`: workAround
-- `work-hooks`: hooksList, hookSave, hookSet, hookPing, hookDeliveries, hookAgain
+- `work-hooks`: hookAgain, hookDeliveries, hookPing, hookSave, hookSet, hooksList
 - `work-notices`: noticeChoices, noticeChoicesSave
-- `work-setup`: workSetup, workTypeSave, workFieldSave, workFormSave, projectTypeUse, flowSave, flowReview, flowDrop, flowPublish, flowBehind, flowMove, versionsList, versionSave, versionRemove
-- `work-views`: workFind, workBoard, workCounts, workGroups, workOptions, workExport, workReport, workLeave, workViews, workViewSave, workViewRemove, workMany, workSteps, workDrop
+- `work-setup`: flowBehind, flowDrop, flowMove, flowPublish, flowReview, flowSave, projectTypeUse, versionRemove, versionSave, versionsList, workFieldSave, workFormSave, workSetup, workTypeSave
+- `work-views`: workBoard, workCounts, workDrop, workExport, workFind, workGroups, workLeave, workMany, workOptions, workReport, workSteps, workViewRemove, workViewSave, workViews
 
-**Assistant tools** (20): `read_work_calendar`, `set_work_calendar`, `set_project_member`, `read_project_schedule`, `read_workload`, `simulate_schedule_change`, `create_project`, `create_work_package`, `update_work_package`, `transition_work_package`, `comment_work_package`, `link_work_packages`, `link_project_document`, `log_work_time`, `propose_work_plan`, `list_projects`, `read_project`, `list_project_options`, `list_work_packages`, `read_work_package`
+**Routes** (16): `/api/projects/export/$id`, `/api/projects/files/$id`, `/api/projects/findings/$id`, `/api/projects/hook/$id`, `/api/projects/import/$id`, `/api/v1/projects`, `/api/v1/projects/$ref`, `/api/v1/projects/$ref/members`, `/api/v1/work-packages`, `/api/v1/work-packages/$ref`, `/api/v1/work-packages/$ref/comments`, `/api/v1/work-packages/$ref/documents`, `/api/v1/work-packages/$ref/history`, `/api/v1/work-packages/$ref/relations`, `/api/v1/work-packages/$ref/transitions`, `/projects`
 
-**Background work** (8): work-rules-dates, work-hooks, work-imports, work-mail, work-dates, sweeps of packages, absences, proposals and files (inside the pass of the chat today), sprint days (inside the pass of the chat today), work graph (inside graph-sync)
+**Assistant tools** (20): `comment_work_package`, `create_project`, `create_work_package`, `link_project_document`, `link_work_packages`, `list_project_options`, `list_projects`, `list_work_packages`, `log_work_time`, `propose_work_plan`, `read_project`, `read_project_schedule`, `read_work_calendar`, `read_work_package`, `read_workload`, `set_project_member`, `set_work_calendar`, `simulate_schedule_change`, `transition_work_package`, `update_work_package`
 
-**Notices** (16): `project`, `work-assigned`, `work-state`, `work-approval`, `work-planned`, `work-approved`, `work-rejected`, `work-dates`, `work-due`, `work-due-many`, `work-late`, `work-late-many`, `work-blocked`, `work-free`, `work-rule`, `work-rule-paused`
+**Background work** (8): `look:imports`, `look:rules`, `look:webhooks`, `startRules`, `work-dates`, `work-imports`, `work-mail`, `work-rules-dates`
 
-**Permissions** (5): `projects.use`, `projects.create`, `projects.admin`, `resources.view`, `resources.manage`
+**Windows** (2): `place:projects`, `projects`
+
+**Notices** (16): `project`, `work-approval`, `work-approved`, `work-assigned`, `work-blocked`, `work-dates`, `work-due`, `work-due-many`, `work-free`, `work-late`, `work-late-many`, `work-planned`, `work-rejected`, `work-rule`, `work-rule-paused`, `work-state`
+
+**Permissions** (5): `projects.admin`, `projects.create`, `projects.use`, `resources.manage`, `resources.view`
 
 **Tables** (61): `project`, `project_baseline`, `project_baseline_dependency`, `project_baseline_item`, `project_chat`, `project_code`, `project_member`, `project_org_enabled`, `project_role`, `project_role_type`, `project_shown`, `project_sprint`, `project_sprint_day`, `project_type`, `project_version`, `work_alias`, `work_approval`, `work_approval_vote`, `work_calendar`, `work_calendar_exception`, `work_change`, `work_choice`, `work_code`, `work_comment`, `work_comment_item`, `work_dependency`, `work_document`, `work_elsewhere`, `work_event`, `work_field`, `work_file`, `work_finding`, `work_finding_source`, `work_flow`, `work_flow_version`, `work_graph_queue`, `work_graph_state`, `work_hook`, `work_hook_delivery`, `work_import`, `work_import_item`, `work_import_row`, `work_mail`, `work_notice_choice`, `work_package`, `work_person`, `work_proposal`, `work_relation`, `work_repo`, `work_repo_delivery`, `work_rule`, `work_rule_run`, `work_rule_version`, `work_team`, `work_team_member`, `work_time_change`, `work_time_entry`, `work_told`, `work_type`, `work_type_field`, `work_view`
 
 ## mesa
 
-**Routes** (3): `desk/$slug.tsx`, `desk/c/$token.tsx`, `desk/t/$token.tsx`
-
 **Server functions** (15)
 
-- `desk-portal`: portalOpen, portalAsk, portalPending, portalConfirm, portalTicket, portalAnswer, portalRate
-- `desk`: deskQueues, deskTickets, deskQueueSave, deskSlaSave, deskQueueSwitch, deskTicketOpen, deskTicket, deskRequesterErase
+- `desk-portal`: portalAnswer, portalAsk, portalConfirm, portalOpen, portalPending, portalRate, portalTicket
+- `desk`: deskQueueSave, deskQueueSwitch, deskQueues, deskRequesterErase, deskSlaSave, deskTicket, deskTicketOpen, deskTickets
 
-**Background work** (3): desk, desk-clocks, desk:<queue>
+**Routes** (3): `/desk/$slug`, `/desk/c/$token`, `/desk/t/$token`
+
+**Background work** (4): `desk`, `desk-clocks`, `desk:*`, `look:desk`
 
 **Tables** (8): `desk_clock`, `desk_confirm`, `desk_mail`, `desk_queue`, `desk_requester`, `desk_sla`, `desk_state`, `desk_ticket`
 
 ## git
 
-**Routes** (1): `api/git/hook/$id.ts`
-
 **Server functions** (5)
 
-- `git`: gitLinkState, gitLinkedPortfolios, saveGitLink, syncGitNow, removeGitLink
+- `git`: gitLinkState, gitLinkedPortfolios, removeGitLink, saveGitLink, syncGitNow
 
-**Background work** (1): git-sync
+**Routes** (1): `/api/git/hook/$id`
+
+**Background work** (2): `git-sync`, `startGitSync`
 
 **Permissions** (1): `git.sync`
 
@@ -325,31 +347,31 @@ Background work is by hand, from the loops of `src/server/background.ts` and the
 
 ## api
 
-**Routes** (5): `api/v1/me.ts`, `api/v1/notes.$id.file.ts`, `api/v1/notes.$id.ts`, `api/v1/notes.ts`, `api/v1/portfolios.ts`
+**Routes** (5): `/api/v1/me`, `/api/v1/notes`, `/api/v1/notes/$id`, `/api/v1/notes/$id/file`, `/api/v1/portfolios`
 
 **Permissions** (1): `api.use`
 
 ## asistentes
 
-**Routes** (1): `api/mcp.ts`
+**Routes** (1): `/api/mcp`
 
 ## webdav
 
-**Routes** (2): `dav/$.ts`, `dav/index.ts`
+**Routes** (2): `/dav`, `/dav/$`
 
 ## federacion
 
-**Routes** (11): `api/federation/calendar.ts`, `api/federation/mcp.ts`, `api/federation/news.ts`, `api/federation/search-worker.ts`, `api/federation/search.ts`, `api/federation/v1.$action.ts`, `api/federation/work.ts`, `federation/go.tsx`, `federation/in.tsx`, `federation/open.tsx`, `federation/to.tsx`
-
 **Server functions** (60)
 
-- `agent-keys`: myAgentKeys, makeAgentKey, revokeAgentKey
-- `federation`: federationSection, renameInstance, hubState, askNode, askProjectsEverywhere, commandNode, cancelCommand, operatorCandidates, saveOperator, nodeHistory, saveKeptDays, saveReleases, inviteNode, cancelInvite, decideNode, publishPolicy, deletePolicy, assignPolicy, decideException, nodeState, hideShownProject, introduceInstances, turnPeople, savePeer, decideGuest, orgCandidates, decideReceived, changePlan, decideRule, askException, readCode, joinHub, saveDelegated, pauseLink, leaveHub, newRecoveryCode, keepRecoveryCode, recoverHub, markRestored, rotateKey
-- `visits`: guestHomes, travelTo, travel, placesToSearch, placesToCite, searchPass, placesToHear, hearFrom, placesToLook, lookAt, sharedFromOutside, openFromOutside, hideFromOutside, stopFromOutside, openOffered, myTravels, endMyTravel
+- `agent-keys`: makeAgentKey, myAgentKeys, revokeAgentKey
+- `federation`: askException, askNode, askProjectsEverywhere, assignPolicy, cancelCommand, cancelInvite, changePlan, commandNode, decideException, decideGuest, decideNode, decideReceived, decideRule, deletePolicy, federationSection, hideShownProject, hubState, introduceInstances, inviteNode, joinHub, keepRecoveryCode, leaveHub, markRestored, newRecoveryCode, nodeHistory, nodeState, operatorCandidates, orgCandidates, pauseLink, publishPolicy, readCode, recoverHub, renameInstance, rotateKey, saveDelegated, saveKeptDays, saveOperator, savePeer, saveReleases, turnPeople
+- `visits`: endMyTravel, guestHomes, hearFrom, hideFromOutside, lookAt, myTravels, openFromOutside, openOffered, placesToCite, placesToHear, placesToLook, placesToSearch, searchPass, sharedFromOutside, stopFromOutside, travel, travelTo
 
-**Background work** (4): node loop, hub loop, polling, releases
+**Routes** (11): `/api/federation/calendar`, `/api/federation/mcp`, `/api/federation/news`, `/api/federation/search`, `/api/federation/search-worker`, `/api/federation/v1/$action`, `/api/federation/work`, `/federation/go`, `/federation/in`, `/federation/open`, `/federation/to`
 
-**Notices** (6): `federation`, `update-new`, `update-soon`, `update-now`, `invite`, `joined`
+**Background work** (2): `federation_releases`, `startFederation`
+
+**Notices** (6): `federation`, `invite`, `joined`, `update-new`, `update-now`, `update-soon`
 
 **Permissions** (1): `federation.share`
 

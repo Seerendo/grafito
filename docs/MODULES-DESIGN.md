@@ -1,6 +1,7 @@
 # Modules: design
 
-> **Status: design, nothing is built (2026-12-30).** Analysed commit: `effbffc`, version 1.0.0, 139 migrations.
+> **Status: phase 0 is built (2026-12-30); nothing is turned on or off by it yet.** Analysed commit: `effbffc`, version 1.0.0,
+> 139 migrations.
 > The recommended option was taken at each decision ([section 9](#9-decisions)); any of them can be changed before its phase.
 
 Grafito becomes a small core plus modules that are turned on one by one, for the installation, for some organizations and,
@@ -170,23 +171,22 @@ was off are passed over, not sent all at once. The clocks of the service desk do
 
 ## 5. In the code
 
-A registry, `src/domain/modules/`, with one declaration for each module. It is plain data, shared by server and browser:
+A registry, `src/domain/modules/catalog.ts`, with one declaration for each module. It is plain data, shared by server and browser:
 
 ```ts
-export const tablas = module({
+{
   id: "tablas",
   name: "Tablas y formularios",
-  needs: [],
-  permission: "tables.use",
   functions: ["table"], // src/server/table.functions.ts
-  routes: ["/f", "/forms", "/formularios", "/api/v1/tables"],
-  windows: [],
+  routes: ["/api/v1/tables", "/f", "/formularios", "/forms"],
+  tools: ["create_table", "query_table" /* … */],
   notices: ["form"],
-  files: [".tabla"],
   tables: ["data_*"],
-  always: ["publicFormOpen"], // answers by itself that it is off
-});
+}
 ```
+
+The closest name decides: `organize` is of the core and `organize/recommendFolder` of the discovery. Later phases add what they
+need and nothing before: its permission, its service, the documents it opens, and the functions that answer by themselves that it is off.
 
 | Where                                                     | What reads it                                                                                |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -212,16 +212,17 @@ it does today.
 | Guard                         | What it does                                                                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Inventory**                 | A test reads functions, routes, tools, loops, notices, windows, permissions and tables from the code. One with no module, or in two, fails    |
-| **Nothing disappears**        | The inventory of 1.0.0 is kept in the repository. Taking something out of it fails until the same change says why                             |
+| **Nothing disappears**        | `tests/server/modules-start.json` keeps what there was. Taking something out fails until the same change says why in `DECIDED`                |
 | **Everything on = as before** | Same tools, permissions for each role, routes and menus as in 1.0.0, compared with what was saved. The whole of the existing tests, unchanged |
 | **Each one off**              | One run for each module: it is on nowhere, its functions refuse, its data does not change, and the tests of the others pass                   |
 | **Only the core**             | The minimum: folders, notes, sharing, workspaces, organizations, search, trash                                                                |
 | **Off and on again**          | With data inside: the same rows and files before and after, and no flood of notices                                                           |
 | **Updating**                  | From the published 1.0.0, with data: accounts, documents, roles and what is on are the same                                                   |
 
-The inventory counts what can be counted: functions, routes, tools, loops, notices, windows, permissions and tables. What is only
-interface (printing, a view of a board, a shortcut) is not in it: the browser suites of `tests/e2e/` hold that, and phase 0 writes
-down which features of the README have none, to add it before their module is touched.
+The first two are built. The third is in part: what each tool asks for, what each role may do and which extensions start on are
+compared; the menus are not. The inventory counts what can be counted. What is only interface (printing, a view of a board, a
+shortcut) is held by the browser suites of `tests/e2e/`; the features that have none are in
+[the inventory](MODULES-INVENTORY.md#what-has-no-test), and get it before their module is touched.
 
 ## 7. Phases
 
@@ -230,7 +231,7 @@ that was not off before.**
 
 | Phase                         | What it brings                                                                                                                             | Ready when                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| **0. Inventory**              | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
+| **0. Inventory** (done)       | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
 | **1. One door**               | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
 | **2. Untying**                | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
 | **3. People's modules**       | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
@@ -297,5 +298,5 @@ Before writing one, look at whether `tablas` with `aplicaciones` and the rules o
 | Too many switches for whoever runs it                            | Profiles, and only what is on is seen in the administration                   |
 | It takes long and stops halfway                                  | Each phase is useful alone, and with everything on it is the Grafito of today |
 
-**Not verified:** nothing was run for this design; it comes from reading the code. The memory each profile saves is not measured,
+**Not verified:** the findings of section 1 come from reading the code. The memory each profile saves is not measured,
 nor what a person without a role can do today in WebDAV.

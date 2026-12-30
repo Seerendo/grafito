@@ -4,6 +4,9 @@ Tests mirror the production folders: `tests/domain/` tests `src/domain/`,
 `tests/server/` tests `src/server/`, and `tests/scripts/` tests `scripts/`.
 Keep executable tests and test-only fixtures here, outside production source.
 
+`tests/server/modules.test.ts` stops when something new has no module: say it in `src/domain/modules/catalog.ts`. When something
+that was there is taken out on purpose, say why in its `DECIDED`. `MODULES_ADD=1` adds what is new to `modules-start.json`.
+
 Run everything with `npm test`, or a focused suite with
 `node --experimental-strip-types --test tests/server/ai/engine.test.ts`.
 The project targets Node 26 (`.nvmrc`). Imports in executable TypeScript tests must use

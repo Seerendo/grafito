@@ -4410,3 +4410,11 @@ docker compose -f docker-compose.test.yml --profile auth-test --profile mail-tes
 npm run typecheck
 npm test
 ```
+
+### Round 232: modules, phase 0
+
+`tests/server/modules.test.ts` reads what Grafito does (588 server functions, 87 routes, 105 tools, 31 jobs, 24 windows and icons,
+40 notices, 39 permissions, 224 tables) and asks for one module for each. Against the tag `v1.0.0`: no function, route, tool or
+migration was lost. Seven changes made on purpose were each caught: a renamed function, a tool without its extension, a notice with
+no module, a renamed job, a route in two modules, a new table with a wider role, and a new file of functions. The browser suites were
+not run: the application does not read the list yet.

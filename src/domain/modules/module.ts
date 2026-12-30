@@ -1,0 +1,58 @@
+/** What a module may hold, and what is counted of it. */
+export const PARTS = [
+  "functions",
+  "routes",
+  "tools",
+  "jobs",
+  "windows",
+  "notices",
+  "permissions",
+  "tables",
+] as const;
+export type Part = (typeof PARTS)[number];
+
+/**
+ * A part of Grafito. What it holds is said by name; one that ends in `*` is any name that starts
+ * like it.
+ *
+ * - `functions`: a file (`table` is src/server/table.functions.ts) or one function of it
+ *   (`organize/recommendFolder`).
+ * - `routes`: an address and everything below it.
+ * - `jobs`: what the background work claims, the loops that start it, and each look of a loop.
+ * - `windows`: the windows of the desktop, and `place:` for their icons.
+ */
+export type Module = {
+  id: string;
+  name: string;
+  /** Not something an administrator turns on or off. */
+  fixed?: boolean;
+  /** It cannot be on without these. */
+  needs?: readonly string[];
+} & { [part in Part]?: readonly string[] };
+
+/** How closely an entry names something: 0 if it does not. */
+function closeness(part: Part, entry: string, name: string): number {
+  // Naming it whole wins over naming what starts like it.
+  if (entry === name) return name.length + 1;
+  if (entry.endsWith("*"))
+    return name.startsWith(entry.slice(0, -1)) ? Math.max(entry.length - 1, 1) : 0;
+  const below = part === "routes" || part === "functions";
+  return below && entry !== "/" && name.startsWith(`${entry}/`) ? entry.length : 0;
+}
+
+/**
+ * The modules something belongs to: one, those that tie, or none. The closest name wins, so
+ * `app_link` is of the applications although `app_*` is of the core.
+ */
+export function holders(modules: readonly Module[], part: Part, name: string): string[] {
+  let best = 0;
+  let found: string[] = [];
+  for (const module of modules) {
+    const near = Math.max(0, ...(module[part] ?? []).map((entry) => closeness(part, entry, name)));
+    if (near === 0 || near < best) continue;
+    if (near > best) found = [];
+    best = near;
+    found.push(module.id);
+  }
+  return found;
+}
