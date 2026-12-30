@@ -1,6 +1,7 @@
 # Salud, a hospital information system: design
 
-> **Status: design only (2026-12-30). Nothing of this is built.** Analysed commit: `f3cc469`, version 1.0.0, 139 migrations.
+> **Status (2026-12-30): Salud and the first part of Admisión are built** ([what there is](#what-there-is)); the rest is design. **Not for real patients yet** ([section 12](#12-before-the-first-real-patient)).
+> Analysed commit: `f3cc469`, version 1.0.0, 139 migrations.
 > The country and the size of the first centre are not decided ([section 14](#14-decisions)). What depends on them is marked **country**.
 
 A family of modules on the core of Grafito, off by default, to look after patients: from their admission to their discharge. It has
@@ -328,6 +329,30 @@ Each one is of use by itself, goes off by default, and has its tests, documents 
 | **7. Outside**                | FHIR, analysers, reports for the authorities (**country**)                                                                                                                     | A record goes to another system and comes back the same                                       |
 
 **Clientes y proveedores**, the next one of the ERP before this, is not needed until phase 4 (who sells the medicines) and 6 (who pays). Patients are never in it.
+
+### What there is
+
+Migration `0140_clinic.sql`, of phases 0 and 1:
+
+- The family in the registry (`within`), its icon and one window with a section for each part: **Admisión**, **Pacientes**, **Configuración**.
+- **Patients**: registered once in each institution, with their documents, date of birth (exact or not), contact and who to call. One with a
+  document that is there already is not made: the one who has it is offered. One who looks like another (the same names, or a name and
+  the same date of birth) is asked about. Somebody not identified is registered too, and named later. Every version is kept.
+- **Arrivals**: service, consultation or emergency, reason, who waits (emergencies first), who is being seen, and when they left.
+- **Encryption by patient** from the first one, with search by digests, and the change of key of the installation.
+- **The log of reads**, written before the answer, that the database does not let anybody change nor delete, and seen by `clinic.supervise`.
+
+Where it is not as designed, and until when:
+
+| Of the design                                       | Today                                                                                                                                                                     | Until                         |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| S1: an administrator holds no permission of Salud   | They hold the four there are, which give who a patient is and when they came. There is no clinical record yet to protect from them                                        | `clinic.read`, in phase 2     |
+| S7: Salud does not turn on with copies in clear     | It does: what is of a patient is sealed in the copy too, and the key is not in a plain one. It does not work without the key. Nobody is asked yet to confirm a copy of it | Before the first real patient |
+| The reason to be with a patient, and the reserved   | Not there: whoever may see patients sees those of their institutions                                                                                                      | Phase 2                       |
+| The digest of the row before, in the log            | Not there. The database refuses changes, and somebody with its password could take that away                                                                              | Before the first real patient |
+| A search or a list in the log                       | It says how many were shown, and not which                                                                                                                                | Before the first real patient |
+| `clinic_patient_id`, sex and gender, deceased       | The documents are inside the sealed data, with a digest apart; one field for sex; no deceased, nor country of a document                                                  | With the country              |
+| Citas, staff, triage, transfer, joining two records | Not there                                                                                                                                                                 | The rest of phase 1           |
 
 ## 14. Decisions
 

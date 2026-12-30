@@ -398,6 +398,12 @@ and only administrators have its permissions (`stock.use`, `stock.move`, `stock.
 - **Federation.** Its three permissions are out of reach of a Hub, as every new one until somebody decides otherwise: it neither gives
   them nor changes whoever has them.
 
+### Families
+
+A module can be `within` another one: **Salud** and **Admisión** are the first ([HIS-DESIGN.md](HIS-DESIGN.md)). It also `needs` it, so
+with the parent off it does nothing, and **Extensiones** shows it under it. The family has one icon, and each part adds a section to its
+window for whoever has its permission.
+
 What the next one touches of the core: its entry in the registry, its line in those two files, its permissions
 (`domain/permissions.ts`), its notices (`domain/notices.ts` and the icon in the bell), its part of the personal data, what stops an
 organization from being deleted, and its texts. The rest is its own: `server/<name>.functions.ts`, `server/<name>/`,

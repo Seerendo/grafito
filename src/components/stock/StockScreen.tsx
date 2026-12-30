@@ -12,8 +12,9 @@ import { stockItem, stockItems, stockPlaces, stockReach } from "@/server/stock.f
 import { ItemForm, PlaceForm } from "./forms";
 import { ItemPage } from "./ItemPage";
 import { Moves } from "./Moves";
-import { Problem } from "./parts";
-import { amount, LIST, PLAIN, PRIMARY } from "./text";
+import { Problem } from "@/components/modules/parts";
+import { LIST, PLAIN, PRIMARY } from "@/components/modules/text";
+import { amount } from "./text";
 
 type Reach = { orgs: StockOrg[]; may: { move: boolean; manage: boolean } };
 const TABS = [

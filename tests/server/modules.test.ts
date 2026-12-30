@@ -28,6 +28,10 @@ const DECIDED: Record<string, string> = {
 const LATER: Record<string, string> = {
   "mcp.use": "Whoever had api.use: it opened both",
   "webdav.use": "Every role: WebDAV asked for none",
+  "clinic.use": "Only administrators: a new module is given to nobody else",
+  "clinic.register": "Only administrators: a new module is given to nobody else",
+  "clinic.manage": "Only administrators: a new module is given to nobody else",
+  "clinic.supervise": "Only administrators: a new module is given to nobody else",
   "stock.use": "Only administrators: a new module is given to nobody else",
   "stock.move": "Only administrators: a new module is given to nobody else",
   "stock.manage": "Only administrators: a new module is given to nobody else",

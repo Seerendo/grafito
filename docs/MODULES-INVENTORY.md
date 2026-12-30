@@ -33,7 +33,9 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
 | `inventario`     |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
-| **Total**        |          **598** | **89** |         **105** |          **33** |  **27** |  **41** |      **51** | **230** |
+| `salud`          |                6 |      1 |                 |                 |       2 |         |           3 |       8 |
+| `salud-admision` |                5 |        |                 |                 |         |         |           1 |       2 |
+| **Total**        |          **609** | **90** |         **105** |          **33** |  **29** |  **41** |      **55** | **240** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -408,3 +410,31 @@ The first module made after the registry (phase 7), so it was not there when the
 **Permissions** (3): `stock.manage`, `stock.move`, `stock.use`
 
 **Tables** (4): `stock_item`, `stock_level`, `stock_move`, `stock_place`
+
+## salud
+
+A family (`within`): its parts are shown under it, and its window has their sections. [HIS-DESIGN.md](HIS-DESIGN.md).
+
+**Server functions** (6)
+
+- `clinic`: clinicAccesses, clinicPatient, clinicPatients, clinicReach, clinicServices, saveClinicService
+
+**Routes** (1): `/clinic`
+
+**Windows** (2): `clinic`, `place:clinic`
+
+**Permissions** (3): `clinic.manage`, `clinic.supervise`, `clinic.use`
+
+**Tables** (8): `clinic_access`, `clinic_institution`, `clinic_patient`, `clinic_patient_document`, `clinic_patient_term`, `clinic_patient_version`, `clinic_secret`, `clinic_service`
+
+## salud-admision
+
+Within `salud`.
+
+**Server functions** (5)
+
+- `clinic-admission`: admissionBoard, moveClinicEncounter, patientEncounters, recordClinicArrival, saveClinicPatient
+
+**Permissions** (1): `clinic.register`
+
+**Tables** (2): `clinic_encounter`, `clinic_encounter_event`

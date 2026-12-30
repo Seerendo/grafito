@@ -124,6 +124,26 @@ const workRepos: Store = async (sql) => {
   ]);
 };
 
+/** Each patient has a key: what it seals stays as it is. */
+const clinicKeys: Store = async (sql) => {
+  const [secrets, patients] = await Promise.all([
+    sql<{ id: string; secret: string }>`select id, secret from clinic_secret`,
+    sql<{ id: string; key: string }>`select id, key from clinic_patient`,
+  ]);
+  return [
+    ...secrets.map((row) => ({
+      value: row.secret,
+      save: (next: string, previous: string) =>
+        sql`update clinic_secret set secret = ${next} where id = ${row.id} and secret = ${previous}`,
+    })),
+    ...patients.map((row) => ({
+      value: row.key,
+      save: (next: string, previous: string) =>
+        sql`update clinic_patient set key = ${next} where id = ${row.id} and key = ${previous}`,
+    })),
+  ];
+};
+
 const STORES: Store[] = [
   gitTokens,
   smtpPassword,
@@ -131,6 +151,7 @@ const STORES: Store[] = [
   signInProviders,
   workHooks,
   workRepos,
+  clinicKeys,
 ];
 
 const KEY_ID = "encryption_key_id";

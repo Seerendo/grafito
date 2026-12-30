@@ -221,7 +221,8 @@ To use your own instead, set them in `.env` as below.
 ### `GRAFITO_ENCRYPTION_KEY` (encrypts stored passwords and tokens)
 
 It seals the Git tokens, the SMTP password, people's mail accounts (passwords
-and OAuth tokens) and the LDAP, OAuth and SSO secrets.
+and OAuth tokens), the LDAP, OAuth and SSO secrets, and the keys of the patients
+of Salud.
 
 1. Generate a new key: `openssl rand -base64 48`.
 2. In `.env`, put the current value in `GRAFITO_ENCRYPTION_KEY_PREVIOUS` and the
@@ -242,7 +243,8 @@ replaced, the log says «GRAFITO_ENCRYPTION_KEY no es la clave…» and Grafito
 stores no new passwords until the right key is back: get it with
 `grafito-backup secrets`, from your own copy of the volume or from `.env`.
 
-If the key is **lost**, nothing can recover those secrets. Accept the new one:
+If the key is **lost**, nothing can recover those secrets, **nor the patients of
+Salud**: keep a copy apart from the server before the first one. Accept the new one:
 
 ```bash
 docker compose exec postgres psql -U grafito -c "delete from app_setting where key = 'encryption_key_id'"

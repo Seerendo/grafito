@@ -2096,6 +2096,30 @@ What each organization keeps, where, and what moved it. It starts off.
   counted. Nothing goes out that is not there. They are not changed nor deleted: a mistake is put right with another movement.
 - Each person sees the inventory of their organizations. An organization with movements cannot be deleted.
 
+## Health
+
+The patients of an organization and their arrivals: the first part of a hospital information system
+([docs/HIS-DESIGN.md](docs/HIS-DESIGN.md)). It starts off.
+
+> **Not for real patients yet.** There is no clinical record, and what must be done before the first one is in
+> [the design](docs/HIS-DESIGN.md#12-before-the-first-real-patient). Try it with invented people.
+
+1. **Administración → Extensiones** turns on **Salud** and, under it, **Admisión**. They need no service, but `GRAFITO_ENCRYPTION_KEY` has
+   to be there. **Keep a copy of it apart from the server: without it, the patients cannot be read again.**
+2. **Usuarios y permisos → Roles → Salud** says who sees patients (**Ver pacientes**), who registers them (**Admisión**), who sets up
+   services (**Configurar**) and who sees who opened each patient (**Ver los accesos**). At first, only administrators.
+3. The **Salud** icon of the desktop opens the window. In **Configuración**, make at least one service.
+
+- **Admisión**: looks for whoever comes or registers them, records the arrival with its service and reason, and shows who waits, with
+  emergencies first, and who is being seen.
+- **A patient is registered once.** A document that somebody has already opens that patient, and one who looks alike is asked about.
+  Somebody nobody can identify is registered too.
+- **Search**: the start of a name or document, a date of birth or the number of record.
+- Patients are of the top organization and shared with those below it. Each person sees those of their organizations.
+- What is written of a patient is encrypted, and is not in the search of Grafito, nor for assistants, the API or the federation. Every
+  time somebody opens a patient, it is written down for good.
+- Nothing is deleted, and neither is an organization with patients.
+
 ## Federation
 
 Several Grafitos can work together, each with its own server, documents, keys and people. One of them, the **Hub**, sees how the

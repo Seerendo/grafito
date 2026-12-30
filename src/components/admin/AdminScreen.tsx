@@ -717,6 +717,13 @@ function Sources({
   );
 }
 
+const familyOf = (id: string) => MODULES.find((module) => module.id === id)?.within;
+/** Each one with its parts after it. */
+const families = <T extends { id: string }>(items: readonly T[]): T[] =>
+  items
+    .filter((item) => !familyOf(item.id))
+    .flatMap((item) => [item, ...items.filter((part) => familyOf(part.id) === item.id)]);
+
 function Plugins({
   view,
   reload,
@@ -768,7 +775,7 @@ function Plugins({
         </button>
       </div>
       <ul>
-        {items.map((plugin) => {
+        {families(items).map((plugin) => {
           const phase = extensionPhase(plugin.enabled, plugin.check);
           const status = {
             local: "",
@@ -784,7 +791,7 @@ function Plugins({
             <li
               key={plugin.id}
               data-extension={plugin.id}
-              className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0"
+              className={`flex items-center gap-4 border-b border-line py-3 pr-4 last:border-b-0 ${familyOf(plugin.id) ? "pl-10" : "pl-4"}`}
             >
               <div className="min-w-0 flex-1">
                 <p className="text-sm">{t(plugin.name)}</p>

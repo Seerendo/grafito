@@ -4516,3 +4516,12 @@ Inventario, the first module made only with the registry.
 | --------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | A page open since before an update is told, once for each version, and **Recargar** brings the new one (`new-version.e2e.mjs`, 2) | ✅     |
 | A mail with a null character never became a ticket. It is taken out, as in tables and fields (`desk-mail.test.ts`)                | ✅     |
+
+### Round 241: Salud and Admisión
+
+| Test                                                                                                                                                                                                   | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Registered once, looks alike, not identified, found by name, document, date and number, two changes at once, arrivals step by step, what each role and institution reaches, off (`clinic.test.ts`, 14) | ✅     |
+| No table of the database has a name, document, date of birth, phone or reason of a patient as it is, and the change of the key of the installation (`clinic.test.ts`)                                  | ✅     |
+| The log of reads, the versions and the events are refused by the database when something changes or deletes them (`clinic.test.ts`)                                                                    | ✅     |
+| `js-yaml` 4.3.2, of a build tool, had an advisory ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)): 4.3.3                                                                    | ✅     |

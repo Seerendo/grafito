@@ -4,7 +4,8 @@ import { t } from "@/app/i18n";
 import type { StockItem, StockPlace } from "@/domain/stock";
 import { ItemForm, MoveForm } from "./forms";
 import { Moves } from "./Moves";
-import { amount, LIST, PLAIN, PRIMARY } from "./text";
+import { LIST, PLAIN, PRIMARY } from "@/components/modules/text";
+import { amount } from "./text";
 
 /** One item: what there is of it in each place, and what moved it. */
 export function ItemPage({

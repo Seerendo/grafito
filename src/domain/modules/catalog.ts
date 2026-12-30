@@ -567,4 +567,25 @@ export const MODULES: readonly Module[] = [
     permissions: ["stock.*"],
     tables: ["stock_*"],
   },
+  // A family: one window, with a section for each of its parts (docs/HIS-DESIGN.md).
+  {
+    id: "salud",
+    name: "Salud",
+    opens: "clinic.use",
+    functions: ["clinic"],
+    routes: ["/clinic"],
+    windows: ["clinic", "place:clinic"],
+    permissions: ["clinic.*"],
+    tables: ["clinic_*"],
+  },
+  {
+    id: "salud-admision",
+    name: "Admisión",
+    within: "salud",
+    needs: ["salud"],
+    opens: "clinic.register",
+    functions: ["clinic-admission"],
+    permissions: ["clinic.register"],
+    tables: ["clinic_encounter*"],
+  },
 ];

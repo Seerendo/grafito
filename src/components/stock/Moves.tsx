@@ -3,7 +3,8 @@ import { t } from "@/app/i18n";
 import { NotRead } from "@/components/ui/NotRead";
 import { MOVE_NAMES, type StockMove } from "@/domain/stock";
 import { stockMoves } from "@/server/stock.functions";
-import { amount, LIST, moment, PLAIN } from "./text";
+import { LIST, moment, PLAIN } from "@/components/modules/text";
+import { amount } from "./text";
 
 /** The movements of an organization, or of one item, the last one first. */
 export function Moves({

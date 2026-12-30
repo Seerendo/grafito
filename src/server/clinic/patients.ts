@@ -1,0 +1,230 @@
+import {
+  documentKey,
+  fullName,
+  patientTerms,
+  searchTerms,
+  type ClinicAccess,
+  type Patient,
+  type PatientData,
+} from "@/domain/clinic";
+import { foldText } from "@/domain/search-text";
+import { PERMISSION } from "@/domain/permissions";
+import type { Sql } from "@/lib/db";
+import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./door";
+import type { ClinicContext } from "./door";
+import { digester, newKey, openKey, seal, sealKey, unseal, type PatientKey } from "./seal";
+
+const PAGE = 30;
+const GONE = "Ese paciente no está.";
+
+type Row = {
+  id: string;
+  org: string;
+  number: unknown;
+  version: unknown;
+  key: string;
+  data: string;
+};
+const patientOf = (row: Row): Patient => {
+  const data = JSON.parse(unseal(openKey(row.id, row.key), "data", row.data)) as PatientData;
+  return { ...data, id: row.id, number: Number(row.number), version: Number(row.version) };
+};
+const lines = (values: readonly string[]) => values.join("\n");
+
+/** Of an institution, those that have every term. */
+async function having(sql: Sql, org: string, digests: string[], most: number): Promise<Row[]> {
+  return sql<Row>`
+    select p.id, p.org_id as org, p.number, p.version, p.key, p.data from clinic_patient p
+    where p.org_id = ${org} and p.id in (
+      select t.patient_id from clinic_patient_term t
+      where t.digest = any(string_to_array(${lines(digests)}, E'\\n'))
+      group by t.patient_id having count(*) = ${digests.length})
+    order by p.updated_at desc, p.id limit ${most}`;
+}
+
+export async function findPatients(
+  context: ClinicContext,
+  { orgId, query }: { orgId: string; query: string },
+) {
+  const { sql, actor } = context;
+  const { institution } = await requireCentre(context, orgId);
+  const text = query.trim();
+  let rows: Row[];
+  if (!text)
+    rows = await sql<Row>`
+      select id, org_id as org, number, version, key, data from clinic_patient
+      where org_id = ${institution} order by updated_at desc, id limit ${PAGE + 1}`;
+  else {
+    const terms = searchTerms(text);
+    const digest = await digester(sql, institution);
+    rows = terms ? await having(sql, institution, terms.map(digest), PAGE + 1) : [];
+    // A number alone is also that of a record.
+    if (/^\d{1,12}$/.test(text)) {
+      const [one] = await sql<Row>`
+        select id, org_id as org, number, version, key, data from clinic_patient
+        where org_id = ${institution} and number = ${text}::bigint`;
+      if (one) rows = [one, ...rows.filter((row) => row.id !== one.id)];
+    }
+  }
+  const patients = rows.slice(0, PAGE).map(patientOf);
+  if (patients.length)
+    await wasSeen(sql, actor, { orgId, action: text ? "search" : "list", shown: patients.length });
+  return { patients, more: rows.length > PAGE };
+}
+
+/** A patient of an institution this person works in, with their key. */
+export async function patientFor(
+  context: ClinicContext,
+  id: string,
+  tx: Sql = context.sql,
+): Promise<{ row: Row; key: PatientKey; orgId: string }> {
+  const [row] = await tx<Row>`
+    select id, org_id as org, number, version, key, data from clinic_patient where id = ${id}`;
+  const centre = row && (await centresOf(context)).find((one) => one.institution === row.org);
+  if (!row || !centre) throw new ClinicError(GONE);
+  return { row, key: openKey(row.id, row.key), orgId: centre.id };
+}
+
+export async function readPatient(context: ClinicContext, id: string) {
+  const { row, orgId } = await patientFor(context, id);
+  await wasSeen(context.sql, context.actor, { orgId, patientId: id, action: "open" });
+  return { patient: patientOf(row), institution: row.org, orgId };
+}
+
+export async function readAccesses(context: ClinicContext, id: string) {
+  requireKey(context, PERMISSION.clinicSupervise);
+  await patientFor(context, id);
+  const rows = await context.sql<ClinicAccess>`
+    select seq, action, actor_name as actor, at from clinic_access where patient_id = ${id}
+    order by seq desc limit 100`;
+  return { accesses: rows.map((row) => ({ ...row, seq: Number(row.seq), at: Number(row.at) })) };
+}
+
+export type PatientInput = PatientData & {
+  /** Made by who sends it: the same one twice is one patient. */
+  id: string;
+  /** Of one that is there already, the one that was seen. */
+  version?: number;
+  orgId: string;
+  /** It was told of the ones that look alike, and it is another person. */
+  sure: boolean;
+};
+
+const taken = (error: unknown) => (error as { code?: string }).code === "23505";
+
+export async function savePatient(
+  context: ClinicContext,
+  { id, version, orgId, sure, ...given }: PatientInput,
+) {
+  requireKey(context, PERMISSION.clinicRegister);
+  const { sql, actor } = context;
+  const { institution } = await requireCentre(context, orgId, "salud-admision");
+  const digest = await digester(sql, institution);
+  // The same one written twice in a form is one.
+  const documents = given.documents.filter(
+    (one, index, all) =>
+      documentKey(one.number) &&
+      all.findIndex((other) => other.type === one.type && same(other.number, one.number)) === index,
+  );
+  const data: PatientData = { ...given, documents };
+  const papers = documents.map((one) => digest(`d:${one.type}:${documentKey(one.number)}`));
+  const text = JSON.stringify(data);
+  const now = Date.now();
+  try {
+    return await sql.transaction(async (tx) => {
+      await tx`insert into clinic_institution (org_id) values (${institution}) on conflict do nothing`;
+      // One after another in an institution: numbers follow, and two do not register the same.
+      const [book] = await tx<{ last: unknown }>`
+        select last_number as last from clinic_institution where org_id = ${institution} for update`;
+      const [had] = await tx<Row>`
+        select id, org_id as org, number, version, key, data from clinic_patient where id = ${id}`;
+      if (had && had.org !== institution) throw new ClinicError(GONE);
+      if (!version && had) return { id, similar: [] as Patient[], taken: false };
+      if (version && !had) throw new ClinicError(GONE);
+      if (had && Number(had.version) !== version)
+        throw new ClinicError("Otra persona cambió estos datos. Ábrelos de nuevo.");
+      const [other] = papers.length
+        ? await tx<Row>`
+            select p.id, p.org_id as org, p.number, p.version, p.key, p.data
+            from clinic_patient_document d join clinic_patient p on p.id = d.patient_id
+            where d.org_id = ${institution} and d.patient_id <> ${id}
+              and d.digest = any(string_to_array(${lines(papers)}, E'\\n')) limit 1`
+        : [];
+      if (other) {
+        await wasSeen(tx, actor, { orgId, patientId: other.id, action: "match" });
+        return { id: "", similar: [patientOf(other)], taken: true };
+      }
+      if (!had && !sure) {
+        const similar = await alike(tx, institution, data, digest);
+        if (similar.length) {
+          await wasSeen(tx, actor, { orgId, action: "search", shown: similar.length });
+          return { id: "", similar, taken: false };
+        }
+      }
+      const key = had ? openKey(id, had.key) : newKey(id);
+      const sealed = seal(key, "data", text);
+      const next = had ? Number(had.version) + 1 : 1;
+      if (had)
+        await tx`update clinic_patient set data = ${sealed}, version = ${next},
+          updated_at = ${now}::bigint where id = ${id}`;
+      else {
+        const number = Number(book!.last) + 1;
+        await tx`update clinic_institution set last_number = ${number}::bigint
+          where org_id = ${institution}`;
+        await tx`
+          insert into clinic_patient (id, org_id, number, key, data, created_at, updated_at)
+          values (${id}, ${institution}, ${number}::bigint, ${sealKey(key)}, ${sealed},
+            ${now}::bigint, ${now}::bigint)`;
+      }
+      await tx`
+        insert into clinic_patient_version (patient_id, version, data, actor_id, actor_name, at)
+        values (${id}, ${next}, ${seal(key, `version:${next}`, text)}, ${actor.id}, ${actor.name},
+          ${now}::bigint)`;
+      await tx`delete from clinic_patient_document where patient_id = ${id}`;
+      await tx`delete from clinic_patient_term where patient_id = ${id}`;
+      if (papers.length)
+        await tx`insert into clinic_patient_document (org_id, digest, patient_id)
+          select ${institution}, digest, ${id}
+          from unnest(string_to_array(${lines(papers)}, E'\\n')) digest`;
+      const terms = patientTerms(data).map(digest);
+      if (terms.length)
+        await tx`insert into clinic_patient_term (patient_id, digest)
+          select ${id}, digest from unnest(string_to_array(${lines(terms)}, E'\\n')) digest`;
+      await wasSeen(tx, actor, { orgId, patientId: id, action: had ? "change" : "create" });
+      return { id, similar: [] as Patient[], taken: false };
+    });
+  } catch (error) {
+    if (taken(error)) throw new ClinicError("Ese documento ya es de otro paciente.");
+    throw error;
+  }
+}
+
+const same = (one: string, other: string) => documentKey(one) === documentKey(other);
+
+/** Who may be the same person: the same name, or part of it and the same day of birth. */
+async function alike(
+  tx: Sql,
+  institution: string,
+  data: PatientData,
+  digest: (term: string) => string,
+): Promise<Patient[]> {
+  if (data.unidentified) return [];
+  const names = patientTerms({ ...data, documents: [], born: null }).filter((one) =>
+    one.startsWith("w:"),
+  );
+  const found = new Map<string, Patient>();
+  const add = (rows: Row[]) => rows.forEach((row) => found.set(row.id, patientOf(row)));
+  if (names.length) add(await having(tx, institution, names.map(digest), 5));
+  if (data.born) {
+    const wanted = new Set(foldText(fullName(data)).split(/\s+/));
+    const rows = await having(tx, institution, [digest(`b:${data.born}`)], 200);
+    add(
+      rows.filter((row) =>
+        foldText(fullName(patientOf(row)))
+          .split(/\s+/)
+          .some((word) => word.length > 2 && wanted.has(word)),
+      ),
+    );
+  }
+  return [...found.values()].slice(0, 5);
+}
