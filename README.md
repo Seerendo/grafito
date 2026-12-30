@@ -2108,7 +2108,8 @@ The patients of an organization and their arrivals: the first part of a hospital
    to be there. **Keep a copy of it apart from the server: without it, the patients cannot be read again.**
 2. **Usuarios y permisos → Roles → Salud** says who sees patients (**Ver pacientes**), who registers them (**Admisión**), who sets up
    services (**Configurar**) and who sees who opened each patient (**Ver los accesos**). At first, only administrators.
-3. The **Salud** icon of the desktop opens the window. In **Configuración**, make at least one service.
+3. The **Salud** icon of the desktop opens the window, with its menu on the left: what is written on top of it finds a line, and the
+   star keeps one first. In **Configuración → Servicios**, make at least one service.
 
 - **Admisión**: looks for whoever comes or registers them, records the arrival with its service and reason, and shows who waits, with
   emergencies first, and who is being seen.

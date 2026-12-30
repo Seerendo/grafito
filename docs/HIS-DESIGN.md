@@ -334,7 +334,8 @@ Each one is of use by itself, goes off by default, and has its tests, documents 
 
 Migration `0140_clinic.sql`, of phases 0 and 1:
 
-- The family in the registry (`within`), its icon and one window with a section for each part: **Admisión**, **Pacientes**, **Configuración**.
+- The family in the registry (`within`), its icon and one window with a menu on its left, a tree to which each part adds its lines: **Pacientes**, **Admisión**,
+  **Configuración → Servicios**. What is written on top finds a line, and the starred ones go first.
 - **Patients**: registered once in each institution, with their documents, date of birth (exact or not), contact and who to call. One with a
   document that is there already is not made: the one who has it is offered. One who looks like another (the same names, or a name and
   the same date of birth) is asked about. Somebody not identified is registered too, and named later. Every version is kept.

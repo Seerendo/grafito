@@ -4525,3 +4525,4 @@ Inventario, the first module made only with the registry.
 | No table of the database has a name, document, date of birth, phone or reason of a patient as it is, and the change of the key of the installation (`clinic.test.ts`)                                  | ✅     |
 | The log of reads, the versions and the events are refused by the database when something changes or deletes them (`clinic.test.ts`)                                                                    | ✅     |
 | `js-yaml` 4.3.2, of a build tool, had an advisory ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)): 4.3.3                                                                    | ✅     |
+| In the browser: one icon, the menu on the left (found, folded, favorites, on a phone), registered, arrives and goes, the same document, who has seen it, off and on (`clinic.e2e.mjs`, 8)              | ✅     |
