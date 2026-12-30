@@ -2,6 +2,7 @@ import { MessageSquare, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { usePaged, type PageAsk } from "@/app/paged";
 import { usePeople } from "@/app/people";
+import { usePluginEnabled } from "@/app/plugins";
 import { PostingDialog } from "@/components/chat/PostingDialog";
 import { Modal } from "@/components/ui/Modal";
 import { Pager } from "@/components/ui/Pager";
@@ -26,6 +27,7 @@ const NOBODY: ReadonlySet<string> = new Set();
  * quota; see server/workspace.ts.
  */
 export function WorkspaceBoard() {
+  const chat = usePluginEnabled("chat");
   const list = usePaged(loadPage);
   const { data } = list;
   /** The organization whose administrator is being searched. */
@@ -156,15 +158,17 @@ export function WorkspaceBoard() {
                             {t("+ Administrador")}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          title={t("Quién puede escribir")}
-                          aria-label={t("Quién puede escribir en el chat de {0}", { 0: name })}
-                          onClick={() => setPosting(item.id)}
-                          className="grid size-7 shrink-0 place-items-center rounded-full border border-line bg-inset text-muted hover:text-fg"
-                        >
-                          <MessageSquare className="size-3.5" />
-                        </button>
+                        {chat ? (
+                          <button
+                            type="button"
+                            title={t("Quién puede escribir")}
+                            aria-label={t("Quién puede escribir en el chat de {0}", { 0: name })}
+                            onClick={() => setPosting(item.id)}
+                            className="grid size-7 shrink-0 place-items-center rounded-full border border-line bg-inset text-muted hover:text-fg"
+                          >
+                            <MessageSquare className="size-3.5" />
+                          </button>
+                        ) : null}
                       </div>
                     ) : null}
                   </td>

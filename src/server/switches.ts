@@ -42,4 +42,22 @@ export async function moduleOn(sql: Sql, id: string): Promise<boolean> {
   return true;
 }
 
+/** The permissions nobody has now, because they open a module that is off. */
+export async function closedKeys(sql: Sql): Promise<string[]> {
+  // It has none of them, and its own list says what there is.
+  if (isLightHub(process.env)) return [];
+  const keys: string[] = [];
+  for (const { id, opens } of MODULES) if (opens && !(await moduleOn(sql, id))) keys.push(opens);
+  return keys;
+}
+
+/** The kinds of notices of the modules that are off: one that ends in `*`, all that start like it. */
+export async function silentKinds(sql: Sql): Promise<string[]> {
+  if (isLightHub(process.env)) return [];
+  const kinds: string[] = [];
+  for (const { id, notices } of MODULES)
+    if (notices && !(await moduleOn(sql, id))) kinds.push(...notices);
+  return kinds;
+}
+
 export const MODULE_OFF = "Esta parte de Grafito está desactivada.";

@@ -4446,3 +4446,17 @@ The bell, the calls and the projects without the chat.
 | 13 suites around it: chat (18), its format, encryption, pictures, tasks and backup, bell, calls (16), planned calls, projects, working together, tracker, sprints. The chat's failed once while the machine was running other tests, and passed whole alone | ✅     |
 
 The suites of the federation in the browser were not run: they need several instances. Its server tests pass.
+
+### Round 235: modules, phase 3
+
+Calendario, Chat, API REST, Asistentes and WebDAV with a switch.
+
+| Test                                                                                                                                                                                                                                  | Result                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| With each of the thirteen off, its functions, addresses and tools are refused and no other is (`module-door.test.ts`)                                                                                                                 | ✅                        |
+| Off is off for the owner of the installation too, and the role is not touched; tokens; WebDAV by password field and by bearer; the bell; alerts that fall due meanwhile; what another instance is told (`modules-people.test.ts`, 10) | ✅                        |
+| Migration 0136 on a database with 219 roles: all got `webdav.use`, and the 166 with `api.use` got `mcp.use`                                                                                                                           | ✅                        |
+| In the browser: the five off from the administration, seen in a window open all along without loading it again, their addresses, disk and assistants refused, and everything as it was when they are back (`modules.e2e.mjs`, 12)     | ✅                        |
+| 22 suites around them: extensions, API, MCP, WebDAV, second factor, calendar, chat, bell, calls, scheduled mail, rules, workspaces, references of tables, administration, access, security, projects, desk                            | ✅ (3 skipped, as before) |
+
+The suites of the federation in the browser were not run: they need several instances. Its server tests pass.

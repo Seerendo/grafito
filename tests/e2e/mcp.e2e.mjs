@@ -98,7 +98,7 @@ describe("MCP server", () => {
     const role = `e2emcp-lector-${stamp}`;
     await query(`insert into app_role (id, name, fixed) values ($1, $1, false)`, [role]);
     await query(
-      `insert into app_role_permission (role_id, permission_key) values ($1, 'notes.read'), ($1, 'api.use')`,
+      `insert into app_role_permission (role_id, permission_key) values ($1, 'notes.read'), ($1, 'api.use'), ($1, 'mcp.use')`,
       [role],
     );
     reader = await member("reader", role);

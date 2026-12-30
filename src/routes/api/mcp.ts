@@ -8,7 +8,7 @@ import { handleMcp, INSTRUCTIONS } from "@/server/mcp/protocol";
 import { mcpLocale } from "@/server/mcp/localize";
 import { translate } from "@/domain/i18n";
 import { activeExtensions, vaultTools } from "@/server/mcp/tools";
-import { readUserProfile } from "@/server/profile";
+import { allows, readUserProfile } from "@/server/profile";
 import { APP_VERSION } from "@/server/version";
 
 const MAX_BODY = 1024 * 1024;
@@ -51,9 +51,15 @@ export const Route = createFileRoute("/api/mcp")({
           }
           const profile = await readUserProfile(sql, userId);
           locale = mcpLocale(profile.locale, request.headers.get("accept-language"));
-          if (!profile.isAdmin && !profile.permissions.includes(PERMISSION.apiUse)) {
-            noteDenied(sql, request, "Tu rol no puede usar la API.", { actorId: userId }, "MCP");
-            return apiError(403, translate(locale, "Tu rol no puede usar la API."));
+          if (!allows(profile, PERMISSION.mcpUse)) {
+            noteDenied(
+              sql,
+              request,
+              "Tu rol no puede usar asistentes.",
+              { actorId: userId },
+              "MCP",
+            );
+            return apiError(403, translate(locale, "Tu rol no puede usar asistentes."));
           }
           const raw = await request.text();
           if (raw.length > MAX_BODY)

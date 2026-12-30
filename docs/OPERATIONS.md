@@ -383,6 +383,8 @@ Open `https://notes.example.com/dav` (or `http://<the server>:8080/dav`) in a
 WebDAV client.
 
 - The username and password are the Grafito ones.
+- A 403 with **Tu rol no puede usar WebDAV** is a role without the **WebDAV** permission. One with
+  `"code": "module_off"` is WebDAV turned off in **Administración → Extensiones**.
 - An LDAP, OAuth or SSO account has no Grafito password. Create a personal
   API token in **Cuenta → API** and put that `gft_…` value in the username
   or the password.

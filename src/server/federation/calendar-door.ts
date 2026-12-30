@@ -15,7 +15,11 @@ import { type DoorParts, guestDoor } from "./guest-door.ts";
 
 /** What the rest of Grafito does (routes/api/federation/calendar.ts). */
 export type CalendarParts = DoorParts & {
-  look(sql: Sql, userId: string, days: CalendarQuestion): Promise<CalendarAnswer | "refused">;
+  look(
+    sql: Sql,
+    userId: string,
+    days: CalendarQuestion,
+  ): Promise<CalendarAnswer | "refused" | "unavailable">;
 };
 
 export const calendarDoor = guestDoor<CalendarQuestion, CalendarParts>("calendar", {

@@ -90,6 +90,7 @@ await db.exec(`
   create table app_permission (key text primary key, label text, description text, area text, sort int);
   create table app_role_permission (role_id text, permission_key text, primary key (role_id, permission_key));
   create table app_setting (key text primary key, value text);
+  create table app_plugin (id text primary key, name text, description text, enabled boolean, built_in boolean);
   create table app_org (id text primary key, name text not null, parent_id text);
   create table app_org_member (org_id text not null, user_id text not null references "user"(id) on delete cascade);
   create table workspace (org_id text primary key, owner_id text, share_id text);

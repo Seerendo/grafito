@@ -1999,6 +1999,7 @@ export const enProjects: Record<string, string> = {
   "Sus fechas se cambian en el proyecto.": "Its dates are changed in the project.",
   "Abrir el paquete": "Open the package",
   "Abrir el proyecto": "Open the project",
+  "No avisó en el chat: está desactivado.": "Did not tell the chat: it is off.",
   "No avisó en el chat: el paquete es reservado.":
     "Did not write in the chat: the package is reserved.",
   "Ver sus relaciones": "See its relations",

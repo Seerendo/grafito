@@ -4,6 +4,7 @@ import { NotRead } from "@/components/ui/NotRead";
 import { TextField } from "@/components/ui/TextField";
 import { Switch } from "@/components/ui/Switch";
 import { clamavAdminState, probeClamav, saveClamavSettings } from "@/server/clamav.functions";
+import { usePluginEnabled } from "@/app/plugins";
 import { MAX_KEEP_DAYS, MAX_KEEP_MESSAGES, MIN_KEEP_MESSAGES } from "@/domain/chat";
 import type { Keep } from "@/server/chat";
 import { chatRetention, saveChatRetention } from "@/server/chat.functions";
@@ -42,10 +43,11 @@ export function AntivirusBoard() {
 
 /** What is deleted by itself: old files, and old messages of the chat. */
 export function CleanupBoard() {
+  const chat = usePluginEnabled("chat");
   return (
     <div className="space-y-6">
       <RetentionForm />
-      <ChatRetentionForm />
+      {chat ? <ChatRetentionForm /> : null}
     </div>
   );
 }

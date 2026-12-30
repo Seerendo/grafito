@@ -2,7 +2,7 @@ import { MasterKeyMissing } from "./file-crypto/file-keys";
 import { DamagedFile } from "./file-crypto/tink-stream";
 import type { Sql } from "@/lib/db";
 import { assertLease, visitGoesOn } from "@/server/lease";
-import { readUserProfile, type UserProfile } from "@/server/profile";
+import { allows, readUserProfile, type UserProfile } from "@/server/profile";
 import { resolveToken, TOKEN_PREFIX } from "@/server/api-tokens";
 import { VaultError } from "@/server/vault";
 import { noteAccess, requestIp } from "@/server/audit";
@@ -120,7 +120,7 @@ export async function requireVisit(sql: Sql, userId: string): Promise<void> {
 }
 
 export function requirePermission(profile: UserProfile, key: string, message: string): void {
-  if (profile.isAdmin || profile.permissions.includes(key)) return;
+  if (allows(profile, key)) return;
   const asked = askedBy.get(profile);
   if (asked) noteDenied(asked.sql, asked.request, message, { actorId: asked.userId });
   throw apiError(403, message);

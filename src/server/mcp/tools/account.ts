@@ -4,7 +4,7 @@ import type { Tool } from "./tool.ts";
 /** Who the token belongs to and what its role allows. */
 export const accountTools: Tool[] = [
   {
-    permission: PERMISSION.apiUse,
+    permission: PERMISSION.mcpUse,
     spec: {
       name: "whoami",
       description:

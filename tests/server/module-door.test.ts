@@ -18,6 +18,10 @@ let profile: any;
 
 /** The switches there are, with what they take with them. */
 const SWITCHES = [
+  "api",
+  "asistentes",
+  "calendario",
+  "chat",
   "correo",
   "git",
   "grafo",
@@ -26,6 +30,7 @@ const SWITCHES = [
   "proyectos",
   "videollamadas",
   "vinculos",
+  "webdav",
 ];
 const taken = (id: string) => [
   id,
@@ -48,6 +53,9 @@ const refuses = (name: string) => {
   const [file, fn] = name.split("/");
   return door.functionRefusal(`src/server/${file}.functions.ts`, fn!);
 };
+/** The addresses of others that go through a module. */
+const over = (id: string, route: string) =>
+  MODULES.find((module) => module.id === id)?.over?.some((one) => route.startsWith(one)) ?? false;
 const path = (route: string) => route.replaceAll(/\$\w*/g, "x");
 
 before(async () => {
@@ -85,8 +93,7 @@ for (const id of SWITCHES)
       const refused = await door.pathRefusal(path(route));
       const should =
         /^\/(api|dav|wopi)(\/|$)/.test(route) &&
-        gone.includes(ownerOf("routes", route)) &&
-        !answers("routes", route);
+        (over(id, route) || (gone.includes(ownerOf("routes", route)) && !answers("routes", route)));
       assert.equal(refused !== null, should, route);
       if (refused) {
         assert.equal(refused.status, 403);

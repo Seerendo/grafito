@@ -6,7 +6,7 @@ dependency files are excluded from formatting.
 
 ## MCP service boundaries
 
-`src/routes/api/mcp.ts` authenticates the personal token and checks `api.use`.
+`src/routes/api/mcp.ts` authenticates the personal token and checks `mcp.use`.
 `src/server/mcp/protocol.ts` is pure JSON-RPC: it has no database or HTTP
 dependencies and is tested directly. `tools.ts` filters tools by role and runs
 them against `corpus.ts`, which decides what the token's owner can open and

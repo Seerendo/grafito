@@ -360,12 +360,15 @@ export async function deliverNotice(
 }
 
 /** Alerts of the calendar by mail; one replica does each pass. */
-async function mailAlerts(sql: Sql): Promise<void> {
+export async function mailAlerts(sql: Sql): Promise<void> {
   const settings = await readMailSettings(sql);
   if (!mailReady(settings)) return;
   const { claimJob } = await import("./jobs");
   if (!(await claimJob(sql, "calendar-alerts", 50_000))) return;
   const { flushAlerts } = await import("./calendar-alerts");
+  // With the calendar off they go by unsent, and are not sent all at once when it is back.
+  const { moduleOn } = await import("./switches");
+  if (!(await moduleOn(sql, "calendario"))) return void (await flushAlerts(sql, async () => {}));
   const url = `${settings.publicUrl.replace(/\/+$/, "")}/calendar`;
   await flushAlerts(sql, ({ to, name, locale, event, calendar }) =>
     sendMail(

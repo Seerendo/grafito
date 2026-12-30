@@ -301,7 +301,6 @@ describe("modules", { timeout: 1_800_000 }, () => {
     await turn("proyectos", true);
   });
 
-  /** The chat has no switch yet: its row turns it off at the door, as one would. */
   test("with everything of the chat refused, the bell, the calls and the projects arrive", async () => {
     const luis = await member("e2emod-luis");
     await apiKey(luis);
@@ -310,10 +309,6 @@ describe("modules", { timeout: 1_800_000 }, () => {
     const [luisName, whoName] = [await nameOf(luis.userId), await nameOf(who.userId)];
     const { page: his, context } = await signIn(browser, luis);
     his.on("pageerror", (error) => errors.push(error.message));
-    await query(
-      `insert into app_plugin (id, name, description, enabled, built_in)
-       values ('chat', 'Chat', '', false, true) on conflict (id) do update set enabled = false`,
-    );
     try {
       await turn("chat", false);
       assert.deepEqual(await status("/api/chat/files/x"), [403, "module_off"]);
@@ -376,7 +371,100 @@ describe("modules", { timeout: 1_800_000 }, () => {
       await ringing.getByRole("button", { name: "Rechazar" }).click();
       await ringing.waitFor({ state: "detached" });
     } finally {
-      await query(`delete from app_plugin where id = 'chat'`);
+      await turn("chat", true);
+      await context.close();
+    }
+  });
+
+  test("Calendario, Chat, API, Asistentes and WebDAV: off from the administration, and back", async () => {
+    const { page: hers, context } = await signIn(browser, who);
+    hers.on("pageerror", (error) => errors.push(error.message));
+    const disk = async () =>
+      (
+        await fetch(`${base}/dav/Personal/`, {
+          method: "PROPFIND",
+          headers: { depth: "0", authorization: `Basic ${btoa(`x:${who.api}`)}` },
+        })
+      ).status;
+    const places = async (where) => {
+      await where.locator('[data-ui="start"]').click();
+      const menu = where.locator('[data-ui="start-menu"]');
+      await menu.waitFor();
+      const names = await menu.getByRole("menuitem").allInnerTexts();
+      await where.keyboard.press("Escape");
+      return names.map((name) => name.trim());
+    };
+    const flip = async (id, on) => {
+      const toggle = page.locator(`[data-extension="${id}"]`).getByRole("switch");
+      if ((await toggle.getAttribute("aria-checked")) !== String(on)) await toggle.click();
+      await until(async () => {
+        const [row] = await query(`select enabled from app_plugin where id = $1`, [id]);
+        return row.enabled === on && (await toggle.getAttribute("aria-checked")) === String(on);
+      }, `${id} ${on}`);
+    };
+    const all = ["calendario", "chat", "api", "asistentes", "webdav"];
+    // Something of each, which has to be there afterwards.
+    const count = async () =>
+      (
+        await query(
+          `select (select count(*)::int from calendar) as c, (select count(*)::int from calendar_event) as e,
+            (select count(*)::int from chat_message) as m, (select count(*)::int from api_token) as t`,
+        )
+      )[0];
+    try {
+      assert.equal(await disk(), 207);
+      const was = await count();
+      await hers.goto(`${base}/calendar`);
+      await hers.locator('[data-ui="chat-button"]').waitFor();
+      const before = await places(hers);
+      for (const name of ["Calendario", "Chat"]) assert.ok(before.includes(name), before.join());
+
+      await openAdmin(page, "Extensiones");
+      await page.locator("[data-extension]").first().waitFor();
+      for (const id of all) await flip(id, false);
+
+      // In a window that was open all along: without loading it again.
+      await hers.locator('[data-ui="chat-button"]').waitFor({ state: "detached" });
+      await hers.locator('[data-ui="agenda-toggle"]').waitFor({ state: "detached" });
+      const now = await places(hers);
+      assert.deepEqual(
+        before.filter((name) => !now.includes(name)),
+        ["Calendario", "Chat"],
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5_500));
+      assert.deepEqual(await status("/api/v1/notes"), [403, "module_off"]);
+      assert.deepEqual(await status("/api/mcp", { method: "POST" }), [403, "module_off"]);
+      assert.equal(await disk(), 403);
+      // Its address opens Grafito, and says why there is nothing.
+      for (const place of ["calendar", "chat"]) {
+        await hers.goto(`${base}/${place}`);
+        await hers.locator('[data-ui="taskbar"]').waitFor();
+        await hers
+          .locator('[data-ui="window"][data-focused="true"]')
+          .getByText("Esta parte de Grafito está desactivada.")
+          .first()
+          .waitFor();
+      }
+      // What was made is still there to be revoked, and no more is made.
+      await hers.goto(`${base}/account?section=api`);
+      await hers.getByRole("button", { name: "Revocar" }).first().waitFor();
+      assert.equal(await hers.getByRole("button", { name: "Crear token" }).count(), 0);
+      // The core goes on.
+      const win = await openDocument(hers, ids.Uno);
+      await win.getByText("Sigue").first().waitFor();
+
+      for (const id of all) await flip(id, true);
+      await hers.locator('[data-ui="chat-button"]').waitFor();
+      assert.deepEqual(await places(hers), before);
+      await new Promise((resolve) => setTimeout(resolve, 5_500));
+      assert.equal((await status("/api/v1/notes"))[0], 200);
+      assert.equal(await disk(), 207);
+      assert.ok((await tools()).includes("create_event"));
+      assert.deepEqual(await count(), was);
+    } finally {
+      await query(`update app_plugin set enabled = true where id = any(string_to_array($1, ','))`, [
+        all.join(),
+      ]);
       await context.close();
     }
   });

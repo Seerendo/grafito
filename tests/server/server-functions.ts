@@ -79,7 +79,7 @@ const REPLACED: Record<string, string> = {
       };
       return builder;
     };`,
-  "@tanstack/react-start/server": `export const getRequest = () => undefined;`,
+  "@tanstack/react-start/server": `export const getRequest = () => new Request("http://x.test/");`,
   "@/lib/auth/middleware": `export const authMiddleware = {};`,
   "@/lib/db": `export const getSql = async () => globalThis.__serverFunctions.sql;`,
   "@/lib/auth/server": `

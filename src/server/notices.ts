@@ -2,11 +2,19 @@ import { randomUUID } from "node:crypto";
 import type { Notice, NoticeKind, NoticeTarget } from "@/domain/notices";
 import type { Sql } from "@/lib/db";
 import { tell } from "./live-hub.ts";
+import { silentKinds } from "./switches.ts";
 
 /**
  * The notices of the bell (domain/notices.ts). They are kept for whoever is not there and told at
- * once, through the connection of the chat, to whoever has Grafito open.
+ * once, through the live connection, to whoever has Grafito open. Those of a module that is off are
+ * neither made nor shown nor counted; the ones there were are kept, and come back with it.
  */
+
+/** The kinds a query leaves out, as a pattern: `^(chat|work-.*)$`. */
+async function silent(sql: Sql): Promise<string> {
+  const kinds = await silentKinds(sql);
+  return kinds.length ? `^(${kinds.map((kind) => kind.replace("*", ".*")).join("|")})$` : "^$";
+}
 
 const SHOWN = 50;
 const KEEP_MS = 90 * 86_400_000;
@@ -35,6 +43,7 @@ export async function notice(sql: Sql, input: Input): Promise<void> {
   const title = input.title.slice(0, 200);
   const conversationId = input.conversationId ?? null;
   try {
+    if (new RegExp(await silent(sql)).test(input.kind)) return;
     const rows = await sql<{ user_id: string }>`
       insert into notice (user_id, id, kind, actor_name, title, target, conversation_id, created_at)
       select u.id, ${id}, ${input.kind}, ${input.actor}, ${title},
@@ -69,7 +78,8 @@ export async function notice(sql: Sql, input: Input): Promise<void> {
 
 export async function unreadNotices(sql: Sql, userId: string): Promise<number> {
   const rows = await sql<{ n: number }>`
-    select count(*)::int as n from notice where user_id = ${userId} and read_at is null
+    select count(*)::int as n from notice
+    where user_id = ${userId} and read_at is null and kind !~ ${await silent(sql)}
   `;
   return Number(rows[0]?.n ?? 0);
 }
@@ -95,7 +105,8 @@ export async function listNotices(sql: Sql, userId: string): Promise<Notice[]> {
     target: Kept;
   }>`
     select id, kind, actor_name, title, conversation_id, created_at, read_at, target from notice
-    where user_id = ${userId} order by created_at desc, id limit ${SHOWN}
+    where user_id = ${userId} and kind !~ ${await silent(sql)}
+    order by created_at desc, id limit ${SHOWN}
   `;
   return rows.map((row) => ({
     id: row.id,
@@ -117,7 +128,7 @@ export async function readNotices(
 ): Promise<void> {
   const rows = await sql`
     update notice set read_at = ${Date.now()}::bigint
-    where user_id = ${userId} and read_at is null
+    where user_id = ${userId} and read_at is null and kind !~ ${await silent(sql)}
       and (${only.id ?? null}::text is null or id = ${only.id ?? null})
       and (${only.conversationId ?? null}::text is null
         or conversation_id = ${only.conversationId ?? null})
@@ -128,7 +139,8 @@ export async function readNotices(
 }
 
 export async function clearNotices(sql: Sql, userId: string): Promise<void> {
-  await sql`delete from notice where user_id = ${userId}`;
+  // Only those they saw.
+  await sql`delete from notice where user_id = ${userId} and kind !~ ${await silent(sql)}`;
   tell({ people: [userId] }, { type: "notices", unread: 0 });
 }
 

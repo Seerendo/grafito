@@ -13,7 +13,9 @@ import type { WindowView } from "@/domain/vault/windows";
 /** Alerts of events and reminders: they stay in the corner until they are seen. */
 export function CalendarNotices() {
   const owner = useVault((state) => state.owner);
-  const allowed = usePermissions()(PERMISSION.calendarUse);
+  const can = usePermissions();
+  // The scheduled mail that did not go out is told here too.
+  const allowed = can(PERMISSION.calendarUse) || can(PERMISSION.mailboxUse);
   const notices = useCalendarNotices((state) => state.notices);
   useEffect(() => {
     if (owner && allowed) return startAlerts(owner);

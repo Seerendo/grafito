@@ -8,12 +8,12 @@ how to add it to each client. What the tools do is in the README
 
 ## What every client needs
 
-| Item      | Value                                                                 |
-| --------- | --------------------------------------------------------------------- |
-| Transport | Streamable HTTP (remote server)                                       |
-| Address   | `https://your-grafito/api/mcp` (shown in **Cuenta → API**)            |
-| Header    | `Authorization: Bearer gft_…`                                         |
-| Token     | a personal token from **Cuenta → API** (the role needs **API y MCP**) |
+| Item      | Value                                                                        |
+| --------- | ---------------------------------------------------------------------------- |
+| Transport | Streamable HTTP (remote server)                                              |
+| Address   | `https://your-grafito/api/mcp` (shown in **Cuenta → API**)                   |
+| Header    | `Authorization: Bearer gft_…`                                                |
+| Token     | a personal token from **Cuenta → API** (the role needs **Asistentes (MCP)**) |
 
 - Use one token per client, so you can revoke one without touching the others
   (**Cuenta → API → Revocar**). When creating it you can limit it to MCP, to
@@ -249,7 +249,7 @@ A bridge such as `mcp-remote` turns the remote server into a local one:
 
 - Ask the assistant to run `whoami`: it answers with your name and role.
 - `401`: the token is missing, mistyped or revoked; `403`: the role lacks
-  **API y MCP**.
+  **Asistentes (MCP)**.
 - No mail tools, or none of your accounts: turn on **Permitir acceso por MCP**
   on the account, and make sure the **Correo electrónico** extension is on.
 - A client that cannot reach the address: a cloud client (Claude connectors)

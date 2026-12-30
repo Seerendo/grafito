@@ -332,16 +332,15 @@ export const calendarAlerts = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => z.object({ from: z.number().int() }).parse(input))
   .handler(async ({ context, data }) => {
-    const { sql, profile } = await open(context.userId).catch(() => ({
-      sql: null,
-      profile: null,
-    }));
-    if (!sql) return { alerts: [], failures: [] };
+    const sql = await requireLease(context.userId);
+    const profile = await readUserProfile(sql, context.userId);
     const now = Date.now();
     // What went by while the computer slept is told too, but not that of another day.
     const from = Math.max(data.from, now - 30 * MINUTE_MS);
     const [alerts, failures] = await Promise.all([
-      alertsBetween(sql, context.userId, from, now + 16 * MINUTE_MS),
+      allows(profile, "calendar.use")
+        ? alertsBetween(sql, context.userId, from, now + 16 * MINUTE_MS)
+        : [],
       allows(profile, "mailbox.use") ? takeFailures(sql, context.userId) : [],
     ]);
     return { alerts, failures };

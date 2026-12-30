@@ -232,6 +232,16 @@ export const en: Record<string, string> = {
   "¿Revocar?": "Revoke?",
   Revocar: "Revoke",
   "Tu rol no puede usar la API.": "Your role can't use the API.",
+  "Tu rol no puede usar asistentes.": "Your role can't use assistants.",
+  "Usar Grafito desde programas con un token personal":
+    "Use Grafito from programs with a personal token",
+  "Conectar asistentes con un token personal": "Connect assistants with a personal token",
+  "Abrir sus documentos como un disco": "Open their documents as a disk",
+  "Calendarios, eventos y avisos": "Calendars, events and alerts",
+  "Conversaciones, grupos y canales": "Conversations, groups and channels",
+  "Programas que usan Grafito": "Programs that use Grafito",
+  "Asistentes que leen y escriben por MCP": "Assistants that read and write through MCP",
+  "Los documentos como un disco": "Documents as a disk",
 
   // --- Administration
   "No se pudo leer la administración.": "Couldn't load the administration.",

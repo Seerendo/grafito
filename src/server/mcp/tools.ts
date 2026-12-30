@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { PERMISSION } from "@/domain/permissions";
-import type { UserProfile } from "@/server/profile";
+import { allows, type UserProfile } from "@/server/profile";
 import { VaultError } from "@/server/vault";
 import { openCorpus } from "./corpus.ts";
 import type { VaultCaps } from "./access.ts";
@@ -68,12 +68,12 @@ const offered = (tool: Tool, on: ReadonlySet<string> | undefined): boolean =>
   on ? on.has(moduleOf("tools", tool.spec.name)!.id) : !tool.extension;
 
 function capsFor(profile: UserProfile): VaultCaps {
-  const allows = (key: string) => profile.isAdmin || profile.permissions.includes(key);
+  const may = (key: string) => allows(profile, key);
   return {
     readOnly: false,
-    editNotes: allows(PERMISSION.notesEdit),
-    createNotes: allows(PERMISSION.notesCreate),
-    managePortfolios: allows(PERMISSION.portfoliosManage),
+    editNotes: may(PERMISSION.notesEdit),
+    createNotes: may(PERMISSION.notesCreate),
+    managePortfolios: may(PERMISSION.portfoliosManage),
   };
 }
 
@@ -110,7 +110,7 @@ export function vaultTools(
   const corpus = openCorpus(sql, userId, capsFor(profile), actor, { calendar: !visitor });
   const allowed = ALL_TOOLS.filter(
     (tool) =>
-      (profile.isAdmin || profile.permissions.includes(tool.permission)) &&
+      allows(profile, tool.permission) &&
       !(token.readOnly && tool.writes) &&
       offered(tool, token.extensions) &&
       (!visitor || visitor.tools.includes(tool.spec.name)),

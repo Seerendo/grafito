@@ -1782,7 +1782,7 @@ assistants through MCP.
 - **Sign-in:** only a personal `gft_` token as `Authorization: Bearer`
   (`api_token`, the same as the REST API). A browser session is refused, so
   another site cannot drive it with someone's cookies. The role needs
-  `api.use` («API y MCP»), otherwise 403. A missing or unknown token is 401
+  `mcp.use` («Asistentes (MCP)»), otherwise 403. A missing or unknown token is 401
   with `WWW-Authenticate: Bearer`.
 - **Tools** (`server/mcp/tools.ts`, grouped in `tools/account.ts`,
   `tools/notes.ts`, `tools/organize.ts`, `tools/tables.ts` and
@@ -1794,7 +1794,7 @@ assistants through MCP.
 
 | Tool                                                                                                               | Permission          | What it does                                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `whoami`                                                                                                           | `api.use`           | Name, login, role and permissions of the token's owner                                                                                                           |
+| `whoami`                                                                                                           | `mcp.use`           | Name, login, role and permissions of the token's owner                                                                                                           |
 | `list_portfolios`, `list_notes`, `search_notes`, `read_note`                                                       | `notes.read`        | What the person can open; search over titles and the index; read in windows                                                                                      |
 | `create_note`, `update_note`                                                                                       | `notes.create/edit` | Create; change text or title (renaming updates `[[links]]`, as in the app)                                                                                       |
 | `note_outline`, `markdown_guide`                                                                                   | `notes.read`        | A note's sections (anchor, offset, length); Grafito's Markdown syntax in short                                                                                   |

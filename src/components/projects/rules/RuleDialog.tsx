@@ -1,6 +1,7 @@
 import { FlaskConical, Plus, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { t } from "@/app/i18n";
+import { usePluginEnabled } from "@/app/plugins";
 import { CODE_EVENT } from "@/app/projects/code-look";
 import { SLA_EVENT } from "@/app/projects/desk";
 import { AREA, FIELD, PLAIN, PRIMARY } from "@/app/projects/look";
@@ -61,6 +62,7 @@ export function RuleDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const chat = usePluginEnabled("chat");
   const [name, setName] = useState(was?.name ?? "");
   const [rule, setRule] = useState<Rule>(
     was?.rule ?? {
@@ -159,7 +161,9 @@ export function RuleDialog({
                   className="text-sm"
                 >
                   {ACTIONS.filter(
-                    (kind) => kind !== "webhook" || hooks.length || action.do === kind,
+                    (kind) =>
+                      action.do === kind ||
+                      (kind === "webhook" ? hooks.length > 0 : kind !== "chat" || chat),
                   ).map((kind) => (
                     <option key={kind} value={kind}>
                       {t(ACTION_NAME[kind])}

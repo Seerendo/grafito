@@ -46,7 +46,11 @@ export const peopleEffects: PeopleEffects = {
     }
   },
   async talks(sql, userId, conversationId) {
-    const { conversationFor } = await import("@/server/chat");
+    const [{ conversationFor }, { moduleOn }] = await Promise.all([
+      import("@/server/chat"),
+      import("@/server/switches"),
+    ]);
+    if (!(await moduleOn(sql, "chat"))) return false;
     return conversationFor(sql, userId, conversationId).then(
       () => true,
       () => false,
@@ -80,11 +84,14 @@ export const peopleEffects: PeopleEffects = {
 
 /** The calendars that somebody of another instance has here, and what is in them those days. */
 export const calendarsForGuest: CalendarParts["look"] = async (sql, userId, { from, to }) => {
-  const [{ calendarsOf }, { readEvents }, { readPermissionGrants, allows }] = await Promise.all([
-    import("@/server/calendar"),
-    import("@/server/calendar-events"),
-    import("@/server/profile"),
-  ]);
+  const [{ calendarsOf }, { readEvents }, { readPermissionGrants, allows }, { moduleOn }] =
+    await Promise.all([
+      import("@/server/calendar"),
+      import("@/server/calendar-events"),
+      import("@/server/profile"),
+      import("@/server/switches"),
+    ]);
+  if (!(await moduleOn(sql, "calendario"))) return "unavailable";
   if (!allows(await readPermissionGrants(sql, userId), "calendar.use")) return "refused";
   const calendars = await calendarsOf(sql, userId);
   const { events, more } = await readEvents(

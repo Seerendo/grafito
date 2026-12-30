@@ -3,8 +3,10 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { TextAction } from "@/components/ui/TextAction";
 import { createApiToken, myApiTokens, revokeApiToken } from "@/server/api-tokens.functions";
-import { TOKEN_DAYS, TOKEN_SURFACES, type TokenSurface } from "@/domain/token-scope";
+import { SURFACE_KEY, TOKEN_DAYS, TOKEN_SURFACES, type TokenSurface } from "@/domain/token-scope";
 import { intl, t } from "@/app/i18n";
+import { usePermissions } from "@/app/permissions";
+import type { PermissionKey } from "@/domain/permissions";
 
 /**
  * Account API settings: the MCP server's address and the personal tokens that sign in to it and to
@@ -34,6 +36,8 @@ function limits(token: Token): string {
 }
 
 export function ApiTokens() {
+  const can = usePermissions();
+  const offered = TOKEN_SURFACES.filter((item) => can(SURFACE_KEY[item] as PermissionKey));
   const [tokens, setTokens] = useState<Token[] | null>(null);
   const [hidden, setHidden] = useState(false);
   const [name, setName] = useState("");
@@ -62,82 +66,92 @@ export function ApiTokens() {
   if (hidden) return null;
   return (
     <section>
-      <div data-ui="mcp-url" className="mb-4 flex items-center gap-2 text-sm">
-        <span className="shrink-0 text-muted">{t("Servidor MCP")}</span>
-        <code className="min-w-0 flex-1 truncate rounded bg-inset px-2 py-1 text-xs">{mcpUrl}</code>
-        <button
-          type="button"
-          aria-label={t("Copiar dirección")}
-          onClick={() => {
-            void copyText(mcpUrl).then(() => setCopiedUrl(true));
+      {offered.includes("mcp") ? (
+        <div data-ui="mcp-url" className="mb-4 flex items-center gap-2 text-sm">
+          <span className="shrink-0 text-muted">{t("Servidor MCP")}</span>
+          <code className="min-w-0 flex-1 truncate rounded bg-inset px-2 py-1 text-xs">
+            {mcpUrl}
+          </code>
+          <button
+            type="button"
+            aria-label={t("Copiar dirección")}
+            onClick={() => {
+              void copyText(mcpUrl).then(() => setCopiedUrl(true));
+            }}
+            className="shrink-0 text-faint hover:text-fg"
+          >
+            {copiedUrl ? <Check className="size-4" /> : <Copy className="size-4" />}
+          </button>
+        </div>
+      ) : null}
+      {offered.length ? (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void createApiToken({
+              data: { name, days, readOnly, surfaces: surface ? [surface] : offered },
+            }).then(async (result) => {
+              if (!result.ok) return;
+              setFresh(result.token);
+              setCopied(false);
+              setName("");
+              await load();
+            });
           }}
-          className="shrink-0 text-faint hover:text-fg"
         >
-          {copiedUrl ? <Check className="size-4" /> : <Copy className="size-4" />}
-        </button>
-      </div>
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void createApiToken({
-            data: { name, days, readOnly, surfaces: surface ? [surface] : [...TOKEN_SURFACES] },
-          }).then(async (result) => {
-            if (!result.ok) return;
-            setFresh(result.token);
-            setCopied(false);
-            setName("");
-            await load();
-          });
-        }}
-      >
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-label={t("Nombre del token")}
-          placeholder={t("Nombre (p. ej. «Script de respaldo»)")}
-          className={`${field} flex-1 basis-56`}
-        />
-        <select
-          value={surface}
-          onChange={(event) => setSurface(event.target.value as TokenSurface | "")}
-          aria-label={t("Uso del token")}
-          className={field}
-        >
-          <option value="">{t("API, MCP y WebDAV")}</option>
-          {TOKEN_SURFACES.map((item) => (
-            <option key={item} value={item}>
-              {SURFACE[item]}
-            </option>
-          ))}
-        </select>
-        <select
-          value={days}
-          onChange={(event) => setDays(Number(event.target.value))}
-          aria-label={t("Caducidad")}
-          className={field}
-        >
-          {TOKEN_DAYS.map((item) => (
-            <option key={item} value={item}>
-              {item ? t("{0} días", { 0: item }) : t("Sin caducidad")}
-            </option>
-          ))}
-        </select>
-        <label className="flex h-10 items-center gap-2 text-sm">
           <input
-            type="checkbox"
-            checked={readOnly}
-            onChange={(event) => setReadOnly(event.target.checked)}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            aria-label={t("Nombre del token")}
+            placeholder={t("Nombre (p. ej. «Script de respaldo»)")}
+            className={`${field} flex-1 basis-56`}
           />
-          {t("Solo lectura")}
-        </label>
-        <button
-          type="submit"
-          className="h-10 rounded-md border border-line px-4 text-sm hover:bg-elevated"
-        >
-          {t("Crear token")}
-        </button>
-      </form>
+          <select
+            value={surface}
+            onChange={(event) => setSurface(event.target.value as TokenSurface | "")}
+            aria-label={t("Uso del token")}
+            className={field}
+          >
+            <option value="">
+              {offered.length === TOKEN_SURFACES.length
+                ? t("API, MCP y WebDAV")
+                : offered.map((item) => SURFACE[item]).join(", ")}
+            </option>
+            {offered.map((item) => (
+              <option key={item} value={item}>
+                {SURFACE[item]}
+              </option>
+            ))}
+          </select>
+          <select
+            value={days}
+            onChange={(event) => setDays(Number(event.target.value))}
+            aria-label={t("Caducidad")}
+            className={field}
+          >
+            {TOKEN_DAYS.map((item) => (
+              <option key={item} value={item}>
+                {item ? t("{0} días", { 0: item }) : t("Sin caducidad")}
+              </option>
+            ))}
+          </select>
+          <label className="flex h-10 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={readOnly}
+              onChange={(event) => setReadOnly(event.target.checked)}
+            />
+            {t("Solo lectura")}
+          </label>
+          <button
+            type="submit"
+            className="h-10 rounded-md border border-line px-4 text-sm hover:bg-elevated"
+          >
+            {t("Crear token")}
+          </button>
+        </form>
+      ) : null}
       {fresh ? (
         <div className="mt-3 rounded-md border border-accent/50 bg-elevated p-3 text-sm">
           <p className="text-xs text-muted">{t("Cópialo ahora: no se volverá a mostrar.")}</p>

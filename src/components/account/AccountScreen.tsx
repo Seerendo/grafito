@@ -13,11 +13,11 @@ import { setAccountProfile } from "@/app/account-profile";
 import { useWindowView } from "@/app/window-context";
 import { useLightHub } from "@/app/light-hub";
 import { useMailAvailable } from "@/app/mail/available";
-import { usePermissions } from "@/app/permissions";
+import { inRole } from "@/app/permissions";
+import { makesTokens } from "@/domain/token-scope";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { SettingsNav, type SettingsItem } from "@/components/chrome/SettingsNav";
 import { OptionGrid } from "@/components/ui/OptionGrid";
-import { PERMISSION } from "@/domain/permissions";
 import { RedirectToSignIn } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { accountState } from "@/server/session.functions";
@@ -57,7 +57,6 @@ const SECTIONS: SettingsItem<Section>[] = [
 
 export function AccountScreen() {
   const { user, isPending } = useCurrentUserState();
-  const can = usePermissions();
   const mail = useMailAvailable();
   const light = useLightHub();
   // The section lives in the window, so a reload or a link (/account?section=…) opens it.
@@ -111,7 +110,7 @@ export function AccountScreen() {
 
   const items = SECTIONS.filter(
     (item) =>
-      (item.id !== "api" || (can(PERMISSION.apiUse) && !light)) &&
+      (item.id !== "api" || (makesTokens(inRole) && !light)) &&
       (item.id !== "mailboxes" || mail) &&
       (item.id !== "agents" || profile.agents) &&
       // Their password is at their instance, and their address is not known here.

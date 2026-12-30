@@ -1,6 +1,6 @@
 # Modules: design
 
-> **Status: phases 0 to 2 are built (2026-12-30): the eight extensions go through one door, and the bell, the calls and the projects no longer hang from the chat.** Analysed commit: `effbffc`, version 1.0.0,
+> **Status: phases 0 to 3 are built (2026-12-30): thirteen modules have a switch and go through one door, and the bell, the calls and the projects no longer hang from the chat.** Analysed commit: `effbffc`, version 1.0.0,
 > 139 migrations.
 > The recommended option was taken at each decision ([section 9](#9-decisions)); any of them can be changed before its phase.
 
@@ -229,16 +229,16 @@ shortcut) is held by the browser suites of `tests/e2e/`; the features that have 
 Each is released by itself, leaves Grafito whole and can wait for the next as long as needed. **Until phase 6 nothing is off
 that was not off before.**
 
-| Phase                         | What it brings                                                                                                                             | Ready when                                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| **0. Inventory** (done)       | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
-| **1. One door** (done)        | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
-| **2. Untying** (done)         | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
-| **3. People's modules**       | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
-| **4. Documents' modules**     | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
-| **5. By organization**        | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
-| **6. The minimum by default** | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
-| **7. The first of the ERP**   | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
+| Phase                          | What it brings                                                                                                                             | Ready when                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| **0. Inventory** (done)        | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
+| **1. One door** (done)         | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
+| **2. Untying** (done)          | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
+| **3. People's modules** (done) | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
+| **4. Documents' modules**      | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
+| **5. By organization**         | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
+| **6. The minimum by default**  | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
+| **7. The first of the ERP**    | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
 
 Order matters in one place: **2 goes before 3**, or turning the chat off would silence the bell.
 
@@ -289,8 +289,29 @@ the extension off, as it did.
   writing in it.
 - `src/server/switches.ts` is what is on, and nothing else, so any part can ask without loading the services of the extensions.
 
-The chat has no switch yet: that is phase 3, with what still asks only for `chat.use` and has to ask for the module too (the
-conversation of a project, what other instances hear, the files of the chat in `/api/files/uploads`).
+### What phase 3 left
+
+**Calendario**, **Chat**, **API REST**, **Asistentes (MCP)** and **WebDAV** are in **Extensiones**, all on.
+
+- **`opens`** in the registry is the permission without which a module cannot be used. While it is off **nobody has that permission**,
+  administrators included: `server/profile.ts` takes it out where permissions are read. So it is gone at once from everything that
+  already asked for it: icons, buttons, uploads, the conversation of a project, the events of a table, what other instances hear. The
+  role is not touched, and `off` in the profile says what it has and cannot use now. Phase 4 only has to say `opens` for each of its own.
+- **`over`** is what goes through a module although it gives what is of others: all of `/api/v1`, and the assistants of whoever comes
+  from another instance (`/api/federation/mcp`).
+- **Permissions.** `mcp.use` went to every role with `api.use`, and `webdav.use` to every role except those of other instances, which
+  cannot have it nor a password or token to open a disk. **A role made afterwards has to be given them.**
+- **Tokens** are made by whoever has the API or the assistants in their role, only for what is on. WebDAV alone does not give them: a
+  token gets in without the second factor. They are always seen and revoked.
+- **The bell** neither shows, counts nor makes notices of a module that is off, of any of the thirteen. Those there were are kept.
+- **Alerts of the calendar** that fall due while it is off go by without being sent. What of the scheduled mail did not go out is still
+  told: it came with them.
+- **Rules of the projects** that write in the chat skip that and do the rest.
+- **Another instance** gets "unavailable" for the calendar, not "refused", so it does not take it as withdrawn.
+- **The chat** goes on deleting what is past what is kept.
+
+Found and left as it was: the REST API does not look at `api.use` once a token is made, so taking it from a role does not stop the
+tokens it had; turning the API off, or revoking them, does. Changing it could break programs that work today.
 
 ## 8. New modules of the ERP
 

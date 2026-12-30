@@ -29,10 +29,10 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `mesa`           |               15 |      3 |                 |               4 |         |         |             |       8 |
 | `git`            |                5 |      1 |                 |               2 |         |         |           1 |       2 |
 | `api`            |                  |      5 |                 |                 |         |         |           1 |         |
-| `asistentes`     |                  |      1 |                 |                 |         |         |             |         |
-| `webdav`         |                  |      2 |                 |                 |         |         |             |         |
+| `asistentes`     |                  |      1 |                 |                 |         |         |           1 |         |
+| `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
-| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **39** | **224** |
+| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **41** | **224** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -353,9 +353,13 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 
 **Routes** (1): `/api/mcp`
 
+**Permissions** (1): `mcp.use`
+
 ## webdav
 
 **Routes** (2): `/dav`, `/dav/$`
+
+**Permissions** (1): `webdav.use`
 
 ## federacion
 

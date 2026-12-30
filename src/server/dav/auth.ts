@@ -6,7 +6,8 @@ import { tokenRefusal } from "@/domain/token-scope";
 import { TOKEN_PREFIX, resolveToken } from "@/server/api-tokens";
 import { recordAudit, requestIp } from "@/server/audit";
 import { hasSecondFactor } from "@/lib/auth/two-factor.server";
-import { readUserProfile } from "@/server/profile";
+import { allows, readUserProfile, type UserProfile } from "@/server/profile";
+import { PERMISSION } from "@/domain/permissions";
 
 /**
  * WebDAV authentication tries Basic password/personal token, gft_ bearer, then browser session.
@@ -69,16 +70,27 @@ async function passwordMatches(sql: Sql, userId: string, password: string): Prom
   }
 }
 
-async function callerFor(sql: Sql, userId: string): Promise<ApiCaller | Response> {
-  const profile = await readUserProfile(sql, userId);
+/** Why somebody who signed in may not use WebDAV. Not a 401: the disk would ask for the password. */
+function refused(profile: UserProfile): Response | null {
   // Initial or temporary passwords must be changed through the web interface first.
-  if (profile.mustChangePassword) {
-    return new Response("Cambia la contraseña antes de usar WebDAV.", {
-      status: 403,
-      headers: { DAV: "1, 2" },
-    });
-  }
-  return { sql, userId, profile, via: "token" };
+  const why = profile.mustChangePassword
+    ? "Cambia la contraseña antes de usar WebDAV."
+    : allows(profile, PERMISSION.webdavUse)
+      ? ""
+      : "Tu rol no puede usar WebDAV.";
+  return why ? new Response(why, { status: 403, headers: { DAV: "1, 2" } }) : null;
+}
+
+async function callerFor(
+  sql: Sql,
+  userId: string,
+  request: Request,
+): Promise<ApiCaller | Response> {
+  const profile = await readUserProfile(sql, userId);
+  const no = refused(profile);
+  if (no && !profile.mustChangePassword)
+    noteDenied(sql, request, "Tu rol no puede usar WebDAV.", { actorId: userId }, "WebDAV");
+  return no ?? { sql, userId, profile, via: "token" };
 }
 
 function decodeBasic(header: string): { user: string; password: string } | null {
@@ -129,7 +141,7 @@ async function basicCaller(request: Request, header: string): Promise<ApiCaller 
       noteDenied(sql, request, refusal, { actorId: userId }, "WebDAV");
       return new Response(refusal, { status: 403, headers: { DAV: "1, 2" } });
     }
-    const caller = await callerFor(sql, userId);
+    const caller = await callerFor(sql, userId, request);
     return caller instanceof Response ? caller : { ...caller, via: "token" };
   }
   const userId = await userByLogin(sql, decoded.user);
@@ -138,7 +150,7 @@ async function basicCaller(request: Request, header: string): Promise<ApiCaller 
   if (await hasSecondFactor(sql, userId))
     return fail(decoded.user, "Contraseña sin segundo factor: hace falta un token personal");
   failures.delete(ip);
-  const caller = await callerFor(sql, userId);
+  const caller = await callerFor(sql, userId, request);
   return caller instanceof Response ? caller : { ...caller, via: "token" };
 }
 
@@ -147,13 +159,7 @@ export async function davCaller(request: Request): Promise<ApiCaller | Response>
   if (header.toLowerCase().startsWith("basic ")) return basicCaller(request, header);
   try {
     const caller = await apiCaller(request, "webdav");
-    if (caller.profile.mustChangePassword) {
-      return new Response("Cambia la contraseña antes de usar WebDAV.", {
-        status: 403,
-        headers: { DAV: "1, 2" },
-      });
-    }
-    return caller;
+    return refused(caller.profile) ?? caller;
   } catch (error) {
     if (error instanceof Response) return error.status === 401 ? unauthorized() : error;
     throw error;

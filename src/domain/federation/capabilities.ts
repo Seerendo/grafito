@@ -53,6 +53,8 @@ export const WITHIN_REACH: ReadonlySet<string> = new Set([
   "graph.view",
   "git.sync",
   "api.use",
+  "mcp.use",
+  "webdav.use",
   "mailbox.use",
   "calendar.use",
   "chat.use",

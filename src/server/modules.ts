@@ -26,7 +26,19 @@ export function moduleOf(part: Part, name: string): Module | null {
   return module;
 }
 
+/** The modules an address goes through, besides the one it is of. */
+const passes = MODULES.filter((module) => module.over).map((module): Module => ({
+  id: module.id,
+  name: "",
+  routes: module.over!,
+}));
+
 async function closed(part: "functions" | "routes", name: string): Promise<boolean> {
+  if (part === "routes")
+    for (const id of holders(passes, part, name)) {
+      const { getSql } = await import("@/lib/db");
+      if (!(await moduleOn(await getSql(), id))) return true;
+    }
   const module = moduleOf(part, name);
   if (!module || module.fixed) return false;
   const itself: Module = { id: module.id, name: "", [part]: module.answers?.[part] };

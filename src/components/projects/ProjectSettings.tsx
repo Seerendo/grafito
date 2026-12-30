@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { t } from "@/app/i18n";
+import { usePluginEnabled } from "@/app/plugins";
 import { AREA, FIELD, KINDS, METHOD_HINT, PLAIN, PRIMARY } from "@/app/projects/look";
 import { SECTION } from "@/app/projects/setup";
 import { toast } from "@/app/toast";
@@ -109,6 +110,7 @@ export function ProjectSettings({
   onChange: () => Promise<void>;
   onGone: () => void;
 }) {
+  const talks = usePluginEnabled("chat");
   // What the form was filled from: a save says on which version it was made.
   const [base, setBase] = useState(project);
   const [draft, setDraft] = useState(() => draftOf(project));
@@ -402,13 +404,15 @@ export function ProjectSettings({
           statusName={(id) => t(choices.find((one) => one.id === id)?.name ?? id)}
         />
       </Part>
-      <Part id="chat" label={t("Chat")}>
-        <ProjectChat
-          projectId={project.id}
-          locked={project.archived}
-          onChange={() => void onChange()}
-        />
-      </Part>
+      {talks ? (
+        <Part id="chat" label={t("Chat")}>
+          <ProjectChat
+            projectId={project.id}
+            locked={project.archived}
+            onChange={() => void onChange()}
+          />
+        </Part>
+      ) : null}
       <Part id="repositorios" label={t("Repositorios")}>
         <Repos projectId={project.id} locked={project.archived} />
       </Part>

@@ -14,6 +14,8 @@ export const PERMISSION = {
   linksManage: "links.manage",
   graphView: "graph.view",
   apiUse: "api.use",
+  mcpUse: "mcp.use",
+  webdavUse: "webdav.use",
   mailboxUse: "mailbox.use",
   calendarUse: "calendar.use",
   chatUse: "chat.use",

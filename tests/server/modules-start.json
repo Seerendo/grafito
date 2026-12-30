@@ -906,6 +906,7 @@
     "links.manage",
     "mail.manage",
     "mailbox.use",
+    "mcp.use",
     "monitor.view",
     "notes.create",
     "notes.delete",
@@ -928,7 +929,8 @@
     "space.manage",
     "users.create",
     "users.delete",
-    "users.update"
+    "users.update",
+    "webdav.use"
   ],
   "tables": [
     "access_event",
@@ -1746,6 +1748,10 @@
     ]
   },
   "extensions": {
+    "api": true,
+    "asistentes": true,
+    "calendario": true,
+    "chat": true,
     "correo": false,
     "git": false,
     "grafo": true,
@@ -1753,6 +1759,7 @@
     "mermaid": true,
     "proyectos": false,
     "videollamadas": true,
-    "vinculos": true
+    "vinculos": true,
+    "webdav": true
   }
 }

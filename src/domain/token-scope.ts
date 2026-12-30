@@ -6,6 +6,21 @@ export type TokenSurface = (typeof TOKEN_SURFACES)[number];
 /** Days offered when creating a token; 0 is no expiry. */
 export const TOKEN_DAYS = [0, 30, 90, 365] as const;
 
+/** The permission each one asks for. */
+export const SURFACE_KEY: Record<TokenSurface, string> = {
+  rest: "api.use",
+  mcp: "mcp.use",
+  webdav: "webdav.use",
+};
+
+/**
+ * Who makes tokens is whoever has the API or the assistants in their role, also while they are
+ * off. That they may use WebDAV is not enough: it was not before, and with a second factor a token
+ * is what gets in without it.
+ */
+export const makesTokens = (inRole: (key: string) => boolean): boolean =>
+  inRole(SURFACE_KEY.rest) || inRole(SURFACE_KEY.mcp);
+
 export type TokenLimits = { surfaces: TokenSurface[]; readOnly: boolean };
 
 /** Unknown names are dropped, so a damaged value grants less, never more. */

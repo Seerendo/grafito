@@ -20,7 +20,15 @@ const START = new URL("modules-start.json", import.meta.url);
  * What was there and is not any more, or changed, and why. A line here is a decision: without it,
  * the test stops. `functions:table/tableOpen`, `tool:create_app`, `role:editor`, `extension:git`.
  */
-const DECIDED: Record<string, string> = {};
+const DECIDED: Record<string, string> = {
+  "tool:whoami": "It asks for mcp.use, which every role that had api.use has",
+};
+
+/** Permissions made later, and what the roles there were got them for. */
+const LATER: Record<string, string> = {
+  "mcp.use": "Whoever had api.use: it opened both",
+  "webdav.use": "Every role: WebDAV asked for none",
+};
 
 let now: Inventory;
 let start: Inventory;
@@ -84,7 +92,15 @@ test("nothing there was has disappeared or changed without saying why", () => {
       if (JSON.stringify(is[name]) !== JSON.stringify(value)) lost.push(`${kind}:${name}`);
   };
   compare("tool", start.toolFacts, now.toolFacts);
-  compare("role", start.roles, now.roles);
+  const before = Object.entries(now.roles).map(([role, keys]) => [
+    role,
+    keys.filter((key) => !LATER[key]),
+  ]);
+  compare("role", start.roles, Object.fromEntries(before));
+  for (const [role, keys] of Object.entries(now.roles)) {
+    assert.ok(keys.includes("webdav.use"), role);
+    assert.equal(keys.includes("mcp.use"), keys.includes("api.use"), role);
+  }
   compare("extension", start.extensions, now.extensions);
   assert.deepEqual(
     lost.filter((what) => !DECIDED[what]),

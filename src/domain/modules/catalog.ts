@@ -1,9 +1,9 @@
 import type { Module } from "./module.ts";
 
 /**
- * Every part of Grafito and the module it belongs to (docs/MODULES-DESIGN.md). Nothing is turned
- * on or off by this list yet: it says where each thing is, and tests/server/modules.test.ts reads
- * the code and fails when something is in none of them, or in two.
+ * Every part of Grafito and the module it belongs to (docs/MODULES-DESIGN.md). The door
+ * (server/modules.ts) goes by it, and tests/server/modules.test.ts reads the code and fails when
+ * something is in none of them, or in two.
  *
  * The identifiers of the extensions are those of `app_plugin`: changing one would lose what each
  * installation chose.
@@ -263,7 +263,10 @@ export const MODULES: readonly Module[] = [
   {
     id: "calendario",
     name: "Calendario",
+    opens: "calendar.use",
     functions: ["calendar"],
+    // It also says what of the scheduled mail did not go out.
+    answers: { functions: ["calendar/calendarAlerts", "calendar/calendarOutside"] },
     routes: ["/calendar"],
     tools: [
       "complete_reminder",
@@ -283,7 +286,10 @@ export const MODULES: readonly Module[] = [
   {
     id: "chat",
     name: "Chat",
+    opens: "chat.use",
     functions: ["chat"],
+    // What is kept goes on being tidied, so how long may still be said.
+    answers: { functions: ["chat/chatOutside", "chat/chatRetention", "chat/saveChatRetention"] },
     routes: ["/api/chat", "/chat"],
     jobs: ["chat-files", "chat-retention"],
     windows: ["chat", "place:chat"],
@@ -448,11 +454,27 @@ export const MODULES: readonly Module[] = [
   {
     id: "api",
     name: "API REST",
+    opens: "api.use",
+    over: ["/api/v1"],
     routes: ["/api/v1/me", "/api/v1/notes", "/api/v1/portfolios"],
     permissions: ["api.use"],
   },
-  { id: "asistentes", name: "Asistentes", routes: ["/api/mcp"] },
-  { id: "webdav", name: "WebDAV", routes: ["/dav"] },
+  {
+    id: "asistentes",
+    name: "Asistentes",
+    opens: "mcp.use",
+    // Those of whoever comes from another instance too.
+    over: ["/api/federation/mcp"],
+    routes: ["/api/mcp"],
+    permissions: ["mcp.use"],
+  },
+  {
+    id: "webdav",
+    name: "WebDAV",
+    opens: "webdav.use",
+    routes: ["/dav"],
+    permissions: ["webdav.use"],
+  },
   {
     // Several installations and not a part of one: FEDERATION_MODE turns it on, never this list.
     id: "federacion",

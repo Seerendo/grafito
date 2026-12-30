@@ -5,14 +5,8 @@ import { closeAll, openStream, type StillAllowed } from "@/server/live-hub";
 import { unreadNotices } from "@/server/notices";
 import { allows, readPermissionGrants } from "@/server/profile";
 import { onStop } from "@/server/shutdown";
-import { moduleOn } from "@/server/switches";
-import type { Sql } from "@/lib/db";
 
 onStop(closeAll);
-
-/** Whether they hear of the chat: it is on and their role has it. */
-const hearsChat = async (sql: Sql, who: Parameters<typeof allows>[0]): Promise<boolean> =>
-  allows(who, "chat.use") && (await moduleOn(sql, "chat"));
 
 /** Asked now and then for each open answer: the session, and whether they still have the chat. */
 const stillAllowed: StillAllowed = async (userId) => {
@@ -20,7 +14,7 @@ const stillAllowed: StillAllowed = async (userId) => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     if (!(await assertLease(sql, userId)).ok) return { ok: false };
-    return { ok: true, chat: await hearsChat(sql, await readPermissionGrants(sql, userId)) };
+    return { ok: true, chat: allows(await readPermissionGrants(sql, userId), "chat.use") };
   } catch {
     // The database is away: asked again at the next check.
     return { ok: true };
@@ -37,7 +31,7 @@ export async function answerLive(request: Request): Promise<Response> {
     const caller = await apiCaller(request);
     if (caller.via !== "session") return apiError(403, "Solo desde Grafito.");
     const { sql, userId, profile } = caller;
-    const chat = await hearsChat(sql, profile);
+    const chat = allows(profile, "chat.use");
     return new Response(
       openStream(
         userId,
