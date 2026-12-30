@@ -212,6 +212,19 @@ test("one acknowledgement in a while, however many tickets", async () => {
   assert.equal((await send()).length, 1);
 });
 
+test("a null character in a mail does not keep it out", async () => {
+  const nul = String.fromCharCode(0);
+  const { outcome, row } = await arrives({
+    from: "nulo@fuera.test",
+    subject: "Con un nulo",
+    body: `Antes${nul}y después`,
+  });
+  assert.equal(outcome, "ticket", row?.reason);
+  const [saved] = await sql<any>`
+    select description from work_package where id = ${row.package_id}`;
+  assert.match(saved.description, /Antesy después/);
+});
+
 test("a mail whose ticket was deleted for good is not taken again", async () => {
   const first = await arrives({ from: "ivo@fuera.test" });
   await sql`delete from work_package where id = ${first.row.package_id}`;

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { BUILD } from "@/lib/build";
 import { DESIGN_IDS } from "@/domain/design";
 import { allowedSessionTtl } from "@/domain/session";
 import { THEMES, type ThemeId } from "@/app/theme";
@@ -26,7 +27,7 @@ export const sessionPulse = createServerFn({ method: "GET" })
       readPermissionGrants(sql, context.userId),
       federationMode(process.env.FEDERATION_MODE) === "node" ? stoppingAt(sql) : null,
     ]);
-    return { ok: true as const, expiresAt: lease.expiresAt, stopping, ...grants };
+    return { ok: true as const, expiresAt: lease.expiresAt, stopping, build: BUILD, ...grants };
   });
 
 export const revokeOwnLease = createServerFn({ method: "POST" })

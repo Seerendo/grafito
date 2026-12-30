@@ -851,6 +851,11 @@ describe("modules", { timeout: 1_800_000 }, () => {
       const notes = () => query("select id from vault_doc where user_id = $1", [who.userId]);
       const had = (await notes()).length;
       await menu.getByRole("menuitem", { name: "Nota", exact: true }).click();
+      // While nothing is written in it, it is not kept.
+      const fresh = hers.locator('[data-ui="window"][data-kind="document"][data-focused="true"]');
+      await fresh.getByRole("button", { name: "Editar" }).click();
+      await fresh.locator(".cm-content, textarea").first().click();
+      await hers.keyboard.type("Escrita solo con el núcleo");
       await until(async () => (await notes()).length === had + 1, "a note");
 
       // One written before opens, with what it links to.
@@ -859,14 +864,14 @@ describe("modules", { timeout: 1_800_000 }, () => {
 
       // Shared, whoever it is for reads it and is told.
       await query(
-        `insert into share_item (id, owner_id, target_kind, target_id, target_name, created_at, updated_at)
-         values ($1, $2, 'document', $3, 'Uno', 1, 1)`,
+        `insert into share_item (id, owner_id, kind, target_id, title, visibility, access)
+         values ($1, $2, 'document', $3, 'Uno', 'shared', 'read')`,
         [`${org}-core`, who.userId, ids.Uno],
       );
-      await query(
-        "insert into share_grant (share_id, user_id, access, created_at) values ($1, $2, 'read', 1)",
-        [`${org}-core`, eva.userId],
-      );
+      await query("insert into share_grant (share_id, user_id, access) values ($1, $2, 'read')", [
+        `${org}-core`,
+        eva.userId,
+      ]);
       await his.goto(`${base}/shared/${org}-core`);
       await his.getByText("Sigue").first().waitFor();
 

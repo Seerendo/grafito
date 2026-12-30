@@ -31,6 +31,7 @@ import { AdminScreen } from "@/components/admin/AdminScreen";
 import { CalendarNotices } from "@/components/calendar/CalendarNotices";
 import { CalendarScreen } from "@/components/calendar/CalendarScreen";
 import { IncomingCalls } from "@/components/calls/IncomingCalls";
+import { NewVersion } from "@/components/notices/NewVersion";
 import { Stopping } from "@/components/notices/Stopping";
 import { ChatButton, ChatNotices } from "@/components/chat/ChatPresence";
 import { Bell, FreshNotices } from "@/components/notices/Bell";
@@ -264,6 +265,7 @@ export function WindowDesktop({
       view.kind === "chat" ||
       view.kind === "calls" ||
       view.kind === "projects" ||
+      view.kind === "module" ||
       Object.values(launch).filter(Boolean).length > 1
     )
       windows.setView(id, view);
@@ -395,6 +397,7 @@ export function WindowDesktop({
           </aside>
         ) : null}
       </div>
+      <NewVersion />
       <Stopping />
       <nav
         data-ui="taskbar"

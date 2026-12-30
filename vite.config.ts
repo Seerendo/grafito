@@ -72,6 +72,10 @@ function excalidrawSpanishPlugin(): Plugin {
 // Production Nitro preset: node-server emits .output/server/index.mjs for Docker; NITRO_PRESET=vercel targets Vercel.
 const nitroPreset = process.env.NITRO_PRESET?.trim() || "node-server";
 
+// Tells a page open since before an update from one of this build (src/lib/build.ts). Kept in the
+// environment so that the pages and the server get the same one.
+const build = (process.env.GRAFITO_BUILD ||= `build-${Date.now().toString(36)}`);
+
 // Development listens on 0.0.0.0:8080 for access outside the container or host.
 export default defineConfig(({ command, isPreview }) => ({
   server: {
@@ -85,6 +89,7 @@ export default defineConfig(({ command, isPreview }) => ({
     strictPort: true,
   },
   resolve: { tsconfigPaths: true },
+  define: { __GRAFITO_BUILD__: JSON.stringify(build) },
   plugins: [
     pgliteBootstrapPlugin(),
     excalidrawAssetsPlugin(),

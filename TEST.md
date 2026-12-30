@@ -4480,9 +4480,39 @@ The suites of the federation in the browser were not run: they need several inst
 
 Each module for all the organizations or only some.
 
-| Test                                                                                                                                                                                                                              | Result |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Two organizations with different modules, one below another, a person in both and one in none; documents of each opened by the others; roles, assistants, notices, scheduled mail, projects and desk (`modules-orgs.test.ts`, 13) | ✅     |
-| For all, as after updating: no module asks anything more of the database                                                                                                                                                          | ✅     |
-| The organizations chosen for the projects are kept when updating; with the only one deleted, they are for none                                                                                                                    | ✅     |
-| In the browser: chosen from the administration; what each one is offered, the table of the other one changed or only read, and back (`modules.e2e.mjs`)                                                                           | ✅     |
+| Test                                                                                                                                                                                                                                      | Result                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Two organizations with different modules, one below another, a person in both and one in none; documents of each opened by the others; roles, assistants, notices, scheduled mail, projects and desk (`modules-orgs.test.ts`, 13)         | ✅                        |
+| For all, as after updating: no module asks anything more of the database                                                                                                                                                                  | ✅                        |
+| The organizations chosen for the projects are kept when updating; with the only one deleted, they are for none                                                                                                                            | ✅                        |
+| In the browser: chosen from the administration; what each one is offered, the table of the other one changed or only read, and back (`modules.e2e.mjs`)                                                                                   | ✅                        |
+| 38 suites around them, with phases 4 to 7 together. The mail sent at its time, the blocked extensions and the graph after stopping Grafeno failed among the others, with thousands of test vaults waiting to be indexed, and passed alone | ✅ (2 skipped, as before) |
+
+### Round 238: modules, phase 6
+
+What a new installation starts with.
+
+| Test                                                                                                                                           | Result |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| The three starts, only for the first administrator, with nothing turned off when updating, and not on a light Hub (`first-modules.test.ts`, 5) | ✅     |
+| An empty database, the first run in the browser: **Núcleo** is chosen at first and turns on none of the 21; **Completo**, all of them          | ✅     |
+| In the browser with everything off: a folder, a note, sharing, search and the administration (`modules.e2e.mjs`)                               | ✅     |
+| The stack of `docker-compose.core.yml` starts and answers (the "Compose stack" workflow)                                                       | ✅     |
+
+### Round 239: modules, phase 7
+
+Inventario, the first module made only with the registry.
+
+| Test                                                                                                                                                                                 | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Places, items, the four movements, the minimum and its notice, what each role and organization reaches, off, personal data, and an organization with movements (`stock.test.ts`, 12) | ✅     |
+| In the browser, on Postgres: turned on, set up, moved, two people taking the last of an item at once, the bell, off and on again (`stock.e2e.mjs`, 6)                                | ✅     |
+| Going back to `/stock` opened the last item instead of the list. The address now decides what the window shows                                                                       | ✅     |
+| The three permissions are out of reach of a Hub (`capabilities.test.ts`)                                                                                                             | ✅     |
+
+### Round 240: a new version, and a mail with a null character
+
+| Test                                                                                                                              | Result |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A page open since before an update is told, once for each version, and **Recargar** brings the new one (`new-version.e2e.mjs`, 2) | ✅     |
+| A mail with a null character never became a ticket. It is taken out, as in tables and fields (`desk-mail.test.ts`)                | ✅     |

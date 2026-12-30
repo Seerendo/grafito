@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { clearAccountProfile } from "@/app/account-profile";
 import { clearPermissions, setPermissions } from "@/app/permissions";
+import { setServerBuild } from "@/app/newer";
 import { clearMyShares } from "@/app/shares";
 import { setStopping } from "@/app/stopping";
 import { clearHeldAdmin } from "@/app/vault-hold";
@@ -56,6 +57,7 @@ export function SessionWatch() {
           else {
             setPermissions(result);
             setStopping(result.stopping);
+            setServerBuild(result.build);
           }
         })
         .catch((error: unknown) => {

@@ -232,7 +232,10 @@ describe("stock", { timeout: 300_000 }, () => {
     await pages.ada.goto(`${base}/stock`);
     await rowOf(pages.ada, "Bomba de agua").getByText("2 ud").waitFor();
     await tab(pages.ada, "Movimientos");
-    assert.equal(await pages.ada.locator('[data-ui="stock-moves"] li').count(), was.length);
+    await until(
+      async () => (await pages.ada.locator('[data-ui="stock-moves"] li').count()) === was.length,
+      "every movement",
+    );
     assert.deepEqual(
       await query("select id, quantity from stock_move where org_id = $1 order by seq", [org]),
       was,

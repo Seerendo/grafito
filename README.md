@@ -721,6 +721,8 @@ The vault is a desktop, on a computer and on a phone.
 - **Right click** on the desktop, a folder or an icon: **Nuevo** (note,
   portfolio, drawing, LaTeX, table, Office), **Actualizar**, upload and the
   item's own actions.
+- **After an update**, a page that was open says so over the taskbar. **Recargar** brings the new
+  version, whenever it suits you.
 - **Your windows come back** after a reload, or when you sign in again in the
   same browser. They are kept in that browser, not on the server.
 - **Details panel:** beside a document, its outline, manual links, links
@@ -2606,6 +2608,8 @@ docker run --rm -v "$PWD:/app" -w /app node:26.15.1-bookworm-slim npm install --
   copied into it and how to rebuild it.
 - [docs/FEDERATION.md](docs/FEDERATION.md): one Grafito that governs
   others, which keep their own data; off by default.
+- [docs/HIS-DESIGN.md](docs/HIS-DESIGN.md): a design, not built yet, for a
+  hospital information system on Grafito.
 - [docs/MODULES-DESIGN.md](docs/MODULES-DESIGN.md): the plan to
   turn each part of Grafito on or off, with [what there is](docs/MODULES-INVENTORY.md)
 - [docs/PROJECTS-DESIGN.md](docs/PROJECTS-DESIGN.md): the projects: what is

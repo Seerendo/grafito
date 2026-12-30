@@ -11,6 +11,7 @@ import {
   type Headers,
 } from "@/domain/desk/mail";
 import { translate } from "@/domain/i18n";
+import { storable } from "@/domain/storable";
 import { htmlToText, messageIds, riskyAttachment, safeFileName } from "@/domain/mail/message";
 import type { Sql } from "@/lib/db";
 import { deleteBlob, putBlob } from "@/server/blobs";
@@ -197,7 +198,8 @@ export async function takeMail(
   };
   let mail: Email;
   try {
-    mail = await PostalMime.parse(raw, { attachmentEncoding: "arraybuffer" });
+    // A null character inside would keep it from being saved, each time it is tried.
+    mail = storable(await PostalMime.parse(raw, { attachmentEncoding: "arraybuffer" }));
   } catch {
     return hold("No se entiende el mensaje.");
   }
