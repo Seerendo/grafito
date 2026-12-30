@@ -200,7 +200,7 @@ for (const provider of ["gitlab", "github"])
     commit((now) => now.set("Acta.md", "del repositorio").set("2026/Plan.md", "con carpeta"));
     await note("Resumen", "de aquí");
     const saved = await save({ provider });
-    assert.equal(saved.ok, true, saved.error);
+    assert.equal(saved.ok, true, saved.error ?? "");
     assert.equal(saved.link.lastError, "");
     assert.deepEqual(await notes(), {
       Acta: "del repositorio",
