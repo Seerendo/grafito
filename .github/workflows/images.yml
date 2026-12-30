@@ -99,7 +99,9 @@ jobs:
           build-args: SECURITY_UPDATES=${{ env.TODAY }}
           # Attached to the image: what it contains (SPDX) and how it was built.
           # docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'
-          sbom: true
+          # Not in that of LaTeX: with every file of TeX Live its list goes over the 80 MB that
+          # BuildKit takes. That of its packages goes beside the release (below).
+          sbom: ${{ matrix.name != 'grafito-latex' }}
           provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -138,10 +140,16 @@ jobs:
           REGISTRY="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" \
             node scripts/image-digests.mjs "${TAG#v}" digests > "$file"
           cat "$file" >> "$GITHUB_STEP_SUMMARY"
+      - name: What the LaTeX image contains (CycloneDX)
+        # Syft v1.57.2, by digest, as in release.yml. Its packages, not each of their files.
+        run: |
+          docker run --rm -e SYFT_FILE_METADATA_SELECTION=none docker.io/anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a \
+            scan "registry:ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/grafito-latex@$(cat digests/grafito-latex)" \
+            --platform linux/amd64 -q -o cyclonedx-json > "grafito-latex-${TAG#v}.cdx.json"
       # release.yml makes the draft, and may still be at it.
       - run: |
           for _ in $(seq 60); do
             gh release view "$TAG" > /dev/null 2>&1 && break
             sleep 30
           done
-          gh release upload "$TAG" "grafito-${TAG#v}.images.yml" --clobber
+          gh release upload "$TAG" "grafito-${TAG#v}.images.yml" "grafito-latex-${TAG#v}.cdx.json" --clobber
