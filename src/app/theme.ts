@@ -10,7 +10,13 @@ export type ThemeId =
   | "manuscrito"
   | "plano"
   | "invernadero"
-  | "folleto";
+  | "folleto"
+  | "noche"
+  | "bosque"
+  | "menta"
+  | "artico"
+  | "violeta"
+  | "contraste";
 
 export type ThemeTone = "dark" | "light";
 
@@ -90,6 +96,48 @@ export const THEMES: {
     ink: "#f3ecdf",
     tone: "light",
     blurb: "Risografía: crema, magenta y un azul de impresión.",
+  },
+  {
+    id: "noche",
+    name: "Noche",
+    ink: "#0d1117",
+    tone: "dark",
+    blurb: "Oscuro neutro: gris frío y un azul sereno, sin adornos.",
+  },
+  {
+    id: "bosque",
+    name: "Bosque",
+    ink: "#141a16",
+    tone: "dark",
+    blurb: "Verde oscuro y sobrio: pino, musgo y luz baja.",
+  },
+  {
+    id: "menta",
+    name: "Menta",
+    ink: "#eaf5ee",
+    tone: "light",
+    blurb: "Verde claro y fresco, con tinta de hoja.",
+  },
+  {
+    id: "artico",
+    name: "Ártico",
+    ink: "#2e3440",
+    tone: "dark",
+    blurb: "Azul grisáceo y suave, como hielo con poca luz.",
+  },
+  {
+    id: "violeta",
+    name: "Violeta",
+    ink: "#1e1a2b",
+    tone: "dark",
+    blurb: "Morado profundo con acento lila.",
+  },
+  {
+    id: "contraste",
+    name: "Contraste",
+    ink: "#000000",
+    tone: "dark",
+    blurb: "Alto contraste: negro, blanco y amarillo, con bordes marcados.",
   },
 ];
 

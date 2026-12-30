@@ -874,13 +874,13 @@ for (const engine of engines) {
       await query(`update app_user_role set role_id = 'miembro' where user_id = $1`, [leo.userId]);
     });
 
-    test("legible in the ten themes, in both designs", async () => {
+    test("legible in every theme, in both designs", async () => {
       const { page } = ana;
       await page.setViewportSize({ width: 1440, height: 900 });
       await open(page);
       await event(page, `A mano ${stamp}`).waitFor();
       const themes =
-        "grafito papel terminal taller marea cine manuscrito plano invernadero folleto";
+        "grafito papel terminal taller marea cine manuscrito plano invernadero folleto noche bosque menta artico violeta contraste";
       const poor = [];
       for (const design of ["modern", "classic"])
         for (const theme of themes.split(" ")) {

@@ -605,6 +605,10 @@ export const en: Record<string, string> = {
   Plano: "Blueprint",
   Invernadero: "Greenhouse",
   Folleto: "Brochure",
+  Noche: "Night",
+  Menta: "Mint",
+  Ártico: "Arctic",
+  Contraste: "Contrast",
   "Mesa de editorial: oscuro cálido, serif y un ámbar de lápiz.":
     "Editorial desk: warm dark, serif and a pencil amber.",
   "Cuaderno claro, esquinas rectas y tinta de imprenta.":
@@ -622,6 +626,14 @@ export const en: Record<string, string> = {
   "Noche vegetal, cal viva y vidrio redondeado.": "Plant night, quicklime and rounded glass.",
   "Risografía: crema, magenta y un azul de impresión.":
     "Risograph: cream, magenta and a print blue.",
+  "Oscuro neutro: gris frío y un azul sereno, sin adornos.":
+    "Neutral dark: cool gray and a calm blue, no ornaments.",
+  "Verde oscuro y sobrio: pino, musgo y luz baja.": "Dark, quiet green: pine, moss and low light.",
+  "Verde claro y fresco, con tinta de hoja.": "Light, fresh green with leaf ink.",
+  "Azul grisáceo y suave, como hielo con poca luz.": "Soft grayish blue, like ice in dim light.",
+  "Morado profundo con acento lila.": "Deep purple with a lilac accent.",
+  "Alto contraste: negro, blanco y amarillo, con bordes marcados.":
+    "High contrast: black, white and yellow, with clear borders.",
   "1 día": "1 day",
   "7 días": "7 days",
   " · actual": " · current",

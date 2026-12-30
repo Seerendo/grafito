@@ -1535,7 +1535,7 @@ The interface is in Spanish and English.
 The look has two independent axes:
 
 - **Theme** (`app/theme.ts`): colors, fonts and the theme's own radii.
-  - Ten themes, chosen per browser.
+  - Sixteen themes, kept with the account.
   - Applied as `<html data-theme>` by the boot script, with no flash.
 - **Design** (`domain/design.ts`), for the whole installation: `modern`
   («Cristal», the default; it was called «Moderno», and the id stays so stored
