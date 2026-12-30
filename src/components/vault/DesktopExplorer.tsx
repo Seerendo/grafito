@@ -179,6 +179,9 @@ export function ViewTools({
   );
 }
 
+/** Documents up to which the details of a folder draw its graph without being asked. */
+const GRAPH_AT_ONCE = 1500;
+
 /** A new order puts the icons back in rows: a hand-made layout would hide it. */
 function applySort(next: Sort, place: string) {
   useDesktopView.getState().setSort(next);
@@ -555,6 +558,10 @@ export function FolderDetails({
     }),
     [totals.below, documents, portfolios],
   );
+  // Without a graphics card, thousands of documents kept the page from answering for seconds
+  // each time the folder was shown: then it is drawn only when asked for.
+  const [asked, setAsked] = useState<string | null>();
+  const drawn = asked === folderId || totals.below.documents.length <= GRAPH_AT_ONCE;
   const parent = folderId
     ? (portfolios.find((portfolio) => portfolio.id === folderId)?.parentId ?? null)
     : undefined;
@@ -596,7 +603,17 @@ export function FolderDetails({
           <p className="text-sm text-faint italic">{t("Sin documentos en esta carpeta.")}</p>
         ) : (
           <div className="h-72 overflow-hidden rounded-lg border border-line bg-bg">
-            <GraphView compact source={source} onOpenNote={onOpenNote} />
+            {drawn ? (
+              <GraphView compact source={source} onOpenNote={onOpenNote} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAsked(folderId)}
+                className="size-full text-sm text-muted hover:text-fg"
+              >
+                {t("Abrir el grafo")}
+              </button>
+            )}
           </div>
         )}
       </section>
