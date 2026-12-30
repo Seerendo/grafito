@@ -96,7 +96,7 @@ export function MermaidDiagram({
     const observer = new MutationObserver(read);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["data-theme", "data-tone"],
     });
     return () => observer.disconnect();
   }, [variant]);

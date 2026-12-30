@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { DESIGN_IDS } from "@/domain/design";
 import { allowedSessionTtl } from "@/domain/session";
-import { THEMES, type ThemeId } from "@/app/theme";
+import { THEME_CHOICES } from "@/app/theme";
 import { assertLease, requireLease, revokeAll, revokeUser, writeTtl } from "@/server/lease";
 import { measureStores } from "@/server/measure";
 import { limitedByHub, policyFloor } from "@/server/policy-floor";
@@ -79,7 +79,7 @@ export const saveAppearance = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
       .object({
-        theme: z.enum(THEMES.map((item) => item.id) as [ThemeId, ...ThemeId[]]).optional(),
+        theme: z.enum(THEME_CHOICES as [string, ...string[]]).optional(),
         design: z.enum(DESIGN_IDS).optional(),
       })
       .parse(input),

@@ -1536,6 +1536,9 @@ The look has two independent axes:
 
 - **Theme** (`app/theme.ts`): colors, fonts and the theme's own radii.
   - Sixteen themes, kept with the account.
+  - Each has a light and a dark tone. The person chooses the theme's own, light,
+    dark or the system's; it is stored after the theme (`papel:dark`) and applied
+    as `<html data-tone>`.
   - Applied as `<html data-theme>` by the boot script, with no flash.
 - **Design** (`domain/design.ts`), for the whole installation: `modern`
   («Cristal», the default; it was called «Moderno», and the id stays so stored

@@ -874,7 +874,7 @@ for (const engine of engines) {
       await query(`update app_user_role set role_id = 'miembro' where user_id = $1`, [leo.userId]);
     });
 
-    test("legible in every theme, in both designs", async () => {
+    test("legible in every theme and tone, in both designs", async () => {
       const { page } = ana;
       await page.setViewportSize({ width: 1440, height: 900 });
       await open(page);
@@ -883,10 +883,13 @@ for (const engine of engines) {
         "grafito papel terminal taller marea cine manuscrito plano invernadero folleto noche bosque menta artico violeta contraste";
       const poor = [];
       for (const design of ["modern", "classic"])
-        for (const theme of themes.split(" ")) {
+        for (const [theme, tone] of themes
+          .split(" ")
+          .flatMap((theme) => ["light", "dark"].map((tone) => [theme, tone]))) {
           await page.evaluate(
-            ([design, theme]) => Object.assign(document.documentElement.dataset, { design, theme }),
-            [design, theme],
+            ([design, theme, tone]) =>
+              Object.assign(document.documentElement.dataset, { design, theme, tone }),
+            [design, theme, tone],
           );
           await page.waitForTimeout(150);
           // WCAG contrast of each event's text over what is really painted behind it.
@@ -923,8 +926,8 @@ for (const engine of engines) {
               },
             );
           });
-          poor.push(...low.map((item) => `${design}/${theme} ${item}`));
-          await shot(page, `tema-${design}-${theme}`);
+          poor.push(...low.map((item) => `${design}/${theme}/${tone} ${item}`));
+          await shot(page, `tema-${design}-${theme}-${tone}`);
         }
       assert.deepEqual(poor, []);
     });
