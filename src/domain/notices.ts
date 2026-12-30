@@ -46,6 +46,7 @@ export const NOTICE_KINDS = [
   "work-free",
   "work-rule",
   "work-rule-paused",
+  "stock-low",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -110,6 +111,7 @@ const SAYS: Record<NoticeKind, string> = {
   "work-free": "«{1}» ya no espera a ningún otro",
   "work-rule": "{0} avisa de «{1}»",
   "work-rule-paused": "Se ha parado la regla «{1}». Mira por qué en las reglas del proyecto",
+  "stock-low": "«{1}» está por debajo de su mínimo",
 };
 
 /** The sentence of a notice, to be translated with its values. */

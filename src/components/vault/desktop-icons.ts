@@ -31,6 +31,7 @@ import { useDesktopLayout } from "@/app/desktop-layout";
 import { useAccountProfile } from "@/app/account-profile";
 import { useCallsAvailable } from "@/app/calls/available";
 import { useProjectsAvailable } from "@/app/projects/available";
+import { useModuleWindows } from "@/app/module-windows";
 import { useMailAvailable } from "@/app/mail/available";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
@@ -119,6 +120,7 @@ export function useStartIcons(): DesktopIcon[] {
   const mail = useMailAvailable();
   const calls = useCallsAvailable();
   const projects = useProjectsAvailable();
+  const modules = useModuleWindows();
   const profile = useAccountProfile();
   const admin = profile.isAdmin || Boolean(profile.canAdmin);
   const can = usePermissions();
@@ -155,6 +157,12 @@ export function useStartIcons(): DesktopIcon[] {
           },
         ]
       : []),
+    ...modules.map(({ id, name, icon }) => ({
+      key: `place:${id}`,
+      name: t(name),
+      kind: "file" as const,
+      icon,
+    })),
     ...(reads
       ? [{ key: "place:trash", name: t("Papelera"), kind: "file" as const, icon: Trash2 }]
       : []),

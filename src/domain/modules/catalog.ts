@@ -110,6 +110,8 @@ export const MODULES: readonly Module[] = [
       "admin",
       "document",
       "folder",
+      // The one the windows of the modules open in (domain/modules/windows.ts).
+      "module",
       "share",
       "shared-doc",
       "shares",
@@ -553,5 +555,16 @@ export const MODULES: readonly Module[] = [
     notices: ["federation", "invite", "joined", "update-*"],
     permissions: ["federation.*"],
     tables: ["federation_*"],
+  },
+  {
+    id: "inventario",
+    name: "Inventario",
+    opens: "stock.use",
+    functions: ["stock"],
+    routes: ["/stock"],
+    windows: ["stock", "place:stock"],
+    notices: ["stock-low"],
+    permissions: ["stock.*"],
+    tables: ["stock_*"],
   },
 ];

@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { PARTS, type Part } from "../../src/domain/modules/module.ts";
+import { MODULE_WINDOWS } from "../../src/domain/modules/windows.ts";
 import { NOTICE_KINDS } from "../../src/domain/notices.ts";
 import { PERMISSION } from "../../src/domain/permissions.ts";
 import { loadFunctions, sql } from "./server-functions.ts";
@@ -77,6 +78,7 @@ function windows(): string[] {
   return [
     ...[...view.matchAll(/kind: "([\w-]+)"/g)].map((m) => m[1]),
     ...[...places].map((m) => m[1]),
+    ...MODULE_WINDOWS.flatMap((id) => [id, `place:${id}`]),
   ];
 }
 

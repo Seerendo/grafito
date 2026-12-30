@@ -251,6 +251,28 @@ export async function deleteOrg(
         error:
           "Esta organización, o una de las que tiene dentro, tiene proyectos o participa en ellos, también con sus equipos. Pásalos a otra, elimínalos o sácala de ellos antes de borrarla.",
       };
+    const stock = await tx`
+      with recursive tree(id) as (
+        select id from app_org where id = ${id}
+        union
+        select c.id from app_org c join tree t on c.parent_id = t.id
+      )
+      select 1 from stock_move where org_id in (select id from tree) limit 1
+    `;
+    if (stock[0])
+      return {
+        ok: false as const,
+        error:
+          "Esta organización, o una de las que tiene dentro, tiene movimientos en el inventario.",
+      };
+    await tx`
+      with recursive tree(id) as (
+        select id from app_org where id = ${id}
+        union
+        select c.id from app_org c join tree t on c.parent_id = t.id
+      ), items as (delete from stock_item where org_id in (select id from tree))
+      delete from stock_place where org_id in (select id from tree)
+    `;
     await tx`delete from app_org where id = ${id}`;
     // The internal accounts of the workspaces, with their empty folders.
     for (const space of spaces) await tx`delete from "user" where id = ${space.owner_id}`;

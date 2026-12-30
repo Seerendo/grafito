@@ -10,7 +10,7 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 
 |                  | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
 | ---------------- | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
-| `nucleo`         |              167 |     25 |              26 |               6 |      13 |       4 |          24 |      65 |
+| `nucleo`         |              169 |     25 |              26 |               6 |      14 |       4 |          24 |      65 |
 | `vinculos`       |                  |        |               2 |                 |         |         |           1 |         |
 | `grafo`          |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
 | `descubrimiento` |                4 |        |                 |               1 |         |         |           1 |       5 |
@@ -32,7 +32,8 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `asistentes`     |                  |      1 |                 |                 |         |         |           1 |         |
 | `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
-| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **48** | **226** |
+| `inventario`     |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
+| **Total**        |          **598** | **89** |         **105** |          **33** |  **27** |  **41** |      **51** | **230** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -49,9 +50,9 @@ their module off and on would not show what breaks. What phase 1 needed was writ
 
 ## nucleo
 
-**Server functions** (167)
+**Server functions** (169)
 
-- `admin`: accessState, adminState, adminUsers, checkExtensions, createInitialAdmin, createRole, createVaultUser, deleteRole, deleteVaultUser, listPlugins, markPasswordChanged, probeSources, removeSecondFactor, renameRole, resendVaultAccess, searchDocuments, sessionProfile, setPluginEnabled, setRolePermission, setSourceEnabled, syncDocuments, systemLogs, systemSnapshot, updateVaultUser
+- `admin`: accessState, adminState, adminUsers, checkExtensions, createInitialAdmin, createRole, createVaultUser, deleteRole, deleteVaultUser, listPlugins, markPasswordChanged, pluginOrgs, probeSources, removeSecondFactor, renameRole, resendVaultAccess, searchDocuments, sessionProfile, setPluginEnabled, setPluginReach, setRolePermission, setSourceEnabled, syncDocuments, systemLogs, systemSnapshot, updateVaultUser
 - `api-tokens`: createApiToken, myApiTokens, revokeApiToken
 - `audit`: auditExport, auditPage, saveAuditRetention
 - `auth`: authMethods, authState, saveAuthProvider, testLdap, testSso
@@ -90,7 +91,7 @@ their module off and on would not show what breaks. What phase 1 needed was writ
 
 **Background work** (6): `content-index`, `notices-tidy`, `setup-admin`, `startContentIndex`, `startNotifier`, `startTidying`
 
-**Windows** (13): `account`, `admin`, `document`, `folder`, `place:admin`, `place:personal`, `place:shared`, `place:spaces`, `place:trash`, `share`, `shared-doc`, `shares`, `trash`
+**Windows** (14): `account`, `admin`, `document`, `folder`, `module`, `place:admin`, `place:personal`, `place:shared`, `place:spaces`, `place:trash`, `share`, `shared-doc`, `shares`, `trash`
 
 **Notices** (4): `comment`, `share`, `taken`, `transfer`
 
@@ -389,3 +390,21 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 **Permissions** (1): `federation.share`
 
 **Tables** (33): `federation_agent_key`, `federation_alert`, `federation_calendar_view`, `federation_card`, `federation_delegation`, `federation_event`, `federation_guest`, `federation_inbox`, `federation_introduction`, `federation_invitation`, `federation_invite`, `federation_key`, `federation_letter`, `federation_link`, `federation_listen`, `federation_metric`, `federation_node`, `federation_nonce`, `federation_offer`, `federation_operation`, `federation_operator`, `federation_peer`, `federation_policy`, `federation_policy_assignment`, `federation_policy_received`, `federation_policy_version`, `federation_post`, `federation_remote_reference`, `federation_remote_stop`, `federation_self`, `federation_status`, `federation_subject`, `federation_update`
+
+## inventario
+
+The first module made after the registry (phase 7), so it was not there when the modules began.
+
+**Server functions** (8)
+
+- `stock`: recordStockMove, saveStockItem, saveStockPlace, stockItem, stockItems, stockMoves, stockPlaces, stockReach
+
+**Routes** (1): `/stock`
+
+**Windows** (2): `place:stock`, `stock`
+
+**Notices** (1): `stock-low`
+
+**Permissions** (3): `stock.manage`, `stock.move`, `stock.use`
+
+**Tables** (4): `stock_item`, `stock_level`, `stock_move`, `stock_place`

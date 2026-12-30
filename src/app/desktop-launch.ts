@@ -6,6 +6,7 @@ import {
   parseProjectsPlace,
   type WindowView,
 } from "@/domain/vault/windows";
+import { isModuleWindow } from "@/domain/modules/windows";
 
 /**
  * Addresses that open something on the desktop: /mail, /mail/calendar, /calendar, /chat, /calls,
@@ -26,6 +27,7 @@ const KEYS = [
   "plan",
   "project",
   "work",
+  "place",
   "tab",
   "oauth_code",
   "oauth_state",
@@ -65,7 +67,9 @@ export function launchView(launch: Launch): WindowView | null {
     case "admin":
       return { kind: "admin" };
     default:
-      return null;
+      return isModuleWindow(launch.open)
+        ? { kind: "module", id: launch.open, ...(launch.place ? { place: launch.place } : {}) }
+        : null;
   }
 }
 

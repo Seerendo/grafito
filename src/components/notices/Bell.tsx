@@ -18,6 +18,7 @@ import {
   X,
   ListTodo,
   type LucideIcon,
+  Boxes,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { startLive } from "@/app/live";
@@ -83,6 +84,7 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   "work-free": ListTodo,
   "work-rule": ListTodo,
   "work-rule-paused": ListTodo,
+  "stock-low": Boxes,
 };
 
 const when = (at: number) => {
