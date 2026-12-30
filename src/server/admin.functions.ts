@@ -28,6 +28,8 @@ import { inOrder, pageQuery, peoplePage } from "@/server/people";
 import { probeClamd } from "@/server/clamav";
 import { probeBucket } from "@/server/storage";
 import { readExtensions, setExtension } from "@/server/extensions";
+import { FIRST_START, START_IDS } from "@/domain/modules/starts";
+import { startOffers, startWith } from "@/server/first-modules";
 import { saveReach } from "@/server/module-reach";
 import { isPlaced, moduleOnFor } from "@/server/switches";
 import { listOrgs } from "@/server/orgs";
@@ -100,7 +102,12 @@ export const accessState = createServerFn({ method: "GET" }).handler(async () =>
   const row = rows[0];
   if (!row) {
     announceSetupCode();
-    return { installed: false as const, loginName: "admin", mustChangePassword: false };
+    return {
+      installed: false as const,
+      loginName: "admin",
+      mustChangePassword: false,
+      starts: await startOffers(sql),
+    };
   }
   return {
     installed: true as const,
@@ -116,6 +123,7 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
         username: z.string().trim().min(1).max(32),
         password: z.string().min(1).max(128),
         setupCode: z.string().max(64),
+        start: z.enum(START_IDS).default(FIRST_START),
       })
       .parse(input),
   )
@@ -148,6 +156,7 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
         error: "El administrador ya está creado. Entra con ese usuario.",
       };
     }
+    await startWith(sql, data.start);
     const auth = await (await import("@/lib/auth/server")).getAuth();
     try {
       await auth.api.signUpEmail({

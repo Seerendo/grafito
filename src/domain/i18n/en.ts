@@ -144,6 +144,11 @@ export const en: Record<string, string> = {
   "La cuenta quedó creada, pero no se pudo entrar. Vuelve a intentarlo.":
     "The account was created, but signing in failed. Try again.",
   "Primera vez": "First run",
+  "Empezar con": "Start with",
+  Núcleo: "Core",
+  Colaboración: "Collaboration",
+  Completo: "Complete",
+  "Carpetas, notas y organizaciones": "Folders, notes and organizations",
   "Creando…": "Creating…",
   "Crear administrador": "Create administrator",
   "Ese usuario no es válido.": "That username isn't valid.",

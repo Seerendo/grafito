@@ -4480,9 +4480,9 @@ The suites of the federation in the browser were not run: they need several inst
 
 Each module for all the organizations or only some.
 
-| Test                                                                                                                                                                                                                              | Result  |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| Two organizations with different modules, one below another, a person in both and one in none; documents of each opened by the others; roles, assistants, notices, scheduled mail, projects and desk (`modules-orgs.test.ts`, 13) | ✅      |
-| For all, as after updating: no module asks anything more of the database                                                                                                                                                          | ✅      |
-| The organizations chosen for the projects are kept when updating; with the only one deleted, they are for none                                                                                                                    | ✅      |
-| In the browser: chosen from the administration; what each one is offered, the table of the other one changed or only read, and back (`modules.e2e.mjs`)                                                                           | ✅      |
+| Test                                                                                                                                                                                                                              | Result |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Two organizations with different modules, one below another, a person in both and one in none; documents of each opened by the others; roles, assistants, notices, scheduled mail, projects and desk (`modules-orgs.test.ts`, 13) | ✅     |
+| For all, as after updating: no module asks anything more of the database                                                                                                                                                          | ✅     |
+| The organizations chosen for the projects are kept when updating; with the only one deleted, they are for none                                                                                                                    | ✅     |
+| In the browser: chosen from the administration; what each one is offered, the table of the other one changed or only read, and back (`modules.e2e.mjs`)                                                                           | ✅     |

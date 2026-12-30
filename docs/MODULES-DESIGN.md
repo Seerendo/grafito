@@ -1,6 +1,6 @@
 # Modules: design
 
-> **Status: phases 0 to 5 are built (2026-12-30): twenty modules have a switch, go through one door and can be for only some organizations; what is left is the minimum by default.** Analysed commit: `effbffc`, version 1.0.0,
+> **Status: phases 0 to 6 are built (2026-12-30): twenty modules have a switch, go through one door, can be for only some organizations, and a new installation starts with the core. What is left is the first module of the ERP.** Analysed commit: `effbffc`, version 1.0.0,
 > 139 migrations.
 > The recommended option was taken at each decision ([section 9](#9-decisions)); any of them can be changed before its phase.
 
@@ -229,16 +229,16 @@ shortcut) is held by the browser suites of `tests/e2e/`; the features that have 
 Each is released by itself, leaves Grafito whole and can wait for the next as long as needed. **Until phase 6 nothing is off
 that was not off before.**
 
-| Phase                            | What it brings                                                                                                                             | Ready when                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| **0. Inventory** (done)          | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
-| **1. One door** (done)           | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
-| **2. Untying** (done)            | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
-| **3. People's modules** (done)   | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
-| **4. Documents' modules** (done) | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
-| **5. By organization** (done)    | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
-| **6. The minimum by default**    | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
-| **7. The first of the ERP**      | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
+| Phase                                | What it brings                                                                                                                             | Ready when                                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| **0. Inventory** (done)              | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
+| **1. One door** (done)               | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
+| **2. Untying** (done)                | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
+| **3. People's modules** (done)       | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
+| **4. Documents' modules** (done)     | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
+| **5. By organization** (done)        | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
+| **6. The minimum by default** (done) | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
+| **7. The first of the ERP**          | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
 
 Order matters in one place: **2 goes before 3**, or turning the chat off would silence the bell.
 
@@ -246,8 +246,8 @@ Order matters in one place: **2 goes before 3**, or turning the chat off would s
 
 - **Vínculos (H1).** Whoever turned it off still has it working, because the switch did nothing. The migration turns it on, and from
   then on it works.
-- **Existing or new.** The migration of phase 6 tells them apart by whether there is any account. A restored backup has them, so it is
-  never taken for new.
+- **Existing or new.** No migration turns anything off. What to start with is chosen when the first administrator is made, and only if there
+  has never been an account. A restored backup has them, so it is never taken for new.
 - **Containers.** `docker-compose.yml` does not change: giving its services a `profile` would leave them stopped on the next update of
   everybody. The small one is another file, as `docker-compose.lite.yml` is now.
 - **Addresses.** No route, tool, permission or table is renamed. `/api/chat/stream` stays as another name of the new address, for
@@ -363,6 +363,22 @@ Left as it is:
 - The copy of the vaults in Grafeno and the profiles of the discovery are made for everybody: it is only who may look that changes.
 - The clocks of the service desk stop when it is off for all. In one organization that goes without it, they go on counting.
 - A channel of the chat is seen by those of its organization who have the chat.
+
+### What phase 6 left
+
+A new installation starts with **Núcleo** unless something else is chosen in **Primera vez**. There is no migration.
+
+| Start            | What is on                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| **Núcleo**       | Only the core                                                                                      |
+| **Colaboración** | `calendario`, `chat`, `videollamadas`, `tablas`, `office`, `firmas`, `vinculos` and `mermaid`      |
+| **Completo**     | The twenty. More than what a new one had before: Correo, Proyectos and Git, which started off, too |
+
+- They are in `src/domain/modules/starts.ts`. A start is only a first choice: it is not kept, and each module goes on by itself.
+- `docker-compose.core.yml` goes on top of `docker-compose.yml` and leaves out `collabora`, `latex`, `livekit`, `call-recorder` and
+  `mail-sync`. **Grafeno stays**: it is of the core, and it is what has the documents ready if Grafo is turned on.
+- The guard **Only the core** is built: `modules.e2e.mjs` goes through folders, notes, sharing and search with the twenty off.
+- Until its administrator is made everything is on, but there is nobody to use it.
 
 ## 8. New modules of the ERP
 

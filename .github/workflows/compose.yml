@@ -55,6 +55,17 @@ jobs:
         run: curl -fsS --retry 60 --retry-delay 5 --retry-all-errors -o /dev/null http://127.0.0.1:8080/
       - name: The Office editor answers through the gateway
         run: curl -fsS --retry 60 --retry-delay 5 --retry-all-errors -o /dev/null http://127.0.0.1:8080/hosting/discovery
+      # Last: without the services of the extensions, the gateway and the app still answer.
+      - name: Only the core
+        run: |
+          $COMPOSE down
+          $COMPOSE -f docker-compose.yml -f docker-compose.core.yml up -d
+          curl -fsS --retry 60 --retry-delay 5 --retry-all-errors -o /dev/null http://127.0.0.1:8080/
+          for one in collabora latex livekit call-recorder mail-sync; do
+            if ${{ matrix.engine }} ps --format '{{.Names}}' | grep -q "[-_]$one[-_]"; then
+              echo "$one is running"; exit 1
+            fi
+          done
       - name: State and logs
         if: always()
         run: |

@@ -157,6 +157,10 @@ The app writes it to its log on the first visit
 yourself. Only one administrator is created even if two forms are sent at
 once.
 
+It also asks what to start with (Núcleo, Colaboración or Completo), only when
+there has never been an account: an installation that updates, or that is
+restored from a backup, is not asked and keeps its extensions as they were.
+
 ## Encrypted files
 
 Administración → Seguridad → **Cifrado de archivos** encrypts every file stored

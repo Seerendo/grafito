@@ -28,8 +28,15 @@ import {
 } from "@/server/admin.functions";
 import { getLocale, setLocale, t } from "@/app/i18n";
 import { followAppearance } from "@/app/theme";
+import { FIRST_START, type StartId } from "@/domain/modules/starts";
+import type { StartOffer } from "@/server/first-modules";
 
-type Install = { installed: boolean; loginName: string; mustChangePassword: boolean };
+type Install = {
+  installed: boolean;
+  loginName: string;
+  mustChangePassword: boolean;
+  starts?: StartOffer[];
+};
 type Account = {
   userId: string;
   isAdmin: boolean;
@@ -202,22 +209,32 @@ export function AccessGate({ children }: { children: ReactNode }) {
   }
 
   if (!install.installed) {
-    return <SetupForm onSignedIn={setUsedPassword} onInstalled={() => void refreshInstall()} />;
+    return (
+      <SetupForm
+        starts={install.starts ?? []}
+        onSignedIn={setUsedPassword}
+        onInstalled={() => void refreshInstall()}
+      />
+    );
   }
 
   return <LoginForm onSignedIn={setUsedPassword} />;
 }
 
 function SetupForm({
+  starts,
   onSignedIn,
   onInstalled,
 }: {
+  /** What it may start with; none when it already had accounts. */
+  starts: StartOffer[];
   onSignedIn: (password: string) => void;
   onInstalled: () => void;
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [setupCode, setSetupCode] = useState("");
+  const [start, setStart] = useState<StartId>(FIRST_START);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -226,7 +243,7 @@ function SetupForm({
     setBusy(true);
     setError("");
     try {
-      const created = await createInitialAdmin({ data: { username, password, setupCode } });
+      const created = await createInitialAdmin({ data: { username, password, setupCode, start } });
       if (!created.ok) {
         setError(created.error);
         onInstalled();
@@ -268,6 +285,35 @@ function SetupForm({
           autoComplete="new-password"
           secret
         />
+        {starts.length ? (
+          <fieldset data-ui="setup-start">
+            <legend className="mb-1 text-sm text-muted">{t("Empezar con")}</legend>
+            {starts.map(({ id, name, modules }) => (
+              <label
+                key={id}
+                className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md px-2 py-2.5 text-sm hover:bg-elevated"
+              >
+                <input
+                  type="radio"
+                  name="start"
+                  className="mt-1"
+                  checked={start === id}
+                  onChange={() => setStart(id)}
+                />
+                <span>
+                  {t(name)}
+                  <span className="block text-xs text-muted">
+                    {id === "nucleo"
+                      ? t("Carpetas, notas y organizaciones")
+                      : id === "completo"
+                        ? t("Todas las extensiones")
+                        : modules.map((module) => t(module)).join(", ")}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
         {error ? <p className="text-sm text-danger">{t(error)}</p> : null}
         <button
           type="submit"

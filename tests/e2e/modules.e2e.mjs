@@ -243,9 +243,16 @@ describe("modules", { timeout: 1_800_000 }, () => {
   test("the bridges of the graph: those that hold two parts together are pointed out", async () => {
     const graph = page.locator('[data-ui="window"][data-kind="graph"]');
     const bridges = graph.getByRole("button", { name: /^Puentes/ });
-    // Once Grafeno has analysed the vault.
+    // Once Grafeno has analysed the vault. It takes a couple at a time, those of other suites first:
+    // they are left as done.
     await until(
       async () => {
+        await query(
+          `insert into graph_analysis (owner_id, rev, analyzed_at)
+           select owner_id, rev, $2::bigint from graph_sync where owner_id <> $1 and rev >= 0
+           on conflict (owner_id) do nothing`,
+          [who.userId, Date.now()],
+        );
         await home();
         await openDocument(page, ids.Uno);
         await page.keyboard.press("Control+g");
@@ -813,6 +820,80 @@ describe("modules", { timeout: 1_800_000 }, () => {
       await query("delete from app_org where id = any(string_to_array($1, ','))", [
         `${north},${south}`,
       ]);
+    }
+  });
+
+  test("only the core: folders, notes, sharing, search and trash, with everything else off", async () => {
+    const eva = await member("e2emod-solo");
+    await apiKey(eva);
+    const visits = [];
+    try {
+      await query("update app_plugin set enabled = false");
+      await new Promise((resolve) => setTimeout(resolve, 5_500));
+      const enter = async (user) => {
+        const visit = await signIn(browser, user);
+        visit.page.on("pageerror", (error) => errors.push(error.message));
+        visits.push(visit.context);
+        return visit.page;
+      };
+      const [hers, his] = [await enter(who), await enter(eva)];
+
+      // A folder and a note.
+      await hers.goto(`${base}/`);
+      await folderMenu(hers);
+      await hers.getByRole("menuitem", { name: "Nuevo", exact: true }).click();
+      const menu = hers.getByRole("menu", { name: "Nuevo", exact: true });
+      await menu.waitFor();
+      const offered = (await menu.getByRole("menuitem").allInnerTexts()).map((name) => name.trim());
+      for (const name of ["Nota", "Portafolio"]) assert.ok(offered.includes(name), offered.join());
+      for (const name of ["Tabla", "Aplicación", "Dibujo", "Documento LaTeX"])
+        assert.ok(!offered.includes(name), offered.join());
+      const notes = () => query("select id from vault_doc where user_id = $1", [who.userId]);
+      const had = (await notes()).length;
+      await menu.getByRole("menuitem", { name: "Nota", exact: true }).click();
+      await until(async () => (await notes()).length === had + 1, "a note");
+
+      // One written before opens, with what it links to.
+      const win = await openDocument(hers, ids.Uno);
+      await win.getByText("Sigue").first().waitFor();
+
+      // Shared, whoever it is for reads it and is told.
+      await query(
+        `insert into share_item (id, owner_id, target_kind, target_id, target_name, created_at, updated_at)
+         values ($1, $2, 'document', $3, 'Uno', 1, 1)`,
+        [`${org}-core`, who.userId, ids.Uno],
+      );
+      await query(
+        "insert into share_grant (share_id, user_id, access, created_at) values ($1, $2, 'read', 1)",
+        [`${org}-core`, eva.userId],
+      );
+      await his.goto(`${base}/shared/${org}-core`);
+      await his.getByText("Sigue").first().waitFor();
+
+      // The search, and the places there are.
+      await hers.goto(`${base}/`);
+      await hers.locator('[data-ui="taskbar"]').waitFor();
+      await hers.keyboard.press("Control+k");
+      await hers.keyboard.type("Cuatro");
+      await hers
+        .getByRole("option", { name: /Cuatro/ })
+        .first()
+        .waitFor();
+      await hers.keyboard.press("Escape");
+      await hers.locator('[data-ui="start"]').click();
+      const start = hers.locator('[data-ui="start-menu"]');
+      await start.waitFor();
+      const places = (await start.getByRole("menuitem").allInnerTexts()).map((name) => name.trim());
+      for (const name of ["Carpeta Personal", "Papelera", "Administración"])
+        assert.ok(places.includes(name), places.join());
+      for (const name of ["Calendario", "Chat", "Correo electrónico", "Proyectos", "Videollamadas"])
+        assert.ok(!places.includes(name), places.join());
+      // The administration opens, where they are turned on.
+      await openAdmin(hers, "Extensiones");
+      assert.equal(await until(() => hers.locator("[data-extension]").count(), "extensions"), 20);
+    } finally {
+      await query("update app_plugin set enabled = true");
+      for (const context of visits) await context.close();
     }
   });
 

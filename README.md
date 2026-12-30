@@ -296,6 +296,20 @@ antivirus as well, turn scanning off first in **Administración → Seguridad �
 then run `docker compose stop clamav`: while scanning is on, uploads are refused
 if the antivirus does not answer.
 
+#### Only the core
+
+`docker-compose.core.yml` leaves out the services of the extensions: Office,
+LaTeX, video calls and email. It is for a new installation that starts with
+**Núcleo** ([First run](#first-run)); the extensions with no service of their
+own can be turned on with it:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.core.yml up -d --build
+```
+
+Without that file, everything starts again. `docker-compose.yml` has not
+changed: whoever updates keeps every service.
+
 #### Without the Office editor
 
 Put `COLLABORA_URL=` (empty) in `.env`, then:
@@ -669,7 +683,12 @@ folder and `.env` stay until you delete them.
 1. The first visit shows **Primera vez** (first time). It asks for the
    installation code, which the app writes to its log on that visit
    (`docker compose logs app`, the line «Código de instalación…»). Then choose
-   the administrator username and password (8 characters or more).
+   the administrator username and password (8 characters or more), and what to
+   start with: **Núcleo** (folders, notes, sharing and organizations),
+   **Colaboración** (also calendar, chat, video calls, tables, Office,
+   signatures, links and Mermaid) or **Completo** (every extension). It only
+   turns extensions on or off, and can be changed at any time in
+   **Administración → Extensiones**. It is not asked when updating.
 2. A new vault starts with sample notes under the **Documentación** portfolio.
    They show the main features, and you can delete them. Once deleted they
    stay deleted: an emptied vault, another browser or a browser that still
