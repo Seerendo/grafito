@@ -220,6 +220,8 @@ export function UsersBoard({ view, reload: reloadView }: { view: AdminView; relo
               },
             });
             if (!result.ok) return result.error;
+            // Opened again at once, it shows what was saved and not what there was.
+            await list.reload();
             setOpen(null);
             reload();
             return "";

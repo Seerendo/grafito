@@ -4460,3 +4460,18 @@ Calendario, Chat, API REST, Asistentes and WebDAV with a switch.
 | 22 suites around them: extensions, API, MCP, WebDAV, second factor, calendar, chat, bell, calls, scheduled mail, rules, workspaces, references of tables, administration, access, security, projects, desk                            | ✅ (3 skipped, as before) |
 
 The suites of the federation in the browser were not run: they need several instances. Its server tests pass.
+
+### Round 236: modules, phase 4
+
+Tablas, Aplicaciones, Office, Firmas, Dibujos, Descubrimiento and Mesa de ayuda with a switch.
+
+| Test                                                                                                                                                                                        | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| With each of the twenty off, its functions, addresses and tools are refused and no other is (`module-door.test.ts`)                                                                         | ✅     |
+| Off, each kind of document is read and not changed, by its owner either; what is out closes and comes back; a role without the new permissions only reads (`modules-documents.test.ts`, 11) | ✅     |
+| Migration 0137 on a database with 224 roles: 1568 permissions given, 7 to each                                                                                                              | ✅     |
+| In the browser: the seven off from the administration with a table open, three public links, each document opened, and everything back; the bridges of the graph (`modules.e2e.mjs`, 14)    | ✅     |
+| 35 suites around them: tables (10), applications (4), Office, signatures, LaTeX, discovery, desk, rules, projects, workspaces, sharing, MCP, API, administration                            | ✅     |
+| `admin-people.e2e.mjs`: opened again at once, a person showed the role they had before. The form now closes once the list is read again                                                     | ✅     |
+
+The suites of the federation in the browser were not run: they need several instances. Its server tests pass.

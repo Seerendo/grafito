@@ -240,6 +240,30 @@ describe("modules", { timeout: 1_800_000 }, () => {
     }
   });
 
+  test("the bridges of the graph: those that hold two parts together are pointed out", async () => {
+    const graph = page.locator('[data-ui="window"][data-kind="graph"]');
+    const bridges = graph.getByRole("button", { name: /^Puentes/ });
+    // Once Grafeno has analysed the vault.
+    await until(
+      async () => {
+        await home();
+        await openDocument(page, ids.Uno);
+        await page.keyboard.press("Control+g");
+        return bridges.waitFor({ timeout: 6_000 }).then(
+          () => true,
+          () => false,
+        );
+      },
+      "the bridges",
+      SLOW,
+    );
+    assert.match(await bridges.innerText(), /[1-9]/);
+    await bridges.click();
+    assert.equal(await bridges.getAttribute("aria-pressed"), "true");
+    await bridges.click();
+    assert.equal(await bridges.getAttribute("aria-pressed"), "false");
+  });
+
   test("the graph is copied again from the administration", async () => {
     const synced = async () =>
       Number(
@@ -259,30 +283,6 @@ describe("modules", { timeout: 1_800_000 }, () => {
       "the way is there again",
       SLOW,
     );
-  });
-
-  test("the bridges of the graph: those that hold two parts together are pointed out", async () => {
-    const graph = page.locator('[data-ui="window"][data-kind="graph"]');
-    const bridges = graph.getByRole("button", { name: /^Puentes/ });
-    // Once Grafeno has analysed the vault that was just copied.
-    await until(
-      async () => {
-        await home();
-        await openDocument(page, ids.Uno);
-        await page.keyboard.press("Control+g");
-        return bridges.waitFor({ timeout: 6_000 }).then(
-          () => true,
-          () => false,
-        );
-      },
-      "the bridges",
-      SLOW,
-    );
-    assert.match(await bridges.innerText(), /[1-9]/);
-    await bridges.click();
-    assert.equal(await bridges.getAttribute("aria-pressed"), "true");
-    await bridges.click();
-    assert.equal(await bridges.getAttribute("aria-pressed"), "false");
   });
 
   test("Grafo off: no graph nor mentions; the notes are the same", async () => {
