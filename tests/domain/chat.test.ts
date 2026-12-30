@@ -10,11 +10,11 @@ import {
   mergeMessages,
   onlyEmojis,
   shortOf,
-  takeEvents,
   totalUnread,
   type ChatMessage,
   type Mark,
 } from "../../src/domain/chat.ts";
+import { takeEvents } from "../../src/domain/live.ts";
 import { EMOJI_GROUPS, findEmojis } from "../../src/domain/emojis.ts";
 
 const message = (seq: number, authorId = "ana", conversationId = "c"): ChatMessage => ({

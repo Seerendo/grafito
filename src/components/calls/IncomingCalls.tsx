@@ -2,7 +2,7 @@ import { ExternalLink, Phone, PhoneOff, Video } from "lucide-react";
 import { useEffect } from "react";
 import { useCallsAvailable } from "@/app/calls/available";
 import { decline, openCalls, startCalls, useCallsLive } from "@/app/calls/live";
-import { sounds } from "@/app/chat/live";
+import { sounds } from "@/app/live";
 import { t } from "@/app/i18n";
 import { answerThere, declineThere, saysRing, useElsewhere } from "@/app/news-elsewhere";
 

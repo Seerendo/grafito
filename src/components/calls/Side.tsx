@@ -12,11 +12,11 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { copyLink } from "@/app/calls/live";
 import { act, did, seeChat, useSession, write } from "@/app/calls/session";
-import { useChatLive } from "@/app/chat/live";
+import { useLive } from "@/app/live";
 import { intl, t } from "@/app/i18n";
 import { useChosen, type Person } from "@/app/people";
-import { Avatar } from "@/components/chat/Avatar";
-import { Formatted } from "@/components/chat/Formatted";
+import { Avatar } from "@/components/ui/Avatar";
+import { Formatted } from "@/components/ui/Formatted";
 import { Modal } from "@/components/ui/Modal";
 import { Chosen, PeopleList } from "@/components/ui/PeopleList";
 import { useContextMenu } from "@/components/ui/use-context-menu";
@@ -71,7 +71,7 @@ export function People({
   onInvite: () => void;
 }) {
   const seats = useSession((state) => state.seats);
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   const [sought, setSought] = useState("");
   const menu = useContextMenu();
   const runs = runsCall(call.me);
@@ -316,7 +316,7 @@ export function Invite({ call, onClose }: { call: Call; onClose: () => void }) {
 // ── The chat of the call ─────────────────────────────────────────────────────
 
 export function CallChat({ call }: { call: Call }) {
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const low = useRef(true);

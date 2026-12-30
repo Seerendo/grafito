@@ -5,7 +5,7 @@ import { bearerHeader } from "@/lib/auth/bearer";
 import { PLAIN, showTime } from "@/app/projects/look";
 import { QUIET, SECTION, useSender } from "@/app/projects/setup";
 import { failed, localDay } from "@/app/projects/work";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { importMove, importsList } from "@/server/imports.functions";
 import type { ListedImport, RowState } from "@/server/imports/store";
 import type { ReadProject } from "@/server/projects/projects";

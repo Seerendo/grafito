@@ -4,6 +4,9 @@ import { canSwitch, extensionActive as activeFor } from "@/domain/extensions";
 import { grafeno, grafenoProblem, grafenoReachable } from "./graph/grafeno";
 import { latexUrl } from "./latex";
 import { livekit, livekitUrl } from "./livekit";
+import { extensionChosen, flag, forgetExtensionChoice } from "./switches";
+
+export { extensionChosen, forgetExtensionChoice } from "./switches";
 
 /**
  * Extensions (the app_plugin table). An extension that needs a service is checked before it can
@@ -114,33 +117,6 @@ export async function checkExtension(id: string, fresh = false): Promise<Extensi
     asking.set(id, check);
   }
   return check;
-}
-
-function flag(value: unknown): boolean {
-  return value === true || value === "t" || value === "true" || value === 1;
-}
-
-/** Turned on by an administrator (an extension without a row is on). */
-/** Whether an extension is switched on, asked on every request of its module: kept 5 s. */
-const CHOSEN_MS = 5_000;
-const chosen = new Map<string, { at: number; on: boolean }>();
-
-export async function extensionChosen(sql: Sql, id: string): Promise<boolean> {
-  if (isLightHub(process.env)) return false;
-  const hit = chosen.get(id);
-  if (hit && Date.now() - hit.at < CHOSEN_MS) return hit.on;
-  const rows = await sql<{ enabled: unknown }>`
-    select enabled from app_plugin where id = ${id} limit 1
-  `;
-  const on = !rows[0] || flag(rows[0].enabled);
-  chosen.set(id, { at: Date.now(), on });
-  return on;
-}
-
-/** After an extension is switched, the next request asks again. */
-export function forgetExtensionChoice(id?: string): void {
-  if (id) chosen.delete(id);
-  else chosen.clear();
 }
 
 /** On and its service answering: what the app goes by. */

@@ -5,7 +5,7 @@ import { FIELD, PLAIN, PRIMARY, showDay } from "@/app/projects/look";
 import { hoursFault, readHours } from "@/app/projects/time";
 import { failed, showMinutes, tried, type Failure } from "@/app/projects/work";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { uuid } from "@/lib/uuid";
 import type { PackageTime as Read, Remaining, TimeEntry, Warning } from "@/server/projects/time";

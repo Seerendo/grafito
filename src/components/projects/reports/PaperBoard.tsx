@@ -27,7 +27,7 @@ import type { OnPaper } from "@/app/projects/paper-pdf";
 import { savePdf } from "@/app/projects/save-pdf";
 import { failed, useWorkNews } from "@/app/projects/work";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import type { ContextItem } from "@/components/ui/ContextMenu";
 import { MenuButton } from "@/components/ui/MenuButton";
 import { Select } from "@/components/ui/Select";

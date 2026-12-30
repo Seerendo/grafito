@@ -10,7 +10,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { Sql } from "../../src/lib/db.ts";
 import type { CallEvent } from "../../src/domain/calls.ts";
 import { createGroup, openDirect, readMessages } from "../../src/server/chat.ts";
-import { openStream } from "../../src/server/chat-hub.ts";
+import { openStream } from "../../src/server/live-hub.ts";
 import {
   answerDoor,
   CallError,
@@ -704,4 +704,35 @@ test("con las grabaciones ocupadas o el grabador apagado se dice, y no queda nad
   assert.equal(open.length, 0);
   await endCall(sql, "ana", one, media);
   await endCall(sql, "luis", two, media);
+});
+
+test("with the chat off, people are called the same; from a conversation, no", async () => {
+  const { forgetExtensionChoice } = await import("../../src/server/switches.ts");
+  const chat = async (on: boolean) => {
+    await sql`insert into app_plugin (id, enabled) values ('chat', ${on})
+      on conflict (id) do update set enabled = excluded.enabled`;
+    forgetExtensionChoice();
+  };
+  const ana = { id: "ana", name: "ana" };
+  const group = await createGroup(sql, ana, { name: "Sin chat", people: ["luis"] } as never);
+  const conversationId = typeof group === "string" ? group : (group as { id: string }).id;
+  const written = async () =>
+    (await sql`select 1 from chat_message where conversation_id = ${conversationId}`).length;
+  const going = await createCall(sql, ana, { conversationId });
+  await sql`update call_person set state = 'in' where call_id = ${going.id} and user_id = 'ana'`;
+  const before = await written();
+  try {
+    await chat(false);
+    await assert.rejects(createCall(sql, ana, { conversationId }), CallError);
+    // The one that was going on ends, and writes nothing in a chat that is off.
+    await endCall(sql, "ana", going.id, { close: async () => undefined } as never);
+    assert.equal(await written(), before);
+    const direct = await createCall(sql, ana, { people: ["luis"] });
+    assert.equal(direct.started, true);
+    assert.ok((await ringingFor(sql, "luis", 10)).some((one) => one.id === direct.id));
+    await sql`update call_room set ended_at = ${Date.now()} where id = ${direct.id}`;
+  } finally {
+    await sql`delete from app_plugin where id = 'chat'`;
+    forgetExtensionChoice();
+  }
 });

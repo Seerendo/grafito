@@ -2,7 +2,7 @@ import { Hand, MicOff, Pin, WifiLow } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { look, type Picture, type Seat } from "@/app/calls/session";
 import { t } from "@/app/i18n";
-import { Avatar } from "@/components/chat/Avatar";
+import { Avatar } from "@/components/ui/Avatar";
 import type { Plan } from "@/domain/calls";
 
 /** A camera or a screen. It is asked for while it is drawn here, and no longer than that. */

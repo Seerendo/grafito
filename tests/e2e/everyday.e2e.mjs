@@ -431,6 +431,41 @@ for (const engine of engines) {
       await other.close();
     });
 
+    test("a theme is kept for the person, in another browser too", async () => {
+      const shown = (where) => where.evaluate(() => document.documentElement.dataset.theme);
+      await page.goto(`${base}/account?section=appearance`);
+      await page.locator('[data-ui="themes"]').getByRole("button", { name: /Papel/ }).click();
+      await until(
+        async () =>
+          (await query(`select theme from app_profile where user_id = $1`, [ana.userId]))[0]
+            ?.theme === "papel",
+        "the theme is kept",
+      );
+      assert.equal(await shown(page), "papel");
+      const { page: other, context } = await signIn(browser, ana);
+      await until(async () => (await shown(other)) === "papel", "the other browser has it");
+      await context.close();
+      await page
+        .locator('[data-ui="themes"]')
+        .getByRole("button", { name: /^Grafito/ })
+        .click();
+      await until(async () => (await shown(page)) === "grafito", "back to the first");
+    });
+
+    test("a document fills the screen and goes back", async () => {
+      const { id } = await note(`Pantalla ${stamp}`, "entera");
+      await home();
+      const win = await openDocument(page, id);
+      await win.getByRole("button", { name: "Pantalla completa", exact: true }).click();
+      const back = page.getByRole("button", { name: "Salir de pantalla completa" }).first();
+      await back.waitFor();
+      await page.locator('[data-ui="taskbar"]').waitFor({ state: "detached" });
+      await page.getByText("entera").first().waitFor();
+      await back.click();
+      await page.locator('[data-ui="taskbar"]').waitFor();
+      await win.getByText("entera").first().waitFor();
+    });
+
     test("the webhook of a repository only listens to who signs", async () => {
       const id = `e2eday-${randomUUID()}`;
       const hook = (link, headers, body = "{}") =>

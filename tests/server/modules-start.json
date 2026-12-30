@@ -616,6 +616,7 @@
     "/api/files/uploads/part",
     "/api/git/hook/$id",
     "/api/health",
+    "/api/live",
     "/api/mail/attachments/$id",
     "/api/mail/oauth/callback",
     "/api/mcp",
@@ -804,6 +805,7 @@
     "look:webhooks",
     "mail-gc",
     "mail-scheduler",
+    "notices-tidy",
     "setup-admin",
     "startCalls",
     "startContentIndex",
@@ -816,7 +818,8 @@
     "work-dates",
     "work-imports",
     "work-mail",
-    "work-rules-dates"
+    "work-rules-dates",
+    "work-tidy"
   ],
   "windows": [
     "account",

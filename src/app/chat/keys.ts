@@ -25,7 +25,7 @@ import {
   chatVault,
 } from "@/server/chat.functions";
 import type { SealedMessage } from "@/server/chat-keys";
-import { useChatLive } from "./live";
+import { useLive } from "@/app/live";
 
 /**
  * The keys of the encrypted conversations in this browser. The person's own is in IndexedDB, put
@@ -151,7 +151,7 @@ async function start(me: string): Promise<void> {
 
 /** Look, once, at whether this browser has the key. */
 export function ready(): Promise<void> {
-  const { me } = useChatLive.getState();
+  const { me } = useLive.getState();
   if (me !== owner) {
     owner = me;
     pair = null;

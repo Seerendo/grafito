@@ -140,7 +140,7 @@ for (const engine of engines) {
     test("un comentario avisa al momento a su dueña, y no a quien lo escribe", async () => {
       ({ page: ana.page } = await signIn(browser, ana));
       ana.page.setDefaultTimeout(FAST);
-      const listening = ana.page.waitForResponse("**/api/chat/stream", { timeout: 20_000 });
+      const listening = ana.page.waitForResponse("**/api/live", { timeout: 20_000 });
       await ana.page.reload();
       await listening;
       await tool(luis, "add_comment", { id: doc, body: "¿y esto?" });
@@ -179,7 +179,7 @@ for (const engine of engines) {
       );
       await query(`update app_user_role set role_id = $1 where user_id = $2`, [role, luis.userId]);
       const { page } = luis;
-      const listening = page.waitForResponse("**/api/chat/stream", { timeout: 20_000 });
+      const listening = page.waitForResponse("**/api/live", { timeout: 20_000 });
       await page.reload();
       assert.equal((await listening).status(), 200);
       assert.equal(await page.locator('[data-ui="chat-button"]').count(), 0);

@@ -125,7 +125,7 @@ for (const engine of engines)
         page.setDefaultTimeout(10_000);
         page.on("pageerror", (error) => errors.push(`${key}: ${error.message}`));
         pages[key] = page;
-        const listening = page.waitForResponse("**/api/chat/stream", { timeout: 20_000 });
+        const listening = page.waitForResponse("**/api/live", { timeout: 20_000 });
         await page.reload();
         await listening;
         await openPlace(page, "Chat");

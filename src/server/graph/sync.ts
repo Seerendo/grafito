@@ -1,6 +1,6 @@
 import type { BatchOp } from "@grafenodb/client";
 import type { Sql } from "@/lib/db";
-import { extensionChosen } from "@/server/extensions";
+import { extensionChosen } from "@/server/switches";
 import { withJob } from "@/server/jobs";
 import { nextMark, SETTLE_MS, type IndexMark } from "@/server/index/mark";
 import { parseLinks } from "@/server/vault-index";

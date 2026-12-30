@@ -7,7 +7,7 @@ import { noticeClear, noticeList, noticeOpen } from "@/server/notices.functions"
 
 /**
  * The bell of the taskbar: how many notices are unread, which arrives with the connection of the
- * chat (app/chat/live.ts), and the last ones, asked for when it is opened.
+ * core (app/live.ts), and the last ones, asked for when it is opened.
  */
 
 type State = {

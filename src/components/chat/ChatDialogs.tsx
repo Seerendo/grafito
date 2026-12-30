@@ -1,6 +1,6 @@
 import { Shield, UserMinus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useChatLive } from "@/app/chat/live";
+import { useLive } from "@/app/live";
 import { useChatStore } from "@/app/chat/store";
 import { t } from "@/app/i18n";
 import { useChosen, type Person } from "@/app/people";
@@ -183,7 +183,7 @@ export function Members({
   onClose: () => void;
 }) {
   const { id, admin } = conversation;
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   const [found, setFound] = useState<{ members: Member[]; total: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const chosen = useChosen();

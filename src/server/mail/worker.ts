@@ -15,7 +15,7 @@ import {
   uploadPart,
 } from "@/server/blobs";
 import { blockUnsafeBlob, readClamavSettings } from "@/server/clamav";
-import { extensionChosen } from "@/server/extensions";
+import { extensionChosen } from "@/server/switches";
 import { newFileKey } from "@/server/files";
 import { claimJob } from "@/server/jobs";
 import { checkSpace } from "@/server/space";

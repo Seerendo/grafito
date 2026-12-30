@@ -36,7 +36,7 @@ import {
   turnMic,
   useSession,
 } from "@/app/calls/session";
-import { useChatLive } from "@/app/chat/live";
+import { useLive } from "@/app/live";
 import { t } from "@/app/i18n";
 import { usePermissions } from "@/app/permissions";
 import { useWindowInfo } from "@/app/window-context";
@@ -190,7 +190,7 @@ const ROOMY = 820;
 /** The call itself: the people, the bar under them, and the panel beside. */
 export function CallRoom({ call }: { call: Call }) {
   const { mic, camera, screen, reconnecting, mute, unread, seats } = useSession();
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   const can = usePermissions();
   const { focused } = useWindowInfo();
   const [panel, setPanel] = useState<"people" | "chat" | null>(null);

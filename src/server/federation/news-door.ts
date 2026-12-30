@@ -23,7 +23,7 @@ export type NewsParts = DoorParts & {
   /** The calls that ring for them now. */
   rings(sql: Sql, userId: string): Promise<Ring[]>;
   decline(sql: Sql, userId: string, callId: string): Promise<void>;
-  /** Server/chat-hub.ts. */
+  /** Server/live-hub.ts. */
   follow(userId: string): Promise<{
     next(ms: number, signal?: AbortSignal): Promise<boolean>;
     stop(): void;

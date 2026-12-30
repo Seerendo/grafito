@@ -10,7 +10,7 @@ import { chatChangeGroup, type GroupChange } from "@/server/chat.functions";
 import { BackupDialog } from "./BackupDialog";
 import { Members, RenameGroup } from "./ChatDialogs";
 import { PostingDialog } from "./PostingDialog";
-import { Sure } from "./Sure";
+import { Sure } from "@/components/ui/Sure";
 
 type Dialog = "posting" | "members" | "rename" | "leave" | "backup";
 

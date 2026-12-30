@@ -385,15 +385,31 @@ async function mailAlerts(sql: Sql): Promise<void> {
   );
 }
 
+const TIDY_MS = 10 * 60_000;
+
 /** Chat messages past what is kept (days, or how many); one replica looks every minute. */
 async function sweepChat(sql: Sql): Promise<void> {
   const { claimJob } = await import("./jobs");
   if (!(await claimJob(sql, "chat-retention", 60_000))) return;
   const { sweepMessages } = await import("./chat");
   await sweepMessages(sql);
-  if (!(await claimJob(sql, "chat-files", 10 * 60_000))) return;
-  const { sweepNotices } = await import("./notices");
-  await sweepNotices(sql);
+  if (!(await claimJob(sql, "chat-files", TIDY_MS))) return;
+  const { sweepFiles } = await import("./chat-files");
+  const { deleteBlob } = await import("./blobs");
+  await sweepFiles(sql, deleteBlob);
+}
+
+/** Old notices of the bell. */
+async function tidyNotices(sql: Sql): Promise<void> {
+  const { claimJob } = await import("./jobs");
+  if (!(await claimJob(sql, "notices-tidy", TIDY_MS))) return;
+  await (await import("./notices")).sweepNotices(sql);
+}
+
+/** What the projects leave behind, and the days of the sprints. */
+async function tidyWork(sql: Sql): Promise<void> {
+  const { claimJob } = await import("./jobs");
+  if (!(await claimJob(sql, "work-tidy", TIDY_MS))) return;
   const { sweepAbsences, sweepPackages, sweepProposals, sweepWorkFiles } =
     await import("./projects/sweeps");
   await sweepPackages(sql);
@@ -401,10 +417,14 @@ async function sweepChat(sql: Sql): Promise<void> {
   await (await import("./graph/work-sync")).sweepWorkGraph(sql);
   await sweepProposals(sql);
   await (await import("./projects/sprint-days")).keepSprintDays(sql);
-  const { sweepFiles } = await import("./chat-files");
-  const { deleteBlob } = await import("./blobs");
-  await sweepFiles(sql, deleteBlob);
-  await sweepWorkFiles(sql, deleteBlob);
+  await sweepWorkFiles(sql, (await import("./blobs")).deleteBlob);
+}
+
+/** What is thrown away with time. Each by itself: one that fails does not hold the others. */
+export async function tidy(sql: Sql): Promise<void> {
+  await sweepChat(sql).catch((error) => console.error("[chat]", error));
+  await tidyNotices(sql).catch((error) => console.error("[notices]", error));
+  await tidyWork(sql).catch((error) => console.error("[work]", error));
 }
 
 const globalRef = globalThis as typeof globalThis & {
@@ -428,7 +448,7 @@ export function startNotifier(): void {
         // File retention (Administración → Seguridad), throttled by its own period.
         const { sweepRetention } = await import("./retention");
         await sweepRetention(sql);
-        await sweepChat(sql).catch((error) => console.error("[chat]", error));
+        await tidy(sql);
         const { tendFiles } = await import("./blob-migration");
         await tendFiles(sql);
       } catch (error) {

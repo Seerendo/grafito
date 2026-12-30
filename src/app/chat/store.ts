@@ -1,19 +1,19 @@
 import { create } from "zustand";
 import { opened, openMessages, openPreviews } from "./open-sealed";
-import { onChatEvent, takeEvent, useChatLive } from "@/app/chat/live";
+import { onLive, hear as takeEvent, useLive } from "@/app/live";
 import { loadMyShares } from "@/app/shares";
 import {
   applyChange,
   applyQuote,
   applyReactions,
   mergeMessages,
-  type ChatEvent,
   type ChatFile,
   type ChatMention,
   type ChatMessage,
   type Conversation,
   type Quote,
 } from "@/domain/chat";
+import type { LiveEvent } from "@/domain/live";
 import type { ItemPick } from "@/server/chat-items";
 import { uuid } from "@/lib/uuid";
 import {
@@ -344,7 +344,7 @@ function bringUp(message: ChatMessage): void {
     if (state.conversations) void loadList();
     return;
   }
-  const mine = message.authorId === useChatLive.getState().me;
+  const mine = message.authorId === useLive.getState().me;
   set({
     conversations: state.conversations
       .map((item) =>
@@ -362,7 +362,7 @@ function bringUp(message: ChatMessage): void {
   });
 }
 
-function hear(event: ChatEvent): void {
+function hear(event: LiveEvent): void {
   switch (event.type) {
     case "hello": {
       // The connection started again: what happened meanwhile is on the server.
@@ -388,7 +388,7 @@ function hear(event: ChatEvent): void {
       return;
     }
     case "reactions": {
-      const { me } = useChatLive.getState();
+      const { me } = useLive.getState();
       if (get().threads[event.conversationId])
         setThread(event.conversationId, ({ messages }) => ({
           messages: messages.map((item) =>
@@ -452,7 +452,7 @@ export async function openLocked(): Promise<void> {
 
 /** While the window is open. */
 export function attachChat(): () => void {
-  const stop = onChatEvent(hear);
+  const stop = onLive(hear);
   void loadList();
   return () => {
     stop();

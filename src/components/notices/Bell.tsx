@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { startChat } from "@/app/chat/live";
+import { startLive } from "@/app/live";
 import { getLocale, t } from "@/app/i18n";
 import {
   hideTalk,
@@ -109,7 +109,7 @@ export function Count({ value, className = "" }: { value: number; className?: st
   );
 }
 
-/** The bell of the taskbar. It also keeps the connection that the chat and the notices share. */
+/** The bell of the taskbar. It also keeps the connection everybody hears by. */
 export function Bell() {
   const owner = useVault((state) => state.owner);
   const unread = useNotices((state) => state.unread) + useHeardUnread();
@@ -117,7 +117,7 @@ export function Bell() {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (owner) return startChat(owner);
+    if (owner) return startLive(owner);
   }, [owner]);
   useEffect(() => {
     if (owner) return startElsewhere(owner);

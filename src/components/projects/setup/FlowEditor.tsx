@@ -13,7 +13,7 @@ import {
 } from "@/app/projects/setup";
 import { failed, type Failure } from "@/app/projects/work";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import type { Field, Problem } from "@/domain/projects/fields";

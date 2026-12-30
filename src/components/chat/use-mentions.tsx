@@ -1,9 +1,9 @@
 import type { RefObject } from "react";
-import { useChatLive } from "@/app/chat/live";
+import { useLive } from "@/app/live";
 import { findPeople, type Person } from "@/app/chat/mentions";
 import { t } from "@/app/i18n";
 import { EVERYBODY, type Conversation } from "@/domain/chat";
-import { Avatar } from "./Avatar";
+import { Avatar } from "@/components/ui/Avatar";
 import { useWritten } from "./use-written";
 
 /** What is being written after an @, up to the cursor: a name has at most a few words. */
@@ -15,7 +15,7 @@ export function useMentions(
   field: RefObject<HTMLTextAreaElement | null>,
   onPick: (at: number, person: Person) => void,
 ) {
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   return useWritten<Person>({
     field,
     writing: WRITING,

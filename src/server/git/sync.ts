@@ -1,4 +1,4 @@
-import { extensionChosen } from "@/server/extensions";
+import { extensionChosen } from "@/server/switches";
 import { claimJob } from "@/server/jobs";
 import { blockUnsafeBlob } from "@/server/clamav";
 import { randomBytes } from "node:crypto";

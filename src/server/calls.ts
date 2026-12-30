@@ -21,8 +21,9 @@ import {
   type CallState,
 } from "../domain/calls.ts";
 import type { Sql } from "@/lib/db";
+import { MODULE_OFF, moduleOn } from "./switches.ts";
 import { audienceOf, conversationFor, note, requirePosting, type Actor } from "./chat.ts";
-import { tell, type Audience } from "./chat-hub.ts";
+import { tell, type Audience } from "./live-hub.ts";
 import { livekit, type Hook, type Media } from "./livekit.ts";
 import { findable, isGuest } from "./guests.ts";
 
@@ -380,6 +381,7 @@ export async function createCall(
   actor: Actor,
   input: { name?: string; conversationId?: string; people?: readonly string[] },
 ): Promise<{ id: string; started: boolean }> {
+  if (input.conversationId && !(await moduleOn(sql, "chat"))) throw new CallError(MODULE_OFF);
   const conversation = input.conversationId
     ? await conversationFor(sql, actor.id, input.conversationId)
     : null;
@@ -427,12 +429,14 @@ export async function createCall(
   return { id: made.room.id, started: true };
 }
 
+/** In the conversation of a call, that it began or ended; the call goes the same without the chat. */
 async function writeNote(
   sql: Sql,
   conversation: { id: string; orgId: string | null; kind: string; name: string },
   actor: Actor,
   text: string,
 ): Promise<void> {
+  if (!(await moduleOn(sql, "chat"))) return;
   const message = await note(sql, conversation.id, actor, text);
   tell(await audienceOf(sql, conversation), {
     type: "message",

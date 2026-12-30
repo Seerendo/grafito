@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { announce } from "@/app/chat/live";
+import { announce } from "@/app/live";
 import { askPlace, openWorker } from "@/app/elsewhere";
 import { t } from "@/app/i18n";
 import {

@@ -33,7 +33,7 @@ export const peopleEffects: PeopleEffects = {
       await Promise.all([
         import("@/server/chat"),
         import("@/server/profile"),
-        import("@/server/chat-hub"),
+        import("@/server/live-hub"),
       ]);
     if (!allows(await readPermissionGrants(sql, from), "chat.use")) return null;
     try {

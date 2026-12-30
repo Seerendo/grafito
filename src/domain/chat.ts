@@ -1,5 +1,4 @@
-import type { CallEvent } from "./calls";
-import type { Notice } from "./notices";
+import type { LiveEvent } from "./live";
 import type { WindowView } from "./vault/windows";
 
 /** What the chat's server and browser share: its shapes, its limits and how unread is told. */
@@ -152,14 +151,8 @@ export type Conversation = {
 /** How far a conversation goes, how far the person read, and whether it tells them. */
 export type Mark = { last: number; read: number; muted: boolean };
 
-/** What the server tells an open browser. */
+/** What an open browser is told of the chat; the rest is in domain/live.ts. */
 export type ChatEvent =
-  | { type: "hello"; marks: Record<string, Mark>; notices?: number }
-  /** For the bell (domain/notices.ts): one more, or how many are left unread. */
-  | { type: "notice"; notice: Notice }
-  | { type: "notices"; unread: number }
-  /** Something may have been missed: the browser starts again. */
-  | { type: "resync" }
   | { type: "message"; message: ChatMessage; name: string }
   | { type: "changed"; message: ChatMessage }
   /** How the reactions of a message are now, and which ones are of whoever changed theirs. */
@@ -178,11 +171,7 @@ export type ChatEvent =
   | { type: "conversation"; conversationId: string; mark?: Mark }
   | { type: "gone"; conversationId: string }
   /** Keys arrived for the person, or somebody came who may lack one. */
-  | { type: "keys"; conversationId: string; lack?: boolean }
-  /** Video calls (domain/calls.ts), which may be used without the chat. */
-  | { type: "call"; call: CallEvent }
-  /** A work package changed, or several (null): whoever shows them reads them again. */
-  | { type: "work"; projectId: string; packageId: string | null; version: number | null };
+  | { type: "keys"; conversationId: string; lack?: boolean };
 
 /** What a message says in one line when it has no text: the name of its file, or that it is an item. */
 export function shortOf(message: Pick<ChatMessage, "text" | "files" | "items" | "locked">): string {
@@ -208,7 +197,7 @@ export function totalUnread(marks: Record<string, Mark>): number {
  */
 export function applyEvent(
   marks: Record<string, Mark>,
-  event: ChatEvent,
+  event: LiveEvent,
   me: string,
 ): Record<string, Mark> {
   switch (event.type) {
@@ -314,20 +303,4 @@ export function linkPieces(text: string): Piece[] {
   }
   if (from < text.length) pieces.push({ text: text.slice(from) });
   return pieces;
-}
-
-/** A complete event at the start of `buffer` (server-sent events), and what is left. */
-export function takeEvents(buffer: string): { events: ChatEvent[]; rest: string } {
-  const parts = buffer.split("\n\n");
-  const rest = parts.pop() ?? "";
-  const events: ChatEvent[] = [];
-  for (const part of parts) {
-    if (!part.startsWith("data: ")) continue;
-    try {
-      events.push(JSON.parse(part.slice(6)) as ChatEvent);
-    } catch {
-      // A broken line is not an event.
-    }
-  }
-  return { events, rest };
 }

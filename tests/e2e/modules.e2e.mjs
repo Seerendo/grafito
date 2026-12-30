@@ -69,9 +69,10 @@ describe("modules", { timeout: 1_800_000 }, () => {
   before(async () => {
     start = await query(`select id, enabled from app_plugin`);
     await query(`update app_plugin set enabled = true`);
-    browser = await playwright.chromium.launch(
-      engines.includes("chrome") ? { channel: "chrome" } : {},
-    );
+    browser = await playwright.chromium.launch({
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+      ...(engines.includes("chrome") ? { channel: "chrome" } : {}),
+    });
     who = await member("e2emod");
     await query(`update app_user_role set role_id = 'admin' where user_id = $1`, [who.userId]);
     await apiKey(who);
@@ -89,6 +90,7 @@ describe("modules", { timeout: 1_800_000 }, () => {
   after(async () => {
     for (const { id, enabled } of start ?? [])
       await query(`update app_plugin set enabled = $2 where id = $1`, [id, enabled]);
+    await query("delete from project where org_id = $1", [org]);
     await query("delete from app_org where id = $1", [org]);
     await browser?.close();
   });
@@ -297,6 +299,86 @@ describe("modules", { timeout: 1_800_000 }, () => {
     );
     assert.equal((await query(`select 1 from project where name = 'No debe crearse'`)).length, 0);
     await turn("proyectos", true);
+  });
+
+  /** The chat has no switch yet: its row turns it off at the door, as one would. */
+  test("with everything of the chat refused, the bell, the calls and the projects arrive", async () => {
+    const luis = await member("e2emod-luis");
+    await apiKey(luis);
+    const nameOf = async (id) =>
+      (await query(`select name from "user" where id = $1`, [id]))[0].name;
+    const [luisName, whoName] = [await nameOf(luis.userId), await nameOf(who.userId)];
+    const { page: his, context } = await signIn(browser, luis);
+    his.on("pageerror", (error) => errors.push(error.message));
+    await query(
+      `insert into app_plugin (id, name, description, enabled, built_in)
+       values ('chat', 'Chat', '', false, true) on conflict (id) do update set enabled = false`,
+    );
+    try {
+      await turn("chat", false);
+      assert.deepEqual(await status("/api/chat/files/x"), [403, "module_off"]);
+
+      const code = `MD${Math.random()
+        .toString(36)
+        .replaceAll(/[^a-z]/g, "")
+        .slice(0, 5)}`.toUpperCase();
+      await query("insert into app_org (id, name) values ($1, $1) on conflict do nothing", [org]);
+      await made(who, "/projects", { name: `Obra ${code}`, code, orgId: org });
+      const { package: task } = await made(who, "/work-packages", {
+        projectId: code,
+        typeId: "task",
+        title: "Antes",
+      });
+      const listening = page.waitForResponse("**/api/live");
+      await page.goto(`${base}/projects?work=${code}-0001`);
+      assert.equal((await listening).status(), 200);
+      await page.getByText("Antes", { exact: true }).first().waitFor();
+
+      // A change made elsewhere is seen without asking for it.
+      const changed = await fetch(`${base}/api/v1/work-packages/${code}-0001`, {
+        method: "PATCH",
+        headers: { authorization: `Bearer ${who.api}`, "content-type": "application/json" },
+        body: JSON.stringify({ title: "Después", version: task.version }),
+      });
+      assert.equal(changed.status, 200, await changed.text());
+      await page.getByText("Después", { exact: true }).first().waitFor();
+
+      // The bell.
+      const { note } = await made(luis, "/notes", {
+        title: "Para todos",
+        content: "",
+        portfolioId: luis.dest,
+      });
+      const given = await mcpTool(luis, "set_permission", {
+        item: note.id,
+        to: whoName,
+        access: "read",
+      });
+      assert.equal(given.error, false, JSON.stringify(given.data));
+      await page.locator('[data-ui="fresh-notices"]').getByText("Para todos").waitFor();
+
+      // A call.
+      await his.goto(`${base}/calls`);
+      await his.getByRole("button", { name: "Nueva videollamada" }).click();
+      await his.getByRole("button", { name: "Entrar ahora" }).click();
+      await his.locator('[data-ui="call-room"]').waitFor();
+      await his
+        .getByRole("toolbar", { name: "Controles de la videollamada" })
+        .getByRole("button", { name: "Personas" })
+        .click();
+      await his.getByRole("button", { name: "Llamar a más personas" }).click();
+      const invite = his.getByRole("dialog", { name: "Llamar a más personas" });
+      await invite.getByRole("searchbox").fill(whoName);
+      await invite.getByRole("button", { name: whoName }).click();
+      await invite.getByRole("button", { name: "Llamar", exact: true }).click();
+      const ringing = page.locator('[data-ui="call-ringing"]');
+      await ringing.getByText(`${luisName} te llama`).waitFor();
+      await ringing.getByRole("button", { name: "Rechazar" }).click();
+      await ringing.waitFor({ state: "detached" });
+    } finally {
+      await query(`delete from app_plugin where id = 'chat'`);
+      await context.close();
+    }
   });
 
   test("no screen threw an error", () => assert.deepEqual(errors, []));

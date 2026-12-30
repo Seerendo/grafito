@@ -6,7 +6,7 @@ import { forRules, RULE_STATE, RUN_STATE, saySaid, sayRule } from "@/app/project
 import { QUIET } from "@/app/projects/setup";
 import { failed, useWorkNews } from "@/app/projects/work";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import type { ReadProject } from "@/server/projects/projects";
 import type { WorkOptions } from "@/server/projects/query";
 import type { RuleListed, RunListed } from "@/server/projects/rules";

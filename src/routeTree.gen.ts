@@ -24,6 +24,7 @@ import { Route as MailRouteImport } from './routes/mail'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as ATokenRouteImport } from './routes/a/$token'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as CompartidosIndexRouteImport } from './routes/compartidos/index'
 import { Route as CompartidosShareIdRouteImport } from './routes/compartidos/$shareId'
@@ -171,6 +172,11 @@ const ATokenRoute = ATokenRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLiveRoute = ApiLiveRouteImport.update({
+  id: '/api/live',
+  path: '/api/live',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
@@ -563,6 +569,7 @@ export interface FileRoutesByFullPath {
   '/projects': typeof ProjectsRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
@@ -652,6 +659,7 @@ export interface FileRoutesByTo {
   '/projects': typeof ProjectsRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
@@ -743,6 +751,7 @@ export interface FileRoutesById {
   '/projects': typeof ProjectsRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
   '/compartidos/$shareId': typeof CompartidosShareIdRoute
   '/dav/$': typeof DavSplatRoute
@@ -835,6 +844,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/a/$token'
     | '/api/health'
+    | '/api/live'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
@@ -924,6 +934,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/a/$token'
     | '/api/health'
+    | '/api/live'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
@@ -1014,6 +1025,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/a/$token'
     | '/api/health'
+    | '/api/live'
     | '/api/mcp'
     | '/compartidos/$shareId'
     | '/dav/$'
@@ -1105,6 +1117,7 @@ export interface RootRouteChildren {
   ProjectsRoute: typeof ProjectsRoute
   ATokenRoute: typeof ATokenRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiLiveRoute: typeof ApiLiveRoute
   ApiMcpRoute: typeof ApiMcpRoute
   CompartidosShareIdRoute: typeof CompartidosShareIdRoute
   DavSplatRoute: typeof DavSplatRoute
@@ -1265,6 +1278,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/live': {
+      id: '/api/live'
+      path: '/api/live'
+      fullPath: '/api/live'
+      preLoaderRoute: typeof ApiLiveRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mcp': {
@@ -1963,6 +1983,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsRoute: ProjectsRoute,
   ATokenRoute: ATokenRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiLiveRoute: ApiLiveRoute,
   ApiMcpRoute: ApiMcpRoute,
   CompartidosShareIdRoute: CompartidosShareIdRoute,
   DavSplatRoute: DavSplatRoute,
@@ -2020,3 +2041,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

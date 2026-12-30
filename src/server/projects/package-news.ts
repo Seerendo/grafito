@@ -1,7 +1,7 @@
 import { stricter, type Level as ClassLevel } from "@/domain/classification";
 import type { NoticeKind } from "@/domain/notices";
 import { formatRef } from "@/domain/projects/refs";
-import { tell } from "../chat-hub.ts";
+import { tell } from "../live-hub.ts";
 import { notice } from "../notices.ts";
 import { sortOut } from "./work-notices.ts";
 import type { Context } from "./door.ts";

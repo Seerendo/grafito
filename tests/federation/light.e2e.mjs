@@ -125,6 +125,7 @@ test("no way into the documents: neither files, nor WebDAV, MCP, the API or a se
     ["/api/files/x", "GET"],
     ["/api/v1/notes", "GET"],
     ["/api/mcp"],
+    ["/api/live", "GET"],
     ["/api/chat/stream", "GET"],
     ["/api/calls/hook"],
     ["/dav/", "PROPFIND"],

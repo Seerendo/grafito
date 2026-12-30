@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ChatEvent } from "@/domain/chat";
+import { isOfChat, type LiveEvent } from "../domain/live.ts";
 import type { Sql } from "@/lib/db";
 import {
   LISTEN_WAIT_MS,
@@ -12,11 +12,12 @@ import {
 
 /**
  * The open browsers of this process and what they are told. Each one holds a single answer that
- * never ends (server-sent events, routes/api/chat/stream.ts): nothing is asked while nothing
+ * never ends (server-sent events, server/live-stream.ts): nothing is asked while nothing
  * happens. An event goes at once to the browsers here and, through Redis, to those of the other
  * replicas. Nothing is kept: whoever was not listening reads it from the database on coming back.
  */
 
+/** Its name is from when it was only of the chat: replicas of two versions hear each other. */
 const CHANNEL = "grafito:chat";
 /** Proxies close an answer that says nothing for a minute. */
 const BEAT_MS = 25_000;
@@ -30,7 +31,7 @@ const MAX_WAITING = 500;
 /** Who hears it: these people, everyone in an organization, or whoever reaches a project now. */
 export type Audience = { people: readonly string[] } | { org: string } | { project: string };
 
-type Wire = { from: string; to: Audience | "all"; event?: ChatEvent; end?: true };
+type Wire = { from: string; to: Audience | "all"; event?: LiveEvent; end?: true };
 
 /** Whether the person may still listen, and still has the chat; undefined: not known now. */
 export type StillAllowed = (userId: string) => Promise<{ ok: boolean; chat?: boolean }>;
@@ -64,7 +65,7 @@ const hub = (): Hub =>
 
 const encoder = new TextEncoder();
 const BEAT = encoder.encode(": \n\n");
-const lineOf = (event: ChatEvent) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
+const lineOf = (event: LiveEvent) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
 
 function drop(userId: string, listener: Listener): void {
   const { people } = hub();
@@ -144,7 +145,7 @@ export async function membersAmong(
 /** Of the calls, that one rings or no longer does: what happens inside does not. */
 const RINGS = new Set(["ring", "quiet", "ended"]);
 /** What may change what somebody has unread. */
-const STIRS = new Set<ChatEvent["type"]>(["message", "read", "conversation", "gone", "resync"]);
+const STIRS = new Set<LiveEvent["type"]>(["message", "read", "conversation", "gone", "resync"]);
 
 async function deliver({ to, event, end }: Wire): Promise<void> {
   const { people, following } = hub();
@@ -160,9 +161,7 @@ async function deliver({ to, event, end }: Wire): Promise<void> {
   if (!event || STIRS.has(event.type) || (event.type === "call" && RINGS.has(event.call.do)))
     for (const id of ids) for (const stir of [...(following.get(id) ?? [])]) stir();
   const bytes = event ? lineOf(event) : null;
-  const ofChat = event
-    ? !["notice", "notices", "resync", "call", "work"].includes(event.type)
-    : false;
+  const ofChat = event ? isOfChat(event) : false;
   for (const id of ids)
     for (const listener of [...(people.get(id) ?? [])])
       if (bytes) {
@@ -174,19 +173,19 @@ async function deliver({ to, event, end }: Wire): Promise<void> {
 async function publish(text: string): Promise<void> {
   if (!redisConfigured() || (await redisPublish(CHANNEL, text))) return;
   await new Promise((resolve) => setTimeout(resolve, 1000));
-  if (!(await redisPublish(CHANNEL, text))) console.error("[chat] Redis did not take a message");
+  if (!(await redisPublish(CHANNEL, text))) console.error("[live] Redis did not take a message");
 }
 
 async function send(wire: Omit<Wire, "from">): Promise<void> {
   const full: Wire = { from: hub().id, ...wire };
   await Promise.all([
-    deliver(full).catch((error) => console.error("[chat]", error)),
+    deliver(full).catch((error) => console.error("[live]", error)),
     publish(JSON.stringify(full)),
   ]);
 }
 
 /** Tell something to whoever has Grafito open. It never fails nor holds what caused it. */
-export function tell(to: Audience, event: ChatEvent): void {
+export function tell(to: Audience, event: LiveEvent): void {
   void send({ to, event });
 }
 
@@ -203,7 +202,7 @@ function listen(): Promise<void> {
       try {
         const wire = JSON.parse(text) as Wire;
         if (wire.from !== state.id)
-          void deliver(wire).catch((error) => console.error("[chat]", error));
+          void deliver(wire).catch((error) => console.error("[live]", error));
       } catch {
         // Not ours.
       }
@@ -260,7 +259,7 @@ function startBeat(): void {
  */
 export function openStream(
   userId: string,
-  hello: () => Promise<ChatEvent>,
+  hello: () => Promise<LiveEvent>,
   {
     chat = true,
     still = async () => ({ ok: true }),
@@ -299,7 +298,7 @@ export function openStream(
         listener.early = null;
         for (const bytes of [first, ...early]) write(userId, listener, bytes);
       } catch (error) {
-        console.error("[chat]", error);
+        console.error("[live]", error);
         drop(userId, listener);
       }
     },

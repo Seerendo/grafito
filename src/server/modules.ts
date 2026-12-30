@@ -1,7 +1,8 @@
 import { MODULES } from "@/domain/modules/catalog";
 import { holders, type Module, type Part } from "@/domain/modules/module";
-import type { Sql } from "@/lib/db";
-import { extensionChosen } from "@/server/extensions";
+import { MODULE_OFF, moduleOn } from "@/server/switches";
+
+export { MODULE_OFF, moduleOn } from "@/server/switches";
 
 /**
  * The one door of the modules (docs/MODULES-DESIGN.md): what is of one that is off is refused
@@ -25,14 +26,6 @@ export function moduleOf(part: Part, name: string): Module | null {
   return module;
 }
 
-export async function moduleOn(sql: Sql, id: string): Promise<boolean> {
-  const module = byId.get(id);
-  if (!module || module.fixed) return true;
-  if (!(await extensionChosen(sql, id))) return false;
-  for (const need of module.needs ?? []) if (!(await moduleOn(sql, need))) return false;
-  return true;
-}
-
 async function closed(part: "functions" | "routes", name: string): Promise<boolean> {
   const module = moduleOf(part, name);
   if (!module || module.fixed) return false;
@@ -41,8 +34,6 @@ async function closed(part: "functions" | "routes", name: string): Promise<boole
   const { getSql } = await import("@/lib/db");
   return !(await moduleOn(await getSql(), module.id));
 }
-
-export const MODULE_OFF = "Esta parte de Grafito está desactivada.";
 
 /** What a server function answers instead of running: as the ones that say no by themselves. */
 export async function functionRefusal(filename: string, name: string) {

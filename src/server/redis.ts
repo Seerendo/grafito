@@ -230,7 +230,7 @@ export async function redisTreeChecked(key: string, at: number, ttlMs: number): 
   await redis.set(`${TREE}${key}:checked`, String(at), { PX: ttlMs });
 }
 
-// Messages between replicas; see server/chat-hub.ts.
+// Messages between replicas; see server/live-hub.ts.
 
 /** Tell every replica; false when Redis is not there. */
 export async function redisPublish(channel: string, text: string): Promise<boolean> {

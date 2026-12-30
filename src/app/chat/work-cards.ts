@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { onChatEvent } from "@/app/chat/live";
+import { onLive } from "@/app/live";
 import { MAX_REFS } from "@/domain/projects/refs";
 import { workCards } from "@/server/links.functions";
 import type { ListedPackage } from "@/server/projects/packages";
@@ -54,7 +54,7 @@ export const cardChanged = (ref: string) => want(ref, true);
 
 let stop: (() => void) | null = null;
 function listen(): void {
-  stop ??= onChatEvent((event) => {
+  stop ??= onLive((event) => {
     if (event.type === "hello" || event.type === "resync")
       for (const ref of shown.keys()) want(ref, true);
     if (event.type !== "work") return;

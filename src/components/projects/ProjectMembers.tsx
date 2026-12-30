@@ -4,7 +4,7 @@ import { t } from "@/app/i18n";
 import { PLAIN, PRIMARY, LEVELS } from "@/app/projects/look";
 import type { Person } from "@/app/people";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { PeopleList } from "@/components/ui/PeopleList";
 import { Select } from "@/components/ui/Select";

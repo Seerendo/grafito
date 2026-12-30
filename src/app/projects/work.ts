@@ -17,12 +17,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { onChatEvent } from "@/app/chat/live";
+import { onLive } from "@/app/live";
 import { intl, t } from "@/app/i18n";
 import { showDay } from "@/app/projects/look";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
-import type { ChatEvent } from "@/domain/chat";
+import { Sure } from "@/components/ui/Sure";
+import type { LiveEvent } from "@/domain/live";
 import {
   isEmpty,
   isLink,
@@ -165,7 +165,7 @@ export async function tried(call: Promise<{ ok: boolean }>): Promise<boolean> {
   return answer?.ok === true;
 }
 
-type WorkEvent = Extract<ChatEvent, { type: "work" }>;
+type WorkEvent = Extract<LiveEvent, { type: "work" }>;
 /** How long a change waits for others that come with it before the screen reads again. */
 const GATHER_MS = 300;
 
@@ -178,7 +178,7 @@ export function useWorkNews(wants: (event: WorkEvent) => boolean, run: () => voi
   latest.current = { wants, run };
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = onChatEvent((event) => {
+    const stop = onLive((event) => {
       const heard =
         event.type === "work"
           ? latest.current.wants(event)

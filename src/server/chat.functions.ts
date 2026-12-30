@@ -57,7 +57,7 @@ import {
   vaultOf,
 } from "@/server/chat-keys";
 import { readPosting, setPosting } from "@/server/chat-posting";
-import { onlineAmong, tell } from "@/server/chat-hub";
+import { onlineAmong, tell } from "@/server/live-hub";
 import { itemsToSend, viewItems } from "@/server/chat-items";
 import { deleteBlob } from "@/server/blobs";
 import { signToken } from "@/server/file-links";
@@ -77,7 +77,7 @@ import { allows, readPermissionGrants, readUserProfile } from "@/server/profile"
 
 /**
  * Server functions of the chat. Each one needs chat.use, looks up again what the person may see
- * (server/chat.ts) and tells the browsers of the others (server/chat-hub.ts).
+ * (server/chat.ts) and tells the browsers of the others (server/live-hub.ts).
  */
 
 const id = z.string().min(1).max(80);

@@ -10,7 +10,7 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 
 |                  | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
 | ---------------- | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
-| `nucleo`         |              167 |     24 |              26 |               5 |      13 |       4 |          24 |      64 |
+| `nucleo`         |              167 |     25 |              26 |               6 |      13 |       4 |          24 |      64 |
 | `vinculos`       |                  |        |               2 |                 |         |         |           1 |         |
 | `grafo`          |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
 | `descubrimiento` |                4 |        |                 |               1 |         |         |             |       5 |
@@ -25,14 +25,14 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `chat`           |               33 |      2 |                 |               2 |       2 |       4 |           1 |       9 |
 | `videollamadas`  |               25 |      3 |                 |               2 |       2 |       8 |           2 |       8 |
 | `correo`         |               38 |      5 |              17 |               2 |       2 |         |           1 |      15 |
-| `proyectos`      |              159 |     16 |              20 |               8 |       2 |      16 |           5 |      61 |
+| `proyectos`      |              159 |     16 |              20 |               9 |       2 |      16 |           5 |      61 |
 | `mesa`           |               15 |      3 |                 |               4 |         |         |             |       8 |
 | `git`            |                5 |      1 |                 |               2 |         |         |           1 |       2 |
 | `api`            |                  |      5 |                 |                 |         |         |           1 |         |
 | `asistentes`     |                  |      1 |                 |                 |         |         |             |         |
 | `webdav`         |                  |      2 |                 |                 |         |         |             |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
-| **Total**        |          **588** | **87** |         **105** |          **31** |  **24** |  **40** |      **39** | **224** |
+| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **39** | **224** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -41,15 +41,14 @@ replica does it. In the windows, `place:…` is an icon of the desktop.
 
 Looked for in the tests by feature of the README, on 2026-12-30. These have none that runs them, or only part of them, so turning
 their module off and on would not show what breaks. What phase 1 needed was written with it
-(`tests/server/git-sync.test.ts`, `tests/e2e/modules.e2e.mjs`). **Each one gets its test before the phase that touches its module.**
+(`tests/server/git-sync.test.ts`, `tests/e2e/modules.e2e.mjs`), and phase 2 the same (`tests/server/personal-data.test.ts`). **Each one gets its test before the phase that touches its module.**
 
-| Module   | Without a test                                                                    | What there is                                | Before phase |
-| -------- | --------------------------------------------------------------------------------- | -------------------------------------------- | -----------: |
-| `git`    | The files of a synchronized portfolio                                             | The notes, both ways, conflicts, the webhook |            4 |
-| `grafo`  | **Puentes** in the window                                                         | Its calculation; the rest of the window      |            4 |
-| `correo` | Accounts of Google and Microsoft (they need the real service)                     | IMAP and SMTP                                |            — |
-| `tablas` | Forms for chosen people: asking, answering, attaching, and the notice             | The public form                              |            4 |
-| `nucleo` | What **Descargar todos mis datos** carries; the theme; **Reindexar**; full screen | That the download is refused when it must be |            2 |
+| Module   | Without a test                                                        | What there is                                | Before phase |
+| -------- | --------------------------------------------------------------------- | -------------------------------------------- | -----------: |
+| `git`    | The files of a synchronized portfolio                                 | The notes, both ways, conflicts, the webhook |            4 |
+| `grafo`  | **Puentes** in the window                                             | Its calculation; the rest of the window      |            4 |
+| `correo` | Accounts of Google and Microsoft (they need the real service)         | IMAP and SMTP                                |            — |
+| `tablas` | Forms for chosen people: asking, answering, attaching, and the notice | The public form                              |            4 |
 
 ## nucleo
 
@@ -88,11 +87,11 @@ their module off and on would not show what breaks. What phase 1 needed was writ
 - `workspace-trash`: deleteSharedDoc, deleteSharedPortfolio, myWorkspaceTrashes, workspaceTrashList, workspaceTrashPurge, workspaceTrashRestore
 - `workspace`: createOrgWorkspace, setWorkspaceAdmin, setWorkspaceSpace, workspaceCandidates, workspaceOverview
 
-**Routes** (24): `/`, `/acceso`, `/access`, `/account`, `/admin`, `/api/account/data`, `/api/auth/$`, `/api/chat/stream`, `/api/files/$id`, `/api/files/uploads`, `/api/files/uploads/complete`, `/api/files/uploads/part`, `/api/health`, `/api/portfolios/$id/download`, `/api/public/$token/tree`, `/api/shared/$id/download`, `/api/shared/$id/tree`, `/compartidos`, `/compartidos/$shareId`, `/cuenta`, `/login`, `/p/$token`, `/shared`, `/shared/$shareId`
+**Routes** (25): `/`, `/acceso`, `/access`, `/account`, `/admin`, `/api/account/data`, `/api/auth/$`, `/api/chat/stream`, `/api/files/$id`, `/api/files/uploads`, `/api/files/uploads/complete`, `/api/files/uploads/part`, `/api/health`, `/api/live`, `/api/portfolios/$id/download`, `/api/public/$token/tree`, `/api/shared/$id/download`, `/api/shared/$id/tree`, `/compartidos`, `/compartidos/$shareId`, `/cuenta`, `/login`, `/p/$token`, `/shared`, `/shared/$shareId`
 
 **Assistant tools** (26): `add_comment`, `create_note`, `create_portfolio`, `delete_file`, `delete_note`, `delete_portfolio`, `list_comments`, `list_notes`, `list_portfolios`, `list_shares`, `list_trash`, `list_versions`, `markdown_guide`, `move_document`, `note_outline`, `read_note`, `read_version`, `restore_from_trash`, `search_notes`, `set_org_member_permission`, `set_permission`, `set_visibility`, `update_note`, `update_note_section`, `update_portfolio`, `whoami`
 
-**Background work** (5): `content-index`, `setup-admin`, `startContentIndex`, `startNotifier`, `startTidying`
+**Background work** (6): `content-index`, `notices-tidy`, `setup-admin`, `startContentIndex`, `startNotifier`, `startTidying`
 
 **Windows** (13): `account`, `admin`, `document`, `folder`, `place:admin`, `place:personal`, `place:shared`, `place:spaces`, `place:trash`, `share`, `shared-doc`, `shares`, `trash`
 
@@ -307,7 +306,7 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 
 **Assistant tools** (20): `comment_work_package`, `create_project`, `create_work_package`, `link_project_document`, `link_work_packages`, `list_project_options`, `list_projects`, `list_work_packages`, `log_work_time`, `propose_work_plan`, `read_project`, `read_project_schedule`, `read_work_calendar`, `read_work_package`, `read_workload`, `set_project_member`, `set_work_calendar`, `simulate_schedule_change`, `transition_work_package`, `update_work_package`
 
-**Background work** (8): `look:imports`, `look:rules`, `look:webhooks`, `startRules`, `work-dates`, `work-imports`, `work-mail`, `work-rules-dates`
+**Background work** (9): `look:imports`, `look:rules`, `look:webhooks`, `startRules`, `work-dates`, `work-imports`, `work-mail`, `work-rules-dates`, `work-tidy`
 
 **Windows** (2): `place:projects`, `projects`
 

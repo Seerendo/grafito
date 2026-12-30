@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { announce, onChatEvent } from "@/app/chat/live";
+import { announce, onLive } from "@/app/live";
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
@@ -9,7 +9,7 @@ import { callLeave, callsList } from "@/server/calls.functions";
 
 /**
  * What the calls do with their window closed: they ring, and a conversation says it has one going
- * on. It arrives through the connection of the chat (app/chat/live.ts). The call itself
+ * on. It arrives through the connection of the core (app/live.ts). The call itself
  * (session.ts, with LiveKit's library) is downloaded when its window opens.
  */
 
@@ -84,7 +84,7 @@ async function catchUp(): Promise<void> {
 /** Listen for calls while the person may have them. */
 export function startCalls(): () => void {
   void catchUp();
-  const stop = onChatEvent((event) => {
+  const stop = onLive((event) => {
     if (event.type === "call") heard(event.call);
     else if (event.type === "hello") {
       useCallsLive.setState({ open: {} });

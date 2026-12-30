@@ -6,7 +6,7 @@ import { FIELD, PLAIN, PRIMARY, showTime } from "@/app/projects/look";
 import { QUIET, SECTION, useSender } from "@/app/projects/setup";
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { PROVIDERS, type Provider } from "@/domain/projects/code";

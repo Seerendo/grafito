@@ -55,10 +55,11 @@ export const MODULES: readonly Module[] = [
       "/admin",
       "/api/account",
       "/api/auth",
-      // The connection every browser listens to; the bell and the calls travel by it too.
+      // The connection every browser listens to, and its old name.
       "/api/chat/stream",
       "/api/files",
       "/api/health",
+      "/api/live",
       "/api/portfolios",
       "/api/public",
       "/api/shared",
@@ -96,7 +97,14 @@ export const MODULES: readonly Module[] = [
       "update_portfolio",
       "whoami",
     ],
-    jobs: ["content-index", "setup-admin", "startContentIndex", "startNotifier", "startTidying"],
+    jobs: [
+      "content-index",
+      "notices-tidy",
+      "setup-admin",
+      "startContentIndex",
+      "startNotifier",
+      "startTidying",
+    ],
     windows: [
       "account",
       "admin",
@@ -409,6 +417,7 @@ export const MODULES: readonly Module[] = [
       "work-imports",
       "work-mail",
       "work-rules-dates",
+      "work-tidy",
     ],
     windows: ["projects", "place:projects"],
     notices: ["project", "work-*"],

@@ -12,7 +12,7 @@ import {
   useKeys,
   wayOf,
 } from "@/app/chat/keys";
-import { useChatLive } from "@/app/chat/live";
+import { useLive } from "@/app/live";
 import { useChatStore } from "@/app/chat/store";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
@@ -280,7 +280,7 @@ export function EncryptionDialog({ onClose }: { onClose: () => void }) {
  */
 function ConversationNumber({ conversation: { id, kind } }: { conversation: Conversation }) {
   const way = useKeys((state) => state.ways[id]);
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   const [found, setFound] = useState<Awaited<ReturnType<typeof numberOf>> | undefined>();
   const check = way?.check ?? "none";
   const hold = check === "changed" && kind === "direct";

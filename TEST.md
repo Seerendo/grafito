@@ -4431,3 +4431,18 @@ The eight extensions through one door, each one off and on again.
 | Git against a made-up GitLab and GitHub: linking, both ways, conflicts, unlinking (`git-sync.test.ts`, 8)                                                                                                                              | ✅     |
 | In the browser, with notes inside: linking by hand and a phrase of a PDF, mentions, the graph's window and copying it again, a diagram, a window left open when its module goes off (`modules.e2e.mjs`, 10)                            | ✅     |
 | 10 suites around them: mail (53), scheduled mail (11), everyday, extensions, MCP, desk, projects, LaTeX, calls, organizations. Scheduled mail needs `TZ=UTC` where the machine is not in it: its browser is, and the test counts by it | ✅     |
+
+### Round 234: modules, phase 2
+
+The bell, the calls and the projects without the chat.
+
+| Test                                                                                                                                                                                                                                                        | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| With everything of the chat refused, in the browser: a change of a task is seen at once, the bell rings and a call rings and is declined (`modules.e2e.mjs`, 11)                                                                                            | ✅     |
+| By the live connection, whoever has no chat hears of the bell, the calls and the projects, and none of its eight kinds of events (`live.test.ts`)                                                                                                           | ✅     |
+| The old notices go although the pass of the chat fails                                                                                                                                                                                                      | ✅     |
+| Calls start, ring and end with the chat off, and write nothing in it (`calls.test.ts`)                                                                                                                                                                      | ✅     |
+| What **Descargar todos mis datos** carries, and nothing of anybody else, also with every extension off; **Reindexar** (`personal-data.test.ts`, 4). The theme and full screen (`everyday.e2e.mjs`)                                                          | ✅     |
+| 13 suites around it: chat (18), its format, encryption, pictures, tasks and backup, bell, calls (16), planned calls, projects, working together, tracker, sprints. The chat's failed once while the machine was running other tests, and passed whole alone | ✅     |
+
+The suites of the federation in the browser were not run: they need several instances. Its server tests pass.

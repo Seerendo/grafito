@@ -3,7 +3,7 @@ import { t } from "@/app/i18n";
 import { PLAIN, showTime } from "@/app/projects/look";
 import { CLOCK_NAME } from "@/app/projects/desk";
 import { showMinutes, tried } from "@/app/projects/work";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { deskRequesterErase } from "@/server/desk.functions";
 import type { ReadClock, Ticket } from "@/server/desk/tickets";
 import { Section } from "../work/PackageParts";

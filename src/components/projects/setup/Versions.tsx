@@ -4,7 +4,7 @@ import { t } from "@/app/i18n";
 import { FIELD, PLAIN, PRIMARY, showDay } from "@/app/projects/look";
 import { QUIET, SECTION, VERSION_STATE } from "@/app/projects/setup";
 import { failed, tried, type Failure } from "@/app/projects/work";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import type { ProjectVersion, VersionState } from "@/server/projects/versions";

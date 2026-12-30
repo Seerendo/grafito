@@ -20,7 +20,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useChatLive, watchConversation } from "@/app/chat/live";
+import { watchConversation } from "@/app/chat/live";
+import { useLive } from "@/app/live";
 import {
   change,
   discard,
@@ -57,14 +58,14 @@ import {
 import { namedIn } from "@/domain/chat-work";
 import { plainOf } from "@/domain/chat-format";
 import { Extras } from "./Extras";
-import { Avatar } from "./Avatar";
+import { Avatar } from "@/components/ui/Avatar";
 import { Composer, Quoted, TOOL } from "./Composer";
 import { Padlock } from "./Encryption";
-import { WithRefs } from "./WithRefs";
-import { Formatted } from "./Formatted";
+import { WithRefs } from "@/components/ui/WithRefs";
+import { Formatted } from "@/components/ui/Formatted";
 import { Reactions } from "./Reactions";
 import { PictureViewer } from "./PictureViewer";
-import { Sure } from "./Sure";
+import { Sure } from "@/components/ui/Sure";
 import { useConversationMenu } from "./conversation-menu";
 import { useEmojiPicker } from "./use-emoji-picker";
 import { copyText } from "@/lib/clipboard";
@@ -95,7 +96,7 @@ export function Thread({
 }) {
   const { id } = conversation;
   const thread = useChatStore((state) => state.threads[id]);
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   const guest = useChatStore((state) => state.guest);
   const { focused } = useWindowInfo();
   const messages = thread?.messages;

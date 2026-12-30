@@ -13,7 +13,7 @@ async function door({ request }: { request: Request }) {
   ] = await Promise.all([
     import("@/server/federation/news-door"),
     import("@/server/visits"),
-    import("@/server/chat-hub"),
+    import("@/server/live-hub"),
     import("@/server/redis"),
     import("@/server/audit"),
     import("@/lib/db"),

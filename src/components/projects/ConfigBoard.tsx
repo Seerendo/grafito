@@ -23,7 +23,7 @@ import {
 } from "@/app/projects/setup";
 import { toast } from "@/app/toast";
 import { useWindowRefresh } from "@/app/window-context";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";

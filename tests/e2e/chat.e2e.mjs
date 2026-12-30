@@ -52,7 +52,7 @@ for (const engine of engines) {
         page.on("pageerror", (error) => assert.fail(`${key}: ${error.message}`));
         pages[key] = page;
         // Listening before anybody writes: what came earlier is counted, but gives no notice.
-        const listening = page.waitForResponse("**/api/chat/stream", { timeout: 20_000 });
+        const listening = page.waitForResponse("**/api/live", { timeout: 20_000 });
         await page.reload();
         await listening;
       }
@@ -274,7 +274,7 @@ for (const engine of engines) {
       );
       let streams = 0;
       luis.context().on("request", (request) => {
-        if (request.url().endsWith("/api/chat/stream")) streams += 1;
+        if (request.url().endsWith("/api/live")) streams += 1;
       });
       const second = await luis.context().newPage();
       await second.goto(`${base}/`);
@@ -727,7 +727,7 @@ for (const engine of engines) {
       await query(`update chat_conversation set last_seq = last_seq + 1 where id = $1`, [id]);
       const hello = await eva.evaluate(async () => {
         const token = localStorage.getItem("grafito-auth.bearer-token");
-        const answer = await fetch("/api/chat/stream", {
+        const answer = await fetch("/api/live", {
           headers: { authorization: `Bearer ${token}` },
         });
         const reader = answer.body.getReader();
@@ -737,7 +737,7 @@ for (const engine of engines) {
       });
       assert.deepEqual(hello.marks, {});
       assert.equal(typeof hello.notices, "number");
-      assert.equal((await fetch(`${base}/api/chat/stream`)).status, 401);
+      assert.equal((await fetch(`${base}/api/live`)).status, 401);
     });
   });
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Notice, NoticeKind, NoticeTarget } from "@/domain/notices";
 import type { Sql } from "@/lib/db";
-import { tell } from "./chat-hub.ts";
+import { tell } from "./live-hub.ts";
 
 /**
  * The notices of the bell (domain/notices.ts). They are kept for whoever is not there and told at

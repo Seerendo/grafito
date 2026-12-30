@@ -5,7 +5,7 @@ import { t } from "@/app/i18n";
 import { fileLink, isPicture } from "@/app/projects/items";
 import { PLAIN, showTime } from "@/app/projects/look";
 import { tried, useSecretCheck } from "@/app/projects/work";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { isSmallText } from "@/domain/projects/secrets";
 import { formatBytes } from "@/domain/space";
 import { uuid } from "@/lib/uuid";

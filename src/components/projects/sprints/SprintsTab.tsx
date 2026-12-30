@@ -6,7 +6,7 @@ import { doneText, spanOf, SPRINT_STATE, unitOf } from "@/app/projects/sprints";
 import { ICON_BUTTON } from "@/app/projects/setup";
 import { failed, localDay, tried, useWorkNews } from "@/app/projects/work";
 import { viewOf } from "@/app/projects/views";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { addDays, dayNumber } from "@/domain/calendar/time";
 import { doneOf, scopeOf } from "@/domain/projects/sprint";
 import type { WorkOptions } from "@/server/projects/query";

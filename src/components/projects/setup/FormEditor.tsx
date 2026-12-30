@@ -11,7 +11,7 @@ import {
   type SetupType,
 } from "@/app/projects/setup";
 import { failed, type Failure } from "@/app/projects/work";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { nameOf, shownWhenSchema, type Field, type ShownWhen } from "@/domain/projects/fields";

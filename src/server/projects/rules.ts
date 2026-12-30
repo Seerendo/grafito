@@ -50,7 +50,7 @@ import {
 import { checkWhere, idsOf, type Reader } from "./query.ts";
 import { sweepHooks, tellHook } from "./work-hooks.ts";
 import { audienceOf } from "../chat.ts";
-import { tell } from "../chat-hub.ts";
+import { tell } from "../live-hub.ts";
 import { noteInChat } from "./chat-link.ts";
 import { sweepDeliveries } from "./code-hook.ts";
 import { sweepFindings } from "./findings.ts";

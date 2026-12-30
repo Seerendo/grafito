@@ -45,7 +45,7 @@ A guest is an account of the host, so much of this works already once the admini
 | -------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | Conversations and rights   | `src/server/chat.ts`                                                                        | Reused                                                   |
 | End-to-end encryption      | `src/domain/chat-crypto.ts`, `src/server/chat-keys.ts`                                      | Reused ([5.2](#52-encryption))                           |
-| Telling open browsers      | `src/server/chat-hub.ts`                                                                    | Reused by the new door                                   |
+| Telling open browsers      | `src/server/live-hub.ts`                                                                    | Reused by the new door                                   |
 | Who enters a call          | `enterCall` in `src/server/calls.ts`, passes in `src/server/livekit.ts`                     | Reused                                                   |
 | Calendars and who has them | `src/server/calendar.ts`, `src/server/calendar-events.ts`                                   | **Modify**: the permission to share outside              |
 | The browser asks a host    | `search.ts` and `search-door.ts` in `src/server/federation/`, `src/app/search-elsewhere.ts` | The pattern, with a pass of another type                 |
@@ -324,7 +324,7 @@ of the conversation (K5) goes apart, before or after.
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Shapes and limits         | `src/domain/federation/news.ts`                                                                                            |
 | The door                  | `src/server/federation/news-door.ts` and `src/routes/api/federation/news.ts`, over `guest-door.ts`, that the search shares |
-| What wakes a question     | `follow` in `src/server/chat-hub.ts`                                                                                       |
+| What wakes a question     | `follow` in `src/server/live-hub.ts`                                                                                       |
 | Whom one listens to       | `src/server/federation/listening.ts`, `src/components/account/Travels.tsx`                                                 |
 | Who asks, in the browser  | `src/app/news-elsewhere.ts` and `src/app/elsewhere.ts`; it is shown by `src/components/notices/Bell.tsx`                   |
 | The invitations           | `src/server/federation/invitations.ts`, `src/components/share/InviteOutside.tsx`                                           |

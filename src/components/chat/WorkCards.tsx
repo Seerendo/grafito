@@ -13,7 +13,7 @@ import { packageUpdate } from "@/server/packages.functions";
 import type { Step } from "@/server/projects/packages";
 import { workSteps } from "@/server/work-views.functions";
 import { Dot } from "../projects/parts";
-import { Avatar } from "./Avatar";
+import { Avatar } from "@/components/ui/Avatar";
 import { ToPackage } from "./ToPackage";
 
 /** Its form is only read by who takes a step. */

@@ -898,7 +898,7 @@ field: two people on it do get the 409. Writing it together, as notes are, is no
 
 ### 6.2 Live
 
-The connection there is (`src/server/chat-hub.ts`, `/api/chat/stream`) carries a new event
+The connection there is (`src/server/live-hub.ts`, `/api/live`) carries a new event
 `{type: "work", projectId, packageId, version}`: no title, no values. Two small changes: an audience
 `{project}`, resolved among those connected as `openMembers` does with an organization; and adding
 `work` to the events heard without the chat permission, or whoever lacks `chat.use` hears nothing.
@@ -1383,7 +1383,7 @@ New code goes in `src/domain/projects/`, `src/server/projects/`, `src/server/pro
 A simple list of packages goes in phase 2, on the first piece of `WorkQuery`; phase 4 completes it.
 
 **Files that exist and change**: `permissions.ts` and `notices.ts` (`src/domain/`), `vault/windows.ts`,
-`i18n/en.ts` and `en-mcp.ts`; in `src/server/`: `chat-hub.ts`, `transfer.ts`, `vault.ts`,
+`i18n/en.ts` and `en-mcp.ts`; in `src/server/`: `live-hub.ts`, `transfer.ts`, `vault.ts`,
 `history.ts` (phase 3), `orgs.ts`, `personal-data.ts`, `accounts.ts`, `mcp/tools.ts`; the taskbar and
 the desktop; `README.md`, `ARCHITECTURE.md`, `docs/PRIVACY.md` and `docs/SECURITY.md`. `extensions.ts` needs
 nothing: an extension with no service already works (`NO_SERVICE`).

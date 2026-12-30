@@ -61,7 +61,7 @@ import {
   targetOf,
   unreadNotices,
 } from "../../src/server/notices.ts";
-import { hangUp, membersAmong, openStream, tell } from "../../src/server/chat-hub.ts";
+import { hangUp, membersAmong, openStream, tell } from "../../src/server/live-hub.ts";
 import { peopleAllowed } from "../../src/server/people.ts";
 
 const db = new PGlite({ extensions: { pg_trgm } });

@@ -50,7 +50,7 @@ for (const engine of engines) {
         const { page } = await signIn(browser, people[key]);
         page.setDefaultTimeout(FAST);
         page.on("pageerror", (error) => assert.fail(`${key}: ${error.message}`));
-        const listening = page.waitForResponse("**/api/chat/stream", { timeout: 20_000 });
+        const listening = page.waitForResponse("**/api/live", { timeout: 20_000 });
         await page.reload();
         await listening;
         people[key].page = page;
@@ -164,7 +164,7 @@ for (const engine of engines) {
         `update chat_member set muted = true where conversation_id = $1 and user_id = $2`,
         [group, people.luis.userId],
       );
-      const listening = luis.waitForResponse("**/api/chat/stream", { timeout: 20_000 });
+      const listening = luis.waitForResponse("**/api/live", { timeout: 20_000 });
       await luis.reload();
       await listening;
       await field(page).fill("");

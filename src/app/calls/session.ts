@@ -18,7 +18,7 @@ import {
 import { create } from "zustand";
 import { choose, useChoices } from "@/app/calls/choices";
 import { onLeaving, useCallsLive } from "@/app/calls/live";
-import { onChatEvent, useChatLive } from "@/app/chat/live";
+import { onLive, useLive } from "@/app/live";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
 import {
@@ -623,7 +623,7 @@ export const STOPPED: Record<string, string> = {
 function heard(event: CallEvent): void {
   const { call, callId, phase } = get();
   if (!("callId" in event) || event.callId !== callId) return;
-  const me = useChatLive.getState().me;
+  const me = useLive.getState().me;
   if (event.do === "ended" && phase !== "ended") return end(t("La videollamada terminó."));
   if (event.do === "answer" && phase === "waiting") {
     const { mic, camera } = useChoices.getState();
@@ -667,7 +667,7 @@ function heard(event: CallEvent): void {
   }
 }
 
-onChatEvent((event) => {
+onLive((event) => {
   if (event.type === "call") heard(event.call);
   else if (event.type === "hello") {
     const { phase, callId } = get();

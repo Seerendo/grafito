@@ -8,7 +8,7 @@ import { NotRead } from "@/components/ui/NotRead";
 import { SearchField } from "@/components/ui/SearchField";
 import type { Conversation } from "@/domain/chat";
 import { chatList } from "@/server/chat.functions";
-import { Avatar } from "./Avatar";
+import { Avatar } from "@/components/ui/Avatar";
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 

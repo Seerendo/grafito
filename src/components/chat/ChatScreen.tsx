@@ -10,7 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useChatLive } from "@/app/chat/live";
+import { useLive } from "@/app/live";
 import {
   attachChat,
   goTo,
@@ -30,7 +30,7 @@ import { MIN_SEARCH, shortOf, unreadOf, type ChatMessage, type Conversation } fr
 import { plainOf } from "@/domain/chat-format";
 import { countLabel } from "@/domain/notices";
 import { chatSearch } from "@/server/chat.functions";
-import { Avatar } from "./Avatar";
+import { Avatar } from "@/components/ui/Avatar";
 import { NewChat } from "./ChatDialogs";
 import { EncryptionDialog, Protect, UnlockBar } from "./Encryption";
 import { Thread } from "./Thread";
@@ -474,7 +474,7 @@ function Entry({
   onOpen: () => void;
   onMenu: (event: React.MouseEvent) => void;
 }) {
-  const me = useChatLive((state) => state.me);
+  const me = useLive((state) => state.me);
   const online = useChatStore((state) => Boolean(item.peerId && state.online.has(item.peerId)));
   const writing = useChatStore((state) => state.typing[item.id]?.length ?? 0);
   const unread = unreadOf(item);

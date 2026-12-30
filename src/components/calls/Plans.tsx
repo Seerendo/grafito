@@ -25,7 +25,7 @@ import {
 import { useDesktopWindows } from "@/app/desktop-windows";
 import { t } from "@/app/i18n";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { Prose } from "@/components/projects/work/PackageParts";
 import { planOpen, planOver, type PlannedCall } from "@/domain/call-plans";
 import { copyText } from "@/lib/clipboard";

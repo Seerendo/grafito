@@ -3,7 +3,7 @@ import { showDay, showTime } from "@/app/projects/look";
 import { CODE_EVENT } from "@/app/projects/code-look";
 import { DAYS, PLAN_CHOICES } from "@/app/projects/package-form";
 import { fieldLabel, PURPOSE_LABEL, showMinutes, tried } from "@/app/projects/work";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import { LEVEL_LABEL } from "@/domain/classification";
 import { diffLines } from "@/domain/diff";
 import type { CodeEvent } from "@/domain/projects/code";

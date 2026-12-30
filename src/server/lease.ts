@@ -1,7 +1,7 @@
 import type { Sql } from "@/lib/db";
 import { DEFAULT_SESSION_TTL } from "@/domain/session";
 import { UnauthorizedError } from "@/lib/auth/verify.server";
-import { hangUp } from "@/server/chat-hub";
+import { hangUp } from "@/server/live-hub";
 import { livekitUrl } from "@/server/livekit";
 import { policyFloor } from "@/server/policy-floor";
 import { redisDropAllLeases, redisDropLease, redisHasLease, redisSetLease } from "@/server/redis";

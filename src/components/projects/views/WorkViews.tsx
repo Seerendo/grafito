@@ -40,7 +40,7 @@ import { asking, leaveReport, makeReport } from "@/app/projects/report";
 import { savePdf } from "@/app/projects/save-pdf";
 import { failed } from "@/app/projects/work";
 import { toast } from "@/app/toast";
-import { Sure } from "@/components/chat/Sure";
+import { Sure } from "@/components/ui/Sure";
 import type { ContextItem } from "@/components/ui/ContextMenu";
 import { MenuButton } from "@/components/ui/MenuButton";
 import { SearchField } from "@/components/ui/SearchField";

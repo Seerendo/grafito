@@ -8,7 +8,7 @@ import {
   talksOf,
 } from "../../../src/domain/federation/news.ts";
 import { guestRole } from "../../../src/domain/federation/guests.ts";
-import { follow, onlineAmong, tell } from "../../../src/server/chat-hub.ts";
+import { follow, onlineAmong, tell } from "../../../src/server/live-hub.ts";
 import { readIdentity } from "../../../src/server/federation/identity.ts";
 import {
   invite,

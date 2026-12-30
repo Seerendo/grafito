@@ -25,7 +25,7 @@ import {
 import { MAX_SEALED } from "../domain/chat-crypto.ts";
 import type { Sql } from "@/lib/db";
 import { attachFiles, dropFiles, type Erase } from "./chat-files.ts";
-import { membersAmong, type Audience } from "./chat-hub.ts";
+import { membersAmong, type Audience } from "./live-hub.ts";
 import { notice } from "./notices.ts";
 import { findable, isGuest } from "./guests.ts";
 
