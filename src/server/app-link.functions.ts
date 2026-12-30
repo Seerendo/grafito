@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
-import { allows, readUserProfile } from "@/server/profile";
+import { allows, profileAt, readUserProfile } from "@/server/profile";
 import { personName } from "@/server/access-trace";
 import { appDocument } from "@/server/app";
 import {
@@ -81,7 +81,8 @@ export const appPublish = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const owner = await publisher(context.userId, data);
     if ("error" in owner) return { ok: false as const, error: owner.error };
-    if (!allows(await readUserProfile(owner.sql, context.userId), PERMISSION.appsUse))
+    const profile = await readUserProfile(owner.sql, context.userId);
+    if (!allows(await profileAt(owner.sql, profile, owner.ownerId), PERMISSION.appsUse))
       return { ok: false as const, error: "Tu rol no permite crear aplicaciones." };
     return publishApp(owner.sql, owner.ownerId, data.docId, data.expiresAt);
   });

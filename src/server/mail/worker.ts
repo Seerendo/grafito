@@ -203,6 +203,7 @@ export class MailWorker {
         where sync_enabled and secret <> ''
           and status not in ('auth_error', 'expired', 'disconnected', 'deleting')
           and (next_sync_at is null or next_sync_at <= ${now})
+          and module_open('correo', user_id)
           and not (provider = any(string_to_array(${policy.pausedProviders.join(",")}, ',')))
         order by next_sync_at nulls first limit 500
       `;

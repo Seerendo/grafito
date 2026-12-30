@@ -747,6 +747,7 @@ async function allowedAmong(sql: Sql, actorId: string, asked: readonly string[])
       exists (select 1 from app_admin a where a.user_id = u.id)
       or exists (select 1 from app_user_role r join app_role_permission p on p.role_id = r.role_id
         where r.user_id = u.id and p.permission_key = 'chat.use'))
+      and module_open('chat', u.id)
     order by u.name
   `;
 }

@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { apiError } from "@/server/api";
 import { boundedText } from "@/server/bounded-body";
-import { gitEnabled, readLink, runLink, startGitSync } from "@/server/git/sync";
+import { readLink, runLink, startGitSync } from "@/server/git/sync";
+import { moduleOnFor } from "@/server/switches";
 
 /**
  * POST /api/git/hook/:id triggers immediate optional repository synchronization. GitHub signs
@@ -29,7 +30,8 @@ export const Route = createFileRoute("/api/git/hook/$id")({
         const { getSql } = await import("@/lib/db");
         const sql = await getSql();
         const link = await readLink(sql, params.id);
-        if (!link || !(await gitEnabled(sql))) return apiError(404, "Ese enlace no existe.");
+        if (!link || !(await moduleOnFor(sql, "git", link.user_id)))
+          return apiError(404, "Ese enlace no existe.");
         const body = await boundedText(request, MAX_BODY);
         if (body === null) return apiError(413, "El aviso es demasiado grande.");
         const expected = `sha256=${createHmac("sha256", link.hook_secret).update(body).digest("hex")}`;

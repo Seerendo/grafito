@@ -1,6 +1,6 @@
 # Modules: design
 
-> **Status: phases 0 to 4 are built (2026-12-30): twenty modules have a switch and go through one door; what is left is choosing them by organization, and the minimum by default.** Analysed commit: `effbffc`, version 1.0.0,
+> **Status: phases 0 to 5 are built (2026-12-30): twenty modules have a switch, go through one door and can be for only some organizations; what is left is the minimum by default.** Analysed commit: `effbffc`, version 1.0.0,
 > 139 migrations.
 > The recommended option was taken at each decision ([section 9](#9-decisions)); any of them can be changed before its phase.
 
@@ -236,7 +236,7 @@ that was not off before.**
 | **2. Untying** (done)            | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
 | **3. People's modules** (done)   | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
 | **4. Documents' modules** (done) | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
-| **5. By organization**           | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
+| **5. By organization** (done)    | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
 | **6. The minimum by default**    | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
 | **7. The first of the ERP**      | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
 
@@ -337,6 +337,32 @@ Found and left as it was: whoever only reads a table sees the public link of its
 
 Left from phase 3, as it was: the REST API does not look at `api.use` once a token is made, so taking it from a role does not stop the
 tokens it had; turning the API off, or revoking them, does. Changing it could break programs that work today.
+
+### What phase 5 left
+
+In **Extensiones**, each one says which organizations have it: all, as before, or only some with those below them, and whether
+whoever is in none has it too. Migration `0138_modules_by_org.sql`; nothing changes until somebody chooses.
+
+- **Whose it is.** A workspace and a Carpeta Personal have an owner in the database, and that is enough to know the place of a
+  document: `module_open(module, owner)`. `placed` in the registry says which modules go by it; the others go by the person. Asked
+  for all, nothing more is read from the database; chosen, the answer is kept five seconds.
+- **For a person**, a module their organizations do not have is as off: its permission is gone (`closedKeys`), and with it its
+  windows, functions, notices, assistants, disks and tokens. They are not found in its lists of people either.
+- **For a document**, the role still says who may, and the place whether it can be: `profileAt`. The browser knows by each share
+  (`closed` of `sharedWithMe`), so what it offers is what the server allows.
+- **Proyectos** keeps what the choice always meant: where new ones are made. Those there are go on for whoever is in them, and somebody put
+  in one has the window at once. It is hidden only from whoever is in no project and in no organization with them, unless they set the projects up.
+  What **Administración → Proyectos → Organizaciones** says is this same choice, with the permission it had.
+- **Mesa de ayuda** goes by the organization of the project.
+- **H7** is gone: with the only one chosen deleted it is for none, and both screens say so.
+- **What waits**: mail is not brought nor sent, folders are not synchronized with Git, and alerts of the calendar go by unsent, for whoever
+  goes without. It goes on when they have it again.
+
+Left as it is:
+
+- The copy of the vaults in Grafeno and the profiles of the discovery are made for everybody: it is only who may look that changes.
+- The clocks of the service desk stop when it is off for all. In one organization that goes without it, they go on counting.
+- A channel of the chat is seen by those of its organization who have the chat.
 
 ## 8. New modules of the ERP
 

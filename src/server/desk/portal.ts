@@ -18,6 +18,7 @@ import { tellPeople, tellWork } from "@/server/projects/package-news";
 import { sendConfirm } from "./mail-out";
 import { mayGoOut, publicUrl, queueMail } from "./outbox";
 import { digest, intakeActor, openTicket } from "./tickets";
+import { deskAt } from "./place";
 
 /**
  * The pages of who asks, without an account: the form of a queue, the button that confirms an
@@ -42,7 +43,8 @@ type Door = { id: string; project_id: string; intake_by: string | null; level: L
 /** Whether what comes in through a queue may, with who answers for it. */
 async function holds(sql: Sql, queue: Door): Promise<string> {
   const by = queue.intake_by;
-  if (!(await moduleOn(sql, "mesa"))) throw new ProjectError(MODULE_OFF, "missing");
+  if (!(await moduleOn(sql, "mesa")) || !(await deskAt(sql, { projectId: queue.project_id })))
+    throw new ProjectError(MODULE_OFF, "missing");
   if (
     !by ||
     !(await readPolicy(sql))[queue.level].publicLink ||

@@ -56,6 +56,9 @@ export function inRole(key: string): boolean {
   return grants.all || grants.keys.has(key) || grants.off.has(key);
 }
 
+/** Whether what it opens is off for them. */
+export const isClosed = (key: string): boolean => grants.off.has(key);
+
 export function subscribePermissions(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

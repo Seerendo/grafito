@@ -27,6 +27,7 @@ import { MediaPlayer } from "@/components/ui/MediaPlayer";
 import { TableView } from "./TableView";
 import { useCanLink } from "@/app/manual-links";
 import { usePermissions } from "@/app/permissions";
+import { isOn, usePlace } from "@/app/places";
 import { usePluginEnabled } from "@/app/plugins";
 import { mediaKind } from "@/domain/media";
 import { PERMISSION } from "@/domain/permissions";
@@ -86,7 +87,8 @@ export function FileView({
   pictures?: Pictures;
 }) {
   const can = usePermissions();
-  const mayChange = mayChangeFile(file.name);
+  usePlace(shareId);
+  const mayChange = mayChangeFile(file.name, shareId);
   // Table rows live on the server, not in the file object.
   if (isTableName(file.name)) {
     // Public links have no session; tables are available only inside Grafito.
@@ -211,7 +213,7 @@ function OwnFile({
   const found = useFoundPlace(docId);
   const can = usePermissions();
   const canLink = useCanLink();
-  const linksOn = usePluginEnabled("vinculos");
+  const linksOn = usePluginEnabled("vinculos") && isOn(PERMISSION.linksManage);
   const onFocused = useCallback(() => setFocusAnchor(null), [setFocusAnchor]);
   const pdf: PdfLinking = {
     links: (linksOn && documents.find((item) => item.id === docId)?.links) || [],
@@ -317,8 +319,8 @@ function FileBody({
 }) {
   const kind = kindOf(file.mime, file.name);
   const [failures, setFailures] = useState(0);
-  const officeEnabled = useOfficeEnabled();
-  const signs = usePluginEnabled("firmas");
+  const officeEnabled = useOfficeEnabled(office?.shareId);
+  const signs = usePluginEnabled("firmas") && isOn(PERMISSION.signaturesUse, office?.shareId);
   const canOpen = Boolean(office) && officeEnabled && isOfficeFile(file.name);
   // Open selected Office documents directly in the editor. If closed within the editor, leave a reopen button.
   const [closed, setClosed] = useState(false);

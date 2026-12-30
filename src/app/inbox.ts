@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
+import { setPlaces } from "@/app/places";
 import { useVault } from "@/app/vault/store";
 import { sharedWithMe } from "@/server/share.functions";
 
@@ -25,6 +26,7 @@ export function refreshInbox(): Promise<void> {
   reading ??= sharedWithMe()
     .then((items) => {
       readAt = Date.now();
+      setPlaces(items);
       if (useVault.getState().owner === owner)
         useInboxStore.setState({ owner, items, unread: false });
     })

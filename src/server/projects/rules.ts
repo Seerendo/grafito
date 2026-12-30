@@ -50,7 +50,7 @@ import {
 import { checkWhere, idsOf, type Reader } from "./query.ts";
 import { sweepHooks, tellHook } from "./work-hooks.ts";
 import { audienceOf } from "../chat.ts";
-import { moduleOn } from "../switches.ts";
+import { moduleOnFor } from "../switches.ts";
 import { tell } from "../live-hub.ts";
 import { noteInChat } from "./chat-link.ts";
 import { sweepDeliveries } from "./code-hook.ts";
@@ -402,7 +402,8 @@ async function act(doing: Doing, action: Action): Promise<Said> {
     // That there is one, and what it matched, is already saying too much.
     if (row!.reserved) return { text: "No avisó en el chat: el paquete es reservado." };
     const ref = formatRef(row!.code, Number(row!.number));
-    if (!(await moduleOn(tx, "chat"))) return { text: "No avisó en el chat: está desactivado." };
+    if (!(await moduleOnFor(tx, "chat", actor.id)))
+      return { text: "No avisó en el chat: está desactivado." };
     const { conversation, message } = await noteInChat(
       tx,
       actor.id,

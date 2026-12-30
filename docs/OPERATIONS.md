@@ -383,6 +383,8 @@ looking at all the projects at once, about one second. The figures and what was 
   back everything, its public links too.
 - The role does not have its permission, in **Usuarios y permisos → Roles → Herramientas**. The roles there were got them when
   updating; one made afterwards has to be given them.
+- The organization the document is of does not have it: what counts is that of its workspace, or those of the owner of the Carpeta
+  Personal, and not those of whoever opens it.
 
 ## WebDAV
 
@@ -537,6 +539,8 @@ conexión**):
 - One that is on and loses its service is paused, not turned off: the app
   hides it (the graph, **Nuevo documento LaTeX**, compiling) and the
   administrator's choice stays. Open pages notice within a minute.
+- Under its name it says which organizations have it. Press it to choose only some; those below have it too. With none left, because
+  the one chosen was deleted, it says **Ninguna organización**: nobody has it but whoever is in none, if that is marked.
 - When the service answers again it resumes on its own. Grafo copies what
   changed meanwhile and checks at once which vaults Grafeno still holds, in
   case it restarted empty.

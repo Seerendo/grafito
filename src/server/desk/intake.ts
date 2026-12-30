@@ -96,6 +96,7 @@ export async function tendIntake(sql: Sql): Promise<void> {
     select q.id, q.project_id, q.intake_by, q.authserv_id, a.id as account_id, a.email,
       coalesce(q.mail_since, 0) as since, f.locale
     from desk_queue q join mail_account a on a.id = q.mail_account_id
+    join project p on p.id = q.project_id and module_open_org('mesa', p.org_id)
     left join app_profile f on f.user_id = q.intake_by where q.state = 'on' order by q.id
   `;
   for (const queue of queues) {

@@ -10,6 +10,7 @@ import {
   type CalendarEvent,
   type EventRow,
 } from "./calendar-events.ts";
+import { moduleOnFor } from "./switches.ts";
 
 /**
  * Alerts of events and reminders. On screen they reach everyone who shows the calendar: an open
@@ -87,6 +88,7 @@ export async function flushAlerts(
       const event = expand(row, start, start + 1).find((one) => one.start === start);
       if (!event) return;
       try {
+        if (!(await moduleOnFor(sql, "calendario", row.created_by))) return;
         // They may no longer see the calendar they wrote it in.
         const calendar = await calendarFor(sql, row.created_by, row.calendar_id, "read");
         const locale: Locale = row.locale === "en" ? "en" : "es";

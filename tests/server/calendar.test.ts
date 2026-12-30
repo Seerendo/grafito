@@ -27,6 +27,7 @@ import {
   type CalendarEvent,
   type EventInput,
 } from "../../src/server/calendar-events.ts";
+import { moduleTables } from "./module-tables.ts";
 
 const db = new PGlite();
 const query = async (text: string, values: unknown[] = []) => (await db.query(text, values)).rows;
@@ -65,6 +66,7 @@ await db.exec(`
 await db.exec(
   await readFile(new URL("../../migrations/0071_calendar.sql", import.meta.url), "utf8"),
 );
+await db.exec(await moduleTables());
 await db.exec(`insert into workspace values ('otra','ws2','raiz2','share2')`);
 
 const utc = (text: string) => Date.parse(`${text}Z`);

@@ -10,7 +10,7 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 
 |                  | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
 | ---------------- | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
-| `nucleo`         |              167 |     25 |              26 |               6 |      13 |       4 |          24 |      64 |
+| `nucleo`         |              167 |     25 |              26 |               6 |      13 |       4 |          24 |      65 |
 | `vinculos`       |                  |        |               2 |                 |         |         |           1 |         |
 | `grafo`          |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
 | `descubrimiento` |                4 |        |                 |               1 |         |         |           1 |       5 |
@@ -32,7 +32,7 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `asistentes`     |                  |      1 |                 |                 |         |         |           1 |         |
 | `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
-| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **48** | **225** |
+| **Total**        |          **588** | **88** |         **105** |          **33** |  **24** |  **40** |      **48** | **226** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -96,7 +96,7 @@ their module off and on would not show what breaks. What phase 1 needed was writ
 
 **Permissions** (24): `admin.access`, `auth.manage`, `files.delete`, `files.download`, `files.upload`, `mail.manage`, `monitor.view`, `notes.create`, `notes.delete`, `notes.edit`, `notes.export`, `notes.read`, `notes.share`, `orgs.manage`, `plugins.manage`, `portfolios.manage`, `roles.manage`, `security.manage`, `session.manage`, `sources.manage`, `space.manage`, `users.create`, `users.delete`, `users.update`
 
-**Tables** (64): `access_event`, `access_grant_log`, `account`, `api_token`, `app_admin`, `app_lease`, `app_log`, `app_org`, `app_org_member`, `app_permission`, `app_plugin`, `app_profile`, `app_role`, `app_role_permission`, `app_secret_note`, `app_setting`, `app_source`, `app_temp_access`, `app_user_role`, `audit_event`, `auth_provider`, `blob_crypto`, `blob_deletion`, `blob_migration_failure`, `blob_upload`, `blob_upload_part`, `content_index`, `desktop_layout`, `doc_comment`, `doc_index`, `file_blob`, `folder_class`, `index_run`, `index_state`, `notice`, `published_doc`, `published_portfolio`, `session`, `share_grant`, `share_item`, `share_org_grant`, `share_org_member`, `share_public_exclusion`, `space_member`, `space_portfolio`, `space_user`, `trash_link`, `twoFactor`, `upload_claim`, `user`, `vault_derivation`, `vault_doc`, `vault_doc_version`, `vault_portfolio`, `vault_state`, `verification`, `workspace`, `workspace_access`, `workspace_default_access`, `workspace_doc_access`, `workspace_doc_default`, `workspace_download`, `workspace_effective_access`, `workspace_person`
+**Tables** (65): `access_event`, `access_grant_log`, `account`, `api_token`, `app_admin`, `app_lease`, `app_log`, `app_org`, `app_org_member`, `app_permission`, `app_plugin`, `app_profile`, `app_role`, `app_role_permission`, `app_secret_note`, `app_setting`, `app_source`, `app_temp_access`, `app_user_role`, `audit_event`, `auth_provider`, `blob_crypto`, `blob_deletion`, `blob_migration_failure`, `blob_upload`, `blob_upload_part`, `content_index`, `desktop_layout`, `doc_comment`, `doc_index`, `file_blob`, `folder_class`, `index_run`, `index_state`, `module_org`, `notice`, `published_doc`, `published_portfolio`, `session`, `share_grant`, `share_item`, `share_org_grant`, `share_org_member`, `share_public_exclusion`, `space_member`, `space_portfolio`, `space_user`, `trash_link`, `twoFactor`, `upload_claim`, `user`, `vault_derivation`, `vault_doc`, `vault_doc_version`, `vault_portfolio`, `vault_state`, `verification`, `workspace`, `workspace_access`, `workspace_default_access`, `workspace_doc_access`, `workspace_doc_default`, `workspace_download`, `workspace_effective_access`, `workspace_person`
 
 ## vinculos
 

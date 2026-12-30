@@ -152,6 +152,9 @@ export async function peopleBelow(
   );
 }
 
+/** The module a permission is of, when people without it are not to be found. */
+const OF: Record<string, string> = { "chat.use": "chat", "calls.use": "videollamadas" };
+
 /** The first people whose role has a permission, but for whoever asks, who may find them. */
 export async function peopleAllowed(
   sql: Sql,
@@ -169,6 +172,10 @@ export async function peopleAllowed(
           select 1 from app_user_role r join app_role_permission p on p.role_id = r.role_id
           where r.user_id = u.id and p.permission_key = ${param(permission)})
         or exists (select 1 from app_admin a where a.user_id = u.id))`,
+      // Whoever is put in a project has the projects by that.
+      ...(OF[permission]
+        ? [(param: (value: unknown) => string) => `module_open(${param(OF[permission])}, u.id)`]
+        : []),
       (param) => `u.id <> ${param(asker)}`,
       ...(sight
         ? [

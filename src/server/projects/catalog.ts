@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { ProjectError, type Actor } from "./access.ts";
 import type { Tag } from "./projects.ts";
+import { readReach, saveReach } from "@/server/module-reach";
 
 /**
  * What is common to every project: the roles there are in them, the states and the priorities.
@@ -43,9 +44,11 @@ export async function readCatalog(sql: Sql): Promise<{
   roles: CatalogRole[];
   rights: RoleRights[];
   choices: CatalogChoice[];
+  /** Those that have projects, when only some do. */
   orgIds: string[];
+  someOrgs: boolean;
 }> {
-  const [roles, choices, orgs, rights] = await Promise.all([
+  const [roles, choices, reach, rights] = await Promise.all([
     sql<CatalogRole>`
       select r.id, r.name, r.level, r.archived,
         (select count(distinct m.project_id)::int from project_member m where m.role_id = r.id) as projects
@@ -55,13 +58,13 @@ export async function readCatalog(sql: Sql): Promise<{
       select id, kind, name, color, category, archived from work_choice
       order by kind, archived, position, id
     `,
-    sql<{ org_id: string }>`select org_id from project_org_enabled order by org_id`,
+    readReach(sql, "proyectos"),
     sql<RoleRights>`
       select role_id as "roleId", type_id as "typeId", sees, edits, creates, comments, deletes
       from project_role_type order by role_id, type_id
     `,
   ]);
-  return { roles, rights, choices, orgIds: orgs.map((org) => org.org_id) };
+  return { roles, rights, choices, orgIds: reach.orgIds, someOrgs: reach.some };
 }
 
 export function requireConfigures(actor: Actor): void {
@@ -225,11 +228,5 @@ async function keepsStatus(
 /** The organizations that have projects; none, all of them. Those that exist already stay. */
 export async function setProjectOrgs(sql: Sql, actor: Actor, ids: string[]): Promise<void> {
   requireConfigures(actor);
-  await sql.transaction(async (tx) => {
-    await tx`delete from project_org_enabled`;
-    await tx`
-      insert into project_org_enabled (org_id)
-      select id from app_org where id = any(string_to_array(${ids.join("\n")}, E'\\n'))
-    `;
-  });
+  await saveReach(sql, "proyectos", { some: ids.length > 0, orgIds: ids });
 }

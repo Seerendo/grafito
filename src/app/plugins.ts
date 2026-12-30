@@ -41,9 +41,9 @@ export function usePluginActive(id: string): boolean {
 
 let asking: Promise<void> | null = null;
 
-/** Load the flags when this page has none or they are older than a minute. */
-export function refreshPluginFlags(): Promise<void> {
-  if (pluginFlagsFresh()) return Promise.resolve();
+/** Load the flags when this page has none or they are older than a minute, or at once. */
+export function refreshPluginFlags(now = false): Promise<void> {
+  if (!now && pluginFlagsFresh()) return Promise.resolve();
   asking ??= import("@/server/admin.functions")
     .then(({ listPlugins }) => listPlugins())
     .then((next) => {

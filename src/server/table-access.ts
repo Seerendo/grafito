@@ -1,6 +1,6 @@
 import { PERMISSION, type PermissionKey } from "@/domain/permissions";
 import { requireLease } from "@/server/lease";
-import { allows, readUserProfile } from "@/server/profile";
+import { allows, profileAt, readUserProfile } from "@/server/profile";
 import { editableTarget, grantedDocOwner } from "@/server/share";
 import type { Viewer } from "@/server/table-refs";
 
@@ -17,21 +17,23 @@ export async function tableAccess(
   const sql = await requireLease(userId);
   const profile = await readUserProfile(sql, userId);
   const actor = profile.displayName || profile.loginName;
-  /** Whether their role has what it takes, whatever this document lets them. */
-  const may = allows(profile, key);
-  const mayRead = allows(profile, PERMISSION.notesRead);
-  const mayEdit = allows(profile, PERMISSION.notesEdit) && may;
-  if (!mayRead || (write && !mayEdit)) return null;
+  if (!allows(profile, PERMISSION.notesRead)) return null;
+  const edits = allows(profile, PERMISSION.notesEdit);
   const viewer: Viewer = { userId, calendar: allows(profile, PERMISSION.calendarUse) };
-  if (!input.shareId) return { sql, ownerId: userId, canEdit: mayEdit, actor, viewer, may };
-  const { shareId } = input;
-  // Another table its relations point to: only what this person can open through the same share.
-  viewer.reads = async (tableId: string) =>
-    tableId === input.docId || (await grantedDocOwner(sql, userId, shareId, tableId)) !== null;
-  const editable = mayEdit ? await editableTarget(sql, userId, input.shareId, input.docId) : null;
-  if (write)
-    return editable ? { sql, ownerId: editable.ownerId, canEdit: true, actor, viewer, may } : null;
-  const ownerId =
-    editable?.ownerId ?? (await grantedDocOwner(sql, userId, input.shareId, input.docId));
-  return ownerId ? { sql, ownerId, canEdit: Boolean(editable), actor, viewer, may } : null;
+  const { docId, shareId } = input;
+  let editable = edits;
+  let ownerId: string | null = userId;
+  if (shareId) {
+    // Another table its relations point to: only what this person can open through the same share.
+    viewer.reads = async (tableId: string) =>
+      tableId === docId || (await grantedDocOwner(sql, userId, shareId, tableId)) !== null;
+    const target = edits ? await editableTarget(sql, userId, shareId, docId) : null;
+    editable = Boolean(target);
+    ownerId = target?.ownerId ?? (await grantedDocOwner(sql, userId, shareId, docId));
+  }
+  if (!ownerId) return null;
+  /** Whether their role has what it takes where it is, whatever this document lets them. */
+  const may = allows(await profileAt(sql, profile, ownerId), key);
+  const canEdit = editable && may;
+  return write && !canEdit ? null : { sql, ownerId, canEdit, actor, viewer, may };
 }

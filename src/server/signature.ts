@@ -25,6 +25,7 @@ import { decodeSignatureImage, pdfPageCount, stampSignature } from "@/server/sig
 import { isSigningCopy, signingCopy, signingCopyOf } from "@/server/signature-copy";
 import { getDoc, replaceFile, VaultError } from "@/server/vault";
 import type { Document } from "@/domain/vault/types";
+import { MODULE_OFF, moduleOnFor } from "@/server/switches";
 
 /**
  * PDF signatures from migrations 0030/0033. Editors assign rectangles; recipients sign once
@@ -743,6 +744,7 @@ export async function signPdfBox(
   if (!(await readableBy(sql, input.userId, row.owner_id, row.doc_id))) {
     return { ok: false, error: "Ya no tienes acceso a este documento." };
   }
+  if (!(await moduleOnFor(sql, "firmas", row.owner_id))) return { ok: false, error: MODULE_OFF };
   const box: SignatureBox = {
     page: Number(row.page),
     x: Number(row.box_x),
@@ -907,6 +909,8 @@ export async function decideSignature(
   if (!(await readableBy(sql, input.userId, row.owner_id, row.doc_id))) {
     return { ok: false, error: "Ya no tienes acceso a este documento." };
   }
+  if (input.status === "signed" && !(await moduleOnFor(sql, "firmas", row.owner_id)))
+    return { ok: false, error: MODULE_OFF };
   const doc = await getDoc(sql, row.owner_id, row.doc_id);
   if (!doc) return { ok: false, error: "Esta nota ya no existe." };
   await sql`
@@ -946,6 +950,7 @@ export async function pendingSignatures(sql: Sql, userId: string): Promise<Pendi
   const shares = rows.some((row) => row.owner_id !== userId) ? await sharedWith(sql, userId) : [];
   const out: PendingSignature[] = [];
   for (const row of rows) {
+    if (!(await moduleOnFor(sql, "firmas", row.owner_id))) continue;
     let shareId: string | null = null;
     if (row.owner_id !== userId) {
       for (const share of shares) {

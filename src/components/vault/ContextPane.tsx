@@ -23,12 +23,12 @@ import {
 } from "@/domain/vault/links";
 import type { ManualKind } from "@/domain/vault/types";
 import { useCanLink } from "@/app/manual-links";
+import { isOn } from "@/app/places";
 import { usePluginEnabled } from "@/app/plugins";
 import { commitSharedLink, resolveLink, useSharedTrees } from "@/app/shared-links";
 import { useSharedView } from "@/app/shared-view";
 import { useDesktopView } from "@/app/desktop-view";
 import { useActiveDocument, useVault } from "@/app/vault/store";
-import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { t } from "@/app/i18n";
 import { linkKey, type TextAnchor } from "@/domain/vault/anchor";
@@ -104,7 +104,8 @@ export function ContextPane({
   const setMode = useVault((state) => state.setMode);
   const setDialog = useVault((state) => state.setDialog);
   const canLink = useCanLink();
-  const linksOn = usePluginEnabled("vinculos");
+  const linksOn = usePluginEnabled("vinculos") && isOn(PERMISSION.linksManage);
+  const canLinkThere = useCanLink(sharedTree?.share.id);
   const removeManualLink = useVault((state) => state.removeManualLink);
   const setFocusAnchor = useVault((state) => state.setFocusAnchor);
   const mode = useVault((state) => state.mode);
@@ -147,7 +148,7 @@ export function ContextPane({
     );
     const opened = sharedDocuments.find((item) => item.id === sharedDoc.id);
     if (opened) {
-      const canLinkShared = canLink && canEditSharedDocument(sharedTree, opened);
+      const canLinkShared = canLinkThere && canEditSharedDocument(sharedTree, opened);
       const openSharedTarget = (id: string, anchor?: TextAnchor) => {
         if (anchor) setFocusAnchor({ docId: id, anchor });
         const tree = useSharedView.getState().tree;

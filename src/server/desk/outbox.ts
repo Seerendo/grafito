@@ -55,6 +55,7 @@ export async function askHowItWent(sql: Sql, now = Date.now()): Promise<void> {
   const rows = await sql<{ id: string }>`
     select w.id from work_package w join desk_ticket t on t.package_id = w.id
     join work_choice s on s.id = w.status_id
+    join project p on p.id = w.project_id and module_open_org('mesa', p.org_id)
     where w.closed_at > ${now - 24 * 60 * MINUTE}::bigint and w.closed_at < ${now - 5 * MINUTE}::bigint
       and s.category = 'done' and w.deleted_at is null and t.verified and t.rating is null
       and not exists (select 1 from desk_mail m where m.package_id = w.id and m.kind = 'survey')

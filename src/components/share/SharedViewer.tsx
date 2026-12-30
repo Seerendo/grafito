@@ -112,7 +112,7 @@ export function SharedViewer({
   index?: boolean;
 }) {
   const ordered = useMemo(() => orderDocuments(tree), [tree]);
-  const canLink = useCanLink();
+  const canLink = useCanLink(signedIn ? tree.share.id : undefined);
   // Shared for editing is not enough: who visits from another instance may only read at first.
   const roleEdits = useCan(PERMISSION.notesEdit);
   const [ownId, setOwnId] = useState<string | null>(startId ?? ordered[0]?.id ?? null);
@@ -637,7 +637,9 @@ export function SharedViewer({
                 shareId={tree.share.id}
                 editing={
                   active.file
-                    ? docWritable && Boolean(onChange) && editsInPlace(active.file.name)
+                    ? docWritable &&
+                      Boolean(onChange) &&
+                      editsInPlace(active.file.name, tree.share.id)
                     : editing
                 }
                 shared

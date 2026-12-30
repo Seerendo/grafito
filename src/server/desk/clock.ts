@@ -19,8 +19,9 @@ export async function tendClocks(sql: Sql, now = Date.now()): Promise<void> {
   if (!(await claimJob(sql, "desk-clocks", 30_000, now))) return;
   const due = await sql<{ package_id: string; project_id: string }>`
     select distinct c.package_id, w.project_id from (
-      select package_id from desk_clock where look_at <= ${now}::bigint
-      order by look_at limit ${AT_ONCE}) c
+      select k.package_id from desk_clock k join work_package t on t.id = k.package_id
+      join project p on p.id = t.project_id and module_open_org('mesa', p.org_id)
+      where k.look_at <= ${now}::bigint order by k.look_at limit ${AT_ONCE}) c
     join work_package w on w.id = c.package_id
   `;
   for (const one of due) await lookAt(sql, one.package_id, one.project_id, now);

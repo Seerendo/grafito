@@ -706,5 +706,115 @@ describe("modules", { timeout: 1_800_000 }, () => {
     }
   });
 
+  test("a module for one organization: each person and each document by where they are", async () => {
+    const [north, south] = [`${org}-norte`, `${org}-sur`];
+    const both = await member("e2emod-ada");
+    const one = await member("e2emod-eva");
+    const nameOf = async (id) =>
+      (await query(`select name from "user" where id = $1`, [id]))[0].name;
+    for (const id of [north, south])
+      await query("insert into app_org (id, name) values ($1, $1)", [id]);
+    for (const [id, user] of [
+      [north, both],
+      [south, both],
+      [south, one],
+    ])
+      await query("insert into app_org_member (org_id, user_id) values ($1, $2)", [
+        id,
+        user.userId,
+      ]);
+    const visits = [];
+    try {
+      for (const user of [both, one]) await apiKey(user);
+      const table = async (user, title) => {
+        const answer = await mcpTool(user, "create_table", {
+          title,
+          columns: "Nombre",
+          portfolio_id: user.dest,
+        });
+        assert.equal(answer.error, false, JSON.stringify(answer.data));
+        return answer.data.id;
+      };
+      const share = async (from, to, item) => {
+        const given = await mcpTool(from, "set_permission", {
+          item,
+          to: await nameOf(to.userId),
+          access: "edit",
+        });
+        assert.equal(given.error, false, JSON.stringify(given.data));
+        const [row] = await query(
+          "select id from share_item where owner_id = $1 and target_id = $2",
+          [from.userId, item],
+        );
+        return row.id;
+      };
+      const ofBoth = await share(both, one, await table(both, "Tabla de Ada"));
+      const ofOne = await share(one, both, await table(one, "Tabla de Eva"));
+
+      // The administrator leaves the tables to one of the two.
+      await openAdmin(page, "Extensiones");
+      const row = page.locator('[data-extension="tablas"]');
+      await row.getByRole("button", { name: "Todas las organizaciones" }).click();
+      const dialog = page.getByRole("dialog", { name: "Tablas y formularios" });
+      await dialog.getByLabel("Solo algunas organizaciones").check();
+      await dialog.getByPlaceholder("Buscar organización").fill(north);
+      await dialog.getByLabel(north, { exact: true }).check();
+      await dialog.getByRole("button", { name: "Guardar" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await row.getByRole("button", { name: "1 organización", exact: true }).waitFor();
+      await new Promise((resolve) => setTimeout(resolve, 5_500));
+
+      const enter = async (user) => {
+        const visit = await signIn(browser, user);
+        visit.page.on("pageerror", (error) => errors.push(error.message));
+        visits.push(visit.context);
+        return visit.page;
+      };
+      const offers = async (tab) => {
+        await tab.goto(`${base}/`);
+        await folderMenu(tab);
+        await tab.getByRole("menuitem", { name: "Nuevo", exact: true }).click();
+        const menu = tab.getByRole("menu", { name: "Nuevo", exact: true });
+        await menu.waitFor();
+        return (await menu.getByRole("menuitem").allInnerTexts()).map((name) => name.trim());
+      };
+      const [hers, his] = [await enter(both), await enter(one)];
+      assert.ok((await offers(hers)).includes("Tabla"), "one of theirs has it");
+      const without = await offers(his);
+      assert.ok(!without.includes("Tabla") && !without.includes("Aplicación"), without.join());
+      assert.ok(without.includes("Nota"));
+
+      const change = (tab) => tab.getByRole("button", { name: "Importar CSV" });
+      const open = async (tab, id, title) => {
+        await tab.goto(`${base}/shared/${id}`);
+        await tab.getByText(title).first().waitFor();
+        await tab.getByText("Nombre").first().waitFor();
+      };
+      // Whoever has none of their own works on the one of somebody who has them.
+      await open(his, ofBoth, "Tabla de Ada");
+      await change(his).first().waitFor();
+      // And whoever has them only reads the one of where there are none.
+      await open(hers, ofOne, "Tabla de Eva");
+      assert.equal(await change(hers).count(), 0);
+
+      // The only one chosen is deleted: it is for none, and not for all.
+      await query("delete from app_org where id = $1", [north]);
+      await openAdmin(page, "Extensiones");
+      const none = row.getByRole("button", { name: "Ninguna organización" });
+      await none.click();
+      await dialog.getByLabel("Todas las organizaciones").check();
+      await dialog.getByRole("button", { name: "Guardar" }).click();
+      await row.getByRole("button", { name: "Todas las organizaciones" }).waitFor();
+      await new Promise((resolve) => setTimeout(resolve, 5_500));
+      assert.ok((await offers(his)).includes("Tabla"));
+    } finally {
+      await query(`update app_plugin set scope = 'all' where id = 'tablas'`);
+      for (const context of visits) await context.close();
+      await query("delete from app_org where id = any(string_to_array($1, ','))", [
+        `${north},${south}`,
+      ]);
+    }
+  });
+
   test("no screen threw an error", () => assert.deepEqual(errors, []));
 });

@@ -3,7 +3,7 @@ import { blockUnsafeBlob } from "./clamav";
 import { PERMISSION } from "@/domain/permissions";
 import { isDrawingName } from "@/domain/vault/drawing";
 import type { UserProfile } from "@/server/profile";
-import { allows } from "@/server/profile";
+import { allows, profileAt } from "@/server/profile";
 import { editableTarget } from "@/server/share";
 import { maxUploadBytes, putBlob } from "@/server/blobs";
 import { fileMark } from "@/server/file-mark";
@@ -29,12 +29,12 @@ export async function storeDrawing(
 > {
   if (!allows(user.profile, PERMISSION.notesEdit))
     return { ok: false, error: "Tu rol no puede editar." };
-  if (!allows(user.profile, PERMISSION.drawingsUse))
-    return { ok: false, error: "Tu rol no puede cambiar dibujos." };
   const ownerId = input.shareId
     ? ((await editableTarget(sql, user.id, input.shareId, input.docId))?.ownerId ?? null)
     : user.id;
   if (!ownerId) return { ok: false, error: "Ya no puedes editar este dibujo." };
+  if (!allows(await profileAt(sql, user.profile, ownerId), PERMISSION.drawingsUse))
+    return { ok: false, error: "Tu rol no puede cambiar dibujos." };
   const doc = await getDoc(sql, ownerId, input.docId);
   if (!doc?.file?.key || !isDrawingName(doc.file.name))
     return { ok: false, error: "Ese dibujo no existe." };

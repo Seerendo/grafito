@@ -685,7 +685,8 @@ export async function syncDue(sql: Sql): Promise<void> {
   if (!(await gitEnabled(sql))) return;
   const before = Date.now() - syncMinutes() * 60_000;
   const due = await sql<{ id: string }>`
-    select id from git_link where pending or last_sync_at is null or last_sync_at < ${before} order by last_sync_at nulls first
+    select id from git_link where (pending or last_sync_at is null or last_sync_at < ${before})
+      and module_open('git', user_id) order by last_sync_at nulls first
   `;
   for (const row of due) await runLink(sql, row.id);
 }

@@ -59,8 +59,10 @@ class Never extends Error {}
 export async function sendDesk(sql: Sql, now = Date.now()): Promise<number> {
   const taken = await sql<{ id: string }>`
     update desk_mail set next_at = ${now + LEASE}::bigint, tries = tries + 1
-    where id in (select id from desk_mail where outcome = 'waiting' and next_at <= ${now}::bigint
-      order by next_at limit ${AT_ONCE} for update skip locked)
+    where id in (select m.id from desk_mail m join desk_queue q on q.id = m.queue_id
+      join project p on p.id = q.project_id and module_open_org('mesa', p.org_id)
+      where m.outcome = 'waiting' and m.next_at <= ${now}::bigint
+      order by m.next_at limit ${AT_ONCE} for update of m skip locked)
     returning id
   `;
   for (const { id } of taken) await sendOne(sql, id, now);

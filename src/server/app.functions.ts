@@ -5,7 +5,7 @@ import type { TableField } from "@/domain/vault/table";
 import { PERMISSION } from "@/domain/permissions";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { requireLease } from "@/server/lease";
-import { allows, readUserProfile } from "@/server/profile";
+import { allows, inRole, readUserProfile } from "@/server/profile";
 import {
   appDocument,
   createApp,
@@ -151,7 +151,7 @@ export const appSharedTables = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sql = await requireLease(context.userId);
     const profile = await readUserProfile(sql, context.userId);
-    return allows(profile, PERMISSION.notesRead) && allows(profile, PERMISSION.appsUse)
+    return allows(profile, PERMISSION.notesRead) && inRole(profile, PERMISSION.appsUse)
       ? sharedTables(sql, context.userId)
       : [];
   });

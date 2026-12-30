@@ -22,6 +22,7 @@ import {
   childrenOf,
   rootParent,
 } from "./shared-tree";
+import { canIn } from "@/app/places";
 
 /** "Espacio y permisos" of a document: only for whoever runs the workspace it is in. */
 export function documentPermissions(tree: SharedTree, docId: string): MenuItem[] {
@@ -144,7 +145,7 @@ export function sharedMenu(
                 label: t("Portafolio"),
                 onClick: () => dialog({ type: "shared-portfolio", shareId, parentId: here }),
               },
-              ...(can(PERMISSION.tablesUse)
+              ...(canIn(PERMISSION.tablesUse, shareId)
                 ? [
                     {
                       label: t("Tabla"),
@@ -152,7 +153,7 @@ export function sharedMenu(
                     },
                   ]
                 : []),
-              ...(can(PERMISSION.appsUse)
+              ...(canIn(PERMISSION.appsUse, shareId)
                 ? [
                     {
                       label: t("Aplicación"),

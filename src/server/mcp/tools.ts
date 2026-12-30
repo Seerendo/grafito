@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { PERMISSION } from "@/domain/permissions";
-import { allows, type UserProfile } from "@/server/profile";
+import { allows, inRole, type UserProfile } from "@/server/profile";
 import { VaultError } from "@/server/vault";
 import { openCorpus } from "./corpus.ts";
 import type { VaultCaps } from "./access.ts";
@@ -69,8 +69,15 @@ const offered = (tool: Tool, on: ReadonlySet<string> | undefined): boolean =>
 
 /** What makes or changes something of a module asks for its permission, besides its own. */
 const opened = (tool: Tool, profile: UserProfile): boolean => {
-  const opens = tool.writes ? moduleOf("tools", tool.spec.name)!.opens : undefined;
-  return !opens || allows(profile, opens);
+  if (!tool.writes) return true;
+  const { opens, placed } = moduleOf("tools", tool.spec.name)!;
+  return !opens || (placed ? inRole : allows)(profile, opens);
+};
+
+/** Its own. What makes documents goes by where each one is: it is looked at when it is written. */
+const permitted = (tool: Tool, profile: UserProfile): boolean => {
+  const { key, placed } = moduleOf("tools", tool.spec.name)!;
+  return (placed && key === tool.permission ? inRole : allows)(profile, tool.permission);
 };
 
 function capsFor(profile: UserProfile): VaultCaps {
@@ -116,7 +123,7 @@ export function vaultTools(
   const corpus = openCorpus(sql, userId, capsFor(profile), actor, { calendar: !visitor });
   const allowed = ALL_TOOLS.filter(
     (tool) =>
-      allows(profile, tool.permission) &&
+      permitted(tool, profile) &&
       opened(tool, profile) &&
       !(token.readOnly && tool.writes) &&
       offered(tool, token.extensions) &&
@@ -140,7 +147,19 @@ export function vaultTools(
         };
       }
       try {
-        const { result, event } = await tool.run(corpus, call.arguments, context);
+        const module = moduleOf("tools", tool.spec.name)!;
+        const placed = tool.writes && module.placed;
+        const { result, event } = await tool.run(
+          placed
+            ? openCorpus(sql, userId, capsFor(profile), actor, {
+                calendar: !visitor,
+                module: module.id,
+              })
+            : corpus,
+          call.arguments,
+          context,
+        );
+        if (placed) corpus.invalidate();
         token.note?.({
           tool: call.name,
           target: targetOf(event, result),

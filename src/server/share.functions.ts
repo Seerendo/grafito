@@ -7,8 +7,7 @@ import { personName } from "@/server/access-trace";
 import { BLOCKED, linkAllowed } from "@/server/classification";
 import { requireLease } from "@/server/lease";
 import { deliverNotice } from "@/server/notify";
-import { moduleOn } from "@/server/modules";
-import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
+import { inRole, isSystemAdmin, readUserProfile } from "@/server/profile";
 import { VaultError } from "@/server/vault";
 import {
   administeredOrgs,
@@ -51,6 +50,7 @@ import {
   writePublished,
   writeShare,
 } from "@/server/share";
+import { closedAt } from "@/server/switches";
 
 /** Sharing server functions; see server/share.ts. */
 
@@ -363,14 +363,19 @@ export const sharedWithMe = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sql = await requireLease(context.userId);
     // Owner IDs are needed server-side by the MCP tools, not by the browser.
-    return (await sharedWith(sql, context.userId)).map((item) => ({
-      id: item.id,
-      kind: item.kind,
-      title: item.title,
-      ownerName: item.ownerName,
-      access: item.access,
-      workspace: item.workspace,
-    }));
+    const shares = await sharedWith(sql, context.userId);
+    return Promise.all(
+      shares.map(async (item) => ({
+        id: item.id,
+        kind: item.kind,
+        title: item.title,
+        ownerName: item.ownerName,
+        access: item.access,
+        workspace: item.workspace,
+        /** What makes documents and is off where it is. */
+        closed: (await closedAt(sql, item.ownerId)).closed,
+      })),
+    );
   });
 
 /** Fetch shared document text on opening; tree payloads omit it. */
@@ -424,7 +429,7 @@ export const setSharedLink = createServerFn({ method: "POST" })
     return changeSharedLink(sql, {
       userId: context.userId,
       actor: profile.displayName || profile.loginName || "Alguien",
-      canLink: allows(profile, PERMISSION.linksManage) && (await moduleOn(sql, "vinculos")),
+      canLink: inRole(profile, PERMISSION.linksManage),
       shareId: data.shareId,
       docId: data.docId,
       add,

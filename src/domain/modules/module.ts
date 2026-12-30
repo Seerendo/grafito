@@ -34,6 +34,16 @@ export type Module = {
    * either (server/profile.ts), and so it is gone wherever it is asked for.
    */
   opens?: string;
+  /**
+   * What it makes are documents, or is of a project: it goes by the organization of where that is,
+   * and not by those of whoever looks at it.
+   */
+  placed?: boolean;
+  /**
+   * The permission that whoever is in no organization that has the module goes without; `opens`,
+   * where there is one. With the module off for all each part says it by itself.
+   */
+  key?: string;
   /** Addresses that go through it, although what they give is of other modules. */
   over?: readonly string[];
   /**

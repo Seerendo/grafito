@@ -219,6 +219,7 @@ export async function claimScheduled(sql: Sql, now = Date.now()): Promise<DueMes
     where id = (
       select id from mail_scheduled
       where state = 'waiting' and coalesce(retry_at, send_at) <= ${now}
+        and module_open('correo', user_id)
       order by coalesce(retry_at, send_at) limit 1 for update skip locked
     )
     returning id, user_id, account_id, payload, message_id, send_at, attempts

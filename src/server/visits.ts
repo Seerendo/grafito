@@ -46,11 +46,11 @@ export const peopleEffects: PeopleEffects = {
     }
   },
   async talks(sql, userId, conversationId) {
-    const [{ conversationFor }, { moduleOn }] = await Promise.all([
+    const [{ conversationFor }, { moduleOnFor }] = await Promise.all([
       import("@/server/chat"),
       import("@/server/switches"),
     ]);
-    if (!(await moduleOn(sql, "chat"))) return false;
+    if (!(await moduleOnFor(sql, "chat", userId))) return false;
     return conversationFor(sql, userId, conversationId).then(
       () => true,
       () => false,

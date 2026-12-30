@@ -104,6 +104,7 @@ import {
   replaceFile,
   updateNote,
   updatePortfolio,
+  VaultError,
 } from "@/server/vault";
 import { grantFolderCreator, workspaceByOwner } from "@/server/workspace";
 import { neighbourhood, shortestPath } from "@/domain/vault/graph";
@@ -127,6 +128,7 @@ import {
   type ShareSlice,
   type VaultCaps,
 } from "./access.ts";
+import { MODULE_OFF, moduleOnFor } from "@/server/switches";
 
 /**
  * Per-response authorized corpus includes personal, shared and workspace content. Recheck every
@@ -466,8 +468,23 @@ export function openCorpus(
   userId: string,
   caps: VaultCaps,
   actor: string,
-  { calendar = true }: { calendar?: boolean } = {},
+  {
+    calendar = true,
+    module,
+  }: {
+    calendar?: boolean;
+    /** What makes what is written: it has to be on where it is left. */
+    module?: string;
+  } = {},
 ) {
+  const requireOn = async (ownerId: string) => {
+    if (module && !(await moduleOnFor(sql, module, ownerId))) throw new VaultError(MODULE_OFF);
+  };
+  const writable = async (doc: CorpusDoc) => {
+    const ownerId = await writableOwner(sql, userId, doc);
+    if (ownerId) await requireOn(ownerId);
+    return ownerId;
+  };
   let current: Assembled | null = null;
   let reach = reachOf(sql);
   const view = async (): Promise<Assembled> => {
@@ -586,6 +603,15 @@ export function openCorpus(
   };
 
   const pickFolder = async (
+    ref: string,
+    label: string,
+  ): Promise<{ folder: CorpusFolder } | ToolResult> => {
+    const picked = await findFolder(ref, label);
+    if ("folder" in picked) await requireOn(picked.folder.ownerId);
+    return picked;
+  };
+
+  const findFolder = async (
     ref: string,
     label: string,
   ): Promise<{ folder: CorpusFolder } | ToolResult> => {
@@ -952,7 +978,7 @@ export function openCorpus(
       if (!("doc" in picked)) return picked;
       const refused = writeRefusal(picked.doc);
       if (refused) return fail("No puede editarlo", { error: refused });
-      const ownerId = await writableOwner(sql, userId, picked.doc);
+      const ownerId = await writable(picked.doc);
       if (!ownerId) return fail("No puede editarlo", { error: "Ya no puedes editarlo." });
       const added = input.append ? input.content : undefined;
       const content =
@@ -989,7 +1015,7 @@ export function openCorpus(
       if (!("doc" in picked)) return picked;
       const refused = writeRefusal(picked.doc);
       if (refused) return fail("No puede editarlo", { error: refused });
-      const ownerId = await writableOwner(sql, userId, picked.doc);
+      const ownerId = await writable(picked.doc);
       if (!ownerId) return fail("No puede editarlo", { error: "Ya no puedes editarlo." });
       const currentDoc = await getDoc(sql, ownerId, picked.doc.id);
       if (!currentDoc || currentDoc.kind !== "markdown")
@@ -1107,7 +1133,7 @@ export function openCorpus(
     async addTableRow(input: { ref: string; cells: Record<string, unknown> }): Promise<ToolResult> {
       const picked = await pickTable(input.ref, true);
       if (!("doc" in picked)) return picked;
-      const ownerId = await writableOwner(sql, userId, picked.doc);
+      const ownerId = await writable(picked.doc);
       if (!ownerId)
         return fail("No puede editarlo", {
           error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
@@ -1140,7 +1166,7 @@ export function openCorpus(
     }): Promise<ToolResult> {
       const picked = await pickTable(input.ref, true);
       if (!("doc" in picked)) return picked;
-      const ownerId = await writableOwner(sql, userId, picked.doc);
+      const ownerId = await writable(picked.doc);
       if (!ownerId)
         return fail("No puede editarlo", {
           error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
@@ -1194,7 +1220,7 @@ export function openCorpus(
       const source = sourcePick.doc;
       const refused = writeRefusal(source);
       if (refused) return fail("No puede vincularlo", { error: refused });
-      const ownerId = await writableOwner(sql, userId, source);
+      const ownerId = await writable(source);
       if (!ownerId) return fail("No puede vincularlo", { error: "Ya no puedes editarlo." });
       const opened = await openReadable(sql, userId, source);
       const file = opened?.document.file;
@@ -1756,7 +1782,7 @@ export function openCorpus(
             "Ya hay un PDF con ese nombre ahí. Con replace se guarda como una versión nueva de ese.",
           ...showDoc(there),
         });
-      const ownerId = there ? await writableOwner(sql, userId, there) : null;
+      const ownerId = there ? await writable(there) : null;
       if (there && (!ownerId || !caps.editNotes))
         return fail(label, { error: "No puedes cambiar el PDF que ya hay ahí." });
       const { pdf, said } = await compiled(picked.source);
@@ -1809,7 +1835,7 @@ export function openCorpus(
       const picked = await pickDoc(input.ref, "No encontró el documento");
       if (!("doc" in picked)) return picked;
       const doc = picked.doc;
-      const ownerId = await writableOwner(sql, userId, doc);
+      const ownerId = await writable(doc);
       if (!ownerId)
         return fail("No puede moverlo", { error: writeRefusal(doc) ?? "Ya no puedes editarlo." });
       const place = await pickFolder(input.portfolio, "No encontró el portafolio");
@@ -2056,7 +2082,7 @@ export function openCorpus(
       const source = sourcePick.doc;
       const refused = writeRefusal(source);
       if (refused) return fail("No puede vincularlo", { error: refused });
-      const ownerId = await writableOwner(sql, userId, source);
+      const ownerId = await writable(source);
       if (!ownerId) return fail("No puede vincularlo", { error: "Ya no puedes editarlo." });
       const targetPick = await pickDoc(input.to, "No encontró el destino");
       if (!("doc" in targetPick)) return targetPick;
@@ -2144,7 +2170,7 @@ export function openCorpus(
         });
       const picked = await pickTable(input.ref, true);
       if (!("doc" in picked)) return picked;
-      const ownerId = await writableOwner(sql, userId, picked.doc);
+      const ownerId = await writable(picked.doc);
       if (!ownerId)
         return fail("No puede editarlo", {
           error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
@@ -2311,7 +2337,7 @@ export function openCorpus(
     async deleteTableColumn(ref: string, column: string, confirm: string): Promise<ToolResult> {
       const picked = await pickTable(ref, true);
       if (!("doc" in picked)) return picked;
-      const ownerId = await writableOwner(sql, userId, picked.doc);
+      const ownerId = await writable(picked.doc);
       if (!ownerId)
         return fail("No puede editarlo", {
           error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
@@ -2341,7 +2367,7 @@ export function openCorpus(
           error:
             "Para eliminar una fila, confirm debe repetir su row_id, después de que la persona lo confirme.",
         });
-      const ownerId = await writableOwner(sql, userId, picked.doc);
+      const ownerId = await writable(picked.doc);
       if (!ownerId)
         return fail("No puede editarlo", {
           error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
@@ -2466,7 +2492,7 @@ export function openCorpus(
   ): Promise<ToolResult> {
     const picked = await pickTable(input.ref, true);
     if (!("doc" in picked)) return picked;
-    const ownerId = await writableOwner(sql, userId, picked.doc);
+    const ownerId = await writable(picked.doc);
     if (!ownerId)
       return fail("No puede editarlo", {
         error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
@@ -2527,7 +2553,7 @@ export function openCorpus(
     const picked = await pickApp(ref);
     if (!("doc" in picked)) return picked;
     if (!caps.editNotes) return fail("No puede editar", { error: "No puedes editar notas." });
-    const ownerId = await writableOwner(sql, userId, picked.doc);
+    const ownerId = await writable(picked.doc);
     if (!ownerId)
       return fail("No puede editarlo", {
         error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",
@@ -2567,7 +2593,7 @@ export function openCorpus(
   ): Promise<ToolResult> {
     const picked = await pickTable(ref, true);
     if (!("doc" in picked)) return picked;
-    const ownerId = await writableOwner(sql, userId, picked.doc);
+    const ownerId = await writable(picked.doc);
     if (!ownerId)
       return fail("No puede editarlo", {
         error: writeRefusal(picked.doc) ?? "Ya no puedes editarlo.",

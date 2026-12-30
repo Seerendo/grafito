@@ -39,7 +39,7 @@ import { setAccountProfile } from "@/app/account-profile";
 import { readReloadState, useSaveOnReload } from "@/app/reload-state";
 import { leaveApp } from "@/app/leave";
 import { SESSION_PRESETS } from "@/domain/session";
-import { setPluginFlags } from "@/app/plugins";
+import { refreshPluginFlags } from "@/app/plugins";
 import { canSwitch, extensionPhase } from "@/domain/extensions";
 import { useVault } from "@/app/vault/store";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
@@ -87,6 +87,7 @@ import { ExtensionsBoard } from "./ExtensionsBoard";
 import { HubBoard } from "./federation/HubBoard";
 import { NodeBoard } from "./federation/NodeBoard";
 import { t } from "@/app/i18n";
+import { PluginReach } from "./PluginReach";
 
 type Section =
   | "usuarios"
@@ -349,9 +350,7 @@ export function AdminScreen({ start = null }: { start?: Section | null } = {}) {
             isAdmin: next.owner,
             canAdmin: true,
           });
-          setPluginFlags(
-            Object.fromEntries(next.plugins.map((plugin) => [plugin.id, plugin.active])),
-          );
+          void refreshPluginFlags(true);
         }
       })
       .catch(() => setError(t("No se pudo leer la administración.")));
@@ -736,7 +735,7 @@ function Plugins({
       const next = await checkExtensions();
       if (next.length > 0) {
         setItems(next);
-        setPluginFlags(Object.fromEntries(next.map((item) => [item.id, item.active])));
+        void refreshPluginFlags(true);
       }
     } finally {
       setBusy("");
@@ -802,6 +801,17 @@ function Plugins({
                   <p data-ui="extension-needs" className="text-xs text-danger">
                     {t("Necesita {0}, que está desactivada.", { 0: t(missing) })}
                   </p>
+                ) : null}
+                {MODULES.some((module) => module.id === plugin.id && !module.fixed) ? (
+                  <PluginReach
+                    id={plugin.id}
+                    name={t(plugin.name)}
+                    reach={plugin.reach}
+                    onSaved={() => {
+                      void refreshPluginFlags(true);
+                      reload();
+                    }}
+                  />
                 ) : null}
                 {problem?.id === plugin.id ? (
                   <p role="alert" className="text-xs text-danger">

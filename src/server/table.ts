@@ -48,6 +48,7 @@ import { VaultError, nextRevision, pushChanges } from "./vault";
 import { readFields, safeJson } from "./table-fields";
 import { cellLabels, namedValue, type CellLabels, type Viewer } from "./table-refs";
 import { copyDocumentAccess } from "./workspace-access";
+import { moduleOnFor } from "@/server/switches";
 
 export { readFields };
 
@@ -906,6 +907,9 @@ export async function formActivity(
   return { periods: [...open, ...trail.periods], events: trail.events };
 }
 
+/** Where the table is, there are forms. */
+const formsOn = (sql: Sql, ownerId: string) => moduleOnFor(sql, "tablas", ownerId);
+
 async function formByToken(sql: Sql, token: string) {
   await retireExpired(sql);
   const rows = await sql<{
@@ -923,7 +927,7 @@ async function formByToken(sql: Sql, token: string) {
       and (f.expires_at is null or f.expires_at > ${Date.now()})
     limit 1
   `;
-  return rows[0] ?? null;
+  return rows[0] && (await formsOn(sql, rows[0].owner_id)) ? rows[0] : null;
 }
 
 function formFields(raw: string, columns: TableField[], publicOnly: boolean): FormFieldView[] {
@@ -1219,7 +1223,7 @@ async function formByInvite(sql: Sql, token: string): Promise<InviteFormRow | nu
     where f.invite_token = ${token}
     limit 1
   `;
-  return rows[0] ?? null;
+  return rows[0] && (await formsOn(sql, rows[0].owner_id)) ? rows[0] : null;
 }
 
 /** Direct invitee or member of an invited organization or descendant. */

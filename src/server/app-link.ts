@@ -25,6 +25,7 @@ import { appDocument, readColumns, readDesign } from "./app";
 import { BLOCKED, classesOf, docAllows } from "./classification";
 import { tableDocument } from "./table";
 import { readFields } from "./table-fields";
+import { moduleOnFor } from "@/server/switches";
 
 /**
  * Applications anyone opens with a link, without an account. What they give is what the pages
@@ -127,7 +128,11 @@ async function byToken(sql: Sql, token: string): Promise<Row | null> {
   `;
   const row = rows[0];
   // Classified after the link was given.
-  return row && (await docAllows(sql, row.owner_id, row.doc_id, "publicLink")) ? row : null;
+  return row &&
+    (await docAllows(sql, row.owner_id, row.doc_id, "publicLink")) &&
+    (await moduleOnFor(sql, "aplicaciones", row.owner_id))
+    ? row
+    : null;
 }
 
 export async function publicApp(sql: Sql, token: string) {

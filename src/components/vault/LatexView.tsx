@@ -2,8 +2,10 @@ import { Download, Play, Save } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onBeforeRestore } from "@/app/office";
 import { t } from "@/app/i18n";
+import { isOn, usePlace } from "@/app/places";
 import { usePluginEnabled } from "@/app/plugins";
 import { toast } from "@/app/toast";
+import { PERMISSION } from "@/domain/permissions";
 import { compileLatexDoc, readLatex, saveLatex } from "@/server/latex.functions";
 import { PdfView } from "./PdfView";
 
@@ -40,7 +42,8 @@ export function LatexView({
   const mark = useRef<string | undefined>(undefined);
   const urlRef = useRef<string | null>(null);
   // Off or its service down: the source still opens and saves; compiling waits.
-  const latexOn = usePluginEnabled("latex");
+  usePlace(shareId);
+  const latexOn = usePluginEnabled("latex") && isOn(PERMISSION.latexUse, shareId);
   const latexOnRef = useRef(latexOn);
   latexOnRef.current = latexOn;
   const scope = shareId ? { shareId } : {};

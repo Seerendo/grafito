@@ -28,6 +28,9 @@ import { inOrder, pageQuery, peoplePage } from "@/server/people";
 import { probeClamd } from "@/server/clamav";
 import { probeBucket } from "@/server/storage";
 import { readExtensions, setExtension } from "@/server/extensions";
+import { saveReach } from "@/server/module-reach";
+import { isPlaced, moduleOnFor } from "@/server/switches";
+import { listOrgs } from "@/server/orgs";
 
 type Sql = Awaited<ReturnType<typeof import("@/lib/db").getSql>>;
 
@@ -390,6 +393,45 @@ export const setPluginEnabled = createServerFn({ method: "POST" })
     return result;
   });
 
+/** The organizations to choose from there. */
+export const pluginOrgs = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await requireLease(context.userId);
+    const profile = await readUserProfile(sql, context.userId);
+    return allows(profile, "plugins.manage") ? listOrgs(sql) : null;
+  });
+
+/** Administración → Extensiones: whether all the organizations have a module, or only some. */
+export const setPluginReach = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) =>
+    z
+      .object({
+        id: z.string().min(1).max(40),
+        some: z.boolean(),
+        orgIds: z.array(z.string().min(1).max(80)).max(10_000),
+        withoutOrg: z.boolean(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data: { id, ...reach } }) => {
+    const sql = await requireLease(context.userId);
+    const profile = await readUserProfile(sql, context.userId);
+    if (!allows(profile, "plugins.manage"))
+      return { ok: false as const, error: "No tienes permiso para esto." };
+    if (!(await saveReach(sql, id, reach)))
+      return { ok: false as const, error: "Esa extensión no existe." };
+    await writeLog(
+      sql,
+      profile.loginName || profile.displayName,
+      "Extensiones",
+      reach.some ? `Deja ${id} en ${reach.orgIds.length} organizaciones` : `Deja ${id} en todas`,
+      context.userId,
+    );
+    return { ok: true as const };
+  });
+
 export const setSourceEnabled = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
@@ -418,7 +460,20 @@ export const listPlugins = createServerFn({ method: "GET" }).handler(async () =>
     const sql = await sqlClient();
     // Active: turned on and its service answering, so a paused extension hides until it is back.
     const extensions = await readExtensions(sql);
-    return Object.fromEntries(extensions.map((item) => [item.id, item.active]));
+    const [{ sessionUser }, { getRequest }] = await Promise.all([
+      import("@/lib/auth/verify.server"),
+      import("@tanstack/react-start/server"),
+    ]);
+    const user = await sessionUser(getRequest().headers).catch(() => null);
+    return Object.fromEntries(
+      await Promise.all(
+        extensions.map(async ({ id, active }) => {
+          // What goes by the place of each document is said there (`sharedWithMe`).
+          const theirs = !user || isPlaced(id) || (await moduleOnFor(sql, id, user.id));
+          return [id, active && theirs] as const;
+        }),
+      ),
+    );
   } catch {
     return {} as Record<string, boolean>;
   }

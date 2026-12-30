@@ -6,6 +6,7 @@ import type { ManualLink } from "@/domain/vault/types";
 import { editableTarget, mayReadDocument, mayReadInPortfolio, shareForUser } from "@/server/share";
 import { getDoc, nextRevision } from "@/server/vault";
 import { vaultIndex } from "@/server/vault-index";
+import { MODULE_OFF, moduleOnFor } from "@/server/switches";
 
 /**
  * Create/remove a manual link in the owner's shared/workspace vault. Caller must edit the
@@ -29,6 +30,8 @@ export async function changeSharedLink(
   if (!input.canLink) return { ok: false, error: "Tu rol no puede vincular." };
   const editable = await editableTarget(sql, input.userId, input.shareId, input.docId);
   if (!editable) return { ok: false, error: "Ya no puedes editar este documento." };
+  if (!(await moduleOnFor(sql, "vinculos", editable.ownerId)))
+    return { ok: false, error: MODULE_OFF };
   const share = await shareForUser(sql, input.userId, input.shareId);
   if (!share || share.ownerId !== editable.ownerId)
     return { ok: false, error: "Ya no puedes editar este documento." };

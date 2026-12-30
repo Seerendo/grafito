@@ -4,7 +4,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { PERMISSION } from "@/domain/permissions";
 import { requireLease } from "@/server/lease";
 import { recordAudit } from "@/server/audit";
-import { allows, readUserProfile } from "@/server/profile";
+import { allows, inRole, profileAt, readUserProfile } from "@/server/profile";
 import {
   canRequestSignatures,
   decideSignature,
@@ -34,24 +34,27 @@ async function context(userId: string, docId: string, shareId?: string) {
   const ownerId = allows(profile, PERMISSION.notesRead)
     ? await signatureOwner(sql, userId, docId, shareId)
     : null;
+  const there = ownerId ? await profileAt(sql, profile, ownerId) : profile;
   const canRequest =
-    ownerId && allows(profile, PERMISSION.signaturesUse)
+    ownerId && allows(there, PERMISSION.signaturesUse)
       ? await canRequestSignatures(sql, userId, ownerId, docId, shareId)
       : false;
-  return { sql, profile, ownerId, canRequest };
+  return {
+    sql,
+    profile,
+    ownerId,
+    canRequest,
+    off: Boolean(there.off?.includes(PERMISSION.signaturesUse)),
+  };
 }
 
 export const signatureState = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => target.parse(input))
   .handler(async ({ context: auth, data }) => {
-    const { sql, profile, ownerId, canRequest } = await context(
-      auth.userId,
-      data.docId,
-      data.shareId,
-    );
+    const { sql, off, ownerId, canRequest } = await context(auth.userId, data.docId, data.shareId);
     // Off, the PDF is seen as it is, with what was stamped in it.
-    if (!ownerId || profile.off?.includes(PERMISSION.signaturesUse))
+    if (!ownerId || off)
       return { ok: false as const, canRequest: false, isOwner: false, rows: [], copy: null };
     const rows = await listSignatures(sql, ownerId, data.docId);
     // The original says where its signatures are, to whoever can open that copy.
@@ -119,7 +122,7 @@ export const answerSignature = createServerFn({ method: "POST" })
     // Saying no is always possible.
     if (
       data.status === "signed" &&
-      !allows(await readUserProfile(sql, auth.userId), PERMISSION.signaturesUse)
+      !inRole(await readUserProfile(sql, auth.userId), PERMISSION.signaturesUse)
     )
       return { ok: false as const, error: "Tu rol no puede firmar." };
     return decideSignature(sql, {
@@ -260,7 +263,7 @@ export const signPdf = createServerFn({ method: "POST" })
     const profile = await readUserProfile(sql, auth.userId);
     if (!allows(profile, PERMISSION.notesRead))
       return { ok: false as const, error: "Ya no tienes acceso a este documento." };
-    if (!allows(profile, PERMISSION.signaturesUse))
+    if (!inRole(profile, PERMISSION.signaturesUse))
       return { ok: false as const, error: "Tu rol no puede firmar." };
     const result = await signPdfBox(sql, {
       userId: auth.userId,
@@ -280,7 +283,7 @@ export const myPendingSignatures = createServerFn({ method: "GET" })
   .handler(async ({ context: auth }) => {
     const sql = await requireLease(auth.userId);
     const profile = await readUserProfile(sql, auth.userId);
-    if (!allows(profile, PERMISSION.notesRead) || !allows(profile, PERMISSION.signaturesUse))
+    if (!allows(profile, PERMISSION.notesRead) || !inRole(profile, PERMISSION.signaturesUse))
       return [];
     return pendingSignatures(sql, auth.userId);
   });

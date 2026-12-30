@@ -157,6 +157,8 @@ export const enProjects: Record<string, string> = {
   "Editar prioridad": "Edit priority",
   "Qué significa": "What it means",
   "Organizaciones con proyectos": "Organizations with projects",
+  "La organización elegida ya no está: ninguna puede tener proyectos.":
+    "The organization chosen is gone: none may have projects.",
   "Ninguna elegida: todas pueden tener proyectos.": "None chosen: all of them may have projects.",
   "Solo 1 organización, y las que tiene debajo, puede tener proyectos.":
     "Only 1 organization, and those below it, may have projects.",

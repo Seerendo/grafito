@@ -13,7 +13,6 @@ import {
 } from "@/app/shared-actions";
 import { useCanLink } from "@/app/manual-links";
 import { useVault } from "@/app/vault/store";
-import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { descendantIds } from "@/domain/vault/portfolios";
 import { documentPermissions } from "./shared-menu";
@@ -25,6 +24,7 @@ import {
   docsIn,
 } from "./shared-tree";
 import { intl, t } from "@/app/i18n";
+import { canIn } from "@/app/places";
 
 const RECENT = 12;
 
@@ -47,8 +47,8 @@ export function SharedBoard({
 }) {
   const menu = useContextMenu();
   const shareId = tree.share.id;
-  const canLink = useCanLink();
-  const canTable = useCan(PERMISSION.tablesUse);
+  const canLink = useCanLink(shareId);
+  const canTable = canIn(PERMISSION.tablesUse, shareId);
   const manage = canManageSharedSpace(tree);
   const addHere = (id: string): ContextItem[] => [
     ...(canEditSharedPortfolio(tree, id)

@@ -6,6 +6,7 @@ import { grafeno, grafenoProblem, grafenoReachable } from "./graph/grafeno";
 import { latexUrl } from "./latex";
 import { livekit, livekitUrl } from "./livekit";
 import { extensionChosen, flag, forgetExtensionChoice } from "./switches";
+import { EVERYONE, readAllReach, type Reach } from "./module-reach";
 
 export { extensionChosen, forgetExtensionChoice } from "./switches";
 
@@ -132,6 +133,8 @@ export type ExtensionState = {
   enabled: boolean;
   builtIn: boolean;
   check: ExtensionCheck;
+  /** Which organizations have it. */
+  reach: Reach;
   /** enabled and the check passed. */
   active: boolean;
 };
@@ -146,6 +149,7 @@ export async function readExtensions(sql: Sql, fresh = false): Promise<Extension
     enabled: unknown;
     built_in: unknown;
   }>`select id, name, description, enabled, built_in from app_plugin order by name`;
+  const reach = await readAllReach(sql);
   const states = await Promise.all(
     rows.map(async (row) => {
       const check = await checkExtension(row.id, fresh);
@@ -157,6 +161,7 @@ export async function readExtensions(sql: Sql, fresh = false): Promise<Extension
         enabled,
         builtIn: flag(row.built_in),
         check,
+        reach: reach.get(row.id) ?? EVERYONE,
         active: activeFor(enabled, check),
       };
     }),

@@ -63,6 +63,7 @@ import {
 } from "../../src/server/notices.ts";
 import { hangUp, membersAmong, openStream, tell } from "../../src/server/live-hub.ts";
 import { peopleAllowed } from "../../src/server/people.ts";
+import { moduleTables } from "./module-tables.ts";
 
 const db = new PGlite({ extensions: { pg_trgm } });
 const wrap = (on: Pick<PGlite, "query">): Sql => {
@@ -115,6 +116,7 @@ for (const file of [
   "0133_people_key",
 ])
   await db.exec(await readFile(new URL(`../../migrations/${file}.sql`, import.meta.url), "utf8"));
+await db.exec(await moduleTables());
 await db.exec("insert into workspace values ('sub','ws')");
 
 /** The keys whose bytes were asked to be deleted. */

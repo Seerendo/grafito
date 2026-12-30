@@ -31,6 +31,7 @@ import {
   setPublicExclusion,
 } from "@/server/share-admin";
 import type { ShareTargetOf, ToolResult } from "./corpus.ts";
+import { MODULE_OFF, moduleOnFor } from "@/server/switches";
 
 /**
  * Who sees a document or folder, changed over MCP as the sharing window changes it: people and
@@ -499,6 +500,7 @@ export async function publishApplication(
   const expiresAt = input.expires && !never ? expiryAt("date", input.expires, 0) : null;
   if (input.expires && !never && (!expiresAt || expiresAt <= Date.now()))
     return fail(label, "expires: una fecha que esté por llegar (AAAA-MM-DD), o never.");
+  if (!(await moduleOnFor(ctx.sql, "aplicaciones", owner))) return fail(label, MODULE_OFF);
   const done = await publishApp(
     ctx.sql,
     owner,

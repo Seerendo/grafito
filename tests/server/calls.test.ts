@@ -52,6 +52,7 @@ import {
 import { ensureCallKeys, passFor, passForRecorder, readHook } from "../../src/server/livekit.ts";
 import { listNotices } from "../../src/server/notices.ts";
 import { readBlob } from "../../src/server/blobs.ts";
+import { moduleTables } from "./module-tables.ts";
 
 const keys = mkdtempSync(join(tmpdir(), "grafito-calls-"));
 process.env.GRAFITO_CALLS_DIR = keys;
@@ -125,6 +126,7 @@ for (const file of [
     .catch((error: Error) => {
       throw new Error(`${file}: ${error.message}`);
     });
+await db.exec(await moduleTables());
 
 const who = (id: string) => ({ id, name: id });
 const refuses = (work: Promise<unknown>, said?: RegExp) =>

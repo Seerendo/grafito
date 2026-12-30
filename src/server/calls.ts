@@ -21,7 +21,7 @@ import {
   type CallState,
 } from "../domain/calls.ts";
 import type { Sql } from "@/lib/db";
-import { MODULE_OFF, moduleOn } from "./switches.ts";
+import { MODULE_OFF, moduleOn, moduleOnFor } from "./switches.ts";
 import { audienceOf, conversationFor, note, requirePosting, type Actor } from "./chat.ts";
 import { tell, type Audience } from "./live-hub.ts";
 import { livekit, type Hook, type Media } from "./livekit.ts";
@@ -316,6 +316,7 @@ export async function allowedAmong(sql: Sql, ids: readonly string[]): Promise<st
       exists (select 1 from app_admin a where a.user_id = u.id)
       or exists (select 1 from app_user_role r join app_role_permission p on p.role_id = r.role_id
         where r.user_id = u.id and p.permission_key = 'calls.use'))
+      and module_open('videollamadas', u.id)
   `;
   return rows.map((row) => row.id);
 }
@@ -381,7 +382,8 @@ export async function createCall(
   actor: Actor,
   input: { name?: string; conversationId?: string; people?: readonly string[] },
 ): Promise<{ id: string; started: boolean }> {
-  if (input.conversationId && !(await moduleOn(sql, "chat"))) throw new CallError(MODULE_OFF);
+  if (input.conversationId && !(await moduleOnFor(sql, "chat", actor.id)))
+    throw new CallError(MODULE_OFF);
   const conversation = input.conversationId
     ? await conversationFor(sql, actor.id, input.conversationId)
     : null;

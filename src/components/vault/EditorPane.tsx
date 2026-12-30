@@ -1,3 +1,4 @@
+import { isOn } from "@/app/places";
 import { usePluginEnabled } from "@/app/plugins";
 import { PlaceTrail, type PlaceStep } from "./PlaceTrail";
 import { trailTo } from "@/domain/vault/desktop";
@@ -129,7 +130,7 @@ export function EditorPane({
   const can = usePermissions();
   const canLink = useCanLink();
   const canEdit = can(PERMISSION.notesEdit);
-  const signs = usePluginEnabled("firmas");
+  const signs = usePluginEnabled("firmas") && isOn(PERMISSION.signaturesUse);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const readRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLPreElement>(null);

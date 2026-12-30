@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isOfficeFile } from "@/app/office";
-import { can, inRole } from "@/app/permissions";
+import { inRole } from "@/app/permissions";
+import { canIn } from "@/app/places";
 import { PERMISSION, type PermissionKey } from "@/domain/permissions";
 import { isAppName } from "@/domain/vault/app";
 import { isDrawingName } from "@/domain/vault/drawing";
@@ -27,16 +28,16 @@ function madeWith(name: string): PermissionKey | null {
 }
 
 /** Whether their role, and what is on now, let them change this file. */
-export function mayChangeFile(name = ""): boolean {
+export function mayChangeFile(name = "", shareId?: string): boolean {
   const key = madeWith(name);
   // With LaTeX off its source is still changed: what is off is the compiler.
-  return !key || (key === PERMISSION.latexUse ? inRole(key) : can(key));
+  return !key || (key === PERMISSION.latexUse ? inRole(key) : canIn(key, shareId));
 }
 
 /** Files that whoever may change them opens ready to edit; the rest are only viewed. */
-export const editsInPlace = (name = ""): boolean =>
+export const editsInPlace = (name = "", shareId?: string): boolean =>
   (isTableName(name) || isDrawingName(name) || isLatexName(name) || isOfficeFile(name)) &&
-  mayChangeFile(name);
+  mayChangeFile(name, shareId);
 
 /**
  * Who else has a document of any kind in front of them, and that this person does, viewing or

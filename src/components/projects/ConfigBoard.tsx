@@ -104,8 +104,9 @@ export function ConfigBoard({ part: asked }: { part?: string }) {
         </div>
       ) : part === "organizaciones" ? (
         <Orgs
-          key={catalog.orgIds.join("\n")}
+          key={`${catalog.someOrgs}\n${catalog.orgIds.join("\n")}`}
           orgIds={catalog.orgIds}
+          some={catalog.someOrgs}
           orgs={catalog.orgs}
           reload={load}
         />
@@ -534,10 +535,13 @@ const LONG = 8;
 
 function Orgs({
   orgIds,
+  some,
   orgs,
   reload,
 }: {
   orgIds: string[];
+  /** Those are the only ones; when they are deleted there is none, and not all. */
+  some: boolean;
   orgs: Org[];
   reload: () => Promise<void>;
 }) {
@@ -547,7 +551,8 @@ function Orgs({
   const known = useMemo(() => new Set(orgs.map((org) => org.id)), [orgs]);
   // Those chosen that this person cannot see now stay chosen when saving.
   const unseen = orgIds.filter((id) => !known.has(id)).length;
-  const changed = chosen.size !== orgIds.length || orgIds.some((id) => !chosen.has(id));
+  const none = some && !orgIds.length;
+  const changed = none || chosen.size !== orgIds.length || orgIds.some((id) => !chosen.has(id));
   const needle = query.trim().toLowerCase();
   const shown = orgs.filter((org) => !needle || org.name.toLowerCase().includes(needle));
   const toggle = (id: string, on: boolean) =>
@@ -562,7 +567,9 @@ function Orgs({
       <h2 className="text-base font-semibold">{t("Organizaciones con proyectos")}</h2>
       <p className="text-sm text-muted">
         {chosen.size === 0
-          ? t("Ninguna elegida: todas pueden tener proyectos.")
+          ? none
+            ? t("La organización elegida ya no está: ninguna puede tener proyectos.")
+            : t("Ninguna elegida: todas pueden tener proyectos.")
           : chosen.size === 1
             ? t("Solo 1 organización, y las que tiene debajo, puede tener proyectos.")
             : t("Solo {0} organizaciones, y las que tienen debajo, pueden tener proyectos.", {

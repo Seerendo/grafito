@@ -18,6 +18,7 @@ import {
 } from "./access.ts";
 import { copyRoles, membersOf } from "./members.ts";
 import { copyPackages } from "./package-moves.ts";
+import { moduleOnOrg } from "@/server/switches";
 
 /** Projects, programs and portfolios: listing, reading, making, changing and archiving them. */
 
@@ -186,11 +187,12 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
   );
   const row = rows[0];
   if (!row) throw missing();
-  const [members, children, parent, begun] = await Promise.all([
+  const [members, children, parent, begun, desk] = await Promise.all([
     membersOf(sql, id),
     childrenOf(sql, actor.id, id),
     row.parent_id ? nameOf(sql, row.parent_id) : null,
     level === LEVEL.manage ? begunIn(sql, id, row.org_id) : null,
+    row.desk ? moduleOnOrg(sql, "mesa", row.org_id) : false,
   ]);
   return {
     ...listed(row),
@@ -205,7 +207,7 @@ export async function readProject(sql: Sql, actor: Actor, ref: string) {
     labels: row.labels,
     template: row.template,
     /** Requests come in here, from people without an account. */
-    desk: row.desk,
+    desk,
     progressMethod: row.progress_method,
     approvesTime: row.approves_time,
     version: row.version,
@@ -268,7 +270,7 @@ async function childrenOf(sql: Sql, personId: string, id: string): Promise<Liste
 
 /**
  * The organizations a person may make projects in: theirs, or all for whom passes; and of those,
- * the ones that have projects. None written in `project_org_enabled`: all of them have.
+ * the ones that have projects (`module_org`), with those below them.
  */
 export async function orgsForProjects(
   sql: Sql,
@@ -281,13 +283,14 @@ export async function orgsForProjects(
       select o.parent_id from app_org o join mine on mine.id = o.id where o.parent_id is not null
     ),
     open(id) as (
-      select org_id from project_org_enabled
+      select org_id from module_org where module_id = 'proyectos'
       union
       select o.id from app_org o join open on open.id = o.parent_id
     )
     select o.id, o.name, o.parent_id as "parentId" from app_org o
     where (${actor.passes}::boolean or o.id in (select id from mine))
-      and (o.id in (select id from open) or not exists (select 1 from project_org_enabled))
+      and (o.id in (select id from open) or not exists (
+        select 1 from app_plugin where id = 'proyectos' and scope = 'chosen'))
     order by o.name
   `;
 }

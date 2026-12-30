@@ -153,6 +153,7 @@ export const MODULES: readonly Module[] = [
       "file_blob",
       "folder_class",
       "index_*",
+      "module_org",
       "notice",
       "published_*",
       "session",
@@ -170,12 +171,15 @@ export const MODULES: readonly Module[] = [
   {
     id: "vinculos",
     name: "Vínculos",
+    key: "links.manage",
+    placed: true,
     tools: ["link_documents", "link_pdf_phrase"],
     permissions: ["links.manage"],
   },
   {
     id: "grafo",
     name: "Grafo",
+    key: "graph.view",
     functions: ["graph"],
     answers: { functions: ["graph"] },
     tools: ["graph_neighbors", "graph_overview", "graph_path", "graph_related"],
@@ -201,6 +205,7 @@ export const MODULES: readonly Module[] = [
     id: "tablas",
     name: "Tablas y formularios",
     opens: "tables.use",
+    placed: true,
     functions: ["table"],
     // They are still read, and what was published can be withdrawn.
     answers: {
@@ -243,6 +248,7 @@ export const MODULES: readonly Module[] = [
     name: "Aplicaciones",
     needs: ["tablas"],
     opens: "apps.use",
+    placed: true,
     functions: ["app", "app-link"],
     answers: {
       functions: [
@@ -272,6 +278,7 @@ export const MODULES: readonly Module[] = [
     id: "office",
     name: "Office",
     opens: "office.use",
+    placed: true,
     functions: ["office"],
     answers: { functions: ["office/officeStatus"] },
     permissions: ["office.use"],
@@ -282,6 +289,7 @@ export const MODULES: readonly Module[] = [
     id: "firmas",
     name: "Firmas",
     opens: "signatures.use",
+    placed: true,
     functions: ["signature"],
     answers: {
       functions: [
@@ -297,6 +305,7 @@ export const MODULES: readonly Module[] = [
     id: "dibujos",
     name: "Dibujos",
     opens: "drawings.use",
+    placed: true,
     functions: ["drawing"],
     answers: { functions: ["drawing/readDrawing"] },
     routes: ["/api/drawings"],
@@ -306,6 +315,7 @@ export const MODULES: readonly Module[] = [
     id: "latex",
     name: "LaTeX",
     opens: "latex.use",
+    placed: true,
     functions: ["latex"],
     permissions: ["latex.use"],
     // The source is still read and saved; what is off is the compiler.
@@ -352,6 +362,7 @@ export const MODULES: readonly Module[] = [
   {
     id: "videollamadas",
     name: "Videollamadas",
+    key: "calls.use",
     functions: ["calls"],
     routes: ["/api/calls", "/calls"],
     // A call and a recording that were going on have to be able to end.
@@ -377,6 +388,7 @@ export const MODULES: readonly Module[] = [
   {
     id: "correo",
     name: "Correo",
+    key: "mailbox.use",
     functions: ["mailbox"],
     routes: ["/api/mail", "/correo", "/mail"],
     answers: {
@@ -419,6 +431,7 @@ export const MODULES: readonly Module[] = [
   {
     id: "proyectos",
     name: "Proyectos",
+    key: "projects.use",
     functions: [
       "baselines",
       "code",
@@ -485,6 +498,7 @@ export const MODULES: readonly Module[] = [
   {
     id: "mesa",
     name: "Mesa de ayuda",
+    placed: true,
     needs: ["proyectos"],
     functions: ["desk", "desk-portal"],
     // Its pages are for people without an account, and say that they are not there.
@@ -496,6 +510,7 @@ export const MODULES: readonly Module[] = [
   {
     id: "git",
     name: "Git",
+    key: "git.sync",
     functions: ["git"],
     answers: { functions: ["git/gitLinkState", "git/gitLinkedPortfolios"] },
     routes: ["/api/git"],
