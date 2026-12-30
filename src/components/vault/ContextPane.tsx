@@ -22,6 +22,8 @@ import {
   findByTitle,
 } from "@/domain/vault/links";
 import type { ManualKind } from "@/domain/vault/types";
+import { useCanLink } from "@/app/manual-links";
+import { usePluginEnabled } from "@/app/plugins";
 import { commitSharedLink, resolveLink, useSharedTrees } from "@/app/shared-links";
 import { useSharedView } from "@/app/shared-view";
 import { useDesktopView } from "@/app/desktop-view";
@@ -101,7 +103,8 @@ export function ContextPane({
   const openTitle = useVault((state) => state.openTitle);
   const setMode = useVault((state) => state.setMode);
   const setDialog = useVault((state) => state.setDialog);
-  const canLink = useCan(PERMISSION.linksManage);
+  const canLink = useCanLink();
+  const linksOn = usePluginEnabled("vinculos");
   const removeManualLink = useVault((state) => state.removeManualLink);
   const setFocusAnchor = useVault((state) => state.setFocusAnchor);
   const mode = useVault((state) => state.mode);
@@ -313,73 +316,75 @@ export function ContextPane({
         </Section>
       ) : null}
 
-      <Section
-        title={t("Vínculos")}
-        icon={<Link2 className="size-3.5" />}
-        count={manual.length}
-        fold={{ open: openSections.vinculos, onToggle: () => toggleSection("vinculos") }}
-        action={
-          canLink ? (
-            <button
-              type="button"
-              onClick={() => setDialog({ type: "link", sourceId: document.id })}
-              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-accent hover:bg-elevated"
-            >
-              <Plus className="size-3.5" />
-              {t("Vincular")}
-            </button>
-          ) : null
-        }
-      >
-        {manual.length === 0 ? (
-          <Empty>{t("Sin vínculos.")}</Empty>
-        ) : (
-          <ul>
-            {manual.map((item) => (
-              <li
-                key={`${item.link.kind}-${linkKey(item.link)}`}
-                className="flex items-center gap-1"
+      {linksOn ? (
+        <Section
+          title={t("Vínculos")}
+          icon={<Link2 className="size-3.5" />}
+          count={manual.length}
+          fold={{ open: openSections.vinculos, onToggle: () => toggleSection("vinculos") }}
+          action={
+            canLink ? (
+              <button
+                type="button"
+                onClick={() => setDialog({ type: "link", sourceId: document.id })}
+                className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-accent hover:bg-elevated"
               >
-                <button
-                  type="button"
-                  disabled={!item.target}
-                  onClick={() =>
-                    item.target?.open ? item.target.open() : item.target && choose(item.target.id)
-                  }
-                  onDoubleClick={() =>
-                    item.target && !item.target.open && onOpenNote(item.target.id)
-                  }
-                  className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left text-sm hover:bg-elevated disabled:hover:bg-transparent"
+                <Plus className="size-3.5" />
+                {t("Vincular")}
+              </button>
+            ) : null
+          }
+        >
+          {manual.length === 0 ? (
+            <Empty>{t("Sin vínculos.")}</Empty>
+          ) : (
+            <ul>
+              {manual.map((item) => (
+                <li
+                  key={`${item.link.kind}-${linkKey(item.link)}`}
+                  className="flex items-center gap-1"
                 >
-                  <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 text-[11px] text-accent">
-                    {KIND_LABEL[item.link.kind]}
-                  </span>
-                  <span className="min-w-0">
-                    <span className={`block truncate ${item.target ? "text-fg" : "text-muted"}`}>
-                      {item.target?.title ?? t("destino borrado")}
-                    </span>
-                    {item.link.anchor ? (
-                      <span className="block truncate text-xs text-faint">
-                        {t("pág. {0}", { 0: item.link.anchor.page })} · «{item.link.anchor.exact}»
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
-                {canLink ? (
                   <button
                     type="button"
-                    aria-label={t("Quitar vínculo")}
-                    onClick={() => removeManualLink(document.id, item.link)}
-                    className="grid h-10 w-9 shrink-0 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+                    disabled={!item.target}
+                    onClick={() =>
+                      item.target?.open ? item.target.open() : item.target && choose(item.target.id)
+                    }
+                    onDoubleClick={() =>
+                      item.target && !item.target.open && onOpenNote(item.target.id)
+                    }
+                    className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left text-sm hover:bg-elevated disabled:hover:bg-transparent"
                   >
-                    <X className="size-3.5" />
+                    <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 text-[11px] text-accent">
+                      {KIND_LABEL[item.link.kind]}
+                    </span>
+                    <span className="min-w-0">
+                      <span className={`block truncate ${item.target ? "text-fg" : "text-muted"}`}>
+                        {item.target?.title ?? t("destino borrado")}
+                      </span>
+                      {item.link.anchor ? (
+                        <span className="block truncate text-xs text-faint">
+                          {t("pág. {0}", { 0: item.link.anchor.page })} · «{item.link.anchor.exact}»
+                        </span>
+                      ) : null}
+                    </span>
                   </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+                  {canLink ? (
+                    <button
+                      type="button"
+                      aria-label={t("Quitar vínculo")}
+                      onClick={() => removeManualLink(document.id, item.link)}
+                      className="grid h-10 w-9 shrink-0 place-items-center rounded-md text-faint hover:bg-elevated hover:text-fg"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      ) : null}
 
       {document.kind === "markdown" ? (
         <Section

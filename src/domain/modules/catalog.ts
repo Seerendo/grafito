@@ -169,6 +169,7 @@ export const MODULES: readonly Module[] = [
     id: "grafo",
     name: "Grafo",
     functions: ["graph"],
+    answers: { functions: ["graph"] },
     tools: ["graph_neighbors", "graph_overview", "graph_path", "graph_related"],
     jobs: ["graph-sync", "startGraphSync"],
     windows: ["graph"],
@@ -247,6 +248,8 @@ export const MODULES: readonly Module[] = [
     id: "latex",
     name: "LaTeX",
     functions: ["latex"],
+    // The source is still read and saved; what is off is the compiler.
+    answers: { functions: ["latex"] },
     tools: ["create_latex", "save_latex_pdf", "update_latex"],
   },
   {
@@ -285,6 +288,11 @@ export const MODULES: readonly Module[] = [
     name: "Videollamadas",
     functions: ["calls"],
     routes: ["/api/calls", "/calls"],
+    // A call and a recording that were going on have to be able to end.
+    answers: {
+      functions: ["calls/callLeave", "calls/callLimits", "calls/saveCallLimits"],
+      routes: ["/api/calls"],
+    },
     jobs: ["calls", "startCalls"],
     windows: ["calls", "place:calls"],
     notices: [
@@ -305,6 +313,19 @@ export const MODULES: readonly Module[] = [
     name: "Correo",
     functions: ["mailbox"],
     routes: ["/api/mail", "/correo", "/mail"],
+    answers: {
+      functions: [
+        "mailbox/mailArchiveTargets",
+        "mailbox/mailDelete",
+        "mailbox/mailFoldersRefresh",
+        "mailbox/mailMove",
+        "mailbox/mailRecipients",
+        "mailbox/mailScheduled",
+        "mailbox/mailState",
+        "mailbox/mailThread",
+      ],
+      routes: ["/api/mail/oauth"],
+    },
     tools: [
       "archive_mail",
       "cancel_scheduled_mail",
@@ -399,6 +420,8 @@ export const MODULES: readonly Module[] = [
     name: "Mesa de ayuda",
     needs: ["proyectos"],
     functions: ["desk", "desk-portal"],
+    // Its pages are for people without an account, and say that they are not there.
+    answers: { functions: ["desk-portal"] },
     routes: ["/desk"],
     jobs: ["desk", "desk-clocks", "desk:*", "look:desk"],
     tables: ["desk_*"],
@@ -407,6 +430,7 @@ export const MODULES: readonly Module[] = [
     id: "git",
     name: "Git",
     functions: ["git"],
+    answers: { functions: ["git/gitLinkState", "git/gitLinkedPortfolios"] },
     routes: ["/api/git"],
     jobs: ["git-sync", "startGitSync"],
     permissions: ["git.sync"],

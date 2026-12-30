@@ -24,7 +24,9 @@ import { LatexView } from "./LatexView";
 import { isTableName } from "@/domain/vault/table";
 import { MediaPlayer } from "@/components/ui/MediaPlayer";
 import { TableView } from "./TableView";
+import { useCanLink } from "@/app/manual-links";
 import { usePermissions } from "@/app/permissions";
+import { usePluginEnabled } from "@/app/plugins";
 import { mediaKind } from "@/domain/media";
 import { PERMISSION } from "@/domain/permissions";
 import type { SearchPlace } from "@/domain/search-text";
@@ -206,13 +208,13 @@ function OwnFile({
   const setFocusAnchor = useVault((state) => state.setFocusAnchor);
   const found = useFoundPlace(docId);
   const can = usePermissions();
+  const canLink = useCanLink();
+  const linksOn = usePluginEnabled("vinculos");
   const onFocused = useCallback(() => setFocusAnchor(null), [setFocusAnchor]);
   const pdf: PdfLinking = {
-    links: documents.find((item) => item.id === docId)?.links ?? [],
+    links: (linksOn && documents.find((item) => item.id === docId)?.links) || [],
     targetTitle: (id) => documents.find((item) => item.id === id)?.title,
-    onLink: can(PERMISSION.linksManage)
-      ? (anchor) => setDialog({ type: "link", sourceId: docId, anchor })
-      : undefined,
+    onLink: canLink ? (anchor) => setDialog({ type: "link", sourceId: docId, anchor }) : undefined,
     onOpen: onOpenNote,
     focus,
     onFocused,

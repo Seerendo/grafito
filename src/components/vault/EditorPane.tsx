@@ -37,6 +37,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { readingLabel, unclosedWiki, wordCount } from "@/domain/vault/links";
 import { useActiveDocument, useVault } from "@/app/vault/store";
+import { useCanLink } from "@/app/manual-links";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION, deletePermission, exportPermission } from "@/domain/permissions";
 import { downloadFile } from "@/app/files";
@@ -125,6 +126,7 @@ export function EditorPane({
   const setDialog = useVault((state) => state.setDialog);
   const conflicts = useVault((state) => state.conflicts);
   const can = usePermissions();
+  const canLink = useCanLink();
   const canEdit = can(PERMISSION.notesEdit);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const readRef = useRef<HTMLDivElement>(null);
@@ -538,7 +540,7 @@ export function EditorPane({
                       }}
                     />
                   ) : null}
-                  {can(PERMISSION.linksManage) ? (
+                  {canLink ? (
                     <MenuButton
                       icon={<Link2 className="size-4" />}
                       label={t("Vincular")}

@@ -19,10 +19,13 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+/** On while nothing says otherwise. */
+export const pluginEnabled = (id: string): boolean => flags?.[id] !== false;
+
 export function usePluginEnabled(id: string): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => (flags ? flags[id] !== false : true),
+    () => pluginEnabled(id),
     () => true,
   );
 }

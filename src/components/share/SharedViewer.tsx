@@ -42,6 +42,7 @@ import {
   rootParent,
   sharedPortfolioLevel,
 } from "./shared-tree";
+import { useCanLink } from "@/app/manual-links";
 import { intl, t } from "@/app/i18n";
 import { useNotePresence } from "@/app/presence";
 import { editsInPlace } from "@/app/viewers";
@@ -111,7 +112,7 @@ export function SharedViewer({
   index?: boolean;
 }) {
   const ordered = useMemo(() => orderDocuments(tree), [tree]);
-  const canLink = useCan(PERMISSION.linksManage);
+  const canLink = useCanLink();
   // Shared for editing is not enough: who visits from another instance may only read at first.
   const roleEdits = useCan(PERMISSION.notesEdit);
   const [ownId, setOwnId] = useState<string | null>(startId ?? ordered[0]?.id ?? null);

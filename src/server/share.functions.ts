@@ -7,6 +7,7 @@ import { personName } from "@/server/access-trace";
 import { BLOCKED, linkAllowed } from "@/server/classification";
 import { requireLease } from "@/server/lease";
 import { deliverNotice } from "@/server/notify";
+import { moduleOn } from "@/server/modules";
 import { allows, isSystemAdmin, readUserProfile } from "@/server/profile";
 import { VaultError } from "@/server/vault";
 import {
@@ -423,7 +424,7 @@ export const setSharedLink = createServerFn({ method: "POST" })
     return changeSharedLink(sql, {
       userId: context.userId,
       actor: profile.displayName || profile.loginName || "Alguien",
-      canLink: allows(profile, PERMISSION.linksManage),
+      canLink: allows(profile, PERMISSION.linksManage) && (await moduleOn(sql, "vinculos")),
       shareId: data.shareId,
       docId: data.docId,
       add,

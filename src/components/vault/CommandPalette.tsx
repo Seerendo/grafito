@@ -11,6 +11,7 @@ import { topicReason, topicStatus } from "./use-topics";
 import { useLocalSearch } from "./use-local-search";
 import { useTableIndex } from "@/app/table-index";
 import { useVault } from "@/app/vault/store";
+import { useCanLink } from "@/app/manual-links";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
 import { t } from "@/app/i18n";
@@ -50,6 +51,7 @@ export function CommandPalette({
   const mode = useVault((state) => state.mode);
   const setDialog = useVault((state) => state.setDialog);
   const can = usePermissions();
+  const canLink = useCanLink();
   const selectedPortfolioId = useVault((state) => state.selectedPortfolioId);
   const activeId = useVault((state) => state.activeId);
   const tableText = useTableIndex((state) => state.text);
@@ -371,7 +373,7 @@ export function CommandPalette({
                       />
                     </Command.Item>
                   ) : null}
-                  {can(PERMISSION.linksManage) ? (
+                  {canLink ? (
                     <Command.Item
                       value="vincular documento a mano"
                       onSelect={() => {

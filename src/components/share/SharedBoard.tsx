@@ -11,6 +11,7 @@ import {
   pickAndUpload,
   report,
 } from "@/app/shared-actions";
+import { useCanLink } from "@/app/manual-links";
 import { useVault } from "@/app/vault/store";
 import { useCan } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
@@ -46,7 +47,7 @@ export function SharedBoard({
 }) {
   const menu = useContextMenu();
   const shareId = tree.share.id;
-  const canLink = useCan(PERMISSION.linksManage);
+  const canLink = useCanLink();
   const manage = canManageSharedSpace(tree);
   const addHere = (id: string): ContextItem[] => [
     ...(canEditSharedPortfolio(tree, id)

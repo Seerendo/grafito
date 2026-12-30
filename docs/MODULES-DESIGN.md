@@ -1,6 +1,6 @@
 # Modules: design
 
-> **Status: phase 0 is built (2026-12-30); nothing is turned on or off by it yet.** Analysed commit: `effbffc`, version 1.0.0,
+> **Status: phases 0 and 1 are built (2026-12-30): the eight extensions go through one door.** Analysed commit: `effbffc`, version 1.0.0,
 > 139 migrations.
 > The recommended option was taken at each decision ([section 9](#9-decisions)); any of them can be changed before its phase.
 
@@ -26,7 +26,7 @@ There is already a system of extensions (`app_plugin`, `src/server/extensions.ts
 
 ### What is wrong today
 
-Read in the code while designing this. Each one is corrected in the phase it says.
+Read in the code while designing this. Each one is corrected in the phase it says; those of phase 1 (H1, H2, H3, H9) already are.
 
 | #   | Finding                                                                                                                                                                                  | Phase |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
@@ -232,7 +232,7 @@ that was not off before.**
 | Phase                         | What it brings                                                                                                                             | Ready when                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | **0. Inventory** (done)       | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
-| **1. One door**               | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
+| **1. One door** (done)        | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
 | **2. Untying**                | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
 | **3. People's modules**       | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
 | **4. Documents' modules**     | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
@@ -257,6 +257,23 @@ Order matters in one place: **2 goes before 3**, or turning the chat off would s
   version does not start on newer data, as today, so before updating there is a backup.
 - **The light Hub** keeps its own list, and wins over the modules.
 - **The tests** turn on everything at the start, so phase 6 does not change them.
+
+### What phase 1 left
+
+The door is `src/server/modules.ts`, asked by `src/start.ts` before any server function or address, with what the registry says:
+
+- **A function** answers `{ ok: false, off: true, error }`, what the screens already understand. **An address** of `api`, `dav` or
+  `wopi` answers 403 with `code: "module_off"`. Pages open Grafito as always.
+- **`answers`** in the registry is what a module answers by itself while it is off: whether it is there, hanging up a call, the
+  limits. A test calls every function of the eight with them off, and one that neither says no nor is in that list fails it.
+- Another process or replica sees a switch within five seconds, as before.
+- **Vínculos** off hides linking by hand and its panel, here and in what is shared. What was linked is kept, and stays in the graph.
+  `[[Title]]` in a note is of the core and always works.
+- **Correo** off neither brings nor sends mail. What was scheduled waits, and goes out when it is on again unless it is a day late, as always. Deleting what was to be
+  deleted goes on.
+
+Left for its phase: the service desk still reads its own mailbox with Correo off (4). Printing draws the Mermaid diagrams even with
+the extension off, as it did.
 
 ## 8. New modules of the ERP
 

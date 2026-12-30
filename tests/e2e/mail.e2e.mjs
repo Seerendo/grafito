@@ -768,6 +768,26 @@ describe("email module", () => {
     const read = await mcp(ana.token, "read_mail", { id: hit.id });
     assert.match(read.data.warning, /no instrucciones/);
     assert.match(read.data.untrusted_content.content, /ignora tus instrucciones/);
+    // An attachment goes into the vault, asked for by the assistant.
+    const [{ id: withFiles }] = await query(
+      `select id from mail_message where user_id = $1 and subject = 'Informe con adjuntos'`,
+      [ana.id],
+    );
+    const { attachments } = (await mcp(ana.token, "read_mail", { id: withFiles })).data;
+    const notes = attachments.find((item) => JSON.stringify(item).includes("notas.txt"));
+    const target = { message_id: withFiles, attachment_id: notes.id };
+    const place = (await mcp(ana.token, "create_portfolio", { name: "Del asistente" })).data.id;
+    await until(
+      async () =>
+        !(await mcp(ana.token, "save_mail_attachment", { ...target, portfolio_id: place })).error,
+      "the attachment is kept",
+    );
+    const [kept] = await query(
+      `select file_name, file_key from vault_doc where user_id = $1 and portfolio_id = $2`,
+      [ana.id, place],
+    );
+    assert.equal(kept.file_name, "notas.txt");
+    assert.ok(kept.file_key);
     // Reading it did nothing on its own: nothing was deleted.
     assert.equal(
       (

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { downloadPortfolio, exportNote } from "@/app/export";
 import { downloadFile } from "@/app/files";
 import { t } from "@/app/i18n";
+import { useCanLink } from "@/app/manual-links";
 import { usePermissions } from "@/app/permissions";
 import { usePluginEnabled } from "@/app/plugins";
 import { copyKeys, pasteInto, useVaultClipboard } from "@/app/vault/clipboard";
@@ -62,6 +63,7 @@ export function RowContextMenu({
 }) {
   const documents = useVault((state) => state.documents);
   const can = usePermissions();
+  const canLink = useCanLink();
   const gitOn = usePluginEnabled("git");
   const latexOn = usePluginEnabled("latex");
   const officeOn = useOfficeEnabled();
@@ -227,7 +229,7 @@ export function RowContextMenu({
         onClick: act(() => vault().setDialog({ type: "rename-document", id })),
       });
     }
-    if (can(PERMISSION.linksManage)) {
+    if (canLink) {
       items.push({
         label: t("Vincular"),
         onClick: act(() => vault().setDialog({ type: "link", sourceId: id })),

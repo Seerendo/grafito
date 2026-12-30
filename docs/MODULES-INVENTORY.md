@@ -40,17 +40,16 @@ replica does it. In the windows, `place:…` is an icon of the desktop.
 ## What has no test
 
 Looked for in the tests by feature of the README, on 2026-12-30. These have none that runs them, or only part of them, so turning
-their module off and on would not show what breaks. **Each one gets its test before the phase that touches its module.**
+their module off and on would not show what breaks. What phase 1 needed was written with it
+(`tests/server/git-sync.test.ts`, `tests/e2e/modules.e2e.mjs`). **Each one gets its test before the phase that touches its module.**
 
-| Module     | Without a test                                                                                | What there is                                 | Before phase |
-| ---------- | --------------------------------------------------------------------------------------------- | --------------------------------------------- | -----------: |
-| `git`      | The synchronization itself: linking, bringing, sending, conflicts, unlinking                  | The webhook: its signature and its limits     |            1 |
-| `vinculos` | Linking by hand from the interface, linking a phrase of a PDF, **Menciones**                  | `link_documents` by MCP                       |            1 |
-| `grafo`    | **Camino**, **Entorno**, **Huérfanas** and **Puentes** in the window; copying the graph again | Their calculation; opening, 3D and filters    |            1 |
-| `mermaid`  | A note with the extension off                                                                 | Drawing and printing; the calculation of both |            1 |
-| `correo`   | Accounts of Google and Microsoft (they need the real service); `save_mail_attachment`         | IMAP and SMTP                                 |            1 |
-| `tablas`   | Forms for chosen people: asking, answering, attaching, and the notice                         | The public form                               |            4 |
-| `nucleo`   | What **Descargar todos mis datos** carries; the theme; **Reindexar**; full screen             | That the download is refused when it must be  |            2 |
+| Module   | Without a test                                                                    | What there is                                | Before phase |
+| -------- | --------------------------------------------------------------------------------- | -------------------------------------------- | -----------: |
+| `git`    | The files of a synchronized portfolio                                             | The notes, both ways, conflicts, the webhook |            4 |
+| `grafo`  | **Puentes** in the window                                                         | Its calculation; the rest of the window      |            4 |
+| `correo` | Accounts of Google and Microsoft (they need the real service)                     | IMAP and SMTP                                |            — |
+| `tablas` | Forms for chosen people: asking, answering, attaching, and the notice             | The public form                              |            4 |
+| `nucleo` | What **Descargar todos mis datos** carries; the theme; **Reindexar**; full screen | That the download is refused when it must be |            2 |
 
 ## nucleo
 

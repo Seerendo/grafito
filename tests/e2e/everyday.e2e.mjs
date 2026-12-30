@@ -449,8 +449,11 @@ for (const engine of engines) {
       const [git] = await query(`select enabled from app_plugin where id = 'git'`);
       try {
         await query(`update app_plugin set enabled = false where id = 'git'`);
-        assert.equal(await hook(id, signed("{}", "secreto")), 404, "the extension is off");
+        // Each process asks which extensions are on every five seconds.
+        await until(async () => (await hook(id, signed("{}", "otro"))) === 403, "Git is off");
+        assert.equal(await hook(id, signed("{}", "secreto")), 403);
         await query(`update app_plugin set enabled = true where id = 'git'`);
+        await until(async () => (await hook(id, {})) !== 403, "Git is on");
         assert.equal(await hook(id, {}), 401);
         assert.equal(await hook("no-existe", signed("{}", "secreto")), 404);
         assert.equal(await hook(id, signed("{}", "otro")), 401);

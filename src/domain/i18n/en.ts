@@ -116,6 +116,7 @@ export const en: Record<string, string> = {
   "El servidor no responde. No se ha recargado, para no perder lo que tienes abierto.":
     "The server does not answer. The page was not reloaded, so as not to lose what you have open.",
   "Recargar la página": "Reload the page",
+  "Esta parte de Grafito está desactivada.": "This part of Grafito is off.",
   "Esta página no existe": "This page doesn't exist",
   "Volver a la bóveda": "Back to the vault",
   "No se pudo guardar.": "Couldn't save.",

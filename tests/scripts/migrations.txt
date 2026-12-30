@@ -105,3 +105,4 @@
 0105_smart_spaces.sql
 0106_discovery_passages.sql
 0107_discovery_watch.sql
+0135_module_switches.sql

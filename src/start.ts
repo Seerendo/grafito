@@ -113,6 +113,9 @@ const withSecurityHeaders = createMiddleware().server(async ({ next, request }) 
   warnPublicDefaults();
   if (isLightHub(process.env) && !lightPath(new URL(request.url).pathname))
     return Response.json({ error: LIGHT_REASON }, { status: 403 });
+  const { pathRefusal } = await import("@/server/modules");
+  const refusal = await pathRefusal(new URL(request.url).pathname);
+  if (refusal) return refusal;
   const result = await next();
   const headers = securityHeaders(process.env.NODE_ENV !== "production", officeOrigin(request.url));
   for (const [name, value] of Object.entries(headers)) {
@@ -128,7 +131,21 @@ const withoutDocuments = createMiddleware({ type: "function" }).server(({ next, 
   return next();
 });
 
+/**
+ * What is of a module that is off is answered here and does not run (server/modules.ts). It is an
+ * answer and not an error: the screens already know what to do with one that says no.
+ */
+const withoutWhatIsOff = createMiddleware({ type: "function" }).server(
+  async ({ next, serverFnMeta }) => {
+    const { functionRefusal } = await import("@/server/modules");
+    const refusal = await functionRefusal(serverFnMeta.filename, serverFnMeta.name);
+    // Start takes the `result` of a middleware that does not go on; its types do not say it.
+    if (refusal) return { result: refusal } as never;
+    return next();
+  },
+);
+
 export const startInstance = createStart(() => ({
-  functionMiddleware: [withoutDocuments],
+  functionMiddleware: [withoutDocuments, withoutWhatIsOff],
   requestMiddleware: [withSecurityHeaders],
 }));

@@ -74,8 +74,8 @@ const REPLACED: Record<string, string> = {
       const builder = {
         middleware: () => builder,
         validator: (check) => ((parse = check), builder),
-        handler: (run) => async ({ as, data } = {}) =>
-          run({ context: { userId: as }, data: parse(data) }),
+        handler: (run) => async ({ as, data, unread } = {}) =>
+          run({ context: { userId: as }, data: unread ? data : parse(data) }),
       };
       return builder;
     };`,
@@ -137,7 +137,8 @@ registerHooks({
 });
 
 type Answer = { ok: boolean; error?: string } & Record<string, any>;
-type ServerFunction = (call: { as: string; data?: unknown }) => Promise<Answer>;
+/** `unread`: the data goes as it is, without its validator. */
+type ServerFunction = (call: { as: string; data?: unknown; unread?: boolean }) => Promise<Answer>;
 
 /** The functions of a file of `src/server`, each called with who calls it and its data. */
 export async function loadFunctions(file: string): Promise<Record<string, ServerFunction>> {

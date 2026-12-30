@@ -1,3 +1,4 @@
+import { extensionChosen } from "@/server/extensions";
 import { claimJob } from "@/server/jobs";
 import { blockUnsafeBlob } from "@/server/clamav";
 import { randomBytes } from "node:crypto";
@@ -677,13 +678,7 @@ export async function runLink(sql: Sql, id: string): Promise<{ ok: boolean; mess
 }
 
 /** Whether the administrator enabled the git plugin. */
-export async function gitEnabled(sql: Sql): Promise<boolean> {
-  const rows = await sql<{
-    enabled: unknown;
-  }>`select enabled from app_plugin where id = 'git' limit 1`;
-  const value = rows[0]?.enabled;
-  return value === true || value === "t" || value === "true" || value === 1;
-}
+export const gitEnabled = (sql: Sql): Promise<boolean> => extensionChosen(sql, "git");
 
 /** Links due because they are pending or older than syncMinutes. */
 export async function syncDue(sql: Sql): Promise<void> {

@@ -1,5 +1,6 @@
 import type { BatchOp } from "@grafenodb/client";
 import type { Sql } from "@/lib/db";
+import { extensionChosen } from "@/server/extensions";
 import { withJob } from "@/server/jobs";
 import { nextMark, SETTLE_MS, type IndexMark } from "@/server/index/mark";
 import { parseLinks } from "@/server/vault-index";
@@ -62,12 +63,7 @@ function flag(value: unknown): boolean {
 }
 
 /** The Grafo plugin, on unless an administrator paused it. */
-export async function graphPluginOn(sql: Sql): Promise<boolean> {
-  const rows = await sql<{
-    enabled: unknown;
-  }>`select enabled from app_plugin where id = 'grafo' limit 1`;
-  return !rows[0] || flag(rows[0].enabled);
-}
+export const graphPluginOn = (sql: Sql): Promise<boolean> => extensionChosen(sql, "grafo");
 
 /** Delete a node whether or not it reached Grafeno: a lone delete of a missing node fails. */
 function gone(kind: "doc" | "portfolio", id: string): BatchOp[] {

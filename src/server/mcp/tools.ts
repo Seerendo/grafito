@@ -20,6 +20,7 @@ import { projectMemberTools } from "./tools/projects-members.ts";
 import { projectPlanTools } from "./tools/projects-plan.ts";
 import { projectWriteTools } from "./tools/projects-write.ts";
 import { extensionActive } from "@/server/extensions";
+import { moduleOf, moduleOn } from "@/server/modules";
 import type { Tool } from "./tools/tool.ts";
 import type { ToolCall, ToolSpec } from "./types.ts";
 import { localizeResult, localizeSpec, markedFrom } from "./localize.ts";
@@ -49,12 +50,22 @@ export const ALL_TOOLS: Tool[] = [
   ...projectMemberTools,
 ];
 
-/** The extensions some tools need that are on now: give it to `vaultTools` as `extensions`. */
+/**
+ * The modules with tools that are on now: give it to `vaultTools` as `extensions`. Those that
+ * name their extension need its service too; the others say by themselves that it is away.
+ */
 export async function activeExtensions(sql: Sql): Promise<Set<string>> {
-  const needed = [...new Set(ALL_TOOLS.flatMap((tool) => tool.extension ?? []))];
-  const on = await Promise.all(needed.map((id) => extensionActive(sql, id)));
-  return new Set(needed.filter((_, index) => on[index]));
+  const served = new Set(ALL_TOOLS.flatMap((tool) => tool.extension ?? []));
+  const all = [...new Set(ALL_TOOLS.map((tool) => moduleOf("tools", tool.spec.name)!.id))];
+  const on = await Promise.all(
+    all.map((id) => (served.has(id) ? extensionActive(sql, id) : moduleOn(sql, id))),
+  );
+  return new Set(all.filter((_, index) => on[index]));
 }
+
+/** Without knowing which are on, only those that name an extension are held back. */
+const offered = (tool: Tool, on: ReadonlySet<string> | undefined): boolean =>
+  on ? on.has(moduleOf("tools", tool.spec.name)!.id) : !tool.extension;
 
 function capsFor(profile: UserProfile): VaultCaps {
   const allows = (key: string) => profile.isAdmin || profile.permissions.includes(key);
@@ -101,7 +112,7 @@ export function vaultTools(
     (tool) =>
       (profile.isAdmin || profile.permissions.includes(tool.permission)) &&
       !(token.readOnly && tool.writes) &&
-      (!tool.extension || token.extensions?.has(tool.extension) === true) &&
+      offered(tool, token.extensions) &&
       (!visitor || visitor.tools.includes(tool.spec.name)),
   );
   const context = { sql, userId, profile };

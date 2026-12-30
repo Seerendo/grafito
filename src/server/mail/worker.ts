@@ -15,6 +15,7 @@ import {
   uploadPart,
 } from "@/server/blobs";
 import { blockUnsafeBlob, readClamavSettings } from "@/server/clamav";
+import { extensionChosen } from "@/server/extensions";
 import { newFileKey } from "@/server/files";
 import { claimJob } from "@/server/jobs";
 import { checkSpace } from "@/server/space";
@@ -195,7 +196,8 @@ export class MailWorker {
     if (!(await claimJob(this.sql, "mail-scheduler", 25_000))) return;
     const policy = await readMailPolicy(this.sql);
     const now = Date.now();
-    if (!policy.paused) {
+    // With Correo off nobody's mail is brought; it goes on from where it was when it is back.
+    if (!policy.paused && (await extensionChosen(this.sql, "correo"))) {
       const due = await this.sql<{ id: string; user_id: string }>`
         select id, user_id from mail_account
         where sync_enabled and secret <> ''
@@ -215,6 +217,8 @@ export class MailWorker {
 
   /** Mail whose time has come. The pause of the syncs does not hold it: the person set a time. */
   private async sendDue(): Promise<void> {
+    // It waits instead of failing: one that is a day late by then says so and does not go out.
+    if (!(await extensionChosen(this.sql, "correo"))) return;
     while (this.running && this.sending.size < SENDERS) {
       const due = await claimScheduled(this.sql);
       if (!due) return;
@@ -250,10 +254,14 @@ export class MailWorker {
   private async fill(): Promise<void> {
     const policy = await readMailPolicy(this.sql);
     const limit = this.concurrencyOverride ?? policy.concurrency;
+    const on = await extensionChosen(this.sql, "correo");
     while (this.running && this.active.size < limit) {
-      const kinds = policy.paused
-        ? (["attachment", "eml", "cleanup"] as const)
-        : (["sync", "attachment", "eml", "cleanup", "flags", "delete", "move"] as const);
+      // What somebody asked to delete is deleted, on or off.
+      const kinds = !on
+        ? (["cleanup"] as const)
+        : policy.paused
+          ? (["attachment", "eml", "cleanup"] as const)
+          : (["sync", "attachment", "eml", "cleanup", "flags", "delete", "move"] as const);
       const job = await claim(this.sql, {
         worker: this.id,
         providerLimit: policy.providerConcurrency,

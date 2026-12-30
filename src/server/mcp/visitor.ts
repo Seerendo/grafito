@@ -7,7 +7,7 @@ import { readUserProfile } from "@/server/profile";
 import { APP_VERSION } from "@/server/version";
 import { mcpLocale } from "./localize.ts";
 import { handleMcp } from "./protocol.ts";
-import { vaultTools } from "./tools.ts";
+import { activeExtensions, vaultTools } from "./tools.ts";
 
 const INSTRUCTIONS =
   "Documentos de otra institución, «{0}», que alguien de allí compartió con la persona dueña de la clave. Solo se pueden leer. " +
@@ -30,6 +30,7 @@ export async function answerAgent(
   const { tools, run } = vaultTools(sql, who.userId, profile, locale, {
     readOnly: true,
     visitor: { host, tools: AGENT_TOOLS },
+    extensions: await activeExtensions(sql),
     note: (call) =>
       noteAccess(sql, {
         actorId: who.userId,

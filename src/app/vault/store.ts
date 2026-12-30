@@ -1,5 +1,6 @@
 import { uuid } from "@/lib/uuid";
 import { create } from "zustand";
+import { canLink } from "@/app/manual-links";
 import { actorName } from "@/app/actor";
 import { findByTitle, replaceWikiTitle } from "@/domain/vault/links";
 import { isTextAnchor, linkKey, type TextAnchor } from "@/domain/vault/anchor";
@@ -1031,7 +1032,7 @@ export const useVault = create<VaultState>((set, get) => ({
   },
 
   addManualLink: (sourceId, targetId, kind, anchor, extra) => {
-    if (!can(PERMISSION.linksManage)) return;
+    if (!canLink()) return;
     if (sourceId === targetId) return;
     const added: ManualLink = {
       targetId,
@@ -1057,7 +1058,7 @@ export const useVault = create<VaultState>((set, get) => ({
   },
 
   removeManualLink: (sourceId, removed) => {
-    if (!can(PERMISSION.linksManage)) return;
+    if (!canLink()) return;
     const key = linkKey(removed);
     set({
       documents: get().documents.map((document) =>

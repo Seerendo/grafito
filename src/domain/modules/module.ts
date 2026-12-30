@@ -28,6 +28,11 @@ export type Module = {
   fixed?: boolean;
   /** It cannot be on without these. */
   needs?: readonly string[];
+  /**
+   * What the door lets through with the module off, because it already answers what is due by
+   * itself: nothing to show, how to close what was open, or a setting of the administration.
+   */
+  answers?: { functions?: readonly string[]; routes?: readonly string[] };
 } & { [part in Part]?: readonly string[] };
 
 /** How closely an entry names something: 0 if it does not. */

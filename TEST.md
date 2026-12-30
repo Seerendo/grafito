@@ -4418,3 +4418,16 @@ npm test
 migration was lost. Seven changes made on purpose were each caught: a renamed function, a tool without its extension, a notice with
 no module, a renamed job, a route in two modules, a new table with a wider role, and a new file of functions. The browser suites were
 not run: the application does not read the list yet.
+
+### Round 233: modules, phase 1
+
+The eight extensions through one door, each one off and on again.
+
+| Test                                                                                                                                                                                                                                   | Result |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| With each one off, its functions, addresses and tools are refused and no other is; with all on, none (`module-door.test.ts`, the 588 functions and 87 routes, eight times)                                                             | ✅     |
+| Every function that is refused already said no by itself in the same way, so no screen gets an answer it does not know                                                                                                                 | ✅     |
+| Correo off: nothing is synchronized nor sent, what is scheduled waits, deletions go on; on again, it goes on                                                                                                                           | ✅     |
+| Git against a made-up GitLab and GitHub: linking, both ways, conflicts, unlinking (`git-sync.test.ts`, 8)                                                                                                                              | ✅     |
+| In the browser, with notes inside: linking by hand and a phrase of a PDF, mentions, the graph's window and copying it again, a diagram, a window left open when its module goes off (`modules.e2e.mjs`, 10)                            | ✅     |
+| 10 suites around them: mail (53), scheduled mail (11), everyday, extensions, MCP, desk, projects, LaTeX, calls, organizations. Scheduled mail needs `TZ=UTC` where the machine is not in it: its browser is, and the test counts by it | ✅     |
