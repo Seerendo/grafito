@@ -408,7 +408,7 @@ REST API.
 
 ## 8. New modules of the ERP
 
-What a new one (stock, purchases, invoicing, staff...) must bring. Which ones, and in what order, is not decided here.
+What a new one (stock, purchases, invoicing, staff...) must bring. Which ones, and in what order, is not decided here. The hospital information system has [its own design](HIS-DESIGN.md).
 
 1. Its declaration, off by default, with its permission given to no role but the administrator's.
 2. Its tables with its own prefix. People, organizations and documents are **those of the core**: it points to them, it does not
