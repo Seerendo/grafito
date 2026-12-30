@@ -12,8 +12,9 @@ import {
   onPendingDeletes,
   pendingDeletes,
 } from "./pending-deletes";
-import { nextSettleMark, startMark, type SettleMark } from "./settle-mark";
-import { isBlankDraft, useVault } from "./store";
+import { nextSettleMark, startMark } from "./settle-mark";
+import { isLarge, META_PREFIX, metas, type Meta } from "./large-copy";
+import { isBlankDraft, keepLargeCopy, tellUnsent, useVault } from "./store";
 
 /**
  * Synchronize the browser cache with the authoritative server vault used by API and AI. Track
@@ -27,16 +28,6 @@ import { isBlankDraft, useVault } from "./store";
  * Something the server has that is missing from the local cache is fetched again, never
  * deleted: a cache the browser could not save in full must not empty the server.
  */
-
-type Meta = {
-  rev: number;
-  docs: Record<string, string>;
-  portfolios: Record<string, string>;
-  /** Where the next pull starts; see settle-mark.ts. Absent in what older versions saved. */
-  mark?: SettleMark;
-};
-
-const META_PREFIX = "grafito.sync:";
 
 function docSignature(doc: Document): string {
   return [
@@ -54,9 +45,6 @@ function portfolioSignature(portfolio: Portfolio): string {
   return `${portfolio.name}|${portfolio.parentId ?? ""}|${JSON.stringify(portfolio.links ?? [])}${portfolio.color ? `|${portfolio.color}` : ""}`;
 }
 
-/** One live copy per user: every writer changes it in place, so none overwrites another. */
-const metas = new Map<string, Meta>();
-
 function readMeta(userId: string): Meta | null {
   const held = metas.get(userId);
   if (held) return held;
@@ -72,6 +60,8 @@ function readMeta(userId: string): Meta | null {
 
 function writeMeta(userId: string, meta: Meta): void {
   metas.set(userId, meta);
+  // Kept together with the documents it describes.
+  if (isLarge(userId)) return keepLargeCopy(userId);
   try {
     localStorage.setItem(META_PREFIX + userId, JSON.stringify(meta));
   } catch (error) {
@@ -108,6 +98,14 @@ export function markKnown(
     meta.portfolios[portfolio.id] = portfolioSignature(portfolio);
   writeMeta(userId, meta);
 }
+
+// When the page closes, the store asks which items the server does not have yet.
+tellUnsent((userId, kind, item) => {
+  const known = readMeta(userId)?.[kind][item.id];
+  const now =
+    kind === "docs" ? docSignature(item as Document) : portfolioSignature(item as Portfolio);
+  return known !== now;
+});
 
 /** Whether the server has this document, as far as this browser knows. */
 export function knownToServer(userId: string, docId: string): boolean {

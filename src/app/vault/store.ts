@@ -4,6 +4,17 @@ import { canLink } from "@/app/manual-links";
 import { actorName } from "@/app/actor";
 import { findByTitle, replaceWikiTitle } from "@/domain/vault/links";
 import { isTextAnchor, linkKey, type TextAnchor } from "@/domain/vault/anchor";
+import {
+  dropTail,
+  forgetLarge,
+  isLarge,
+  readLarge,
+  releaseLarge,
+  saveLarge,
+  saveTail,
+  tooLarge,
+  type LargeVault,
+} from "./large-copy";
 import type { SearchPlace } from "@/domain/search-text";
 import { migrateLegacyVault, nestSamplePortfolios } from "@/domain/vault/migrate";
 import { PERMISSION, deletePermission } from "@/domain/permissions";
@@ -156,8 +167,18 @@ function parseSaved(raw: string): Persisted | null {
   const data = JSON.parse(raw) as Partial<Persisted>;
   if (!Array.isArray(data.documents)) return null;
   // An empty vault is a saved vault: treating it as missing brought the sample back.
-  const documents = data.documents.filter(isDocument).map(normalize);
-  const portfolios = Array.isArray(data.portfolios) ? data.portfolios.filter(isPortfolio) : [];
+  return checked({
+    ...data,
+    documents: data.documents.filter(isDocument).map(normalize),
+    portfolios: Array.isArray(data.portfolios) ? data.portfolios.filter(isPortfolio) : [],
+  });
+}
+
+/** The saved view, if what it points to is still there. */
+function checked(
+  data: Partial<Persisted> & Pick<Persisted, "documents" | "portfolios">,
+): Persisted {
+  const { documents, portfolios } = data;
   // Preserve the personal-root view after reload. If the previous document is missing, do not open an arbitrary replacement.
   const activeId = documents.some((document) => document.id === data.activeId)
     ? (data.activeId as string)
@@ -309,7 +330,8 @@ type VaultState = Persisted & {
    */
   markSynced: (pushed: Document[]) => void;
   /** Load a user's vault or sample data if absent. */
-  openVaultFor: (userId: string) => void;
+  /** At once, or when the promise is fulfilled if the copy is a big one (large-copy.ts). */
+  openVaultFor: (userId: string) => void | Promise<void>;
   /** Persist and unload the in-memory vault on exit. */
   closeVault: () => void;
   setActive: (id: string) => void;
@@ -422,15 +444,59 @@ function freshVault(saved: Persisted | null) {
 }
 
 /** Remove a person's vault from this browser; the server keeps it. */
-export function forgetVault(userId: string): void {
+export async function forgetVault(userId: string): Promise<void> {
   localStorage.removeItem(storageKey(userId));
+  await forgetLarge(userId);
 }
+
+type Unsent = (userId: string, kind: "docs" | "portfolios", item: Document | Portfolio) => boolean;
+let unsentTo: Unsent = () => true;
+/** sync.ts knows what the server has, and imports this module. */
+export function tellUnsent(ask: Unsent): void {
+  unsentTo = ask;
+}
+
+type Kept = Pick<VaultState, keyof Persisted>;
+const largeVault = (state: Kept): LargeVault => ({
+  docs: state.documents,
+  portfolios: state.portfolios,
+  rest: { activeId: state.activeId, mode: state.mode, draft: state.draft },
+});
+
+/** Save the copy of a big vault: how it is when its turn comes, or how it was on closing. */
+export function keepLargeCopy(owner: string): void {
+  const closing = useVault.getState();
+  if (closing.owner !== owner || !closing.hydrated || closing.seeded) return;
+  saveLarge(owner, () => {
+    const now = useVault.getState();
+    return largeVault(now.owner === owner && now.hydrated && !now.seeded ? now : closing);
+  });
+}
+
+/** Read the copy of a big vault, checked like a small one. */
+async function loadLarge(userId: string): Promise<Persisted | null> {
+  const copy = await readLarge(userId, {
+    docs: (value) => (isDocument(value) ? normalize(value) : null),
+    portfolios: (value) => (isPortfolio(value) ? value : null),
+  });
+  if (!copy) return null;
+  return checked({ ...(copy.rest as Partial<Persisted>), ...copy, documents: copy.docs });
+}
+
+/** The big vault being read, if any. */
+let opening: { userId: string; done: Promise<void> } | null = null;
 
 function persist(state: Pick<VaultState, "owner" | "hydrated" | "seeded" | keyof Persisted>): void {
   if (!state.hydrated || !state.owner) return;
   // The sample shown until the first synchronization is not this person's vault: kept, the next
   // visit would send it to a server that already has theirs.
   if (state.seeded) return;
+  if (isLarge(state.owner) || tooLarge(state.owner, state.documents)) {
+    // An older small copy would be read as if it were current.
+    localStorage.removeItem(storageKey(state.owner));
+    keepLargeCopy(state.owner);
+    return;
+  }
   const payload: Persisted = {
     documents: state.documents,
     portfolios: state.portfolios,
@@ -467,7 +533,24 @@ export const useVault = create<VaultState>((set, get) => ({
 
   openVaultFor: (userId) => {
     if (get().owner === userId && get().hydrated) return;
+    if (opening?.userId === userId) return opening.done;
+    const before = get().owner;
     persist(get());
+    if (before) void releaseLarge(before);
+    if (isLarge(userId)) {
+      // Nobody's until it is read: neither shown nor synchronized.
+      if (before) set({ ...freshVault(null), owner: null, hydrated: false, seeded: false });
+      const mine: typeof opening = { userId, done: Promise.resolve() };
+      opening = mine;
+      mine.done = loadLarge(userId).then((copy) => {
+        if (opening !== mine) return;
+        opening = null;
+        set({ ...freshVault(copy), owner: userId, hydrated: true, seeded: !copy });
+        settleDraft();
+      });
+      return mine.done;
+    }
+    opening = null;
     // Only administrators inherit legacy browser-wide vaults.
     const { saved, adopted } = loadSaved(userId, heldAdminId() === userId);
     const nested = saved ? nestSamplePortfolios(saved.portfolios) : null;
@@ -486,7 +569,11 @@ export const useVault = create<VaultState>((set, get) => ({
   },
 
   closeVault: () => {
+    const { owner } = get();
     persist(get());
+    if (owner) void releaseLarge(owner);
+    if (opening) void releaseLarge(opening.userId);
+    opening = null;
     set({ ...freshVault(null), owner: null, hydrated: false, seeded: false });
   },
 
@@ -1230,7 +1317,15 @@ if (typeof window !== "undefined" && !(persistFlag in window)) {
   });
   window.addEventListener("pagehide", () => {
     window.clearTimeout(timer);
-    persist(useVault.getState());
+    const state = useVault.getState();
+    persist(state);
+    const { owner } = state;
+    if (owner && state.hydrated && !state.seeded && isLarge(owner))
+      saveTail(owner, largeVault(state), (kind, item) => unsentTo(owner, kind, item));
+  });
+  window.addEventListener("pageshow", (event) => {
+    const { owner } = useVault.getState();
+    if (event.persisted && owner) dropTail(owner);
   });
 }
 
