@@ -156,14 +156,14 @@ export function PatientContacts({ data, set, wrong, catalog, locked }: Writing) 
         <Part key={at} title={t("Contacto {0}", { 0: at + 1 })}>
           <div className={PAIR}>
             <TextInput
-              label={t("Nombre")}
+              label={t("Nombre del contacto {0}", { 0: at + 1 })}
               value={one.name}
               onChange={(name) => change(at, { name })}
               most={160}
               autoFocus={!one.name && !locked}
             />
             <Pick
-              label={t("Parentesco")}
+              label={t("Parentesco del contacto {0}", { 0: at + 1 })}
               // It is kept by its name: what was written before is one more.
               choices={
                 relations && [
@@ -180,14 +180,14 @@ export function PatientContacts({ data, set, wrong, catalog, locked }: Writing) 
               disabled={locked}
             />
             <TextInput
-              label={t("Teléfono")}
+              label={t("Teléfono del contacto {0}", { 0: at + 1 })}
               value={one.phone}
               onChange={(phone) => change(at, { phone })}
               inputMode="tel"
               most={60}
             />
             <TextInput
-              label={t("Dirección")}
+              label={t("Dirección del contacto {0}", { 0: at + 1 })}
               value={one.address}
               onChange={(address) => change(at, { address })}
               most={300}
@@ -200,7 +200,7 @@ export function PatientContacts({ data, set, wrong, catalog, locked }: Writing) 
               className={PLAIN}
             >
               <X className="size-4" aria-hidden="true" />
-              {t("Quitar contacto")}
+              {t("Quitar contacto {0}", { 0: at + 1 })}
             </button>
           )}
         </Part>

@@ -102,6 +102,8 @@ describe("clinic", { timeout: 300_000 }, () => {
   before(async () => {
     start = await enabled();
     await query("update app_plugin set enabled = false where id = any($1)", [IDS]);
+    // The server keeps the choice for five seconds.
+    await new Promise((resolve) => setTimeout(resolve, 5_500));
     browser = await playwright.chromium.launch({
       ...(engines.includes("chrome") ? { channel: "chrome" } : {}),
     });
@@ -182,11 +184,19 @@ describe("clinic", { timeout: 300_000 }, () => {
     await arrival.getByLabel("Tipo de atención").selectOption({ label: "Urgencia" });
     await arrival.getByRole("textbox", { name: "Motivo" }).fill("Dolor inventado");
     await arrival.getByPlaceholder("Buscar paciente").fill("0102-0304");
-    await arrival.getByText("No hay ninguno.").waitFor();
+    await arrival.getByText("Ningún paciente coincide con la búsqueda.").waitFor();
+    await arrival.getByRole("button", { name: "Limpiar filtros" }).click();
+    await arrival.getByText("Todavía no hay pacientes.").waitFor();
+    await arrival.getByPlaceholder("Buscar paciente").fill("0102-0304");
     await arrival.getByRole("button", { name: "Nuevo paciente" }).click();
     const box = tab(page).locator('[data-ui="clinic-patient-form"]');
-    assert.equal(await box.getByLabel("Número").inputValue(), "0102-0304");
-    await fill(box, { given: "Elsa Ficticia", family: "Inventada", born: "5/3/1984" });
+    assert.equal(await box.getByLabel("Número").inputValue(), "", "what was looked for is not who");
+    await fill(box, {
+      document: "0102-0304",
+      given: "Elsa Ficticia",
+      family: "Inventada",
+      born: "5/3/1984",
+    });
     await arrival
       .locator('[data-ui="clinic-chosen"]')
       .getByText("Elsa Ficticia Inventada")
@@ -233,6 +243,9 @@ describe("clinic", { timeout: 300_000 }, () => {
     const sure = page.getByRole("dialog", { name: "¿Salir sin guardar?" });
     await sure.getByRole("button", { name: "Cancelar" }).click();
     assert.equal(await tab(page).getByLabel("Nombres").inputValue(), "Sin acabar");
+    await tab(page).getByLabel("Nombres").press("Escape");
+    await sure.getByRole("button", { name: "Cancelar" }).click();
+    assert.equal(await tab(page).getByLabel("Nombres").inputValue(), "Sin acabar");
     await closeTab(page);
     await sure.getByRole("button", { name: "Cancelar" }).click();
     await tab(page).getByRole("button", { name: "Volver" }).click();
@@ -270,6 +283,72 @@ describe("clinic", { timeout: 300_000 }, () => {
       org,
     ]);
     assert.equal(rows[0].n, 2);
+  });
+
+  test("nobody yet, nobody like that and not read are not the same", async () => {
+    const page = pages.ada;
+    await section(page, "Pacientes");
+    const list = tab(page);
+    await list.getByRole("button", { name: "Todos", exact: true }).click();
+    await page.setViewportSize({ width: 382, height: 800 });
+    const search = list.getByPlaceholder("Buscar paciente");
+    await search.fill("Nadie Así");
+    const none = list.locator('[role="status"]', { hasText: "Ningún paciente coincide" });
+    await none.waitFor();
+    await shot(page, "no-match-382");
+    const wide = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[data-ui="no-match"], [data-ui="clinic-patient-form"] *')]
+          .filter((one) => one.getClientRects().length && !one.closest('[data-ui="panes"]'))
+          .some((one) => one.getBoundingClientRect().right > innerWidth + 1),
+      );
+    assert.equal(await wide(), false);
+    await none.getByRole("button", { name: "Nuevo paciente" }).click();
+    const box = list.locator('[data-ui="clinic-patient-form"]');
+    assert.equal(await box.getByLabel("Nombres").inputValue(), "");
+    await box.getByLabel("Paciente sin identificar").check();
+    await box.getByText("es su identificación provisional").waitFor();
+    assert.equal(await box.getByText("Opcional", { exact: true }).count(), 3);
+    await box.getByRole("button", { name: "Añadir documento" }).click();
+    await box.getByRole("button", { name: "Quitar documento 1: Cédula de identidad" }).waitFor();
+    await box.getByRole("button", { name: /^Quitar documento 2: (?!Cédula)/ }).waitFor();
+    assert.equal(await wide(), false);
+    await box.getByLabel("Paciente sin identificar").scrollIntoViewIfNeeded();
+    await shot(page, "unidentified-382");
+    await pane(box, "Datos de contacto");
+    await box.getByRole("button", { name: "Añadir contacto" }).click();
+    await box.getByRole("combobox", { name: "Parentesco del contacto 1" }).click();
+    await page.getByRole("option", { name: "Madre" }).waitFor();
+    await shot(page, "contact-382");
+    await page.keyboard.press("Escape");
+    await box.getByLabel("Teléfono del contacto 1").waitFor();
+    await box.getByRole("button", { name: "Quitar contacto 1" }).click();
+    await list.getByRole("button", { name: "Volver" }).click();
+    await page.getByRole("button", { name: "Salir sin guardar" }).click();
+    // What was looked for is still there, until it is cleared.
+    await none.getByRole("button", { name: "Limpiar filtros" }).click();
+    await list.locator('[data-ui="clinic-patients"] tbody tr').first().waitFor();
+    await until(() => search.evaluate((one) => one === document.activeElement), "on to the search");
+    const away = (route) => route.abort();
+    await page.route("**/_serverFn/**", away);
+    await search.fill("otra cosa");
+    await list.locator('[data-ui="not-read"]').waitFor();
+    assert.equal(await none.count(), 0);
+    await shot(page, "not-read-382");
+    await page.unroute("**/_serverFn/**", away);
+    await list.getByRole("button", { name: "Reintentar" }).click();
+    await none.waitFor();
+    await none.getByRole("button", { name: "Limpiar filtros" }).click();
+    await list.getByRole("button", { name: "Aquí ahora" }).click();
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Whoever only looks is not offered what they may not do.
+    const leo = pages.leo;
+    await leo.goto(`${base}/clinic`);
+    await tab(leo).getByPlaceholder("Buscar paciente").fill("Nadie Así");
+    await tab(leo).getByRole("button", { name: "Limpiar filtros" }).waitFor();
+    assert.equal(await tab(leo).getByRole("button", { name: "Nuevo paciente" }).count(), 0);
+    await tab(leo).getByRole("button", { name: "Limpiar filtros" }).click();
   });
 
   test("a click looks at a section, a double click keeps it in its tab", async () => {

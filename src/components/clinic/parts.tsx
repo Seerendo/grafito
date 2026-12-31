@@ -1,16 +1,49 @@
 import { HeartPulse } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { moment } from "@/components/modules/text";
+import { moment, PLAIN } from "@/components/modules/text";
 import { STATUS_NAMES, type EncounterStatus, type Patient } from "@/domain/clinic";
 
 export function Empty({ text, children }: { text: string; children?: ReactNode }) {
   return (
-    <div className="grid justify-items-center gap-3 p-10 text-center">
+    <div role="status" className="grid justify-items-center gap-3 px-4 py-10 text-center">
       <HeartPulse aria-hidden="true" className="size-9 text-faint" />
       <p className="max-w-md text-sm text-muted">{text}</p>
       {children}
     </div>
+  );
+}
+
+/** There are some, but none is as it was looked for: said, with the way back to all of them. */
+export function NoMatch({
+  text,
+  onClear,
+  children,
+}: {
+  text: string;
+  onClear: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Empty text={text}>
+      <div data-ui="no-match" className="flex flex-wrap justify-center gap-2">
+        <button
+          type="button"
+          onClick={(event) => {
+            // This button goes away: on to where the next one is looked for.
+            event.currentTarget
+              .closest("[data-finds]")
+              ?.querySelector<HTMLElement>('input[type="search"]')
+              ?.focus();
+            onClear();
+          }}
+          className={PLAIN}
+        >
+          {t("Limpiar filtros")}
+        </button>
+        {children}
+      </div>
+    </Empty>
   );
 }
 

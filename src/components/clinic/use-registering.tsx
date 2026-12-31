@@ -3,7 +3,6 @@ import { t } from "@/app/i18n";
 import type { Patient } from "@/domain/clinic";
 import { clinicPatient } from "@/server/clinic.functions";
 import { NewPatient } from "./PatientForm";
-import { startOf } from "./text";
 
 /**
  * Registering whoever is not there from the middle of something else: it takes its place, and on
@@ -21,27 +20,26 @@ export function useRegistering(
     onChanged: () => void;
   },
 ) {
-  const [query, setQuery] = useState<string | null>(null);
+  // What was looked for is not who they are: the new one begins empty.
+  const [open, setOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const tell = useCallback((change: { dirty: boolean }) => setDirty(change.dirty), []);
-  const page: ReactNode =
-    query === null ? null : (
-      <NewPatient
-        orgId={orgId}
-        start={startOf(query)}
-        onBack={() => setQuery(null)}
-        onTell={tell}
-        onSaved={(id) => {
-          setQuery(null);
-          onChanged();
-          void clinicPatient({ data: { id } })
-            .catch(() => null)
-            .then((answer) => {
-              if (answer?.ok) onChosen(answer.patient);
-              onError(answer?.ok ? "" : t(answer?.error ?? "No se pudo completar."));
-            });
-        }}
-      />
-    );
-  return { page, dirty, begin: setQuery };
+  const page: ReactNode = open ? (
+    <NewPatient
+      orgId={orgId}
+      onBack={() => setOpen(false)}
+      onTell={tell}
+      onSaved={(id) => {
+        setOpen(false);
+        onChanged();
+        void clinicPatient({ data: { id } })
+          .catch(() => null)
+          .then((answer) => {
+            if (answer?.ok) onChosen(answer.patient);
+            onError(answer?.ok ? "" : t(answer?.error ?? "No se pudo completar."));
+          });
+      }}
+    />
+  ) : null;
+  return { page, dirty, begin: () => setOpen(true) };
 }

@@ -97,7 +97,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
   });
 
   test("the form: its buttons in sight, what is wrong by its field, and a date that is one", async () => {
-    await button("Nuevo paciente").click();
+    await button("Nuevo paciente").first().click();
     const form = page.locator('[data-ui="clinic-patient-form"]:visible');
     const inSight = (name) =>
       button(name, form).evaluate((one) => {
@@ -227,13 +227,14 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await button("Guardar", form).click();
     await tab().locator('[data-row="required"]').waitFor();
     await section("Pacientes");
-    await button("Nuevo paciente").click();
+    await button("Nuevo paciente").first().click();
     const patient = page.locator('[data-ui="clinic-patient-form"]:visible');
     await patient.getByLabel("Nombres").fill("Obdulia");
     await patient.getByLabel("Apellidos").fill("Obligada");
     await patient.getByLabel("Número").fill("OB1");
     await patient.getByRole("combobox", { name: "Estado civil" }).waitFor();
     await button("Guardar", patient).click();
+    await shot("asked");
     await patient.getByText("Este dato es obligatorio.").waitFor();
     await shot("missing");
     await patient.getByRole("combobox", { name: "Estado civil" }).fill("solt");
@@ -250,7 +251,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await shot("extra");
     await pane("Datos de contacto", patient);
     await button("Añadir contacto", patient).click();
-    await patient.getByLabel("Nombre", { exact: true }).fill("Alguien Inventado");
+    await patient.getByLabel("Nombre del contacto 1").fill("Alguien Inventado");
     await button("Guardar", patient).click();
     const page2 = page.locator('[data-ui="clinic-patient"]:visible');
     await page2.getByRole("heading", { name: "Obdulia Obligada" }).waitFor();
@@ -271,10 +272,12 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await section("Citas");
     await button("Nueva cita").click();
     await booking().getByPlaceholder("Buscar paciente").fill("Elsa Ficticia");
-    await booking().getByText("No hay ninguno.").waitFor();
+    await booking().getByText("Ningún paciente coincide con la búsqueda.").waitFor();
     await button("Nuevo paciente", booking()).click();
     const form = page.locator('[data-ui="clinic-patient-form"]:visible');
-    assert.equal(await form.getByLabel("Nombres").inputValue(), "Elsa");
+    assert.equal(await form.getByLabel("Nombres").inputValue(), "");
+    await form.getByLabel("Nombres").fill("Elsa");
+    await form.getByLabel("Apellidos").fill("Ficticia");
     await form.getByLabel("Número").fill("EF1");
     await button("Guardar", form).click();
     await make(booking(), "Servicio", "Medicina");

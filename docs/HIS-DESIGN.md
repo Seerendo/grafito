@@ -347,7 +347,8 @@ Migration `0140_clinic.sql`, of phases 0 and 1:
   contacts and assignment. All of it is sealed with the rest, so a field is never a column. A field shows only when it makes sense for
   them, and what was written in it is kept. Each institution chooses which ones it requires, except their identification, which always is.
   It is looked at when somebody saves: the patients there are stay as they are, and what they lack is asked for the next time.
-  Nothing is required of somebody unidentified.
+  Nothing is required of somebody unidentified: their number is their provisional identification, and they are named later in the same
+  record. When they are, it is asked whether they were there already. Two records are not merged yet.
 - **Catalogues** (`0142_clinic_appointments.sql`, `0143_clinic_catalogs.sql`, `domain/clinic-agenda.ts`): services, specialties,
   professionals, rooms and types of appointment are of each centre; the other twenty-six, which say something of a patient, of the
   institution. What they begin with is in the code (`server/clinic/catalog-start.ts`), those of Ecuador, and **each one is written in the

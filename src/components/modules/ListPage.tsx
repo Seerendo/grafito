@@ -16,7 +16,7 @@ export function ListPage({
   foot?: ReactNode;
 }) {
   return (
-    <div className="flex h-full flex-col">
+    <div data-finds className="flex h-full flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line p-3">
         {tools}
       </div>

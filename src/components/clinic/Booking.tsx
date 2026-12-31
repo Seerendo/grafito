@@ -248,7 +248,7 @@ export function Booking({
                         setPatient(one);
                         to(1);
                       }}
-                      onNew={() => registering.begin(query)}
+                      onNew={() => registering.begin()}
                     />
                   </>
                 )}

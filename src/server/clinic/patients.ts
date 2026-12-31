@@ -219,8 +219,10 @@ export async function savePatient(
         await wasSeen(tx, actor, { orgId, patientId: other.id, action: "match" });
         return { id: "", similar: [patientOf(other)], taken: true };
       }
-      if (!had && !sure) {
-        const similar = await alike(tx, institution, data, digest);
+      // Whoever nobody knew may have been a patient already: when they are named, it is asked too.
+      const named = had && patientOf(had).unidentified && !data.unidentified;
+      if ((!had || named) && !sure) {
+        const similar = (await alike(tx, institution, data, digest)).filter((one) => one.id !== id);
         if (similar.length) {
           await wasSeen(tx, actor, { orgId, action: "search", shown: similar.length });
           return { id: "", similar, taken: false };

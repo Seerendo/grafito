@@ -202,6 +202,17 @@ test("a change keeps what there was, and two at once do not tread on each other"
 test("somebody nobody knows is registered too, and later named", async () => {
   const data = patient({ unidentified: true, given: "", family: "", born: null, documents: [] });
   await good("ada", "saveClinicPatient", data);
+  // They turn out to be called as somebody who is there: it is asked, and nothing is changed yet.
+  const asked = await good("ada", "saveClinicPatient", {
+    ...data,
+    version: 1,
+    unidentified: false,
+    documents: [{ type: "passport", number: "N3M0" }],
+    given: "Elisa",
+    family: "Inventada",
+  });
+  assert.deepEqual([asked.id, asked.taken, asked.similar.length > 0], ["", false, true]);
+  assert.equal((await good("ada", "clinicPatient", { id: data.id })).patient.version, 1);
   await good("ada", "saveClinicPatient", {
     ...data,
     version: 1,

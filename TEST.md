@@ -4570,3 +4570,13 @@ Inventario, the first module made only with the registry.
 | Patients written before there were tabs, with their contact (`clinic.test.ts`)                                                                                                                              | ✅     |
 | In the browser: the tabs with the arrows, what is wrong in another tab, deleted and restored, a canton of its province, what is required asked for (`clinic-appointments.e2e.mjs`, 9; `clinic.e2e.mjs`, 12) | ✅     |
 | What is pointed at in the lists of Grafito had corners of its own, and not those of the theme                                                                                                               | ✅     |
+
+### Round 246: nobody like that, somebody nobody knows, and names that say which
+
+| Test                                                                                                                  | Result |
+| --------------------------------------------------------------------------------------------------------------------- | ------ |
+| A provisional patient who is named as somebody who is there: it is asked before it is saved (`clinic.test.ts`)        | ✅     |
+| At 382 px: no patients, none like that and not read are told apart, with what each one may do (`clinic.e2e.mjs`)      | ✅     |
+| What was looked for is not written as their name nor their document (`clinic.e2e.mjs`, `clinic-appointments.e2e.mjs`) | ✅     |
+| Each contact and each button that takes a document out says which one (`clinic.e2e.mjs`)                              | ✅     |
+| Escape on a draft, and going on with it: what was written stays (`clinic.e2e.mjs`)                                    | ✅     |

@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { t } from "@/app/i18n";
 import { INPUT, TextInput } from "@/components/modules/fields";
 import { FormPage } from "@/components/modules/FormPage";
@@ -111,14 +111,11 @@ type Page = Omit<
 /** A new patient, in the place of what asked for them. */
 export function NewPatient({
   orgId,
-  start,
   onBack,
   onSaved,
   onTell,
 }: {
   orgId: string;
-  /** What is known already, as what was looked for. */
-  start?: Partial<PatientData>;
   onBack: () => void;
   onSaved: (id: string) => void;
   onTell: (change: { dirty: boolean }) => void;
@@ -127,7 +124,6 @@ export function NewPatient({
   return (
     <PatientEditor
       orgId={orgId}
-      start={start}
       pane={pane}
       onPane={setPane}
       page={() => ({ title: t("Nuevo paciente"), onBack })}
@@ -141,7 +137,6 @@ export function NewPatient({
 export function PatientEditor({
   orgId,
   patient,
-  start,
   locked = false,
   pane: wanted,
   onPane,
@@ -152,7 +147,6 @@ export function PatientEditor({
 }: {
   orgId: string;
   patient?: Patient;
-  start?: Partial<PatientData>;
   /** To look at, and not to change. */
   locked?: boolean;
   /** The tab in sight; none is the first. */
@@ -168,7 +162,7 @@ export function PatientEditor({
   const pane = wanted || IDENTITY;
   const box = useRef<HTMLDivElement>(null);
   const [id] = useState(() => patient?.id ?? uuid());
-  const first = () => (patient ? dataOf(patient) : { ...EMPTY, ...start });
+  const first = () => (patient ? dataOf(patient) : EMPTY);
   const [data, setData] = useState<PatientData>(first);
   /** What is written as a date is not one. */
   const [badDays, setBadDays] = useState<string[]>([]);
@@ -283,6 +277,8 @@ export function PatientEditor({
               onSaved(answer.id);
             }
           }
+          // What it asks for may have come, or changed, since this was opened.
+          else setTried(true);
           return answer;
         });
       }}
@@ -334,6 +330,8 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
       documents: data.documents.map((one, index) => (index === at ? { ...one, ...change } : one)),
     });
   const required = !data.unidentified;
+  const hint = required ? undefined : t("Opcional");
+  const said = useId();
   return (
     <>
       <Part title={t("Identificación")}>
@@ -346,6 +344,7 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
             value={data.given}
             onChange={(given) => set({ given })}
             error={wrong.given}
+            hint={hint}
           />
           <TextInput
             label={t("Apellidos")}
@@ -354,6 +353,7 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
             value={data.family}
             onChange={(family) => set({ family })}
             error={wrong.family}
+            hint={hint}
           />
           <Field label={t("Sexo")}>
             <Select value={data.sex} onChange={(sex) => set({ sex: sex as Sex })}>
@@ -373,17 +373,48 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
             <input
               type="checkbox"
               checked={data.unidentified}
+              aria-describedby={data.unidentified ? said : undefined}
               onChange={(event) => set({ unidentified: event.target.checked })}
             />
             {t("Paciente sin identificar")}
           </label>
         </div>
+        {data.unidentified ? (
+          <ul
+            id={said}
+            data-ui="clinic-unidentified"
+            className="list-disc space-y-1 pl-5 text-sm text-muted"
+          >
+            <li>
+              {t("Todo es opcional: el nombre, el documento y los datos que pide tu organización.")}
+            </li>
+            <li>
+              {patient
+                ? t("Se identifica de forma provisional con su N.º de historia, {0}.", {
+                    0: patient.number,
+                  })
+                : t("Al guardar recibe un N.º de historia: es su identificación provisional.")}
+            </li>
+            <li>
+              {t(
+                "Cuando sepas quién es, abre esta misma ficha, escribe sus datos y quita la marca. No registres otro paciente.",
+              )}
+            </li>
+          </ul>
+        ) : null}
       </Part>
       <Part title={t("Documentos")}>
         {data.documents.map((one, index) => {
           const known = papers?.some(({ id }) => id === one.type);
+          const name = papers?.find(({ id }) => id === one.type)?.name ?? documentName(one);
+          const removal = t("Quitar documento {0}: {1}", { 0: index + 1, 1: name });
           return (
-            <div key={index} className={PAIR}>
+            <div
+              key={index}
+              role="group"
+              aria-label={t("Documento {0}", { 0: index + 1 })}
+              className={PAIR}
+            >
               <Pick
                 label={t("Tipo")}
                 choices={
@@ -403,13 +434,14 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
                     onChange={(number) => paper(index, { number })}
                     most={40}
                     error={index ? undefined : wrong.document}
+                    hint={index ? undefined : hint}
                   />
                 </div>
                 {data.documents.length > 1 && !locked ? (
                   <button
                     type="button"
-                    aria-label={t("Quitar documento")}
-                    title={t("Quitar documento")}
+                    aria-label={removal}
+                    title={removal}
                     onClick={() =>
                       set({ documents: data.documents.filter((_, at) => at !== index) })
                     }

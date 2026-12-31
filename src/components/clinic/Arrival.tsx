@@ -92,7 +92,7 @@ export function Arrival({
                     query={query}
                     onQuery={setQuery}
                     onChoose={setPatient}
-                    onNew={() => registering.begin(query)}
+                    onNew={() => registering.begin()}
                   />
                 </>
               )}

@@ -11,7 +11,7 @@ import { SearchField } from "@/components/ui/SearchField";
 import type { Admission as Admitted } from "@/domain/clinic";
 import { admissionBoard } from "@/server/clinic-admission.functions";
 import { ADMISSION_COLUMNS } from "./columns";
-import { Empty } from "./parts";
+import { Empty, NoMatch } from "./parts";
 import { nameOf } from "./text";
 import type { InList } from "./Patients";
 import { visitPlace } from "./sections";
@@ -32,7 +32,11 @@ export function Admissions({
 }: InList & { all: boolean }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
-  const [found, setFound] = useState<{ waiting: Admitted[]; more: boolean } | null>(null);
+  const [found, setFound] = useState<{
+    waiting: Admitted[];
+    more: boolean;
+    query: string;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState("");
@@ -43,7 +47,7 @@ export function Admissions({
     const answer = await admissionBoard({ data: { orgId, all, query, page } }).catch(() => null);
     if (mine !== turn.current) return;
     setFailed(!answer?.ok);
-    if (answer?.ok) setFound(answer);
+    if (answer?.ok) setFound({ ...answer, query });
   }, [orgId, all, query, page]);
   useEffect(() => {
     const wait = setTimeout(() => void load(), query ? 300 : 0);
@@ -112,7 +116,8 @@ export function Admissions({
           </Said>
         ) : null}
         <div className="min-h-0 flex-1">
-          {failed && !found ? (
+          {/* What was there stays while it cannot be read again, but not as what another search finds. */}
+          {failed && found?.query !== query ? (
             <NotRead onRetry={() => void load()} />
           ) : !found ? (
             <Said>
@@ -129,16 +134,16 @@ export function Admissions({
               onChoose={setPicked}
               onOpen={(one) => onOpen(visitPlace(one.id))}
             />
-          ) : (
-            <Empty
-              text={
-                query.trim()
-                  ? t("No hay ninguna.")
-                  : all
-                    ? t("Todavía no hay admisiones.")
-                    : t("No hay nadie esperando.")
-              }
+          ) : query.trim() ? (
+            <NoMatch
+              text={t("Ninguna admisión coincide con la búsqueda.")}
+              onClear={() => {
+                setQuery("");
+                setPage(0);
+              }}
             />
+          ) : (
+            <Empty text={all ? t("Todavía no hay admisiones.") : t("No hay nadie esperando.")} />
           )}
         </div>
       </div>

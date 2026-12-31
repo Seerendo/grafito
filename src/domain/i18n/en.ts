@@ -3982,7 +3982,6 @@ export const en: Record<string, string> = {
   "Buscar por paciente": "Find by patient",
   "Nueva admisión": "New admission",
   Admisiones: "Admissions",
-  "No hay ninguna.": "There are none.",
   "Todavía no hay admisiones.": "There are no admissions yet.",
   Paciente: "Patient",
   "Ver ficha": "Open record",
@@ -4027,7 +4026,21 @@ export const en: Record<string, string> = {
   "La fecha es aproximada": "The date is approximate",
   "Tipo de documento": "Type of document",
   "Número de documento": "Document number",
-  "Quitar documento": "Remove document",
+  Opcional: "Optional",
+  "Quitar documento {0}: {1}": "Remove document {0}: {1}",
+  "Documento {0}": "Document {0}",
+  "Ningún paciente coincide con la búsqueda.": "No patient matches the search.",
+  "Ninguna admisión coincide con la búsqueda.": "No admission matches the search.",
+  "Ningún catálogo coincide con la búsqueda.": "No catalogue matches the search.",
+  "Nada coincide con la búsqueda.": "Nothing matches the search.",
+  "Todo es opcional: el nombre, el documento y los datos que pide tu organización.":
+    "Everything is optional: the name, the document and what your organization asks for.",
+  "Se identifica de forma provisional con su N.º de historia, {0}.":
+    "For now they are identified by their record number, {0}.",
+  "Al guardar recibe un N.º de historia: es su identificación provisional.":
+    "They get a record number when saved: it identifies them for now.",
+  "Cuando sepas quién es, abre esta misma ficha, escribe sus datos y quita la marca. No registres otro paciente.":
+    "Once you know who they are, open this same record, write their data and untick this. Do not register another patient.",
   Contacto: "Contact",
   Teléfono: "Phone",
   "Su teléfono": "Their phone",
@@ -4051,7 +4064,11 @@ export const en: Record<string, string> = {
   "Ya no se podrá elegir. Lo que lo tiene lo conserva, y se puede restaurar cuando quieras.":
     "It can no longer be chosen. What has it keeps it, and it can be restored at any time.",
   "Contacto {0}": "Contact {0}",
-  "Quitar contacto": "Remove contact",
+  "Quitar contacto {0}": "Remove contact {0}",
+  "Nombre del contacto {0}": "Name of contact {0}",
+  "Parentesco del contacto {0}": "Relationship of contact {0}",
+  "Teléfono del contacto {0}": "Phone of contact {0}",
+  "Dirección del contacto {0}": "Address of contact {0}",
   "Todavía no tiene contactos.": "No contacts yet.",
   "Añadir contacto": "Add contact",
   "Añade al menos un contacto.": "Add at least one contact.",

@@ -20,7 +20,7 @@ import { foldText } from "@/domain/search-text";
 import { saveClinicCatalog } from "@/server/clinic-catalog.functions";
 import { CatalogForm } from "./CatalogForm";
 import type { InTab } from "./ClinicScreen";
-import { Empty } from "./parts";
+import { Empty, NoMatch } from "./parts";
 import { RequiredForm } from "./RequiredForm";
 import { useCatalog } from "./use-catalog";
 
@@ -124,7 +124,10 @@ export function Catalogs(tab: InTab) {
               onOpen={enter}
             />
           ) : (
-            <Empty text={t("No hay ninguno.")} />
+            <NoMatch
+              text={t("Ningún catálogo coincide con la búsqueda.")}
+              onClear={() => setQuery("")}
+            />
           )}
         </ListPage>
       </div>
@@ -319,8 +322,10 @@ function Lines({
               }}
               onOpen={setOpen}
             />
+          ) : wanted ? (
+            <NoMatch text={t("Nada coincide con la búsqueda.")} onClear={() => setQuery("")} />
           ) : (
-            <Empty text={wanted ? t("No hay ninguno.") : t("Todavía no hay nada aquí.")} />
+            <Empty text={t("Todavía no hay nada aquí.")} />
           )}
         </ListPage>
       </div>

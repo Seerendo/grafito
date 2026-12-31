@@ -15,7 +15,7 @@ import { Admissions } from "./Admissions";
 import type { InTab } from "./ClinicScreen";
 import { PATIENT_COLUMNS } from "./columns";
 import { Making, type Made } from "./Making";
-import { Empty } from "./parts";
+import { Empty, NoMatch } from "./parts";
 import { nameOf } from "./text";
 import { usePatients } from "./use-patients";
 
@@ -119,6 +119,12 @@ function PatientList({ orgId, seen, onOpen, views, make, registers, appoints, on
   const chosen = useColumns("clinic-patients", PATIENT_COLUMNS);
   const { found, failed, retry } = usePatients(orgId, { query, order, page }, seen);
   const one = found?.patients.find((patient) => patient.id === picked);
+  const another = registers ? (
+    <button type="button" onClick={() => onMake({ what: "patient" })} className={PLAIN}>
+      <UserPlus className="size-4" aria-hidden="true" />
+      {t("Nuevo paciente")}
+    </button>
+  ) : null;
   return (
     <ListPage
       bar={
@@ -189,8 +195,18 @@ function PatientList({ orgId, seen, onOpen, views, make, registers, appoints, on
             setPage(0);
           }}
         />
+      ) : query.trim() ? (
+        <NoMatch
+          text={t("Ningún paciente coincide con la búsqueda.")}
+          onClear={() => {
+            setQuery("");
+            setPage(0);
+          }}
+        >
+          {another}
+        </NoMatch>
       ) : (
-        <Empty text={query.trim() ? t("No hay ninguno.") : t("Todavía no hay pacientes.")} />
+        <Empty text={t("Todavía no hay pacientes.")}>{another}</Empty>
       )}
     </ListPage>
   );

@@ -55,14 +55,6 @@ export const aboutOf = (patient: Patient): string =>
     ...patient.documents.slice(0, 1).map(shortPaper),
   ].join(" · ");
 
-/** What was looked for and is not there begins the new one. */
-export const startOf = (query: string): Partial<PatientData> => {
-  const text = query.trim();
-  if (/\d/.test(text)) return { documents: [{ type: "national", number: text.slice(0, 40) }] };
-  const [given = "", ...family] = text.split(/\s+/);
-  return { given, family: family.join(" ") };
-};
-
 export const APPOINTMENT_LOOKS: Record<AppointmentStatus, string> = {
   booked: "border-accent/60 bg-accent/10 text-fg",
   arrived: "border-accent bg-accent text-accent-fg",
