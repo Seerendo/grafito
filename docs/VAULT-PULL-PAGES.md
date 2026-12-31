@@ -2,8 +2,11 @@
 
 The browser sends a keyset cursor for documents and folders
 to `pullVault`, with the same `since` throughout. Each table returns up to
-512 rows and targets 2 MiB of JSON per page; a larger single row can travel
-alone up to 8 MiB, otherwise the pull fails rather than truncating it.
+4,096 rows and targets 8 MiB of JSON per page. Pages are requested one after
+another, so smaller ones make a first visit slower the farther the server is.
+A larger single row travels alone and whole, up to 30 MiB (one response carries
+32). Beyond that the pull fails, as it did before: sending the row without its
+contents would let the browser write it back that way.
 The server uses an ordered, byte-budgeted candidate query, and checks the
 serialized JSON size before returning. The browser collects all pages before
 applying changes or pushing; it retains the first observed revision and the

@@ -468,10 +468,14 @@ export async function pullChanges(
 }
 
 /** Bound both SQL materialization and the serialized RPC result, including Unicode. */
-export const PULL_ROWS = 512;
-export const PULL_BYTES = 2 * 1024 * 1024;
-/** A single large row may use its own page, but must not exceed the transport budget. */
-const SINGLE_PULL_BYTES = 8 * 1024 * 1024;
+export const PULL_ROWS = 4096;
+/** Pages are asked for one after another: small ones make a first visit wait for the network. */
+export const PULL_BYTES = 8 * 1024 * 1024;
+/**
+ * A larger row travels alone, up to what one response can carry (32 MiB). Its contents are never
+ * left out: the browser would send the document back without them, and they would be lost.
+ */
+const SINGLE_PULL_BYTES = 30 * 1024 * 1024;
 type PageRow = { id: string; candidates: unknown };
 type FolderRow = {
   id: string;
@@ -486,7 +490,7 @@ type FolderRow = {
 function takePage<R extends PageRow, V>(
   rows: R[],
   value: (row: R) => V,
-): { entries: V[]; next: string | false } {
+): { entries: V[]; next: string | false; bytes: number } {
   const entries: V[] = [];
   let bytes = 0;
   let last = "";
@@ -500,7 +504,11 @@ function takePage<R extends PageRow, V>(
     bytes += weight;
     last = row.id;
   }
-  return { entries, next: entries.length < Number(rows[0]?.candidates ?? 0) ? last : false };
+  return {
+    entries,
+    next: entries.length < Number(rows[0]?.candidates ?? 0) ? last : false,
+    bytes,
+  };
 }
 
 /**
@@ -527,6 +535,7 @@ export async function pullChangesPage(
     next: null,
   };
   const next: PullCursor = { docs: false, portfolios: false };
+  let alone = false;
   if (page.docs !== false) {
     const after = page.docs;
     const rows = await sql<DocRow & PageRow>`
@@ -557,8 +566,10 @@ export async function pullChangesPage(
       else result.docs.push(entry);
     }
     next.docs = selected.next;
+    alone = selected.bytes > PULL_BYTES;
   }
-  if (page.portfolios !== false) {
+  if (alone) next.portfolios = page.portfolios;
+  else if (page.portfolios !== false) {
     const after = page.portfolios;
     const rows = await sql<FolderRow & PageRow>`
       with candidates as (

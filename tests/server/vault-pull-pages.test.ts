@@ -19,11 +19,11 @@ before(async () => {
   await person("ana", "miembro");
   await person("leo", "miembro");
   await sql`insert into vault_state (user_id, revision) values ('ana', 10), ('leo', 10)`;
-  // 1,030 documents + 530 folders share one revision: a cursor using only rev would skip rows.
+  // 1,030 documents + 4,500 folders share one revision: a cursor using only rev would skip rows.
   await sql`
     insert into vault_portfolio(user_id,id,name,rev,deleted)
     select 'ana', 'p'||lpad(g::text,4,'0'), 'Carpeta '||g, 10, g%91=0
-    from generate_series(1,530) g
+    from generate_series(1,4500) g
   `;
   await sql`
     insert into vault_doc(user_id,id,title,kind,content,created_at,updated_at,rev,deleted)
@@ -42,15 +42,15 @@ test("authenticated bounded pull equals legacy pull, including same-revision tom
     async (cursor) => {
       requests++;
       const got = await pull("ana", 0, cursor);
-      assert.ok(got.docs.length + got.deletedDocs.length <= 512);
-      assert.ok(got.portfolios.length + got.deletedPortfolios.length <= 512);
-      assert.ok(Buffer.byteLength(JSON.stringify(got)) < 8 * 1024 * 1024);
+      assert.ok(got.docs.length + got.deletedDocs.length <= 4096);
+      assert.ok(got.portfolios.length + got.deletedPortfolios.length <= 4096);
+      assert.ok(Buffer.byteLength(JSON.stringify(got)) < 17 * 1024 * 1024);
       assert.ok(!got.docs.some((d) => d.title === "PRIVATE"));
       return got;
     },
     () => true,
   );
-  assert.ok(requests > 2);
+  assert.ok(requests > 1);
   assert.ok(paged);
   const sort = <T extends { id: string }>(rows: T[]) =>
     rows.sort((a, b) => a.id.localeCompare(b.id));
@@ -98,6 +98,40 @@ test("a change behind the cursor is retrieved using the first watermark", async 
   assert.equal(delta?.revision, 11);
   assert.equal(delta?.docs[0]?.content, "late edit");
   assert.deepEqual(delta?.deletedPortfolios, ["p0001"]);
+});
+
+test("a row larger than a page travels whole and alone, and the rest still arrives", async () => {
+  await person("eva", "miembro");
+  await sql`insert into vault_state (user_id, revision) values ('eva', 1)`;
+  await sql`insert into vault_portfolio(user_id,id,name,rev) values ('eva','p1','Carpeta',1)`;
+  // Bytes from before the file storage that could not be moved to it.
+  await sql`
+    insert into vault_doc(user_id,id,title,kind,content,file_name,file_mime,file_data,created_at,updated_at,rev)
+    values ('eva','a','Antes','markdown','hola',null,null,null,1,1,1),
+      ('eva','b','Viejo','file','','viejo.bin','application/x',repeat('x',20000000),1,1,1),
+      ('eva','c','Después','markdown','hola',null,null,null,1,1,1)
+  `;
+  const pages: PullPage[] = [];
+  const paged = await collectPull(
+    async (cursor) => {
+      const got = await pull("eva", 0, cursor);
+      pages.push(got);
+      return got;
+    },
+    () => true,
+  );
+  assert.deepEqual(
+    paged?.docs.map((doc) => doc.id),
+    ["a", "b", "c"],
+  );
+  assert.equal(paged?.docs[1]?.file?.dataUrl?.length, 20_000_000);
+  assert.deepEqual(
+    paged?.portfolios.map((folder) => folder.id),
+    ["p1"],
+  );
+  const alone = pages.find((page) => page.docs.some((doc) => doc.id === "b"));
+  assert.equal(alone?.docs.length, 1);
+  assert.equal(alone?.portfolios.length, 0);
 });
 
 test("invalid cursors do not reach storage", async () => {
@@ -148,7 +182,8 @@ test(
     assert.equal(result.portfolios.length, 8861);
     assert.equal(new Set(result.portfolios.map((folder) => folder.id)).size, 8861);
     assert.ok(total > 32 * 1024 * 1024);
-    assert.ok(maximum < 4 * 1024 * 1024, String(maximum));
+    assert.ok(maximum < 17 * 1024 * 1024, String(maximum));
+    assert.ok(calls < 20, `${calls} requests, one after another`);
     console.log({ calls, maximum, total, ms: Math.round(performance.now() - started) });
   },
 );

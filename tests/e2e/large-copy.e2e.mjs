@@ -20,7 +20,7 @@ import {
   until,
 } from "./vault-harness.mjs";
 
-const NOTES = 600;
+const NOTES = 1200;
 /** As in src/app/vault/settle-mark.ts. */
 const SETTLE_MS = 30_000;
 
@@ -205,7 +205,7 @@ for (const engine of engines)
       );
       assert.ok(received > 4_000_000, `${received} bytes received`);
       assert.ok(sizes.length > 1, "recovery used more than one page");
-      assert.ok(Math.max(...sizes) < 4_000_000, "no unbounded full response");
+      assert.ok(Math.max(...sizes) < 10_000_000, "no unbounded full response");
       await until(async () => (await copy())?.rev >= 100, "the copy is written again");
       assert.equal(Object.keys((await copy()).docs).length, NOTES - 1);
     });
