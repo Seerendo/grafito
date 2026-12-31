@@ -233,7 +233,6 @@ export function PatientEditor({
   pane: wanted,
   onPane,
   page,
-  more = [],
   onTake,
   onSaved,
   onTell,
@@ -254,8 +253,6 @@ export function PatientEditor({
   onPane: (pane: string) => void;
   /** The top of it. */
   page: (dirty: boolean, data: PatientData) => Page;
-  /** The tabs that come after those of who they are. */
-  more?: readonly Pane[];
   /** Somebody who is only a person looks like the new one, and is them. */
   onTake?: (id: string, written: PatientData) => void;
   onSaved: (id: string) => void;
@@ -346,7 +343,6 @@ export function PatientEditor({
         </fieldset>
       ),
     })),
-    ...more,
   ];
   const top = page(dirty, data);
   const form = (

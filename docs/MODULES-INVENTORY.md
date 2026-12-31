@@ -33,11 +33,12 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `webdav`           |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`       |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
 | `inventario`       |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
-| `salud`            |                9 |      1 |                 |                 |       2 |         |           3 |      13 |
+| `salud`            |                9 |      1 |                 |                 |       2 |         |           3 |      15 |
 | `salud-admision`   |                1 |        |                 |                 |         |         |           1 |       2 |
 | `salud-citas`      |                6 |        |                 |                 |         |         |           1 |       2 |
 | `salud-enfermeria` |                6 |        |                 |                 |         |         |           1 |       2 |
-| **Total**          |          **620** | **90** |         **105** |          **33** |  **29** |  **41** |      **57** | **249** |
+| `salud-consulta`   |                5 |        |                 |                 |         |         |           1 |       2 |
+| **Total**          |          **625** | **90** |         **105** |          **33** |  **29** |  **41** |      **58** | **253** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -428,7 +429,7 @@ A family (`within`): its parts are shown under it, and its window has their sect
 
 **Permissions** (3): `clinic.manage`, `clinic.supervise`, `clinic.use`
 
-**Tables** (13): `clinic_access`, `clinic_catalog`, `clinic_code`, `clinic_code_source`, `clinic_graph_queue`, `clinic_institution`, `clinic_kin`, `clinic_patient`, `clinic_patient_document`, `clinic_patient_term`, `clinic_patient_version`, `clinic_secret`, `clinic_service`
+**Tables** (15): `clinic_access`, `clinic_background`, `clinic_background_version`, `clinic_catalog`, `clinic_code`, `clinic_code_source`, `clinic_graph_queue`, `clinic_institution`, `clinic_kin`, `clinic_patient`, `clinic_patient_document`, `clinic_patient_term`, `clinic_patient_version`, `clinic_secret`, `clinic_service`
 
 ## salud-admision
 
@@ -465,3 +466,15 @@ Within `salud`.
 **Permissions** (1): `clinic.nurse`
 
 **Tables** (2): `clinic_nursing`, `clinic_nursing_version`
+
+## salud-consulta
+
+Within `salud`.
+
+**Server functions** (5)
+
+- `clinic-care`: careRecord, careRecords, careWaiting, clinicalRecord, saveCareRecord
+
+**Permissions** (1): `clinic.practise`
+
+**Tables** (2): `clinic_care`, `clinic_care_version`

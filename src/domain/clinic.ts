@@ -102,6 +102,10 @@ export const ACCESS_NAMES: Record<string, string> = {
   nursing: "Vio lo que hizo enfermería",
   nurse: "Registró una atención de enfermería",
   renurse: "Corrigió una atención de enfermería",
+  record: "Vio su historia clínica",
+  draft: "Escribió en una atención médica sin terminar",
+  practise: "Terminó una atención médica",
+  repractise: "Corrigió una atención médica",
 };
 export type ClinicAccess = { seq: number; action: string; actor: string; at: number };
 

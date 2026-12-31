@@ -13,10 +13,11 @@ export const FIRST_STEP_NAMES: Record<FirstStep, string> = {
 };
 
 /** Why they are attended: of an appointment, or of somebody who came without one. */
-export const NURSING_REASONS = ["visit", "procedure", "contraceptive"] as const;
+export const NURSING_REASONS = ["visit", "vitals", "procedure", "contraceptive"] as const;
 export type NursingReason = (typeof NURSING_REASONS)[number];
 export const REASON_NAMES: Record<NursingReason, string> = {
   visit: "Con cita",
+  vitals: "Toma de signos vitales",
   procedure: "Procedimiento",
   contraceptive: "Entrega de anticonceptivos",
 };
@@ -85,6 +86,7 @@ const LISTS = [
   ["breaths", "Frecuencia respiratoria", "resp/min", 3, 120, 0, "signs", {}],
   ["pulse", "Frecuencia cardíaca", "lat/min", 10, 300, 0, "signs", {}],
   ["oxygen", "Saturación de oxígeno", "%", 40, 100, 0, "signs", {}],
+  ["pain", "Dolor", "0 a 10", 0, 10, 0, "signs", {}],
   ["weight", "Peso", "kg", 0.3, 500, 2, "body", { needed: always }],
   ["height", "Talla", "cm", 20, 260, 1, "body", { needed: always }],
   [
@@ -176,6 +178,23 @@ export const WAY_NAMES: Record<TemperatureWay, string> = {
 export const POSITIONS = ["lying", "standing"] as const;
 export type Position = (typeof POSITIONS)[number];
 export const POSITION_NAMES: Record<Position, string> = { lying: "Acostado", standing: "De pie" };
+/** The scale of consciousness of NEWS2 (Royal College of Physicians). */
+export const AWARENESS = ["alert", "confused", "voice", "pain", "none"] as const;
+export type Awareness = (typeof AWARENESS)[number];
+export const AWARENESS_NAMES: Record<Awareness, string> = {
+  alert: "Alerta",
+  confused: "Confusión nueva",
+  voice: "Responde a la voz",
+  pain: "Responde al dolor",
+  none: "No responde",
+};
+/** What they breathed while the oxygen was measured. */
+export const AIRS = ["room", "oxygen"] as const;
+export type Air = (typeof AIRS)[number];
+export const AIR_NAMES: Record<Air, string> = {
+  room: "Aire ambiente",
+  oxygen: "Con oxígeno suplementario",
+};
 /** Below it they are always measured lying down; from five years on, standing. */
 export const asksPosition = (months: number | null): boolean =>
   months !== null && months >= 18 && months < 5 * YEAR;
@@ -189,6 +208,8 @@ export type Take = {
   values: Partial<Record<VitalId, number>>;
   way?: TemperatureWay;
   position?: Position;
+  awareness?: Awareness;
+  air?: Air;
   /** Why something that is always measured was not. */
   missing?: string;
   note?: string;
@@ -300,17 +321,19 @@ export type NursingData = {
 };
 /** What is said in each reason, and what it cannot go without. */
 export const PARTS_OF: Record<NursingReason, readonly NursingPart[]> = {
-  visit: ["takes", "advice", "delivery", "procedures", "where"],
-  procedure: ["procedures", "where"],
-  contraceptive: ["delivery", "where"],
+  visit: ["takes", "background", "advice", "delivery", "procedures", "where"],
+  vitals: ["takes", "background", "where"],
+  procedure: ["procedures", "takes", "background", "where"],
+  contraceptive: ["delivery", "takes", "background", "where"],
 };
-export type NursingPart = "takes" | "advice" | "delivery" | "procedures" | "where";
-export const NEEDED_OF: Record<NursingReason, readonly NursingPart[]> = {
+export type NursingPart = "takes" | "background" | "advice" | "delivery" | "procedures" | "where";
+export const NEEDED_OF: Record<NursingReason, readonly Exclude<NursingPart, "background">[]> = {
   visit: ["takes", "advice", "where"],
+  vitals: ["takes", "where"],
   procedure: ["procedures", "where"],
   contraceptive: ["delivery", "where"],
 };
-export const MISSING_PARTS: Record<NursingPart, string> = {
+export const MISSING_PARTS: Record<Exclude<NursingPart, "background">, string> = {
   takes: "Registra los signos vitales.",
   advice: "Elige al menos una recomendación.",
   delivery: "Registra la entrega.",
@@ -326,8 +349,8 @@ export function missingParts(
     procedures: unknown[];
     where: { outside: boolean; place: unknown };
   },
-): NursingPart[] {
-  const has: Record<NursingPart, boolean> = {
+): Exclude<NursingPart, "background">[] {
+  const has: Record<Exclude<NursingPart, "background">, boolean> = {
     takes: data.takes.length > 0,
     advice: data.advice.length > 0,
     delivery: Boolean(data.delivery),

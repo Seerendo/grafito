@@ -8,8 +8,12 @@ import { Pick } from "@/components/modules/Pick";
 import { moment, PLAIN } from "@/components/modules/text";
 import type { Column } from "@/components/modules/use-columns";
 import {
+  AIR_NAMES,
+  AIRS,
   asksPosition,
   asksWay,
+  AWARENESS,
+  AWARENESS_NAMES,
   bodyMass,
   meanPressure,
   monthsOn,
@@ -20,7 +24,8 @@ import {
   trueHeight,
   vitalsFor,
   WAY_NAMES,
-  type NursingRecord,
+  type Air,
+  type Awareness,
   type Position,
   type Take,
   type TemperatureWay,
@@ -77,12 +82,15 @@ export function Takes({
   day,
   months,
   tried,
+  mayBeNone = false,
   onChange,
 }: {
   takes: readonly TakeDraft[];
   day: string;
   months: number | null;
   tried: boolean;
+  /** Whether it goes on without any. */
+  mayBeNone?: boolean;
   onChange: (takes: TakeDraft[]) => void;
 }) {
   const set = (id: string, change: Partial<TakeDraft>) =>
@@ -98,14 +106,14 @@ export function Takes({
           months={months}
           tried={tried}
           onChange={(change) => set(one.id, change)}
-          {...(takes.length > 1
+          {...(takes.length > 1 || mayBeNone
             ? { onRemove: () => onChange(takes.filter((other) => other.id !== one.id)) }
             : {})}
         />
       ))}
       <button type="button" onClick={() => onChange([...takes, newTake()])} className={PLAIN}>
         <Plus className="size-4" aria-hidden="true" />
-        {t("Añadir otra toma")}
+        {takes.length ? t("Añadir otra toma") : t("Registrar signos vitales")}
       </button>
     </>
   );
@@ -197,6 +205,24 @@ function TakeFields({
                 error={tried && faults.way ? t("Elige cómo se tomó.") : ""}
               />
             ) : null}
+            {part === "signs" ? (
+              <>
+                <Pick
+                  label={t("Respira")}
+                  choices={AIRS.map((id) => ({ id, name: t(AIR_NAMES[id]) }))}
+                  value={draft.air}
+                  onChange={(air) => onChange({ air: air as Air | "" })}
+                  none={t("Sin registrar")}
+                />
+                <Pick
+                  label={t("Estado de conciencia")}
+                  choices={AWARENESS.map((id) => ({ id, name: t(AWARENESS_NAMES[id]) }))}
+                  value={draft.awareness}
+                  onChange={(awareness) => onChange({ awareness: awareness as Awareness | "" })}
+                  none={t("Sin registrar")}
+                />
+              </>
+            ) : null}
             {part === "body" && asksPosition(months) ? (
               <>
                 <Pick
@@ -274,6 +300,13 @@ const COLUMNS: Column<Row>[] = [
   value("pulse", "F. cardíaca"),
   value("breaths", "F. respiratoria"),
   value("oxygen", "Sat. O₂"),
+  { id: "air", name: "Respira", cell: ({ take }) => (take.air ? t(AIR_NAMES[take.air]) : "") },
+  value("pain", "Dolor"),
+  {
+    id: "awareness",
+    name: "Conciencia",
+    cell: ({ take }) => (take.awareness ? t(AWARENESS_NAMES[take.awareness]) : ""),
+  },
   value("weight", "Peso"),
   { id: "height", name: "Talla", cell: ({ take, months }) => said(trueHeight(take, months)) },
   { id: "mass", name: "IMC", cell: ({ take, months }) => said(bodyMass(take, months)) },
@@ -284,13 +317,15 @@ const COLUMNS: Column<Row>[] = [
   { id: "actor", name: "Registrado por", cell: ({ actor }) => actor, long: true },
 ];
 
+/** Something in which measures were taken: by nursing, or by a physician. */
+export type Measured = { id: string; centre: string; actor: string; data: { takes: Take[] } };
 /** Every measure of a patient, the last one first; only the columns that say something. */
 export function VitalsTable({
   records,
   born,
   onOpen,
 }: {
-  records: readonly NursingRecord[];
+  records: readonly Measured[];
   born: string | null;
   /** The attention it was measured in. */
   onOpen: (record: string) => void;
@@ -321,6 +356,7 @@ export function VitalsTable({
         chosen={picked}
         onChoose={setPicked}
         onOpen={({ record }) => onOpen(record)}
+        closed={({ record }) => !record}
       />
     </div>
   );

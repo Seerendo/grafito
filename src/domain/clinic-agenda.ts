@@ -33,10 +33,11 @@ const LISTS = [
   ["language", "Idiomas", "Los que habla el paciente."],
   ["religion", "Religiones", "La religión del paciente."],
   ["benefit", "Tipos de bono", "La ayuda social que recibe."],
-  ["advice", "Recomendaciones", "Lo que enfermería aconseja, sin medicación."],
+  ["advice", "Recomendaciones", "Lo que se aconseja a un paciente, sin medicación."],
   ["procedure", "Procedimientos de enfermería", "Lo que hace enfermería."],
   ["contraceptive", "Métodos anticonceptivos", "Los que entrega enfermería."],
   ["place", "Lugares de atención", "Dónde se atiende fuera del centro."],
+  ["care", "Motivos de atención", "Para qué se atiende a un paciente en una consulta."],
 ] as const;
 export type CatalogKind = (typeof LISTS)[number][0];
 export const CATALOGS = LISTS.map(([id]) => id) as [CatalogKind, ...CatalogKind[]];

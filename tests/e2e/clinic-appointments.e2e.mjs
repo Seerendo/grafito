@@ -433,7 +433,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await section("Citas");
   });
 
-  test("they come and are seen, and the patient says it", async () => {
+  test("they come and are seen, and the page of the patient is only of who they are", async () => {
     await query(
       `update clinic_appointment set starts_at = $2::bigint, status = 'booked'
        where id = 'otra-' || $1`,
@@ -450,11 +450,10 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await rows().getByText("Atendida").waitFor();
     await bar("Ver ficha");
     const patient = page.locator('[data-ui="clinic-patient"]:visible');
-    await pane("Citas", patient);
-    await patient
-      .locator('[data-ui="clinic-patient-appointments"]')
-      .getByText("Atendida")
-      .waitFor();
+    // Their page is of who they are: what is of another module stays in it.
+    await patient.waitFor();
+    for (const name of ["Citas", "Enfermería", "Historia clínica"])
+      assert.equal(await patient.getByRole("tab", { name, exact: true }).count(), 0);
     await shot("patient");
   });
 

@@ -315,7 +315,7 @@ test("without an appointment: a procedure or what is handed out, and nothing els
   await bad(
     "nora",
     "saveNursingRecord",
-    attention({ reason: "contraceptive" }, { delivery, takes: [take()] }),
+    attention({ reason: "contraceptive" }, { delivery, advice: [ids.advice] }),
     /No se pudo/,
   );
   await bad(
@@ -343,4 +343,45 @@ test("without an appointment: a procedure or what is handed out, and nothing els
     ),
   );
   assert.equal((await good("nora", "nursingHistory", { id: ids.elsa })).records.length, 2);
+});
+
+test("somebody comes only to be measured, and what is always asked of them is kept", async () => {
+  await bad("nora", "saveNursingRecord", attention({ reason: "vitals" }), /Faltan/);
+  const background = (more: object) => ({ add: [], end: [], ...more });
+  const allergy = { id: randomUUID(), kind: "allergy", text: "Polen inventado", note: "" };
+  const measured = take({ pain: 4, oxygen: 95 }, { awareness: "alert", air: "room" });
+  await good(
+    "nora",
+    "saveNursingRecord",
+    attention(
+      { reason: "vitals", background: background({ blood: "O+", add: [allergy] }) },
+      { takes: [measured] },
+    ),
+  );
+  await bad(
+    "nora",
+    "saveNursingRecord",
+    attention({ reason: "vitals" }, { takes: [take({ pain: 11 })] }),
+    /signos vitales/,
+  );
+  const { background: known, records } = await good("nora", "nursingHistory", { id: ids.elsa });
+  assert.equal(known.blood.type, "O+");
+  assert.equal(known.blood.actor, "nora");
+  assert.deepEqual(
+    known.items.map((one: any) => one.text),
+    ["Polen inventado"],
+  );
+  const { values, awareness, air } = records.find((one: any) => one.reason === "vitals").data
+    .takes[0];
+  assert.deepEqual([values.pain, awareness, air], [4, "alert", "room"]);
+  // Another attention that says nothing of it leaves it as it was.
+  await good(
+    "nora",
+    "saveNursingRecord",
+    attention({ reason: "vitals", background: background({}) }, { takes: [take()] }),
+  );
+  assert.deepEqual((await good("nora", "nursingHistory", { id: ids.elsa })).background, known);
+  const kept = await sql<{ data: string }>`select data from clinic_background_version`;
+  assert.equal(kept.length, 1);
+  assert.ok(!kept[0]!.data.includes("Polen"));
 });

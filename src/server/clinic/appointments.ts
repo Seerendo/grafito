@@ -182,10 +182,16 @@ export async function showInCalendar(
   return {};
 }
 
-/** Those who came to a centre and are waiting for nursing, by their time (server/clinic/nursing.ts). */
-export async function waitingFor(sql: Sql, orgId: string, since: number): Promise<Appointment[]> {
+/** Those who came to a centre and wait there, by their time: for nursing, or to be seen. */
+export async function waitingFor(
+  sql: Sql,
+  orgId: string,
+  since: number,
+  what: "nursing" | "care" = "nursing",
+): Promise<Appointment[]> {
   const rows = await sql.query<Row>(
-    `${LISTED} where a.org_id = $1 and a.status = 'arrived' and a.stage = 'nursing'
+    `${LISTED} where a.org_id = $1 and a.status = 'arrived'
+       and ${what === "nursing" ? "a.stage = 'nursing'" : `(${STAGE}) is distinct from 'nursing'`}
        and a.starts_at >= $2::bigint and module_open_org('salud-citas', a.org_id)
      order by a.starts_at, a.id limit 200`,
     [orgId, since],

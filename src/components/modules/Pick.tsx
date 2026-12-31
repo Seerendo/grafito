@@ -19,6 +19,8 @@ export function Pick({
   onChange,
   none,
   onMake,
+  onSearch,
+  empty,
   required,
   error,
   hint,
@@ -34,6 +36,10 @@ export function Pick({
   none?: string;
   /** Makes one called that and gives its id, or says why not. */
   onMake?: (name: string) => Promise<{ id: string } | { error: string }>;
+  /** Of a list too long to come whole: what is written, and `choices` are what was found with it. */
+  onSearch?: (text: string) => void;
+  /** Said when there is nothing to choose from. */
+  empty?: string;
   required?: boolean;
   error?: string;
   hint?: string;
@@ -53,8 +59,8 @@ export function Pick({
   const style = usePlacement(() => box.current, panel, open, 320);
   const chosen = choices?.find((one) => one.id === value);
   const wanted = foldText(text.trim());
-  const shown = (choices ?? []).filter((one) =>
-    foldText(`${one.name} ${one.hint ?? ""}`).includes(wanted),
+  const shown = (choices ?? []).filter(
+    (one) => onSearch || foldText(`${one.name} ${one.hint ?? ""}`).includes(wanted),
   );
   // Until they come nobody knows whether it is there already.
   const makes =
@@ -79,6 +85,7 @@ export function Pick({
   const begin = () => {
     if (open || disabled) return;
     setText("");
+    onSearch?.("");
     setFailed("");
     setAt(
       Math.max(
@@ -156,6 +163,7 @@ export function Pick({
             onChange={(event) => {
               if (!open) begin();
               setText(event.target.value);
+              onSearch?.(event.target.value);
               setAt(0);
               setWaits(false);
               setFailed("");
@@ -236,7 +244,7 @@ export function Pick({
                     </p>
                   ) : count ? null : (
                     <p className="px-3 py-2 text-muted">
-                      {choices ? t("No hay ninguno.") : t("Cargando…")}
+                      {choices ? (empty ?? t("No hay ninguno.")) : t("Cargando…")}
                     </p>
                   )}
                 </div>,

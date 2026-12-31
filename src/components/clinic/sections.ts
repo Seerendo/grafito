@@ -2,7 +2,9 @@ import {
   Contact,
   ContactRound,
   HeartPulse,
+  FileHeart,
   Settings,
+  Stethoscope,
   BookMarked,
   CalendarDays,
   Ticket,
@@ -15,7 +17,7 @@ import { PERMISSION, type PermissionKey } from "@/domain/permissions";
 import { foldText } from "@/domain/search-text";
 import { NurseCap } from "./NurseCap";
 
-export type SectionId = "patients" | "persons" | "appointments" | "nursing" | "catalogs";
+export type SectionId = "patients" | "persons" | "appointments" | "nursing" | "care" | "catalogs";
 export type Entry = {
   id: string;
   name: string;
@@ -65,6 +67,13 @@ export const MENU: Entry[] = [
         permission: PERMISSION.clinicNurse,
       },
       {
+        id: "care",
+        name: "Atención médica",
+        icon: Stethoscope,
+        opens: "care",
+        permission: PERMISSION.clinicPractise,
+      },
+      {
         id: "setup",
         name: "Configuración",
         icon: Settings,
@@ -109,14 +118,20 @@ export type Place =
   | { kind: "patient"; id: string }
   | { kind: "person"; id: string }
   | { kind: "appointment"; id: string }
-  | { kind: "nursing"; id: string };
+  | { kind: "nursing"; id: string }
+  | { kind: "care"; id: string }
+  | { kind: "record"; id: string };
 
 const PERSON = "person-";
 const APPOINTMENT = "appointment-";
 const NURSING = "nursing-";
+const CARE = "care-";
+const RECORD = "record-";
 export const personPlace = (id: string): string => `${PERSON}${id}`;
 export const appointmentPlace = (id: string): string => `${APPOINTMENT}${id}`;
 export const nursingPlace = (id: string): string => `${NURSING}${id}`;
+export const carePlace = (id: string): string => `${CARE}${id}`;
+export const recordPlace = (id: string): string => `${RECORD}${id}`;
 
 export function placeOf(key: string): Place {
   const section = leaves(MENU).find((entry) => entry.opens === key);
@@ -125,6 +140,8 @@ export function placeOf(key: string): Place {
   if (key.startsWith(APPOINTMENT))
     return { kind: "appointment", id: key.slice(APPOINTMENT.length) };
   if (key.startsWith(NURSING)) return { kind: "nursing", id: key.slice(NURSING.length) };
+  if (key.startsWith(CARE)) return { kind: "care", id: key.slice(CARE.length) };
+  if (key.startsWith(RECORD)) return { kind: "record", id: key.slice(RECORD.length) };
   return { kind: "patient", id: key };
 }
 
@@ -135,6 +152,8 @@ export function lookOf(key: string): { name: string; icon: LucideIcon } {
   if (place.kind === "person") return { name: t("Persona"), icon: Contact };
   if (place.kind === "appointment") return { name: t("Cita médica"), icon: Ticket };
   if (place.kind === "nursing") return { name: t("Enfermería"), icon: NurseCap };
+  if (place.kind === "care") return { name: t("Atención médica"), icon: Stethoscope };
+  if (place.kind === "record") return { name: t("Historia clínica"), icon: FileHeart };
   const { name, icon } = leaves(MENU).find((entry) => entry.opens === place.id)!;
   return { name: t(name), icon };
 }

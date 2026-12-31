@@ -50,7 +50,7 @@ flowchart TB
 | `salud-admision`   | Admisión        | Encounters: arrival, triage, who is waiting, transfer, discharge                               | `salud`                        |                                  |
 | `salud-citas`      | Citas           | Agendas, slots, appointments, waiting list, who did not come                                   | `salud`                        | `calendario`, `videollamadas`    |
 | `salud-enfermeria` | Enfermería      | Who came and waits, vital signs, recommendations, contraceptives, procedures                   | `salud`                        | `salud-citas`                    |
-| `salud-consulta`   | Consulta        | The clinical record: notes, problems, allergies, background, prescriptions, certificates       | `salud-admision`               | `salud-citas`, `firmas`          |
+| `salud-consulta`   | Atención médica | The clinical record: notes, problems, allergies, background, prescriptions, certificates       | `salud`                        | `salud-citas`, `firmas`          |
 | `salud-hospital`   | Hospitalización | Wards, rooms, beds, rounds, nursing, fluid balance, medication given, epicrisis                | `salud-consulta`               | `salud-farmacia`                 |
 | `salud-farmacia`   | Farmacia        | Catalogue of medicines, dispensing by batch, returns, controlled ones                          | `salud-consulta`, `inventario` |                                  |
 | `salud-lab`        | Laboratorio     | Orders, samples, results, validation, critical values                                          | `salud-consulta`               |                                  |
@@ -332,7 +332,7 @@ Each one is of use by itself, goes off by default, and has its tests, documents 
 
 ### What there is
 
-Migrations `0140` to `0145`, of phases 0 and 1, and the start of 2:
+Migrations `0140` to `0146`, of phases 0 and 1, and part of 2:
 
 - The family in the registry (`within`), its icon and one window with a menu on its left, a tree: **Pacientes**, **Personas**, **Citas**
   and **Configuración → Catálogos**. What is written on top finds a line, and the starred ones go first.
@@ -374,10 +374,21 @@ Migrations `0140` to `0145`, of phases 0 and 1, and the start of 2:
   sitting and lying down from 65 on, the head below five, the position of the height between 18 months and five years, corrected by the 0.7 cm of the WHO standards. Mean pressure,
   corrected height and body mass index are worked out and not kept. What is always measured may be missing with its reason.
   The limits are of what can be written: **nothing says whether a value is healthy** until somebody clinical gives those ranges with their source.
+  Somebody without an appointment may come only to be measured, for a procedure or for what is handed out. Pain goes from 0 to 10, consciousness has the five
+  levels of NEWS2 of the Royal College of Physicians, and it is said whether the oxygen was measured breathing room air. No score is worked out.
+- **What is known of a patient** (`clinic_background`, `server/clinic/background.ts`): allergies, blood type, health problems and the rest of their background are of the
+  patient and not of one attention. Nursing and physicians write them, each with who and when; what is no longer so is ended with its why and not taken away. Not having asked
+  about allergies is not the same as having none, and what there is stays on top of both forms.
+- **Atención médica** (`0146_clinic_care.sql`, `domain/clinic-care.ts`, `server/clinic/care.ts`): whoever is through nursing, or skipped it, waits here. An attention may be left
+  as a draft, which another physician of the centre may take up and which is not in the record. To end, it needs a reason, an answer about allergies, one main diagnosis at least
+  and where it was. Diagnoses are of the ICD-10 that is loaded, and only without one are they written by hand. Once it ended, only who did it corrects it, and every version is
+  kept. The prescription and the orders are printed, and go nowhere else yet: there is no catalogue of medicines nor laboratory.
+- **The page of a patient is of who they are.** No module adds a tab to it: what each one knows of them is in the module itself (the clinical record, in **Atención médica**).
+  A new module does the same, unless somebody asks for that tab.
 - **The international lists** (`domain/clinic-codes.ts`, `server/clinic/codes.ts`): ICD-10 for diagnoses and LOINC for the laboratory, the same
   for the whole installation. Their texts belong to WHO and PAHO, and to Regenstrief, so **they are not in this repository**: an administrator loads the official
   file in **Catálogos**, and the browser reads it. For Ecuador, ICD-10 is in the dictionary of hospital discharges of INEC (18,444 codes). LOINC is
-  downloaded from loinc.org with a free account, after accepting its licence. Nothing uses them yet: they are for the diagnoses and the laboratory.
+  downloaded from loinc.org with a free account, after accepting its licence. The diagnoses of **Atención médica** come from the first; nothing uses LOINC yet.
 - **Encryption by patient** from the first one, with search by digests, and the change of key of the installation.
 - **The log of reads**, that no screen shows until there is a part for audit, written before the answer, that the database does not let anybody change nor delete, and seen by `clinic.supervise`.
 
@@ -385,9 +396,9 @@ Where it is not as designed, and until when:
 
 | Of the design                                     | Today                                                                                                                                                                       | Until                         |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| S1: an administrator holds no permission of Salud | They hold the six there are. `clinic.nurse` gives vital signs and procedures, which are already of the clinical record                                                      | Before the first real patient |
+| S1: an administrator holds no permission of Salud | They hold the seven there are, with `clinic.nurse` and `clinic.practise`, which open the clinical record                                                                    | Before the first real patient |
 | S7: Salud does not turn on with copies in clear   | It does: what is of a patient is sealed in the copy too, and the key is not in a plain one. It does not work without the key. Nobody is asked yet to confirm a copy of it   | Before the first real patient |
-| The reason to be with a patient, and the reserved | Not there: whoever may see patients sees those of their institutions                                                                                                        | Phase 2                       |
+| The reason to be with a patient, and the reserved | Not there: whoever may see patients, or their clinical record, sees those of their institutions                                                                             | Before the first real patient |
 | The digest of the row before, in the log          | Not there. The database refuses changes, and somebody with its password could take that away                                                                                | Before the first real patient |
 | A search or a list in the log                     | It says how many were shown, and not which                                                                                                                                  | Before the first real patient |
 | Health facilities                                 | There is no catalogue of them                                                                                                                                               | When something needs it       |

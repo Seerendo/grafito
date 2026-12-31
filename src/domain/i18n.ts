@@ -1,6 +1,7 @@
 import { en } from "./i18n/en.ts";
 import { enFederation } from "./i18n/en-federation.ts";
 import { enMcp } from "./i18n/en-mcp.ts";
+import { enCare } from "./i18n/en-care.ts";
 import { enNursing } from "./i18n/en-nursing.ts";
 import { enProjects } from "./i18n/en-projects.ts";
 import { MARKDOWN_GUIDE, MARKDOWN_GUIDE_EN } from "./vault/markdown-guide.ts";
@@ -30,6 +31,7 @@ const catalogs: Record<Exclude<Locale, "es">, Record<string, string>> = {
     ...enFederation,
     ...enProjects,
     ...enNursing,
+    ...enCare,
     [MARKDOWN_GUIDE]: MARKDOWN_GUIDE_EN,
   },
 };

@@ -9,8 +9,8 @@ import { MODULE_OFF, moduleOn } from "@/server/switches";
 
 /**
  * The way in of every server function of Salud (docs/HIS-DESIGN.md). Here is who a patient is, and
- * that they came: an administrator has it, as the rest of the modules. The clinical record, when
- * there is one, will not go by this.
+ * that they came, and the clinical record: an administrator has it, as the rest of the modules. Before
+ * the first real patient the record needs a reason to be with them, which is not asked for yet.
  */
 export class ClinicError extends Error {}
 
@@ -22,7 +22,8 @@ export type ClinicActor = {
   can: (key: PermissionKey) => boolean;
 };
 export type ClinicContext = { sql: Sql; actor: ClinicActor };
-export type Part = "salud" | "salud-admision" | "salud-citas" | "salud-enfermeria";
+export type Part =
+  "salud" | "salud-admision" | "salud-citas" | "salud-enfermeria" | "salud-consulta";
 
 /**
  * The centres a person works in: their organizations that have the module. Each one belongs to an

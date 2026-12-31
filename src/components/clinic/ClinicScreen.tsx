@@ -7,6 +7,7 @@ import { useHoldWindow, useWindowRefresh, useWindowView } from "@/app/window-con
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { Problem } from "@/components/modules/parts";
 import { useTabs, useWhenSeen, type Tab } from "@/components/modules/tabs";
+import { useRowMenu } from "@/components/modules/use-row-menu";
 import { TabStrip } from "@/components/modules/TabStrip";
 import { Sure } from "@/components/ui/Sure";
 import { Select } from "@/components/ui/Select";
@@ -15,6 +16,7 @@ import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { clinicReach } from "@/server/clinic.functions";
 import { AppointmentPage } from "./AppointmentPage";
 import { Appointments } from "./Appointments";
+import { Care, CarePage, RecordPage } from "./Care";
 import { Catalogs } from "./Catalogs";
 import { Menu } from "./Menu";
 import { Empty } from "./parts";
@@ -279,6 +281,7 @@ function TabBody({
   tell: (key: string, change: Omit<Tab, "key">) => void;
 }) {
   const onTell = useCallback((change: Omit<Tab, "key">) => tell(key, change), [tell, key]);
+  const menu = useRowMenu();
   const inside: InTab = {
     ...rest,
     seen: useWhenSeen(rest.seen, rest.active),
@@ -296,17 +299,31 @@ function TabBody({
       ) : (
         <Empty text={t("No tienes permiso para verlo.")} />
       );
+    if (place.kind === "care" || place.kind === "record")
+      return !sections.includes("care") ? (
+        <Empty text={t("No tienes permiso para verlo.")} />
+      ) : place.kind === "care" ? (
+        <CarePage id={place.id} {...inside} />
+      ) : (
+        <RecordPage id={place.id} {...inside} />
+      );
     if (!sections.includes(place.id)) return <Empty text={t("No tienes permiso para verlo.")} />;
     if (place.id === "catalogs") return <Catalogs key={rest.orgId} {...inside} />;
     if (place.id === "appointments") return <Appointments key={rest.orgId} {...inside} />;
     if (place.id === "nursing") return <Nursing key={rest.orgId} {...inside} />;
+    if (place.id === "care") return <Care key={rest.orgId} {...inside} />;
     if (place.id === "persons") return <Patients key={rest.orgId} people {...inside} />;
     // Another centre is another list, from its start.
     return <Patients key={rest.orgId} {...inside} />;
   };
   return (
-    <div data-ui="module-tab" className={`h-full ${rest.active ? "" : "hidden"}`}>
+    <div
+      data-ui="module-tab"
+      onContextMenu={menu.onContextMenu}
+      className={`h-full ${rest.active ? "" : "hidden"}`}
+    >
       {draw()}
+      {menu.element}
     </div>
   );
 }

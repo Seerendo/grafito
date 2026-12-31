@@ -2105,13 +2105,13 @@ What each organization keeps, where, and what moved it. It starts off.
 The patients of an organization and their appointments: the first part of a hospital information system
 ([docs/HIS-DESIGN.md](docs/HIS-DESIGN.md)). It starts off.
 
-> **Not for real patients yet.** There is no clinical record, and what must be done before the first one is in
+> **Not for real patients yet.** What must be done before the first one is in
 > [the design](docs/HIS-DESIGN.md#12-before-the-first-real-patient). Try it with invented people.
 
-1. **Administración → Extensiones** turns on **Salud** and, under it, **Registro de pacientes**, **Citas** and **Enfermería**. They need no service, but `GRAFITO_ENCRYPTION_KEY` has
+1. **Administración → Extensiones** turns on **Salud** and, under it, **Registro de pacientes**, **Citas**, **Enfermería** and **Atención médica**. They need no service, but `GRAFITO_ENCRYPTION_KEY` has
    to be there. **Keep a copy of it apart from the server: without it, the patients cannot be read again.**
 2. **Usuarios y permisos → Roles → Salud** says who sees patients (**Ver pacientes**), who registers them (**Registrar pacientes**), who gives
-   appointments (**Citas**), who attends in nursing (**Enfermería**), who sets up the catalogues (**Configurar**) and who may see who opened each patient (**Ver los accesos**), which no screen shows yet. At first, only administrators.
+   appointments (**Citas**), who attends in nursing (**Enfermería**), who sees patients and their clinical record (**Atención médica**), who sets up the catalogues (**Configurar**) and who may see who opened each patient (**Ver los accesos**), which no screen shows yet. At first, only administrators.
 3. The **Salud** icon of the desktop opens the window, with its menu on the left: what is written on top of it finds a line, and the
    star keeps one first. In **Configuración → Catálogos**, make at least one service and, for the appointments, one professional
    with their hours.
@@ -2125,8 +2125,12 @@ The patients of an organization and their appointments: the first part of a hosp
   permission has a box there for it, off until they turn it on.
 - **Enfermería**: whoever came to an appointment waits there, unless their service goes straight on, which is said in the service
   (**Al llegar pasa a**), or somebody sends them on. It writes the vital signs, with the fields of each age, up to three recommendations, contraceptives handed out,
-  procedures with what was used, and where it was. Then the appointment is ready to be seen. Somebody without an appointment may come for a
-  procedure or for contraceptives. What is corrected keeps what it said. It does not say whether a value is healthy.
+  procedures with what was used, and where it was. Then the appointment is ready to be seen. Somebody without an appointment may come to be
+  measured, for a procedure or for contraceptives. Allergies, blood type and background are kept with the patient, for whoever sees them next. What is corrected keeps what it said. It does not say whether a value is healthy.
+- **Atención médica**: whoever is through nursing, or went past it, waits there. It has the reason, the background, vital signs, the examination, results, diagnoses found in
+  CIE-10, the prescription, orders and referrals, instructions and the progress. It may be left as a draft and taken up again (**Sin terminar**). Once it ends it is in the
+  **Historia clínica** of the patient, and only who did it corrects it. The prescription and the orders are printed.
+- **The right click** on a line offers what may be done with it; on a list, what is on top of it.
 - **Catálogos** lists every catalogue, and a double click opens it. They begin with the lists of Ecuador. **Datos obligatorios del
   paciente**, the first one, says what is required besides the identification. What is deleted is no longer offered, and whatever has it
   keeps it.

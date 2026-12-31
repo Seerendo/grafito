@@ -1,11 +1,9 @@
 import {
-  LATE_MS,
   missingParts,
   monthsOn,
   PARTS_OF,
   canGive,
   takeRight,
-  type Named,
   type NursingData,
   type NursingReason,
   type NursingRecord,
@@ -14,8 +12,11 @@ import {
 import { DAY_MS, type Appointment, type CatalogKind } from "@/domain/clinic-agenda";
 import { PERMISSION } from "@/domain/permissions";
 import type { Patient } from "@/domain/clinic";
+import { changeBackground, type BackgroundChange } from "@/domain/clinic-care";
 import type { Sql } from "@/lib/db";
+import { endOf, namer, notLate, patientIn, shortPatient } from "./attention";
 import { waitingFor, happened } from "./appointments";
+import { keepBackground, readBackground } from "./background";
 import { catalogOf } from "./catalog";
 import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./door";
 import type { ClinicContext } from "./door";
@@ -65,14 +66,6 @@ const recordOf = (row: Row, key: PatientKey = openKey(row.patientId, row.key)): 
   version: Number(row.written),
   data: JSON.parse(unseal(key, partOf(row.id), row.sealed)) as NursingData,
 });
-/** In a list, who it is and how to call them. */
-const short = (row: Row): Patient => ({
-  ...patientOf({ ...row, id: row.patientId }),
-  address: "",
-  contacts: [],
-  more: {},
-});
-
 export type NursingDone = Omit<NursingRecord, "data"> & { patient: Patient };
 
 /** Who came and is waiting for nursing. Without Citas nobody does: they come without a time. */
@@ -116,7 +109,7 @@ export async function findNursing(
   );
   const records = rows.slice(0, PAGE).map((row) => {
     const { data: _, ...record } = recordOf(row);
-    return { ...record, patient: short(row) };
+    return { ...record, patient: shortPatient({ ...row, id: row.patientId }) };
   });
   if (records.length)
     await wasSeen(sql, actor, {
@@ -129,7 +122,7 @@ export async function findNursing(
 }
 
 /** What nursing did with a patient in any centre of their institution, the last ones first. */
-async function historyOf(sql: Sql, patientId: string): Promise<NursingRecord[]> {
+export async function nursingOf(sql: Sql, patientId: string): Promise<NursingRecord[]> {
   const rows = await sql.query<Row>(
     `${LISTED} where n.patient_id = $1 order by n.started_at desc, n.id limit 100`,
     [patientId],
@@ -140,17 +133,18 @@ async function historyOf(sql: Sql, patientId: string): Promise<NursingRecord[]> 
 export async function readNursingHistory(context: ClinicContext, patientId: string) {
   requireKey(context, PERMISSION.clinicNurse);
   // Of a centre where nursing is on, and not of any they work in.
-  const { row } = await patientFor(context, patientId);
-  const centres = await centresOf(context, PART);
-  const centre = centres.find((one) => one.institution === row.org);
-  if (!centre) throw new ClinicError("No tienes acceso a los pacientes de esa organización.");
+  const { row, key, orgId } = await patientIn(context, patientId, PART);
   await wasSeen(context.sql, context.actor, {
-    orgId: centre.id,
+    orgId,
     patientId,
     action: "nursing",
     every: 15,
   });
-  return { patient: patientOf(row), records: await historyOf(context.sql, patientId) };
+  return {
+    patient: patientOf(row),
+    background: (await readBackground(context.sql, key)).background,
+    records: await nursingOf(context.sql, patientId),
+  };
 }
 
 export async function readNursing(context: ClinicContext, id: string) {
@@ -175,6 +169,8 @@ export type NursingInput = {
   end?: number;
   /** The day of the start where it was, which says the age of the patient. */
   day: string;
+  /** What was said of the patient, whatever they came for. */
+  background?: BackgroundChange;
   data: {
     takes: Take[];
     advice: string[];
@@ -184,7 +180,7 @@ export type NursingInput = {
   };
 };
 
-const FROM: readonly CatalogKind[] = ["advice", "contraceptive", "procedure", "place"];
+const FROM: readonly CatalogKind[] = ["advice", "contraceptive", "procedure", "place", "relation"];
 
 export async function saveNursing(context: ClinicContext, input: NursingInput) {
   requireKey(context, PERMISSION.clinicNurse);
@@ -199,12 +195,7 @@ export async function saveNursing(context: ClinicContext, input: NursingInput) {
   if (reason === "visit" && !appointmentId) throw new ClinicError("Esa cita no está.");
   if (reason !== "visit" && appointmentId) throw new ClinicError("No se pudo completar.");
   const now = Date.now();
-  const end = input.end ?? now;
-  if (end < start) throw new ClinicError("El fin es anterior al inicio.");
-  // The clock of who writes may be a little ahead.
-  if (end > now + 5 * 60_000) throw new ClinicError("Esa hora todavía no llega.");
-  if (Math.abs(Date.parse(`${input.day}T12:00:00Z`) - start) > 1.5 * DAY_MS)
-    throw new ClinicError("Revisa la fecha.");
+  const end = endOf(input, now);
   const months = monthsOn(patientOf(patient).born, input.day);
   if (given.takes.some((one) => !takeRight(one, months) || one.at > now + 5 * 60_000))
     throw new ClinicError("Revisa los signos vitales.");
@@ -229,8 +220,7 @@ export async function saveNursing(context: ClinicContext, input: NursingInput) {
     if (had && Number(had.version) !== version) throw new ClinicError(CHANGED);
     if (had && (had.reason !== reason || had.appointment_id !== (appointmentId ?? null)))
       throw new ClinicError(GONE);
-    if ((!had || Number(had.started_at) !== start) && start < now - LATE_MS)
-      throw new ClinicError("Solo se registra lo de los últimos tres días.");
+    notLate(start, had && Number(had.started_at), now);
     const before = had ? (JSON.parse(unseal(key, partOf(id), had.data)) as NursingData) : undefined;
     const data = named(given, items, before);
     if (missingParts(reason, data).length) throw new ClinicError("Faltan datos obligatorios.");
@@ -253,6 +243,14 @@ export async function saveNursing(context: ClinicContext, input: NursingInput) {
       await tx`update clinic_appointment set stage = 'ready', version = version + 1
         where id = ${appointmentId}`;
       await happened(tx, context, appointmentId, "nursed");
+    }
+    if (input.background) {
+      const known = await readBackground(tx, key);
+      const by = { actor: actor.name, at: now };
+      const next = changeBackground(known.background, input.background, by, (one) =>
+        namer(items, {})("relation", one),
+      );
+      await keepBackground(tx, context, key, known, next, now);
     }
     const text = JSON.stringify(data);
     const next = had ? Number(had.version) + 1 : 1;
@@ -280,19 +278,12 @@ function named(
   items: Awaited<ReturnType<typeof catalogOf>>,
   before?: NursingData,
 ): NursingData {
-  const old: Partial<Record<CatalogKind, readonly (Named | null | undefined)[]>> = {
+  const of = namer(items, {
     advice: before?.advice,
     procedure: before?.procedures,
     contraceptive: [before?.delivery],
     place: [before?.where.place],
-  };
-  const of = (kind: CatalogKind, id: string): Named => {
-    const had = old[kind]?.find((one) => one?.id === id);
-    if (had) return { id, name: had.name };
-    const item = items.find((one) => one.kind === kind && one.id === id && one.active);
-    if (!item) throw new ClinicError("Elige algo que esté en el catálogo.");
-    return { id, name: item.name };
-  };
+  });
   if (new Set(procedures.map((one) => one.id)).size !== procedures.length)
     throw new ClinicError("Ese procedimiento ya está en esta atención.");
   return {
@@ -312,7 +303,9 @@ export async function stageAppointment(
   context: ClinicContext,
   { id, version, to }: { id: string; version: number; to: "nursing" | "care" },
 ) {
-  if (!context.actor.can(PERMISSION.clinicAppoint)) requireKey(context, PERMISSION.clinicNurse);
+  const { can } = context.actor;
+  if (!can(PERMISSION.clinicAppoint) && !can(PERMISSION.clinicPractise))
+    requireKey(context, PERMISSION.clinicNurse);
   const { sql, actor } = context;
   const centres = await centresOf(context, PART);
   return sql.transaction(async (tx) => {

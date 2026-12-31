@@ -1,7 +1,7 @@
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { DayInput, ROW, TextInput } from "@/components/modules/fields";
+import { ROW, TextInput } from "@/components/modules/fields";
 import { FormPage } from "@/components/modules/FormPage";
 import { PaneBody, PaneStrip, type Pane } from "@/components/modules/Panes";
 import { Part, Problem } from "@/components/modules/parts";
@@ -10,7 +10,7 @@ import { toFirstWrong, useSending } from "@/components/modules/sending";
 import { useUnsaved } from "@/components/modules/tabs";
 import { PLAIN, PRIMARY } from "@/components/modules/text";
 import type { Patient } from "@/domain/clinic";
-import { addDays, DAY_MS, type Appointment, type CatalogKind } from "@/domain/clinic-agenda";
+import { DAY_MS, type Appointment, type CatalogKind } from "@/domain/clinic-agenda";
 import {
   canGive,
   DELIVERIES,
@@ -18,6 +18,7 @@ import {
   missingParts,
   monthsOn,
   MOST_ADVICE,
+  NEEDED_OF,
   PARTS_OF,
   readNumber,
   REASON_NAMES,
@@ -25,13 +26,16 @@ import {
   type NursingReason,
   type NursingRecord,
 } from "@/domain/clinic-nursing";
+import type { Background } from "@/domain/clinic-care";
 import { uuid } from "@/lib/uuid";
 import { saveNursingRecord } from "@/server/clinic-nursing.functions";
+import { AdvicePart, Remove, useTimes, WherePart } from "./attention-parts";
+import { knownInput, knownWrong } from "./care-draft";
+import { AllergyStrip, BackgroundPart } from "./CareParts";
 import type { InTab } from "./ClinicScreen";
 import {
   blankTake,
   draftOf,
-  momentOf,
   newProcedure,
   takeOf,
   type NursingDraft,
@@ -39,15 +43,16 @@ import {
 } from "./nursing-draft";
 import { Facts } from "./parts";
 import { nursingPlace } from "./sections";
-import { aboutOf, nameOf, numberText, today } from "./text";
+import { aboutOf, nameOf, numberText } from "./text";
 import { useCatalog, type Catalog } from "./use-catalog";
-import { Takes, TimeInput, VitalsTable } from "./Vitals";
+import { Takes, VitalsTable } from "./Vitals";
 import { shortDay, dayAt } from "./when";
 
-const KINDS: readonly CatalogKind[] = ["advice", "contraceptive", "procedure", "place"];
+const KINDS: readonly CatalogKind[] = ["advice", "contraceptive", "procedure", "place", "relation"];
 const CHECK_IT = "Revisa lo que está marcado.";
 const PANE_NAMES: Record<NursingPart, string> = {
   takes: "Signos vitales",
+  background: "Antecedentes",
   advice: "Recomendaciones",
   delivery: "Anticonceptivos",
   procedures: "Procedimientos",
@@ -62,6 +67,7 @@ export function NursingForm({
   orgId,
   seen,
   patient,
+  background,
   history,
   reason,
   appointment,
@@ -72,6 +78,7 @@ export function NursingForm({
   onTell,
 }: Of<InTab, "orgId" | "seen" | "onOpen" | "onTell"> & {
   patient: Patient;
+  background: Background;
   /** What was done with them before, the last one first. */
   history: readonly NursingRecord[];
   reason: NursingReason;
@@ -87,11 +94,10 @@ export function NursingForm({
     data.delivery ? [{ start, centre, ...data.delivery }] : [],
   );
   const last = deliveries.find((one) => !record || one.start < record.start) ?? null;
-  const [had] = useState(() =>
-    draftOf(record, Date.now(), last, { takes: PARTS_OF[reason].includes("takes") }),
-  );
+  // What they came for says whether they have to be measured.
+  const needsTakes = NEEDED_OF[reason].includes("takes");
+  const [had] = useState(() => draftOf(record, Date.now(), last, { takes: needsTakes }));
   const [draft, setDraft] = useState(had);
-  const [badDay, setBadDay] = useState(false);
   const [tried, setTried] = useState(false);
   const { busy, error, setError, send } = useSending();
   const catalog = useCatalog(orgId, seen, KINDS);
@@ -100,11 +106,13 @@ export function NursingForm({
   const set = (change: Partial<NursingDraft>) => setDraft((now) => ({ ...now, ...change }));
 
   const months = monthsOn(patient.born, draft.day);
-  const start = momentOf(draft.day, draft.from);
-  const end = draft.to ? momentOf(draft.day, draft.to) : null;
+  const times = useTimes(draft, had);
+  const { start, end } = times;
   // One more that was added and never written is not one.
   const written =
-    draft.takes.length > 1 ? draft.takes.filter((one) => !blankTake(one)) : draft.takes;
+    draft.takes.length > 1 || !needsTakes
+      ? draft.takes.filter((one) => !blankTake(one))
+      : draft.takes;
   const takes = written.map((one) => takeOf(one, draft.day, months));
   const chosen = draft.procedures.filter(
     (one) => one.id || one.note || one.supplies.some((other) => other.name || other.quantity),
@@ -121,24 +129,9 @@ export function NursingForm({
   });
   const twice = (one: ProcedureDraft) =>
     one.id !== "" && chosen.filter((other) => other.id === one.id).length > 1;
-  const times = {
-    day: badDay
-      ? t("Escribe la fecha como día/mes/año.")
-      : draft.day > today()
-        ? t("Ese día todavía no llega.")
-        : draft.day !== had.day && draft.day < addDays(today(), -3)
-          ? t("Solo se registra lo de los últimos tres días.")
-          : "",
-    from: start === null ? t("Escribe la hora.") : "",
-    to:
-      start !== null && (end ?? Date.now()) < start
-        ? t("El fin es anterior al inicio.")
-        : end !== null && end > Date.now() + 60_000
-          ? t("Esa hora todavía no llega.")
-          : "",
-  };
   const wrong: Record<NursingPart, boolean> = {
     takes: lacks.includes("takes") || takes.some((one) => !one.right),
+    background: knownWrong(draft),
     advice: lacks.includes("advice"),
     delivery:
       lacks.includes("delivery") ||
@@ -151,11 +144,11 @@ export function NursingForm({
           twice(one) ||
           one.supplies.some((other) => !other.name.trim() || !number(other.quantity)),
       ),
-    where: lacks.includes("where") || Object.values(times).some(Boolean),
+    where: lacks.includes("where") || times.bad,
   };
   const marked = parts.some((part) => wrong[part]);
   const [pane, setPane] = useState<string>(parts[0]!);
-  const lacking = (part: NursingPart) =>
+  const lacking = (part: Exclude<NursingPart, "background">) =>
     tried && lacks.includes(part) ? <Problem>{t(MISSING_PARTS[part])}</Problem> : null;
 
   const save = async () => {
@@ -172,6 +165,7 @@ export function NursingForm({
         start: start!,
         ...(end === null ? {} : { end }),
         day: draft.day,
+        background: knownInput(draft),
         data: {
           takes: takes.map((one) => one.take),
           advice: draft.advice,
@@ -211,6 +205,7 @@ export function NursingForm({
           months={months}
           tried={tried}
           onChange={(takes) => set({ takes })}
+          mayBeNone={!needsTakes}
         />
         <Part title={t("Tomas anteriores")}>
           <VitalsTable
@@ -221,41 +216,27 @@ export function NursingForm({
         </Part>
       </>
     ),
+    background: () => (
+      <BackgroundPart
+        draft={draft}
+        set={set}
+        tried={tried}
+        catalog={catalog}
+        known={background}
+        locked={false}
+        error=""
+      />
+    ),
     advice: () => (
-      <Part title={t("Recomendaciones")}>
-        {lacking("advice")}
-        {draft.advice.length ? (
-          <ul data-ui="clinic-advice" className="divide-y divide-line">
-            {draft.advice.map((one) => {
-              const name =
-                record?.data.advice.find((other) => other.id === one)?.name ??
-                catalog.find(one)?.name ??
-                "";
-              return (
-                <li key={one} className="flex min-h-11 items-center gap-2 text-sm">
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{t(name)}</span>
-                  <Remove
-                    label={t("Quitar {0}", { 0: t(name) })}
-                    onClick={() => set({ advice: draft.advice.filter((other) => other !== one) })}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-        <Pick
-          key={draft.advice.length}
-          label={t("Añadir una recomendación")}
-          required={!draft.advice.length}
-          disabled={draft.advice.length >= MOST_ADVICE}
-          choices={
-            catalog.choices("advice")?.filter((one) => !draft.advice.includes(one.id)) ?? null
-          }
-          value=""
-          onChange={(one) => one && set({ advice: [...new Set([...draft.advice, one])] })}
-          onMake={catalog.make("advice")}
-        />
-      </Part>
+      <AdvicePart
+        chosen={draft.advice}
+        had={record?.data.advice}
+        most={MOST_ADVICE}
+        required
+        error={tried && lacks.includes("advice") ? t(MISSING_PARTS.advice) : ""}
+        catalog={catalog}
+        onChange={(advice) => set({ advice })}
+      />
     ),
     delivery: () => (
       <>
@@ -342,54 +323,14 @@ export function NursingForm({
       />
     ),
     where: () => (
-      <Part title={t("Lugar de atención")}>
-        <div className={ROW}>
-          <Pick
-            label={t("Tipo de atención")}
-            required
-            choices={[
-              { id: "in", name: t("En el centro") },
-              { id: "out", name: t("Fuera del centro") },
-            ]}
-            value={draft.outside ? "out" : "in"}
-            onChange={(one) => one && set({ outside: one === "out" })}
-          />
-          {draft.outside ? (
-            <Pick
-              label={t("Lugar")}
-              required
-              choices={catalog.choices("place", had.placeId)}
-              value={draft.placeId}
-              onChange={(placeId) => set({ placeId })}
-              onMake={catalog.make("place")}
-              error={tried && lacks.includes("where") ? t(MISSING_PARTS.where) : ""}
-            />
-          ) : null}
-          <DayInput
-            label={t("Fecha")}
-            required
-            value={badDay ? null : draft.day}
-            onChange={(day) => {
-              setBadDay(!day);
-              if (day) set({ day });
-            }}
-            error={times.day}
-          />
-          <TimeInput
-            label={t("Hora de inicio")}
-            required
-            value={draft.from}
-            onChange={(from) => set({ from })}
-            error={times.from}
-          />
-          <TimeInput
-            label={t("Hora de fin")}
-            value={draft.to}
-            onChange={(to) => set({ to })}
-            error={times.to}
-          />
-        </div>
-      </Part>
+      <WherePart
+        draft={draft}
+        had={had}
+        times={times}
+        catalog={catalog}
+        error={tried && lacks.includes("where") ? t(MISSING_PARTS.where) : ""}
+        onChange={set}
+      />
     ),
   };
   const panes: Pane[] = [
@@ -444,7 +385,12 @@ export function NursingForm({
           {t("Ver ficha")}
         </button>
       }
-      panes={<PaneStrip label={t("Enfermería")} panes={panes} current={pane} onChange={setPane} />}
+      panes={
+        <>
+          <AllergyStrip of={background} />
+          <PaneStrip label={t("Enfermería")} panes={panes} current={pane} onChange={setPane} />
+        </>
+      }
       foot={
         <button type="submit" disabled={busy || (Boolean(record) && !dirty)} className={PRIMARY}>
           {record ? t("Guardar cambios") : t("Finalizar atención")}
@@ -469,18 +415,6 @@ export function NursingForm({
   );
 }
 type Of<T, K extends keyof T> = { [Key in K]: T[Key] };
-
-const Remove = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <button
-    type="button"
-    aria-label={label}
-    title={label}
-    onClick={onClick}
-    className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
-  >
-    <X className="size-4" aria-hidden="true" />
-  </button>
-);
 
 /** What was done, each with what was used for it. */
 function Procedures({

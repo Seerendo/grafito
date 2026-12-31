@@ -155,6 +155,18 @@ describe("clinic nursing", { timeout: 300_000 }, () => {
     await until(async () => (await waiting().count()) === 1, "waiting");
     await waiting().first().click();
     await shot("waiting");
+    // The right click offers what the bar does with that row, and on the list what is on top of it.
+    await waiting().first().click({ button: "right" });
+    const menu = page.getByRole("menu");
+    await menu.getByRole("menuitem", { name: "Atender", exact: true }).waitFor();
+    await menu.getByRole("menuitem", { name: "Ver ficha" }).waitFor();
+    await shot("menu");
+    await page.keyboard.press("Escape");
+    await tab()
+      .locator("[data-finds]")
+      .click({ button: "right", position: { x: 400, y: 500 } });
+    await menu.getByRole("menuitem", { name: "Atender sin cita" }).waitFor();
+    await page.keyboard.press("Escape");
   });
 
   test("what is measured, with what comes out of it and what is wrong by its field", async () => {
@@ -178,7 +190,16 @@ describe("clinic nursing", { timeout: 300_000 }, () => {
     await form().getByText("24,22").waitFor();
     // What could not be measured says why.
     await form().getByLabel("Por qué falta lo que no se midió").fill("No se pudo medir");
+    await write(/^Dolor/, "11");
+    await form().getByText("Entre 0 y 10.").waitFor();
+    await write(/^Dolor/, "3");
+    await pick(form(), "Respira", "Aire ambiente");
+    await pick(form(), "Estado de conciencia", "Alerta");
     await shot("vitals");
+    await pane("Antecedentes", form());
+    await pick(form(), "¿Tiene alergias?", "No tiene alergias conocidas");
+    await pick(form(), "Grupo y factor", "O+");
+    await shot("background");
     await button("Finalizar atención", form()).click();
     // Another part is missing: it goes there.
     await form().getByText("Elige al menos una recomendación.").waitFor();
@@ -207,7 +228,7 @@ describe("clinic nursing", { timeout: 300_000 }, () => {
     await shot("ready");
   });
 
-  test("it is in the list, in the record of the patient, and it is corrected", async () => {
+  test("it is in the list, and it is corrected", async () => {
     await section("Enfermería");
     await tab().getByRole("combobox", { name: "Ver", exact: true }).selectOption("done");
     await until(async () => (await done().count()) === 1, "attended");
@@ -226,9 +247,8 @@ describe("clinic nursing", { timeout: 300_000 }, () => {
     );
     await button("Ver ficha", form()).click();
     const patient = page.locator('[data-ui="clinic-patient"]:visible');
-    await pane("Enfermería", patient);
-    await patient.locator('[data-ui="clinic-vitals"]').getByText("71,5").waitFor();
-    await patient.locator('[data-ui="clinic-patient-nursing"] tbody tr').first().waitFor();
+    await patient.waitFor();
+    assert.equal(await patient.getByRole("tab", { name: "Enfermería" }).count(), 0);
     await shot("patient");
   });
 
@@ -239,7 +259,12 @@ describe("clinic nursing", { timeout: 300_000 }, () => {
     await shot("without");
     await tab().locator('[data-ui="clinic-finder"] button').filter({ hasText: "Elsa" }).click();
     await form().waitFor();
-    assert.equal(await form().getByRole("tab", { name: "Signos vitales" }).count(), 0);
+    // What was said of them the other time is in sight.
+    await form().getByText("Tipo de sangre: O+").waitFor();
+    // They may be measured on the way, and need not.
+    await pane("Signos vitales", form());
+    await button("Registrar signos vitales", form()).waitFor();
+    await pane("Anticonceptivos", form());
     await pick(form(), "Método", "Inyectable");
     await button("Finalizar atención", form()).click();
     await until(async () => (await done().count()) === 2, "both of them");

@@ -1,14 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import {
-  DELIVERIES,
-  MOST_ADVICE,
-  NURSING_REASONS,
-  POSITIONS,
-  TEMPERATURE_WAYS,
-  VITAL_IDS,
-} from "@/domain/clinic-nursing";
-import { storableText } from "@/domain/storable";
+import { DELIVERIES, MOST_ADVICE, NURSING_REASONS } from "@/domain/clinic-nursing";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { clinicDoor } from "@/server/clinic/door";
 import {
@@ -19,13 +11,11 @@ import {
   saveNursing,
   stageAppointment,
 } from "@/server/clinic/nursing";
+import { backgroundShape, id, moment, takeShape, text, whereShape } from "@/server/clinic/shapes";
 
 /** Enfermería, a part of Salud (server/clinic/nursing.ts). */
 
 const PART = "salud-enfermeria";
-const id = z.string().min(1).max(80);
-const moment = z.number().int().min(0).max(8_640_000_000_000);
-const text = (most: number) => z.string().trim().max(most).transform(storableText);
 
 const waitingShape = z.object({ orgId: id });
 export const nursingWaiting = createServerFn({ method: "GET" })
@@ -56,15 +46,6 @@ export const nursingRecord = createServerFn({ method: "GET" })
   .handler(clinicDoor(PART, oneShape, (context, ask) => readNursing(context, ask.id)));
 
 const quantity = z.number().positive().max(999);
-const takeShape = z.object({
-  id: z.uuid(),
-  at: moment,
-  values: z.partialRecord(z.enum(VITAL_IDS), z.number().min(0).max(1_000)),
-  way: z.enum(TEMPERATURE_WAYS).optional(),
-  position: z.enum(POSITIONS).optional(),
-  missing: text(300).optional(),
-  note: text(500).optional(),
-});
 const saveShape = z.object({
   id: z.uuid(),
   version: z.number().int().positive().optional(),
@@ -75,6 +56,7 @@ const saveShape = z.object({
   start: moment,
   end: moment.optional(),
   day: z.iso.date(),
+  background: backgroundShape.optional(),
   data: z.object({
     takes: z.array(takeShape).max(20),
     advice: z.array(id).max(MOST_ADVICE),
@@ -97,7 +79,7 @@ const saveShape = z.object({
         }),
       )
       .max(30),
-    where: z.object({ outside: z.boolean(), placeId: id.optional() }),
+    where: whereShape,
   }),
 });
 export const saveNursingRecord = createServerFn({ method: "POST" })

@@ -5,6 +5,8 @@ import {
   readNumber,
   takeFaults,
   vitalsFor,
+  type Air,
+  type Awareness,
   type Delivery,
   type NursingData,
   type NursingRecord,
@@ -15,6 +17,7 @@ import {
 } from "@/domain/clinic-nursing";
 import { momentIn } from "@/domain/clinic-agenda";
 import { uuid } from "@/lib/uuid";
+import { NOTHING_SAID, type KnownDraft } from "./care-draft";
 import { minuteAt, dayAt } from "./when";
 import { ZONE } from "./use-catalog";
 
@@ -25,6 +28,8 @@ export type TakeDraft = {
   values: Partial<Record<VitalId, string>>;
   way: TemperatureWay | "";
   position: Position | "";
+  awareness: Awareness | "";
+  air: Air | "";
   missing: string;
   note: string;
 };
@@ -35,7 +40,7 @@ export type ProcedureDraft = {
   supplies: { key: string; name: string; quantity: string }[];
 };
 export type DeliveryDraft = { id: string; number: string; quantity: string; note: string };
-export type NursingDraft = {
+export type NursingDraft = KnownDraft & {
   day: string;
   from: string;
   /** Empty while it is not over. */
@@ -67,8 +72,21 @@ export const newTake = (at = Date.now()): TakeDraft => ({
   values: {},
   way: "",
   position: "",
+  awareness: "",
+  air: "",
   missing: "",
   note: "",
+});
+export const takeDraft = (one: Take): TakeDraft => ({
+  id: one.id,
+  time: timeOf(one.at),
+  values: Object.fromEntries(Object.entries(one.values).map(([id, value]) => [id, String(value)])),
+  way: one.way ?? "",
+  position: one.position ?? "",
+  awareness: one.awareness ?? "",
+  air: one.air ?? "",
+  missing: one.missing ?? "",
+  note: one.note ?? "",
 });
 export const newProcedure = (): ProcedureDraft => ({
   key: uuid(),
@@ -93,21 +111,7 @@ export function draftOf(
     day: dayAt(from),
     from: timeOf(from),
     to: record ? timeOf(record.end) : "",
-    takes: data
-      ? data.takes.map((one) => ({
-          id: one.id,
-          time: timeOf(one.at),
-          values: Object.fromEntries(
-            Object.entries(one.values).map(([id, value]) => [id, String(value)]),
-          ),
-          way: one.way ?? "",
-          position: one.position ?? "",
-          missing: one.missing ?? "",
-          note: one.note ?? "",
-        }))
-      : takes
-        ? [newTake(start)]
-        : [],
+    takes: data ? data.takes.map(takeDraft) : takes ? [newTake(start)] : [],
     advice: data?.advice.map((one) => one.id) ?? [],
     delivery: deliveryOf(data?.delivery, last),
     procedures:
@@ -121,6 +125,7 @@ export function draftOf(
           quantity: String(one.quantity),
         })),
       })) ?? [],
+    ...NOTHING_SAID,
     outside: data?.where.outside ?? false,
     placeId: data?.where.place?.id ?? "",
   };
@@ -141,6 +146,8 @@ export function takeOf(draft: TakeDraft, day: string, months: number | null) {
     values,
     ...(draft.way && asksWay(months) ? { way: draft.way } : {}),
     ...(draft.position && asksPosition(months) ? { position: draft.position } : {}),
+    ...(draft.awareness ? { awareness: draft.awareness } : {}),
+    ...(draft.air ? { air: draft.air } : {}),
     ...(draft.missing.trim() ? { missing: draft.missing.trim() } : {}),
     ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
   };
@@ -162,4 +169,8 @@ export function takeOf(draft: TakeDraft, day: string, months: number | null) {
 }
 /** Nothing was written in it. */
 export const blankTake = (draft: TakeDraft): boolean =>
-  !draft.note && !draft.missing && !Object.values(draft.values).some(Boolean);
+  !draft.note &&
+  !draft.missing &&
+  !draft.awareness &&
+  !draft.air &&
+  !Object.values(draft.values).some(Boolean);

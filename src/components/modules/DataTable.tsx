@@ -97,6 +97,7 @@ export function DataTable<Row>({
   chosen,
   onChoose,
   onOpen,
+  closed,
   order,
   onOrder,
 }: {
@@ -109,6 +110,8 @@ export function DataTable<Row>({
   chosen: string;
   onChoose: (key: string) => void;
   onOpen: (row: Row) => void;
+  /** One that whoever looks may not open. */
+  closed?: (row: Row) => boolean;
   order?: string;
   onOrder?: (order: string) => void;
 }) {
@@ -172,6 +175,7 @@ export function DataTable<Row>({
                 key={key}
                 tabIndex={0}
                 data-row={key}
+                data-closed={closed?.(row) ? "" : undefined}
                 aria-selected={chosen === key}
                 onFocus={(event) => {
                   // Coming back to it from outside does not choose again what was let go.

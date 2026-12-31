@@ -17,7 +17,10 @@ export function ListPage({
 }) {
   return (
     <div data-finds className="flex h-full flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line p-3">
+      <div
+        data-list-tools
+        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line p-3"
+      >
         {tools}
       </div>
       {bar}

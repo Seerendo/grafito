@@ -4618,3 +4618,16 @@ Inventario, the first module made only with the registry.
 | In the browser: from the appointment to nursing and back, corrected, in the record of the patient, and without an appointment (`clinic-nursing.e2e.mjs`, 7) | ✅       |
 | A table of diagnoses with each code twice, lines not in use and letters written twice (`clinic-codes.test.ts`)                                              | ✅ Fixed |
 | While a list was still coming, a field that finds offered to make what was already in it (seen as a test that failed now and then)                          | ✅ Fixed |
+
+### Round 250: Atención médica, what nursing asks, and the right click
+
+| Test                                                                                                                                                                   | Result   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Waits here whoever is through nursing or past it; a draft is not of the record and another physician takes it up (`clinic-care.test.ts`)                               | ✅       |
+| It ends with its reason, an answer about allergies, a main diagnosis and where; diagnoses only of the list that is loaded (`clinic-care.test.ts`)                      | ✅       |
+| Only who did it corrects it; every version and every look at a record is kept (`clinic-care.test.ts`)                                                                  | ✅       |
+| Somebody comes only to be measured; pain, consciousness and what they breathed; allergies and blood type are of the patient and sealed (`clinic-nursing.test.ts`)      | ✅       |
+| In the browser: a draft left and taken up, what is missing said in its tab, a diagnosis found in CIE-10, prescription printed and corrected (`clinic-care.e2e.mjs`, 6) | ✅       |
+| In the browser: nursing with its new fields, and a right click on a line and on the list (`clinic-nursing.e2e.mjs`, 7)                                                 | ✅       |
+| The page of a patient has no tab of Citas, Enfermería nor the clinical record (`clinic-appointments.e2e.mjs`, 11; `clinic.e2e.mjs`, 15)                                | ✅       |
+| Keeping a draft took away a line of the background that was added and not written yet                                                                                  | ✅ Fixed |

@@ -186,6 +186,11 @@ export const CATALOG_START: Partial<Record<CatalogKind, () => Start[]>> = {
       "contraceptive",
       "Píldora combinada|Píldora de solo progestágeno|Inyectable|Preservativo masculino|Preservativo femenino|Anticoncepción de emergencia",
     ),
+  care: () =>
+    lines(
+      "care",
+      "Consulta general|Control|Control de niño sano|Atención del adolescente|Atención del adulto mayor|Control del embarazo|Control después del parto|Planificación familiar|Salud sexual y reproductiva|Enfermedad crónica|Cuidados paliativos|Certificado o informe",
+    ),
   place: () =>
     lines(
       "place",

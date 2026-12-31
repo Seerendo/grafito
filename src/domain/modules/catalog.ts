@@ -608,4 +608,14 @@ export const MODULES: readonly Module[] = [
     permissions: ["clinic.nurse"],
     tables: ["clinic_nursing*"],
   },
+  {
+    id: "salud-consulta",
+    name: "Atención médica",
+    within: "salud",
+    needs: ["salud"],
+    opens: "clinic.practise",
+    functions: ["clinic-care"],
+    permissions: ["clinic.practise"],
+    tables: ["clinic_care*"],
+  },
 ];

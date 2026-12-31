@@ -13,6 +13,7 @@ import { Pager } from "@/components/ui/Pager";
 import { SearchField } from "@/components/ui/SearchField";
 import { Select } from "@/components/ui/Select";
 import type { Patient } from "@/domain/clinic";
+import type { Background } from "@/domain/clinic-care";
 import type { Appointment } from "@/domain/clinic-agenda";
 import { REASON_NAMES, type NursingReason, type NursingRecord } from "@/domain/clinic-nursing";
 import {
@@ -29,7 +30,6 @@ import { NursingForm } from "./NursingForm";
 import { Empty, NoMatch } from "./parts";
 import { nursingPlace } from "./sections";
 import { nameOf, shortPaper } from "./text";
-import { VitalsTable } from "./Vitals";
 
 const EVERY_MS = 30_000;
 type Done = Omit<NursingRecord, "data"> & { patient: Patient };
@@ -315,7 +315,7 @@ function WithoutAppointment({
   );
 }
 
-type Read = { patient: Patient; records: NursingRecord[] };
+type Read = { patient: Patient; background: Background; records: NursingRecord[] };
 /** What was done with a patient, before anything else is. */
 function useHistory(patientId: string, seen: number) {
   const [read, setRead] = useState<Read | null>(null);
@@ -363,6 +363,7 @@ function Attention({
     <NursingForm
       {...tab}
       patient={read.patient}
+      background={read.background}
       history={read.records}
       reason={reason}
       {...(appointment ? { appointment } : {})}
@@ -404,6 +405,7 @@ export function NursingPage({ id, ...tab }: InTab & { id: string }) {
       {...tab}
       onTell={onUnsaved}
       patient={read.patient}
+      background={read.background}
       history={read.records}
       reason={record.reason}
       record={record}
@@ -413,51 +415,5 @@ export function NursingPage({ id, ...tab }: InTab & { id: string }) {
         onChanged();
       }}
     />
-  );
-}
-
-const OF_PATIENT = DONE.filter(({ id }) => id === "start" || id === "reason" || id === "actor");
-
-/** What nursing did with a patient, in the page of theirs. */
-export function PatientNursing({
-  patient,
-  seen,
-  onOpen,
-}: {
-  patient: Patient;
-  seen: number;
-  onOpen: (place: string) => void;
-}) {
-  const { read, error } = useHistory(patient.id, seen);
-  const [picked, setPicked] = useState("");
-  if (!read) return <NotYet error={error} />;
-  return (
-    <>
-      <Part title={t("Signos vitales")}>
-        <VitalsTable
-          records={read.records}
-          born={read.patient.born}
-          onOpen={(id) => onOpen(nursingPlace(id))}
-        />
-      </Part>
-      <Part title={t("Atenciones de enfermería")}>
-        {read.records.length ? (
-          <div className="overflow-hidden rounded-xl border border-line">
-            <DataTable
-              name="clinic-patient-nursing"
-              label={t("Atenciones de enfermería")}
-              columns={OF_PATIENT}
-              rows={read.records.map((one) => ({ ...one, patient }))}
-              keyOf={({ id }) => id}
-              chosen={picked}
-              onChoose={setPicked}
-              onOpen={({ id }) => onOpen(nursingPlace(id))}
-            />
-          </div>
-        ) : (
-          <p className="text-sm text-muted">{t("Todavía no hay atenciones de enfermería.")}</p>
-        )}
-      </Part>
-    </>
   );
 }
