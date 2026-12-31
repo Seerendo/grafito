@@ -81,7 +81,7 @@ test("what was there gets its code, unless somebody had changed it, and keeps it
     ([, , , code]) => code !== "DN",
   );
   assert.ok(had.length > 200);
-  const names = new Map(
+  const names = new Map<string, { name: string }>(
     CATALOGS.flatMap((kind) => startOf(kind).map((one) => [`${kind} ${one.id}`, one] as const)),
   );
   for (const [, kind, id, code] of had)
