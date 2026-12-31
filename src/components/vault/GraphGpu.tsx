@@ -38,6 +38,8 @@ const PRE_STEPS = 220;
 /** How long colours and sizes take to change, and a document to appear (ms). */
 const TINT_MS = 220;
 const APPEAR_MS = 520;
+/** How often the camera follows what is highlighted while the layout settles (ms). */
+const FOLLOW_MS = 900;
 
 export function GraphGpu({
   nodes,
@@ -95,6 +97,8 @@ export function GraphGpu({
     draggedAt: 0,
     /** The person zoomed or panned: the camera stops following the layout. */
     steered: false,
+    /** When the camera last went after what is highlighted. */
+    followedAt: 0,
     lastClick: null as { id: string; at: number } | null,
     onZoom,
     onInspect,
@@ -232,7 +236,19 @@ export function GraphGpu({
         simulationLinkDistance: spread ? 90 : 30,
         simulationFriction: 0.85,
         simulationDecay: reduced ? 1000 : 4000,
-        onSimulationTick: () => drawLabels(),
+        onSimulationTick: () => {
+          // What is highlighted moves while the layout settles: the camera goes after it.
+          const now = performance.now();
+          if (
+            !state.steered &&
+            (state.marked || state.path) &&
+            now - state.followedAt > FOLLOW_MS
+          ) {
+            state.followedAt = now;
+            frameView(graph, reduced ? 0 : FOLLOW_MS);
+          }
+          drawLabels();
+        },
         // One gentle framing once it settles, unless the person moved the camera meanwhile.
         onSimulationEnd: () => {
           remember(graph);
@@ -317,6 +333,9 @@ export function GraphGpu({
 
   /** The active node and its neighbours, or the whole graph without one. */
   function frameView(graph: Graph, duration: number) {
+    // What is highlighted stays framed while the layout moves under it.
+    const chosen = live.current.path ? pathIndices() : markedIndices();
+    if (chosen.length > 0) return fit(graph, chosen, duration, 0.2);
     const around = neighboursOf(live.current.activeId);
     if (around.length > 1) fit(graph, around, duration, 0.3);
     else fit(graph, null, duration, 0.12);
@@ -577,7 +596,7 @@ export function GraphGpu({
     paintGraph(graph);
     const indices = pathIndices();
     if (indices.length > 1) {
-      live.current.steered = true;
+      live.current.steered = false;
       fit(graph, indices, 500, 0.25);
     }
     // paintGraph and its helpers read the live values; these effects run on what changed.
@@ -592,7 +611,8 @@ export function GraphGpu({
     paintGraph(graph);
     const indices = markedIndices();
     if (indices.length > 0 && !live.current.path) {
-      live.current.steered = true;
+      live.current.steered = false;
+      live.current.followedAt = performance.now();
       fit(graph, indices, 500, 0.2);
     }
     // paintGraph and its helpers read the live values; these effects run on what changed.
