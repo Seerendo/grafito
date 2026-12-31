@@ -6,6 +6,7 @@ import { clearMyShares } from "@/app/shares";
 import { useSharedView } from "@/app/shared-view";
 import { useTrashView } from "@/app/trash-view";
 import { clearHeldAdmin } from "@/app/vault-hold";
+import { isLarge } from "@/app/vault/large-copy";
 import { pendingDeletes } from "@/app/vault/pending-deletes";
 import { forgetVault, useVault } from "@/app/vault/store";
 import { forgetSync, syncStatus, syncVault } from "@/app/vault/sync";
@@ -32,17 +33,25 @@ async function sentEverything(userId: string): Promise<boolean> {
  */
 export async function leaveApp(forget?: string): Promise<boolean> {
   if (forget) {
-    useVault.getState().openVaultFor(forget);
+    await useVault.getState().openVaultFor(forget);
     if (!(await sentEverything(forget))) return false;
   }
+  // A big vault's copy goes on every sign-out, as it did when it could not be kept at all,
+  // unless the server lacks something of it.
+  const owner = useVault.getState().owner;
+  const big = !forget && owner && isLarge(owner) && (await sentEverything(owner)) ? owner : null;
   try {
     await revokeOwnLease();
   } catch {
     /* The session was already absent. */
   }
   useVault.getState().closeVault();
+  if (big) {
+    await forgetVault(big);
+    forgetSync(big);
+  }
   if (forget) {
-    forgetVault(forget);
+    await forgetVault(forget);
     forgetSync(forget);
     forgetAlerts(forget);
   }
