@@ -191,7 +191,9 @@ describe("clinic nursing", { timeout: 300_000 }, () => {
     await button("Añadir procedimiento", form()).click();
     await pick(form(), "Procedimiento", "Curación");
     await button("Añadir insumo", form()).click();
-    await form().getByLabel(/^Insumo 1/).fill("Gasa");
+    await form()
+      .getByLabel(/^Insumo 1/)
+      .fill("Gasa");
     await shot("procedures");
     await pane("Lugar de atención", form());
     await pick(form(), "Tipo de atención", "Fuera del centro");

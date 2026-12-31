@@ -1809,11 +1809,7 @@
       "users.delete",
       "users.update"
     ],
-    "anonimo": [
-      "files.download",
-      "graph.view",
-      "notes.read"
-    ],
+    "anonimo": ["files.download", "graph.view", "notes.read"],
     "miembro": [
       "api.use",
       "calendar.use",
