@@ -1,7 +1,8 @@
 import { HeartPulse } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { STATUS_NAMES, type EncounterStatus } from "@/domain/clinic";
+import { moment } from "@/components/modules/text";
+import { STATUS_NAMES, type EncounterStatus, type Patient } from "@/domain/clinic";
 
 export function Empty({ text, children }: { text: string; children?: ReactNode }) {
   return (
@@ -26,3 +27,44 @@ export const Status = ({ status }: { status: EncounterStatus }) => (
     {t(STATUS_NAMES[status])}
   </span>
 );
+
+/** What is known of something, each with its name. */
+export const Facts = ({ of }: { of: readonly (readonly [name: string, value: string])[] }) => (
+  <dl className="grid grid-cols-1 gap-3 text-sm @md:grid-cols-2 @3xl:grid-cols-3">
+    {of.map(([name, value]) => (
+      <div key={name} className="min-w-0">
+        <dt className="text-xs text-muted">{name}</dt>
+        <dd className="[overflow-wrap:anywhere] whitespace-pre-line">{value || "—"}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/** What was done, when and by whom. */
+export const History = ({
+  name,
+  of,
+}: {
+  name: string;
+  of: readonly { seq: number; at: number; what: string; actor: string }[];
+}) => (
+  <ol data-ui={name} className="space-y-2 text-sm">
+    {of.map((one) => (
+      <li key={one.seq} className="flex flex-wrap gap-x-4">
+        <span className="w-40 shrink-0 text-muted">{moment(one.at)}</span>
+        <span className="min-w-28 flex-1">{one.what}</span>
+        <span className="[overflow-wrap:anywhere] text-muted">{one.actor}</span>
+      </li>
+    ))}
+  </ol>
+);
+
+/** Where a patient is, or whether anybody knows who they are. */
+export function State({ patient }: { patient: Patient }) {
+  if (patient.here) return <Status status={patient.here} />;
+  return (
+    <span className={patient.unidentified ? "text-danger" : "text-muted"}>
+      {patient.unidentified ? t("Sin identificar") : t("Registrado")}
+    </span>
+  );
+}

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Columns3 } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { t } from "@/app/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { PLAIN } from "./text";
@@ -84,8 +84,9 @@ export function ColumnsButton<Row>({
 }
 
 /**
- * Rows of a module. A click chooses one and a double click opens it, as the icons outside; a tap
- * or Enter opens it too, and the arrows go from one to the next.
+ * Rows of a module. A click chooses one, and what is done with it is in a bar outside: there are no
+ * buttons in the table. A double click or Enter opens it, the arrows go from one to the next, and
+ * Escape lets it go.
  */
 export function DataTable<Row>({
   name,
@@ -93,8 +94,9 @@ export function DataTable<Row>({
   columns,
   rows,
   keyOf,
+  chosen,
+  onChoose,
   onOpen,
-  actions,
   order,
   onOrder,
 }: {
@@ -103,16 +105,17 @@ export function DataTable<Row>({
   columns: readonly Column<Row>[];
   rows: readonly Row[];
   keyOf: (row: Row) => string;
+  /** The key of the one that is chosen, or "": what is done with it is outside the table. */
+  chosen: string;
+  onChoose: (key: string) => void;
   onOpen: (row: Row) => void;
-  /** What is done with one without opening it. */
-  actions?: (row: Row) => ReactNode;
   order?: string;
   onOrder?: (order: string) => void;
 }) {
-  const [chosen, setChosen] = useState("");
   const keys = (event: KeyboardEvent<HTMLTableRowElement>, row: Row) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter") onOpen(row);
+    else if (event.key === "Escape" && chosen) onChoose("");
     else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const { nextElementSibling, previousElementSibling } = event.currentTarget;
       const next = event.key === "ArrowDown" ? nextElementSibling : previousElementSibling;
@@ -159,11 +162,6 @@ export function DataTable<Row>({
                 </th>
               );
             })}
-            {actions ? (
-              <th className={`${cell} sticky top-0 z-20 bg-surface @3xl:right-0`}>
-                <span className="sr-only">{t("Acciones")}</span>
-              </th>
-            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -175,12 +173,11 @@ export function DataTable<Row>({
                 tabIndex={0}
                 data-row={key}
                 aria-selected={chosen === key}
-                onFocus={() => setChosen(key)}
-                onClick={(event) => {
-                  setChosen(key);
-                  // A finger has no double click.
-                  if ((event.nativeEvent as PointerEvent).pointerType === "touch") onOpen(row);
+                onFocus={(event) => {
+                  // Coming back to it from outside does not choose again what was let go.
+                  if (event.currentTarget.matches(":focus-visible")) onChoose(key);
                 }}
+                onClick={() => onChoose(key)}
                 onDoubleClick={() => {
                   window.getSelection()?.removeAllRanges();
                   onOpen(row);
@@ -200,16 +197,6 @@ export function DataTable<Row>({
                     </td>
                   );
                 })}
-                {actions ? (
-                  <td
-                    // In sight however many columns there are.
-                    className={`${cell} bg-surface whitespace-nowrap @3xl:sticky @3xl:right-0`}
-                    onClick={(event) => event.stopPropagation()}
-                    onDoubleClick={(event) => event.stopPropagation()}
-                  >
-                    {actions(row)}
-                  </td>
-                ) : null}
               </tr>
             );
           })}

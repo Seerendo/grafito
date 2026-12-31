@@ -59,6 +59,7 @@ const accesses = (id: string) =>
 before(async () => {
   clinic = {
     ...((await loadFunctions("clinic.functions.ts")) as Functions),
+    ...((await loadFunctions("clinic-catalog.functions.ts")) as Functions),
     ...((await loadFunctions("clinic-admission.functions.ts")) as Functions),
   };
   orgs = (await loadFunctions("orgs.functions.ts")) as Functions;
@@ -197,9 +198,21 @@ test("somebody nobody knows is registered too, and later named", async () => {
 });
 
 test("they come, are cared for and go, one step at a time", async () => {
-  await bad("ada", "saveClinicService", { orgId: "norte", name: "Medicina" }, /rol/);
-  service = (await good("root", "saveClinicService", { orgId: "norte", name: "Medicina" })).id;
-  await bad("root", "saveClinicService", { orgId: "norte", name: "medicina" }, /Ya hay/);
+  await bad(
+    "ada",
+    "saveClinicCatalog",
+    { orgId: "norte", kind: "service", name: "Medicina" },
+    /rol/,
+  );
+  service = (
+    await good("root", "saveClinicCatalog", { orgId: "norte", kind: "service", name: "Medicina" })
+  ).item.id;
+  await bad(
+    "root",
+    "saveClinicCatalog",
+    { orgId: "norte", kind: "service", name: "medicina" },
+    /Ya hay/,
+  );
   const arrival = {
     id: randomUUID(),
     orgId: "norte",
@@ -237,8 +250,8 @@ test("they come, are cared for and go, one step at a time", async () => {
   assert.match((await step("cancelled")).error, /Otra persona/);
   await bad(
     "root",
-    "saveClinicService",
-    { id: service, orgId: "norte", name: "Medicina", archived: true },
+    "saveClinicCatalog",
+    { id: service, orgId: "norte", kind: "service", name: "Medicina", active: false },
     /todavía tiene/,
   );
   assert.equal((await step("finished")).ok, true);
@@ -375,7 +388,7 @@ test("an organization with patients is not deleted, not even from above; an empt
   const remove = (id: string) => orgs.deleteOrgFn!({ as: "root", data: { id } });
   assert.match((await remove("norte")).error, /pacientes/);
   assert.match((await remove("sur")).error, /pacientes/);
-  await good("root", "saveClinicService", { orgId: "vacia", name: "Medicina" });
+  await good("root", "saveClinicCatalog", { orgId: "vacia", kind: "service", name: "Medicina" });
   assert.equal((await remove("vacia")).ok, true);
 });
 

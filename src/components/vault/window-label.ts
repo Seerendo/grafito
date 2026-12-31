@@ -17,6 +17,7 @@ import {
 import { leaveCall } from "@/app/calls/live";
 import { t } from "@/app/i18n";
 import { frontGraph, useDesktopWindows } from "@/app/desktop-windows";
+import { holdsWindow } from "@/app/window-context";
 import { MODULE_SCREENS } from "@/app/module-windows";
 import { useShareTrees } from "@/app/share-trees";
 import { useSharedView } from "@/app/shared-view";
@@ -27,7 +28,12 @@ import { ICONS, TINT } from "./desktop-icons";
 import { folderLook } from "./folder-look";
 
 /** Close a window, letting go of the document it was editing or showing. */
-export function closeWindow(window: DesktopWindow) {
+export function closeWindow(window: DesktopWindow, sure = false) {
+  if (!sure && holdsWindow(window.id, () => closeWindow(window, true))) {
+    // What it asks is in it.
+    useDesktopWindows.getState().focus(window.id);
+    return;
+  }
   const view = window.view;
   if (view.kind === "document" && useVault.getState().activeId === view.docId) {
     useVault.getState().closeActive();

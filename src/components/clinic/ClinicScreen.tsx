@@ -2,21 +2,24 @@ import { PanelLeft } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { usePermissions } from "@/app/permissions";
-import { useWindowRefresh, useWindowView } from "@/app/window-context";
+import { useHoldWindow, useWindowRefresh, useWindowView } from "@/app/window-context";
 import { WindowScreen } from "@/components/chrome/WindowScreen";
 import { Problem } from "@/components/modules/parts";
 import { useTabs, useWhenSeen, type Tab } from "@/components/modules/tabs";
 import { TabStrip } from "@/components/modules/TabStrip";
+import { Sure } from "@/components/ui/Sure";
 import { Select } from "@/components/ui/Select";
 import type { ClinicCentre } from "@/domain/clinic";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { clinicReach } from "@/server/clinic.functions";
+import { Agenda } from "./Agenda";
+import { AppointmentPage } from "./AppointmentPage";
+import { Catalogs } from "./Catalogs";
 import { Menu } from "./Menu";
 import { Empty } from "./parts";
 import { PatientPage } from "./PatientPage";
 import { Patients } from "./Patients";
 import { lookOf, placeOf, sectionsFor, type SectionId } from "./sections";
-import { Services } from "./Services";
 import { VisitPage } from "./VisitPage";
 
 const FOLDED = "grafito-clinic-menu";
@@ -32,8 +35,8 @@ const readFolded = (): boolean => {
 export function ClinicScreen() {
   const [view, setView] = useWindowView("module");
   const place = view?.id === "clinic" ? view.place : undefined;
-  // It was a section of its own.
-  const wanted = place === "admission" ? "patients" : place;
+  // They were sections of their own.
+  const wanted = place === "admission" ? "patients" : place === "services" ? "catalogs" : place;
   const userId = useCurrentUser()?.id ?? "";
   const can = usePermissions();
   const sections = sectionsFor(can);
@@ -108,13 +111,14 @@ export function ClinicScreen() {
       asked={asked}
       onChanged={changed}
       menu={{ over, folded, onOver: () => setOver(!over), onFold: fold }}
-      side={(section, onPick) => (
+      side={(section, onPick, onLeave) => (
         <>
           {centres.length > 1 ? (
             <Select
               label={t("Organización")}
               value={orgId}
-              onChange={setOrgId}
+              // Its sections begin again: what is being written in them is not lost for nothing.
+              onChange={(id) => onLeave(() => setOrgId(id))}
               className="m-2 text-sm"
             >
               {centres.map((one) => (
@@ -171,9 +175,23 @@ function Workspace({
   asked: number;
   onChanged: () => void;
   menu: { over: boolean; folded: boolean; onOver: () => void; onFold: () => void };
-  side: (section: SectionId | null, onPick: (id: SectionId, keep: boolean) => void) => ReactNode;
+  side: (
+    section: SectionId | null,
+    onPick: (id: SectionId, keep: boolean) => void,
+    onLeave: (go: () => void) => void,
+  ) => ReactNode;
 }) {
   const tabs = useTabs(store, active, onShow);
+  /** What is done once it is sure that what is not saved is lost. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  useHoldWindow(
+    tabs.list.some((one) => one.dirty),
+    (close) => setLeaving(() => close),
+  );
+  const leave = (go: () => void) =>
+    tabs.list.some((one) => one.dirty && placeOf(one.key).kind === "section")
+      ? setLeaving(() => go)
+      : go();
   /** Those that were in sight once: the rest are not read until they are. */
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([active]));
   if (!opened.has(active)) setOpened(new Set([...opened, active]));
@@ -202,7 +220,7 @@ function Workspace({
           data-ui="clinic-menu"
           className={`min-h-0 flex-col border-line bg-surface @3xl:w-64 @3xl:shrink-0 @3xl:border-r ${menu.over ? "flex flex-1 @3xl:flex-none" : "hidden"} ${menu.folded ? "@3xl:hidden" : "@3xl:flex"}`}
         >
-          {side(place.kind === "section" ? place.id : null, tabs.open)}
+          {side(place.kind === "section" ? place.id : null, tabs.open, leave)}
         </aside>
         <div className={`min-h-0 min-w-0 flex-1 @3xl:block ${menu.over ? "hidden" : ""}`}>
           {tabs.list.map(({ key }) =>
@@ -225,6 +243,18 @@ function Workspace({
           )}
         </div>
       </div>
+      {leaving ? (
+        <Sure
+          title={t("¿Salir sin guardar?")}
+          text={t("Se pierden los cambios que no has guardado.")}
+          action={t("Salir sin guardar")}
+          onClose={() => setLeaving(null)}
+          onYes={async () => {
+            setLeaving(null);
+            leaving();
+          }}
+        />
+      ) : null}
     </WindowScreen>
   );
 }
@@ -250,8 +280,10 @@ function TabBody({
   const draw = () => {
     if (place.kind === "patient") return <PatientPage id={place.id} {...inside} />;
     if (place.kind === "visit") return <VisitPage id={place.id} {...inside} />;
+    if (place.kind === "appointment") return <AppointmentPage id={place.id} {...inside} />;
     if (!sections.includes(place.id)) return <Empty text={t("No tienes permiso para verlo.")} />;
-    if (place.id === "services") return <Services key={rest.orgId} {...inside} />;
+    if (place.id === "catalogs") return <Catalogs key={rest.orgId} {...inside} />;
+    if (place.id === "appointments") return <Agenda key={rest.orgId} {...inside} />;
     // Another centre is another list, from its start.
     return <Patients key={rest.orgId} {...inside} />;
   };

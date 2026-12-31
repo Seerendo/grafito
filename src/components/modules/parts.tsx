@@ -1,7 +1,5 @@
-import { ArrowLeft } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { t } from "@/app/i18n";
-import { Sure } from "@/components/ui/Sure";
 import { PLAIN, PRIMARY } from "./text";
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -13,76 +11,46 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-/** A part of a form, with its name on top. */
-export function Part({ title, children }: { title: string; children: ReactNode }) {
+/** A part of a form, with its name on top. What may be left for later starts folded. */
+export function Part({
+  title,
+  folds,
+  children,
+}: {
+  title: string;
+  /** Whether there is nothing in it yet; what it has not, does not fold. */
+  folds?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(!folds);
+  // Something came to be in it, or is wrong.
+  if (!open && folds === false) setOpen(true);
   return (
     <section
       aria-label={title}
       className="min-w-0 space-y-3 rounded-xl border border-line bg-surface p-4"
     >
-      <h3 className="text-sm font-medium">{title}</h3>
-      {children}
+      <h3 className="text-sm font-medium">
+        {folds === undefined ? (
+          title
+        ) : (
+          <button
+            type="button"
+            aria-expanded={open}
+            disabled={!folds}
+            onClick={() => setOpen(!open)}
+            className="-my-2 flex min-h-11 w-full items-center gap-2 text-left"
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={`size-4 text-faint ${open ? "rotate-90" : ""} ${folds ? "" : "invisible"}`}
+            />
+            {title}
+          </button>
+        )}
+      </h3>
+      {open ? children : null}
     </section>
-  );
-}
-
-/** Back to where a form was opened from. With something written that is not saved, it asks. */
-function Back({ dirty, onBack }: { dirty: boolean; onBack: () => void }) {
-  const [leaving, setLeaving] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={t("Volver")}
-        title={t("Volver")}
-        onClick={() => (dirty ? setLeaving(true) : onBack())}
-        className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg"
-      >
-        <ArrowLeft className="size-5" aria-hidden="true" />
-      </button>
-      {leaving ? (
-        <Sure
-          title={t("¿Salir sin guardar?")}
-          text={t("Se pierden los cambios que no has guardado.")}
-          action={t("Salir sin guardar")}
-          onClose={() => setLeaving(false)}
-          onYes={async () => onBack()}
-        />
-      ) : null}
-    </>
-  );
-}
-
-/** The top of a form on its own page: what it is of, and what is done with it. It stays in sight. */
-export function PageHead({
-  over,
-  title,
-  about,
-  dirty = false,
-  onBack,
-  children,
-}: {
-  over?: string;
-  title: string;
-  about?: string;
-  /** Something in it is not saved. */
-  dirty?: boolean;
-  /** Of one that took the place of what it was opened from. */
-  onBack?: () => void;
-  children?: ReactNode;
-}) {
-  return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3">
-      <div className="flex min-w-0 items-center gap-2">
-        {onBack ? <Back dirty={dirty} onBack={onBack} /> : null}
-        <div className="min-w-0">
-          {over ? <p className="font-mono text-xs text-muted">{over}</p> : null}
-          <h2 className="font-serif text-2xl [overflow-wrap:anywhere]">{title}</h2>
-          {about ? <p className="text-sm text-muted">{about}</p> : null}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
-    </header>
   );
 }
 

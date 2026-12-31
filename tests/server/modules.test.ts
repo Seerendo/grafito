@@ -21,6 +21,8 @@ const START = new URL("modules-start.json", import.meta.url);
  * the test stops. `functions:table/tableOpen`, `tool:create_app`, `role:editor`, `extension:git`.
  */
 const DECIDED: Record<string, string> = {
+  "functions:clinic/clinicServices": "clinicCatalog gives them with the rest of the catalogues",
+  "functions:clinic/saveClinicService": "saveClinicCatalog saves any of the catalogues",
   "tool:whoami": "It asks for mcp.use, which every role that had api.use has",
 };
 
@@ -31,6 +33,7 @@ const LATER: Record<string, string> = {
   "clinic.use": "Only administrators: a new module is given to nobody else",
   "clinic.register": "Only administrators: a new module is given to nobody else",
   "clinic.manage": "Only administrators: a new module is given to nobody else",
+  "clinic.appoint": "Only administrators: a new module is given to nobody else",
   "clinic.supervise": "Only administrators: a new module is given to nobody else",
   "stock.use": "Only administrators: a new module is given to nobody else",
   "stock.move": "Only administrators: a new module is given to nobody else",

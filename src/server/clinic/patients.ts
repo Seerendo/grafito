@@ -4,6 +4,7 @@ import {
   patientTerms,
   searchTerms,
   type ClinicAccess,
+  type EncounterStatus,
   type Patient,
   type PatientData,
   type PatientOrder,
@@ -11,6 +12,7 @@ import {
 import { foldText } from "@/domain/search-text";
 import { PERMISSION } from "@/domain/permissions";
 import type { Sql } from "@/lib/db";
+import { catalogOf } from "./catalog";
 import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./door";
 import type { ClinicContext } from "./door";
 import { digester, newKey, openKey, seal, sealKey, unseal, type PatientKey } from "./seal";
@@ -88,9 +90,11 @@ export async function findPatients(
     ? await searchFor(sql, institution, text)
     : { digests: [], number: null };
   if (text && !digests.length && !number) return { patients: [], more: false };
-  const rows = await sql.query<Row>(
+  const rows = await sql.query<Row & { here: EncounterStatus | null }>(
     `select p.id, p.org_id as org, p.number, p.version, p.key, p.data,
-       p.created_at as created, p.updated_at as updated
+       p.created_at as created, p.updated_at as updated,
+       (select e.status from clinic_encounter e where e.patient_id = p.id
+          and e.status in ('arrived', 'in-progress') order by e.status desc limit 1) as here
      from clinic_patient p where p.org_id = $1 ${
        text
          ? `and (p.number = $4::bigint or ($5::int > 0 and p.id in (
@@ -103,7 +107,9 @@ export async function findPatients(
      limit $2::int offset $3::int`,
     [institution, PAGE + 1, page * PAGE, ...(text ? [number, digests.length, lines(digests)] : [])],
   );
-  const patients = rows.slice(0, PAGE).map(patientOf);
+  const patients = rows
+    .slice(0, PAGE)
+    .map((row) => ({ ...patientOf(row), here: row.here ?? null }));
   if (patients.length)
     await wasSeen(sql, actor, { orgId, action: text ? "search" : "list", shown: patients.length });
   return { patients, more: rows.length > PAGE };
@@ -160,11 +166,21 @@ export async function savePatient(
   const { institution } = await requireCentre(context, orgId, "salud-admision");
   const digest = await digester(sql, institution);
   // The same one written twice in a form is one.
-  const documents = given.documents.filter(
-    (one, index, all) =>
-      documentKey(one.number) &&
-      all.findIndex((other) => other.type === one.type && same(other.number, one.number)) === index,
+  const types = (await catalogOf(sql, { id: orgId, institution })).filter(
+    (one) => one.kind === "document",
   );
+  const documents = given.documents
+    .filter(
+      (one, index, all) =>
+        documentKey(one.number) &&
+        all.findIndex((other) => other.type === one.type && same(other.number, one.number)) ===
+          index,
+    )
+    .map(({ type, number }) => {
+      const known = types.find((one) => one.id === type);
+      if (!known) throw new ClinicError("Elige un tipo de documento que esté en uso.");
+      return { type, number, name: known.name, code: known.code };
+    });
   const data: PatientData = { ...given, documents };
   const papers = documents.map((one) => digest(`d:${one.type}:${documentKey(one.number)}`));
   const text = JSON.stringify(data);

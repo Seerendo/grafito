@@ -281,6 +281,7 @@ export async function deleteOrg(
       )
       select 1 from tree where exists (select 1 from clinic_patient p where p.org_id = tree.id)
         or exists (select 1 from clinic_encounter e where e.org_id = tree.id)
+        or exists (select 1 from clinic_appointment c where c.org_id = tree.id)
         or exists (select 1 from clinic_access a where a.org_id = tree.id) limit 1
     `;
     if (patients[0])
@@ -293,7 +294,8 @@ export async function deleteOrg(
         select id from app_org where id = ${id}
         union
         select c.id from app_org c join tree t on c.parent_id = t.id
-      ), services as (delete from clinic_service where org_id in (select id from tree))
+      ), services as (delete from clinic_service where org_id in (select id from tree)),
+      items as (delete from clinic_catalog where org_id in (select id from tree))
       delete from clinic_institution where org_id in (select id from tree)
     `;
     await tx`delete from app_org where id = ${id}`;

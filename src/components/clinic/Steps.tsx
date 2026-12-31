@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t } from "@/app/i18n";
-import { PLAIN, PRIMARY } from "@/components/modules/text";
+import { BAR, PLAIN, PRIMARY } from "@/components/modules/text";
 import { Sure } from "@/components/ui/Sure";
 import { NEXT, type Admission, type EncounterStatus } from "@/domain/clinic";
 import { moveClinicEncounter } from "@/server/clinic-admission.functions";
@@ -8,7 +8,7 @@ import { nameOf } from "./text";
 
 type Move = Exclude<EncounterStatus, "arrived">;
 
-/** Where an admission may go from where it is. */
+/** Where an admission may go from where it is: in the bar of a list, or on top of its page. */
 export function Steps({
   admission: { id, status, patient },
   small = false,
@@ -29,26 +29,16 @@ export function Steps({
     await onDone();
     setBusy(false);
   };
-  const size = small ? "h-11 @3xl:h-8 @3xl:px-3" : "";
   const next = NEXT[status];
+  const plain = small ? BAR : PLAIN;
   return (
-    <span className="inline-flex gap-2">
-      {next.includes("cancelled") ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setCancelling(true)}
-          className={`${PLAIN} ${size}`}
-        >
-          {t("Cancelar")}
-        </button>
-      ) : null}
+    <>
       {next.includes("in-progress") ? (
         <button
           type="button"
           disabled={busy}
           onClick={() => void move("in-progress")}
-          className={`${PRIMARY} ${size}`}
+          className={small ? BAR : PRIMARY}
         >
           {t("Atender")}
         </button>
@@ -58,9 +48,14 @@ export function Steps({
           type="button"
           disabled={busy}
           onClick={() => void move("finished")}
-          className={`${PLAIN} ${size}`}
+          className={plain}
         >
           {t("Terminar")}
+        </button>
+      ) : null}
+      {next.includes("cancelled") ? (
+        <button type="button" disabled={busy} onClick={() => setCancelling(true)} className={plain}>
+          {t("Cancelar la llegada")}
         </button>
       ) : null}
       {cancelling ? (
@@ -75,6 +70,6 @@ export function Steps({
           }}
         />
       ) : null}
-    </span>
+    </>
   );
 }

@@ -24,3 +24,12 @@ export function useSending(onSaved: () => void = () => {}) {
   };
   return { busy, error, setError, send };
 }
+
+/** Takes whoever writes to the first field that is wrong, once it is marked. */
+export function toFirstWrong(form: HTMLElement | null): void {
+  requestAnimationFrame(() => {
+    const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    wrong?.focus();
+    wrong?.scrollIntoView({ block: "center" });
+  });
+}

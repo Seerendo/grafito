@@ -1,20 +1,34 @@
+import type { Patient } from "@/domain/clinic";
 import { Arrival } from "./Arrival";
+import { Booking } from "./Booking";
 import type { InTab } from "./ClinicScreen";
 import { NewPatient } from "./PatientForm";
-import { visitPlace } from "./sections";
+import { appointmentPlace, visitPlace } from "./sections";
 
-export type Made = "patient" | "visit";
+export type Made = { what: "patient" } | { what: "visit" | "appointment"; patient?: Patient };
 
 /** What is being made takes the place of its list, which is as it was on the way back. */
-export function Making({ what, tab, onBack }: { what: Made; tab: InTab; onBack: () => void }) {
-  const made = (place: string) => {
+export function Making({ made, tab, onBack }: { made: Made; tab: InTab; onBack: () => void }) {
+  const done = (place: string) => {
     onBack();
     tab.onChanged();
     tab.onOpen(place);
   };
-  return what === "patient" ? (
-    <NewPatient orgId={tab.orgId} onBack={onBack} onSaved={made} onTell={tab.onTell} />
+  if (made.what === "patient")
+    return <NewPatient orgId={tab.orgId} onBack={onBack} onSaved={done} onTell={tab.onTell} />;
+  return made.what === "visit" ? (
+    <Arrival
+      {...tab}
+      patient={made.patient}
+      onBack={onBack}
+      onMade={(id) => done(visitPlace(id))}
+    />
   ) : (
-    <Arrival {...tab} onBack={onBack} onMade={(id) => made(visitPlace(id))} />
+    <Booking
+      {...tab}
+      patient={made.patient}
+      onBack={onBack}
+      onMade={(id) => done(appointmentPlace(id))}
+    />
   );
 }

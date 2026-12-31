@@ -1,26 +1,27 @@
 import { Plus, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { Field, PageHead, Part, Problem } from "@/components/modules/parts";
-import { useSending } from "@/components/modules/sending";
+import { DayInput, TextInput } from "@/components/modules/fields";
+import { FormPage } from "@/components/modules/FormPage";
+import { Field, Part } from "@/components/modules/parts";
+import { Pick } from "@/components/modules/Pick";
+import { toFirstWrong, useSending } from "@/components/modules/sending";
 import { useUnsaved } from "@/components/modules/tabs";
 import { LIST, PLAIN, PRIMARY } from "@/components/modules/text";
 import { Select } from "@/components/ui/Select";
-import { TextField } from "@/components/ui/TextField";
 import {
-  DOCUMENT_NAMES,
-  DOCUMENT_TYPES,
+  documentName,
   SEX_NAMES,
   SEXES,
   validBirth,
-  type DocumentType,
   type Patient,
   type PatientData,
   type Sex,
 } from "@/domain/clinic";
 import { uuid } from "@/lib/uuid";
 import { saveClinicPatient } from "@/server/clinic-admission.functions";
-import { aboutOf, nameOf, today } from "./text";
+import { aboutOf, ageText, nameOf, today } from "./text";
+import { useCatalog } from "./use-catalog";
 
 const EMPTY: PatientData = {
   unidentified: false,
@@ -44,11 +45,27 @@ const dataOf = ({
   version: _version,
   createdAt: _createdAt,
   updatedAt: _updatedAt,
+  here: _here,
   ...rest
 }: Patient): PatientData => ({
   ...rest,
   documents: rest.documents.length ? rest.documents : EMPTY.documents,
 });
+
+/** What is wrong with each field, by its name. */
+function wrongIn(data: PatientData, badDay: boolean): Record<string, string> {
+  const wrong: Record<string, string> = {};
+  if (!data.unidentified && !data.given.trim()) wrong.given = t("Escribe los nombres.");
+  if (!data.unidentified && !data.family.trim()) wrong.family = t("Escribe los apellidos.");
+  if (badDay) wrong.born = t("Escribe la fecha como día/mes/año.");
+  else if (data.born && !validBirth(data.born, today()))
+    wrong.born = t("La fecha de nacimiento no es válida.");
+  if (data.email.trim() && !/^\S+@\S+$/.test(data.email.trim()))
+    wrong.email = t("El correo no es válido.");
+  return wrong;
+}
+
+type Page = Omit<Parameters<typeof FormPage>[0], "name" | "children" | "foot" | "onSubmit">;
 
 /** A new patient, in the place of what asked for them. */
 export function NewPatient({
@@ -69,13 +86,9 @@ export function NewPatient({
     <PatientEditor
       orgId={orgId}
       start={start}
+      page={() => ({ title: t("Nuevo paciente"), onBack })}
       onSaved={onSaved}
       onTell={onTell}
-      header={(actions, dirty) => (
-        <PageHead title={t("Nuevo paciente")} dirty={dirty} onBack={onBack}>
-          {actions}
-        </PageHead>
-      )}
     />
   );
 }
@@ -86,7 +99,7 @@ export function PatientEditor({
   patient,
   start,
   locked = false,
-  header,
+  page,
   onSaved,
   onTell,
   children,
@@ -96,21 +109,29 @@ export function PatientEditor({
   start?: Partial<PatientData>;
   /** To look at, and not to change. */
   locked?: boolean;
-  /** What goes on top, with the buttons there are now and whether something is not saved. */
-  header: (actions: ReactNode, dirty: boolean) => ReactNode;
+  /** The top of it. */
+  page: (dirty: boolean) => Page;
   onSaved: (id: string) => void;
   onTell: (change: { dirty: boolean }) => void;
   /** What a page shows under it. */
   children?: ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   const [id] = useState(() => patient?.id ?? uuid());
   const first = () => (patient ? dataOf(patient) : { ...EMPTY, ...start });
   const [data, setData] = useState<PatientData>(first);
+  /** What is written as a date is not one. */
+  const [badDay, setBadDay] = useState(false);
   const [dirty, setDirty] = useState(false);
+  /** It was sent once: from then on, what is wrong is said while it is written. */
+  const [tried, setTried] = useState(false);
+  /** Another time from the start. */
+  const [turn, setTurn] = useState(0);
   const [similar, setSimilar] = useState<Patient[]>([]);
   /** The document is that one's: it is not another person. */
   const [taken, setTaken] = useState(false);
   const { busy, error, setError, send } = useSending();
+  const catalog = useCatalog(orgId);
   useUnsaved(dirty, onTell);
   const set = (change: Partial<PatientData>) => {
     setSimilar([]);
@@ -124,33 +145,33 @@ export function PatientEditor({
     });
   const undo = () => {
     setData(first());
+    setBadDay(false);
+    setTried(false);
     setSimilar([]);
     setTaken(false);
     setError("");
     setDirty(false);
+    setTurn(turn + 1);
   };
-  const actions =
-    locked || (patient && !dirty) ? null : (
-      <>
-        {patient ? (
-          <button type="button" onClick={undo} className={PLAIN}>
-            {t("Descartar")}
-          </button>
-        ) : null}
-        <button type="submit" disabled={busy || taken} className={PRIMARY}>
-          {similar.length && !taken ? t("Es otra persona: registrar") : t("Guardar")}
-        </button>
-      </>
-    );
+  const found = wrongIn(data, badDay);
+  const wrong = tried ? found : {};
+  const papers = catalog.choices("document");
+  const relations = catalog.choices("relation");
+  const text = (key: "given" | "family" | "phone" | "email" | "address" | "contactPhone") => ({
+    value: data[key],
+    onChange: (value: string) => set({ [key]: value }),
+    error: wrong[key],
+  });
   const check = "flex min-h-11 items-center gap-3 text-sm";
+  const pair = "grid items-start gap-x-4 gap-y-3 @2xl:grid-cols-2";
   const fields = (
-    <>
+    <div ref={box}>
       {similar.length ? (
         <div
           ref={(box) => box?.scrollIntoView({ block: "nearest" })}
           role="alert"
           data-ui="clinic-similar"
-          className="space-y-2"
+          className="mb-4 max-w-5xl space-y-2"
         >
           <p className="text-sm text-danger">
             {taken
@@ -165,7 +186,7 @@ export function PatientEditor({
                   onClick={() => onSaved(one.id)}
                   className="w-full px-4 py-3 text-left text-sm hover:bg-elevated"
                 >
-                  <span className="block font-medium">{nameOf(one)}</span>
+                  <span className="block font-medium [overflow-wrap:anywhere]">{nameOf(one)}</span>
                   <span className="text-xs text-muted">
                     {t("N.º {0}", { 0: one.number })} · {aboutOf(one)}
                   </span>
@@ -175,32 +196,31 @@ export function PatientEditor({
           </ul>
         </div>
       ) : null}
-      <Problem>{error}</Problem>
-      <fieldset disabled={locked} className="grid items-start gap-4 @4xl:grid-cols-2">
+      <fieldset key={turn} disabled={locked} className="max-w-5xl min-w-0 space-y-4">
         <Part title={t("Identificación")}>
-          <div className="grid gap-3 @lg:grid-cols-2">
-            <TextField
+          <div className={pair}>
+            <TextInput
               label={t("Nombres")}
-              value={data.given}
-              onChange={(given) => set({ given })}
-              autoComplete="off"
-              optional={data.unidentified}
+              required={!data.unidentified}
+              most={120}
               autoFocus={!patient}
+              {...text("given")}
             />
-            <TextField
+            <TextInput
               label={t("Apellidos")}
-              value={data.family}
-              onChange={(family) => set({ family })}
-              autoComplete="off"
-              optional={data.unidentified}
+              required={!data.unidentified}
+              most={120}
+              {...text("family")}
             />
-            <TextField
+            <DayInput
               label={t("Fecha de nacimiento")}
-              type="date"
-              value={data.born ?? ""}
-              onChange={(born) => set({ born: born || null })}
-              autoComplete="off"
-              optional
+              value={badDay ? null : (data.born ?? "")}
+              onChange={(born) => {
+                setBadDay(born === null);
+                set({ born: born || null });
+              }}
+              about={data.born && validBirth(data.born, today()) ? ageText(data) : undefined}
+              error={wrong.born}
             />
             <Field label={t("Sexo")}>
               <Select value={data.sex} onChange={(sex) => set({ sex: sex as Sex })}>
@@ -230,46 +250,62 @@ export function PatientEditor({
           </div>
         </Part>
         <Part title={t("Documentos")}>
-          {data.documents.map((one, index) => (
-            <div key={index} className="flex flex-wrap gap-2 @lg:flex-nowrap">
-              <Select
-                label={t("Tipo de documento")}
-                value={one.type}
-                onChange={(type) => paper(index, { type: type as DocumentType })}
-                className="w-full text-sm @lg:w-48 @lg:shrink-0"
-              >
-                {DOCUMENT_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t(DOCUMENT_NAMES[type])}
-                  </option>
-                ))}
-              </Select>
-              <input
-                aria-label={t("Número de documento")}
-                value={one.number}
-                maxLength={40}
-                onChange={(event) => paper(index, { number: event.target.value })}
-                autoComplete="off"
-                className="h-11 min-w-0 flex-1 rounded-md border border-line bg-inset px-3 text-sm"
-              />
-              {data.documents.length > 1 && !locked ? (
-                <button
-                  type="button"
-                  aria-label={t("Quitar documento")}
-                  title={t("Quitar documento")}
-                  onClick={() => set({ documents: data.documents.filter((_, at) => at !== index) })}
-                  className="grid size-11 shrink-0 place-items-center text-muted hover:text-fg"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-          ))}
+          {data.documents.map((one, index) => {
+            const known = papers?.some((paper) => paper.id === one.type);
+            return (
+              <div key={index} className={pair}>
+                <Pick
+                  label={t("Tipo")}
+                  choices={
+                    known ? papers : [...(papers ?? []), { id: one.type, name: documentName(one) }]
+                  }
+                  value={one.type}
+                  onChange={(type) => paper(index, { type, name: undefined, code: undefined })}
+                  onMake={catalog.make("document")}
+                  disabled={locked}
+                />
+                <div className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <TextInput
+                      label={t("Número")}
+                      value={one.number}
+                      onChange={(number) => paper(index, { number })}
+                      most={40}
+                    />
+                  </div>
+                  {data.documents.length > 1 && !locked ? (
+                    <button
+                      type="button"
+                      aria-label={t("Quitar documento")}
+                      title={t("Quitar documento")}
+                      onClick={() =>
+                        set({ documents: data.documents.filter((_, at) => at !== index) })
+                      }
+                      className="grid size-11 shrink-0 place-items-center text-muted hover:text-fg"
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
           {data.documents.length < 5 && !locked ? (
             <button
               type="button"
               onClick={() =>
-                set({ documents: [...data.documents, { type: "passport", number: "" }] })
+                set({
+                  documents: [
+                    ...data.documents,
+                    {
+                      type:
+                        papers?.find(
+                          (paper) => !data.documents.some((one) => one.type === paper.id),
+                        )?.id ?? "other",
+                      number: "",
+                    },
+                  ],
+                })
               }
               className={PLAIN}
             >
@@ -278,72 +314,88 @@ export function PatientEditor({
             </button>
           ) : null}
         </Part>
-        <Part title={t("Contacto")}>
-          <div className="grid gap-3 @lg:grid-cols-2">
-            <TextField
-              label={t("Teléfono")}
-              value={data.phone}
-              onChange={(phone) => set({ phone })}
-              autoComplete="off"
-              optional
-            />
-            <TextField
+        <Part
+          title={t("Contacto")}
+          folds={!data.phone && !data.email && !data.address && !wrong.email}
+        >
+          <div className={pair}>
+            <TextInput label={t("Teléfono")} inputMode="tel" most={60} {...text("phone")} />
+            <TextInput
               label={t("Correo electrónico")}
-              value={data.email}
-              onChange={(email) => set({ email })}
-              autoComplete="off"
-              optional
+              inputMode="email"
+              most={160}
+              {...text("email")}
             />
-            <div className="@lg:col-span-2">
-              <TextField
-                label={t("Dirección")}
-                value={data.address}
-                onChange={(address) => set({ address })}
-                autoComplete="off"
-                optional
-              />
+            <div className="@2xl:col-span-2">
+              <TextInput label={t("Dirección")} most={300} {...text("address")} />
             </div>
           </div>
         </Part>
-        <Part title={t("A quién avisar")}>
-          <div className="grid gap-3 @lg:grid-cols-2">
-            <div className="@lg:col-span-2">
-              <TextField
+        <Part
+          title={t("A quién avisar")}
+          folds={!data.contactName && !data.contactRelation && !data.contactPhone}
+        >
+          <div className={pair}>
+            <div className="@2xl:col-span-2">
+              <TextInput
                 label={t("Nombre")}
                 value={data.contactName}
                 onChange={(contactName) => set({ contactName })}
-                autoComplete="off"
-                optional
+                most={160}
               />
             </div>
-            <TextField
+            <Pick
               label={t("Parentesco")}
+              // It is kept by its name: what was written before is one more.
+              choices={[
+                ...(relations ?? []).map(({ name }) => ({ id: name, name })),
+                ...(data.contactRelation &&
+                !relations?.some((one) => one.name === data.contactRelation)
+                  ? [{ id: data.contactRelation, name: data.contactRelation }]
+                  : []),
+              ]}
               value={data.contactRelation}
               onChange={(contactRelation) => set({ contactRelation })}
-              autoComplete="off"
-              optional
+              none={t("Sin indicar")}
+              onMake={named(catalog.make("relation"))}
+              disabled={locked}
             />
-            <TextField
+            <TextInput
               label={t("Su teléfono")}
-              value={data.contactPhone}
-              onChange={(contactPhone) => set({ contactPhone })}
-              autoComplete="off"
-              optional
+              inputMode="tel"
+              most={60}
+              {...text("contactPhone")}
             />
           </div>
         </Part>
       </fieldset>
-    </>
+    </div>
   );
   return (
-    <form
-      data-ui="clinic-patient-form"
-      className="flex h-full flex-col"
+    <FormPage
+      name="clinic-patient-form"
+      dirty={dirty}
+      error={error || catalog.error}
+      {...page(dirty)}
+      cancel={
+        patient ? (
+          <button type="button" onClick={undo} className={PLAIN}>
+            {t("Descartar")}
+          </button>
+        ) : undefined
+      }
+      foot={
+        locked || (patient && !dirty) ? null : (
+          <button type="submit" disabled={busy || taken} className={PRIMARY}>
+            {similar.length && !taken ? t("Es otra persona: registrar") : t("Guardar")}
+          </button>
+        )
+      }
       onSubmit={(event) => {
-        if (data.born && !validBirth(data.born, today())) {
-          event.preventDefault();
-          setError(t("La fecha de nacimiento no es válida."));
-          return;
+        if (locked || (patient && !dirty)) return;
+        if (Object.keys(found).length) {
+          setTried(true);
+          return toFirstWrong(box.current);
         }
         void send(event, async () => {
           const answer = await saveClinicPatient({
@@ -369,11 +421,17 @@ export function PatientEditor({
         });
       }}
     >
-      {header(actions, dirty)}
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        {fields}
-        {children}
-      </div>
-    </form>
+      {fields}
+      {children}
+    </FormPage>
   );
 }
+
+type Make = ReturnType<ReturnType<typeof useCatalog>["make"]>;
+/** Chosen by its name, and not by its id. */
+const named = (make: Make) =>
+  make &&
+  (async (name: string) => {
+    const made = await make(name);
+    return "error" in made ? made : { id: made.name };
+  });

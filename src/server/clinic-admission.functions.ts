@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { DOCUMENT_TYPES, ENCOUNTER_KINDS, SEXES, validBirth } from "@/domain/clinic";
+import { ENCOUNTER_KINDS, SEXES, validBirth } from "@/domain/clinic";
 import { storableText } from "@/domain/storable";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { clinicDoor } from "@/server/clinic/door";
@@ -36,7 +36,7 @@ const patientShape = z
       .nullable(),
     bornAbout: z.boolean().default(false),
     documents: z
-      .array(z.object({ type: z.enum(DOCUMENT_TYPES), number: text(40) }))
+      .array(z.object({ type: id, number: text(40) }))
       .max(5)
       .default([]),
     phone: line(60),

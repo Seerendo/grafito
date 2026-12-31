@@ -37,6 +37,7 @@ const SWITCHES = [
   "proyectos",
   "salud",
   "salud-admision",
+  "salud-citas",
   "tablas",
   "videollamadas",
   "vinculos",

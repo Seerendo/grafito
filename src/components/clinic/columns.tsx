@@ -1,34 +1,25 @@
 import type { Column } from "@/components/modules/use-columns";
 import { moment } from "@/components/modules/text";
-import {
-  DOCUMENT_NAMES,
-  KIND_NAMES,
-  SEX_NAMES,
-  type Admission,
-  type Patient,
-  type PatientDocument,
-} from "@/domain/clinic";
+import { KIND_NAMES, SEX_NAMES, type Admission, type Patient } from "@/domain/clinic";
 import { t } from "@/app/i18n";
-import { Status } from "./parts";
-import { ageText, dayOf, nameOf } from "./text";
-
-const paper = (of: PatientDocument["type"]) => (patient: Patient) =>
-  patient.documents
-    .filter((one) => one.type === of)
-    .map((one) => one.number)
-    .join(", ");
+import { State, Status } from "./parts";
+import { ageText, dayOf, nameOf, shortPaper } from "./text";
 
 const ABOUT = {
-  number: { id: "number", name: "N.º", cell: (one) => String(one.number) },
-  name: { id: "name", name: "Paciente", cell: nameOf },
+  number: { id: "number", name: "N.º historia", cell: (one) => String(one.number) },
+  name: { id: "name", name: "Paciente", cell: nameOf, long: true },
   age: { id: "age", name: "Edad", cell: ageText },
   born: {
     id: "born",
-    name: "Fecha de nacimiento",
-    cell: (one) => (one.born ? dayOf(one.born) : ""),
+    name: "Nacimiento",
+    cell: (one) => (one.born ? `${dayOf(one.born)} · ${ageText(one)}` : ageText(one)),
   },
   sex: { id: "sex", name: "Sexo", cell: (one) => t(SEX_NAMES[one.sex]) },
-  document: { id: "document", name: DOCUMENT_NAMES.national, cell: paper("national") },
+  document: {
+    id: "document",
+    name: "Documento",
+    cell: (one) => one.documents.slice(0, 1).map(shortPaper).join(""),
+  },
   phone: { id: "phone", name: "Teléfono", cell: (one) => one.phone },
 } satisfies Record<string, Column<Patient>>;
 
@@ -39,12 +30,18 @@ export const PATIENT_COLUMNS: Column<Patient>[] = [
   { id: "given", name: "Nombres", cell: (one) => one.given, extra: true },
   { id: "family", name: "Apellidos", cell: (one) => one.family, extra: true },
   ABOUT.document,
-  { id: "passport", name: DOCUMENT_NAMES.passport, cell: paper("passport"), extra: true },
-  { id: "other", name: DOCUMENT_NAMES.other, cell: paper("other"), extra: true },
-  ABOUT.age,
-  { ...ABOUT.born, extra: true },
-  ABOUT.sex,
-  ABOUT.phone,
+  {
+    id: "documents",
+    name: "Todos los documentos",
+    cell: (one) => one.documents.map(shortPaper).join(", "),
+    extra: true,
+    long: true,
+  },
+  ABOUT.born,
+  { ...ABOUT.age, extra: true },
+  { ...ABOUT.sex, extra: true },
+  { ...ABOUT.phone, name: "Contacto", cell: (one) => one.phone || one.email },
+  { id: "state", name: "Estado", cell: (one) => <State patient={one} /> },
   { id: "email", name: "Correo electrónico", cell: (one) => one.email, extra: true, long: true },
   { id: "address", name: "Dirección", cell: (one) => one.address, extra: true, long: true },
   {
@@ -61,6 +58,7 @@ export const PATIENT_COLUMNS: Column<Patient>[] = [
     name: "Última modificación",
     cell: (one) => moment(one.updatedAt),
     sorts: ["-updated", "updated"],
+    extra: true,
   },
 ];
 

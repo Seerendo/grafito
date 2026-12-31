@@ -349,7 +349,7 @@ export function TabMenu({
         role="menuitem"
         disabled={others.length === 0}
         className={item}
-        onClick={act(() => others.forEach(closeWindow))}
+        onClick={act(() => others.forEach((one) => closeWindow(one)))}
       >
         <span className="size-4" />
         {t("Cerrar las demás")}
@@ -358,7 +358,7 @@ export function TabMenu({
         type="button"
         role="menuitem"
         className={item}
-        onClick={act(() => [window, ...others].forEach(closeWindow))}
+        onClick={act(() => [window, ...others].forEach((one) => closeWindow(one)))}
       >
         <span className="size-4" />
         {t("Cerrar todas")}

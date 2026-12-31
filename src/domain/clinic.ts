@@ -10,14 +10,20 @@ export const SEX_NAMES: Record<Sex, string> = {
   unknown: "No consta",
 };
 
-export const DOCUMENT_TYPES = ["national", "passport", "other"] as const;
-export type DocumentType = (typeof DOCUMENT_TYPES)[number];
-export const DOCUMENT_NAMES: Record<DocumentType, string> = {
-  national: "Documento nacional",
-  passport: "Pasaporte",
-  other: "Otro documento",
+/**
+ * `type` is one of the catalogue (domain/clinic-agenda.ts). What it was called is kept with it, so
+ * it is still said when that changes.
+ */
+export type PatientDocument = { type: string; number: string; name?: string; code?: string };
+const OLD_NAMES: Record<string, [name: string, code: string]> = {
+  national: ["Documento nacional", "DN"],
+  passport: ["Pasaporte", "PAS"],
+  other: ["Otro documento", "OTR"],
 };
-export type PatientDocument = { type: DocumentType; number: string };
+export const documentName = ({ type, name }: PatientDocument): string =>
+  name ?? OLD_NAMES[type]?.[0] ?? "Documento";
+export const documentCode = ({ type, code }: PatientDocument): string =>
+  code ?? OLD_NAMES[type]?.[1] ?? "";
 
 /** Who a patient is: all of it is sealed. */
 export type PatientData = {
@@ -44,13 +50,14 @@ export type Patient = PatientData & {
   version: number;
   createdAt: number;
   updatedAt: number;
+  /** Where they are, if they are here now. */
+  here?: EncounterStatus | null;
 };
 export const PATIENT_ORDERS = ["-updated", "updated", "number", "-number"] as const;
 export type PatientOrder = (typeof PATIENT_ORDERS)[number];
 
 /** Where people are cared for, and the institution its patients are of. */
 export type ClinicCentre = { id: string; name: string; institution: string };
-export type ClinicService = { id: string; name: string; archived: boolean };
 
 export const ENCOUNTER_KINDS = ["ambulatory", "emergency"] as const;
 export type EncounterKind = (typeof ENCOUNTER_KINDS)[number];
@@ -107,6 +114,9 @@ export const ACCESS_NAMES: Record<string, string> = {
   arrive: "Registró una llegada",
   move: "Cambió el estado de una atención",
   edit: "Cambió los datos de una atención",
+  agenda: "Vio sus citas",
+  book: "Le dio una cita",
+  rebook: "Cambió su cita",
 };
 export type ClinicAccess = { seq: number; action: string; actor: string; at: number };
 

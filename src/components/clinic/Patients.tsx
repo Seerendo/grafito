@@ -3,8 +3,8 @@ import { useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { useCan } from "@/app/permissions";
 import { ColumnsButton, DataTable } from "@/components/modules/DataTable";
-import { ListPage, Said } from "@/components/modules/ListPage";
-import { PLAIN, PRIMARY } from "@/components/modules/text";
+import { Bar, ListPage, Said } from "@/components/modules/ListPage";
+import { BAR, PLAIN, PRIMARY } from "@/components/modules/text";
 import { useColumns } from "@/components/modules/use-columns";
 import { NotRead } from "@/components/ui/NotRead";
 import { Pager } from "@/components/ui/Pager";
@@ -16,6 +16,7 @@ import type { InTab } from "./ClinicScreen";
 import { PATIENT_COLUMNS } from "./columns";
 import { Making, type Made } from "./Making";
 import { Empty } from "./parts";
+import { nameOf } from "./text";
 import { usePatients } from "./use-patients";
 
 const VIEWS = [
@@ -37,6 +38,7 @@ const readView = (): View => {
 /** The patients: all of them, those who are here now, and each time they came. */
 export function Patients(tab: InTab) {
   const registers = useCan(PERMISSION.clinicRegister);
+  const appoints = useCan(PERMISSION.clinicAppoint);
   const [wanted, setView] = useState(readView);
   const [making, setMaking] = useState<Made | null>(null);
   const view = registers ? wanted : "patients";
@@ -51,6 +53,9 @@ export function Patients(tab: InTab) {
   const list = {
     ...tab,
     active: tab.active && !making,
+    onMake: setMaking,
+    registers,
+    appoints,
     views: registers ? (
       <div
         role="group"
@@ -72,11 +77,11 @@ export function Patients(tab: InTab) {
     ) : null,
     make: registers ? (
       <>
-        <button type="button" onClick={() => setMaking("visit")} className={PLAIN}>
+        <button type="button" onClick={() => setMaking({ what: "visit" })} className={PLAIN}>
           <ClipboardPlus className="size-4" aria-hidden="true" />
           {t("Nueva admisión")}
         </button>
-        <button type="button" onClick={() => setMaking("patient")} className={PRIMARY}>
+        <button type="button" onClick={() => setMaking({ what: "patient" })} className={PRIMARY}>
           <UserPlus className="size-4" aria-hidden="true" />
           {t("Nuevo paciente")}
         </button>
@@ -85,7 +90,7 @@ export function Patients(tab: InTab) {
   };
   return (
     <>
-      {making ? <Making what={making} tab={tab} onBack={() => setMaking(null)} /> : null}
+      {making ? <Making made={making} tab={tab} onBack={() => setMaking(null)} /> : null}
       <div className={making ? "hidden" : "h-full"}>
         {view === "patients" ? (
           <PatientList {...list} />
@@ -98,16 +103,46 @@ export function Patients(tab: InTab) {
 }
 
 /** What each of the lists is given besides: which one it is, and what is made from it. */
-export type InList = InTab & { views: ReactNode; make: ReactNode };
+export type InList = InTab & {
+  views: ReactNode;
+  make: ReactNode;
+  registers: boolean;
+  appoints: boolean;
+  onMake: (made: Made) => void;
+};
 
-function PatientList({ orgId, seen, onOpen, views, make }: InList) {
+function PatientList({ orgId, seen, onOpen, views, make, registers, appoints, onMake }: InList) {
+  const [picked, setPicked] = useState("");
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<PatientOrder>("-updated");
   const [page, setPage] = useState(0);
   const chosen = useColumns("clinic-patients", PATIENT_COLUMNS);
   const { found, failed, retry } = usePatients(orgId, { query, order, page }, seen);
+  const one = found?.patients.find((patient) => patient.id === picked);
   return (
     <ListPage
+      bar={
+        <Bar chosen={one && nameOf(one)} onOpen={() => onOpen(picked)}>
+          {registers ? (
+            <button
+              type="button"
+              onClick={() => onMake({ what: "visit", patient: one })}
+              className={BAR}
+            >
+              {t("Admitir")}
+            </button>
+          ) : null}
+          {appoints ? (
+            <button
+              type="button"
+              onClick={() => onMake({ what: "appointment", patient: one })}
+              className={BAR}
+            >
+              {t("Dar cita")}
+            </button>
+          ) : null}
+        </Bar>
+      }
       tools={
         <>
           {views}
@@ -145,6 +180,8 @@ function PatientList({ orgId, seen, onOpen, views, make }: InList) {
           columns={chosen.shown}
           rows={found.patients}
           keyOf={(one) => one.id}
+          chosen={picked}
+          onChoose={setPicked}
           onOpen={(one) => onOpen(one.id)}
           order={order}
           onOrder={(next) => {

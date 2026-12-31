@@ -4,9 +4,8 @@ import { PATIENT_ORDERS } from "@/domain/clinic";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { centresOf, clinicDoor } from "@/server/clinic/door";
 import { findPatients, readAccesses, readPatient } from "@/server/clinic/patients";
-import { readServices, saveService } from "@/server/clinic/services";
 
-/** Salud (server/clinic): the patients, and the services that care for them. */
+/** Salud (server/clinic): the patients. */
 
 const id = z.string().min(1).max(80);
 
@@ -42,20 +41,3 @@ export const clinicAccesses = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => oneShape.parse(input))
   .handler(clinicDoor("salud", oneShape, (context, ask) => readAccesses(context, ask.id)));
-
-const orgShape = z.object({ orgId: id });
-export const clinicServices = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => orgShape.parse(input))
-  .handler(clinicDoor("salud", orgShape, (context, ask) => readServices(context, ask.orgId)));
-
-const serviceShape = z.object({
-  id: id.optional(),
-  orgId: id,
-  name: z.string().trim().min(1).max(80),
-  archived: z.boolean().default(false),
-});
-export const saveClinicService = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => serviceShape.parse(input))
-  .handler(clinicDoor("salud", serviceShape, saveService));
