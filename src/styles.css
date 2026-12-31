@@ -304,6 +304,135 @@ html[data-theme="folleto"] body {
   background-attachment: fixed;
 }
 
+html[data-theme="noche"] {
+  color-scheme: dark;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --color-bg: #0d1117;
+  --color-surface: #151b23;
+  --color-elevated: #212830;
+  --color-inset: #010409;
+  --color-fg: #e6edf3;
+  --color-muted: #9aa2ab;
+  --color-faint: #6e7681;
+  --color-line: #30363d;
+  --color-accent: #58a6ff;
+  --color-accent-fg: #04101f;
+  --color-danger: #ff7b72;
+}
+
+html[data-theme="bosque"] {
+  color-scheme: dark;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Literata", Palatino, Georgia, serif;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --color-bg: #141a16;
+  --color-surface: #1b231e;
+  --color-elevated: #28332c;
+  --color-inset: #0e1310;
+  --color-fg: #e3e8e1;
+  --color-muted: #a3b0a5;
+  --color-faint: #728075;
+  --color-line: #344138;
+  --color-accent: #7fb28a;
+  --color-accent-fg: #0d1a11;
+  --color-danger: #e58a80;
+}
+
+html[data-theme="menta"] {
+  color-scheme: light;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 0.4rem;
+  --radius-md: 0.7rem;
+  --radius-lg: 1rem;
+  --color-bg: #eaf5ee;
+  --color-surface: #f8fdf9;
+  --color-elevated: #d3eadb;
+  --color-inset: #e0f0e6;
+  --color-fg: #12261b;
+  --color-muted: #3f5c4b;
+  --color-faint: #5f7a6a;
+  --color-line: #aed0bb;
+  --color-accent: #14704a;
+  --color-accent-fg: #f3fff8;
+  --color-danger: #a32a2a;
+}
+
+html[data-theme="artico"] {
+  color-scheme: dark;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --color-bg: #2e3440;
+  --color-surface: #353c4a;
+  --color-elevated: #434c5e;
+  --color-inset: #272c36;
+  --color-fg: #eceff4;
+  --color-muted: #bac3d1;
+  --color-faint: #8b97ab;
+  --color-line: #4c566a;
+  --color-accent: #88c0d0;
+  --color-accent-fg: #1d2630;
+  --color-danger: #f0a0a6;
+}
+
+html[data-theme="violeta"] {
+  color-scheme: dark;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --color-bg: #1e1a2b;
+  --color-surface: #272238;
+  --color-elevated: #383150;
+  --color-inset: #161320;
+  --color-fg: #f3effc;
+  --color-muted: #b8aed2;
+  --color-faint: #8479a3;
+  --color-line: #473e63;
+  --color-accent: #bd93f9;
+  --color-accent-fg: #1c1030;
+  --color-danger: #ff8f9c;
+}
+
+html[data-theme="contraste"] {
+  color-scheme: dark;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.375rem;
+  --color-bg: #000000;
+  --color-surface: #0a0a0a;
+  --color-elevated: #1f1f1f;
+  --color-inset: #000000;
+  --color-fg: #ffffff;
+  --color-muted: #e0e0e0;
+  --color-faint: #bdbdbd;
+  --color-line: #8c8c8c;
+  --color-accent: #ffd60a;
+  --color-accent-fg: #000000;
+  --color-danger: #ff9a94;
+}
+
+/* High contrast keeps its borders whole and its background plain in Cristal too. */
+html[data-design="modern"][data-theme="contraste"] {
+  --m-border: var(--color-line);
+}
+
+html[data-theme="contraste"] body {
+  background-image: none;
+}
+
 @layer base {
   html,
   body {
@@ -603,6 +732,42 @@ html[data-tone="dark"] .theme-moon {
     radial-gradient(circle at 0 100%, rgba(226, 61, 106, 0.35), transparent 46%),
     radial-gradient(circle at 100% 0, rgba(37, 99, 235, 0.28), transparent 42%);
   color: #1a1a1a;
+  font-family: Outfit, sans-serif;
+}
+
+.theme-stage[data-preview="noche"] {
+  background: #0d1117;
+  color: #58a6ff;
+  font-family: Outfit, sans-serif;
+}
+
+.theme-stage[data-preview="bosque"] {
+  background: #141a16;
+  color: #7fb28a;
+  font-family: Literata, serif;
+}
+
+.theme-stage[data-preview="menta"] {
+  background: #eaf5ee;
+  color: #14704a;
+  font-family: Outfit, sans-serif;
+}
+
+.theme-stage[data-preview="artico"] {
+  background: #2e3440;
+  color: #88c0d0;
+  font-family: Outfit, sans-serif;
+}
+
+.theme-stage[data-preview="violeta"] {
+  background: #1e1a2b;
+  color: #bd93f9;
+  font-family: Outfit, sans-serif;
+}
+
+.theme-stage[data-preview="contraste"] {
+  background: #000000;
+  color: #ffd60a;
   font-family: Outfit, sans-serif;
 }
 
