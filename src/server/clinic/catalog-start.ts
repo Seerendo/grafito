@@ -1,11 +1,19 @@
 import type { CatalogKind } from "@/domain/clinic-agenda";
+import { CANTONS, PARISHES } from "./ecuador-places";
 
 /**
  * What the catalogues begin with, those of Ecuador. Each one is written in the database the first
  * time an institution asks for it, so a module that is not used takes nothing; it may be changed
  * from then on. Only the server has this.
  */
-export type Start = { id: string; code: string; name: string; minutes?: number };
+export type Start = {
+  id: string;
+  code: string;
+  name: string;
+  minutes?: number;
+  /** What it is in: the province of a canton, the canton of a parish. */
+  parent?: string;
+};
 
 const lines = (kind: CatalogKind, text: string): Start[] =>
   text
@@ -21,6 +29,9 @@ const coded = (kind: CatalogKind, text: string): Start[] =>
     const [, code = "", name = ""] = line.trim().match(/^(\S+) (.+)$/s) ?? [];
     return { id: `${kind}-${code}`, code, name: name.trim() };
   });
+/** A code begins with that of what it is in. */
+const placed = (kind: CatalogKind, parent: CatalogKind, digits: number, text: string): Start[] =>
+  coded(kind, text).map((one) => ({ ...one, parent: `${parent}-${one.code.slice(0, digits)}` }));
 
 const COUNTRIES =
   "AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW";
@@ -100,6 +111,8 @@ export const CATALOG_START: Partial<Record<CatalogKind, () => Start[]>> = {
       "province",
       "01 Azuay|02 Bolívar|03 Cañar|04 Carchi|05 Cotopaxi|06 Chimborazo|07 El Oro|08 Esmeraldas|09 Guayas|10 Imbabura|11 Loja|12 Los Ríos|13 Manabí|14 Morona Santiago|15 Napo|16 Pastaza|17 Pichincha|18 Tungurahua|19 Zamora Chinchipe|20 Galápagos|21 Sucumbíos|22 Orellana|23 Santo Domingo de los Tsáchilas|24 Santa Elena",
     ),
+  canton: () => placed("canton", "province", 2, CANTONS),
+  parish: () => placed("parish", "canton", 4, PARISHES),
   stay: () => lines("stay", "Trabajo|Salud|Turismo|Estudios|Refugiado"),
   ethnicity: () =>
     lines(
@@ -158,6 +171,4 @@ export const CATALOG_START: Partial<Record<CatalogKind, () => Start[]>> = {
       "benefit",
       "Ninguno|Desarrollo Humano|Joaquín Gallegos Lara|Bono 1000 días|Componente variable|Pensión mis mejores años|Pensión toda una vida|Femicidio",
     ),
-  ascription: () => lines("ascription", "Residencia|Trabajo|Elección|Movilidad"),
-  transport: () => lines("transport", "Motor|A pie o trocha|Canoa|Aéreo|Otro"),
 };

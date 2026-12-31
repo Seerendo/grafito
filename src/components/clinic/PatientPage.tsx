@@ -1,4 +1,4 @@
-import { CalendarPlus, ClipboardPlus } from "lucide-react";
+import { CalendarPlus, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/app/i18n";
 import { useCan } from "@/app/permissions";
@@ -6,27 +6,28 @@ import { DataTable } from "@/components/modules/DataTable";
 import { Bar } from "@/components/modules/ListPage";
 import { Problem } from "@/components/modules/parts";
 import { moment, PLAIN, PRIMARY } from "@/components/modules/text";
-import { KIND_NAMES, type Encounter, type Patient } from "@/domain/clinic";
+import type { Patient, Relative } from "@/domain/clinic";
 import type { Appointment } from "@/domain/clinic-agenda";
 import { PERMISSION } from "@/domain/permissions";
 import { clinicPatient } from "@/server/clinic.functions";
 import { patientAppointments } from "@/server/clinic-appointments.functions";
-import { patientEncounters } from "@/server/clinic-admission.functions";
 import { appointmentColumns } from "./appointment-columns";
 import { AppointmentMoves } from "./appointment-parts";
-import { Arrival } from "./Arrival";
 import { Booking } from "./Booking";
 import type { InTab } from "./ClinicScreen";
-import { Status } from "./parts";
 import { PatientEditor } from "./PatientForm";
-import { appointmentPlace, visitPlace } from "./sections";
+import { appointmentPlace, personPlace } from "./sections";
 import { nameOf } from "./text";
 
-type Read = { patient: Patient; institution: string; orgId: string };
+type Read = { patient: Patient; kin: Relative[]; institution: string; orgId: string };
 
-/** One patient, in the form it is changed with, and when they came in tabs of their own. */
+/**
+ * One patient, in the form it is changed with, and their appointments in a tab of their own; or one
+ * person, with less to say of them. Whoever is not a patient yet is made one here.
+ */
 export function PatientPage({
   id,
+  person = false,
   orgId: chosen,
   centres,
   seen,
@@ -35,13 +36,13 @@ export function PatientPage({
   onSwap,
   onChanged,
   onTell,
-}: InTab & { id: string }) {
+}: InTab & { id: string; person?: boolean }) {
   const registers = useCan(PERMISSION.clinicRegister);
   const appoints = useCan(PERMISSION.clinicAppoint);
   const [read, setRead] = useState<Read | null>(null);
   const [error, setError] = useState("");
-  /** Being admitted or given a time, in the place of their form. */
-  const [making, setMaking] = useState<"visit" | "appointment" | Appointment | null>(null);
+  /** Being given a time, in the place of their form. */
+  const [making, setMaking] = useState<"appointment" | Appointment | null>(null);
   const [pane, setPane] = useState("");
   const dirty = useRef(false);
   const load = useCallback(async () => {
@@ -55,6 +56,14 @@ export function PatientPage({
     // What is being written is not taken away.
     if (!dirty.current) void load();
   }, [load, asked]);
+  const waits = read?.patient.number === null;
+  const last = useRef(seen);
+  useEffect(() => {
+    if (last.current === seen) return;
+    last.current = seen;
+    // They may have been made a patient in another tab.
+    if (waits && !dirty.current) void load();
+  }, [seen, waits, load]);
   const onUnsaved = useCallback(
     (change: { dirty: boolean }) => {
       dirty.current = change.dirty;
@@ -68,7 +77,8 @@ export function PatientPage({
         {error ? <Problem>{error}</Problem> : t("Cargando…")}
       </div>
     );
-  const { patient, institution } = read;
+  const { patient, kin, institution } = read;
+  const enrolled = patient.number !== null;
   // One of another institution is of its own centre.
   const orgId =
     centres.find((one) => one.id === chosen)?.institution === institution ? chosen : read.orgId;
@@ -78,7 +88,6 @@ export function PatientPage({
     onOpen(place);
   };
   const inside = { orgId, seen, onOpen, onChanged, onTell, patient, onBack: () => setMaking(null) };
-  if (making === "visit") return <Arrival {...inside} onMade={(id) => made(visitPlace(id))} />;
   if (making)
     return (
       <Booking
@@ -88,16 +97,18 @@ export function PatientPage({
       />
     );
   return (
-    <div data-ui="clinic-patient" className="h-full">
+    <div data-ui={person ? "clinic-person" : "clinic-patient"} className="h-full">
       <PatientEditor
         key={patient.version}
         orgId={orgId}
+        person={person}
         patient={patient}
+        kin={kin}
         locked={!registers}
         pane={pane}
         onPane={setPane}
         more={[
-          ...(appoints
+          ...(appoints && enrolled && !person
             ? [
                 {
                   id: "appointments",
@@ -114,15 +125,6 @@ export function PatientPage({
                 },
               ]
             : []),
-          ...(registers
-            ? [
-                {
-                  id: "visits",
-                  name: t("Admisiones"),
-                  show: () => <Visits patientId={id} seen={seen} onOpen={onOpen} />,
-                },
-              ]
-            : []),
         ]}
         onTell={onUnsaved}
         onSaved={(now) => {
@@ -130,22 +132,26 @@ export function PatientPage({
           onChanged();
           // Their document was of somebody else.
           if (now === id) void load();
-          else onSwap(now);
+          else onSwap(person ? personPlace(now) : now);
         }}
         page={(changed) => ({
           title: nameOf(patient),
           aside: changed ? null : (
             <>
-              {appoints ? (
-                <button type="button" onClick={() => setMaking("appointment")} className={PLAIN}>
-                  <CalendarPlus className="size-4" aria-hidden="true" />
-                  {t("Nueva cita")}
+              {person && (enrolled || registers) ? (
+                <button
+                  type="button"
+                  onClick={() => onOpen(id)}
+                  className={enrolled ? PLAIN : PRIMARY}
+                >
+                  <UserPlus className="size-4" aria-hidden="true" />
+                  {enrolled ? t("Ver paciente") : t("Registrar como paciente")}
                 </button>
               ) : null}
-              {registers ? (
-                <button type="button" onClick={() => setMaking("visit")} className={PRIMARY}>
-                  <ClipboardPlus className="size-4" aria-hidden="true" />
-                  {t("Nueva admisión")}
+              {!person && appoints && enrolled ? (
+                <button type="button" onClick={() => setMaking("appointment")} className={PRIMARY}>
+                  <CalendarPlus className="size-4" aria-hidden="true" />
+                  {t("Nueva cita")}
                 </button>
               ) : null}
             </>
@@ -228,69 +234,6 @@ function Appointments({
         </div>
       ) : (
         <p className="text-sm text-muted">{t("Todavía no tiene citas.")}</p>
-      )}
-    </section>
-  );
-}
-
-function Visits({
-  patientId,
-  seen,
-  onOpen,
-}: {
-  patientId: string;
-  seen: number;
-  onOpen: (place: string) => void;
-}) {
-  const [list, setList] = useState<Encounter[] | null>(null);
-  const [picked, setPicked] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let on = true;
-    void patientEncounters({ data: { id: patientId } })
-      .catch(() => null)
-      .then((answer) => {
-        if (!on) return;
-        setError(answer?.ok ? "" : (answer?.error ?? "No se pudo completar."));
-        if (answer?.ok) setList(answer.encounters);
-      });
-    return () => {
-      on = false;
-    };
-  }, [patientId, seen]);
-  const one = list?.find((visit) => visit.id === picked);
-  return (
-    <section className="space-y-2">
-      {error ? (
-        <p className="text-sm text-danger">{t(error)}</p>
-      ) : !list ? (
-        <p className="text-sm text-muted">{t("Cargando…")}</p>
-      ) : list.length ? (
-        <div className="overflow-hidden rounded-xl border border-line bg-surface">
-          <Bar
-            chosen={one && `${one.service} · ${moment(one.arrivedAt)}`}
-            onOpen={() => onOpen(visitPlace(picked))}
-          />
-          <DataTable
-            name="clinic-visits"
-            label={t("Admisiones")}
-            columns={[
-              { id: "arrived", name: "Llegada", cell: (one) => moment(one.arrivedAt) },
-              { id: "kind", name: "Tipo de atención", cell: (one) => t(KIND_NAMES[one.kind]) },
-              { id: "service", name: "Servicio", cell: (one) => one.service },
-              { id: "centre", name: "Organización", cell: (one) => one.centre },
-              { id: "reason", name: "Motivo", cell: (one) => one.reason, long: true },
-              { id: "status", name: "Estado", cell: (one) => <Status status={one.status} /> },
-            ]}
-            rows={list}
-            keyOf={(one) => one.id}
-            chosen={picked}
-            onChoose={setPicked}
-            onOpen={(one) => onOpen(visitPlace(one.id))}
-          />
-        </div>
-      ) : (
-        <p className="text-sm text-muted">{t("Todavía no ha venido.")}</p>
       )}
     </section>
   );

@@ -1,6 +1,6 @@
 import type { BatchOp } from "@grafenodb/client";
 import type { Sql } from "@/lib/db";
-import { extensionChosen } from "@/server/switches";
+import { extensionChosen, moduleOn } from "@/server/switches";
 import { withJob } from "@/server/jobs";
 import { nextMark, SETTLE_MS, type IndexMark } from "@/server/index/mark";
 import { parseLinks } from "@/server/vault-index";
@@ -17,6 +17,7 @@ import {
 import { chunkOps, docOps, portfolioOps, removeOps } from "./model";
 import { onGraphNudge } from "./nudge";
 import { analysisPass, clearAnalyses } from "./analysis";
+import { clinicGraphPass, clinicNamespace, lostClinicGraph } from "./clinic-sync";
 import { workNamespace } from "./work-model";
 import { lostWorkGraph, resetWorkGraph, workGraphPass } from "./work-sync";
 
@@ -218,6 +219,11 @@ async function heal(sql: Sql): Promise<void> {
   // The projects have theirs: if the engine lost it, it is copied again.
   known.add(workNamespace());
   if (!held.has(workNamespace())) await lostWorkGraph(sql);
+  // The families of Salud too, while it is on: off, its space goes with those nobody has.
+  if (await moduleOn(sql, "salud")) {
+    known.add(clinicNamespace());
+    if (!held.has(clinicNamespace())) await lostClinicGraph(sql);
+  }
   const prefix = namespacePrefix();
   for (const name of held) {
     if (name.startsWith(prefix) && !known.has(name)) {
@@ -268,6 +274,11 @@ export async function graphPass(sql: Sql): Promise<void> {
       await workGraphPass(sql).catch((error: unknown) => {
         if (!(error instanceof Error && "status" in error)) markGrafenoDown();
       });
+      if (await moduleOn(sql, "salud"))
+        await clinicGraphPass(sql).catch((error: unknown) => {
+          console.error("[clinic graph]", error instanceof Error ? error.message : "error");
+          if (!(error instanceof Error && "status" in error)) markGrafenoDown();
+        });
       // Communities and importance follow, at their own slower pace.
       await analysisPass(sql);
     });

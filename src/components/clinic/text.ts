@@ -47,6 +47,10 @@ export function ageText({ born, bornAbout }: PatientData): string {
 export const shortPaper = (one: PatientDocument): string =>
   [documentCode(one) || t(documentName(one)), one.number].join(" ");
 
+/** Their number, or that they have none: they are only a person. */
+export const numberText = ({ number }: Pick<Patient, "number">): string =>
+  number === null ? t("Persona") : t("N.º {0}", { 0: number });
+
 /** What tells one patient from another in a list. */
 export const aboutOf = (patient: Patient): string =>
   [

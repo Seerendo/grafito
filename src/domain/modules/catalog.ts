@@ -580,7 +580,7 @@ export const MODULES: readonly Module[] = [
   },
   {
     id: "salud-admision",
-    name: "Admisión",
+    name: "Registro de pacientes",
     within: "salud",
     needs: ["salud"],
     opens: "clinic.register",

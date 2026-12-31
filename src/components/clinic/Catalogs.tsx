@@ -6,6 +6,7 @@ import { Bar, ListPage, Said } from "@/components/modules/ListPage";
 import { Problem } from "@/components/modules/parts";
 import { BAR, PLAIN, PRIMARY } from "@/components/modules/text";
 import type { Column } from "@/components/modules/use-columns";
+import { Pager } from "@/components/ui/Pager";
 import { SearchField } from "@/components/ui/SearchField";
 import { Sure } from "@/components/ui/Sure";
 import {
@@ -16,9 +17,11 @@ import {
   type CatalogItem,
   type CatalogKind,
 } from "@/domain/clinic-agenda";
+import { CODE_NAMES, type CodeSystem } from "@/domain/clinic-codes";
 import { foldText } from "@/domain/search-text";
 import { saveClinicCatalog } from "@/server/clinic-catalog.functions";
 import { CatalogForm } from "./CatalogForm";
+import { Codes } from "./Codes";
 import type { InTab } from "./ClinicScreen";
 import { Empty, NoMatch } from "./parts";
 import { RequiredForm } from "./RequiredForm";
@@ -37,7 +40,7 @@ const withCatalog = (kind: CatalogKind): CatalogKind[] => {
 
 /** What patients are asked for goes with them: it is not a list, and it is set up here too. */
 const REQUIRED = "required";
-type Listed = { id: CatalogKind | typeof REQUIRED; name: string; about: string };
+type Listed = { id: CatalogKind | CodeSystem | typeof REQUIRED; name: string; about: string };
 const LISTS: readonly Listed[] = [
   {
     id: REQUIRED,
@@ -45,7 +48,10 @@ const LISTS: readonly Listed[] = [
     about: "Qué se exige al registrar a un paciente.",
   },
   ...CATALOGS.map((id) => ({ id, name: CATALOG_NAMES[id], about: CATALOG_ABOUT[id] })),
+  { id: "icd10", name: CODE_NAMES.icd10, about: "La lista oficial para codificar diagnósticos." },
+  { id: "loinc", name: CODE_NAMES.loinc, about: "La lista oficial de pruebas y mediciones." },
 ];
+const isCodes = (id: Listed["id"]): id is CodeSystem => id === "icd10" || id === "loinc";
 const LIST_COLUMNS: Column<Listed>[] = [
   { id: "name", name: "Catálogo", cell: (one) => t(one.name) },
   { id: "about", name: "Descripción", cell: (one) => t(one.about), long: true },
@@ -97,6 +103,8 @@ export function Catalogs(tab: InTab) {
             )}
           </Said>
         )
+      ) : open && isCodes(open) ? (
+        <Codes system={open} onBack={back} />
       ) : open ? (
         <Lines key={`${orgId} ${open}`} {...tab} kind={open} onBack={back} />
       ) : null}
@@ -135,6 +143,9 @@ export function Catalogs(tab: InTab) {
   );
 }
 
+/** Of the parishes there are more than a thousand. */
+const PAGE = 100;
+
 /** What is in one catalogue. Nothing is lost: what is taken out stays where it was said. */
 function Lines({
   orgId,
@@ -145,6 +156,7 @@ function Lines({
   onBack,
 }: InTab & { kind: CatalogKind; onBack: () => void }) {
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
   const [picked, setPicked] = useState("");
   const [gone, setGone] = useState(false);
   const [open, setOpen] = useState<CatalogItem | "new" | null>(null);
@@ -163,7 +175,8 @@ function Lines({
       (gone || one.active) &&
       foldText(`${one.code} ${t(one.name)} ${nameOf(one.details.parentId)}`).includes(wanted),
   );
-  const one = shown?.find((item) => item.id === picked);
+  const paged = shown?.slice(page * PAGE, (page + 1) * PAGE);
+  const one = paged?.find((item) => item.id === picked);
   const within = CATALOG_WITHIN[kind];
   const columns: Column<CatalogItem>[] = [
     { id: "code", name: "Código", cell: (item) => item.code },
@@ -261,14 +274,20 @@ function Lines({
               </h2>
               <SearchField
                 value={query}
-                onChange={setQuery}
+                onChange={(text) => {
+                  setQuery(text);
+                  setPage(0);
+                }}
                 placeholder={t("Buscar en el catálogo")}
                 className="h-11 min-w-52 flex-1"
               />
               <button
                 type="button"
                 aria-pressed={gone}
-                onClick={() => setGone(!gone)}
+                onClick={() => {
+                  setGone(!gone);
+                  setPage(0);
+                }}
                 className={`${PLAIN} aria-pressed:border-accent aria-pressed:text-accent`}
               >
                 {t("Ver eliminados")}
@@ -278,6 +297,13 @@ function Lines({
                 {t("Nuevo")}
               </button>
             </>
+          }
+          foot={
+            shown && shown.length > PAGE ? (
+              <div className="shrink-0 border-t border-line px-3 py-1">
+                <Pager page={page} more={shown.length > (page + 1) * PAGE} onPage={setPage} />
+              </div>
+            ) : null
           }
           bar={
             <>
@@ -304,7 +330,7 @@ function Lines({
             <Said>
               <Problem>{error}</Problem>
             </Said>
-          ) : !shown ? (
+          ) : !shown || !paged ? (
             <Said>
               <p className="text-sm text-muted">{t("Cargando…")}</p>
             </Said>
@@ -313,7 +339,7 @@ function Lines({
               name="clinic-catalog"
               label={t(CATALOG_NAMES[kind])}
               columns={columns}
-              rows={shown}
+              rows={paged}
               keyOf={(item) => item.id}
               chosen={picked}
               onChoose={(id) => {

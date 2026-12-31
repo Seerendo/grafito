@@ -50,13 +50,14 @@ export type PatientData = {
 };
 export type Patient = PatientData & {
   id: string;
-  number: number;
+  /** Of their record. Without one they are only a person: every patient is one too. */
+  number: number | null;
   version: number;
   createdAt: number;
   updatedAt: number;
-  /** Where they are, if they are here now. */
-  here?: EncounterStatus | null;
 };
+/** Somebody of the family of another, as they are named there. */
+export type Relative = { id: string; number: number | null; name: string };
 /** What was kept, with what there was not when it was written. */
 export function readPatientData(text: string): PatientData {
   const { contactName, contactRelation, contactPhone, ...data } = JSON.parse(
@@ -84,56 +85,12 @@ export type PatientOrder = (typeof PATIENT_ORDERS)[number];
 /** Where people are cared for, and the institution its patients are of. */
 export type ClinicCentre = { id: string; name: string; institution: string };
 
-export const ENCOUNTER_KINDS = ["ambulatory", "emergency"] as const;
-export type EncounterKind = (typeof ENCOUNTER_KINDS)[number];
-export const KIND_NAMES: Record<EncounterKind, string> = {
-  ambulatory: "Consulta",
-  emergency: "Urgencia",
-};
-
-export type EncounterStatus = "arrived" | "in-progress" | "finished" | "cancelled";
-export const STATUS_NAMES: Record<EncounterStatus, string> = {
-  arrived: "En espera",
-  "in-progress": "En atención",
-  finished: "Terminada",
-  cancelled: "Cancelada",
-};
-/** From each status, where one may go. */
-export const NEXT: Record<EncounterStatus, readonly EncounterStatus[]> = {
-  arrived: ["in-progress", "cancelled"],
-  "in-progress": ["finished"],
-  finished: [],
-  cancelled: [],
-};
-export type Encounter = {
-  id: string;
-  serviceId: string;
-  service: string;
-  centre: string;
-  kind: EncounterKind;
-  status: EncounterStatus;
-  reason: string;
-  arrivedAt: number;
-  startedAt: number | null;
-  endedAt: number | null;
-};
-
-/** One that is with its patient, as it is listed. */
-export type Admission = Encounter & { patient: Patient };
-/** What was done in it: a step, or a change of what it says. */
-export type EncounterEvent = {
-  seq: number;
-  status: EncounterStatus | "changed";
-  actor: string;
-  at: number;
-};
-export const isOpen = (status: EncounterStatus): boolean => NEXT[status].length > 0;
-
 /** What the log of accesses says was done. */
 export const ACCESS_NAMES: Record<string, string> = {
   open: "Abrió sus datos",
   visits: "Vio sus atenciones",
-  create: "Lo registró",
+  person: "Lo registró como persona",
+  create: "Lo registró como paciente",
   match: "Lo encontró al registrar su documento",
   change: "Cambió sus datos",
   arrive: "Registró una llegada",

@@ -1,13 +1,13 @@
 import type { Column } from "@/components/modules/use-columns";
 import { moment } from "@/components/modules/text";
-import { KIND_NAMES, SEX_NAMES, type Admission, type Patient } from "@/domain/clinic";
+import { SEX_NAMES, type Patient } from "@/domain/clinic";
 import { t } from "@/app/i18n";
-import { State, Status } from "./parts";
+import { State } from "./parts";
 import { ageText, dayOf, nameOf, shortPaper } from "./text";
 
 const ABOUT = {
-  number: { id: "number", name: "N.º historia", cell: (one) => String(one.number) },
-  name: { id: "name", name: "Paciente", cell: nameOf, long: true },
+  number: { id: "number", name: "N.º historia", cell: (one) => String(one.number ?? "") },
+  name: { id: "name", name: "Nombre", cell: nameOf, long: true },
   age: { id: "age", name: "Edad", cell: ageText },
   born: {
     id: "born",
@@ -66,35 +66,9 @@ export const PATIENT_COLUMNS: Column<Patient>[] = [
   },
 ];
 
-const ofPatient = ({ cell, ...column }: Column<Patient>, extra = false): Column<Admission> => ({
-  ...column,
-  cell: (one) => cell(one.patient),
-  extra,
-});
-const at = (time: number | null) => (time === null ? "" : moment(time));
-
-export const ADMISSION_COLUMNS: Column<Admission>[] = [
-  { id: "arrived", name: "Llegada", cell: (one) => at(one.arrivedAt) },
-  ofPatient(ABOUT.number, true),
-  ofPatient(ABOUT.name),
-  { id: "status", name: "Estado", cell: (one) => <Status status={one.status} /> },
-  ofPatient(ABOUT.document),
-  ofPatient(ABOUT.age),
-  ofPatient(ABOUT.born, true),
-  ofPatient(ABOUT.sex, true),
-  ofPatient(ABOUT.phone, true),
-  {
-    id: "kind",
-    name: "Tipo de atención",
-    cell: (one) => (
-      <span className={one.kind === "emergency" ? "font-medium text-danger" : ""}>
-        {t(KIND_NAMES[one.kind])}
-      </span>
-    ),
-  },
-  { id: "service", name: "Servicio", cell: (one) => one.service },
-  { id: "reason", name: "Motivo", cell: (one) => one.reason, long: true },
-  { id: "started", name: "Inicio", cell: (one) => at(one.startedAt), extra: true },
-  { id: "ended", name: "Fin", cell: (one) => at(one.endedAt), extra: true },
-  { id: "centre", name: "Organización", cell: (one) => one.centre, extra: true },
+/** Not everybody has a record: whether they do is said first. */
+export const PERSON_COLUMNS: Column<Patient>[] = [
+  ABOUT.name,
+  ...PATIENT_COLUMNS.filter(({ id }) => id !== "name" && id !== "number"),
+  { ...ABOUT.number, extra: true },
 ];

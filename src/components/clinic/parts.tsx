@@ -2,7 +2,7 @@ import { HeartPulse } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@/app/i18n";
 import { moment, PLAIN } from "@/components/modules/text";
-import { STATUS_NAMES, type EncounterStatus, type Patient } from "@/domain/clinic";
+import type { Patient } from "@/domain/clinic";
 
 export function Empty({ text, children }: { text: string; children?: ReactNode }) {
   return (
@@ -47,20 +47,6 @@ export function NoMatch({
   );
 }
 
-const LOOKS: Record<EncounterStatus, string> = {
-  arrived: "border-accent/60 text-fg",
-  "in-progress": "border-accent bg-accent text-accent-fg",
-  finished: "border-line text-muted",
-  cancelled: "border-line text-faint line-through",
-};
-export const Status = ({ status }: { status: EncounterStatus }) => (
-  <span
-    className={`inline-block rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap ${LOOKS[status]}`}
-  >
-    {t(STATUS_NAMES[status])}
-  </span>
-);
-
 /** What is known of something, each with its name. */
 export const Facts = ({ of }: { of: readonly (readonly [name: string, value: string])[] }) => (
   <dl className="grid grid-cols-1 gap-3 text-sm @md:grid-cols-2 @3xl:grid-cols-3">
@@ -92,12 +78,15 @@ export const History = ({
   </ol>
 );
 
-/** Where a patient is, or whether anybody knows who they are. */
+/** Whether they are a patient, and whether anybody knows who they are. */
 export function State({ patient }: { patient: Patient }) {
-  if (patient.here) return <Status status={patient.here} />;
   return (
     <span className={patient.unidentified ? "text-danger" : "text-muted"}>
-      {patient.unidentified ? t("Sin identificar") : t("Registrado")}
+      {patient.unidentified
+        ? t("Sin identificar")
+        : patient.number === null
+          ? t("Persona")
+          : t("Paciente")}
     </span>
   );
 }

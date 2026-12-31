@@ -20,7 +20,6 @@ import { Empty } from "./parts";
 import { PatientPage } from "./PatientPage";
 import { Patients } from "./Patients";
 import { lookOf, placeOf, sectionsFor, type SectionId } from "./sections";
-import { VisitPage } from "./VisitPage";
 
 const FOLDED = "grafito-clinic-menu";
 const readFolded = (): boolean => {
@@ -36,7 +35,12 @@ export function ClinicScreen() {
   const [view, setView] = useWindowView("module");
   const place = view?.id === "clinic" ? view.place : undefined;
   // They were sections of their own.
-  const wanted = place === "admission" ? "patients" : place === "services" ? "catalogs" : place;
+  const wanted =
+    place === "admission" || place?.startsWith("visit-")
+      ? "patients"
+      : place === "services"
+        ? "catalogs"
+        : place;
   const userId = useCurrentUser()?.id ?? "";
   const can = usePermissions();
   const sections = sectionsFor(can);
@@ -279,11 +283,12 @@ function TabBody({
   const place = placeOf(key);
   const draw = () => {
     if (place.kind === "patient") return <PatientPage id={place.id} {...inside} />;
-    if (place.kind === "visit") return <VisitPage id={place.id} {...inside} />;
+    if (place.kind === "person") return <PatientPage id={place.id} person {...inside} />;
     if (place.kind === "appointment") return <AppointmentPage id={place.id} {...inside} />;
     if (!sections.includes(place.id)) return <Empty text={t("No tienes permiso para verlo.")} />;
     if (place.id === "catalogs") return <Catalogs key={rest.orgId} {...inside} />;
     if (place.id === "appointments") return <Agenda key={rest.orgId} {...inside} />;
+    if (place.id === "persons") return <Patients key={rest.orgId} people {...inside} />;
     // Another centre is another list, from its start.
     return <Patients key={rest.orgId} {...inside} />;
   };

@@ -24,7 +24,7 @@ export const appointmentColumns = (oneDay: boolean): Column<Appointment>[] => [
   {
     id: "number",
     name: "N.º historia",
-    cell: (one) => String(one.patient.number),
+    cell: (one) => String(one.patient.number ?? ""),
     extra: true,
   },
   {

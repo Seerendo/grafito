@@ -5,7 +5,18 @@ import { clinicPatients } from "@/server/clinic.functions";
 /** The patients that match, or all of them when nothing is written; a page at a time. */
 export function usePatients(
   orgId: string,
-  { query, order, page }: { query: string; order?: PatientOrder; page?: number },
+  {
+    query,
+    order,
+    page,
+    people,
+  }: {
+    query: string;
+    order?: PatientOrder;
+    page?: number;
+    /** Everybody, and not only the patients. */
+    people?: boolean;
+  },
   seen: number,
 ) {
   const [found, setFound] = useState<{ patients: Patient[]; more: boolean } | null>(null);
@@ -20,7 +31,7 @@ export function usePatients(
     asked.current = query;
     const wait = setTimeout(
       () =>
-        void clinicPatients({ data: { orgId, query, order, page } })
+        void clinicPatients({ data: { orgId, query, order, page, people } })
           .catch(() => null)
           .then((answer) => {
             if (mine !== turn.current) return;
@@ -30,6 +41,6 @@ export function usePatients(
       written && query ? 300 : 0,
     );
     return () => clearTimeout(wait);
-  }, [orgId, query, order, page, seen, again]);
+  }, [orgId, query, order, page, people, seen, again]);
   return { found, failed, retry: () => setAgain((count) => count + 1) };
 }

@@ -1,7 +1,7 @@
-import { Plus, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { Plus, UserSearch, X } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 import { t } from "@/app/i18n";
-import { INPUT, TextInput } from "@/components/modules/fields";
+import { INPUT, ROW, TextInput } from "@/components/modules/fields";
 import { FormPage } from "@/components/modules/FormPage";
 import { PaneBody, PaneStrip, type Pane } from "@/components/modules/Panes";
 import { Field, Part } from "@/components/modules/parts";
@@ -17,21 +17,27 @@ import {
   validBirth,
   type Patient,
   type PatientData,
+  type Relative,
   type Sex,
 } from "@/domain/clinic";
 import type { CatalogKind } from "@/domain/clinic-agenda";
 import {
   CONTACTS,
   missingIn,
+  ofPerson,
   PATIENT_FIELDS,
   PATIENT_PANES,
+  PERSON_PANES,
   saidOf,
   validSaid,
+  type PatientField,
 } from "@/domain/clinic-fields";
 import { uuid } from "@/lib/uuid";
+import { clinicPatient } from "@/server/clinic.functions";
 import { saveClinicPatient } from "@/server/clinic-admission.functions";
-import { CHECK, PAIR, PatientContacts, PatientParts, type Writing } from "./PatientFields";
-import { aboutOf, nameOf, today } from "./text";
+import { ChoosePerson, type Found } from "./ChoosePerson";
+import { CHECK, PatientContacts, PatientParts, type Writing } from "./PatientFields";
+import { aboutOf, nameOf, numberText, today } from "./text";
 import { useCatalog } from "./use-catalog";
 
 const EMPTY: PatientData = {
@@ -55,7 +61,6 @@ const dataOf = ({
   version: _version,
   createdAt: _createdAt,
   updatedAt: _updatedAt,
-  here: _here,
   ...rest
 }: Patient): PatientData => ({
   ...rest,
@@ -67,6 +72,8 @@ function wrongIn(
   data: PatientData,
   badDays: readonly string[],
   required: readonly string[],
+  /** They have to show who they are. */
+  identified: boolean,
 ): Record<string, string> {
   const wrong: Record<string, string> = {};
   for (const key of missingIn(data, required))
@@ -84,7 +91,7 @@ function wrongIn(
   if (data.unidentified) return wrong;
   if (!data.given.trim()) wrong.given = t("Escribe los nombres.");
   if (!data.family.trim()) wrong.family = t("Escribe los apellidos.");
-  if (!data.documents.some(({ number }) => number.trim()))
+  if (identified && !data.documents.some(({ number }) => number.trim()))
     wrong.document = t("Escribe el número, o marca «Paciente sin identificar».");
   return wrong;
 }
@@ -108,61 +115,157 @@ type Page = Omit<
   "name" | "children" | "foot" | "panes" | "onSubmit"
 >;
 
-/** A new patient, in the place of what asked for them. */
+/** What is known of somebody, and what was written of them where nothing was. */
+const joined = (known: PatientData, written: PatientData): PatientData => {
+  const had = known.documents.filter((one) => one.number);
+  const papers = written.documents.filter(
+    (one) => one.number.trim() && !had.some((other) => other.type === one.type),
+  );
+  const documents = [...had, ...papers].slice(0, 5);
+  return {
+    ...known,
+    given: known.given || written.given,
+    family: known.family || written.family,
+    sex: known.sex === "unknown" ? written.sex : known.sex,
+    born: known.born ?? written.born,
+    bornAbout: known.born ? known.bornAbout : written.bornAbout,
+    documents: documents.length ? documents : EMPTY.documents,
+    phone: known.phone || written.phone,
+    email: known.email || written.email,
+    address: known.address || written.address,
+    contacts: known.contacts.length ? known.contacts : written.contacts,
+    more: { ...written.more, ...known.more },
+  };
+};
+
+/**
+ * A new patient or a new person, in the place of what asked for them. A patient may be somebody of
+ * Personas: their data are there already, and what is missing is written.
+ */
 export function NewPatient({
   orgId,
+  person = false,
+  start,
   onBack,
   onSaved,
   onTell,
 }: {
   orgId: string;
+  person?: boolean;
+  /** What is known of them. */
+  start?: Partial<PatientData>;
   onBack: () => void;
   onSaved: (id: string) => void;
   onTell: (change: { dirty: boolean }) => void;
 }) {
   const [pane, setPane] = useState(IDENTITY);
+  const [taken, setTaken] = useState<(Found & { data: PatientData }) | null>(null);
+  /** While somebody is looked for, what was written. */
+  const [finding, setFinding] = useState<PatientData | null>(null);
+  const [error, setError] = useState("");
+  const take = ({ patient, kin }: Found, written: PatientData) => {
+    setFinding(null);
+    // They have a record: it is that one.
+    if (patient.number !== null) return onSaved(patient.id);
+    setPane(IDENTITY);
+    setTaken({ patient, kin, data: joined(dataOf(patient), written) });
+  };
   return (
-    <PatientEditor
-      orgId={orgId}
-      pane={pane}
-      onPane={setPane}
-      page={() => ({ title: t("Nuevo paciente"), onBack })}
-      onSaved={onSaved}
-      onTell={onTell}
-    />
+    <>
+      {finding ? (
+        <ChoosePerson
+          orgId={orgId}
+          title={t("Elegir una persona")}
+          makes={false}
+          onBack={() => setFinding(null)}
+          onChosen={(found) => take(found, finding)}
+          onTell={onTell}
+        />
+      ) : null}
+      <div className={finding ? "hidden" : "h-full"}>
+        <PatientEditor
+          key={taken?.patient.id ?? ""}
+          orgId={orgId}
+          person={person}
+          patient={taken?.patient}
+          kin={taken?.kin}
+          start={taken?.data ?? (start && { ...EMPTY, ...start })}
+          pane={pane}
+          onPane={setPane}
+          page={(_, data) => ({
+            title: person ? t("Nueva persona") : t("Nuevo paciente"),
+            onBack,
+            error,
+            aside: person ? null : (
+              <button type="button" onClick={() => setFinding(data)} className={PLAIN}>
+                <UserSearch className="size-4" aria-hidden="true" />
+                {t("Elegir una persona")}
+              </button>
+            ),
+          })}
+          onTake={
+            person
+              ? undefined
+              : (id, written) =>
+                  void clinicPatient({ data: { id } })
+                    .catch(() => null)
+                    .then((answer) => {
+                      setError(answer?.ok ? "" : t(answer?.error ?? "No se pudo completar."));
+                      if (answer?.ok) take(answer, written);
+                    })
+          }
+          onSaved={onSaved}
+          onTell={onTell}
+        />
+      </div>
+    </>
   );
 }
 
-/** Who a patient is, by tabs. A new one that looks like another is asked about before it is made. */
+/** Who a person or a patient is, by tabs. A new one that looks like another is asked about before it is made. */
 export function PatientEditor({
   orgId,
+  person = false,
   patient,
+  kin = [],
+  start,
   locked = false,
   pane: wanted,
   onPane,
   page,
   more = [],
+  onTake,
   onSaved,
   onTell,
 }: {
   orgId: string;
+  /** Only what is asked of a person. Nobody is made a patient with it. */
+  person?: boolean;
+  /** Who is there already. One without a number is made a patient, if it is not `person`. */
   patient?: Patient;
+  /** Who of their family is somebody here. */
+  kin?: readonly Relative[];
+  /** What it begins with, if it is not what is kept of them. */
+  start?: PatientData;
   /** To look at, and not to change. */
   locked?: boolean;
   /** The tab in sight; none is the first. */
   pane: string;
   onPane: (pane: string) => void;
   /** The top of it. */
-  page: (dirty: boolean) => Page;
+  page: (dirty: boolean, data: PatientData) => Page;
   /** The tabs that come after those of who they are. */
   more?: readonly Pane[];
+  /** Somebody who is only a person looks like the new one, and is them. */
+  onTake?: (id: string, written: PatientData) => void;
   onSaved: (id: string) => void;
   onTell: (change: { dirty: boolean }) => void;
 }) {
   const pane = wanted || IDENTITY;
   const box = useRef<HTMLDivElement>(null);
   const [id] = useState(() => patient?.id ?? uuid());
-  const first = () => (patient ? dataOf(patient) : EMPTY);
+  const enrols = !person && patient?.number === null;
+  const first = () => start ?? (patient ? dataOf(patient) : EMPTY);
   const [data, setData] = useState<PatientData>(first);
   /** What is written as a date is not one. */
   const [badDays, setBadDays] = useState<string[]>([]);
@@ -177,9 +280,23 @@ export function PatientEditor({
   /** The catalogues of the tabs that were seen: the others do not come. */
   const [seen, setSeen] = useState([IDENTITY]);
   if (!seen.includes(pane)) setSeen([...seen, pane]);
+  /** Who of the family is being looked for, in the place of the form. */
+  const [looking, setLooking] = useState<PatientField | null>(null);
+  const [lookingDirty, setLookingDirty] = useState(false);
+  const tellLooking = useCallback(({ dirty }: { dirty: boolean }) => setLookingDirty(dirty), []);
+  const [relatives, setRelatives] = useState(kin);
   const { busy, error, setError, send } = useSending();
-  const catalog = useCatalog(orgId, 0, seen.flatMap(catalogsOf));
-  useUnsaved(dirty, onTell);
+  const catalog = useCatalog(
+    orgId,
+    0,
+    seen.flatMap(catalogsOf),
+    PATIENT_FIELDS.flatMap((field) =>
+      field.catalog === "canton" ? [data.more[field.key] ?? ""] : [],
+    ),
+  );
+  useUnsaved(dirty || lookingDirty, onTell);
+  const identified = !person || typeof patient?.number === "number";
+  const required = !identified ? [] : person ? ofPerson(catalog.required) : catalog.required;
   const set = (change: Partial<PatientData>) => {
     setSimilar([]);
     setTaken(false);
@@ -196,7 +313,7 @@ export function PatientEditor({
     setDirty(false);
     setTurn(turn + 1);
   };
-  const found = wrongIn(data, badDays, catalog.required);
+  const found = wrongIn(data, badDays, required, identified);
   const wrong = tried ? found : {};
   const writing: Writing = {
     data,
@@ -206,16 +323,21 @@ export function PatientEditor({
       setBadDays((had) => [...had.filter((one) => one !== key), ...(bad ? [key] : [])]),
     wrong,
     catalog,
+    required,
+    relatives,
+    onRelative: setLooking,
     locked,
   };
   const panes: Pane[] = [
-    ...PATIENT_PANES.map(({ id, name, parts }) => ({
+    ...(person ? PERSON_PANES : PATIENT_PANES).map(({ id, name, parts }) => ({
       id,
       name: t(name),
       wrong: Object.keys(wrong).some((key) => paneOf(key) === id),
       show: () => (
-        <fieldset key={turn} disabled={locked} className="max-w-5xl min-w-0 space-y-4">
-          {id === IDENTITY ? <Identity {...writing} patient={patient} /> : null}
+        <fieldset key={turn} disabled={locked} className="min-w-0 space-y-4">
+          {id === IDENTITY ? (
+            <Identity {...writing} patient={patient} person={person} identified={identified} />
+          ) : null}
           {id === CONTACTS ? (
             <PatientContacts {...writing} />
           ) : (
@@ -226,31 +348,41 @@ export function PatientEditor({
     })),
     ...more,
   ];
-  return (
+  const top = page(dirty, data);
+  const form = (
     <FormPage
       name="clinic-patient-form"
       dirty={dirty}
-      error={error || catalog.error}
-      {...page(dirty)}
+      {...top}
+      error={error || catalog.error || top.error}
       panes={
-        <PaneStrip label={t("Datos del paciente")} panes={panes} current={pane} onChange={onPane} />
+        <PaneStrip
+          label={person ? t("Datos de la persona") : t("Datos del paciente")}
+          panes={panes}
+          current={pane}
+          onChange={onPane}
+        />
       }
       cancel={
-        patient ? (
+        patient && dirty && !top.onBack ? (
           <button type="button" onClick={undo} className={PLAIN}>
             {t("Descartar")}
           </button>
         ) : undefined
       }
       foot={
-        locked || (patient && !dirty) ? null : (
+        locked || (patient && !dirty && !enrols) ? null : (
           <button type="submit" disabled={busy || taken} className={PRIMARY}>
-            {similar.length && !taken ? t("Es otra persona: registrar") : t("Guardar")}
+            {similar.length && !taken
+              ? t("Es otra persona: registrar")
+              : enrols
+                ? t("Registrar como paciente")
+                : t("Guardar")}
           </button>
         )
       }
       onSubmit={(event) => {
-        if (locked || (patient && !dirty)) return;
+        if (locked || (patient && !dirty && !enrols)) return;
         const at = panes.find(({ id }) => Object.keys(found).some((key) => paneOf(key) === id));
         if (at) {
           setTried(true);
@@ -263,6 +395,7 @@ export function PatientEditor({
               ...data,
               id,
               orgId,
+              person,
               ...(patient ? { version: patient.version } : {}),
               documents: data.documents.filter((one) => one.number.trim()),
               sure: similar.length > 0 && !taken,
@@ -289,26 +422,28 @@ export function PatientEditor({
             ref={(one) => one?.scrollIntoView({ block: "nearest" })}
             role="alert"
             data-ui="clinic-similar"
-            className="mb-4 max-w-5xl space-y-2"
+            className="mb-4 space-y-2"
           >
             <p className="text-sm text-danger">
-              {taken
-                ? t("Ese documento ya es de este paciente:")
-                : t("Puede que ya esté registrado:")}
+              {taken ? t("Ese documento ya está registrado:") : t("Puede que ya esté registrado:")}
             </p>
             <ul className={LIST}>
               {similar.map((one) => (
                 <li key={one.id}>
                   <button
                     type="button"
-                    onClick={() => onSaved(one.id)}
+                    onClick={() =>
+                      onTake && !patient && one.number === null
+                        ? onTake(one.id, data)
+                        : onSaved(one.id)
+                    }
                     className="w-full px-4 py-3 text-left text-sm hover:bg-elevated"
                   >
                     <span className="block font-medium [overflow-wrap:anywhere]">
                       {nameOf(one)}
                     </span>
                     <span className="text-xs text-muted">
-                      {t("N.º {0}", { 0: one.number })} · {aboutOf(one)}
+                      {numberText(one)} · {aboutOf(one)}
                     </span>
                   </button>
                 </li>
@@ -320,22 +455,58 @@ export function PatientEditor({
       </div>
     </FormPage>
   );
+  return (
+    <>
+      {looking ? (
+        <ChoosePerson
+          orgId={orgId}
+          title={t(looking.label)}
+          except={id}
+          start={
+            looking.key === "father"
+              ? { sex: "male" }
+              : looking.key === "mother"
+                ? { sex: "female" }
+                : undefined
+          }
+          onBack={() => setLooking(null)}
+          onTell={tellLooking}
+          onChosen={({ patient: one }) => {
+            setRelatives((had) => [
+              ...had.filter((other) => other.id !== one.id),
+              { id: one.id, number: one.number, name: nameOf(one) },
+            ]);
+            set({ more: { ...data.more, [looking.key]: one.id } });
+            setLooking(null);
+          }}
+        />
+      ) : null}
+      <div className={looking ? "hidden" : "h-full"}>{form}</div>
+    </>
+  );
 }
 
 /** Who they are and with what they show it: what always has to be there. */
-function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { patient?: Patient }) {
+function Identity({
+  data,
+  set,
+  wrong,
+  catalog,
+  locked,
+  patient,
+  person,
+  identified,
+}: Writing & { patient?: Patient; person: boolean; identified: boolean }) {
   const papers: Choice[] | null = catalog.choices("document");
   const paper = (at: number, change: Partial<PatientData["documents"][number]>) =>
     set({
       documents: data.documents.map((one, index) => (index === at ? { ...one, ...change } : one)),
     });
   const required = !data.unidentified;
-  const hint = required ? undefined : t("Opcional");
-  const said = useId();
   return (
     <>
       <Part title={t("Identificación")}>
-        <div className={PAIR}>
+        <div className={ROW}>
           <TextInput
             label={t("Nombres")}
             required={required}
@@ -344,7 +515,6 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
             value={data.given}
             onChange={(given) => set({ given })}
             error={wrong.given}
-            hint={hint}
           />
           <TextInput
             label={t("Apellidos")}
@@ -353,7 +523,6 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
             value={data.family}
             onChange={(family) => set({ family })}
             error={wrong.family}
-            hint={hint}
           />
           <Field label={t("Sexo")}>
             <Select value={data.sex} onChange={(sex) => set({ sex: sex as Sex })}>
@@ -364,44 +533,22 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
               ))}
             </Select>
           </Field>
-          {patient ? (
+          {typeof patient?.number === "number" ? (
             <Field label={t("N.º historia")}>
               <input disabled value={patient.number} className={INPUT} />
             </Field>
           ) : null}
-          <label className={`${CHECK} ${patient ? "" : "@2xl:mt-6"}`}>
-            <input
-              type="checkbox"
-              checked={data.unidentified}
-              aria-describedby={data.unidentified ? said : undefined}
-              onChange={(event) => set({ unidentified: event.target.checked })}
-            />
-            {t("Paciente sin identificar")}
-          </label>
+          {person ? null : (
+            <label className={`${CHECK} grow-0! basis-52! self-end`}>
+              <input
+                type="checkbox"
+                checked={data.unidentified}
+                onChange={(event) => set({ unidentified: event.target.checked })}
+              />
+              {t("Paciente sin identificar")}
+            </label>
+          )}
         </div>
-        {data.unidentified ? (
-          <ul
-            id={said}
-            data-ui="clinic-unidentified"
-            className="list-disc space-y-1 pl-5 text-sm text-muted"
-          >
-            <li>
-              {t("Todo es opcional: el nombre, el documento y los datos que pide tu organización.")}
-            </li>
-            <li>
-              {patient
-                ? t("Se identifica de forma provisional con su N.º de historia, {0}.", {
-                    0: patient.number,
-                  })
-                : t("Al guardar recibe un N.º de historia: es su identificación provisional.")}
-            </li>
-            <li>
-              {t(
-                "Cuando sepas quién es, abre esta misma ficha, escribe sus datos y quita la marca. No registres otro paciente.",
-              )}
-            </li>
-          </ul>
-        ) : null}
       </Part>
       <Part title={t("Documentos")}>
         {data.documents.map((one, index) => {
@@ -413,7 +560,7 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
               key={index}
               role="group"
               aria-label={t("Documento {0}", { 0: index + 1 })}
-              className={PAIR}
+              className={ROW}
             >
               <Pick
                 label={t("Tipo")}
@@ -429,12 +576,11 @@ function Identity({ data, set, wrong, catalog, locked, patient }: Writing & { pa
                 <div className="min-w-0 flex-1">
                   <TextInput
                     label={t("Número")}
-                    required={required && !index}
+                    required={required && identified && !index}
                     value={one.number}
                     onChange={(number) => paper(index, { number })}
                     most={40}
                     error={index ? undefined : wrong.document}
-                    hint={index ? undefined : hint}
                   />
                 </div>
                 {data.documents.length > 1 && !locked ? (

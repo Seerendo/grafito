@@ -1,10 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { CATALOGS } from "@/domain/clinic-agenda";
+import { CODE_SYSTEMS } from "@/domain/clinic-codes";
 import { REQUIRABLE } from "@/domain/clinic-fields";
 import { storableText } from "@/domain/storable";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { readCatalog, saveCatalogItem, saveRequired } from "@/server/clinic/catalog";
+import { loadCodes, readCodes } from "@/server/clinic/codes";
 import { clinicDoor } from "@/server/clinic/door";
 
 /** The catalogues of Salud (server/clinic/catalog.ts). */
@@ -12,7 +14,11 @@ import { clinicDoor } from "@/server/clinic/door";
 const id = z.string().min(1).max(80);
 const text = (most: number) => z.string().trim().max(most).transform(storableText);
 
-const orgShape = z.object({ orgId: id, kinds: z.array(z.enum(CATALOGS)).max(50).optional() });
+const orgShape = z.object({
+  orgId: id,
+  kinds: z.array(z.enum(CATALOGS)).max(50).optional(),
+  cantons: z.array(id).max(20).optional(),
+});
 export const clinicCatalog = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown) => orgShape.parse(input))
@@ -53,3 +59,24 @@ export const saveClinicRequired = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => requiredShape.parse(input))
   .handler(clinicDoor("salud", requiredShape, saveRequired));
+
+const codesShape = z.object({
+  system: z.enum(CODE_SYSTEMS),
+  query: z.string().max(120).default(""),
+  page: z.number().int().min(0).max(10_000).default(0),
+});
+export const clinicCodes = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => codesShape.parse(input))
+  .handler(clinicDoor("salud", codesShape, readCodes));
+
+const loadShape = z.object({
+  system: z.enum(CODE_SYSTEMS),
+  loadId: z.uuid(),
+  codes: z.array(z.object({ code: z.string().max(20), name: text(500) })).max(3_000),
+  file: text(200).optional(),
+});
+export const loadClinicCodes = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => loadShape.parse(input))
+  .handler(clinicDoor("salud", loadShape, loadCodes));

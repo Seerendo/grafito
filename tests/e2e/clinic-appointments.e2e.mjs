@@ -1,7 +1,7 @@
 /**
  * Citas and the catalogues of Salud in the browser: what is chosen is made where it is needed, an
  * appointment is given in three steps with the keyboard too, one that clashes offers other times,
- * and what is done with it is in the bar. Nobody here is a real person.
+ * and the agenda is the calendar of Grafito. Nobody here is a real person.
  *
  * Against the test stack: node --test tests/e2e/clinic-appointments.e2e.mjs
  */
@@ -61,6 +61,29 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     while (day.getDay() !== 1) day.setDate(day.getDate() + 1);
     const pad = (value) => String(value).padStart(2, "0");
     return `${pad(day.getDate())}/${pad(day.getMonth() + 1)}/${day.getFullYear()}`;
+  };
+  const agenda = () => page.locator('[data-ui="clinic-agenda"]:visible');
+  const events = () => agenda().locator("[data-event]:visible");
+  const card = () => page.locator('[data-ui="clinic-appointment-card"]');
+  const row = async () =>
+    (
+      await query(
+        "select starts_at, status from clinic_appointment where org_id = $1 and id not like 'otra-%'",
+        [org],
+      )
+    )[0];
+  /** The week of the first appointment, by the title: a year, a month and a day. */
+  const toWeek = async () => {
+    const [day, month, year] = (await week()).split("/").map(Number);
+    await button("Semana", agenda()).click();
+    await button("Hoy", agenda()).click();
+    for (let at = 0; at < 3; at += 1) {
+      const key = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      if (await agenda().locator(`[data-day="${key}"]`).count()) return;
+      await button("Siguiente", agenda().locator("header")).click();
+      await page.waitForTimeout(200);
+    }
+    assert.fail("that week is not reached");
   };
 
   before(async () => {
@@ -270,7 +293,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
 
   test("an appointment in three steps, with everything made on the way", async () => {
     await section("Citas");
-    await button("Nueva cita").click();
+    await button("Nueva cita").first().click();
     await booking().getByPlaceholder("Buscar paciente").fill("Elsa Ficticia");
     await booking().getByText("Ningún paciente coincide con la búsqueda.").waitFor();
     await button("Nuevo paciente", booking()).click();
@@ -306,26 +329,74 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
         (await query("select 1 from clinic_appointment where org_id = $1", [org])).length === 1,
       "one",
     );
-    // It is in the list with its time first, and in the week.
-    await button("Lista").click();
-    await tab()
-      .getByLabel("Desde")
-      .fill(await week());
-    const rows = tab().locator('[data-ui="clinic-appointments"] tbody tr');
-    await rows.getByText("Elsa Ficticia").waitFor();
-    assert.equal(await rows.locator("button").count(), 0);
-    await shot("list");
-    await button("Semana").click();
-    await tab().locator("[data-appointment]").waitFor();
+    // It is in the calendar, in each of its ways.
+    await toWeek();
+    await events().first().waitFor();
     await shot("week");
-    await button("Día").click();
-    await tab().locator("[data-appointment]").waitFor();
-    await shot("day");
+    for (const [mode, name] of [
+      ["Día", "day"],
+      ["Mes", "month"],
+      ["Lista", "list"],
+    ]) {
+      await toWeek();
+      if (mode === "Día") {
+        await events().first().click();
+        await card().getByText("Motivo inventado").waitFor();
+        await shot("card");
+        await card().getByRole("button", { name: "Cerrar" }).click();
+        await card().waitFor({ state: "detached" });
+      }
+      const [day, month] = (await week()).split("/").map(Number);
+      await button(mode, agenda()).click();
+      if (mode === "Día") {
+        await agenda().locator('[data-ui="calendar-mini"]').waitFor();
+        await button("Ir a una fecha", agenda()).count();
+        const [d, m, y] = (await week()).split("/");
+        const pick = agenda().locator(`[data-pick="${y}-${m}-${d}"]`);
+        if (!(await pick.count()))
+          await agenda().locator('[data-ui="calendar-mini"]').getByRole("button").nth(1).click();
+        await pick.click();
+      }
+      assert.ok(day && month);
+      await events().first().waitFor();
+      await shot(name);
+    }
+    // Filtered by who gives it: without them there is nothing.
+    await agenda().getByLabel("Nadie Inventado").uncheck();
+    await until(async () => (await events().count()) === 0, "nobody is looked at");
+    await agenda().getByLabel("Nadie Inventado").check();
+    await events().first().waitFor();
+  });
+
+  test("it is dragged to another time, and what cannot be goes back", async () => {
+    await toWeek();
+    const one = events().first();
+    await one.scrollIntoViewIfNeeded();
+    const was = Number((await row()).starts_at);
+    const drag = async (rows) => {
+      const box = await one.boundingBox();
+      const hour = await agenda()
+        .locator("[data-day]")
+        .first()
+        .evaluate((day) => day.getBoundingClientRect().height / 24);
+      const [x, y] = [box.x + box.width / 2, box.y + 6];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + (hour * rows) / 2, { steps: 6 });
+      await page.mouse.move(x, y + hour * rows, { steps: 6 });
+      await page.mouse.up();
+    };
+    await drag(1);
+    await until(async () => Number((await row()).starts_at) === was + 3_600_000, "an hour later");
+    await until(async () => (await agenda().getByRole("alert").count()) === 0, "nothing wrong");
+    await page.waitForTimeout(500);
+    await drag(-1);
+    await until(async () => Number((await row()).starts_at) === was, "back where it was");
   });
 
   test("one that clashes offers other times, and it is changed and cancelled from the bar", async () => {
     // Somebody takes the time while it is being confirmed.
-    await button("Nueva cita").click();
+    await button("Nueva cita").first().click();
     await booking().locator('[data-ui="clinic-finder"] button').filter({ hasText: "Elsa" }).click();
     await booking()
       .getByLabel("Fecha")
@@ -348,60 +419,64 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await clash.getByRole("button").last().click();
     await button("Confirmar cita", booking()).click();
     await booking().waitFor({ state: "detached" });
-    await button("Lista").click();
-    const rows = tab().locator('[data-ui="clinic-appointments"] tbody tr');
-    await rows.first().click();
-    await bar("Reprogramar");
+    await toWeek();
+    await until(async () => (await events().count()) === 3, "the three of them");
+    await events().first().click();
+    await button("Reprogramar", card()).click();
     await booking().getByRole("heading", { name: "Reprogramar cita" }).waitFor();
     await booking().locator('[data-ui="clinic-slots"] label').last().click();
     await button("Siguiente", booking()).click();
     await button("Guardar cambios", booking()).click();
     await booking().waitFor({ state: "detached" });
-    await rows.first().click();
-    await bar("Cancelar cita");
-    await page.getByRole("dialog").getByRole("button", { name: "Cancelar cita" }).click();
-    await rows.getByText("Cancelada").waitFor();
-    // With the keyboard: down, and Enter opens it in its tab.
-    await rows.first().focus();
-    await page.keyboard.press("ArrowDown");
+    await events().last().click();
+    await button("Cancelar cita", card()).click();
+    await page
+      .getByRole("dialog", { name: "Cancelar cita" })
+      .getByRole("button", { name: "Cancelar cita" })
+      .click();
+    await until(async () => (await events().count()) === 2, "its time is free");
+    await agenda().getByRole("combobox", { name: "Estado" }).selectOption({ label: "Cancelada" });
+    await until(async () => (await events().count()) === 1, "it is there when it is asked for");
+    // With the keyboard too: Enter shows it, and from there to its tab.
+    await events().first().focus();
     await page.keyboard.press("Enter");
+    await button("Abrir", card()).click();
     await page.locator('[data-ui="clinic-appointment"]:visible').waitFor();
     await shot("appointment");
+    await section("Citas");
+    await agenda().getByRole("combobox", { name: "Estado" }).selectOption("");
   });
 
-  test("they come and are admitted, and the patient says it", async () => {
+  test("they come and are seen, and the patient says it", async () => {
     await query(
-      `update clinic_appointment set starts_at = $2::bigint
+      `update clinic_appointment set starts_at = $2::bigint, status = 'booked'
        where id = 'otra-' || $1`,
       [org, Date.now() - 60_000],
     );
     await section("Citas");
-    await button("Hoy").click();
-    const row = tab().locator('[data-ui="clinic-appointments"] tbody tr').first();
-    await until(
-      async () => (await tab().locator('[data-ui="clinic-appointments"] tbody tr').count()) === 1,
-      "only the one of today",
-    );
-    await row.click();
-    await bar("Registrar llegada");
-    await row.getByText("Llegó").waitFor();
-    await bar("Ver ficha");
+    await button("Día", agenda()).click();
+    await button("Hoy", agenda()).click();
+    await until(async () => (await events().count()) === 1, "the one of today");
+    await events().first().click();
+    await button("Registrar llegada", card()).click();
+    await card().getByText("Llegó").waitFor();
+    await button("Marcar como atendida", card()).click();
+    await card().getByText("Atendida", { exact: true }).waitFor();
+    await button("Ver ficha", card()).click();
     const patient = page.locator('[data-ui="clinic-patient"]:visible');
     await pane("Citas", patient);
-    await patient.locator('[data-ui="clinic-patient-appointments"]').getByText("Llegó").waitFor();
+    await patient
+      .locator('[data-ui="clinic-patient-appointments"]')
+      .getByText("Atendida")
+      .waitFor();
     await shot("patient");
-    await pane("Admisiones", patient);
-    await patient.locator('[data-ui="clinic-visits"]').getByText("En espera").waitFor();
-    await section("Pacientes");
-    await button("Todos").click();
-    await tab().locator('[data-ui="clinic-patients"]').getByText("En espera").waitFor();
-    await shot("patients");
   });
 
   test("a tab keeps its draft, what is chosen and where it was; the window asks before closing", async () => {
+    await section("Pacientes");
     await tab().locator('[data-ui="clinic-patients"] tbody tr').first().click();
     await section("Citas");
-    await button("Nueva cita").click();
+    await button("Nueva cita").first().click();
     await booking().locator('[data-ui="clinic-finder"] button').filter({ hasText: "Elsa" }).click();
     await booking().getByLabel("Duración en minutos").fill("45");
     await section("Pacientes");
@@ -422,8 +497,8 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
       [768, 1024],
     ]) {
       await page.setViewportSize({ width, height });
-      for (const view of ["Día", "Semana", "Lista"]) {
-        await button(view).click();
+      for (const view of ["Día", width < 640 ? "3 días" : "Semana", "Mes", "Lista"]) {
+        await button(view, agenda()).click();
         await page.waitForTimeout(300);
         await shot(`${view}-${width}`);
         const extra = await tab().evaluate((one) => one.scrollWidth - one.clientWidth);

@@ -26,7 +26,6 @@ let orgs: Functions;
 let switches: typeof import("../../src/server/switches.ts");
 let crypto: typeof import("../../src/server/crypto.ts");
 let rotation: typeof import("../../src/server/secret-rotation.ts");
-let service: string;
 let elsa: string;
 
 const as = async (who: string, name: string, data: object = {}) => clinic[name]!({ as: who, data });
@@ -110,7 +109,7 @@ test("it starts off, only administrators have it, and Admisión goes with Salud"
   assert.deepEqual(roles, [{ role_id: "admin" }]);
   await bad("ada", "clinicReach", {}, /desactivada/);
   await turn("salud-admision", true);
-  await bad("ada", "admissionBoard", { orgId: "norte" }, /desactivada/);
+  await bad("ada", "saveClinicPatient", patient(), /desactivada/);
   await turn("salud", true);
   assert.deepEqual((await good("ada", "clinicReach")).centres, [
     { id: "norte", name: "norte", institution: "norte" },
@@ -173,6 +172,7 @@ test("the same document is the same patient; one who looks alike is asked about"
   assert.ok(sure.id);
   const [{ n }] = (await sql`select count(*)::int as n from clinic_patient`) as [{ n: number }];
   assert.equal(n, 2);
+  await bad("ada", "saveClinicPatient", patient({ documents: [] }), /obligatorios/);
   // In another institution it is another patient.
   assert.ok((await good("eva", "saveClinicPatient", patient({ orgId: "sur" }))).id);
 });
@@ -239,6 +239,21 @@ test("the catalogues come when they are asked for, and what is taken out stays w
   const put = (data: object) => good("root", "saveClinicCatalog", { orgId: "norte", ...data });
   const canton = async (name: string, parentId: string) =>
     (await put({ kind: "canton", name, details: { parentId } })).item;
+  // The official ones: all the cantons, and only the parishes of those that are chosen.
+  const cantons = await items("canton");
+  assert.equal(cantons.length, 223);
+  const cuenca = cantons.find((one: any) => one.code === "0101");
+  assert.deepEqual([cuenca.name, cuenca.details.parentId], ["Cuenca", "province-01"]);
+  const parishes = (
+    await good("uno", "clinicCatalog", {
+      orgId: "norte-uno",
+      kinds: ["parish"],
+      cantons: [cuenca.id],
+    })
+  ).items;
+  assert.ok(parishes.length > 20 && parishes.length < 60);
+  assert.ok(parishes.every((one: any) => one.details.parentId === cuenca.id));
+  assert.equal((await items("parish")).length, 1285);
   const quito = await canton("Cantón Inventado", "province-17");
   const same = await canton("Cantón Inventado", "province-01");
   assert.notEqual(quito.code, same.code, "of another province it may be called the same");
@@ -275,7 +290,12 @@ test("the catalogues come when they are asked for, and what is taken out stays w
     /catálogo/,
   );
   await assert.rejects(as("ada", "saveClinicPatient", { ...data, more: { nada: "1" } }));
-  await bad("ada", "saveClinicPatient", { ...data, version: 2, more: { travel: "x" } }, /Revisa/);
+  await bad(
+    "ada",
+    "saveClinicPatient",
+    { ...data, version: 2, more: { siblingOrder: "x" } },
+    /Revisa/,
+  );
 });
 
 test("an institution says what it asks for, and who is there already stays as they are", async () => {
@@ -324,7 +344,7 @@ test("an institution says what it asks for, and who is there already stays as th
   });
   await ask([]);
   await good("ada", "saveClinicPatient", { ...change, version: 2 });
-  await assert.rejects(as("ada", "saveClinicPatient", one({ documents: [] })), "always identified");
+  await bad("ada", "saveClinicPatient", one({ id: randomUUID(), documents: [] }), /obligatorios/);
 });
 
 test("what was written before there were tabs is read as it is now", () => {
@@ -335,131 +355,147 @@ test("what was written before there were tabs is read as it is now", () => {
   assert.deepEqual([read.more, "contactName" in read], [{}, false]);
 });
 
-test("they come, are cared for and go, one step at a time", async () => {
+test("everybody is a person, and a patient is one with a number", async () => {
+  const somebody = (more: object = {}) =>
+    patient({
+      given: "Paula",
+      family: "Persona",
+      born: null,
+      documents: [],
+      person: true,
+      ...more,
+    });
+  const paula = somebody();
+  await bad("leo", "saveClinicPatient", paula, /rol/);
+  await good("ada", "saveClinicPatient", paula);
+  const read = async (id = paula.id) => (await good("ada", "clinicPatient", { id })).patient;
+  assert.equal((await read()).number, null);
+  const listed = async (people: boolean) =>
+    (await good("ada", "clinicPatients", { orgId: "norte", query: "paula", people })).patients
+      .length;
+  assert.deepEqual([await listed(false), await listed(true)], [0, 1]);
   await bad(
     "ada",
-    "saveClinicCatalog",
-    { orgId: "norte", kind: "service", name: "Medicina" },
-    /rol/,
+    "saveClinicPatient",
+    somebody({ id: randomUUID(), unidentified: true }),
+    /Revisa/,
   );
-  service = (
-    await good("root", "saveClinicCatalog", { orgId: "norte", kind: "service", name: "Medicina" })
-  ).item.id;
-  await bad(
-    "root",
-    "saveClinicCatalog",
-    { orgId: "norte", kind: "service", name: "medicina" },
-    /Ya hay/,
-  );
-  const arrival = {
-    id: randomUUID(),
+  // To be a patient they have to show who they are, and they are given the next number.
+  const enrols = { ...paula, version: 1, person: false };
+  await bad("ada", "saveClinicPatient", enrols, /obligatorios/);
+  const documents = [{ type: "national", number: "PAULA-1" }];
+  await good("ada", "saveClinicPatient", { ...enrols, documents });
+  const { number } = await read();
+  assert.ok(number > 1);
+  assert.equal(await listed(false), 1);
+  assert.equal((await accesses(paula.id)).at(-2)!.action, "create");
+  // The form of a person takes nothing away from whoever is a patient already.
+  await good("ada", "saveClinicPatient", { ...paula, documents, version: 2 });
+  assert.equal((await read()).number, number);
+  await bad("ada", "saveClinicPatient", { ...paula, version: 3 }, /obligatorios/);
+  // A patient that is registered at once is somebody of Personas too.
+  const people = await good("ada", "clinicPatients", {
     orgId: "norte",
-    patientId: elsa,
-    serviceId: service,
-    kind: "ambulatory",
-    reason: "Dolor inventado",
-  };
-  await good("ada", "recordClinicArrival", arrival);
-  await good("ada", "recordClinicArrival", arrival);
-  await bad("ada", "recordClinicArrival", { ...arrival, id: randomUUID() }, /ya está en ese/);
-  await bad("leo", "recordClinicArrival", { ...arrival, id: randomUUID() }, /rol/);
-  await bad("leo", "admissionBoard", { orgId: "norte" }, /rol/);
-  await bad("eva", "recordClinicArrival", { ...arrival, orgId: "sur" }, /no está/);
-  const [nemo] = (await good("ada", "clinicPatients", { orgId: "norte", query: "nemo" })).patients;
-  await good("ada", "recordClinicArrival", {
-    ...arrival,
-    id: randomUUID(),
-    patientId: nemo.id,
-    kind: "emergency",
+    query: "elisa",
+    people: true,
   });
-  const { waiting } = await good("ada", "admissionBoard", { orgId: "norte" });
-  assert.deepEqual(
-    waiting.map((one: any) => [one.patient.given, one.reason, one.service]),
-    [
-      ["Nemo", "Dolor inventado", "Medicina"],
-      ["Elisa", "Dolor inventado", "Medicina"],
-    ],
-  );
-  const step = (status: string, who = "ada") =>
-    as(who, "moveClinicEncounter", { id: arrival.id, status });
-  assert.match((await step("finished")).error, /Otra persona/);
-  assert.match((await step("in-progress", "eva")).error, /no está/);
-  assert.equal((await step("in-progress")).ok, true);
-  assert.match((await step("cancelled")).error, /Otra persona/);
-  await bad(
-    "root",
-    "saveClinicCatalog",
-    { id: service, orgId: "norte", kind: "service", name: "Medicina", active: false },
-    /todavía tiene/,
-  );
-  assert.equal((await step("finished")).ok, true);
-  const { encounters } = await good("ada", "patientEncounters", { id: elsa });
-  assert.equal(encounters[0].status, "finished");
-  assert.ok(encounters[0].startedAt && encounters[0].endedAt);
-  // Once out, they may come again.
-  await good("ada", "recordClinicArrival", { ...arrival, id: randomUUID() });
-});
-
-test("the admissions: those here now or all, found by their patient, a page at a time", async () => {
-  const board = async (more: object = {}, who = "ada") =>
-    good(who, "admissionBoard", { orgId: "norte", ...more });
-  const of = (answer: any) => answer.waiting.map((one: any) => one.patient.given).sort();
-  assert.deepEqual(of(await board()), ["Elisa", "Nemo"]);
-  assert.deepEqual(of(await board({ all: true })), ["Elisa", "Elisa", "Nemo"]);
-  assert.deepEqual(of(await board({ all: true, query: "0102-03" })), ["Elisa", "Elisa"]);
-  assert.deepEqual(of(await board({ query: "1" })), ["Elisa"], "by their number");
-  assert.deepEqual(of(await board({ query: "nadie" })), []);
-  assert.deepEqual(of(await board({ page: 1 })), []);
-  await bad("eva", "admissionBoard", { orgId: "norte", all: true }, /acceso/);
+  assert.equal(people.patients.length, 1);
   const numbers = async (order: string) =>
     (await good("ada", "clinicPatients", { orgId: "norte", order })).patients.map(
       (one: any) => one.number,
     );
-  assert.deepEqual(await numbers("number"), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(await numbers("-number"), [6, 5, 4, 3, 2, 1]);
+  const up = await numbers("number");
+  assert.deepEqual(
+    up,
+    [...up].sort((one, other) => one - other),
+  );
+  assert.deepEqual(await numbers("-number"), [...up].reverse());
   await assert.rejects(numbers("data"));
 });
 
-test("what an admission says is changed while it goes on, and what it said is kept", async () => {
-  const { waiting } = await good("ada", "admissionBoard", { orgId: "norte", query: "elisa" });
-  const id = waiting[0].id;
-  const read = () => good("ada", "clinicEncounter", { id });
-  const first = await read();
-  assert.deepEqual(
-    [first.admission.patient.given, first.admission.reason, first.orgId, first.events.length],
-    ["Elisa", "Dolor inventado", "norte", 1],
-  );
-  const change = {
-    id,
-    seq: first.events[0].seq,
-    serviceId: service,
-    kind: "emergency",
-    reason: "Dolor en otra parte",
+test("the family are persons, nobody is above themselves, and only ids go to the graph", async () => {
+  const relative = async (given: string, more: object = {}) => {
+    const one = patient({
+      given,
+      family: "Parentela",
+      born: null,
+      documents: [],
+      person: true,
+      sure: true,
+      more,
+    });
+    await good("ada", "saveClinicPatient", one);
+    return one;
   };
-  await bad("leo", "clinicEncounter", { id }, /rol/);
-  await bad("eva", "clinicEncounter", { id }, /no está/);
-  await bad("leo", "changeClinicEncounter", change, /rol/);
-  await bad("eva", "changeClinicEncounter", change, /no está/);
-  await bad("ada", "changeClinicEncounter", { ...change, serviceId: "x" }, /servicio/);
-  await good("ada", "changeClinicEncounter", change);
-  await bad("ada", "changeClinicEncounter", change, /Otra persona/);
-  const now = await read();
-  assert.deepEqual(
-    [now.admission.kind, now.admission.reason, now.events[0].status, now.admission.status],
-    ["emergency", "Dolor en otra parte", "changed", "arrived"],
-  );
-  const [{ before }] = (await sql`
-    select before from clinic_encounter_event where seq = ${now.events[0].seq}`) as any;
-  assert.ok(before);
-  assert.equal(before.includes("Dolor"), false);
-  const ended = (await good("ada", "patientEncounters", { id: elsa })).encounters.at(-1);
-  const { events } = await good("ada", "clinicEncounter", { id: ended.id });
+  await sql`delete from clinic_graph_queue`;
+  const abuela = await relative("Abuela");
+  const madre = await relative("Madre", { mother: abuela.id });
+  const hija = await relative("Hija", { mother: madre.id });
+  const seen = await good("ada", "clinicPatient", { id: hija.id });
+  assert.deepEqual(seen.kin, [{ id: madre.id, number: null, name: "Madre Parentela" }]);
+  const change = (one: any, more: object, version = 1) => ({ ...one, more, version });
+  const own = change(abuela, { mother: abuela.id });
+  await bad("ada", "saveClinicPatient", own, /Elige a alguien/);
+  await bad("ada", "saveClinicPatient", change(abuela, { mother: hija.id }), /antepasado/);
+  await bad("ada", "saveClinicPatient", change(abuela, { mother: "Una tal" }), /Elige a alguien/);
+  const [stranger] = await sql<{ id: string }>`
+    select id from clinic_patient where org_id = 'sur' limit 1`;
   await bad(
     "ada",
-    "changeClinicEncounter",
-    { ...change, id: ended.id, seq: events[0].seq },
-    /terminó/,
+    "saveClinicPatient",
+    change(abuela, { mother: stranger!.id }),
+    /Elige a alguien/,
   );
+  const kin = await sql`select person_id, kind, relative_id from clinic_kin order by kind`;
+  assert.equal(kin.length, 2);
+  const queued = await sql<{ person_id: string }>`select person_id from clinic_graph_queue`;
+  assert.deepEqual(
+    queued.map((one) => one.person_id),
+    [madre.id, hija.id],
+  );
+  // Taking it away is written again too, and the same twice is not.
+  await good("ada", "saveClinicPatient", change(hija, { mother: madre.id }));
+  assert.equal((await sql`select 1 from clinic_graph_queue`).length, 2);
+  await good("ada", "saveClinicPatient", change(hija, {}, 2));
+  assert.equal((await sql`select 1 from clinic_graph_queue`).length, 3);
+  assert.deepEqual((await good("ada", "clinicPatient", { id: hija.id })).kin, []);
+});
+
+test("the official lists: an administrator brings them, everybody of Salud reads them", async () => {
+  const load = (codes: object[], more: object = {}) => ({
+    system: "icd10",
+    loadId: randomUUID(),
+    codes,
+    file: "lista-oficial.csv",
+    ...more,
+  });
+  const read = async (query = "", more: object = {}) =>
+    good("leo", "clinicCodes", { system: "icd10", query, ...more });
+  assert.deepEqual([(await read()).codes, (await read()).source], [[], null]);
+  const first = load([
+    { code: "X00", name: "Categoría inventada" },
+    { code: "X00.1", name: "Dólor inventado de prueba" },
+  ]);
+  await bad("ada", "loadClinicCodes", first, /administrador/);
+  await bad("root", "loadClinicCodes", load([{ code: "nada", name: "x" }]), /no es de esa/);
+  await bad("root", "loadClinicCodes", load([]), /no es de esa/);
+  const loadId = randomUUID();
+  await good("root", "loadClinicCodes", {
+    ...first,
+    loadId,
+    codes: [first.codes[0]],
+    file: undefined,
+  });
+  await good("root", "loadClinicCodes", { ...first, loadId, codes: [first.codes[1]] });
+  const { codes, source, loads } = await read("dolor PRUEBA");
+  assert.deepEqual(codes, [{ code: "X001", name: "Dólor inventado de prueba" }]);
+  assert.deepEqual([source.file, source.codes, loads], ["lista-oficial.csv", 2, false]);
+  assert.equal((await read("x00.1")).codes.length, 1);
+  assert.equal((await good("root", "clinicCodes", { system: "loinc" })).codes.length, 0);
+  // What the next file does not have is not offered any more.
+  await good("root", "loadClinicCodes", load([{ code: "X00", name: "Otro nombre" }]));
+  assert.deepEqual((await read()).codes, [{ code: "X00", name: "Otro nombre" }]);
+  await bad("nil", "clinicCodes", { system: "icd10" }, /permiso|acceso|rol/);
 });
 
 test("who saw a patient is written, shown to whoever supervises, and stays", async () => {
@@ -470,7 +506,7 @@ test("who saw a patient is written, shown to whoever supervises, and stays", asy
   await bad("ada", "clinicAccesses", { id: elsa }, /rol/);
   const shown = (await good("root", "clinicAccesses", { id: elsa })).accesses;
   assert.equal(shown[0].action, "open");
-  for (const table of ["clinic_access", "clinic_patient_version", "clinic_encounter_event"])
+  for (const table of ["clinic_access", "clinic_patient_version"])
     for (const text of [`delete from ${table}`, `update ${table} set at = 0`])
       await assert.rejects(sql.query(text), /only added to/);
 });
@@ -487,10 +523,12 @@ test("nothing of a patient is in the database as it is, nor in the activity", as
       "inventada",
       "Elisa",
       "Nemo",
-      "Dolor",
+      "Paula",
+      "Parentela",
       "1984-03-05",
       "555 0100",
-      "0102",
+      "0102-0304",
+      "01020304",
     ])
       assert.equal(all.includes(secret), false, `${secret} in ${name}`);
   }
@@ -519,7 +557,7 @@ test("without Admisión the patients are there; without Salud, nothing", async (
   await bad("ada", "clinicPatient", { id: elsa }, /desactivada/);
   await turn("salud", true);
   await turn("salud-admision", true);
-  assert.equal((await good("ada", "patientEncounters", { id: elsa })).encounters.length, 2);
+  await good("ada", "clinicPatient", { id: elsa });
 });
 
 test("an organization with patients is not deleted, not even from above; an empty one is", async () => {

@@ -16,7 +16,7 @@ const LISTS = [
   ["suffix", "Sufijos", "El título, detrás del nombre."],
   ["nationality", "Nacionalidades", "La nacionalidad de una persona."],
   ["country", "Países", "El país donde vive el paciente."],
-  ["province", "Provincias", "De nacimiento, de residencia y de adscripción."],
+  ["province", "Provincias", "De nacimiento y de residencia."],
   ["canton", "Cantones", "Los de cada provincia."],
   ["parish", "Parroquias", "Las de cada cantón."],
   ["stay", "Motivos de residencia", "Por qué vive en el país quien es de otro."],
@@ -32,9 +32,6 @@ const LISTS = [
   ["language", "Idiomas", "Los que habla el paciente."],
   ["religion", "Religiones", "La religión del paciente."],
   ["benefit", "Tipos de bono", "La ayuda social que recibe."],
-  ["ascription", "Tipos de adscripción", "Por qué le corresponde un establecimiento."],
-  ["transport", "Medios de transporte", "Cómo llega al establecimiento."],
-  ["facility", "Establecimientos de salud", "Donde se adscribe el paciente."],
 ] as const;
 export type CatalogKind = (typeof LISTS)[number][0];
 export const CATALOGS = LISTS.map(([id]) => id) as [CatalogKind, ...CatalogKind[]];
@@ -111,7 +108,7 @@ export const APPOINTMENT_NAMES: Record<AppointmentStatus, string> = {
   noshow: "No vino",
   cancelled: "Cancelada",
 };
-export type AppointmentMove = "arrived" | "noshow" | "cancelled";
+export type AppointmentMove = "arrived" | "fulfilled" | "noshow" | "cancelled";
 /** What may be done with one now. Who was given for absent may still come, or be given another time. */
 export function movesOf(
   { status, start }: { status: AppointmentStatus; start: number },
@@ -125,12 +122,14 @@ export function movesOf(
       "change",
       "cancelled",
     ];
+  if (status === "arrived") return ["fulfilled"];
   return status === "noshow" ? [...(near ? (["arrived"] as const) : []), "change"] : [];
 }
 export const EVENT_NAMES: Record<string, string> = {
   booked: "Programada",
   changed: "Cambiada",
   arrived: "Llegó",
+  fulfilled: "Atendida",
   noshow: "No vino",
   cancelled: "Cancelada",
 };
@@ -260,7 +259,6 @@ export type Appointment = {
   visit: string;
   reason: string;
   notes: string;
-  encounterId: string | null;
   version: number;
   patient: Patient;
 };

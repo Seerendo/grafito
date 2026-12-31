@@ -8,10 +8,10 @@ import { SearchField } from "@/components/ui/SearchField";
 import type { Patient } from "@/domain/clinic";
 import { PERMISSION } from "@/domain/permissions";
 import { NoMatch } from "./parts";
-import { aboutOf, nameOf } from "./text";
+import { aboutOf, nameOf, numberText } from "./text";
 import { usePatients } from "./use-patients";
 
-/** Finds a patient by their name, document or number, or registers whoever is not there. */
+/** Finds somebody by their name, document or number, or registers whoever is not there. */
 export function Finder({
   orgId,
   seen,
@@ -19,16 +19,24 @@ export function Finder({
   onQuery,
   onChoose,
   onNew,
+  people = false,
+  except,
 }: {
   orgId: string;
   seen: number;
   query: string;
   onQuery: (query: string) => void;
   onChoose: (patient: Patient) => void;
-  onNew: () => void;
+  /** Without it, only who is there. */
+  onNew?: () => void;
+  /** Everybody, and not only the patients. */
+  people?: boolean;
+  /** Whoever is not to be chosen. */
+  except?: string;
 }) {
   const registers = useCan(PERMISSION.clinicRegister);
-  const { found, failed, retry } = usePatients(orgId, { query }, seen);
+  const { found, failed, retry } = usePatients(orgId, { query, people }, seen);
+  const shown = found?.patients.filter((one) => one.id !== except);
   const box = useRef<HTMLDivElement>(null);
   /** The arrows go from what is written to the ones that were found, and back. */
   const keys = (event: KeyboardEvent) => {
@@ -51,21 +59,21 @@ export function Finder({
         <SearchField
           value={query}
           onChange={onQuery}
-          placeholder={t("Buscar paciente")}
+          placeholder={people ? t("Buscar persona") : t("Buscar paciente")}
           className="h-11 min-w-48 flex-1"
         />
-        {registers ? (
+        {registers && onNew ? (
           <button type="button" onClick={onNew} className={PLAIN}>
             <UserPlus className="size-4" aria-hidden="true" />
-            {t("Nuevo paciente")}
+            {people ? t("Nueva persona") : t("Nuevo paciente")}
           </button>
         ) : null}
       </div>
       {failed ? (
         <NotRead onRetry={retry} />
-      ) : found?.patients.length ? (
+      ) : shown?.length ? (
         <ul data-ui="clinic-finder" className={`${LIST} max-h-80 overflow-y-auto`}>
-          {found.patients.map((one) => (
+          {shown.map((one) => (
             <li key={one.id}>
               <button
                 type="button"
@@ -74,7 +82,7 @@ export function Finder({
               >
                 <span className="block font-medium [overflow-wrap:anywhere]">{nameOf(one)}</span>
                 <span className="text-xs text-muted">
-                  {t("N.º {0}", { 0: one.number })} · {aboutOf(one)}
+                  {numberText(one)} · {aboutOf(one)}
                 </span>
               </button>
             </li>
@@ -82,12 +90,16 @@ export function Finder({
         </ul>
       ) : found && query.trim() ? (
         <NoMatch
-          text={t("Ningún paciente coincide con la búsqueda.")}
+          text={
+            people
+              ? t("Nadie coincide con la búsqueda.")
+              : t("Ningún paciente coincide con la búsqueda.")
+          }
           onClear={() => onQuery("")}
         />
       ) : found ? (
         <p role="status" className="text-sm text-muted">
-          {t("Todavía no hay pacientes.")}
+          {people ? t("Todavía no hay personas.") : t("Todavía no hay pacientes.")}
         </p>
       ) : null}
     </div>
@@ -109,7 +121,7 @@ export function Chosen({
       <p className="min-w-48 flex-1 text-sm">
         <span className="block font-medium [overflow-wrap:anywhere]">{nameOf(patient)}</span>
         <span className="text-xs text-muted">
-          {t("N.º {0}", { 0: patient.number })} · {aboutOf(patient)}
+          {numberText(patient)} · {aboutOf(patient)}
         </span>
       </p>
       {onOpen ? (

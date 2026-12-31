@@ -4580,3 +4580,18 @@ Inventario, the first module made only with the registry.
 | What was looked for is not written as their name nor their document (`clinic.e2e.mjs`, `clinic-appointments.e2e.mjs`) | ✅     |
 | Each contact and each button that takes a document out says which one (`clinic.e2e.mjs`)                              | ✅     |
 | Escape on a draft, and going on with it: what was written stays (`clinic.e2e.mjs`)                                    | ✅     |
+
+### Round 247: persons and their family, the calendar in Citas, and the official lists
+
+| Test                                                                                                                                                       | Result   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Everybody is a person and a patient is one with a number; the form of a person takes nothing away from a patient (`clinic.test.ts`)                        | ✅       |
+| The family: somebody of the same institution, nobody above themselves, and what changes is queued for the graph (`clinic.test.ts`, `graph/clinic.test.ts`) | ✅       |
+| Against the test stack, Grafeno holds as many relations as the database, by ids                                                                            | ✅       |
+| 223 cantons and 1,285 parishes of INEC, and only those of the cantons that are chosen (`clinic.test.ts`)                                                   | ✅       |
+| The files of ICD-10 and LOINC read in the browser: zip, workbook, table, other letters, and files that are not (`clinic-codes.test.ts`)                    | ✅       |
+| The official file of ICD-10 of INEC in the test stack: 18,444 codes in 1.4 s                                                                               | ✅       |
+| The official file of LOINC, which needs an account: only an invented one with its shape was tried                                                          | —        |
+| In the browser: a mother registered from the form, a person made a patient, forms from side to side at 1280 and 1920 px (`clinic.e2e.mjs`, 15)             | ✅       |
+| In the browser: the agenda by day, week, month and list, an appointment dragged, changed, cancelled and seen (`clinic-appointments.e2e.mjs`, 10)           | ✅       |
+| Choosing a person for a new patient lost the document that was written                                                                                     | ✅ Fixed |

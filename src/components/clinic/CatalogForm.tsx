@@ -1,7 +1,7 @@
 import { Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { intl, t } from "@/app/i18n";
-import { INPUT, TextInput } from "@/components/modules/fields";
+import { INPUT, ROW, TextInput } from "@/components/modules/fields";
 import { FormPage } from "@/components/modules/FormPage";
 import { PaneBody, PaneStrip, type Pane } from "@/components/modules/Panes";
 import { Part } from "@/components/modules/parts";
@@ -79,7 +79,7 @@ export function CatalogForm({
       wrong: Boolean(wrong.name),
       show: () => (
         <Part title={t("Datos")}>
-          <div className="grid items-start gap-x-4 gap-y-3 @2xl:grid-cols-2">
+          <div className={ROW}>
             <TextInput
               label={t("Nombre")}
               required
@@ -139,8 +139,8 @@ export function CatalogForm({
             name: t("Servicios"),
             show: () => (
               <Part title={t("Servicios que atiende")}>
-                <div className="grid gap-x-4 @2xl:grid-cols-2">
-                  <label className="flex min-h-11 items-center gap-3 text-sm @2xl:col-span-2">
+                <div className={ROW}>
+                  <label className="flex min-h-11 items-center gap-3 text-sm basis-full!">
                     <input
                       type="checkbox"
                       checked={!data.serviceIds.length}
@@ -246,7 +246,7 @@ export function CatalogForm({
         });
       }}
     >
-      <div ref={box} className="max-w-5xl">
+      <div ref={box}>
         <PaneBody panes={panes} current={pane} />
       </div>
     </FormPage>

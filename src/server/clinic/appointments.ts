@@ -17,7 +17,6 @@ import {
 import type { ClinicCentre } from "@/domain/clinic";
 import { PERMISSION } from "@/domain/permissions";
 import type { Sql } from "@/lib/db";
-import { moduleOn } from "@/server/switches";
 import { catalogOf } from "./catalog";
 import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./door";
 import type { ClinicContext } from "./door";
@@ -27,17 +26,16 @@ import { openKey, seal, unseal, type PatientKey } from "./seal";
 /** Citas: who comes, when, to whom and where. */
 const GONE = "Esa cita no está.";
 const CHANGED = "Otra persona cambió esta cita. Mírala de nuevo.";
-const MOST = 500;
+const MOST = 2_000;
 
-/** Whether they were seen is said by the encounter that began when they came. */
+/** Of those from when there were admissions, whether they were seen is said by theirs. */
 const STATUS = `case when a.status = 'arrived' and e.status = 'finished' then 'fulfilled'
   else a.status end`;
 const LISTED = `select a.id, a.org_id as "orgId", o.name as centre, a.starts_at as start, a.minutes,
     ${STATUS} as status, a.service_id as "serviceId", s.name as service,
     a.professional_id as "professionalId", w.name as professional,
     a.room_id as "roomId", coalesce(r.name, '') as room, a.visit_id as "visitId",
-    coalesce(v.name, '') as visit, a.reason, a.notes, a.encounter_id as "encounterId",
-    a.version as "appointmentVersion", p.id as "patientId", p.org_id as org, p.key, p.data,
+    coalesce(v.name, '') as visit, a.reason, a.notes, a.version as "appointmentVersion", p.id as "patientId", p.org_id as org, p.key, p.data,
     p.number, p.version, p.created_at as created, p.updated_at as updated
   from clinic_appointment a join app_org o on o.id = a.org_id
     join clinic_service s on s.id = a.service_id
@@ -69,17 +67,23 @@ const appointmentOf = (row: Row): Appointment => {
     visit: row.visit,
     reason: open(key, `appointment-reason:${row.id}`, row.reason),
     notes: open(key, `appointment-notes:${row.id}`, row.notes),
-    encounterId: row.encounterId,
     version: Number(row.appointmentVersion),
     patient: patientOf({ ...row, id: row.patientId }),
   };
+};
+
+/** In the agenda, who it is and how to call them: a month of a centre is many. */
+const listed = (row: Row): Appointment => {
+  const one = appointmentOf(row);
+  return { ...one, patient: { ...one.patient, address: "", contacts: [], more: {} } };
 };
 
 export type AgendaAsk = {
   orgId: string;
   from: number;
   to: number;
-  professionalId?: string;
+  /** Without them, everybody. */
+  professionals?: string[];
   serviceId?: string;
   status?: AppointmentStatus;
 };
@@ -88,12 +92,19 @@ export async function readAgenda(context: ClinicContext, ask: AgendaAsk) {
   await requireCentre(context, ask.orgId, "salud-citas");
   const rows = await context.sql.query<Row>(
     `${LISTED} where a.org_id = $1 and a.starts_at >= $2::bigint and a.starts_at < $3::bigint
-      and ($4 = '' or a.professional_id = $4) and ($5 = '' or a.service_id = $5)
+      and ($4 = '' or a.professional_id = any(string_to_array($4, ','))) and ($5 = '' or a.service_id = $5)
       and ($6 = '' or ${STATUS} = $6)
      order by a.starts_at, a.id limit ${MOST + 1}`,
-    [ask.orgId, ask.from, ask.to, ask.professionalId ?? "", ask.serviceId ?? "", ask.status ?? ""],
+    [
+      ask.orgId,
+      ask.from,
+      ask.to,
+      ask.professionals?.join() ?? "",
+      ask.serviceId ?? "",
+      ask.status ?? "",
+    ],
   );
-  const appointments = rows.slice(0, MOST).map(appointmentOf);
+  const appointments = rows.slice(0, MOST).map(listed);
   if (appointments.length)
     await wasSeen(context.sql, context.actor, {
       orgId: ask.orgId,
@@ -247,6 +258,8 @@ export async function saveAppointment(context: ClinicContext, input: Appointment
   const { row: patient, key } = await patientFor(context, input.patientId);
   if (patient.org !== centre.institution)
     throw new ClinicError("Ese paciente es de otra institución.");
+  if (patient.number === null)
+    throw new ClinicError("Esa persona todavía no es paciente: regístrala primero.");
   const { id, version, orgId, serviceId, professionalId, roomId, visitId, minutes, start } = input;
   const items = await catalogOf(sql, centre);
   const chosen = (kind: CatalogItem["kind"], wanted: string | undefined) =>
@@ -385,7 +398,7 @@ const happened = (
   insert into clinic_appointment_event (appointment_id, action, before, actor_id, actor_name, at)
   values (${id}, ${action}, ${before}, ${actor.id}, ${actor.name}, ${Date.now()}::bigint)`;
 
-/** They came, did not come, or it is cancelled. Whoever comes is admitted, where Admisión is. */
+/** They came, were seen, did not come, or it is cancelled. */
 export async function moveAppointment(
   context: ClinicContext,
   { id, version, to }: { id: string; version: number; to: AppointmentMove },
@@ -393,55 +406,22 @@ export async function moveAppointment(
   requireKey(context, PERMISSION.clinicAppoint);
   const { sql, actor } = context;
   const centres = await centresOf(context, "salud-citas");
-  const admits =
-    to === "arrived" &&
-    actor.can(PERMISSION.clinicRegister) &&
-    (await moduleOn(sql, "salud-admision"))
-      ? new Set((await centresOf(context, "salud-admision")).map((one) => one.id))
-      : new Set<string>();
-  const now = Date.now();
   return sql.transaction(async (tx) => {
     const [row] = await tx<{
       org: string;
       patientId: string;
-      serviceId: string;
       status: AppointmentStatus;
       start: unknown;
-      reason: string;
       version: number;
-      key: string;
     }>`
-      select a.org_id as org, a.patient_id as "patientId", a.service_id as "serviceId", a.status,
-        a.starts_at as start, a.reason, a.version, p.key
-      from clinic_appointment a join clinic_patient p on p.id = a.patient_id
-      where a.id = ${id} for update of a`;
+      select org_id as org, patient_id as "patientId", status, starts_at as start, version
+      from clinic_appointment where id = ${id} for update`;
     if (!row || !centres.some((one) => one.id === row.org)) throw new ClinicError(GONE);
     if (row.status === to) return { id };
     if (Number(row.version) !== version) throw new ClinicError(CHANGED);
-    if (!movesOf({ status: row.status, start: Number(row.start) }, now).includes(to))
+    if (!movesOf({ status: row.status, start: Number(row.start) }, Date.now()).includes(to))
       throw new ClinicError("Eso no se puede hacer ahora con esa cita.");
-    let encounterId: string | null = null;
-    if (admits.has(row.org)) {
-      const [there] = await tx<{ id: string }>`
-        select id from clinic_encounter where patient_id = ${row.patientId}
-          and service_id = ${row.serviceId}
-          and status in ('arrived', 'triaged', 'in-progress', 'onleave')`;
-      encounterId = there?.id ?? crypto.randomUUID();
-      if (!there) {
-        const key = openKey(row.patientId, row.key);
-        const reason = open(key, `appointment-reason:${id}`, row.reason);
-        await tx`
-          insert into clinic_encounter (id, org_id, patient_id, service_id, kind, status, reason,
-            arrived_at)
-          values (${encounterId}, ${row.org}, ${row.patientId}, ${row.serviceId}, 'ambulatory',
-            'arrived', ${close(key, `reason:${encounterId}`, reason)}, ${now}::bigint)`;
-        await tx`insert into clinic_encounter_event (encounter_id, status, actor_id, actor_name, at)
-          values (${encounterId}, 'arrived', ${actor.id}, ${actor.name}, ${now}::bigint)`;
-        await wasSeen(tx, actor, { orgId: row.org, patientId: row.patientId, action: "arrive" });
-      }
-    }
-    await tx`update clinic_appointment set status = ${to}, version = version + 1,
-      encounter_id = ${encounterId} where id = ${id}`;
+    await tx`update clinic_appointment set status = ${to}, version = version + 1 where id = ${id}`;
     await happened(tx, context, id, to);
     await wasSeen(tx, actor, { orgId: row.org, patientId: row.patientId, action: "rebook" });
     return { id };

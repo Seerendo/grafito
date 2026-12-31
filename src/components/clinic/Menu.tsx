@@ -67,9 +67,7 @@ export function Menu({
         return (
           <li key={id}>
             {opens ? (
-              <div
-                className={`flex ${current ? "bg-accent/15 shadow-[inset_2px_0_0_var(--color-accent)]" : "hover:bg-elevated"}`}
-              >
+              <div className={`flex rounded-md ${current ? "bg-accent/15" : "hover:bg-elevated"}`}>
                 <button
                   type="button"
                   aria-current={current ? "page" : undefined}
@@ -100,7 +98,7 @@ export function Menu({
                 aria-expanded={open}
                 onClick={() => setClosed((had) => flip(had, id))}
                 style={pad}
-                className={`${row} gap-1.5 text-left hover:bg-elevated`}
+                className={`${row} gap-1.5 rounded-md text-left hover:bg-elevated`}
               >
                 {label}
               </button>
@@ -127,7 +125,7 @@ export function Menu({
           className="min-w-0 flex-1 bg-transparent pl-2 text-sm caret-accent outline-none placeholder:indent-1 placeholder:text-faint"
         />
       </label>
-      <div className="min-h-0 flex-1 overflow-y-auto py-1">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1">
         {first.length ? (
           <div data-ui="clinic-starred" className="mb-1 border-b border-line pb-1">
             {draw(first, 0)}

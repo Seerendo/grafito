@@ -6,6 +6,9 @@ for notes, files and portfolios; Grafeno holds their links, resolved, so
 neither the browser nor the server has to read every document to draw the
 graph or to list who links to a note.
 
+With **Salud** on, a namespace apart (`….clinic`) holds who is the father, the mother or the spouse of whom, by ids
+and with no name. No screen reads it yet.
+
 ## Turn it on or off
 
 With Docker Compose the `grafeno` service starts with everything else and

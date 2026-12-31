@@ -22,6 +22,7 @@ export const AppointmentState = ({ status }: { status: AppointmentStatus }) => (
 
 const MOVES: Record<AppointmentMove | "change", string> = {
   arrived: "Registrar llegada",
+  fulfilled: "Marcar como atendida",
   noshow: "No vino",
   change: "Reprogramar",
   cancelled: "Cancelar cita",

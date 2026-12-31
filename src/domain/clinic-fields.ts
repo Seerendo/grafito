@@ -10,7 +10,7 @@ export type PatientField = {
   key: string;
   label: string;
   /** `text` if it is not said. */
-  kind?: "text" | "catalog" | "day" | "number" | "tel" | "email" | "yes" | "percent";
+  kind?: "text" | "catalog" | "day" | "number" | "tel" | "email" | "yes" | "percent" | "person";
   catalog?: CatalogKind;
   /** The field its choices are of: the cantons of that province. */
   within?: string;
@@ -158,6 +158,27 @@ export const PATIENT_PANES: readonly PatientPane[] = [
     ],
   },
   {
+    id: "family",
+    name: "Familia",
+    parts: [
+      {
+        name: "Familia",
+        fields: [
+          { key: "father", label: "Padre", kind: "person", most: 160 },
+          { key: "mother", label: "Madre", kind: "person", most: 160 },
+          {
+            key: "spouse",
+            label: "Cónyuge",
+            kind: "person",
+            most: 160,
+            when: ({ more }) => Boolean(more.civil) && !ALONE.includes(more.civil!),
+          },
+          { key: "siblingOrder", label: "Lugar que ocupa entre los hermanos", kind: "number" },
+        ],
+      },
+    ],
+  },
+  {
     id: "extra",
     name: "Datos adicionales",
     parts: [
@@ -245,24 +266,6 @@ export const PATIENT_PANES: readonly PatientPane[] = [
             ["Tipo de identificación del titular", "Número de identificación del titular"],
             covered,
           ),
-        ],
-      },
-      {
-        name: "Familia",
-        fields: [
-          {
-            key: "spouse",
-            label: "Nombre del cónyuge",
-            most: 160,
-            when: ({ more }) => Boolean(more.civil) && !ALONE.includes(more.civil!),
-          },
-          { key: "siblingOrder", label: "Lugar que ocupa entre los hermanos", kind: "number" },
-          { key: "father", label: "Nombre del padre", most: 160 },
-          { key: "mother", label: "Nombre de la madre", most: 160 },
-          ...paper("mother", [
-            "Tipo de identificación de la madre",
-            "Número de identificación de la madre",
-          ]),
         ],
       },
       {
@@ -379,50 +382,35 @@ export const PATIENT_PANES: readonly PatientPane[] = [
     ],
   },
   { id: "contacts", name: "Datos de contacto", parts: [] },
-  {
-    id: "ascription",
-    name: "Adscripción",
-    parts: [
-      {
-        name: "Adscripción",
-        fields: [
-          {
-            key: "ascription",
-            label: "Tipo de adscripción",
-            kind: "catalog",
-            catalog: "ascription",
-            when: local("country"),
-          },
-          {
-            key: "facility",
-            label: "Establecimiento de salud",
-            kind: "catalog",
-            catalog: "facility",
-            when: local("country"),
-          },
-          ...place("facility", local("country")),
-          {
-            key: "transport",
-            label: "Medio de transporte",
-            kind: "catalog",
-            catalog: "transport",
-            when: local("country"),
-          },
-          {
-            key: "travel",
-            label: "Tiempo de desplazamiento en minutos",
-            kind: "number",
-            when: local("country"),
-          },
-        ],
-      },
-    ],
-  },
 ];
 
 export const PATIENT_FIELDS: readonly PatientField[] = PATIENT_PANES.flatMap(({ parts }) =>
   parts.flatMap(({ fields }) => fields),
 );
+/** Who is whose. Each one is a person too, and what is kept is their id (domain/clinic.ts). */
+export const KIN = ["father", "mother", "spouse"] as const;
+/** What is asked of somebody who is not a patient, or not yet. */
+export const PERSON_PANES: readonly PatientPane[] = PATIENT_PANES.filter(({ id }) =>
+  ["personal", "birth", "home", "family"].includes(id),
+);
+const OF_PERSON = new Set(
+  PERSON_PANES.flatMap(({ parts }) => parts.flatMap(({ fields }) => fields.map(({ key }) => key))),
+);
+/** Of what is required, what the form of a person can say. */
+export const ofPerson = (required: readonly string[]): string[] =>
+  required.filter((key) => OF_PERSON.has(key));
+/** They were asked once. Whoever has them keeps them. */
+export const RETIRED: readonly string[] = [
+  "ascription",
+  "facility",
+  "facilityProvince",
+  "facilityCanton",
+  "facilityParish",
+  "transport",
+  "travel",
+  "motherPaperType",
+  "motherPaper",
+];
 /** At least one of them, as a field that may be required. */
 export const CONTACTS = "contacts";
 export const MOST_CONTACTS = 5;

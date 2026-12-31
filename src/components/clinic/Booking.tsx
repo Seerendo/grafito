@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { t } from "@/app/i18n";
-import { DayInput, TextArea, TextInput } from "@/components/modules/fields";
+import { DayInput, ROW, TextArea, TextInput } from "@/components/modules/fields";
 import { FormPage } from "@/components/modules/FormPage";
 import { Part, Problem } from "@/components/modules/parts";
 import { Pick } from "@/components/modules/Pick";
@@ -43,7 +43,7 @@ export function Booking({
   patient?: Patient;
   /** The one that is changed. */
   appointment?: Appointment;
-  /** Where the agenda was pressed. */
+  /** Where the agenda was pressed. Without a professional it is only a day. */
   wanted?: Slot;
   onBack: () => void;
   onMade: (id: string) => void;
@@ -74,7 +74,8 @@ export function Booking({
     appointment && appointment.start > Date.now()
       ? { start: appointment.start, professionalId: appointment.professionalId }
       : undefined;
-  const [slot, setSlot] = useState<Slot | null>(own ?? wanted ?? null);
+  const pressed = wanted?.professionalId ? wanted : undefined;
+  const [slot, setSlot] = useState<Slot | null>(own ?? pressed ?? null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -91,7 +92,7 @@ export function Booking({
   const dirty =
     JSON.stringify({ ...data, day: "" }) !== JSON.stringify({ ...had, day: "" }) ||
     patient?.id !== given?.id ||
-    (slot && slotKey(slot)) !== ((own ?? wanted) ? slotKey((own ?? wanted)!) : null);
+    (slot && slotKey(slot)) !== ((own ?? pressed) ? slotKey((own ?? pressed)!) : null);
   useUnsaved(dirty || registering.dirty, onTell);
 
   const services = catalog.choices("service", appointment?.serviceId);
@@ -210,7 +211,7 @@ export function Booking({
           }
           onSubmit={next}
         >
-          <div ref={box} tabIndex={-1} className="max-w-5xl space-y-4 outline-none">
+          <div ref={box} tabIndex={-1} className="space-y-4 outline-none">
             <ol aria-label={t("Pasos")} className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
               {STEPS.map((name, at) => (
                 <li
@@ -256,7 +257,7 @@ export function Booking({
             ) : step === 1 ? (
               <>
                 <Part title={t("Servicio y profesional")}>
-                  <div className="grid items-start gap-x-4 gap-y-3 @2xl:grid-cols-2">
+                  <div className={ROW}>
                     <Pick
                       label={t("Servicio")}
                       required

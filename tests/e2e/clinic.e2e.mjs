@@ -1,6 +1,6 @@
 /**
- * Salud and Admisión in the browser: turned on by an administrator, one icon with its sections, a
- * patient registered once, and their arrival until they go. Nobody here is a real person.
+ * Salud in the browser: turned on by an administrator, one icon with its sections, persons and
+ * their family, and a patient registered once. Nobody here is a real person.
  *
  * Against the test stack: node --test tests/e2e/clinic.e2e.mjs
  */
@@ -30,6 +30,8 @@ describe("clinic", { timeout: 300_000 }, () => {
   let ada;
   let leo;
   let start;
+  /** The invented list is taken out again. */
+  let brought = false;
 
   const enabled = async () =>
     Object.fromEntries(
@@ -87,6 +89,7 @@ describe("clinic", { timeout: 300_000 }, () => {
     await fill(box, who);
     return box;
   };
+  const list = (page) => tab(page).locator('[data-ui="clinic-patients"]');
   const closeTab = (page) =>
     page
       .locator('[data-ui="module-tabs"] [data-tab]:has([aria-selected="true"]) [data-tab-close]')
@@ -138,6 +141,10 @@ describe("clinic", { timeout: 300_000 }, () => {
     }
   });
   after(async () => {
+    if (brought) {
+      await query("delete from clinic_code where system = 'loinc'");
+      await query("delete from clinic_code_source where system = 'loinc'");
+    }
     for (const id of IDS)
       await query("update app_plugin set enabled = $2 where id = $1", [id, start[id]]);
     for (const role of [roleId, `${roleId}-mira`]) {
@@ -153,14 +160,12 @@ describe("clinic", { timeout: 300_000 }, () => {
     assert.deepEqual(await inStart(pages.ada), ["Salud"]);
     await pages.ada.goto(`${base}/clinic`);
     await pages.ada.getByText("Todavía no hay pacientes.").waitFor();
-    assert.deepEqual(await names(pages.ada), ["Pacientes", "Catálogos"]);
+    assert.deepEqual(await names(pages.ada), ["Pacientes", "Personas", "Catálogos"]);
     await flip("salud-admision", true);
     assert.deepEqual(await inStart(pages.ada), ["Salud"]);
     await pages.ada.goto(`${base}/clinic`);
-    await pages.ada.getByRole("button", { name: "Aquí ahora" }).click();
-    await pages.ada.getByText("No hay nadie esperando.").waitFor();
-    // Whoever comes is a patient: they are in the same place, and not in a section apart.
-    assert.deepEqual(await names(pages.ada), ["Pacientes", "Catálogos"]);
+    await tab(pages.ada).getByRole("button", { name: "Nuevo paciente" }).first().waitFor();
+    assert.deepEqual(await names(pages.ada), ["Pacientes", "Personas", "Catálogos"]);
   });
 
   /** Picks a row of a list, and does something with it in the bar outside. */
@@ -170,73 +175,154 @@ describe("clinic", { timeout: 300_000 }, () => {
       .getByRole("button", { name, exact: true })
       .click();
 
-  test("a service and an admission, with its patient registered on the way", async () => {
+  test("a person with a mother who is one too, and then a patient", async () => {
+    const page = pages.ada;
+    const box = tab(page).locator('[data-ui="clinic-patient-form"]:visible');
+    await section(page, "Personas");
+    await tab(page).getByText("Todavía no hay personas.").waitFor();
+    await tab(page).getByRole("button", { name: "Nueva persona" }).first().click();
+    await box.getByRole("heading", { name: "Nueva persona" }).waitFor();
+    assert.equal(await box.getByLabel("Paciente sin identificar").count(), 0);
+    await box.getByLabel("Nombres").fill("Elsa Ficticia");
+    await box.getByLabel("Apellidos").fill("Inventada");
+    await pane(box, "Familia");
+    await box.getByRole("button", { name: "Madre", exact: true }).click();
+    const choose = tab(page).locator('[data-ui="clinic-choose-person"]:visible');
+    await choose.getByRole("button", { name: "Nueva persona" }).first().click();
+    // It takes the place of the form, with what is known of her.
+    assert.equal(await box.getByLabel("Nombres").inputValue(), "");
+    assert.equal(await box.getByLabel("Sexo").inputValue(), "female");
+    await box.getByLabel("Nombres").fill("Marta Ficticia");
+    await box.getByLabel("Apellidos").fill("Inventada");
+    await box.getByRole("button", { name: "Guardar" }).click();
+    await box.getByRole("button", { name: "Madre: Marta Ficticia Inventada" }).waitFor();
+    await shot(page, "family");
+    await box.getByRole("button", { name: "Guardar" }).click();
+    const person = page.locator('[data-ui="clinic-person"]:visible');
+    await person.getByRole("heading", { name: "Elsa Ficticia Inventada" }).waitFor();
+    await shot(page, "person");
+    const kin = await query(
+      `select k.kind from clinic_kin k join clinic_patient p on p.id = k.person_id
+       where p.org_id = $1`,
+      [org],
+    );
+    assert.deepEqual(kin, [{ kind: "mother" }]);
+    // None of them is a patient.
+    await section(page, "Pacientes");
+    await tab(page).getByText("Todavía no hay pacientes.").waitFor();
+    // From a new patient, whoever is there already is chosen and their data are filled in.
+    await tab(page).getByRole("button", { name: "Nuevo paciente" }).first().click();
+    await box.getByLabel("Número").fill("0102-0304");
+    await box.getByRole("button", { name: "Elegir una persona" }).click();
+    await choose.getByPlaceholder("Buscar persona").fill("elsa");
+    await choose.locator('[data-ui="clinic-finder"] li button').first().click();
+    await until(
+      async () => (await box.getByLabel("Nombres").inputValue()) === "Elsa Ficticia",
+      "filled in",
+    );
+    assert.equal(await box.getByLabel("Número").inputValue(), "0102-0304");
+    await shot(page, "from-person");
+    await pane(box, "Datos de nacimiento");
+    await box.getByLabel("Fecha de nacimiento").fill("5/3/1984");
+    await box.getByRole("button", { name: "Registrar como paciente" }).click();
+    await page
+      .locator('[data-ui="clinic-patient"]:visible')
+      .getByRole("heading", { name: "Elsa Ficticia Inventada" })
+      .waitFor();
+    const rows = await query(
+      "select number is not null as patient, count(*)::int as n from clinic_patient where org_id = $1 group by 1 order by 1",
+      [org],
+    );
+    assert.deepEqual(rows, [
+      { patient: false, n: 1 },
+      { patient: true, n: 1 },
+    ]);
+    await section(page, "Personas");
+    const people = page.locator('[data-ui="clinic-persons"] tbody tr');
+    await until(async () => (await people.count()) === 2, "both are persons");
+    await shot(page, "persons");
+    await people.filter({ hasText: "Elsa" }).click();
+    await bar(page, "Ver paciente");
+    await page.locator('[data-ui="clinic-patient"]:visible').waitFor();
+    await closeTab(page);
+    await section(page, "Pacientes");
+    await page.locator('[data-ui="clinic-patients"]').getByText("Elsa Ficticia").waitFor();
+  });
+
+  test("the forms take all the width of the window", async () => {
+    const page = pages.ada;
+    await tab(page).getByRole("button", { name: "Nuevo paciente" }).click();
+    const box = tab(page).locator('[data-ui="clinic-patient-form"]');
+    for (const width of [1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const name of ["Datos personales", "Datos de nacimiento", "Datos de residencia"]) {
+        await pane(box, name);
+        const left = await box.evaluate((one) => {
+          const edge = one.getBoundingClientRect().right;
+          return [...one.querySelectorAll("section")]
+            .filter((part) => part.getClientRects().length)
+            .map((part) => {
+              const fields = [...part.querySelectorAll("input, select")].map(
+                (one) => one.closest("label") ?? one,
+              );
+              const right = (item) => item.getBoundingClientRect().right;
+              return Math.max(edge - right(part), right(part) - Math.max(...fields.map(right)));
+            });
+        });
+        assert.ok(left.length && left.every((extra) => extra < 80), `${name} ${width}: ${left}`);
+        await shot(page, `${name}-${width}`);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await tab(page).getByRole("button", { name: "Volver" }).click();
+  });
+
+  test("the official lists are brought by an administrator, and looked at", async () => {
     const page = pages.ada;
     await section(page, "Catálogos");
-    await tab(page).locator('[data-row="service"]').dblclick();
-    await tab(page).getByRole("button", { name: "Nuevo", exact: true }).click();
-    await tab(page).getByLabel("Nombre").fill("Medicina general");
-    await tab(page).getByRole("button", { name: "Guardar" }).click();
-    await page.locator('[data-ui="clinic-catalog"]').getByText("Medicina general").waitFor();
-    await section(page, "Pacientes");
-    await tab(page).getByRole("button", { name: "Nueva admisión" }).click();
-    const arrival = page.locator('[data-ui="clinic-arrival"]');
-    await arrival.getByLabel("Tipo de atención").selectOption({ label: "Urgencia" });
-    await arrival.getByRole("textbox", { name: "Motivo" }).fill("Dolor inventado");
-    await arrival.getByPlaceholder("Buscar paciente").fill("0102-0304");
-    await arrival.getByText("Ningún paciente coincide con la búsqueda.").waitFor();
-    await arrival.getByRole("button", { name: "Limpiar filtros" }).click();
-    await arrival.getByText("Todavía no hay pacientes.").waitFor();
-    await arrival.getByPlaceholder("Buscar paciente").fill("0102-0304");
-    await arrival.getByRole("button", { name: "Nuevo paciente" }).click();
-    const box = tab(page).locator('[data-ui="clinic-patient-form"]');
-    assert.equal(await box.getByLabel("Número").inputValue(), "", "what was looked for is not who");
-    await fill(box, {
-      document: "0102-0304",
-      given: "Elsa Ficticia",
-      family: "Inventada",
-      born: "5/3/1984",
-    });
-    await arrival
-      .locator('[data-ui="clinic-chosen"]')
-      .getByText("Elsa Ficticia Inventada")
-      .waitFor();
-    assert.equal(
-      await arrival.getByRole("textbox", { name: "Motivo" }).inputValue(),
-      "Dolor inventado",
+    await tab(page).locator('[data-row="icd10"]').dblclick();
+    await tab(page).getByRole("heading", { name: "Diagnósticos (CIE-10)" }).waitFor();
+    await tab(page).getByPlaceholder("Buscar en el catálogo").waitFor();
+    await tab(page).locator('[data-ui="clinic-codes"] > div > div:nth-child(2)').waitFor();
+    assert.equal(await page.getByRole("button", { name: "Cargar archivo oficial" }).count(), 0);
+    await tab(page).getByRole("button", { name: "Volver" }).click();
+    // The list is of the whole installation: what was there is put back.
+    const had = await query("select 1 from clinic_code_source where system = 'loinc'");
+    if (had.length) return;
+    brought = true;
+    const chief = pages.boss;
+    await chief.goto(`${base}/clinic`);
+    await section(chief, "Catálogos");
+    await tab(chief).locator('[data-row="loinc"]').dblclick();
+    await tab(chief).getByRole("button", { name: "Cargar archivo oficial" }).waitFor();
+    const lines = Array.from(
+      { length: 2_500 },
+      (_, at) => `"${at + 1}-${at % 10}","Prueba ${at + 1}","ACTIVE","Prueba inventada ${at + 1}"`,
     );
-    await shot(page, "arrival");
-    await arrival.getByRole("button", { name: "Registrar", exact: true }).click();
-    const visit = page.locator('[data-ui="clinic-visit"]:visible');
-    await visit.getByRole("heading", { name: "Elsa Ficticia Inventada" }).waitFor();
-    assert.deepEqual((await tabs(page)).slice(-1), ["Admisión: Elsa Ficticia Inventada"]);
-    await visit.getByRole("textbox", { name: "Motivo" }).fill("Otro dolor inventado");
-    await visit.getByRole("button", { name: "Guardar" }).click();
-    await pane(visit, "Historial");
-    await visit.locator('[data-ui="clinic-events"]').getByText("Datos cambiados").waitFor();
-    await shot(page, "visit");
-    await closeTab(page);
-    const board = page.locator('[data-ui="clinic-board"]');
-    await board.getByText("Otro dolor inventado").waitFor();
-    await shot(page, "board");
-    assert.equal(await board.locator("tbody button").count(), 0, "no buttons in the table");
-    await board.locator("tbody tr").click();
-    await bar(page, "Atender");
-    await board.getByText("En atención").waitFor();
-    await bar(page, "Terminar");
-    await page.getByText("No hay nadie esperando.").waitFor();
-    await tab(page).getByRole("button", { name: "Admisiones" }).click();
-    await board.getByText("Terminada").waitFor();
-    await tab(page).getByRole("button", { name: "Todos" }).click();
-    await page.locator('[data-ui="clinic-patients"]').getByText("Elsa Ficticia").waitFor();
-    await tab(page).getByRole("button", { name: "Aquí ahora" }).click();
+    const file = (name, text) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+    const input = tab(chief).locator('input[type="file"]');
+    await input.setInputFiles(file("otra.csv", "uno,dos\n1,2"));
+    await tab(chief).getByText("Ese archivo no es de esa lista.").waitFor();
+    const heads = '"LOINC_NUM","COMPONENT","STATUS","LONG_COMMON_NAME"';
+    await input.setInputFiles(file("Loinc.csv", [heads, ...lines].join("\n")));
+    await tab(chief)
+      .getByText(/2[.,\s]?500 códigos/)
+      .waitFor();
+    await tab(chief).getByText("loinc.org/license").waitFor();
+    await tab(chief).getByPlaceholder("Buscar en el catálogo").fill("inventada 2499");
+    await until(
+      async () => (await tab(chief).locator('[data-ui="clinic-codes"] tbody tr').count()) === 1,
+      "found",
+    );
+    await shot(chief, "loinc");
   });
 
   test("going back from a form asks only when something would be lost", async () => {
     const page = pages.ada;
+    await section(page, "Pacientes");
     await tab(page).getByRole("button", { name: "Nuevo paciente" }).click();
     await tab(page).getByRole("button", { name: "Volver" }).click();
-    await page.getByText("No hay nadie esperando.").waitFor();
+    await list(page).waitFor();
     await tab(page).getByRole("button", { name: "Nuevo paciente" }).click();
     await tab(page).getByLabel("Nombres").fill("Sin acabar");
     await tab(page).getByRole("button", { name: "Volver" }).click();
@@ -250,13 +336,13 @@ describe("clinic", { timeout: 300_000 }, () => {
     await sure.getByRole("button", { name: "Cancelar" }).click();
     await tab(page).getByRole("button", { name: "Volver" }).click();
     await sure.getByRole("button", { name: "Salir sin guardar" }).click();
-    await page.getByText("No hay nadie esperando.").waitFor();
+    await list(page).waitFor();
   });
 
   test("the same document opens who has it; one who looks alike is asked about", async () => {
     const page = pages.ada;
     const same = await form(page, { given: "Otra", family: "Persona", document: "01020304" });
-    await same.getByText("Ese documento ya es de este paciente:").waitFor();
+    await same.getByText("Ese documento ya está registrado:").waitFor();
     await same.locator('[data-ui="clinic-similar"]').getByRole("button").click();
     await page
       .locator('[data-ui="clinic-patient"]:visible')
@@ -282,14 +368,13 @@ describe("clinic", { timeout: 300_000 }, () => {
     const rows = await query("select count(*)::int as n from clinic_patient where org_id = $1", [
       org,
     ]);
-    assert.equal(rows[0].n, 2);
+    assert.equal(rows[0].n, 3);
   });
 
   test("nobody yet, nobody like that and not read are not the same", async () => {
     const page = pages.ada;
     await section(page, "Pacientes");
     const list = tab(page);
-    await list.getByRole("button", { name: "Todos", exact: true }).click();
     await page.setViewportSize({ width: 382, height: 800 });
     const search = list.getByPlaceholder("Buscar paciente");
     await search.fill("Nadie Así");
@@ -307,8 +392,6 @@ describe("clinic", { timeout: 300_000 }, () => {
     const box = list.locator('[data-ui="clinic-patient-form"]');
     assert.equal(await box.getByLabel("Nombres").inputValue(), "");
     await box.getByLabel("Paciente sin identificar").check();
-    await box.getByText("es su identificación provisional").waitFor();
-    assert.equal(await box.getByText("Opcional", { exact: true }).count(), 3);
     await box.getByRole("button", { name: "Añadir documento" }).click();
     await box.getByRole("button", { name: "Quitar documento 1: Cédula de identidad" }).waitFor();
     await box.getByRole("button", { name: /^Quitar documento 2: (?!Cédula)/ }).waitFor();
@@ -339,7 +422,6 @@ describe("clinic", { timeout: 300_000 }, () => {
     await list.getByRole("button", { name: "Reintentar" }).click();
     await none.waitFor();
     await none.getByRole("button", { name: "Limpiar filtros" }).click();
-    await list.getByRole("button", { name: "Aquí ahora" }).click();
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // Whoever only looks is not offered what they may not do.
@@ -356,8 +438,7 @@ describe("clinic", { timeout: 300_000 }, () => {
     await page.evaluate(() => sessionStorage.clear());
     await page.goto(`${base}/`);
     await page.goto(`${base}/clinic`);
-    await page.getByText("No hay nadie esperando.").waitFor();
-    await tab(page).getByRole("button", { name: "Todos" }).click();
+    await list(page).waitFor();
     assert.deepEqual(await tabs(page), ["Pacientes"]);
     await section(page, "Catálogos");
     assert.deepEqual(await tabs(page), ["Pacientes", "Catálogos"]);
@@ -395,16 +476,16 @@ describe("clinic", { timeout: 300_000 }, () => {
       );
     await page.locator('[data-ui="clinic-patients"]').waitFor();
     const before = await heads();
-    assert.ok(before.includes("Paciente") && !before.includes("Dirección"));
+    assert.ok(before.includes("Nombre") && !before.includes("Dirección"));
     await tab(page).getByRole("button", { name: "Columnas" }).click();
     const dialog = page.getByRole("dialog", { name: "Columnas" });
     await dialog.getByLabel("Dirección", { exact: true }).check();
     await dialog.getByLabel("Contacto", { exact: true }).uncheck();
-    await dialog.getByRole("button", { name: "Subir Paciente" }).click();
+    await dialog.getByRole("button", { name: "Subir Nombre" }).click();
     await shot(page, "columns");
     await dialog.getByRole("button", { name: "Listo" }).click();
     const after = await heads();
-    assert.equal(after[0], "Paciente");
+    assert.equal(after[0], "Nombre");
     assert.ok(after.includes("Dirección") && !after.includes("Contacto"));
     await page.reload();
     await page.locator('[data-ui="clinic-patients"]').waitFor();
@@ -442,7 +523,7 @@ describe("clinic", { timeout: 300_000 }, () => {
     await page.goto(`${base}/clinic`);
     const rows = page.locator('[data-ui="clinic-patients"] tbody tr');
     await rows.first().waitFor();
-    for (const name of ["Nuevo paciente", "Nueva admisión"])
+    for (const name of ["Nuevo paciente", "Nueva persona"])
       assert.equal(await page.getByRole("button", { name }).count(), 0);
     await page.getByPlaceholder("Buscar paciente").fill("0102");
     await until(async () => (await rows.count()) === 1, "found by document");
@@ -451,7 +532,6 @@ describe("clinic", { timeout: 300_000 }, () => {
     const patient = page.locator('[data-ui="clinic-patient"]:visible');
     await patient.getByRole("heading", { name: "Elsa Ficticia Inventada" }).waitFor();
     assert.equal(await patient.getByLabel("Nombres").isDisabled(), true);
-    assert.equal(await patient.getByRole("button", { name: "Nueva admisión" }).count(), 0);
     // On top there is only their name.
     assert.equal(await patient.locator("header").innerText(), "Elsa Ficticia Inventada");
     const [{ id }] = await query(
@@ -475,7 +555,7 @@ describe("clinic", { timeout: 300_000 }, () => {
     await menu.getByText("No hay ninguno.").waitFor();
     await menu.getByPlaceholder("Buscar en el menú").fill("");
     await section(page, "Configuración");
-    assert.deepEqual(await names(page), ["Pacientes"]);
+    assert.deepEqual(await names(page), ["Pacientes", "Personas"]);
     await section(page, "Configuración");
     await tree(page).getByRole("button", { name: "Favorito: Pacientes" }).click();
     await page.goto(`${base}/`);

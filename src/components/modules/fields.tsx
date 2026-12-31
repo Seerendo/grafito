@@ -6,6 +6,13 @@ import { readDay, writeDay } from "./day";
 export const INPUT =
   "h-11 w-full rounded-md border border-line bg-inset px-3 text-fg caret-accent outline-none aria-invalid:border-danger disabled:opacity-70";
 
+/**
+ * The fields of a part, side by side: as many as there is room for, and the last ones take what
+ * would be left over. A form goes from side to side of its window.
+ */
+export const ROW =
+  "flex flex-wrap items-start gap-x-4 gap-y-3 [&>*]:min-w-0 [&>*]:grow [&>*]:basis-72";
+
 export type FieldNames = {
   id: string;
   "aria-invalid"?: true;

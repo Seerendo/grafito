@@ -5,15 +5,23 @@ import {
   readPatientData,
   searchTerms,
   type ClinicAccess,
-  type EncounterStatus,
   type Patient,
   type PatientData,
   type PatientOrder,
+  type Relative,
 } from "@/domain/clinic";
-import { missingIn, PATIENT_FIELDS, saidOf, validSaid } from "@/domain/clinic-fields";
+import {
+  KIN,
+  missingIn,
+  ofPerson,
+  PATIENT_FIELDS,
+  saidOf,
+  validSaid,
+} from "@/domain/clinic-fields";
 import { foldText } from "@/domain/search-text";
 import { PERMISSION } from "@/domain/permissions";
 import type { Sql } from "@/lib/db";
+import { nudgeGraph } from "@/server/graph/nudge";
 import { catalogOf, requiredOf } from "./catalog";
 import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./door";
 import type { ClinicContext } from "./door";
@@ -33,12 +41,13 @@ export type PatientRow = {
   updated: unknown;
 };
 type Row = PatientRow;
+const numberOf = (row: Pick<Row, "number">) => (row.number === null ? null : Number(row.number));
 export const patientOf = (row: Row): Patient => {
   const data = readPatientData(unseal(openKey(row.id, row.key), "data", row.data));
   return {
     ...data,
     id: row.id,
-    number: Number(row.number),
+    number: numberOf(row),
     version: Number(row.version),
     createdAt: Number(row.created),
     updatedAt: Number(row.updated),
@@ -72,8 +81,8 @@ export async function searchFor(sql: Sql, institution: string, text: string) {
 const ORDERS: Record<PatientOrder, string> = {
   "-updated": "p.updated_at desc",
   updated: "p.updated_at",
-  number: "p.number",
-  "-number": "p.number desc",
+  number: "p.number nulls last",
+  "-number": "p.number desc nulls last",
 };
 
 export async function findPatients(
@@ -83,7 +92,15 @@ export async function findPatients(
     query,
     order = "-updated",
     page = 0,
-  }: { orgId: string; query: string; order?: PatientOrder; page?: number },
+    people = false,
+  }: {
+    orgId: string;
+    query: string;
+    order?: PatientOrder;
+    page?: number;
+    /** Everybody, and not only the patients. */
+    people?: boolean;
+  },
 ) {
   const { sql, actor } = context;
   const { institution } = await requireCentre(context, orgId);
@@ -92,12 +109,10 @@ export async function findPatients(
     ? await searchFor(sql, institution, text)
     : { digests: [], number: null };
   if (text && !digests.length && !number) return { patients: [], more: false };
-  const rows = await sql.query<Row & { here: EncounterStatus | null }>(
+  const rows = await sql.query<Row>(
     `select p.id, p.org_id as org, p.number, p.version, p.key, p.data,
-       p.created_at as created, p.updated_at as updated,
-       (select e.status from clinic_encounter e where e.patient_id = p.id
-          and e.status in ('arrived', 'in-progress') order by e.status desc limit 1) as here
-     from clinic_patient p where p.org_id = $1 ${
+       p.created_at as created, p.updated_at as updated
+     from clinic_patient p where p.org_id = $1 ${people ? "" : "and p.number is not null"} ${
        text
          ? `and (p.number = $4::bigint or ($5::int > 0 and p.id in (
               select t.patient_id from clinic_patient_term t
@@ -109,9 +124,7 @@ export async function findPatients(
      limit $2::int offset $3::int`,
     [institution, PAGE + 1, page * PAGE, ...(text ? [number, digests.length, lines(digests)] : [])],
   );
-  const patients = rows
-    .slice(0, PAGE)
-    .map((row) => ({ ...patientOf(row), here: row.here ?? null }));
+  const patients = rows.slice(0, PAGE).map(patientOf);
   if (patients.length)
     await wasSeen(sql, actor, { orgId, action: text ? "search" : "list", shown: patients.length });
   return { patients, more: rows.length > PAGE };
@@ -135,7 +148,20 @@ export async function patientFor(
 export async function readPatient(context: ClinicContext, id: string) {
   const { row, orgId } = await patientFor(context, id);
   await wasSeen(context.sql, context.actor, { orgId, patientId: id, action: "open" });
-  return { patient: patientOf(row), institution: row.org, orgId };
+  const patient = patientOf(row);
+  return { patient, kin: await relativesOf(context.sql, id), institution: row.org, orgId };
+}
+
+/** Those of their family that are somebody here. */
+async function relativesOf(sql: Sql, id: string): Promise<Relative[]> {
+  const rows = await sql<Row>`
+    select distinct p.id, p.org_id as org, p.number, p.version, p.key, p.data,
+      p.created_at as created, p.updated_at as updated
+    from clinic_kin k join clinic_patient p on p.id = k.relative_id where k.person_id = ${id}`;
+  return rows.map((row) => {
+    const one = patientOf(row);
+    return { id: one.id, number: one.number, name: fullName(one) };
+  });
 }
 
 export async function readAccesses(context: ClinicContext, id: string) {
@@ -155,13 +181,15 @@ export type PatientInput = PatientData & {
   orgId: string;
   /** It was told of the ones that look alike, and it is another person. */
   sure: boolean;
+  /** By the form of a person: nobody is made a patient with it. */
+  person: boolean;
 };
 
 const taken = (error: unknown) => (error as { code?: string }).code === "23505";
 
 export async function savePatient(
   context: ClinicContext,
-  { id, version, orgId, sure, ...given }: PatientInput,
+  { id, version, orgId, sure, person, ...given }: PatientInput,
 ) {
   requireKey(context, PERMISSION.clinicRegister);
   const { sql, actor } = context;
@@ -186,14 +214,23 @@ export async function savePatient(
   const data: PatientData = { ...given, documents, contacts, more };
   if (PATIENT_FIELDS.some((field) => !validSaid(field, saidOf(data, field))))
     throw new ClinicError("Revisa los datos del paciente.");
-  if (missingIn(data, await requiredOf(sql, institution)).length)
+  const [was] = await sql<{ number: unknown }>`
+    select number from clinic_patient where id = ${id} and org_id = ${institution}`;
+  // Nobody stops being a patient, so what is asked of them does not depend on the form.
+  const patient = !person || (was !== undefined && was.number !== null);
+  if (data.unidentified && !patient) throw new ClinicError("Revisa los datos del paciente.");
+  const required = patient ? await requiredOf(sql, institution) : [];
+  if (
+    (patient && !data.unidentified && !documents.length) ||
+    missingIn(data, person ? ofPerson(required) : required).length
+  )
     throw new ClinicError("Faltan datos obligatorios.");
   await requireChoices(sql, { id: orgId, institution }, more);
   const papers = documents.map((one) => digest(`d:${one.type}:${documentKey(one.number)}`));
   const text = JSON.stringify(data);
   const now = Date.now();
   try {
-    return await sql.transaction(async (tx) => {
+    const saved = await sql.transaction(async (tx) => {
       await tx`insert into clinic_institution (org_id) values (${institution}) on conflict do nothing`;
       // One after another in an institution: numbers follow, and two do not register the same.
       const [book] = await tx<{ last: unknown }>`
@@ -228,21 +265,24 @@ export async function savePatient(
           return { id: "", similar, taken: false };
         }
       }
+      const kin = await requireKin(tx, institution, id, more, had && patientOf(had).more);
       const key = had ? openKey(id, had.key) : newKey(id);
       const sealed = seal(key, "data", text);
       const next = had ? Number(had.version) + 1 : 1;
-      if (had)
-        await tx`update clinic_patient set data = ${sealed}, version = ${next},
-          updated_at = ${now}::bigint where id = ${id}`;
-      else {
-        const number = Number(book!.last) + 1;
+      const enrols = !person && (!had || numberOf(had) === null);
+      const number = enrols ? Number(book!.last) + 1 : had ? numberOf(had) : null;
+      if (enrols)
         await tx`update clinic_institution set last_number = ${number}::bigint
           where org_id = ${institution}`;
+      if (had)
+        await tx`update clinic_patient set data = ${sealed}, version = ${next},
+          number = ${number}::bigint, updated_at = ${now}::bigint where id = ${id}`;
+      else
         await tx`
           insert into clinic_patient (id, org_id, number, key, data, created_at, updated_at)
           values (${id}, ${institution}, ${number}::bigint, ${sealKey(key)}, ${sealed},
             ${now}::bigint, ${now}::bigint)`;
-      }
+      await keepKin(tx, id, kin);
       await tx`
         insert into clinic_patient_version (patient_id, version, data, actor_id, actor_name, at)
         values (${id}, ${next}, ${seal(key, `version:${next}`, text)}, ${actor.id}, ${actor.name},
@@ -257,11 +297,14 @@ export async function savePatient(
       if (terms.length)
         await tx`insert into clinic_patient_term (patient_id, digest)
           select ${id}, digest from unnest(string_to_array(${lines(terms)}, E'\\n')) digest`;
-      await wasSeen(tx, actor, { orgId, patientId: id, action: had ? "change" : "create" });
+      const action = enrols ? "create" : had ? "change" : "person";
+      await wasSeen(tx, actor, { orgId, patientId: id, action });
       return { id, similar: [] as Patient[], taken: false };
     });
+    nudgeGraph("clinic");
+    return saved;
   } catch (error) {
-    if (taken(error)) throw new ClinicError("Ese documento ya es de otro paciente.");
+    if (taken(error)) throw new ClinicError("Ese documento ya es de otra persona.");
     throw error;
   }
 }
@@ -276,10 +319,62 @@ async function requireChoices(
     catalog && more[key] ? [{ id: more[key], kind: catalog }] : [],
   );
   if (!chosen.length) return;
-  const items = await catalogOf(sql, centre, [...new Set(chosen.map(({ kind }) => kind))]);
+  const items = await catalogOf(
+    sql,
+    centre,
+    [...new Set(chosen.map(({ kind }) => kind))],
+    chosen.filter(({ kind }) => kind === "canton").map(({ id }) => id),
+  );
   const there = new Set(items.map(({ id, kind }) => `${kind} ${id}`));
   if (chosen.some(({ id, kind }) => !there.has(`${kind} ${id}`)))
     throw new ClinicError("Elige algo que esté en el catálogo.");
+}
+
+type Kin = { kind: (typeof KIN)[number]; id: string };
+/** Their family: persons of the same institution, and nobody above themselves. */
+async function requireKin(
+  tx: Sql,
+  institution: string,
+  id: string,
+  more: Record<string, string>,
+  had: Record<string, string> = {},
+): Promise<Kin[]> {
+  // Once it was only a name, and whoever has one keeps it.
+  const kin = KIN.flatMap((kind) =>
+    more[kind] && (more[kind] !== had[kind] || UUID.test(more[kind]))
+      ? [{ kind, id: more[kind] }]
+      : [],
+  );
+  if (!kin.length) return [];
+  const ids = [...new Set(kin.map((one) => one.id))];
+  const there = await tx`
+    select 1 from clinic_patient where org_id = ${institution} and id <> ${id}
+      and id = any(string_to_array(${lines(ids)}, E'\\n'))`;
+  if (there.length !== ids.length) throw new ClinicError("Elige a alguien que esté en Personas.");
+  const parents = kin.filter(({ kind }) => kind !== "spouse").map((one) => one.id);
+  const [below] = await tx`
+    with recursive above(id) as (
+      select unnest(string_to_array(${lines(parents)}, E'\\n'))
+      union select k.relative_id from clinic_kin k join above a on a.id = k.person_id
+        where k.kind <> 'spouse')
+    select 1 from above where id = ${id}`;
+  if (below) throw new ClinicError("Nadie puede ser antepasado de sí mismo: revisa la familia.");
+  return kin;
+}
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+async function keepKin(tx: Sql, id: string, kin: readonly Kin[]): Promise<void> {
+  const had = await tx<Kin>`select kind, relative_id as id from clinic_kin where person_id = ${id}`;
+  const said = (list: readonly Kin[]) =>
+    list
+      .map((one) => `${one.kind} ${one.id}`)
+      .sort()
+      .join();
+  if (said(had) === said(kin)) return;
+  await tx`delete from clinic_kin where person_id = ${id}`;
+  for (const one of kin)
+    await tx`insert into clinic_kin (person_id, kind, relative_id)
+      values (${id}, ${one.kind}, ${one.id})`;
 }
 
 const same = (one: string, other: string) => documentKey(one) === documentKey(other);

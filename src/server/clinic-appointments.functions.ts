@@ -26,7 +26,7 @@ const agendaShape = z
     orgId: id,
     from: moment,
     to: moment,
-    professionalId: maybe,
+    professionals: z.array(id).min(1).max(200).optional(),
     serviceId: maybe,
     status: z.enum(APPOINTMENT_STATUSES).optional(),
   })
@@ -87,7 +87,7 @@ export const saveClinicAppointment = createServerFn({ method: "POST" })
 const moveShape = z.object({
   id,
   version: z.number().int().positive(),
-  to: z.enum(["arrived", "noshow", "cancelled"]),
+  to: z.enum(["arrived", "fulfilled", "noshow", "cancelled"]),
 });
 export const moveClinicAppointment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

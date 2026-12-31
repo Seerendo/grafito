@@ -1,10 +1,10 @@
-import { Plus, X } from "lucide-react";
+import { Plus, UserSearch, X } from "lucide-react";
 import { t } from "@/app/i18n";
-import { DayInput, TextInput } from "@/components/modules/fields";
+import { DayInput, INPUT, Labeled, ROW, TextInput } from "@/components/modules/fields";
 import { Part, Problem } from "@/components/modules/parts";
 import { Pick } from "@/components/modules/Pick";
 import { PLAIN } from "@/components/modules/text";
-import { validBirth, type PatientContact, type PatientData } from "@/domain/clinic";
+import { validBirth, type PatientContact, type PatientData, type Relative } from "@/domain/clinic";
 import {
   CONTACTS,
   MOST_CONTACTS,
@@ -16,7 +16,6 @@ import {
 import { ageText, today } from "./text";
 import type { Catalog } from "./use-catalog";
 
-export const PAIR = "grid items-start gap-x-4 gap-y-3 @2xl:grid-cols-2";
 export const CHECK = "flex min-h-11 items-center gap-3 text-sm";
 
 /** What the panes of a patient are written with. */
@@ -29,6 +28,12 @@ export type Writing = {
   /** What is wrong, by its field. */
   wrong: Record<string, string>;
   catalog: Catalog;
+  /** What has to be said of them, by its field. */
+  required: readonly string[];
+  /** Who of their family is somebody here. */
+  relatives: readonly Relative[];
+  /** To say who that is of theirs. */
+  onRelative: (field: PatientField) => void;
   locked: boolean;
 };
 
@@ -38,9 +43,9 @@ export function PatientParts({ parts, ...writing }: Writing & { parts: readonly 
     const shown = fields.filter((field) => field.when?.(writing.data) ?? true);
     return shown.length ? (
       <Part key={name} title={t(name)}>
-        <div className={PAIR}>
+        <div className={ROW}>
           {shown.map((field) => (
-            <div key={field.key} className={field.wide ? "@2xl:col-span-2" : "min-w-0"}>
+            <div key={field.key} className={field.wide ? "basis-full!" : undefined}>
               <One field={field} {...writing} />
             </div>
           ))}
@@ -58,6 +63,9 @@ function One({
   setBadDay,
   wrong,
   catalog,
+  required,
+  relatives,
+  onRelative,
   locked,
 }: Writing & { field: PatientField }) {
   const { key, kind = "text", core } = field;
@@ -77,12 +85,12 @@ function One({
   };
   const common = {
     label: t(field.label),
-    required: !data.unidentified && catalog.required.includes(key),
+    required: !data.unidentified && required.includes(key),
     error: wrong[key],
   };
   if (kind === "yes")
     return (
-      <label className={`${CHECK} @2xl:mt-6`}>
+      <label className={`${CHECK} self-end`}>
         <input
           type="checkbox"
           checked={value === "yes"}
@@ -115,6 +123,41 @@ function One({
         ) : null}
       </>
     );
+  if (kind === "person") {
+    // Before it was somebody, it was only what they were called.
+    const name = relatives.find(({ id }) => id === value)?.name ?? value;
+    return (
+      <Labeled {...common}>
+        {(names) => (
+          <div className="flex gap-2">
+            <button
+              {...names}
+              type="button"
+              aria-label={name ? `${common.label}: ${name}` : common.label}
+              onClick={() => onRelative(field)}
+              className={`${INPUT} flex min-w-0 flex-1 items-center gap-2 text-left`}
+            >
+              <span className={`min-w-0 flex-1 truncate ${name ? "" : "text-faint"}`}>
+                {name || t("Elegir")}
+              </span>
+              <UserSearch className="size-4 shrink-0 text-faint" aria-hidden="true" />
+            </button>
+            {value && !locked ? (
+              <button
+                type="button"
+                aria-label={t("Quitar {0}", { 0: common.label })}
+                title={t("Quitar")}
+                onClick={() => say("")}
+                className="grid size-11 shrink-0 place-items-center text-muted hover:text-fg"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        )}
+      </Labeled>
+    );
+  }
   if (field.catalog) {
     const parent = field.within ? (data.more[field.within] ?? "") : undefined;
     return (
@@ -154,7 +197,7 @@ export function PatientContacts({ data, set, wrong, catalog, locked }: Writing) 
     <>
       {contacts.map((one, at) => (
         <Part key={at} title={t("Contacto {0}", { 0: at + 1 })}>
-          <div className={PAIR}>
+          <div className={ROW}>
             <TextInput
               label={t("Nombre del contacto {0}", { 0: at + 1 })}
               value={one.name}

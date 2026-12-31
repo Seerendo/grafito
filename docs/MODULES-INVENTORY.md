@@ -33,10 +33,10 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
 | `inventario`     |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
-| `salud`          |                7 |      1 |                 |                 |       2 |         |           3 |       9 |
-| `salud-admision` |                7 |        |                 |                 |         |         |           1 |       2 |
+| `salud`          |                9 |      1 |                 |                 |       2 |         |           3 |      13 |
+| `salud-admision` |                1 |        |                 |                 |         |         |           1 |       2 |
 | `salud-citas`    |                6 |        |                 |                 |         |         |           1 |       2 |
-| **Total**        |          **618** | **90** |         **105** |          **33** |  **29** |  **41** |      **56** | **243** |
+| **Total**        |          **614** | **90** |         **105** |          **33** |  **29** |  **41** |      **56** | **247** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -416,10 +416,10 @@ The first module made after the registry (phase 7), so it was not there when the
 
 A family (`within`): its parts are shown under it, and its window has their sections. [HIS-DESIGN.md](HIS-DESIGN.md).
 
-**Server functions** (7)
+**Server functions** (9)
 
 - `clinic`: clinicAccesses, clinicPatient, clinicPatients, clinicReach
-- `clinic-catalog`: clinicCatalog, saveClinicCatalog, saveClinicRequired
+- `clinic-catalog`: clinicCatalog, clinicCodes, loadClinicCodes, saveClinicCatalog, saveClinicRequired
 
 **Routes** (1): `/clinic`
 
@@ -427,15 +427,15 @@ A family (`within`): its parts are shown under it, and its window has their sect
 
 **Permissions** (3): `clinic.manage`, `clinic.supervise`, `clinic.use`
 
-**Tables** (9): `clinic_access`, `clinic_catalog`, `clinic_institution`, `clinic_patient`, `clinic_patient_document`, `clinic_patient_term`, `clinic_patient_version`, `clinic_secret`, `clinic_service`
+**Tables** (13): `clinic_access`, `clinic_catalog`, `clinic_code`, `clinic_code_source`, `clinic_graph_queue`, `clinic_institution`, `clinic_kin`, `clinic_patient`, `clinic_patient_document`, `clinic_patient_term`, `clinic_patient_version`, `clinic_secret`, `clinic_service`
 
 ## salud-admision
 
 Within `salud`.
 
-**Server functions** (7)
+**Server functions** (1)
 
-- `clinic-admission`: admissionBoard, changeClinicEncounter, clinicEncounter, moveClinicEncounter, patientEncounters, recordClinicArrival, saveClinicPatient
+- `clinic-admission`: saveClinicPatient
 
 **Permissions** (1): `clinic.register`
 

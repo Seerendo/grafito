@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { t } from "@/app/i18n";
+import { ROW } from "@/components/modules/fields";
 import { FormPage } from "@/components/modules/FormPage";
 import { PaneBody, PaneStrip, type Pane } from "@/components/modules/Panes";
 import { Part } from "@/components/modules/parts";
@@ -44,15 +45,14 @@ export function RequiredForm({
       {t(label)}
     </label>
   );
-  const grid = "grid gap-x-4 @2xl:grid-cols-2";
   const panes: Pane[] = PATIENT_PANES.map(({ id, name, parts }) => ({
     id,
     name: t(name),
     show: () => (
-      <div className="max-w-5xl space-y-4">
+      <div className="space-y-4">
         {id === "personal" ? (
           <Part title={t("Identificación")}>
-            <div className={grid}>
+            <div className={ROW}>
               {["Nombres", "Apellidos", "Documento"].map((label) => (
                 <label key={label} className={`${CHECK} text-muted`}>
                   <input type="checkbox" checked disabled readOnly />
@@ -64,7 +64,7 @@ export function RequiredForm({
         ) : null}
         {parts.map((part) => (
           <Part key={part.name} title={t(part.name)}>
-            <div className={grid}>
+            <div className={ROW}>
               {part.fields.filter(canRequire).map(({ key, label }) => box(key, label))}
             </div>
           </Part>

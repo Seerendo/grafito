@@ -25,6 +25,7 @@ const findShape = z.object({
   query: z.string().max(120).default(""),
   order: z.enum(PATIENT_ORDERS).default("-updated"),
   page: z.number().int().min(0).max(10_000).default(0),
+  people: z.boolean().default(false),
 });
 export const clinicPatients = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

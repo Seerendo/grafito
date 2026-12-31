@@ -443,7 +443,7 @@ REST API.
 
 Made for **Salud** and for those that come (`components/modules/`):
 
-- It takes the whole width. The menu on the left folds, and is remembered.
+- It takes the whole width, and so do its forms: the fields of a part share each line (`ROW` in `fields.tsx`), and no limit of width leaves a side empty. The menu on the left folds, and is remembered.
 - Tabs on top (`TabStrip`, `tabs.ts`): one click in the menu looks, in a tab the next click uses again; a double click keeps it. Closing
   one goes back to the one before. They are there after reading the page again, without the names of what they show.
 - Lists are tables (`DataTable`, `use-columns.ts`): the columns are chosen and ordered, and kept in the browser. A click selects,
@@ -451,6 +451,7 @@ Made for **Salud** and for those that come (`components/modules/`):
   always there so that the rows do not move.
 - Something new is made in the place of the list, not in a dialog (`FormPage`): its head and its buttons stay in sight and only what is between
   moves. Going back, Escape, closing the tab or the window asks only when something written would be lost. The focus goes back to where it was.
+- What a module has on days is shown with the calendar of Grafito (`components/calendar/views.tsx`), and not with one of its own.
 - What there is to say of something goes in tabs inside of it (`Panes.tsx`), and not one part under another. On top there is only its name.
 - Each field has its name in sight and what is wrong next to it (`fields.tsx`). A date is written day, month and year, and said in words below.
 - What is chosen from a list is found by writing (`Pick`), and whoever may makes another right there.

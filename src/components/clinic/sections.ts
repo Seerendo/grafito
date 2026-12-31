@@ -1,5 +1,6 @@
 import {
-  ClipboardList,
+  Contact,
+  ContactRound,
   HeartPulse,
   Settings,
   BookMarked,
@@ -13,7 +14,7 @@ import { t } from "@/app/i18n";
 import { PERMISSION, type PermissionKey } from "@/domain/permissions";
 import { foldText } from "@/domain/search-text";
 
-export type SectionId = "patients" | "appointments" | "catalogs";
+export type SectionId = "patients" | "persons" | "appointments" | "catalogs";
 export type Entry = {
   id: string;
   name: string;
@@ -39,6 +40,13 @@ export const MENU: Entry[] = [
         name: "Pacientes",
         icon: Users,
         opens: "patients",
+        permission: PERMISSION.clinicUse,
+      },
+      {
+        id: "persons",
+        name: "Personas",
+        icon: ContactRound,
+        opens: "persons",
         permission: PERMISSION.clinicUse,
       },
       {
@@ -91,18 +99,18 @@ export const sectionsFor = (can: (key: PermissionKey) => boolean): SectionId[] =
 export type Place =
   | { kind: "section"; id: SectionId }
   | { kind: "patient"; id: string }
-  | { kind: "visit"; id: string }
+  | { kind: "person"; id: string }
   | { kind: "appointment"; id: string };
 
-const VISIT = "visit-";
+const PERSON = "person-";
 const APPOINTMENT = "appointment-";
-export const visitPlace = (id: string): string => `${VISIT}${id}`;
+export const personPlace = (id: string): string => `${PERSON}${id}`;
 export const appointmentPlace = (id: string): string => `${APPOINTMENT}${id}`;
 
 export function placeOf(key: string): Place {
   const section = leaves(MENU).find((entry) => entry.opens === key);
   if (section) return { kind: "section", id: section.opens! };
-  if (key.startsWith(VISIT)) return { kind: "visit", id: key.slice(VISIT.length) };
+  if (key.startsWith(PERSON)) return { kind: "person", id: key.slice(PERSON.length) };
   if (key.startsWith(APPOINTMENT))
     return { kind: "appointment", id: key.slice(APPOINTMENT.length) };
   return { kind: "patient", id: key };
@@ -112,7 +120,7 @@ export function placeOf(key: string): Place {
 export function lookOf(key: string): { name: string; icon: LucideIcon } {
   const place = placeOf(key);
   if (place.kind === "patient") return { name: t("Paciente"), icon: User };
-  if (place.kind === "visit") return { name: t("Admisión"), icon: ClipboardList };
+  if (place.kind === "person") return { name: t("Persona"), icon: Contact };
   if (place.kind === "appointment") return { name: t("Cita médica"), icon: Ticket };
   const { name, icon } = leaves(MENU).find((entry) => entry.opens === place.id)!;
   return { name: t(name), icon };

@@ -276,8 +276,9 @@ test("the agenda by day, person, service and status", async () => {
     [480, 510, 540],
   );
   assert.equal(all[0].patient.given, "Elsa Ficticia");
+  assert.equal((await agenda({ professionals: [ids.otro, ids.nadie] })).length, 3);
   assert.equal(all[0].reason, "Motivo inventado");
-  assert.equal((await agenda({ professionalId: ids.otro })).length, 1);
+  assert.equal((await agenda({ professionals: [ids.otro] })).length, 1);
   assert.equal((await agenda({ serviceId: ids.nursing })).length, 0);
   assert.equal((await agenda({ status: "booked" })).length, 3);
   assert.equal((await agenda({ from: at("23:59"), to: at("23:59") + 1 })).length, 0);
@@ -322,7 +323,7 @@ test("whoever is needed by an appointment to come stays in use", async () => {
   );
 });
 
-test("they come and are admitted, do not come, or it is cancelled", async () => {
+test("they come and are seen, do not come, or it is cancelled", async () => {
   const id = ids.first!;
   const read = async (one = id) =>
     (await good("ada", "clinicAppointment", { id: one })).appointment;
@@ -340,13 +341,7 @@ test("they come and are admitted, do not come, or it is cancelled", async () => 
   await good("ada", "moveClinicAppointment", await move("arrived"));
   const come = await read();
   assert.equal(come.status, "arrived");
-  const board = (await good("ada", "admissionBoard", { orgId: "norte" })).waiting;
-  assert.deepEqual(
-    board.map((one: any) => [one.id, one.reason]),
-    [[come.encounterId, "Otro"]],
-  );
-  for (const status of ["in-progress", "finished"])
-    await good("ada", "moveClinicEncounter", { id: come.encounterId, status });
+  await good("ada", "moveClinicAppointment", await move("fulfilled"));
   assert.equal((await read()).status, "fulfilled");
   await bad(
     "ada",
@@ -354,14 +349,31 @@ test("they come and are admitted, do not come, or it is cancelled", async () => 
     booking({ id, version: (await read()).version }),
     /ya no se puede/,
   );
-  // Whoever only gives appointments writes that they came, and admits nobody.
   const mine = (await book({ patientId: ids.nemo, start: at("08:00") }, "cita")).id;
   await sql`update clinic_appointment set starts_at = ${Date.now()}::bigint where id = ${mine}`;
   await good("cita", "moveClinicAppointment", await move("arrived", mine));
-  assert.equal((await read(mine)).encounterId, null);
+  assert.equal((await read(mine)).status, "arrived");
   const rest = (await good("ada", "patientAppointments", { id: ids.nemo })).appointments;
   const last = rest.find((one: any) => one.status === "booked");
   await good("ada", "moveClinicAppointment", await move("cancelled", last.id));
   await bad("ada", "moveClinicAppointment", await move("arrived", last.id), /ahora/);
   await bad("eva", "clinicAppointment", { id }, /no está/);
+  // Whoever is only a person is registered first.
+  const person = randomUUID();
+  await good("ada", "saveClinicPatient", {
+    id: person,
+    orgId: "norte",
+    given: "Pía Ficticia",
+    family: "Persona",
+    sex: "unknown",
+    born: null,
+    documents: [],
+    person: true,
+  });
+  await bad(
+    "ada",
+    "saveClinicAppointment",
+    booking({ patientId: person }),
+    /todavía no es paciente/,
+  );
 });

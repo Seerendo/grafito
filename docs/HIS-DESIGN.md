@@ -1,6 +1,6 @@
 # Salud, a hospital information system: design
 
-> **Status (2026-12-30): Salud and the first part of Admisión are built** ([what there is](#what-there-is)); the rest is design. **Not for real patients yet** ([section 12](#12-before-the-first-real-patient)).
+> **Status (2026-12-30): Salud, the registration of persons and patients, and Citas are built** ([what there is](#what-there-is)); the rest is design. **Not for real patients yet** ([section 12](#12-before-the-first-real-patient)).
 > Analysed commit: `f3cc469`, version 1.0.0, 139 migrations.
 > The country and the size of the first centre are not decided ([section 14](#14-decisions)). What depends on them is marked **country**.
 
@@ -13,16 +13,16 @@ It is neither a certification nor a statement of legal compliance. Before any re
 
 Read in the code while designing this. Each one is a rule of Grafito that is right for documents and wrong for a clinical record.
 
-| #   | Today                                                                                                              | In Salud                                                                                                            |
-| --- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| S1  | An administrator holds every permission, on the server (`allows`) and in the browser (`setPermissions`)            | Running the system gives no access to a record. The permissions of Salud are **held only by a role that has them**  |
-| S2  | Whoever is in an organization sees what is of it                                                                   | Belonging is not enough: somebody opens a record because they **care for that patient**                             |
-| S3  | The log (`audit_event`) is free text, is pruned (365 days at first), and says who changed something                | Who **read** each record is kept too, apart, by patient, for as long as the record                                  |
-| S4  | A document is saved over, its versions are pruned, and it can be deleted for good                                  | What is signed is never changed nor deleted. It is corrected with another entry, and the first one stays in sight   |
-| S5  | Search, Grafeno, assistants (MCP), the API, WebDAV, public links and the federation reach the content of documents | None of them reaches a record. Each one that ever does is decided by itself                                         |
-| S6  | The bell and the mail say what something is about                                                                  | They say that there is something, and never of whom nor what                                                        |
-| S7  | Notes and tables are in clear in the database, and so are the copies unless `BACKUP_PASSWORD` is set               | What is written of a patient is encrypted in the database, and Salud does not turn on with copies in clear          |
-| S8  | One server. When it stops, one waits                                                                               | Care goes on with the system down, and what was done meanwhile is entered later ([section 11](#11-when-it-is-down)) |
+| #   | Today                                                                                                              | In Salud                                                                                                                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | An administrator holds every permission, on the server (`allows`) and in the browser (`setPermissions`)            | Running the system gives no access to a record. The permissions of Salud are **held only by a role that has them**                                                                            |
+| S2  | Whoever is in an organization sees what is of it                                                                   | Belonging is not enough: somebody opens a record because they **care for that patient**                                                                                                       |
+| S3  | The log (`audit_event`) is free text, is pruned (365 days at first), and says who changed something                | Who **read** each record is kept too, apart, by patient, for as long as the record                                                                                                            |
+| S4  | A document is saved over, its versions are pruned, and it can be deleted for good                                  | What is signed is never changed nor deleted. It is corrected with another entry, and the first one stays in sight                                                                             |
+| S5  | Search, Grafeno, assistants (MCP), the API, WebDAV, public links and the federation reach the content of documents | None of them reaches a record. Each one that ever does is decided by itself. Grafeno holds **who is whose, by ids only**, apart from the documents: decided on 2026-12-31 for the family tree |
+| S6  | The bell and the mail say what something is about                                                                  | They say that there is something, and never of whom nor what                                                                                                                                  |
+| S7  | Notes and tables are in clear in the database, and so are the copies unless `BACKUP_PASSWORD` is set               | What is written of a patient is encrypted in the database, and Salud does not turn on with copies in clear                                                                                    |
+| S8  | One server. When it stops, one waits                                                                               | Care goes on with the system down, and what was done meanwhile is entered later ([section 11](#11-when-it-is-down))                                                                           |
 
 S1 is the only one that changes the core. The others are kept inside the module.
 
@@ -211,19 +211,19 @@ What has to be searched stays out: number of record, statuses, dates and codes. 
 
 ## 6. What it takes from Grafito, and what it does not
 
-| Of Grafito                                                  | How it is used                                                                                                                                              |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accounts, second factor, roles, organizations, sessions     | As they are. The second factor is required of whoever reads records                                                                                         |
-| Inventario                                                  | Medicines are its items and the pharmacy one of its warehouses. Dispensing writes its movement **through its own server function**, in the same transaction |
-| Calendario                                                  | Shows a professional their agenda, read only: "Consulta", and never the patient's name, since a calendar is shared                                          |
-| Videollamadas                                               | The room of an appointment at a distance. Accounts only and inside, as decided, so for now between professionals and **not with patients**                  |
-| Firmas, Office                                              | Certificates and consents as PDF, kept in `clinic_file`                                                                                                     |
-| Bell, mail                                                  | "Tienes un resultado nuevo", which opens it after signing in                                                                                                |
-| Tablas, Aplicaciones                                        | **Not used** for the record: they are shared, published and saved over                                                                                      |
-| Chat                                                        | Outside. A link to a patient says nothing to whoever may not open it                                                                                        |
-| Search, Grafeno, Descubrimiento, assistants, WebDAV, API v1 | Outside. The guard of [section 10](#10-tests-that-guard-it) proves it                                                                                       |
-| Federation                                                  | Outside. Two hospitals exchange with FHIR ([section 8](#8-other-systems)), with the consent of the patient                                                  |
-| Personal data                                               | Of a member of the staff, what they did, without patients. What a patient asks for is another paper: their record, by whoever supervises                    |
+| Of Grafito                                              | How it is used                                                                                                                                              |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accounts, second factor, roles, organizations, sessions | As they are. The second factor is required of whoever reads records                                                                                         |
+| Inventario                                              | Medicines are its items and the pharmacy one of its warehouses. Dispensing writes its movement **through its own server function**, in the same transaction |
+| Calendario                                              | Shows a professional their agenda, read only: "Consulta", and never the patient's name, since a calendar is shared                                          |
+| Videollamadas                                           | The room of an appointment at a distance. Accounts only and inside, as decided, so for now between professionals and **not with patients**                  |
+| Firmas, Office                                          | Certificates and consents as PDF, kept in `clinic_file`                                                                                                     |
+| Bell, mail                                              | "Tienes un resultado nuevo", which opens it after signing in                                                                                                |
+| Tablas, Aplicaciones                                    | **Not used** for the record: they are shared, published and saved over                                                                                      |
+| Chat                                                    | Outside. A link to a patient says nothing to whoever may not open it                                                                                        |
+| Search, Descubrimiento, assistants, WebDAV, API v1      | Outside. The guard of [section 10](#10-tests-that-guard-it) proves it                                                                                       |
+| Federation                                              | Outside. Two hospitals exchange with FHIR ([section 8](#8-other-systems)), with the consent of the patient                                                  |
+| Personal data                                           | Of a member of the staff, what they did, without patients. What a patient asks for is another paper: their record, by whoever supervises                    |
 
 ## 7. What must be right in each part
 
@@ -331,20 +331,24 @@ Each one is of use by itself, goes off by default, and has its tests, documents 
 
 ### What there is
 
-Migration `0140_clinic.sql`, of phases 0 and 1:
+Migrations `0140` to `0144`, of phases 0 and 1:
 
-- The family in the registry (`within`), its icon and one window with a menu on its left, a tree: **Pacientes**, **Citas** and
-  **Configuración → Catálogos**. Admitting somebody is registering a patient who comes, so Admisión has no section apart: it adds to
-  **Pacientes** who is here now, every admission, and what makes them. What is written on top finds a line, and the starred ones go first.
+- The family in the registry (`within`), its icon and one window with a menu on its left, a tree: **Pacientes**, **Personas**, **Citas**
+  and **Configuración → Catálogos**. What is written on top finds a line, and the starred ones go first.
+- **Persons** (`0144_clinic_people.sql`): everybody Salud knows is one row of `clinic_patient`. A patient is a person with a number, so
+  every patient is a person and not every person a patient, and nobody is written twice. A person says less: who they are, birth, residence
+  and family. A new patient may be somebody of **Personas**, and what is known of them is filled in. There are no admissions: registering a
+  patient is the admission. The tables of `0140` for them stay, and nothing writes in them.
+- **Family**: the father, the mother and the spouse are persons too, found or registered from the form. Nobody may be above themselves. It is in
+  the sealed data, with its history, and as ids in `clinic_kin`, from where it goes to a namespace of Grafeno of its own (`….clinic`,
+  `server/graph/clinic-sync.ts`) without a name or a document. It is for the family tree, which has no screen yet.
 - **Patients**: registered once in each institution, with their documents, date of birth (exact or not), contact and who to call. One with a
   document that is there already is not made: the one who has it is offered. One who looks like another (the same names, or a name and
   the same date of birth) is asked about. Somebody not identified is registered too, and named later. Every version is kept.
 - **The window**: tabs, a menu that folds and tables whose columns are chosen, as in [MODULES-DESIGN.md](MODULES-DESIGN.md#the-window-of-a-module).
-  **Nueva admisión** finds a patient or registers one on the way. A patient and an admission open in their form; what an admission says is
-  changed while it goes on, and what it said before is kept, sealed (`0141_clinic_encounter_change.sql`).
-- **Arrivals**: service, consultation or emergency, reason, who waits (emergencies first), who is being seen, and when they left.
-- **What is asked of a patient** (`domain/clinic-fields.ts`), by tabs: personal data, birth, residence, additional, representative,
-  contacts and assignment. All of it is sealed with the rest, so a field is never a column. A field shows only when it makes sense for
+  A patient opens in their form, which goes from side to side of the window.
+- **What is asked of a patient** (`domain/clinic-fields.ts`), by tabs: personal data, birth, residence, family, additional,
+  representative and contacts. All of it is sealed with the rest, so a field is never a column. A field shows only when it makes sense for
   them, and what was written in it is kept. Each institution chooses which ones it requires, except their identification, which always is.
   It is looked at when somebody saves: the patients there are stay as they are, and what they lack is asked for the next time.
   Nothing is required of somebody unidentified: their number is their provisional identification, and they are named later in the same
@@ -353,27 +357,32 @@ Migration `0140_clinic.sql`, of phases 0 and 1:
   professionals, rooms and types of appointment are of each centre; the other twenty-six, which say something of a patient, of the
   institution. What they begin with is in the code (`server/clinic/catalog-start.ts`), those of Ecuador, and **each one is written in the
   database the first time somebody asks for it**: a module that is not used takes no room. Code and name are once.
-  Deleting is only logical: it is no longer offered, whatever has it keeps it, and it may be restored. What is of a patient is sealed, so
+  Cantons and parishes are those of INEC (223 and 1,285, 2026). Deleting is only logical: it is no longer offered, whatever has it keeps it, and it may be restored. What is of a patient is sealed, so
   nobody can tell who uses it, and deleting it for good would leave them without what they say. What an appointment to come needs is not
   deleted. Whoever has `clinic.manage` makes one where it is chosen.
 - **Citas** (`server/clinic/appointments.ts`): the hours of each professional, in their time zone, say the free times. Giving one holds the
   professional, the room and the patient, in that order, looks again at what is taken, and offers the nearest free times when it clashes. The
-  same function changes it, with what it said kept and sealed. Who comes is admitted if Admisión is on and whoever says it may register.
+  same function changes it, with what it said kept and sealed. Who comes is
+  marked as arrived, and then as seen. The agenda is the calendar of Grafito, with its day, week, month and list.
+- **The international lists** (`domain/clinic-codes.ts`, `server/clinic/codes.ts`): ICD-10 for diagnoses and LOINC for the laboratory, the same
+  for the whole installation. Their texts belong to WHO and PAHO, and to Regenstrief, so **they are not in this repository**: an administrator loads the official
+  file in **Catálogos**, and the browser reads it. For Ecuador, ICD-10 is in the dictionary of hospital discharges of INEC (18,444 codes). LOINC is
+  downloaded from loinc.org with a free account, after accepting its licence. Nothing uses them yet: they are for the diagnoses and the laboratory.
 - **Encryption by patient** from the first one, with search by digests, and the change of key of the installation.
 - **The log of reads**, that no screen shows until there is a part for audit, written before the answer, that the database does not let anybody change nor delete, and seen by `clinic.supervise`.
 
 Where it is not as designed, and until when:
 
-| Of the design                                      | Today                                                                                                                                                                       | Until                                  |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| S1: an administrator holds no permission of Salud  | They hold the five there are, which give who a patient is and when they came. There is no clinical record yet to protect from them                                          | `clinic.read`, in phase 2              |
-| S7: Salud does not turn on with copies in clear    | It does: what is of a patient is sealed in the copy too, and the key is not in a plain one. It does not work without the key. Nobody is asked yet to confirm a copy of it   | Before the first real patient          |
-| The reason to be with a patient, and the reserved  | Not there: whoever may see patients sees those of their institutions                                                                                                        | Phase 2                                |
-| The digest of the row before, in the log           | Not there. The database refuses changes, and somebody with its password could take that away                                                                                | Before the first real patient          |
-| A search or a list in the log                      | It says how many were shown, and not which                                                                                                                                  | Before the first real patient          |
-| Parishes and cantons of Ecuador, health facilities | Empty: they are made on the way                                                                                                                                             | When there is an official list to load |
-| `clinic_patient_id`, sex and gender, deceased      | The documents are inside the sealed data, with a digest apart; one field for sex; no deceased, nor country of a document                                                    | With the country                       |
-| Staff, triage, transfer, joining two records       | Not there. A professional is a line of a catalogue and not an account, so nobody has an agenda of their own; no waiting list, repeated appointments, holidays nor reminders | The rest of phase 1                    |
+| Of the design                                     | Today                                                                                                                                                                       | Until                         |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| S1: an administrator holds no permission of Salud | They hold the five there are, which give who a patient is and when they came. There is no clinical record yet to protect from them                                          | `clinic.read`, in phase 2     |
+| S7: Salud does not turn on with copies in clear   | It does: what is of a patient is sealed in the copy too, and the key is not in a plain one. It does not work without the key. Nobody is asked yet to confirm a copy of it   | Before the first real patient |
+| The reason to be with a patient, and the reserved | Not there: whoever may see patients sees those of their institutions                                                                                                        | Phase 2                       |
+| The digest of the row before, in the log          | Not there. The database refuses changes, and somebody with its password could take that away                                                                                | Before the first real patient |
+| A search or a list in the log                     | It says how many were shown, and not which                                                                                                                                  | Before the first real patient |
+| Health facilities                                 | There is no catalogue of them                                                                                                                                               | When something needs it       |
+| `clinic_patient_id`, sex and gender, deceased     | The documents are inside the sealed data, with a digest apart; one field for sex; no deceased, nor country of a document                                                    | With the country              |
+| Staff, triage, transfer, joining two records      | Not there. A professional is a line of a catalogue and not an account, so nobody has an agenda of their own; no waiting list, repeated appointments, holidays nor reminders | The rest of phase 1           |
 
 ## 14. Decisions
 
