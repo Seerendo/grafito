@@ -33,9 +33,10 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
 | `inventario`     |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
-| `salud`          |                6 |      1 |                 |                 |       2 |         |           3 |       8 |
+| `salud`          |                6 |      1 |                 |                 |       2 |         |           3 |       9 |
 | `salud-admision` |                7 |        |                 |                 |         |         |           1 |       2 |
-| **Total**        |          **611** | **90** |         **105** |          **33** |  **29** |  **41** |      **55** | **240** |
+| `salud-citas`    |                6 |        |                 |                 |         |         |           1 |       2 |
+| **Total**        |          **617** | **90** |         **105** |          **33** |  **29** |  **41** |      **56** | **243** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -417,7 +418,8 @@ A family (`within`): its parts are shown under it, and its window has their sect
 
 **Server functions** (6)
 
-- `clinic`: clinicAccesses, clinicPatient, clinicPatients, clinicReach, clinicServices, saveClinicService
+- `clinic`: clinicAccesses, clinicPatient, clinicPatients, clinicReach
+- `clinic-catalog`: clinicCatalog, saveClinicCatalog
 
 **Routes** (1): `/clinic`
 
@@ -425,7 +427,7 @@ A family (`within`): its parts are shown under it, and its window has their sect
 
 **Permissions** (3): `clinic.manage`, `clinic.supervise`, `clinic.use`
 
-**Tables** (8): `clinic_access`, `clinic_institution`, `clinic_patient`, `clinic_patient_document`, `clinic_patient_term`, `clinic_patient_version`, `clinic_secret`, `clinic_service`
+**Tables** (9): `clinic_access`, `clinic_catalog`, `clinic_institution`, `clinic_patient`, `clinic_patient_document`, `clinic_patient_term`, `clinic_patient_version`, `clinic_secret`, `clinic_service`
 
 ## salud-admision
 
@@ -438,3 +440,15 @@ Within `salud`.
 **Permissions** (1): `clinic.register`
 
 **Tables** (2): `clinic_encounter`, `clinic_encounter_event`
+
+## salud-citas
+
+Within `salud`.
+
+**Server functions** (6)
+
+- `clinic-appointments`: clinicAgenda, clinicAppointment, clinicSlots, moveClinicAppointment, patientAppointments, saveClinicAppointment
+
+**Permissions** (1): `clinic.appoint`
+
+**Tables** (2): `clinic_appointment`, `clinic_appointment_event`

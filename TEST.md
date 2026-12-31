@@ -4550,3 +4550,13 @@ Inventario, the first module made only with the registry.
 | `scripts/module-services.sh` stops the services of the modules that are off (625 MB) and brings them back                                                                                                                                                    | ✅     |
 | The thirteen suites it touches: `modules` (16), `stock` (6), `extensions` (4), `admin-tools` (6), `desktop-windows` (19), `calendar` (21), `projects` (9), `rules` (4), `repos` (4), `calls` (16), `desk` (5), `mail` (53)                                   | ✅     |
 | Inventario: a movement opened before the item was read again offered the same warehouse as from and to                                                                                                                                                       | ✅     |
+
+### Round 244: Citas, the catalogues, and the forms and tables of Salud
+
+| Test                                                                                                                                                                                                                                                    | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Free times by service, professional, room and patient, across a change of hour; two at once, past, out of hours; the same one sent twice; changed, with what it said sealed; came, did not come, cancelled, admitted (`clinic-appointments.test.ts`, 9) | ✅     |
+| Catalogues: what they start with, code and name once, what is needed stays in use, what is of the institution and of each centre (`clinic-appointments.test.ts`)                                                                                        | ✅     |
+| In the browser: an appointment in three steps with everything made on the way, one taken while it is confirmed, the bar, the keyboard, Escape by level, the focus back, a long name, 360, 768, 1440 and 1536×816 (`clinic-appointments.e2e.mjs`, 8)     | ✅     |
+| Making something from a choice took the focus back although whoever writes was already in another field                                                                                                                                                 | ✅     |
+| The rest of Salud with the new forms and tables (`clinic.e2e.mjs`, 12)                                                                                                                                                                                  | ✅     |

@@ -446,10 +446,13 @@ Made for **Salud** and for those that come (`components/modules/`):
 - It takes the whole width. The menu on the left folds, and is remembered.
 - Tabs on top (`TabStrip`, `tabs.ts`): one click in the menu looks, in a tab the next click uses again; a double click keeps it. Closing
   one goes back to the one before. They are there after reading the page again, without the names of what they show.
-- Lists are tables (`DataTable`, `use-columns.ts`): the columns are chosen and ordered, and kept in the browser. A click selects;
-  a double click, Enter or a tap opens.
-- Something new is made in the place of the list, not in a dialog, with **Volver** (`PageHead`). Going back, or closing the tab, asks only when
-  something written would be lost.
+- Lists are tables (`DataTable`, `use-columns.ts`): the columns are chosen and ordered, and kept in the browser. A click selects,
+  and a double click or Enter opens. There are no buttons in a table: what is done with the one selected is in a bar over it (`Bar`), which is
+  always there so that the rows do not move.
+- Something new is made in the place of the list, not in a dialog (`FormPage`): its head and its buttons stay in sight and only what is between
+  moves. Going back, Escape, closing the tab or the window asks only when something written would be lost. The focus goes back to where it was.
+- Each field has its name in sight and what is wrong next to it (`fields.tsx`). A date is written day, month and year, and said in words below.
+- What is chosen from a list is found by writing (`Pick`), and whoever may makes another right there.
 - What there is opens in its form, which is changed right there by whoever may. Colours are those of the theme.
 
 ## 8. New modules of the ERP
