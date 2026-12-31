@@ -644,6 +644,11 @@ export const en: Record<string, string> = {
   "Cambiar nombre, rol o contraseña": "Change name, role or password",
   Portafolios: "Portfolios",
   // Plugins and themes.
+  Tono: "Tone",
+  "Propio del tema": "The theme's own",
+  Claro: "Light",
+  Oscuro: "Dark",
+  "Como el sistema": "Same as the system",
   Grafo: "Graph",
   Mermaid: "Mermaid",
   Vínculos: "Links",
