@@ -6,6 +6,7 @@ import { withManualLink } from "@/domain/vault/manual-link";
 import { linkKey } from "@/domain/vault/anchor";
 import { merge3 } from "@/domain/vault/merge";
 import { descendantIds, withoutCircles } from "@/domain/vault/portfolios";
+import type { PullCursor, PullPage } from "@/domain/vault/pull-pages";
 import type { Document, ManualLink, Portfolio, SyncBase } from "@/domain/vault/types";
 import { migrateLegacyFiles, removeFile, storeIncomingFile } from "./files";
 import { ensureFileBaseline, recordFileVersion, recordVersion } from "./history";
@@ -464,6 +465,138 @@ export async function pullChanges(
       })),
     deletedPortfolios: portfolios.filter((row) => flag(row.deleted)).map((row) => row.id),
   };
+}
+
+/** Bound both SQL materialization and the serialized RPC result, including Unicode. */
+export const PULL_ROWS = 512;
+export const PULL_BYTES = 2 * 1024 * 1024;
+/** A single large row may use its own page, but must not exceed the transport budget. */
+const SINGLE_PULL_BYTES = 8 * 1024 * 1024;
+type PageRow = { id: string; candidates: unknown };
+type FolderRow = {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  deleted: unknown;
+  links_json: string | null;
+  color: string;
+};
+
+/** A second, exact JSON-byte budget accounts for escaping; never skip an oversized row. */
+function takePage<R extends PageRow, V>(
+  rows: R[],
+  value: (row: R) => V,
+): { entries: V[]; next: string | false } {
+  const entries: V[] = [];
+  let bytes = 0;
+  let last = "";
+  for (const row of rows) {
+    const entry = value(row);
+    const weight = Buffer.byteLength(JSON.stringify(entry), "utf8") + 16;
+    if (entries.length && bytes + weight > PULL_BYTES) break;
+    if (weight > SINGLE_PULL_BYTES)
+      throw new VaultError("Un documento supera el tamaño máximo de sincronización.", 413);
+    entries.push(entry);
+    bytes += weight;
+    last = row.id;
+  }
+  return { entries, next: entries.length < Number(rows[0]?.candidates ?? 0) ? last : false };
+}
+
+/**
+ * A paged pull keeps the same since on every request and reads each user's tables in id order.
+ * Rows edited while we walk can be read early, or be behind the cursor; the client retains
+ * the FIRST revision and existing settle mark, so a later pull catches those writes. No
+ * transaction or cursor is held between requests. A tombstone needs only its id.
+ */
+export async function pullChangesPage(
+  sql: Sql,
+  userId: string,
+  since: number,
+  page: PullCursor,
+): Promise<PullPage> {
+  if (page.docs === null && page.portfolios === null)
+    await migrateLegacyFiles(sql, userId, () => nextRevision(sql, userId));
+  const revision = await currentRevision(sql, userId);
+  const result: PullPage = {
+    revision,
+    docs: [],
+    deletedDocs: [],
+    portfolios: [],
+    deletedPortfolios: [],
+    next: null,
+  };
+  const next: PullCursor = { docs: false, portfolios: false };
+  if (page.docs !== false) {
+    const after = page.docs;
+    const rows = await sql<DocRow & PageRow>`
+      with candidates as (
+        select id, case when deleted then 256 else
+          1024 + octet_length(content) + octet_length(links_json) +
+          coalesce(octet_length(file_data), 0) end as weight
+        from vault_doc
+        where user_id = ${userId} and rev > ${since}
+          and (${after}::text is null or id > ${after}::text)
+        order by id limit ${PULL_ROWS + 1}
+      ), sized as (
+        select id, row_number() over (order by id) as n, count(*) over () as candidates,
+          sum(weight) over (order by id) as bytes from candidates
+      )
+      select d.id, title, kind, portfolio_id,
+        case when deleted then '' else content end as content,
+        file_name, file_mime, case when deleted then null else file_data end as file_data,
+        file_key, file_size, case when deleted then '[]' else links_json end as links_json,
+        pinned, created_at, updated_at, created_by, updated_by, deleted, s.candidates
+      from sized s join vault_doc d on d.user_id = ${userId} and d.id = s.id
+      where s.n <= ${PULL_ROWS} and (s.bytes <= ${PULL_BYTES} or s.n = 1)
+      order by d.id
+    `;
+    const selected = takePage(rows, (row) => (flag(row.deleted) ? row.id : toDocument(row)));
+    for (const entry of selected.entries) {
+      if (typeof entry === "string") result.deletedDocs.push(entry);
+      else result.docs.push(entry);
+    }
+    next.docs = selected.next;
+  }
+  if (page.portfolios !== false) {
+    const after = page.portfolios;
+    const rows = await sql<FolderRow & PageRow>`
+      with candidates as (
+        select id, case when deleted then 256 else
+          512 + octet_length(name) + coalesce(octet_length(links_json), 0) end as weight
+        from vault_portfolio
+        where user_id = ${userId} and rev > ${since}
+          and (${after}::text is null or id > ${after}::text)
+        order by id limit ${PULL_ROWS + 1}
+      ), sized as (
+        select id, row_number() over (order by id) as n, count(*) over () as candidates,
+          sum(weight) over (order by id) as bytes from candidates
+      )
+      select p.id, name, parent_id, deleted,
+        case when deleted then '[]' else links_json end as links_json, color, s.candidates
+      from sized s join vault_portfolio p on p.user_id = ${userId} and p.id = s.id
+      where s.n <= ${PULL_ROWS} and (s.bytes <= ${PULL_BYTES} or s.n = 1)
+      order by p.id
+    `;
+    const selected = takePage(rows, (row) =>
+      flag(row.deleted)
+        ? row.id
+        : {
+            id: row.id,
+            name: row.name,
+            parentId: row.parent_id,
+            links: parseLinks(row.links_json ?? "[]"),
+            color: folderColor(row.color),
+          },
+    );
+    for (const entry of selected.entries) {
+      if (typeof entry === "string") result.deletedPortfolios.push(entry);
+      else result.portfolios.push(entry);
+    }
+    next.portfolios = selected.next;
+  }
+  if (next.docs !== false || next.portfolios !== false) result.next = next;
+  return result;
 }
 
 // Read/write operations for API and AI.

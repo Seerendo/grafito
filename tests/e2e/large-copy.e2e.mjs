@@ -79,20 +79,27 @@ for (const engine of engines)
       );
     };
     /** Close the tab and open the vault again, telling how much its first pull received. */
-    async function reopen(meanwhile) {
+    async function reopen(meanwhile, waitForCopy) {
       const next = await context.newPage();
       next.setDefaultTimeout(30_000);
       await page.close({ runBeforeUnload: false });
       await meanwhile?.();
       page = next;
-      const pull = page.waitForResponse((response) =>
-        decodeURIComponent(response.url()).includes('"since"'),
-      );
+      const isPull = (response) => decodeURIComponent(response.url()).includes('"since"');
+      const bodies = [];
+      const remember = (response) => {
+        if (isPull(response)) bodies.push(response.body());
+      };
+      page.on("response", remember);
+      const pull = page.waitForResponse(isPull);
       await page.goto(`${base}/`);
       await page.locator('[data-ui="taskbar"]').waitFor();
-      const received = (await (await pull).body()).length;
+      await pull;
+      if (waitForCopy) await until(waitForCopy, "all pull pages stored");
       await page.waitForTimeout(1500);
-      return received;
+      page.off("response", remember);
+      const sizes = (await Promise.all(bodies)).map((body) => body.length);
+      return { received: sizes.reduce((sum, size) => sum + size, 0), sizes };
     }
     /** Write at the start of a note, in its own window. */
     async function write(n, text) {
@@ -127,7 +134,7 @@ for (const engine of engines)
       assert.equal(Object.keys((await copy()).docs).length, NOTES);
       const keys = await page.evaluate(() => Object.keys(localStorage).join());
       assert.doesNotMatch(keys, /grafito\.sync:/);
-      const received = await reopen();
+      const { received } = await reopen();
       assert.ok(received < 500_000, `${received} bytes received`);
     });
 
@@ -175,7 +182,7 @@ for (const engine of engines)
         "the second tab writes the copy",
       );
       assert.equal(Object.keys((await copy()).docs).length, NOTES - 1);
-      const received = await reopen();
+      const { received } = await reopen();
       assert.ok(received < 500_000, `${received} bytes received`);
     });
 
@@ -192,8 +199,13 @@ for (const engine of engines)
           }),
         who.userId,
       );
-      const received = await reopen();
+      const { received, sizes } = await reopen(
+        undefined,
+        async () => Object.keys((await copy())?.docs ?? {}).length === NOTES - 1,
+      );
       assert.ok(received > 4_000_000, `${received} bytes received`);
+      assert.ok(sizes.length > 1, "recovery used more than one page");
+      assert.ok(Math.max(...sizes) < 4_000_000, "no unbounded full response");
       await until(async () => (await copy())?.rev >= 100, "the copy is written again");
       assert.equal(Object.keys((await copy()).docs).length, NOTES - 1);
     });
