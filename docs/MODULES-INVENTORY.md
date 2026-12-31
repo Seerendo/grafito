@@ -8,35 +8,36 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 - `tests/server/modules-start.json` is this same list. `tests/server/modules.test.ts` reads the code, the tools and a
   migrated database, and fails when something has no module or has two, or when something of the list is gone.
 
-|                  | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
-| ---------------- | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
-| `nucleo`         |              169 |     25 |              26 |               6 |      14 |       4 |          24 |      65 |
-| `vinculos`       |                  |        |               2 |                 |         |         |           1 |         |
-| `grafo`          |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
-| `descubrimiento` |                4 |        |                 |               1 |         |         |           1 |       5 |
-| `mermaid`        |                  |        |                 |                 |         |         |             |         |
-| `tablas`         |               25 |      9 |              16 |                 |         |       1 |           1 |       6 |
-| `aplicaciones`   |               11 |      1 |               9 |                 |         |         |           1 |       1 |
-| `office`         |                2 |      2 |               1 |                 |         |         |           1 |         |
-| `firmas`         |                9 |        |                 |                 |         |         |           1 |       5 |
-| `dibujos`        |                2 |      1 |                 |                 |         |         |           1 |         |
-| `latex`          |                3 |        |               3 |                 |         |         |           1 |         |
-| `calendario`     |               23 |      1 |               7 |               1 |       2 |       1 |           1 |       5 |
-| `chat`           |               33 |      2 |                 |               2 |       2 |       4 |           1 |       9 |
-| `videollamadas`  |               25 |      3 |                 |               2 |       2 |       8 |           2 |       8 |
-| `correo`         |               38 |      5 |              17 |               2 |       2 |         |           1 |      15 |
-| `proyectos`      |              159 |     16 |              20 |               9 |       2 |      16 |           5 |      61 |
-| `mesa`           |               15 |      3 |                 |               4 |         |         |             |       9 |
-| `git`            |                5 |      1 |                 |               2 |         |         |           1 |       2 |
-| `api`            |                  |      5 |                 |                 |         |         |           1 |         |
-| `asistentes`     |                  |      1 |                 |                 |         |         |           1 |         |
-| `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
-| `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
-| `inventario`     |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
-| `salud`          |                9 |      1 |                 |                 |       2 |         |           3 |      13 |
-| `salud-admision` |                1 |        |                 |                 |         |         |           1 |       2 |
-| `salud-citas`    |                6 |        |                 |                 |         |         |           1 |       2 |
-| **Total**        |          **614** | **90** |         **105** |          **33** |  **29** |  **41** |      **56** | **247** |
+|                    | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
+| ------------------ | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
+| `nucleo`           |              169 |     25 |              26 |               6 |      14 |       4 |          24 |      65 |
+| `vinculos`         |                  |        |               2 |                 |         |         |           1 |         |
+| `grafo`            |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
+| `descubrimiento`   |                4 |        |                 |               1 |         |         |           1 |       5 |
+| `mermaid`          |                  |        |                 |                 |         |         |             |         |
+| `tablas`           |               25 |      9 |              16 |                 |         |       1 |           1 |       6 |
+| `aplicaciones`     |               11 |      1 |               9 |                 |         |         |           1 |       1 |
+| `office`           |                2 |      2 |               1 |                 |         |         |           1 |         |
+| `firmas`           |                9 |        |                 |                 |         |         |           1 |       5 |
+| `dibujos`          |                2 |      1 |                 |                 |         |         |           1 |         |
+| `latex`            |                3 |        |               3 |                 |         |         |           1 |         |
+| `calendario`       |               23 |      1 |               7 |               1 |       2 |       1 |           1 |       5 |
+| `chat`             |               33 |      2 |                 |               2 |       2 |       4 |           1 |       9 |
+| `videollamadas`    |               25 |      3 |                 |               2 |       2 |       8 |           2 |       8 |
+| `correo`           |               38 |      5 |              17 |               2 |       2 |         |           1 |      15 |
+| `proyectos`        |              159 |     16 |              20 |               9 |       2 |      16 |           5 |      61 |
+| `mesa`             |               15 |      3 |                 |               4 |         |         |             |       9 |
+| `git`              |                5 |      1 |                 |               2 |         |         |           1 |       2 |
+| `api`              |                  |      5 |                 |                 |         |         |           1 |         |
+| `asistentes`       |                  |      1 |                 |                 |         |         |           1 |         |
+| `webdav`           |                  |      2 |                 |                 |         |         |           1 |         |
+| `federacion`       |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
+| `inventario`       |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
+| `salud`            |                9 |      1 |                 |                 |       2 |         |           3 |      13 |
+| `salud-admision`   |                1 |        |                 |                 |         |         |           1 |       2 |
+| `salud-citas`      |                6 |        |                 |                 |         |         |           1 |       2 |
+| `salud-enfermeria` |                6 |        |                 |                 |         |         |           1 |       2 |
+| **Total**          |          **620** | **90** |         **105** |          **33** |  **29** |  **41** |      **57** | **249** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -452,3 +453,15 @@ Within `salud`.
 **Permissions** (1): `clinic.appoint`
 
 **Tables** (2): `clinic_appointment`, `clinic_appointment_event`
+
+## salud-enfermeria
+
+Within `salud`.
+
+**Server functions** (6)
+
+- `clinic-nursing`: nursingHistory, nursingRecord, nursingRecords, nursingWaiting, saveNursingRecord, stageClinicAppointment
+
+**Permissions** (1): `clinic.nurse`
+
+**Tables** (2): `clinic_nursing`, `clinic_nursing_version`

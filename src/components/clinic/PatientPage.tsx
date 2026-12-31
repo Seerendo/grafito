@@ -15,6 +15,7 @@ import { APPOINTMENT_COLUMNS } from "./appointment-columns";
 import { AppointmentMoves } from "./appointment-parts";
 import { Booking } from "./Booking";
 import type { InTab } from "./ClinicScreen";
+import { PatientNursing } from "./Nursing";
 import { PatientEditor } from "./PatientForm";
 import { appointmentPlace, personPlace } from "./sections";
 import { nameOf } from "./text";
@@ -39,6 +40,7 @@ export function PatientPage({
 }: InTab & { id: string; person?: boolean }) {
   const registers = useCan(PERMISSION.clinicRegister);
   const appoints = useCan(PERMISSION.clinicAppoint);
+  const nurses = useCan(PERMISSION.clinicNurse);
   const [read, setRead] = useState<Read | null>(null);
   const [error, setError] = useState("");
   /** Being given a time, in the place of their form. */
@@ -122,6 +124,15 @@ export function PatientPage({
                       onChanged={onChanged}
                     />
                   ),
+                },
+              ]
+            : []),
+          ...(nurses && enrolled && !person
+            ? [
+                {
+                  id: "nursing",
+                  name: t("Enfermería"),
+                  show: () => <PatientNursing patient={patient} seen={seen} onOpen={onOpen} />,
                 },
               ]
             : []),

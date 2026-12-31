@@ -27,9 +27,28 @@ const LONGEST = 500;
 const named = (system: CodeSystem, code: string, name: string): ClinicCode[] =>
   validCode(system, code) && name ? [{ code, name: name.slice(0, LONGEST) }] : [];
 
+/** Letters with an accent that some program wrote twice in UTF-8: «Ã¶» for «ö». */
+const mended = (text: string): string =>
+  text.replace(/Ã([\u0080-\u00bf])/g, (_, mark: string) =>
+    String.fromCharCode(mark.charCodeAt(0) + 0x40),
+  );
+/** Of two names of a code, the last one, unless it is all in capitals and the other is not. */
+function readable(codes: ClinicCode[]): ClinicCode[] {
+  const shouts = (name: string) => name === name.toUpperCase();
+  const once = new Map<string, ClinicCode>();
+  for (const one of codes) {
+    const had = once.get(one.code);
+    if (!had || shouts(had.name) || !shouts(one.name)) once.set(one.code, one);
+  }
+  return [...once.values()];
+}
+
 /** Of a sheet, the lines with a code and what it is called, whatever goes before them. */
 export function diagnosesIn(rows: Rows): ClinicCode[] {
-  return rows.flatMap((row) => {
+  // Taken out of a database, it may say which lines are no longer in use.
+  const state = (rows[0] ?? []).findIndex((cell) => cell.trim().toUpperCase() === "ESTADO");
+  const found = rows.flatMap((row) => {
+    if (state >= 0 && row[state]?.trim() === "0") return [];
     const cells = row.map((cell) => cell.trim()).filter(Boolean);
     const at = cells.findIndex((cell) => validCode("icd10", cleanCode("icd10", cell)));
     if (at < 0) return [];
@@ -39,9 +58,10 @@ export function diagnosesIn(rows: Rows): ClinicCode[] {
     return named(
       "icd10",
       code,
-      said.startsWith(`${cells[at]} `) ? said.slice(cells[at]!.length).trim() : said,
+      mended(said.startsWith(`${cells[at]} `) ? said.slice(cells[at]!.length).trim() : said),
     );
   });
+  return readable(found);
 }
 
 /** The columns of a table of LOINC, by their names; null if it is another file. */

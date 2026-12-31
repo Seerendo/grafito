@@ -36,8 +36,11 @@ const lines = (values: readonly string[]) => values.join("\n");
 /** Of those from when there were admissions, whether they were seen is said by theirs. */
 const STATUS = `case when a.status = 'arrived' and e.status = 'finished' then 'fulfilled'
   else a.status end`;
+/** Where they are while they wait, and only while nursing is on there. */
+const STAGE = `case when a.status = 'arrived' and module_open_org('salud-enfermeria', a.org_id)
+  then a.stage end`;
 const LISTED = `select a.id, a.org_id as "orgId", o.name as centre, a.starts_at as start, a.minutes,
-    ${STATUS} as status, a.service_id as "serviceId", s.name as service,
+    ${STATUS} as status, ${STAGE} as stage, a.service_id as "serviceId", s.name as service,
     a.professional_id as "professionalId", w.name as professional,
     a.room_id as "roomId", coalesce(r.name, '') as room, a.visit_id as "visitId",
     coalesce(v.name, '') as visit, a.reason, a.notes, a.version as "appointmentVersion", p.id as "patientId", p.org_id as org, p.key, p.data,
@@ -62,6 +65,7 @@ const appointmentOf = (row: Row): Appointment => {
     start: Number(row.start),
     minutes: Number(row.minutes),
     status: row.status,
+    stage: row.stage,
     serviceId: row.serviceId,
     service: row.service,
     professionalId: row.professionalId,
@@ -176,6 +180,17 @@ export async function showInCalendar(
   await requireCentre(context, orgId, "salud-citas");
   await setPreference(context.sql, context.actor.id, calendarId(orgId), { shown });
   return {};
+}
+
+/** Those who came to a centre and are waiting for nursing, by their time (server/clinic/nursing.ts). */
+export async function waitingFor(sql: Sql, orgId: string, since: number): Promise<Appointment[]> {
+  const rows = await sql.query<Row>(
+    `${LISTED} where a.org_id = $1 and a.status = 'arrived' and a.stage = 'nursing'
+       and a.starts_at >= $2::bigint and module_open_org('salud-citas', a.org_id)
+     order by a.starts_at, a.id limit 200`,
+    [orgId, since],
+  );
+  return rows.map(listed);
 }
 
 /** Those of a patient, the next ones first and then the past ones. */
@@ -451,7 +466,7 @@ async function nearest(sql: Sql, centre: ClinicCentre, input: AppointmentInput):
   return [...same, ...others].sort((one, other) => one.start - other.start);
 }
 
-const happened = (
+export const happened = (
   tx: Sql,
   { actor }: ClinicContext,
   id: string,
@@ -484,7 +499,12 @@ export async function moveAppointment(
     if (Number(row.version) !== version) throw new ClinicError(CHANGED);
     if (!movesOf({ status: row.status, start: Number(row.start) }, Date.now()).includes(to))
       throw new ClinicError("Eso no se puede hacer ahora con esa cita.");
-    await tx`update clinic_appointment set status = ${to}, version = version + 1 where id = ${id}`;
+    // Where they go first is said by the service they come for.
+    await tx`update clinic_appointment a set status = ${to}, version = version + 1,
+      stage = (select 'nursing' from clinic_service s where s.id = a.service_id
+        and ${to} = 'arrived' and s.first_step = 'nursing'
+        and module_open_org('salud-enfermeria', a.org_id))
+      where id = ${id}`;
     await happened(tx, context, id, to);
     await wasSeen(tx, actor, { orgId: row.org, patientId: row.patientId, action: "rebook" });
     return { id };

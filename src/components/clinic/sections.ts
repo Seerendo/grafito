@@ -13,8 +13,9 @@ import {
 import { t } from "@/app/i18n";
 import { PERMISSION, type PermissionKey } from "@/domain/permissions";
 import { foldText } from "@/domain/search-text";
+import { NurseCap } from "./NurseCap";
 
-export type SectionId = "patients" | "persons" | "appointments" | "catalogs";
+export type SectionId = "patients" | "persons" | "appointments" | "nursing" | "catalogs";
 export type Entry = {
   id: string;
   name: string;
@@ -55,6 +56,13 @@ export const MENU: Entry[] = [
         icon: CalendarDays,
         opens: "appointments",
         permission: PERMISSION.clinicAppoint,
+      },
+      {
+        id: "nursing",
+        name: "Enfermería",
+        icon: NurseCap,
+        opens: "nursing",
+        permission: PERMISSION.clinicNurse,
       },
       {
         id: "setup",
@@ -100,12 +108,15 @@ export type Place =
   | { kind: "section"; id: SectionId }
   | { kind: "patient"; id: string }
   | { kind: "person"; id: string }
-  | { kind: "appointment"; id: string };
+  | { kind: "appointment"; id: string }
+  | { kind: "nursing"; id: string };
 
 const PERSON = "person-";
 const APPOINTMENT = "appointment-";
+const NURSING = "nursing-";
 export const personPlace = (id: string): string => `${PERSON}${id}`;
 export const appointmentPlace = (id: string): string => `${APPOINTMENT}${id}`;
+export const nursingPlace = (id: string): string => `${NURSING}${id}`;
 
 export function placeOf(key: string): Place {
   const section = leaves(MENU).find((entry) => entry.opens === key);
@@ -113,6 +124,7 @@ export function placeOf(key: string): Place {
   if (key.startsWith(PERSON)) return { kind: "person", id: key.slice(PERSON.length) };
   if (key.startsWith(APPOINTMENT))
     return { kind: "appointment", id: key.slice(APPOINTMENT.length) };
+  if (key.startsWith(NURSING)) return { kind: "nursing", id: key.slice(NURSING.length) };
   return { kind: "patient", id: key };
 }
 
@@ -122,6 +134,7 @@ export function lookOf(key: string): { name: string; icon: LucideIcon } {
   if (place.kind === "patient") return { name: t("Paciente"), icon: User };
   if (place.kind === "person") return { name: t("Persona"), icon: Contact };
   if (place.kind === "appointment") return { name: t("Cita médica"), icon: Ticket };
+  if (place.kind === "nursing") return { name: t("Enfermería"), icon: NurseCap };
   const { name, icon } = leaves(MENU).find((entry) => entry.opens === place.id)!;
   return { name: t(name), icon };
 }

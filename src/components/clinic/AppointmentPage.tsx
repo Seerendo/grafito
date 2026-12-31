@@ -120,7 +120,7 @@ export function AppointmentPage({ id, ...tab }: InTab & { id: string }) {
       aside={
         <>
           <span className="self-center">
-            <AppointmentState status={appointment.status} />
+            <AppointmentState status={appointment.status} stage={appointment.stage} />
           </span>
           <AppointmentMoves
             appointment={appointment}

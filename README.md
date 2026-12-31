@@ -2108,10 +2108,10 @@ The patients of an organization and their appointments: the first part of a hosp
 > **Not for real patients yet.** There is no clinical record, and what must be done before the first one is in
 > [the design](docs/HIS-DESIGN.md#12-before-the-first-real-patient). Try it with invented people.
 
-1. **Administración → Extensiones** turns on **Salud** and, under it, **Registro de pacientes** and **Citas**. They need no service, but `GRAFITO_ENCRYPTION_KEY` has
+1. **Administración → Extensiones** turns on **Salud** and, under it, **Registro de pacientes**, **Citas** and **Enfermería**. They need no service, but `GRAFITO_ENCRYPTION_KEY` has
    to be there. **Keep a copy of it apart from the server: without it, the patients cannot be read again.**
 2. **Usuarios y permisos → Roles → Salud** says who sees patients (**Ver pacientes**), who registers them (**Registrar pacientes**), who gives
-   appointments (**Citas**), who sets up the catalogues (**Configurar**) and who may see who opened each patient (**Ver los accesos**), which no screen shows yet. At first, only administrators.
+   appointments (**Citas**), who attends in nursing (**Enfermería**), who sets up the catalogues (**Configurar**) and who may see who opened each patient (**Ver los accesos**), which no screen shows yet. At first, only administrators.
 3. The **Salud** icon of the desktop opens the window, with its menu on the left: what is written on top of it finds a line, and the
    star keeps one first. In **Configuración → Catálogos**, make at least one service and, for the appointments, one professional
    with their hours.
@@ -2123,13 +2123,18 @@ The patients of an organization and their appointments: the first part of a hosp
   summary. Two are never given at once to a professional, a room or a patient. What may be done with the one selected is over the table: they came,
   were seen, did not come, another time or cancel it. By days and hours they are seen in **Calendario**: whoever has the **Citas**
   permission has a box there for it, off until they turn it on.
+- **Enfermería**: whoever came to an appointment waits there, unless their service goes straight on, which is said in the service
+  (**Al llegar pasa a**), or somebody sends them on. It writes the vital signs, with the fields of each age, up to three recommendations, contraceptives handed out,
+  procedures with what was used, and where it was. Then the appointment is ready to be seen. Somebody without an appointment may come for a
+  procedure or for contraceptives. What is corrected keeps what it said. It does not say whether a value is healthy.
 - **Catálogos** lists every catalogue, and a double click opens it. They begin with the lists of Ecuador. **Datos obligatorios del
   paciente**, the first one, says what is required besides the identification. What is deleted is no longer offered, and whatever has it
   keeps it.
 - **CIE-10 and LOINC** are not in Grafito, as their texts belong to others. An administrator loads the official file in **Catálogos**, as it is
   downloaded (`.zip`, `.xlsx` or `.csv`): for Ecuador, the
   [dictionary of hospital discharges of INEC](https://www.ecuadorencifras.gob.ec/documentos/web-inec/Estadisticas_Sociales/Camas_Egresos_Hospitalarios/2025/Diccionario_de_variables_ECEH_2025.zip)
-  has CIE-10. LOINC needs a free account in [loinc.org](https://loinc.org/downloads/), where its licence is accepted.
+  has CIE-10. A table with a column of codes and one of names will do too: a code that is twice is taken once, and what its **ESTADO** column says is
+  not in use (`0`) is left out. LOINC needs a free account in [loinc.org](https://loinc.org/downloads/), where its licence is accepted.
 - **A patient is registered once.** A document that somebody has already opens that patient, and one who looks alike is asked about.
   Somebody nobody can identify is registered too.
 - **Search**: the start of a name or document, a date of birth or the number of record.

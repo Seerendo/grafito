@@ -95,3 +95,19 @@ test("another file is not taken for a list, nor one that is broken", async () =>
   await assert.rejects(read("icd10", "a.zip", bytes("nada de esto es un zip")), /No se pudo leer/);
   await assert.rejects(read("icd10", "a.pdf", bytes("x")), /Elige un archivo/);
 });
+
+test("a table out of a database: each code once, in its best letters, without what is no longer in use", async () => {
+  const table = `ID;VERSION;CODIGO;NOMBRE;ESTADO
+1;CIE10;Q20;COSA PEQUEÑA;1
+2;CIE10;Q21;COSA GRANDE;1
+3;CIE10;Q20;Cosa pequeña;1
+4;CIE10;Q21;Cosa grande;0
+5;CIE10;Q22;Mal de MÃ¶bel;1
+6;CIE10;Q22;MAL DE MOBEL;1
+7;CIE10;Q23;Prueba;0`;
+  assert.deepEqual(await codesIn("icd10", { name: "lista.csv", data: bytes(table) }), [
+    { code: "Q20", name: "Cosa pequeña" },
+    { code: "Q21", name: "COSA GRANDE" },
+    { code: "Q22", name: "Mal de Möbel" },
+  ]);
+});

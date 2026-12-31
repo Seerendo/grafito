@@ -16,7 +16,11 @@ export const APPOINTMENT_COLUMNS: Column<Appointment>[] = [
   { id: "patient", name: "Paciente", cell: (one) => nameOf(one.patient), long: true },
   { id: "professional", name: "Profesional", cell: (one) => one.professional, long: true },
   { id: "service", name: "Servicio", cell: (one) => one.service, long: true },
-  { id: "status", name: "Estado", cell: (one) => <AppointmentState status={one.status} /> },
+  {
+    id: "status",
+    name: "Estado",
+    cell: (one) => <AppointmentState status={one.status} stage={one.stage} />,
+  },
   { id: "minutes", name: "Duración", cell: (one) => t("{0} min", { 0: one.minutes }), extra: true },
   { id: "room", name: "Consultorio", cell: (one) => one.room, extra: true, long: true },
   { id: "visit", name: "Tipo de cita", cell: (one) => t(one.visit), extra: true },

@@ -99,6 +99,9 @@ export const ACCESS_NAMES: Record<string, string> = {
   agenda: "Vio sus citas",
   book: "Le dio una cita",
   rebook: "Cambió su cita",
+  nursing: "Vio lo que hizo enfermería",
+  nurse: "Registró una atención de enfermería",
+  renurse: "Corrigió una atención de enfermería",
 };
 export type ClinicAccess = { seq: number; action: string; actor: string; at: number };
 

@@ -4606,3 +4606,15 @@ Inventario, the first module made only with the registry.
 | In the browser: the box in Calendario, the appointment by day and month, opened in Salud, and the box gone with Citas off (`clinic-appointments.e2e.mjs`)               | ✅       |
 | Patients, persons and the calendar go on as they were (`clinic.e2e.mjs`, 15; `calendar.e2e.mjs`, 21)                                                                    | ✅       |
 | The name of a patient who was seen was crossed out in the calendar                                                                                                      | ✅ Fixed |
+
+### Round 249: Enfermería, and the diagnoses out of a database
+
+| Test                                                                                                                                                        | Result   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| What is measured by age, mean pressure, corrected height, body mass, and what is refused (`clinic-nursing.test.ts`)                                         | ✅       |
+| Off, nobody waits; on, whoever comes does, unless their service goes straight on; sent there and past it by hand (`clinic-nursing.test.ts`)                 | ✅       |
+| An attention saved twice is one, moves its appointment on, is sealed, and what is corrected keeps what it said (`clinic-nursing.test.ts`)                   | ✅       |
+| Without its permission, or of another institution: nothing (`clinic-nursing.test.ts`)                                                                       | ✅       |
+| In the browser: from the appointment to nursing and back, corrected, in the record of the patient, and without an appointment (`clinic-nursing.e2e.mjs`, 7) | ✅       |
+| A table of diagnoses with each code twice, lines not in use and letters written twice (`clinic-codes.test.ts`)                                              | ✅ Fixed |
+| While a list was still coming, a field that finds offered to make what was already in it (seen as a test that failed now and then)                          | ✅ Fixed |

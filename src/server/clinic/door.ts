@@ -22,7 +22,7 @@ export type ClinicActor = {
   can: (key: PermissionKey) => boolean;
 };
 export type ClinicContext = { sql: Sql; actor: ClinicActor };
-export type Part = "salud" | "salud-admision" | "salud-citas";
+export type Part = "salud" | "salud-admision" | "salud-citas" | "salud-enfermeria";
 
 /**
  * The centres a person works in: their organizations that have the module. Each one belongs to an

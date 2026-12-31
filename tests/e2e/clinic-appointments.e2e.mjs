@@ -22,6 +22,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
   let browser;
   let page;
   let start;
+  let nursing;
   const tab = () => page.locator('[data-ui="module-tab"]:visible');
   const section = (name) =>
     page.locator('[data-ui="clinic-tree"]').getByRole("button", { name, exact: true }).click();
@@ -82,6 +83,9 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
   before(async () => {
     start = await query("select id, enabled from app_plugin where id = any($1)", [IDS]);
     await query("update app_plugin set enabled = true where id = any($1)", [IDS]);
+    // With it whoever comes would wait for nursing (clinic-nursing.e2e.mjs).
+    nursing = await query("select id, enabled from app_plugin where id = 'salud-enfermeria'");
+    await query("update app_plugin set enabled = false where id = 'salud-enfermeria'");
     browser = await playwright.chromium.launch({
       ...(engines.includes("chrome") ? { channel: "chrome" } : {}),
     });
@@ -105,7 +109,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await tab().getByText("Todavía no hay pacientes.").waitFor();
   });
   after(async () => {
-    for (const { id, enabled } of start)
+    for (const { id, enabled } of [...start, ...nursing])
       await query("update app_plugin set enabled = $2 where id = $1", [id, enabled]);
     await query("update app_user_role set role_id = 'miembro' where role_id = $1", [org]);
     await query("delete from app_role where id = $1", [org]);

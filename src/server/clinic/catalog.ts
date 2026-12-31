@@ -101,8 +101,8 @@ export async function catalogOf(
   if (shared.length) await begin(sql, centre.institution, shared);
   const rows = await sql<Row>`
     select id, 'service' as kind, code, name, not archived as active,
-      case when specialty_id is null then '{}'
-        else json_build_object('specialtyId', specialty_id)::text end as details, '' as parent
+      json_strip_nulls(json_build_object('specialtyId', specialty_id,
+        'firstStep', first_step))::text as details, '' as parent
     from clinic_service where org_id = ${centre.id} and ${kinds.includes("service")}
     union all
     select id, kind, code, name, active, details, parent_id as parent from clinic_catalog
@@ -208,11 +208,13 @@ export async function saveCatalogItem(context: ClinicContext, input: CatalogInpu
       if (had?.active && !active) await requireUnused(tx, org, kind, id);
       if (kind === "service")
         await tx`
-          insert into clinic_service (id, org_id, code, name, archived, specialty_id, created_at)
+          insert into clinic_service (id, org_id, code, name, archived, specialty_id, first_step,
+            created_at)
           values (${id}, ${org}, ${code}, ${name}, ${!active}, ${details.specialtyId ?? null},
-            ${Date.now()}::bigint)
+            ${details.firstStep ?? "nursing"}, ${Date.now()}::bigint)
           on conflict (id) do update set code = excluded.code, name = excluded.name,
-            archived = excluded.archived, specialty_id = excluded.specialty_id
+            archived = excluded.archived, specialty_id = excluded.specialty_id,
+            first_step = excluded.first_step
             where clinic_service.org_id = excluded.org_id`;
       else
         await tx`
@@ -280,6 +282,7 @@ async function cleaned(
       throw new ClinicError("Elige una especialidad que esté en uso.");
     details.specialtyId = given.specialtyId;
   }
+  if (kind === "service") details.firstStep = given.firstStep ?? had.firstStep ?? "nursing";
   if (kind === "visit") details.minutes = given.minutes ?? 30;
   if (kind === "professional") {
     const services = await sql<{ id: string }>`

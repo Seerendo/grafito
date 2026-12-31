@@ -282,6 +282,7 @@ export async function deleteOrg(
       select 1 from tree where exists (select 1 from clinic_patient p where p.org_id = tree.id)
         or exists (select 1 from clinic_encounter e where e.org_id = tree.id)
         or exists (select 1 from clinic_appointment c where c.org_id = tree.id)
+        or exists (select 1 from clinic_nursing u where u.org_id = tree.id)
         or exists (select 1 from clinic_access a where a.org_id = tree.id) limit 1
     `;
     if (patients[0])

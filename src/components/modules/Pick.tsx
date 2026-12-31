@@ -44,6 +44,8 @@ export function Pick({
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
+  /** Enter was pressed before there was anything to choose from. */
+  const [waits, setWaits] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -54,8 +56,9 @@ export function Pick({
   const shown = (choices ?? []).filter((one) =>
     foldText(`${one.name} ${one.hint ?? ""}`).includes(wanted),
   );
+  // Until they come nobody knows whether it is there already.
   const makes =
-    onMake && wanted && !(choices ?? []).some((one) => foldText(one.name) === wanted)
+    onMake && choices && wanted && !choices.some((one) => foldText(one.name) === wanted)
       ? text.trim()
       : "";
   const count = shown.length + (makes ? 1 : 0);
@@ -87,6 +90,7 @@ export function Pick({
   };
   const shut = () => {
     setOpen(false);
+    setWaits(false);
     setText("");
   };
   const choose = (id: string) => {
@@ -106,6 +110,14 @@ export function Pick({
     if ("id" in made) choose(made.id);
     else setFailed(made.error);
   };
+  // What was asked for is taken as soon as it comes; making one is asked for again.
+  const comes = waits && choices !== null;
+  useEffect(() => {
+    if (!comes) return;
+    setWaits(false);
+    if (wanted && shown[0]) choose(shown[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comes]);
   const keys = (event: KeyboardEvent) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -114,7 +126,8 @@ export function Pick({
     } else if (event.key === "Enter") {
       // It never sends the form.
       event.preventDefault();
-      if (open) void take(active);
+      if (open && !choices) setWaits(true);
+      else if (open) void take(active);
       else begin();
     } else if (event.key === "Escape" && open) {
       event.preventDefault();
@@ -144,6 +157,7 @@ export function Pick({
               if (!open) begin();
               setText(event.target.value);
               setAt(0);
+              setWaits(false);
               setFailed("");
             }}
             onClick={begin}

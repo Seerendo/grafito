@@ -18,6 +18,7 @@ const OUT_OF_REACH = [
   "auth.manage",
   "clinic.appoint",
   "clinic.manage",
+  "clinic.nurse",
   "clinic.register",
   "clinic.supervise",
   "clinic.use",

@@ -1,4 +1,5 @@
 import type { Patient } from "./clinic.ts";
+import type { FirstStep, Stage } from "./clinic-nursing.ts";
 
 /** Citas: when each professional works, and the times that are free (docs/HIS-DESIGN.md). */
 
@@ -32,6 +33,10 @@ const LISTS = [
   ["language", "Idiomas", "Los que habla el paciente."],
   ["religion", "Religiones", "La religión del paciente."],
   ["benefit", "Tipos de bono", "La ayuda social que recibe."],
+  ["advice", "Recomendaciones", "Lo que enfermería aconseja, sin medicación."],
+  ["procedure", "Procedimientos de enfermería", "Lo que hace enfermería."],
+  ["contraceptive", "Métodos anticonceptivos", "Los que entrega enfermería."],
+  ["place", "Lugares de atención", "Dónde se atiende fuera del centro."],
 ] as const;
 export type CatalogKind = (typeof LISTS)[number][0];
 export const CATALOGS = LISTS.map(([id]) => id) as [CatalogKind, ...CatalogKind[]];
@@ -61,6 +66,8 @@ export type CatalogDetails = {
   specialtyId?: string;
   /** Of a professional; none is all. */
   serviceIds?: string[];
+  /** Of a service: where whoever comes goes first. */
+  firstStep?: FirstStep;
   hours?: Hours[];
   /** Where those hours are. */
   zone?: string;
@@ -132,6 +139,9 @@ export const EVENT_NAMES: Record<string, string> = {
   fulfilled: "Atendida",
   noshow: "No vino",
   cancelled: "Cancelada",
+  "to-nursing": "Enviada a enfermería",
+  "to-care": "Pasó sin enfermería",
+  nursed: "Atendida por enfermería",
 };
 export type Clash = "professional" | "room" | "patient" | "hours" | "past";
 export const CLASH_NAMES: Record<Clash, string> = {
@@ -249,6 +259,8 @@ export type Appointment = {
   start: number;
   minutes: number;
   status: AppointmentStatus;
+  /** Of who came: with nursing, or through it. */
+  stage: Stage | null;
   serviceId: string;
   service: string;
   professionalId: string;

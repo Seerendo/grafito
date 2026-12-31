@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { CATALOGS } from "@/domain/clinic-agenda";
 import { CODE_SYSTEMS } from "@/domain/clinic-codes";
+import { FIRST_STEPS } from "@/domain/clinic-nursing";
 import { REQUIRABLE } from "@/domain/clinic-fields";
 import { storableText } from "@/domain/storable";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -36,6 +37,7 @@ const itemShape = z.object({
     .object({
       parentId: id.optional(),
       specialtyId: id.optional(),
+      firstStep: z.enum(FIRST_STEPS).optional(),
       serviceIds: z.array(id).max(500).optional(),
       hours: z
         .array(z.object({ day: z.number().int().min(1).max(7), from: minute, to: minute }))

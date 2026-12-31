@@ -39,6 +39,7 @@ export const PERMISSION = {
   clinicUse: "clinic.use",
   clinicRegister: "clinic.register",
   clinicAppoint: "clinic.appoint",
+  clinicNurse: "clinic.nurse",
   clinicManage: "clinic.manage",
   clinicSupervise: "clinic.supervise",
   /** Only while the federation is on (server/federation/access.ts). */

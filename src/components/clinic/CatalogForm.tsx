@@ -18,6 +18,7 @@ import {
   type CatalogKind,
   type Hours,
 } from "@/domain/clinic-agenda";
+import { FIRST_STEP_NAMES, FIRST_STEPS, type FirstStep } from "@/domain/clinic-nursing";
 import { saveClinicCatalog } from "@/server/clinic-catalog.functions";
 import { ZONE, type Catalog } from "./use-catalog";
 
@@ -45,6 +46,7 @@ export function CatalogForm({
     code: item?.code ?? "",
     parentId: item?.details.parentId ?? "",
     specialtyId: item?.details.specialtyId ?? "",
+    firstStep: item?.details.firstStep ?? ("nursing" as FirstStep),
     serviceIds: item?.details.serviceIds ?? [],
     hours: item?.details.hours ?? (kind === "professional" ? usualHours() : []),
     minutes: String(item?.details.minutes ?? 30),
@@ -104,6 +106,15 @@ export function CatalogForm({
                 onChange={(specialtyId) => set({ specialtyId })}
                 none={t("Sin indicar")}
                 onMake={catalog.make("specialty")}
+              />
+            ) : null}
+            {kind === "service" ? (
+              <Pick
+                label={t("Al llegar pasa a")}
+                required
+                choices={FIRST_STEPS.map((id) => ({ id, name: t(FIRST_STEP_NAMES[id]) }))}
+                value={data.firstStep}
+                onChange={(id) => id && set({ firstStep: id as FirstStep })}
               />
             ) : null}
             {kind === "visit" ? (
@@ -235,6 +246,7 @@ export function CatalogForm({
                 ...(within ? { parentId: data.parentId } : {}),
                 ...(data.specialtyId ? { specialtyId: data.specialtyId } : {}),
                 ...(kind === "visit" ? { minutes } : {}),
+                ...(kind === "service" ? { firstStep: data.firstStep } : {}),
                 ...(kind === "professional"
                   ? { serviceIds: data.serviceIds, hours: data.hours, zone }
                   : {}),

@@ -171,4 +171,24 @@ export const CATALOG_START: Partial<Record<CatalogKind, () => Start[]>> = {
       "benefit",
       "Ninguno|Desarrollo Humano|Joaquín Gallegos Lara|Bono 1000 días|Componente variable|Pensión mis mejores años|Pensión toda una vida|Femicidio",
     ),
+  advice: () =>
+    lines(
+      "advice",
+      "Beber agua a lo largo del día|Comer frutas y verduras cada día|Reducir la sal|Reducir el azúcar y las bebidas azucaradas|Hacer actividad física con regularidad|Dormir las horas suficientes|No fumar|Evitar el alcohol|Lavarse las manos con frecuencia|Cuidar la higiene bucal|Acudir a los controles|Acudir a urgencias si empeora",
+    ),
+  procedure: () =>
+    lines(
+      "procedure",
+      "Medicación por vía oral|Inyección intradérmica|Inyección subcutánea|Inyección intramuscular|Inyección intravenosa|Extracción de sangre|Control de glucosa capilar|Curación de una herida|Retiro de puntos|Nebulización|Cambio de sonda|Consejería",
+    ),
+  contraceptive: () =>
+    lines(
+      "contraceptive",
+      "Píldora combinada|Píldora de solo progestágeno|Inyectable|Preservativo masculino|Preservativo femenino|Anticoncepción de emergencia",
+    ),
+  place: () =>
+    lines(
+      "place",
+      "Domicilio|Comunidad|Centro educativo|Lugar de trabajo|Albergue|Centro de acogida|Calle|Por teléfono o a distancia|Otro",
+    ),
 };

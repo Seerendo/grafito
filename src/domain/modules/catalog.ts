@@ -598,4 +598,14 @@ export const MODULES: readonly Module[] = [
     permissions: ["clinic.appoint"],
     tables: ["clinic_appointment*"],
   },
+  {
+    id: "salud-enfermeria",
+    name: "Enfermería",
+    within: "salud",
+    needs: ["salud"],
+    opens: "clinic.nurse",
+    functions: ["clinic-nursing"],
+    permissions: ["clinic.nurse"],
+    tables: ["clinic_nursing*"],
+  },
 ];

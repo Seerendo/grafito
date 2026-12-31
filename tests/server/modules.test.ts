@@ -34,6 +34,7 @@ const LATER: Record<string, string> = {
   "clinic.register": "Only administrators: a new module is given to nobody else",
   "clinic.manage": "Only administrators: a new module is given to nobody else",
   "clinic.appoint": "Only administrators: a new module is given to nobody else",
+  "clinic.nurse": "Only administrators: a new module is given to nobody else",
   "clinic.supervise": "Only administrators: a new module is given to nobody else",
   "stock.use": "Only administrators: a new module is given to nobody else",
   "stock.move": "Only administrators: a new module is given to nobody else",

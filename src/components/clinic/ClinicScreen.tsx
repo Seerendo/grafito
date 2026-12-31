@@ -18,6 +18,7 @@ import { Appointments } from "./Appointments";
 import { Catalogs } from "./Catalogs";
 import { Menu } from "./Menu";
 import { Empty } from "./parts";
+import { Nursing, NursingPage } from "./Nursing";
 import { PatientPage } from "./PatientPage";
 import { Patients } from "./Patients";
 import { lookOf, placeOf, sectionsFor, type SectionId } from "./sections";
@@ -289,9 +290,16 @@ function TabBody({
     if (place.kind === "patient") return <PatientPage id={place.id} {...inside} />;
     if (place.kind === "person") return <PatientPage id={place.id} person {...inside} />;
     if (place.kind === "appointment") return <AppointmentPage id={place.id} {...inside} />;
+    if (place.kind === "nursing")
+      return sections.includes("nursing") ? (
+        <NursingPage id={place.id} {...inside} />
+      ) : (
+        <Empty text={t("No tienes permiso para verlo.")} />
+      );
     if (!sections.includes(place.id)) return <Empty text={t("No tienes permiso para verlo.")} />;
     if (place.id === "catalogs") return <Catalogs key={rest.orgId} {...inside} />;
     if (place.id === "appointments") return <Appointments key={rest.orgId} {...inside} />;
+    if (place.id === "nursing") return <Nursing key={rest.orgId} {...inside} />;
     if (place.id === "persons") return <Patients key={rest.orgId} people {...inside} />;
     // Another centre is another list, from its start.
     return <Patients key={rest.orgId} {...inside} />;
