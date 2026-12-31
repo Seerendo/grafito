@@ -425,12 +425,6 @@ and only administrators have its permissions (`stock.use`, `stock.move`, `stock.
 - **Federation.** Its three permissions are out of reach of a Hub, as every new one until somebody decides otherwise: it neither gives
   them nor changes whoever has them.
 
-### Families
-
-A module can be `within` another one: **Salud** and **Admisión** are the first ([HIS-DESIGN.md](HIS-DESIGN.md)). It also `needs` it, so
-with the parent off it does nothing, and **Extensiones** shows it under it. The family has one icon, and each part adds to its
-window for whoever has its permission: a section, or something in one that is there.
-
 What the next one touches of the core: its entry in the registry, its line in those two files, its permissions
 (`domain/permissions.ts`), its notices (`domain/notices.ts` and the icon in the bell), its part of the personal data, what stops an
 organization from being deleted, and its texts. The rest is its own: `server/<name>.functions.ts`, `server/<name>/`,
@@ -439,28 +433,9 @@ organization from being deleted, and its texts. The rest is its own: `server/<na
 Not made: costs and prices, serial numbers and batches, orders to suppliers, importing from a file, and tools for assistants and the
 REST API.
 
-### The window of a module
-
-Made for **Salud** and for those that come (`components/modules/`):
-
-- It takes the whole width, and so do its forms: the fields of a part share each line (`ROW` in `fields.tsx`), and no limit of width leaves a side empty. The menu on the left folds, and is remembered.
-- Tabs on top (`TabStrip`, `tabs.ts`): one click in the menu looks, in a tab the next click uses again; a double click keeps it. Closing
-  one goes back to the one before. They are there after reading the page again, without the names of what they show.
-- Lists are tables (`DataTable`, `use-columns.ts`): the columns are chosen and ordered, and kept in the browser. A click selects,
-  and a double click or Enter opens. There are no buttons in a table: what is done with the one selected is in a bar over it (`Bar`), which is
-  always there so that the rows do not move.
-- Something new is made in the place of the list, not in a dialog (`FormPage`): its head and its buttons stay in sight and only what is between
-  moves. Going back, Escape, closing the tab or the window asks only when something written would be lost. The focus goes back to where it was.
-- A module has no calendar of its own. What it has on days is shown in **Calendario**, with its own box, only while the module is on and
-  for whoever may see it; the module keeps its table and its forms.
-- What there is to say of something goes in tabs inside of it (`Panes.tsx`), and not one part under another. On top there is only its name.
-- Each field has its name in sight and what is wrong next to it (`fields.tsx`). A date is written day, month and year, and said in words below.
-- What is chosen from a list is found by writing (`Pick`), and whoever may makes another right there.
-- What there is opens in its form, which is changed right there by whoever may. Colours are those of the theme.
-
 ## 8. New modules of the ERP
 
-What a new one (stock, purchases, invoicing, staff...) must bring. Which ones, and in what order, is not decided here. The hospital information system has [its own design](HIS-DESIGN.md).
+What a new one (stock, purchases, invoicing, staff...) must bring. Which ones, and in what order, is not decided here.
 
 1. Its declaration, off by default, with its permission given to no role but the administrator's.
 2. Its tables with its own prefix. People, organizations and documents are **those of the core**: it points to them, it does not
@@ -484,8 +459,8 @@ Not decided nor started. Today every module comes with Grafito and is on or off,
   containers. Removing one stops them and keeps its data; deleting the data would be another order, asked twice.
 - **By default** the core and the graph. A line in `.env` says what a new installation starts with, and after that the command decides.
 - **One that updates** keeps what it has on or has data in. A module that is new in a version comes not installed.
-- **What it saves** is in the containers. Measured on 2026-12-31: the image takes 505 MB, of which Grafito with all its modules is about 100
-  and Salud less than 1; Office takes 1.9 GB and LaTeX 4 GB. So the code of the modules stays in the one image.
+- **What it saves** is in the containers. Measured on 2026-12-31: the image takes 505 MB, of which Grafito with all its modules is about 100;
+  Office takes 1.9 GB and LaTeX 4 GB. So the code of the modules stays in the one image.
 - **Left aside**: two editions, which would save some tens of MB and double what is tested and published; and a package for each module, which
   needs the shared tables separated (the calendar and the mail, the notices and the chat), versions that go together and signed packages. It
   would make sense if others wrote modules. The state above is needed for it too.

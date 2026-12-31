@@ -28,8 +28,6 @@ export type Module = {
   fixed?: boolean;
   /** It cannot be on without these. */
   needs?: readonly string[];
-  /** The one of its family it is shown under; it needs it too. */
-  within?: string;
   /**
    * The permission without which nothing of it can be used; of what makes documents, created nor
    * changed, for they are still read. While the module is off nobody has it, an administrator

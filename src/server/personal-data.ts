@@ -94,12 +94,6 @@ const SUBJECTS: Subject[] = [
       where m.actor_id = $1 order by m.seq`,
   },
   {
-    // What they did, and never of which patient.
-    file: "salud",
-    query: `select o.name as organization, a.action, a.shown, a.at
-      from clinic_access a join app_org o on o.id = a.org_id where a.actor_id = $1 order by a.seq`,
-  },
-  {
     file: "git",
     query: `select provider, base_url, repo, branch, folder, direction, last_sync_at, created_at
       from git_link where user_id = $1 order by repo`,

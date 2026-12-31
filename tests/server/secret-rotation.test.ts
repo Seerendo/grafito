@@ -31,8 +31,6 @@ await db.exec(`
   create table auth_provider (id text primary key, config text not null default '{}');
   create table work_hook (id text primary key, secret text not null);
   create table work_repo (id text primary key, secret text not null, signing text not null);
-  create table clinic_secret (id text primary key, secret text not null);
-  create table clinic_patient (id text primary key, key text not null);
 `);
 after(() => db.close());
 
@@ -46,7 +44,7 @@ function keys(current: string | null, previous: string | null = null): void {
 beforeEach(async () => {
   setKeyMismatch(false);
   await db.exec(
-    "truncate git_link, app_setting, mail_account, auth_provider, work_hook, work_repo, clinic_secret, clinic_patient",
+    "truncate git_link, app_setting, mail_account, auth_provider, work_hook, work_repo",
   );
   keys(A);
   await query("insert into git_link values ('g', $1)", [encrypt("git")]);

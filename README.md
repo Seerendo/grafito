@@ -2100,53 +2100,6 @@ What each organization keeps, where, and what moved it. It starts off.
   counted. Nothing goes out that is not there. They are not changed nor deleted: a mistake is put right with another movement.
 - Each person sees the inventory of their organizations. An organization with movements cannot be deleted.
 
-## Health
-
-The patients of an organization and their appointments: the first part of a hospital information system
-([docs/HIS-DESIGN.md](docs/HIS-DESIGN.md)). It starts off.
-
-> **Not for real patients yet.** What must be done before the first one is in
-> [the design](docs/HIS-DESIGN.md#12-before-the-first-real-patient). Try it with invented people.
-
-1. **Administración → Extensiones** turns on **Salud** and, under it, **Registro de pacientes**, **Citas**, **Enfermería** and **Atención médica**. They need no service, but `GRAFITO_ENCRYPTION_KEY` has
-   to be there. **Keep a copy of it apart from the server: without it, the patients cannot be read again.**
-2. **Usuarios y permisos → Roles → Salud** says who sees patients (**Ver pacientes**), who registers them (**Registrar pacientes**), who gives
-   appointments (**Citas**), who attends in nursing (**Enfermería**), who sees patients and their clinical record (**Atención médica**), who sets up the catalogues (**Configurar**) and who may see who opened each patient (**Ver los accesos**), which no screen shows yet. At first, only administrators.
-3. The **Salud** icon of the desktop opens the window, with its menu on the left: what is written on top of it finds a line, and the
-   star keeps one first. In **Configuración → Catálogos**, make at least one service and, for the appointments, one professional
-   with their hours.
-
-- **Pacientes** and **Personas**: every patient is a person, and not every person is a patient. Somebody may be registered as a person
-  first, and a new patient may be somebody who is there already, with their data filled in. The father, the mother and the spouse are
-  persons too: they are found or registered from the form.
-- **Citas**: every appointment in a table, found by patient, day, professional, service and status. One is given in three steps: who, what and when among the free times, and the
-  summary. Two are never given at once to a professional, a room or a patient. What may be done with the one selected is over the table: they came,
-  were seen, did not come, another time or cancel it. By days and hours they are seen in **Calendario**: whoever has the **Citas**
-  permission has a box there for it, off until they turn it on.
-- **Enfermería**: whoever came to an appointment waits there, unless their service goes straight on, which is said in the service
-  (**Al llegar pasa a**), or somebody sends them on. It writes the vital signs, with the fields of each age, up to three recommendations, contraceptives handed out,
-  procedures with what was used, and where it was. Then the appointment is ready to be seen. Somebody without an appointment may come to be
-  measured, for a procedure or for contraceptives. Allergies, blood type and background are kept with the patient, for whoever sees them next. What is corrected keeps what it said. It does not say whether a value is healthy.
-- **Atención médica**: whoever is through nursing, or went past it, waits there. It has the reason, the background, vital signs, the examination, results, diagnoses found in
-  CIE-10, the prescription, orders and referrals, instructions and the progress. It may be left as a draft and taken up again (**Sin terminar**). Once it ends it is in the
-  **Historia clínica** of the patient, and only who did it corrects it. The prescription and the orders are printed.
-- **The right click** on a line offers what may be done with it; on a list, what is on top of it.
-- **Catálogos** lists every catalogue, and a double click opens it. They begin with the lists of Ecuador. **Datos obligatorios del
-  paciente**, the first one, says what is required besides the identification. What is deleted is no longer offered, and whatever has it
-  keeps it.
-- **CIE-10 and LOINC** are not in Grafito, as their texts belong to others. An administrator loads the official file in **Catálogos**, as it is
-  downloaded (`.zip`, `.xlsx` or `.csv`): for Ecuador, the
-  [dictionary of hospital discharges of INEC](https://www.ecuadorencifras.gob.ec/documentos/web-inec/Estadisticas_Sociales/Camas_Egresos_Hospitalarios/2025/Diccionario_de_variables_ECEH_2025.zip)
-  has CIE-10. A table with a column of codes and one of names will do too: a code that is twice is taken once, and what its **ESTADO** column says is
-  not in use (`0`) is left out. LOINC needs a free account in [loinc.org](https://loinc.org/downloads/), where its licence is accepted.
-- **A patient is registered once.** A document that somebody has already opens that patient, and one who looks alike is asked about.
-  Somebody nobody can identify is registered too.
-- **Search**: the start of a name or document, a date of birth or the number of record.
-- Patients are of the top organization and shared with those below it. Each person sees those of their organizations.
-- What is written of a patient is encrypted, and is not in the search of Grafito, nor for assistants, the API or the federation. Every
-  time somebody opens a patient, it is written down for good.
-- Nothing is deleted, and neither is an organization with patients.
-
 ## Federation
 
 Several Grafitos can work together, each with its own server, documents, keys and people. One of them, the **Hub**, sees how the
@@ -2659,8 +2612,6 @@ docker run --rm -v "$PWD:/app" -w /app node:26.15.1-bookworm-slim npm install --
   copied into it and how to rebuild it.
 - [docs/FEDERATION.md](docs/FEDERATION.md): one Grafito that governs
   others, which keep their own data; off by default.
-- [docs/HIS-DESIGN.md](docs/HIS-DESIGN.md): a design, not built yet, for a
-  hospital information system on Grafito.
 - [docs/MODULES-DESIGN.md](docs/MODULES-DESIGN.md): the plan to
   turn each part of Grafito on or off, with [what there is](docs/MODULES-INVENTORY.md)
 - [docs/PROJECTS-DESIGN.md](docs/PROJECTS-DESIGN.md): the projects: what is

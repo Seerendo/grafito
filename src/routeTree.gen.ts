@@ -17,7 +17,6 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as CallsRouteImport } from './routes/calls'
 import { Route as ChatRouteImport } from './routes/chat'
-import { Route as ClinicRouteImport } from './routes/clinic'
 import { Route as CorreoRouteImport } from './routes/correo'
 import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as LoginRouteImport } from './routes/login'
@@ -139,11 +138,6 @@ const CallsRoute = CallsRouteImport.update({
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ClinicRoute = ClinicRouteImport.update({
-  id: '/clinic',
-  path: '/clinic',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CorreoRoute = CorreoRouteImport.update({
@@ -574,7 +568,6 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof CalendarRoute
   '/calls': typeof CallsRoute
   '/chat': typeof ChatRoute
-  '/clinic': typeof ClinicRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -667,7 +660,6 @@ export interface FileRoutesByTo {
   '/calendar': typeof CalendarRoute
   '/calls': typeof CallsRoute
   '/chat': typeof ChatRoute
-  '/clinic': typeof ClinicRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -760,7 +752,6 @@ export interface FileRoutesById {
   '/calendar': typeof CalendarRoute
   '/calls': typeof CallsRoute
   '/chat': typeof ChatRoute
-  '/clinic': typeof ClinicRoute
   '/correo': typeof CorreoRoute
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
@@ -855,7 +846,6 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/calls'
     | '/chat'
-    | '/clinic'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -948,7 +938,6 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/calls'
     | '/chat'
-    | '/clinic'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -1040,7 +1029,6 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/calls'
     | '/chat'
-    | '/clinic'
     | '/correo'
     | '/cuenta'
     | '/login'
@@ -1134,7 +1122,6 @@ export interface RootRouteChildren {
   CalendarRoute: typeof CalendarRoute
   CallsRoute: typeof CallsRoute
   ChatRoute: typeof ChatRoute
-  ClinicRoute: typeof ClinicRoute
   CorreoRoute: typeof CorreoRoute
   CuentaRoute: typeof CuentaRoute
   LoginRoute: typeof LoginRoute
@@ -1255,13 +1242,6 @@ declare module '@tanstack/react-router' {
       path: '/chat'
       fullPath: '/chat'
       preLoaderRoute: typeof ChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clinic': {
-      id: '/clinic'
-      path: '/clinic'
-      fullPath: '/clinic'
-      preLoaderRoute: typeof ClinicRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/correo': {
@@ -2016,7 +1996,6 @@ const rootRouteChildren: RootRouteChildren = {
   CalendarRoute: CalendarRoute,
   CallsRoute: CallsRoute,
   ChatRoute: ChatRoute,
-  ClinicRoute: ClinicRoute,
   CorreoRoute: CorreoRoute,
   CuentaRoute: CuentaRoute,
   LoginRoute: LoginRoute,

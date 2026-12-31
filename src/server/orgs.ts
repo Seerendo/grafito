@@ -273,33 +273,6 @@ export async function deleteOrg(
       ), items as (delete from stock_item where org_id in (select id from tree))
       delete from stock_place where org_id in (select id from tree)
     `;
-    const patients = await tx`
-      with recursive tree(id) as (
-        select id from app_org where id = ${id}
-        union
-        select c.id from app_org c join tree t on c.parent_id = t.id
-      )
-      select 1 from tree where exists (select 1 from clinic_patient p where p.org_id = tree.id)
-        or exists (select 1 from clinic_encounter e where e.org_id = tree.id)
-        or exists (select 1 from clinic_appointment c where c.org_id = tree.id)
-        or exists (select 1 from clinic_nursing u where u.org_id = tree.id)
-        or exists (select 1 from clinic_care q where q.org_id = tree.id)
-        or exists (select 1 from clinic_access a where a.org_id = tree.id) limit 1
-    `;
-    if (patients[0])
-      return {
-        ok: false as const,
-        error: "Esta organización, o una de las que tiene dentro, tiene pacientes en Salud.",
-      };
-    await tx`
-      with recursive tree(id) as (
-        select id from app_org where id = ${id}
-        union
-        select c.id from app_org c join tree t on c.parent_id = t.id
-      ), services as (delete from clinic_service where org_id in (select id from tree)),
-      items as (delete from clinic_catalog where org_id in (select id from tree))
-      delete from clinic_institution where org_id in (select id from tree)
-    `;
     await tx`delete from app_org where id = ${id}`;
     // The internal accounts of the workspaces, with their empty folders.
     for (const space of spaces) await tx`delete from "user" where id = ${space.owner_id}`;

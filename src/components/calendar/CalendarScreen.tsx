@@ -13,13 +13,11 @@ import {
   Repeat,
   Search,
   Send,
-  Stethoscope,
   Video,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pokeAlerts } from "@/app/calendar/alerts";
-import { useClinicAppointments } from "@/app/calendar/clinic-appointments";
 import {
   addDays,
   at,
@@ -64,13 +62,10 @@ import {
   calendarState,
   type ShownCalendar,
 } from "@/server/calendar.functions";
-import type { Appointment } from "@/domain/clinic-agenda";
 import type { CalendarEvent, Scope } from "@/server/calendar-events";
 import type { ScheduledView } from "@/server/mail/scheduled";
 import { AgendaBar, type AgendaDock } from "./AgendaBar";
 import { CalendarList } from "./CalendarList";
-import { AppointmentCard, ClinicCalendars } from "./ClinicAppointments";
-import { appointmentEntry } from "./clinic-entries";
 import { DateJump } from "./DateJump";
 import { EventCard } from "./EventCard";
 import { EventForm, ScopeDialog } from "./EventForm";
@@ -107,7 +102,6 @@ type Source =
   | { kind: "outside"; shown: OutsideEvent }
   | { kind: "work"; shown: ShownWork }
   | { kind: "call"; plan: PlannedCall }
-  | { kind: "clinic"; appointment: Appointment }
   | { kind: "scheduled"; message: ScheduledView };
 
 const POLL_MS = 120_000;
@@ -181,8 +175,6 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
   const { reload: reloadWork, dates: workDates } = work;
   const planned = usePlannedCalls(from, to);
   const { reload: reloadPlanned, calls: plannedCalls } = planned;
-  const clinic = useClinicAppointments(from, to);
-  const { reload: reloadClinic, appointments } = clinic;
   const [planning, setPlanning] = useState<number | null>(null);
   const [calendars, setCalendars] = useState<ShownCalendar[] | null>(null);
   const [problem, setProblem] = useState("");
@@ -299,7 +291,6 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
     void reloadOutside();
     void reloadWork();
     void reloadPlanned();
-    void reloadClinic();
   };
   useWindowRefresh(syncNow);
 
@@ -483,17 +474,6 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
         mark: <Video aria-label={t("Videollamada")} className="size-3.5 shrink-0" />,
       });
     }
-    for (const appointment of appointments) {
-      const id = `clinic:${appointment.id}`;
-      sources.set(id, { kind: "clinic", appointment });
-      entries.push({
-        key: id,
-        ...appointmentEntry(appointment),
-        // The name of a patient is never crossed out.
-        look: appointment.status === "noshow" ? "unanswered" : "plain",
-        mark: <Stethoscope aria-label={t("Cita médica")} className="size-3 shrink-0" />,
-      });
-    }
     return { entries, sources };
   }, [
     seen,
@@ -501,7 +481,6 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
     outsideEvents,
     workDates,
     plannedCalls,
-    appointments,
     calendars,
     colorOf,
     canEdit,
@@ -720,7 +699,6 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
   const there = opened?.source.kind === "outside" ? opened.source.shown : null;
   const dated = opened?.source.kind === "work" ? opened.source.shown : null;
   const called = opened?.source.kind === "call" ? opened.source.plan : null;
-  const given = opened?.source.kind === "clinic" ? opened.source.appointment : null;
   const iconButton = "grid size-9 shrink-0 place-items-center rounded-md hover:bg-elevated";
 
   const sidebar = (
@@ -757,7 +735,6 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
       ) : null}
       <CallsCalendar {...planned} />
       <WorkCalendars {...work} />
-      <ClinicCalendars {...clinic} />
       <OutsideCalendars {...outside} />
     </aside>
   );
@@ -997,9 +974,6 @@ export function CalendarScreen({ dock }: { dock?: AgendaDock }) {
         />
       ) : null}
       {called ? <PlanCard plan={called} anchor={opened!.anchor} onClose={close} /> : null}
-      {given ? (
-        <AppointmentCard appointment={given} anchor={opened!.anchor} onClose={close} />
-      ) : null}
       {planning !== null ? (
         <PlanForm seed={{ start: planning }} onClose={() => setPlanning(null)} />
       ) : null}

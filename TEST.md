@@ -4517,16 +4517,6 @@ Inventario, the first module made only with the registry.
 | A page open since before an update is told, once for each version, and **Recargar** brings the new one (`new-version.e2e.mjs`, 2) | ✅     |
 | A mail with a null character never became a ticket. It is taken out, as in tables and fields (`desk-mail.test.ts`)                | ✅     |
 
-### Round 241: Salud and Admisión
-
-| Test                                                                                                                                                                                                   | Result |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| Registered once, looks alike, not identified, found by name, document, date and number, two changes at once, arrivals step by step, what each role and institution reaches, off (`clinic.test.ts`, 14) | ✅     |
-| No table of the database has a name, document, date of birth, phone or reason of a patient as it is, and the change of the key of the installation (`clinic.test.ts`)                                  | ✅     |
-| The log of reads, the versions and the events are refused by the database when something changes or deletes them (`clinic.test.ts`)                                                                    | ✅     |
-| `js-yaml` 4.3.2, of a build tool, had an advisory ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)): 4.3.3                                                                    | ✅     |
-| In the browser: one icon, the menu on the left (found, folded, favorites, on a phone), registered, arrives and goes, the same document, who has seen it, off and on (`clinic.e2e.mjs`, 8)              | ✅     |
-
 ### Round 242: themes, the graph and big vaults (four pull requests)
 
 | Test                                                                                                                                                                | Result |
@@ -4535,110 +4525,25 @@ Inventario, the first module made only with the registry.
 | A vault that does not fit in localStorage: kept, read again, two tabs, closing with something unsent, signing out (`large-copy.e2e.mjs`, 6; `sync-race.e2e.mjs`, 5) | ✅     |
 | The graph in 2D and 3D with its new motion (`discovery-alerts.e2e.mjs`)                                                                                             | ✅     |
 | The effects of the 3D graph went on drawing with its window minimized or behind another. Now 34 draw calls a second in front, and none minimized                    | ✅     |
-| `modules.e2e.mjs` (16) and `clinic.e2e.mjs` (8) with the four together                                                                                              | ✅     |
 
 ### Round 243: the window of the modules, and what one that is off costs
 
-| Test                                                                                                                                                                                                                                                         | Result |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| Admissions listed whole or only those here, found by their patient, by pages; one read, changed while it goes on, two at once, what it said kept and sealed, who may (`clinic.test.ts`, 16)                                                                  | ✅     |
-| Changing an admission asked for a second connection inside its transaction, and waited for itself. Now its key is read with it                                                                                                                               | ✅     |
-| In the browser: tabs by one and two clicks, kept without names of patients, columns, the menu folded, a patient registered on the way of an admission, going back with something unsaved, on a phone , with Admisión inside Pacientes (`clinic.e2e.mjs`, 12) | ✅     |
-| Closing a tab went to its neighbour, and not to the one before; the buttons of a wide table were out of sight                                                                                                                                                | ✅     |
-| One question to the database for all the switches, and no background work of a module that is off (`module-cost.test.ts`, 4)                                                                                                                                 | ✅     |
-| All off, at rest: 804 transactions a minute before, 626 now; 629 ms of processor a minute before, 502 now                                                                                                                                                    | ✅     |
-| `scripts/module-services.sh` stops the services of the modules that are off (625 MB) and brings them back                                                                                                                                                    | ✅     |
-| The thirteen suites it touches: `modules` (16), `stock` (6), `extensions` (4), `admin-tools` (6), `desktop-windows` (19), `calendar` (21), `projects` (9), `rules` (4), `repos` (4), `calls` (16), `desk` (5), `mail` (53)                                   | ✅     |
-| Inventario: a movement opened before the item was read again offered the same warehouse as from and to                                                                                                                                                       | ✅     |
+| Test                                                                                                                                                                                                                       | Result |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Changing an admission asked for a second connection inside its transaction, and waited for itself. Now its key is read with it                                                                                             | ✅     |
+| Closing a tab went to its neighbour, and not to the one before; the buttons of a wide table were out of sight                                                                                                              | ✅     |
+| One question to the database for all the switches, and no background work of a module that is off (`module-cost.test.ts`, 4)                                                                                               | ✅     |
+| All off, at rest: 804 transactions a minute before, 626 now; 629 ms of processor a minute before, 502 now                                                                                                                  | ✅     |
+| `scripts/module-services.sh` stops the services of the modules that are off (625 MB) and brings them back                                                                                                                  | ✅     |
+| The thirteen suites it touches: `modules` (16), `stock` (6), `extensions` (4), `admin-tools` (6), `desktop-windows` (19), `calendar` (21), `projects` (9), `rules` (4), `repos` (4), `calls` (16), `desk` (5), `mail` (53) | ✅     |
+| Inventario: a movement opened before the item was read again offered the same warehouse as from and to                                                                                                                     | ✅     |
 
-### Round 244: Citas, the catalogues, and the forms and tables of Salud
+### Round 252: Salud out of Grafito
 
-| Test                                                                                                                                                                                                                                                    | Result |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Free times by service, professional, room and patient, across a change of hour; two at once, past, out of hours; the same one sent twice; changed, with what it said sealed; came, did not come, cancelled, admitted (`clinic-appointments.test.ts`, 9) | ✅     |
-| Catalogues: what they start with, code and name once, what is needed stays in use, what is of the institution and of each centre (`clinic-appointments.test.ts`)                                                                                        | ✅     |
-| In the browser: an appointment in three steps with everything made on the way, one taken while it is confirmed, the bar, the keyboard, Escape by level, the focus back, a long name, 360, 768, 1440 and 1536×816 (`clinic-appointments.e2e.mjs`, 8)     | ✅     |
-| Making something from a choice took the focus back although whoever writes was already in another field                                                                                                                                                 | ✅     |
-| The rest of Salud with the new forms and tables (`clinic.e2e.mjs`, 12)                                                                                                                                                                                  | ✅     |
+Salud is a program of its own now, Grafiatris. The rounds that were only about it (241, 244 to 251) went with it.
 
-### Round 245: the tabs of a patient, the catalogues and what is required
-
-| Test                                                                                                                                                                                                        | Result |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Catalogues written when they are asked for, two cantons called the same, one that is deleted kept by whoever has it (`clinic.test.ts`)                                                                      | ✅     |
-| What is required: only what makes sense for them, nothing of somebody unidentified, and the patients there were as they were (`clinic.test.ts`)                                                             | ✅     |
-| Patients written before there were tabs, with their contact (`clinic.test.ts`)                                                                                                                              | ✅     |
-| In the browser: the tabs with the arrows, what is wrong in another tab, deleted and restored, a canton of its province, what is required asked for (`clinic-appointments.e2e.mjs`, 9; `clinic.e2e.mjs`, 12) | ✅     |
-| What is pointed at in the lists of Grafito had corners of its own, and not those of the theme                                                                                                               | ✅     |
-
-### Round 246: nobody like that, somebody nobody knows, and names that say which
-
-| Test                                                                                                                  | Result |
-| --------------------------------------------------------------------------------------------------------------------- | ------ |
-| A provisional patient who is named as somebody who is there: it is asked before it is saved (`clinic.test.ts`)        | ✅     |
-| At 382 px: no patients, none like that and not read are told apart, with what each one may do (`clinic.e2e.mjs`)      | ✅     |
-| What was looked for is not written as their name nor their document (`clinic.e2e.mjs`, `clinic-appointments.e2e.mjs`) | ✅     |
-| Each contact and each button that takes a document out says which one (`clinic.e2e.mjs`)                              | ✅     |
-| Escape on a draft, and going on with it: what was written stays (`clinic.e2e.mjs`)                                    | ✅     |
-
-### Round 247: persons and their family, the calendar in Citas, and the official lists
-
-| Test                                                                                                                                                       | Result   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| Everybody is a person and a patient is one with a number; the form of a person takes nothing away from a patient (`clinic.test.ts`)                        | ✅       |
-| The family: somebody of the same institution, nobody above themselves, and what changes is queued for the graph (`clinic.test.ts`, `graph/clinic.test.ts`) | ✅       |
-| Against the test stack, Grafeno holds as many relations as the database, by ids                                                                            | ✅       |
-| 223 cantons and 1,285 parishes of INEC, and only those of the cantons that are chosen (`clinic.test.ts`)                                                   | ✅       |
-| The files of ICD-10 and LOINC read in the browser: zip, workbook, table, other letters, and files that are not (`clinic-codes.test.ts`)                    | ✅       |
-| The official file of ICD-10 of INEC in the test stack: 18,444 codes in 1.4 s                                                                               | ✅       |
-| The official file of LOINC, which needs an account: only an invented one with its shape was tried                                                          | —        |
-| In the browser: a mother registered from the form, a person made a patient, forms from side to side at 1280 and 1920 px (`clinic.e2e.mjs`, 15)             | ✅       |
-| In the browser: the agenda by day, week, month and list, an appointment dragged, changed, cancelled and seen (`clinic-appointments.e2e.mjs`, 10)           | ✅       |
-| Choosing a person for a new patient lost the document that was written                                                                                     | ✅ Fixed |
-
-### Round 248: the table of Citas, and the appointments in Calendario
-
-| Test                                                                                                                                                                    | Result   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| The list by patient, document, number, days, professional, service and status, both ways and by pages (`clinic-appointments.test.ts`)                                   | ✅       |
-| In the calendar: nothing until it is chosen, each one chooses, only their centres, and nothing with Citas off or without its permission (`clinic-appointments.test.ts`) | ✅       |
-| In the browser: the table with its filters and columns, and an appointment made, changed, cancelled and seen from its bar (`clinic-appointments.e2e.mjs`, 11)           | ✅       |
-| In the browser: the box in Calendario, the appointment by day and month, opened in Salud, and the box gone with Citas off (`clinic-appointments.e2e.mjs`)               | ✅       |
-| Patients, persons and the calendar go on as they were (`clinic.e2e.mjs`, 15; `calendar.e2e.mjs`, 21)                                                                    | ✅       |
-| The name of a patient who was seen was crossed out in the calendar                                                                                                      | ✅ Fixed |
-
-### Round 249: Enfermería, and the diagnoses out of a database
-
-| Test                                                                                                                                                        | Result   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| What is measured by age, mean pressure, corrected height, body mass, and what is refused (`clinic-nursing.test.ts`)                                         | ✅       |
-| Off, nobody waits; on, whoever comes does, unless their service goes straight on; sent there and past it by hand (`clinic-nursing.test.ts`)                 | ✅       |
-| An attention saved twice is one, moves its appointment on, is sealed, and what is corrected keeps what it said (`clinic-nursing.test.ts`)                   | ✅       |
-| Without its permission, or of another institution: nothing (`clinic-nursing.test.ts`)                                                                       | ✅       |
-| In the browser: from the appointment to nursing and back, corrected, in the record of the patient, and without an appointment (`clinic-nursing.e2e.mjs`, 7) | ✅       |
-| A table of diagnoses with each code twice, lines not in use and letters written twice (`clinic-codes.test.ts`)                                              | ✅ Fixed |
-| While a list was still coming, a field that finds offered to make what was already in it (seen as a test that failed now and then)                          | ✅ Fixed |
-
-### Round 250: Atención médica, what nursing asks, and the right click
-
-| Test                                                                                                                                                                   | Result   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| Waits here whoever is through nursing or past it; a draft is not of the record and another physician takes it up (`clinic-care.test.ts`)                               | ✅       |
-| It ends with its reason, an answer about allergies, a main diagnosis and where; diagnoses only of the list that is loaded (`clinic-care.test.ts`)                      | ✅       |
-| Only who did it corrects it; every version and every look at a record is kept (`clinic-care.test.ts`)                                                                  | ✅       |
-| Somebody comes only to be measured; pain, consciousness and what they breathed; allergies and blood type are of the patient and sealed (`clinic-nursing.test.ts`)      | ✅       |
-| In the browser: a draft left and taken up, what is missing said in its tab, a diagnosis found in CIE-10, prescription printed and corrected (`clinic-care.e2e.mjs`, 6) | ✅       |
-| In the browser: nursing with its new fields, and a right click on a line and on the list (`clinic-nursing.e2e.mjs`, 7)                                                 | ✅       |
-| The page of a patient has no tab of Citas, Enfermería nor the clinical record (`clinic-appointments.e2e.mjs`, 11; `clinic.e2e.mjs`, 15)                                | ✅       |
-| Keeping a draft took away a line of the background that was added and not written yet                                                                                  | ✅ Fixed |
-
-### Round 251: the codes of HL7 in the catalogues, and a right click on the tabs of a module
-
-| Test                                                                                                                                                        | Result |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Each line says its standard, and the seven that have none do not pass for one (`clinic-standards.test.ts`)                                                  | ✅     |
-| Over the catalogues of before: each gets its code, one that somebody changed is kept, ids stay, and twice is the same (`clinic-standards.test.ts`)          | ✅     |
-| Two lines with the same code of a standard, not with one of its own; one made from a name does not take the code of a standard (`clinic-standards.test.ts`) | ✅     |
-| A document registered with the code of before says that of now (`clinic-standards.test.ts`)                                                                 | ✅     |
-| In the browser: the standard in the list, and a new line with a code of HL7 (`clinic-appointments.e2e.mjs`)                                                 | ✅     |
-| In the browser: right click on a tab, close it, the others and those to the right; what is not saved is asked, and the last one stays (`clinic.e2e.mjs`)    | ✅     |
+| Checked                                                                                                                        | Result |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| A database that had Salud: what it left in the tables of everybody goes, and the rest stays (`tests/server/salud-out.test.ts`) | ✅     |
+| With patients in it, its own tables stay: they are only deleted by hand (`tests/server/salud-out.test.ts`)                     | ✅     |
+| A database with the migrations retired is not taken for one of a later version (`tests/scripts/migration-plan.test.mjs`)       | ✅     |

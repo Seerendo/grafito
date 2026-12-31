@@ -46,16 +46,31 @@ export function pendingMigrations(paths, applied) {
 }
 
 /**
+ * Those of Salud, which left Grafito for a program of its own (Grafiatris). A database that had
+ * them is not of a later version; 0148 takes away what they made.
+ */
+const RETIRED = new Set([
+  "0140_clinic.sql",
+  "0141_clinic_encounter_change.sql",
+  "0142_clinic_appointments.sql",
+  "0143_clinic_catalogs.sql",
+  "0144_clinic_people.sql",
+  "0145_clinic_nursing.sql",
+  "0146_clinic_care.sql",
+  "0147_clinic_standards.sql",
+]);
+
+/**
  * Refuses a database that a newer Grafito already changed: this one does not know what is in it,
- * and writing there could damage it. No migration is ever renamed or deleted, so a name that is
- * not here belongs to a later version.
+ * and writing there could damage it. But for those retired, no migration is ever renamed or deleted,
+ * so a name that is not here belongs to a later version.
  * @param {Iterable<string>} paths
  * @param {Iterable<string>} applied
  * @returns {void}
  */
 export function refuseNewerData(paths, applied) {
   const known = [...paths].filter(isMigrationFile).map(migrationName).sort();
-  const newer = [...applied].filter((name) => !known.includes(name)).sort();
+  const newer = [...applied].filter((name) => !known.includes(name) && !RETIRED.has(name)).sort();
   if (!newer.length) return;
   throw new NewerData(newer.at(-1) ?? "", known.at(-1) ?? "");
 }

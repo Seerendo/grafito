@@ -57,9 +57,6 @@ function collect(scope: HTMLElement, insideRow: boolean, panel: HTMLElement): Co
   return items;
 }
 
-/** What the buttons of a part of a page do. */
-export const actionsIn = (part: HTMLElement): ContextItem[] => collect(part, true, part);
-
 export function useAutoContextMenu() {
   const menu = useContextMenu();
   const onContextMenu = (event: MouseEvent<HTMLElement>) => {

@@ -1,4 +1,4 @@
-import { Boxes, HeartPulse, type LucideIcon } from "lucide-react";
+import { Boxes, type LucideIcon } from "lucide-react";
 import { lazy, type ComponentType } from "react";
 import { usePermissions } from "@/app/permissions";
 import { MODULE_WINDOWS, type ModuleWindowId } from "@/domain/modules/windows";
@@ -21,16 +21,6 @@ export const MODULE_SCREENS: Record<ModuleWindowId, ModuleWindow> = {
     permission: PERMISSION.stockUse,
     screen: lazy(() =>
       import("@/components/stock/StockScreen").then((module) => ({ default: module.StockScreen })),
-    ),
-  },
-  clinic: {
-    name: "Salud",
-    icon: HeartPulse,
-    permission: PERMISSION.clinicUse,
-    screen: lazy(() =>
-      import("@/components/clinic/ClinicScreen").then((module) => ({
-        default: module.ClinicScreen,
-      })),
     ),
   },
 };
