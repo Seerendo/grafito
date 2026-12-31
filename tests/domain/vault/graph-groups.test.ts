@@ -134,3 +134,41 @@ test("two communities of one folder are told apart by the folder inside with mos
     ["IAAS / 2021", "IAAS / 2022"],
   );
 });
+
+test("names that repeat in the vault say where they are, as far up as it takes", () => {
+  const folders = [
+    { id: "dengue", name: "Dengue", parentId: null },
+    { id: "rabia", name: "Rabia", parentId: null },
+    ...["dengue", "rabia"].flatMap((top) => [
+      { id: `${top}-h`, name: "Hojas de cálculo", parentId: top },
+      { id: `${top}-23`, name: "2023", parentId: `${top}-h` },
+      { id: `${top}-s`, name: "Sin año", parentId: top },
+    ]),
+  ];
+  const place: Record<string, string> = {
+    a: "dengue-23",
+    b: "rabia-23",
+    c: "dengue-s",
+    d: "rabia",
+  };
+  const analysis = new Map(
+    Object.entries({ a: 0, b: 1, c: 2, d: 3 }).map(([id, community]) => [
+      id,
+      { community, rank: 1 },
+    ]),
+  );
+  assert.deepEqual(
+    graphGroups(
+      [..."abcd"].map((id) => doc(id)),
+      Object.entries(place).map(([id, portfolioId]) => ({ id, portfolioId })),
+      folders,
+      analysis,
+    ).map((group) => group.name),
+    [
+      "Dengue / Hojas de cálculo / 2023",
+      "Rabia / Hojas de cálculo / 2023",
+      "Dengue / Sin año",
+      "Rabia",
+    ],
+  );
+});

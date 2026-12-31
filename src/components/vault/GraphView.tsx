@@ -1512,14 +1512,14 @@ function GroupLegend({
                   aria-pressed={chosen === community}
                   title={name}
                   onClick={() => onChoose(community)}
-                  className={`flex min-h-8 w-full items-center gap-2 rounded px-2 text-left hover:bg-elevated ${chosen === community ? "bg-elevated text-fg" : "text-muted"}`}
+                  className={`flex min-h-8 w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-elevated ${chosen === community ? "bg-elevated text-fg" : "text-muted"}`}
                 >
                   <span
                     aria-hidden
                     className="size-2.5 shrink-0 rounded-full"
                     style={{ background: `rgb(${red * 255} ${green * 255} ${blue * 255})` }}
                   />
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <span className="line-clamp-2 min-w-0 flex-1 break-words">{name}</span>
                   <span className="text-faint">{ids.length}</span>
                 </button>
               </li>

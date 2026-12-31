@@ -58,9 +58,9 @@ export function findInGraph<N extends { title: string }>(
 
 /**
  * The largest communities shown, each named after the deepest folder that holds most of its
- * documents or, when they are spread over many, after its most important document. A name that
- * says nothing by itself (a year) goes with its parent folder's, and one that two of them share,
- * with that of the folder inside it that has most of each.
+ * documents or, when they are spread over many, after its most important document. A year, or a
+ * name that several folders have, goes with its parent's, and with more of them while two read the
+ * same. Two communities of one folder add the folder inside it that has most of each.
  */
 export function graphGroups(
   nodes: readonly Pick<GraphNode, "id" | "title" | "kind">[],
@@ -125,18 +125,36 @@ export function graphGroups(
       return { community, folder, inside, title: top.title, ids: list.map((node) => node.id) };
     });
 
-  const named = found.map(({ community, folder, inside, title, ids }) => {
-    if (!folder) return { community, name: title, inner: title, ids };
-    const parent = folder.parentId ? folderOf.get(folder.parentId) : undefined;
-    const vague = !/\p{L}/u.test(folder.name);
-    const name = vague && parent ? `${parent.name} / ${folder.name}` : folder.name;
-    return { community, name, inner: inside ? `${name} / ${inside.name}` : name, ids };
-  });
   const times = new Map<string, number>();
-  for (const { name } of named) times.set(name, (times.get(name) ?? 0) + 1);
-  return named.map(({ community, name, inner, ids }) => ({
-    community,
-    name: (times.get(name) ?? 0) > 1 ? inner : name,
-    ids,
-  }));
+  for (const folder of folders) times.set(folder.name, (times.get(folder.name) ?? 0) + 1);
+  const named = found.map(({ community, folder, inside, title, ids }) => {
+    const trail = upwards(folder?.id).map((step) => step.name);
+    // A year, or a name that many folders have, says nothing without the folder it is in.
+    const vague = folder && (!/\p{L}/u.test(folder.name) || times.get(folder.name)! > 1);
+    return { community, folder, inside, trail, title, ids, steps: vague ? 2 : 1 };
+  });
+  type Named = (typeof named)[number];
+  const nameOf = ({ trail, steps, title }: Named) =>
+    trail.length > 0 ? trail.slice(0, steps).reverse().join(" / ") : title;
+  // Those that still read the same say one folder more, as far as there are.
+  for (;;) {
+    const alike = named.filter(
+      (one) =>
+        one.steps < one.trail.length &&
+        named.some(
+          (other) => other !== one && other.folder !== one.folder && nameOf(other) === nameOf(one),
+        ),
+    );
+    if (alike.length === 0) break;
+    for (const one of alike) one.steps += 1;
+  }
+  return named.map((one) => {
+    const shared = named.some((other) => other !== one && other.folder === one.folder);
+    const name = nameOf(one);
+    return {
+      community: one.community,
+      name: one.folder && one.inside && shared ? `${name} / ${one.inside.name}` : name,
+      ids: one.ids,
+    };
+  });
 }
