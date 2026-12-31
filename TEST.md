@@ -4526,3 +4526,13 @@ Inventario, the first module made only with the registry.
 | The log of reads, the versions and the events are refused by the database when something changes or deletes them (`clinic.test.ts`)                                                                    | ✅     |
 | `js-yaml` 4.3.2, of a build tool, had an advisory ([GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)): 4.3.3                                                                    | ✅     |
 | In the browser: one icon, the menu on the left (found, folded, favorites, on a phone), registered, arrives and goes, the same document, who has seen it, off and on (`clinic.e2e.mjs`, 8)              | ✅     |
+
+### Round 242: themes, the graph and big vaults (four pull requests)
+
+| Test                                                                                                                                                                | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Sixteen themes in their light and dark tones: contrast, what is stored and the first paint (`theme.test.ts`), and the calendar with them (`calendar.e2e.mjs`, 21)   | ✅     |
+| A vault that does not fit in localStorage: kept, read again, two tabs, closing with something unsent, signing out (`large-copy.e2e.mjs`, 6; `sync-race.e2e.mjs`, 5) | ✅     |
+| The graph in 2D and 3D with its new motion (`discovery-alerts.e2e.mjs`)                                                                                             | ✅     |
+| The effects of the 3D graph went on drawing with its window minimized or behind another. Now 34 draw calls a second in front, and none minimized                    | ✅     |
+| `modules.e2e.mjs` (16) and `clinic.e2e.mjs` (8) with the four together                                                                                              | ✅     |
